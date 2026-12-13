@@ -5,6 +5,9 @@
 //! compiler a [`ResolvedBuildPlan`] in which every dependency is an artifact.
 //! The compiler never learns that a path or a manifest was involved.
 
+mod retained;
+pub use retained::{ResidentToolchain, StandaloneCheck};
+
 pub use crate::graph::ProjectGraph;
 use crate::graph::{GraphNode, ResolvedPackageSource};
 use crate::manifest::{Manifest, ManifestError, TargetKind, World};
@@ -15,6 +18,7 @@ use std::path::{Path, PathBuf};
 use telos_compiler_artifact::container::TeloscContainerView;
 use telos_compiler_artifact::digest::ArtifactDigest;
 use telos_core::compiler::attributes::CompileMode;
+use telos_core::modules::canonical_artifact::TeloscArtifactError;
 use telos_core::modules::{PackageBuildOptions, PackageCompilerImage, PackageDocumentation};
 use telos_core::toolchain::{
     BuildAction, BuildRequest, DependencyKind, OutputRequest, PackageOrigin, PlanExecutionError, PlanProjectId, PlanValidationError, ProjectInputAuthority,
@@ -157,12 +161,19 @@ pub struct RootOutcome {
     pub dependency_artifacts: Vec<PathBuf>,
 }
 
+#[derive(Clone, Copy)]
+enum PackageProductDemand {
+    Full,
+    CompilerOnly,
+}
+
 /// Builds a project graph under one toolchain.
 pub struct Builder<'a> {
     toolchain: &'a Toolchain,
     graph: &'a ProjectGraph,
     output_dir: PathBuf,
     built: BTreeMap<usize, BuiltPackage>,
+    decodes: telos_core::toolchain::ArtifactDecodeTransaction,
 }
 
 /// The root node of a plan before its dependency closure is attached.
@@ -198,6 +209,7 @@ impl<'a> Builder<'a> {
             graph,
             output_dir,
             built: BTreeMap::new(),
+            decodes: toolchain.decodes.clone(),
         }
     }
 
@@ -392,22 +404,53 @@ impl<'a> Builder<'a> {
         destination: PathBuf,
         origin: PackageOrigin,
     ) -> Result<BuiltPackage, BuildError> {
+        self.freeze_with_demand(position, action, target, destination, origin, PackageProductDemand::Full)
+    }
+
+    fn freeze_with_demand(
+        &self,
+        position: usize,
+        action: BuildAction,
+        target: &SelectedBuildTarget,
+        destination: PathBuf,
+        origin: PackageOrigin,
+        demand: PackageProductDemand,
+    ) -> Result<BuiltPackage, BuildError> {
+        let plan = self.freeze_plan(position, action, target, destination, origin, demand)?;
+        self.freeze_validated(position, &plan).map(|(built, _)| built)
+    }
+
+    fn freeze_plan(
+        &self,
+        position: usize,
+        action: BuildAction,
+        target: &SelectedBuildTarget,
+        destination: PathBuf,
+        origin: PackageOrigin,
+        demand: PackageProductDemand,
+    ) -> Result<ValidatedBuildPlan, BuildError> {
+        let outputs = match demand {
+            PackageProductDemand::Full => OutputRequest::FreezePackageArtifact { artifact: destination },
+            PackageProductDemand::CompilerOnly => OutputRequest::FreezeCompilerPackageArtifact { artifact: destination },
+        };
+        Ok(ValidatedBuildPlan::new(self.plan(position, action, target, outputs, origin))?)
+    }
+
+    fn freeze_validated(&self, position: usize, plan: &ValidatedBuildPlan) -> Result<(BuiltPackage, telos_core::incremental::BuildReport), BuildError> {
+        let destination = match &plan.plan().outputs {
+            OutputRequest::FreezePackageArtifact { artifact } | OutputRequest::FreezeCompilerPackageArtifact { artifact } => artifact.clone(),
+            _ => unreachable!("freeze plan"),
+        };
+        let _decode_scope = self.decodes.enter();
         let package = self.graph.nodes[position].manifest.package.name.to_string();
-        let plan = ValidatedBuildPlan::new(self.plan(
-            position,
-            action,
-            target,
-            OutputRequest::FreezePackageArtifact { artifact: destination.clone() },
-            origin,
-        ))?;
         let compile = |error| BuildError::Compile {
             package: package.clone(),
             error: Box::new(error),
         };
         let state = package_state_dir(&self.graph.nodes[position], &self.output_dir);
         let _ = std::fs::create_dir_all(&state);
-        build_package_artifact_incremental(
-            &plan,
+        let report = build_package_artifact_incremental(
+            plan,
             &self.toolchain.universe,
             &self.toolchain.limits,
             &PackageBuildOptions::default(),
@@ -420,15 +463,65 @@ impl<'a> Builder<'a> {
             error: error.to_string(),
         })?;
         let view = TeloscContainerView::parse(&bytes, &self.toolchain.limits).map_err(|error| compile(PlanExecutionError::Build(error.into())))?;
-        Ok(BuiltPackage {
+        let built = BuiltPackage {
             artifact: destination,
             digest: view.header().artifact_digest,
-        })
+        };
+        Ok((built, report))
     }
 
     /// Builds the library artifact of every package in `positions`, dependencies first.
     fn build_libraries(&mut self, positions: BTreeSet<usize>, root_origin: PackageOrigin) -> Result<(), BuildError> {
-        let root = self.graph.root();
+        self.build_libraries_recording(positions, root_origin, |_, _, _| {})
+    }
+
+    fn library_order(&self, positions: &BTreeSet<usize>) -> Vec<usize> {
+        self.graph.resolved.normal_topo_order.iter().map(|id| id.index()).filter(|pos| positions.contains(pos)).collect()
+    }
+
+    fn library_plan(&self, position: usize, root_origin: &PackageOrigin) -> Result<ValidatedBuildPlan, BuildError> {
+        let node = &self.graph.nodes[position];
+        let target = crate::target::library_target(&node.manifest).expect("graph loading requires dependencies to declare a library");
+        let origin = if position == self.graph.root() { root_origin.clone() } else { package_origin(node) };
+        self.freeze_plan(position, BuildAction::Build, &target, self.artifact_path(position), origin, PackageProductDemand::Full)
+    }
+
+    fn build_libraries_recording(
+        &mut self,
+        positions: BTreeSet<usize>,
+        root_origin: PackageOrigin,
+        mut record: impl FnMut(usize, ValidatedBuildPlan, telos_core::incremental::BuildReport),
+    ) -> Result<(), BuildError> {
+        for position in self.library_order(&positions) {
+            if self.built.contains_key(&position) {
+                continue;
+            }
+            // Node indices are discovery order; the resolved topological order
+            // ensures dependencies have already been built.
+            let plan = self.library_plan(position, &root_origin)?;
+            let (built, report) = self.freeze_validated(position, &plan)?;
+            record(position, plan, report);
+            self.built.insert(position, built);
+        }
+        Ok(())
+    }
+
+    /// Opt-in standalone check only. Consume the builder so its compiler-only
+    /// records can never be reused by a later executable request.
+    /// Every dependency consumed by another library must support a possible
+    /// full freeze of that consumer, including a late attribute fallback.
+    pub(crate) fn run_with_compiler_only_dependencies(mut self, request: &RootRequest) -> Result<RootOutcome, BuildError> {
+        let positions = self.closure(self.graph.root());
+        if request.action != BuildAction::Check
+            || request.target.requested.is_development()
+            || request.target.requested.is_unit_test()
+            || !self.built.is_empty()
+        {
+            return self.run(request);
+        }
+        let full_demand = positions.iter()
+            .flat_map(|&position| self.graph.nodes[position].dependencies.iter().map(|(_, dependency)| *dependency))
+            .collect::<BTreeSet<_>>();
         for position in self
             .graph
             .resolved
@@ -437,19 +530,41 @@ impl<'a> Builder<'a> {
             .map(|id| id.index())
             .filter(|position| positions.contains(position))
         {
-            if self.built.contains_key(&position) {
-                continue;
-            }
-            // Node indices are discovery order; the resolved topological order
-            // ensures dependencies have already been built.
             let node = &self.graph.nodes[position];
             let target = crate::target::library_target(&node.manifest).expect("graph loading requires dependencies to declare a library");
-            let destination = self.artifact_path(position);
-            let origin = if position == root { root_origin.clone() } else { package_origin(node) };
-            let built = self.freeze(position, BuildAction::Build, &target, destination, origin)?;
+            let origin = package_origin(node);
+            let full_destination = self.artifact_path(position);
+            if full_demand.contains(&position) {
+                let built = self.freeze(position, BuildAction::Build, &target, full_destination, origin)?;
+                self.built.insert(position, built);
+                continue;
+            }
+            let destination = full_destination
+                .parent()
+                .expect("package artifact directory")
+                .join("compiler-only")
+                .join(full_destination.file_name().expect("package artifact filename"));
+            let built = match self.freeze_with_demand(
+                position, BuildAction::Build, &target, destination, origin.clone(), PackageProductDemand::CompilerOnly,
+            ) {
+                Ok(built) => built,
+                Err(BuildError::Compile { error, .. })
+                    if matches!(
+                        error.as_ref(),
+                        PlanExecutionError::Build(TeloscArtifactError::CompilerOnlyUnsupported(_))
+                            | PlanExecutionError::Incremental(telos_core::incremental::BuildError::Compilation(
+                                TeloscArtifactError::CompilerOnlyUnsupported(_)
+                            ))
+                    ) =>
+                {
+                    eprintln!("experimental compiler-only check: {}; using full freeze for {}", error, node.manifest.package.name);
+                    self.freeze(position, BuildAction::Build, &target, full_destination, origin)?
+                }
+                Err(error) => return Err(error),
+            };
             self.built.insert(position, built);
         }
-        Ok(())
+        self.run(request)
     }
 
     /// Builds every dependency of the root, dependencies first.
@@ -645,6 +760,7 @@ impl<'a> Builder<'a> {
     ///
     /// Fails when a dependency or the root cannot be built or checked.
     pub fn run(&mut self, request: &RootRequest) -> Result<RootOutcome, BuildError> {
+        let _decode_scope = self.decodes.enter();
         if request.target.requested.is_development() {
             return self.run_overlay(request);
         }
@@ -657,7 +773,7 @@ impl<'a> Builder<'a> {
         let dependency_artifacts = self.closure(root).iter().map(|position| self.built[position].artifact.clone()).collect();
         let artifact = match request.action {
             BuildAction::Check => {
-                let plan = ValidatedBuildPlan::new(self.plan(root, BuildAction::Check, &request.target, OutputRequest::CheckOnly, PackageOrigin::Workspace))?;
+                let plan = self.check_plan(request)?;
                 let state = package_state_dir(&self.graph.nodes[root], &self.output_dir);
                 check_package_with_state(&plan, &self.toolchain.universe, &self.toolchain.limits, &state).map_err(|error| BuildError::Compile {
                     package,

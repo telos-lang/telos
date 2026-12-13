@@ -1133,6 +1133,18 @@ impl SemanticDb {
         value: QueryValue,
         dependencies: impl IntoIterator<Item = DependencyEdge>,
     ) -> Result<(), PublishError> {
+        self.publish_ordered_ready(key, revision, input_fingerprint, product_fingerprint, value, dependency::normalize(dependencies.into_iter().collect()))
+    }
+
+    fn publish_ordered_ready(
+        &mut self,
+        key: QueryKey,
+        revision: SemanticRevision,
+        input_fingerprint: InputFingerprint,
+        product_fingerprint: ProductFingerprint,
+        value: QueryValue,
+        dependencies: Vec<DependencyEdge>,
+    ) -> Result<(), PublishError> {
         if self.canonical_entry(&key).is_some() {
             return Err(PublishError::immutable(self.revision));
         }
@@ -1145,7 +1157,7 @@ impl SemanticDb {
         self.index_query_key(&key);
         let immutable = self.canonical.as_ref();
         let local_states = &self.query_states;
-        self.index.replace_dependencies_with_leaves(key.clone(), dependencies, |dependency| {
+        self.index.install_ordered(key.clone(), dependencies, |dependency| {
             !local_states.contains_key(dependency) && immutable.is_some_and(|image| image.dependency_fingerprint(dependency).is_some())
         });
         self.record_product_transition(&key, Some(product_fingerprint));
@@ -1211,12 +1223,7 @@ impl SemanticDb {
             .map(|_| ())
     }
 
-    fn checked_observation_edges(
-        &self,
-        key: &QueryKey,
-        revision: SemanticRevision,
-        observations: impl IntoIterator<Item = SemanticObservation>,
-    ) -> Result<Vec<DependencyEdge>, LivePublicationError> {
+    fn validate_publication_target(&self, key: &QueryKey, revision: SemanticRevision) -> Result<(), LivePublicationError> {
         if self.canonical_entry(key).is_some() {
             return Err(LivePublicationError::ImmutableCanonical { key: key.clone() });
         }
@@ -1227,6 +1234,16 @@ impl SemanticDb {
             });
         }
 
+        Ok(())
+    }
+
+    fn checked_observation_edges(
+        &self,
+        key: &QueryKey,
+        revision: SemanticRevision,
+        observations: impl IntoIterator<Item = SemanticObservation>,
+    ) -> Result<Vec<DependencyEdge>, LivePublicationError> {
+        self.validate_publication_target(key, revision)?;
         let mut unique = BTreeMap::<QueryKey, ProductFingerprint>::new();
         for observation in observations {
             if observation.dependency == *key {
@@ -1320,6 +1337,48 @@ impl SemanticDb {
         Ok(())
     }
 
+    /// A recorder owns one dependent and sorts by dependency, then fingerprint.
+    /// Check the whole shape before consulting live authority, just as the
+    /// general validator does. A later conflict must win over a stale read.
+    fn checked_recorded_edges(&self, recorder: DependencyRecorder, revision: SemanticRevision) -> Result<(QueryKey, Vec<DependencyEdge>), LivePublicationError> {
+        let (key, edges) = recorder.finish_ordered();
+        self.validate_publication_target(&key, revision)?;
+        for (index, edge) in edges.iter().enumerate() {
+            if edge.dependency == key {
+                return Err(LivePublicationError::InvalidObservation { dependent: key, message: "provider observed itself".into() });
+            }
+            if index > 0 && edges[index - 1].dependency == edge.dependency {
+                return Err(LivePublicationError::InvalidObservation {
+                    dependent: key,
+                    message: format!("conflicting observations for {:?}: {:?} and {:?}", edge.dependency, edges[index - 1].observed_fingerprint, edge.observed_fingerprint),
+                });
+            }
+        }
+        for edge in &edges {
+            let current = self.dependency_fingerprint(&edge.dependency);
+            if current != Some(edge.observed_fingerprint) {
+                return Err(LivePublicationError::StaleObservation {
+                    dependency: edge.dependency.clone(),
+                    observed: edge.observed_fingerprint,
+                    current,
+                });
+            }
+        }
+        Ok((key, edges))
+    }
+
+    fn publish_recorded_product_ready(
+        &mut self,
+        revision: SemanticRevision,
+        input_fingerprint: InputFingerprint,
+        product_fingerprint: ProductFingerprint,
+        product: SemanticProduct,
+        recorder: DependencyRecorder,
+    ) -> Result<(), LivePublicationError> {
+        let (key, edges) = self.checked_recorded_edges(recorder, revision)?;
+        self.publish_validated_product(key, revision, input_fingerprint, product_fingerprint, product, edges)
+    }
+
     /// Publishes a mutable live semantic product only if every supplied
     /// observation still names the exact current product fingerprint consumed
     /// by the provider. Validation is mutation-free.
@@ -1333,7 +1392,19 @@ impl SemanticDb {
         observations: impl IntoIterator<Item = SemanticObservation>,
     ) -> Result<(), LivePublicationError> {
         let edges = self.checked_observation_edges(&key, revision, observations)?;
-        self.publish_trusted_product_ready(key.clone(), revision, input_fingerprint, product_fingerprint, product, edges)
+        self.publish_validated_product(key, revision, input_fingerprint, product_fingerprint, product, edges)
+    }
+
+    fn publish_validated_product(
+        &mut self,
+        key: QueryKey,
+        revision: SemanticRevision,
+        input_fingerprint: InputFingerprint,
+        product_fingerprint: ProductFingerprint,
+        product: SemanticProduct,
+        edges: Vec<DependencyEdge>,
+    ) -> Result<(), LivePublicationError> {
+        self.publish_ordered_product_ready(key.clone(), revision, input_fingerprint, product_fingerprint, product, edges)
             .map_err(|error| {
                 if error.is_immutable() {
                     LivePublicationError::ImmutableCanonical { key }
@@ -1359,9 +1430,21 @@ impl SemanticDb {
         product: SemanticProduct,
         dependencies: impl IntoIterator<Item = DependencyEdge>,
     ) -> Result<(), PublishError> {
+        self.publish_ordered_product_ready(key, revision, input_fingerprint, product_fingerprint, product, dependency::normalize(dependencies.into_iter().collect()))
+    }
+
+    fn publish_ordered_product_ready(
+        &mut self,
+        key: QueryKey,
+        revision: SemanticRevision,
+        input_fingerprint: InputFingerprint,
+        product_fingerprint: ProductFingerprint,
+        product: SemanticProduct,
+        dependencies: Vec<DependencyEdge>,
+    ) -> Result<(), PublishError> {
         let query_value = product.to_query_value();
         let product = Arc::new(product);
-        self.publish_ready(key.clone(), revision, input_fingerprint, product_fingerprint, query_value, dependencies)?;
+        self.publish_ordered_ready(key.clone(), revision, input_fingerprint, product_fingerprint, query_value, dependencies)?;
         self.remember_last_known_good(&key);
         self.products.insert(key.clone(), product);
         if let Some(product) = self.products.get(&key) {
@@ -1406,7 +1489,10 @@ impl SemanticDb {
         if *previous_product != product_fingerprint || !self.is_reusable(key, previous_input) {
             return false;
         }
-        let Some(previous) = self.products.get(key).and_then(|product| product.as_callable_signature()) else {
+        let Some(product) = self.products.get(key) else {
+            return false;
+        };
+        let Some(previous) = product.as_callable_signature() else {
             return false;
         };
         let Some(contract) = self.product(&contract_key).and_then(|product| product.as_callable_declaration_contract()) else {
@@ -1414,6 +1500,16 @@ impl SemanticDb {
         };
         if signature.declaration_contract() != **contract || previous.parameters.len() != signature.parameters.len() {
             return false;
+        }
+        // Most baseline signatures survive an unrelated body edit verbatim.
+        // Revalidate the row, but avoid journaling and replacing two identical
+        // products. A provenance or diagnostic change still needs projection.
+        if previous_input == current_input
+            && previous == &signature
+            && product.as_callable_signature_diagnostics() == Some(&diagnostics)
+            && self.last_known_good.get(key).is_some_and(|good| Arc::ptr_eq(product, good))
+        {
+            return self.validate_reuse(key, current_input);
         }
         // Do not infer equivalence from a matching digest alone. This also
         // excludes changes to inferred return evidence and validation state.
@@ -1811,6 +1907,36 @@ mod transaction_tests {
 
     fn empty_diagnostics() -> SemanticProduct {
         SemanticProduct::ModuleDiagnostics(Arc::from([]))
+    }
+
+    #[test]
+    fn recorded_publication_preserves_validation_and_error_precedence() {
+        let module = ModuleId::universe_root();
+        let key = QueryKey::ModuleDiagnostics(module.clone());
+        let a = QueryKey::PublicExport(module.clone(), "a".into());
+        let b = QueryKey::PublicExport(module, "b".into());
+        let mut db = SemanticDb::new();
+        let revision = db.begin_revision();
+        db.publish_ready(a.clone(), revision, InputFingerprint::ZERO, ProductFingerprint::new(1), super::QueryValue::from_bytes([]), []).unwrap();
+        for reads in [
+            vec![],
+            vec![(&a, 1), (&a, 1)],
+            vec![(&a, 2)],
+            vec![(&a, 2), (&b, 4), (&b, 3)],
+            vec![(&key, 1), (&a, 2)],
+            vec![(&b, 3), (&a, 2)],
+        ] {
+            let mut recorder = super::DependencyRecorder::new(key.clone());
+            for (dependency, fp) in reads {
+                recorder.record(dependency.clone(), ProductFingerprint::new(fp));
+            }
+            let observations = recorder.clone().finish().into_iter().map(|edge| super::SemanticObservation {
+                dependency: edge.dependency,
+                observed_fingerprint: edge.observed_fingerprint,
+            });
+            let expected = db.checked_observation_edges(&key, revision, observations);
+            assert_eq!(db.checked_recorded_edges(recorder, revision).map(|(_, edges)| edges), expected);
+        }
     }
 
     #[test]

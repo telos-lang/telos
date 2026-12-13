@@ -2,14 +2,14 @@
 
 use crate::types::LocalConstraint;
 use crate::checker::context::CheckingContext;
-use crate::checker::flow::graph::{ExecutableFlowAttachment, FlowGraph, FlowNodeKind};
+use crate::checker::flow::graph::{ExecutableFlowAttachment, FlowGraph};
 use crate::checker::flow::state::{FlowFixpointKey, FlowInvariantFailure, FlowState};
 use crate::checker::loop_analysis::{LoopConvergence, LoopFixpoint, LoopStepResult};
 use crate::identity::{BindingId, FlowEdgeId, FlowNodeId};
 use crate::types::LocalType;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-/// Complete transfer-input snapshot used to detect whether a CFG node's incoming
+/// Loop-local snapshot used to detect whether a CFG node's incoming
 /// abstract state (flow facts + local binding types + active local constraints) changed.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct TransferInputSnapshot {
@@ -20,6 +20,13 @@ pub(crate) struct TransferInputSnapshot {
 }
 
 impl TransferInputSnapshot {
+    fn matches(&self, ctx: &CheckingContext<'_>, flow: &FlowState) -> bool {
+        self.fixpoint_key == flow.fixpoint_key()
+            && self.poisoned == flow.is_poisoned()
+            && &self.local_binding_types == ctx.local_binding_types()
+            && self.active_local_constraints == ctx.active_local_constraints
+    }
+
     pub(crate) fn capture(ctx: &CheckingContext<'_>, flow: &FlowState) -> Self {
         Self {
             fixpoint_key: flow.fixpoint_key(),
@@ -28,6 +35,14 @@ impl TransferInputSnapshot {
             active_local_constraints: ctx.active_local_constraints.clone(),
         }
     }
+}
+
+/// A partial transfer traversal has no publishable output.
+#[derive(Debug)]
+pub(crate) enum GraphSolveResult<'solver> {
+    Converged(&'solver BTreeMap<FlowEdgeId, FlowState>),
+    Exhausted { steps: usize },
+    Cancelled,
 }
 
 /// Dirty-worklist CFG solver tracking per-edge states and per-node input snapshots.
@@ -97,18 +112,32 @@ impl CfgWorklistSolver {
         entry_state: &FlowState,
         max_steps: usize,
         mut eval_node: impl FnMut(&mut CheckingContext<'_>, FlowNodeId, &FlowState) -> Vec<(FlowEdgeId, FlowState)>,
-    ) -> Result<BTreeMap<FlowNodeId, FlowState>, FlowInvariantFailure> {
+    ) -> Result<GraphSolveResult<'_>, FlowInvariantFailure> {
+        // Snapshots are local to this solve. A new graph can reuse node IDs.
+        self.node_snapshots.clear();
+        self.edge_states.clear();
+        self.dirty_queue.clear();
+        self.dirty_set.clear();
         let Some(entry_node) = graph.entry() else {
-            return Ok(BTreeMap::new());
+            return Ok(GraphSolveResult::Converged(&self.edge_states));
         };
 
-        let mut node_outputs: BTreeMap<FlowNodeId, FlowState> = BTreeMap::new();
         self.enqueue(entry_node);
 
         let mut steps = 0usize;
-        while let Some(node_id) = self.pop_dirty() {
-            if ctx.has_terminal_control_status() || steps >= max_steps {
-                break;
+        loop {
+            if ctx.is_cancelled() {
+                return Ok(GraphSolveResult::Cancelled);
+            }
+            if ctx.has_terminal_control_status() {
+                return Ok(GraphSolveResult::Exhausted { steps });
+            }
+            let Some(node_id) = self.pop_dirty() else {
+                return Ok(GraphSolveResult::Converged(&self.edge_states));
+            };
+            if steps >= max_steps {
+                self.enqueue(node_id);
+                return Ok(GraphSolveResult::Exhausted { steps });
             }
             let Some(node) = graph.node(&node_id) else {
                 continue;
@@ -144,21 +173,29 @@ impl CfgWorklistSolver {
 
             steps += 1;
             self.evaluations += 1;
-            let outgoing = eval_node(ctx, node_id, &joined_in);
-            if let Some(first_out) = outgoing.first() {
-                node_outputs.insert(node_id, first_out.1.clone());
-            } else if matches!(node.kind, FlowNodeKind::Exit | FlowNodeKind::Throw) {
-                node_outputs.insert(node_id, joined_in);
+            let outgoing = if joined_in.is_reachable() {
+                eval_node(ctx, node_id, &joined_in)
+            } else {
+                Vec::new()
+            };
+            // A previously active successor can disappear on a later transfer.
+            // Explicitly retract it so the old contribution cannot survive a join.
+            for &id in &node.successors {
+                if self.edge_states.get(&id).is_some_and(FlowState::is_reachable)
+                    && !outgoing.iter().any(|(edge, _)| *edge == id)
+                    && let Some(edge) = graph.edge(&id)
+                {
+                    self.update_edge_state(id, edge.target, FlowState::unreachable());
+                }
             }
-
             for (edge_id, edge_flow) in outgoing {
-                if let Some(edge) = graph.edge(&edge_id) {
+                if let Some(edge) = graph.edge(&edge_id)
+                    && edge.source == node_id
+                {
                     self.update_edge_state(edge_id, edge.target, edge_flow);
                 }
             }
         }
-
-        Ok(node_outputs)
     }
 
     /// Bounded loop-header fixed-point solver using `TransferInputSnapshot` stability
@@ -211,10 +248,8 @@ impl CfgWorklistSolver {
             });
             let step = step_res.expect("probe must execute");
 
-            let reachable_backedges: Vec<FlowState> =
-                step.backedge_states().filter(|s| s.is_reachable()).cloned().collect();
-
-            if reachable_backedges.is_empty() {
+            let mut reachable_backedges = step.backedge_states().filter(|s| s.is_reachable()).peekable();
+            let Some(first) = reachable_backedges.next() else {
                 if had_reachable_backedge {
                     // Retract backedges to FlowState::unreachable(): loop header now receives only entry.
                     self.retracted_edges += 1;
@@ -229,20 +264,18 @@ impl CfgWorklistSolver {
                     header,
                     convergence: LoopConvergence::Stable { iterations },
                 });
-            }
+            };
 
             had_reachable_backedge = true;
-            if reachable_backedges.len() == 1
-                && TransferInputSnapshot::capture(ctx, &reachable_backedges[0]) == current_snapshot
-            {
+            if reachable_backedges.peek().is_none() && current_snapshot.matches(ctx, first) {
                 return Ok(LoopFixpoint {
                     header,
                     convergence: LoopConvergence::Stable { iterations },
                 });
             }
 
-            let mut candidate_states = vec![entry.clone()];
-            candidate_states.extend(reachable_backedges);
+            let mut candidate_states = vec![entry.clone(), first.clone()];
+            candidate_states.extend(reachable_backedges.cloned());
 
             let candidate = ctx.control.relation(|budget, cancel| {
                 FlowState::join_with_hierarchy_with_control(
@@ -418,7 +451,20 @@ mod tests {
             })
             .expect("diamond converges");
 
+        let GraphSolveResult::Converged(outputs) = outputs else { panic!("expected a complete solution") };
         assert!(!outputs.is_empty());
         assert_eq!(solver.evaluations, graph.node_count());
+
+        let mut limited = CfgWorklistSolver::new();
+        let terminal = limited.solve_graph_with_transfers(&mut ctx, &graph, &attachment, &entry, 0, |_, _, _| unreachable!()).unwrap();
+        assert!(matches!(terminal, GraphSolveResult::Exhausted { steps: 0 }));
+        assert_eq!(limited.evaluations, 0);
+
+        let mut cancelled = CfgWorklistSolver::new();
+        let result = cancelled.solve_graph_with_transfers(&mut ctx, &graph, &attachment, &entry, 32, |ctx, _, _| {
+            ctx.control.cancellation.cancel();
+            Vec::new()
+        }).unwrap();
+        assert!(matches!(result, GraphSolveResult::Cancelled));
     }
 }

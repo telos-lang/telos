@@ -189,6 +189,124 @@ impl Fixture {
 }
 
 #[test]
+fn compiler_only_library_product_parity_and_cache_isolation() {
+    use telos_compiler_artifact::section::SectionKind;
+    use telos_core::incremental::{Disposition, PackageStateDir};
+
+    let fixture = Fixture::new();
+    let full_path = fixture._scratch.path().join("full-library.telosc");
+    let compiler_path = fixture._scratch.path().join("compiler-library.telosc");
+    let state_path = fixture.app_dir.join(".telos");
+    let state = PackageStateDir::open(&state_path).unwrap();
+    let mut full = fixture.plan(fixture.keys_digest(), fixture.keys_path.clone());
+    full.outputs = OutputRequest::FreezePackageArtifact { artifact: full_path.clone() };
+    let mut compiler = full.clone();
+    compiler.outputs = OutputRequest::FreezeCompilerPackageArtifact {
+        artifact: compiler_path.clone(),
+    };
+    let full = ValidatedBuildPlan::new(full).unwrap();
+    let compiler = ValidatedBuildPlan::new(compiler).unwrap();
+    let options = telos_core::modules::PackageBuildOptions::default();
+
+    let build =
+        |plan: &ValidatedBuildPlan, cold| build_package_artifact_incremental(plan, &fixture.universe, &fixture.limits, &options, &state_path, cold).unwrap();
+    #[cfg(feature = "perf-observability")]
+    let measure = |name: &str, plan: &ValidatedBuildPlan| {
+        use telos_observability::{ObservabilityLevel, PerfRecorder, PerfRunMetadata};
+        let recorder = PerfRecorder::new(PerfRunMetadata::new(name, ObservabilityLevel::Detailed));
+        let report = {
+            let _guard = recorder.context().install_current_thread();
+            build(plan, true)
+        };
+        let perf = recorder.report();
+        use telos_observability::PerfPhase::*;
+        for phase in [
+            PackageGraphRealization,
+            PackageDependencyAdmission,
+            PackageCapture,
+            PackageCompilerProjection,
+            PackageVmCreate,
+            PackagePrefixInstall,
+            PackageExecutableCapture,
+            PackageExecutableValidate,
+            PackageExecutableAttach,
+            PackagePublicationAdmission,
+        ] {
+            let spans = perf.spans.iter().filter(|span| span.phase == phase).collect::<Vec<_>>();
+            let elapsed_ns = spans.iter().map(|span| span.duration_ns).sum::<u64>();
+            println!("product={name} phase={phase:?} count={} elapsed_ms={:.3}", spans.len(), elapsed_ns as f64 / 1e6);
+            let executable_only = matches!(
+                phase,
+                PackageVmCreate | PackagePrefixInstall | PackageExecutableCapture | PackageExecutableValidate | PackageExecutableAttach
+            );
+            assert_eq!(spans.len(), usize::from(name == "full" || !executable_only), "{name} {phase:?}");
+        }
+        println!("product={name} elapsed_ms={:.3}", perf.elapsed_ns as f64 / 1e6);
+        report
+    };
+
+    #[cfg(feature = "perf-observability")]
+    let full_report = measure("full", &full);
+    #[cfg(not(feature = "perf-observability"))]
+    let full_report = build(&full, true);
+    let full_bytes = std::fs::read(&full_path).unwrap();
+    let full_manifest = state.read_manifest(&full_report.generation).unwrap();
+
+    #[cfg(feature = "perf-observability")]
+    let compiler_report = measure("compiler", &compiler);
+    #[cfg(not(feature = "perf-observability"))]
+    let compiler_report = build(&compiler, true);
+    let compiler_bytes = std::fs::read(&compiler_path).unwrap();
+    let compiler_manifest = state.read_manifest(&compiler_report.generation).unwrap();
+    assert_ne!(full_manifest.profile, compiler_manifest.profile);
+    assert_ne!(full_report.generation, compiler_report.generation);
+    assert_ne!(full_report.artifact_digest, compiler_report.artifact_digest);
+    assert!(full_report.stats.executable_modules_rebuilt > 0);
+    assert_eq!(compiler_report.stats.executable_modules_rebuilt, 0);
+    assert_eq!(compiler_report.stats.executable_modules_reused, 0);
+
+    let full_view = TeloscContainerView::parse(&full_bytes, &fixture.limits).unwrap();
+    let compiler_view = TeloscContainerView::parse(&compiler_bytes, &fixture.limits).unwrap();
+    assert!(full_view.get_section(SectionKind::Executable).is_some());
+    assert!(compiler_view.get_section(SectionKind::Executable).is_none());
+    for section in compiler_view.directory() {
+        assert_eq!(
+            compiler_view.get_section(section.kind),
+            full_view.get_section(section.kind),
+            "{:?}",
+            section.kind
+        );
+    }
+    assert_eq!(compiler_view.header().interface_digest, full_view.header().interface_digest);
+    assert_eq!(compiler_view.header().semantic_digest, full_view.header().semantic_digest);
+    assert_eq!(compiler_view.header().query_digest, full_view.header().query_digest);
+    assert_eq!(compiler_view.header().metadata_digest, full_view.header().metadata_digest);
+    let deps = std::slice::from_ref(&fixture.keys_bytes);
+    let loaded = telos_core::modules::load_package_telosc_from_bytes(&compiler_bytes, &fixture.universe, deps, &fixture.limits).unwrap();
+    let loaded_full = telos_core::modules::load_package_telosc_from_bytes(&full_bytes, &fixture.universe, deps, &fixture.limits).unwrap();
+    assert!(!loaded.is_executable());
+    assert!(loaded_full.is_executable());
+    assert_eq!(loaded.identity, loaded_full.identity);
+    assert_eq!(
+        loaded.modules().into_iter().collect::<std::collections::BTreeSet<_>>(),
+        loaded_full.modules().into_iter().collect::<std::collections::BTreeSet<_>>()
+    );
+    assert_eq!(std::fs::read(&full_path).unwrap(), full_bytes);
+    assert_eq!(state.read_current(&full_manifest.profile), Some(full_report.generation));
+
+    let unchanged = build(&compiler, false);
+    assert_eq!(unchanged.disposition, Disposition::Unchanged);
+    assert_eq!(unchanged.generation, compiler_report.generation);
+    assert_eq!(unchanged.stats.executable_modules_rebuilt, 0);
+    assert_eq!(unchanged.stats.executable_modules_reused, 0);
+    let runnable = build(&full, false);
+    assert_eq!(runnable.disposition, Disposition::Unchanged);
+    assert_eq!(runnable.generation, full_report.generation);
+    assert_eq!(std::fs::read(&full_path).unwrap(), full_bytes);
+    println!("full_bytes={} compiler_bytes={}", full_bytes.len(), compiler_bytes.len());
+}
+
+#[test]
 fn package_state_fingerprints_realized_source_entry() {
     use telos_core::incremental::Disposition;
     let fixture = Fixture::new();
@@ -343,14 +461,81 @@ fn corrupt_or_foreign_artifact_authority_fails_without_source_fallback() {
 }
 
 #[test]
+#[ignore = "qualification requires the pinned Universe artifact"]
+fn qualified_universe_has_verified_intrinsic_authority() {
+    let universe = shared_universe(&ValidationLimits::default());
+    assert!(telos_semantic::RuntimeIntrinsicRegistry::verified_artifact_authority(&universe.formal_image).is_some());
+}
+
+#[test]
+fn shared_universe_fingerprints_charge_the_original_copy_budget() {
+    use telos_semantic::canonical_image::CanonicalDependencyFingerprints;
+    use telos_type_meta::allocation::AllocationBudget;
+
+    let universe = shared_universe(&ValidationLimits::default());
+    let image = &universe.formal_image;
+    let reference = image.dependency_fingerprints();
+    let mut budget = AllocationBudget::new(usize::MAX);
+    let expected = reference.clone_with_allocation_budget(&mut budget).unwrap();
+    let charge = budget.requested();
+    assert!(charge > 0);
+    for _ in 0..2 {
+        let mut exact = AllocationBudget::new(charge);
+        let actual = image.share_dependency_fingerprints(&mut exact).unwrap();
+        assert_eq!(exact.remaining(), 0);
+        assert!(actual.iter().eq(expected.iter()));
+    }
+    let mut exact = AllocationBudget::new(charge);
+    let shared = image.share_dependency_fingerprints(&mut exact).unwrap();
+    let (CanonicalDependencyFingerprints::Frozen(a), CanonicalDependencyFingerprints::Frozen(b)) = (reference, shared) else {
+        panic!("artifact evidence must be frozen");
+    };
+    assert!(Arc::ptr_eq(a, &b));
+    let mut cold = AllocationBudget::new(charge - 1);
+    let mut warm = cold.clone();
+    let expected = reference.clone_with_allocation_budget(&mut cold).unwrap_err();
+    let actual = image.share_dependency_fingerprints(&mut warm).unwrap_err();
+    assert_eq!(expected.to_string(), actual.to_string());
+    assert_eq!(warm.requested(), cold.requested());
+    eprintln!("fingerprint copy charge={charge} rows={}", reference.iter().count());
+}
+
+#[test]
 fn authenticated_transport_is_local_to_one_admission_and_limit_policy() {
     use telos_core::modules::package_executable::load_package_telosc;
 
     let fixture = Fixture::new();
+    let transaction = telos_core::toolchain::ArtifactDecodeTransaction::default();
+    let _guard = transaction.enter();
     let load = |limits: &ValidationLimits| load_package_telosc(&fixture.keys_path, &fixture.universe, &[], limits);
     let admitted = load(&fixture.limits).expect("first valid admission");
     assert!(admitted.is_executable());
     let modules = admitted.modules();
+
+    let mut wrong_version = fixture.plan(fixture.keys_digest(), fixture.keys_path.clone());
+    wrong_version.request.action = BuildAction::Check;
+    wrong_version.outputs = OutputRequest::CheckOnly;
+    wrong_version.projects[1].package.version = "0.2.0".into();
+    let ProjectInputAuthority::Artifact(claim) = &mut wrong_version.projects[1].input else {
+        unreachable!();
+    };
+    claim.authorized_version = "0.2.0".into();
+    let foreign = ValidatedBuildPlan::new(wrong_version).expect("consistent claim for a different package version");
+    let wrong_claim = || {
+        check_package(&foreign, &fixture.universe, &fixture.limits)
+            .expect_err("a portable hit cannot authorize a different version")
+            .to_string()
+    };
+    let cached_error = wrong_claim();
+    drop(_guard);
+    assert_eq!(cached_error, wrong_claim());
+    let _guard = transaction.enter();
+
+    let repeated = load(&fixture.limits).expect("shared portable decode still composes against the receiving graph");
+    assert_eq!(repeated.modules(), modules);
+    assert_eq!(repeated.project, admitted.project);
+    std::fs::write(&fixture.keys_path, &fixture.keys_bytes[..fixture.keys_bytes.len() - 1]).unwrap();
+    assert!(load(&fixture.limits).is_err(), "a truncated file cannot reuse the cached wire");
 
     // The same path after mutation is a new admission, not a reusable receipt.
     let mut corrupt = fixture.keys_bytes.clone();
@@ -387,6 +572,141 @@ fn plan_naming_a_different_universe_is_rejected() {
     let plan = ValidatedBuildPlan::new(plan).expect("structurally valid plan");
     let error = freeze_package_artifact(&plan, &fixture.universe, &fixture.limits).expect_err("universe mismatch must fail");
     assert!(matches!(error, PlanExecutionError::UniverseDigestMismatch), "{error}");
+}
+
+#[test]
+fn retained_package_check_revalidates_bytes_and_recovers_after_failure() {
+    let fixture = Fixture::new();
+    let mut request = fixture.plan(fixture.keys_digest(), fixture.keys_path.clone());
+    request.request.action = BuildAction::Check;
+    request.outputs = OutputRequest::CheckOnly;
+    let plan = ValidatedBuildPlan::new(request).unwrap();
+    let mut owner = RetainedPackageCheck::new(&fixture.universe, fixture.limits);
+    let main = fixture.app_dir.join("src/main.telos");
+    let original = std::fs::read_to_string(&main).unwrap();
+    let edited = original.replace("Key.call(3)", "Key.call(4)");
+    assert_ne!(original, edited);
+    let check = |owner: &mut RetainedPackageCheck<'_>| {
+        let fresh = check_package(&plan, &fixture.universe, &fixture.limits);
+        #[cfg(feature = "perf-observability")]
+        let recorder = telos_observability::PerfRecorder::new(telos_observability::PerfRunMetadata::new(
+            "retained-check", telos_observability::ObservabilityLevel::Detailed,
+        ));
+        let start = std::time::Instant::now();
+        let retained = {
+            #[cfg(feature = "perf-observability")]
+            let _guard = recorder.context().install_current_thread();
+            owner.check(&plan)
+        };
+        let elapsed = start.elapsed();
+        assert_eq!(fresh.as_ref().err().map(ToString::to_string), retained.as_ref().err().map(ToString::to_string));
+        #[cfg(feature = "perf-observability")]
+        if let Ok(disposition) = &retained {
+            use telos_observability::PerfPhase::*;
+            let report = recorder.report();
+            let count = |phase| report.spans.iter().filter(|s| s.phase == phase).count();
+            eprintln!(
+                "{disposition:?}: {elapsed:?}, admissions={}, decodes={}, generations={}, updates={}, providers={}",
+                count(ArtifactAdmissionSet), count(ArtifactAdmissionDecode), count(ArtifactAdmissionSemanticGeneration),
+                count(SemanticUpdate), count(CallableBodyChecker),
+            );
+            if matches!(disposition, CheckDisposition::Exact | CheckDisposition::Updated) {
+                for phase in [
+                    ArtifactAdmissionSet, ArtifactAdmissionDecode, ArtifactAdmissionSemanticGeneration, PackageExecutableValidate,
+                    UniverseArtifactExecutableValidate, UniverseArtifactSemanticImport,
+                ] {
+                    assert_eq!(count(phase), 0, "retained request repeated {phase:?}");
+                }
+            }
+            if *disposition == CheckDisposition::Exact {
+                assert_eq!(count(SemanticUpdate), 0);
+                assert_eq!(count(CallableBodyChecker), 0);
+            }
+        }
+        #[cfg(not(feature = "perf-observability"))]
+        eprintln!("retained check took {elapsed:?}");
+        retained
+    };
+    assert_eq!(check(&mut owner).unwrap(), CheckDisposition::Initialized);
+    assert_eq!(check(&mut owner).unwrap(), CheckDisposition::Exact);
+    std::fs::write(&main, &edited).unwrap();
+    assert_eq!(check(&mut owner).unwrap(), CheckDisposition::Updated);
+    // Changing the source inventory requires discovery even with an identical plan.
+    let entry = fixture.app_dir.join("src/.telos");
+    let helper = fixture.app_dir.join("src/helper.telos");
+    std::fs::write(&entry, "expose .main\nexpose .helper\n").unwrap();
+    std::fs::write(&helper, "export value\nlet value = 1\n").unwrap();
+    assert_eq!(check(&mut owner).unwrap(), CheckDisposition::Initialized);
+    assert_eq!(check(&mut owner).unwrap(), CheckDisposition::Exact);
+    std::fs::write(&helper, "export value\nlet value = 2\n").unwrap();
+    assert_eq!(check(&mut owner).unwrap(), CheckDisposition::Updated);
+    std::fs::remove_file(&helper).unwrap();
+    std::fs::write(&entry, "expose .main\n").unwrap();
+    assert_eq!(check(&mut owner).unwrap(), CheckDisposition::Initialized);
+    std::fs::write(&main, "from keys.key import Key\nlet broken: Int = \"wrong\"\n").unwrap();
+    assert!(check(&mut owner).is_err());
+    std::fs::write(&main, &edited).unwrap();
+    assert_eq!(check(&mut owner).unwrap(), CheckDisposition::Exact);
+    std::fs::write(&main, &original).unwrap();
+    assert_eq!(check(&mut owner).unwrap(), CheckDisposition::Initialized);
+    std::fs::write(&fixture.keys_path, &fixture.keys_bytes[..64]).unwrap();
+    assert!(check(&mut owner).is_err());
+    std::fs::write(&fixture.keys_path, &fixture.keys_bytes).unwrap();
+    assert_eq!(check(&mut owner).unwrap(), CheckDisposition::Exact);
+    assert!(!fixture.app_dir.join(".telos").exists());
+}
+
+#[cfg(feature = "perf-observability")]
+#[test]
+fn retained_body_edit_checks_only_the_changed_provider() {
+    use telos_observability::{ObservabilityLevel, PerfPhase, PerfRecorder, PerfRunMetadata};
+
+    let fixture = Fixture::new();
+    let mut request = fixture.plan(fixture.keys_digest(), fixture.keys_path.clone());
+    request.request.action = BuildAction::Check;
+    request.outputs = OutputRequest::CheckOnly;
+    let plan = ValidatedBuildPlan::new(request).unwrap();
+    let mut owner = RetainedPackageCheck::new(&fixture.universe, fixture.limits);
+    let src = fixture.app_dir.join("src");
+    std::fs::write(src.join(".telos"), "expose .main\nexpose .sibling\n").unwrap();
+    std::fs::write(src.join("sibling.telos"), "class Sibling { untouched() -> Int { 2 } }\nexport Sibling\n").unwrap();
+    for (value, expected) in [
+        (1, CheckDisposition::Initialized),
+        (1, CheckDisposition::Exact),
+        (3, CheckDisposition::Updated),
+        (1, CheckDisposition::Updated),
+    ] {
+        std::fs::write(
+            src.join("main.telos"),
+            format!("class Main {{ edited() -> Int {{ {value} }} }}\nexport Main\n"),
+        )
+        .unwrap();
+        check_package(&plan, &fixture.universe, &fixture.limits).expect("cold check");
+        let recorder = PerfRecorder::new(PerfRunMetadata::new("independent-sibling", ObservabilityLevel::Detailed));
+        let actual = {
+            let _guard = recorder.context().install_current_thread();
+            owner.check(&plan).unwrap()
+        };
+        assert_eq!(actual, expected);
+        let report = recorder.report();
+        let by_id = report.spans.iter().map(|span| (span.id, span)).collect::<std::collections::BTreeMap<_, _>>();
+        let mut providers = Vec::new();
+        for check in report.spans.iter().filter(|span| span.phase == PerfPhase::CallableBodyChecker) {
+            let mut parent = check;
+            while parent.phase != PerfPhase::CallableBodyRequest {
+                parent = by_id[&parent.parent_id.expect("checker has an owning request")];
+            }
+            providers.push(&parent.tags["callable_key"]);
+        }
+        eprintln!("{actual:?} value={value} providers={providers:?}");
+        let edited = providers.iter().filter(|key| key.contains("edited")).count();
+        let sibling = providers.iter().filter(|key| key.contains("untouched")).count();
+        assert_eq!(edited > 0, actual != CheckDisposition::Exact);
+        assert_eq!(sibling > 0, actual == CheckDisposition::Initialized);
+        if actual == CheckDisposition::Exact {
+            assert!(providers.is_empty());
+        }
+    }
 }
 
 #[test]

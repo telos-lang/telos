@@ -2415,7 +2415,7 @@ fn executable_semantic_projection(
     }
 }
 
-fn finalize_analyzed_link_with_availability(
+pub(super) fn finalize_analyzed_link_with_availability(
     linker: &ModuleLinker,
     semantic: &telos_modules::SemanticLinkedProgram,
     snapshot: &telos_semantic::SemanticSnapshot,

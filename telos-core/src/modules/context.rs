@@ -308,8 +308,8 @@ impl ModuleExecutionContext {
                     }
                     let slot = vm.heap.module_mut(target_obj).declare(target_sym)?;
                     let declaration = telos_modules::DeclarationId::new(target_module, target_name.to_string().into_boxed_str());
-                    if !vm.is_canonical_none_singleton_binding(&declaration)
-                        && let Some(class_id) = vm.resolve_universe_declaration_class(&declaration)
+                    if let Some(class_id) = vm.resolve_universe_declaration_class(&declaration)
+                        && class_id != vm.universe.classes.none_class
                     {
                         vm.heap.module_mut(target_obj).set_global(slot, crate::value::Value::obj(class_id))?;
                     }

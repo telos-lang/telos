@@ -66,7 +66,7 @@ fn native_core_available(resolver: &dyn TypeResolver, declarations: &Declaration
         })
 }
 
-struct NativeSignatureDispatch {
+struct NativeDispatchSnapshot {
     dispatch: SurfaceDispatchResolver,
     // Replay native binder registrations in catalog order, preserving the
     // current owner/index mapping and source attachments of the old constructor.
@@ -77,22 +77,25 @@ struct NativeSignatureDispatch {
     parameters: usize,
 }
 
-/// One signature phase of a single candidate workspace update. The declaration
+/// One compatible semantic phase of a single candidate workspace update. The declaration
 /// table is borrowed immutably and only the caller's one append-only working
 /// store is used. Never retain across revisions or divergent store clones.
-pub(crate) struct NativeSignatureContextCache<'d> {
+pub(crate) struct NativeCheckingContextCache<'d> {
     declarations: &'d DeclarationTypeTable,
-    complete: Option<NativeSignatureDispatch>,
-    incomplete: Option<NativeSignatureDispatch>,
+    complete: Option<NativeDispatchSnapshot>,
+    incomplete: Option<NativeDispatchSnapshot>,
     // The exact linked name resolver is borrowed for this phase. Its static
     // definition table is the only mutable input of unqualified type-name
     // lookup; a changed immutable table invalidates every availability receipt.
     name_resolver: Option<&'d crate::resolver::LinkedTypeResolver>,
     availability_definitions: Option<Arc<crate::static_definition::StaticDefinitionTable>>,
     availability: HashMap<ModuleId, bool>,
+    enabled: bool,
+    #[cfg(feature = "perf-observability")]
+    origin: &'static str,
 }
 
-impl<'d> NativeSignatureContextCache<'d> {
+impl<'d> NativeCheckingContextCache<'d> {
     pub(crate) fn new(declarations: &'d DeclarationTypeTable) -> Self {
         Self {
             declarations,
@@ -101,11 +104,27 @@ impl<'d> NativeSignatureContextCache<'d> {
             name_resolver: None,
             availability_definitions: None,
             availability: HashMap::new(),
+            enabled: true,
+            #[cfg(feature = "perf-observability")]
+            origin: "signature",
         }
     }
 
     pub(crate) fn with_linked_resolver(declarations: &'d DeclarationTypeTable, resolver: &'d crate::resolver::LinkedTypeResolver) -> Self {
         Self { name_resolver: Some(resolver), ..Self::new(declarations) }
+    }
+
+    /// Phase-local reuse with a fresh-constructor control for matched debug
+    /// measurements. The control is only available in observability builds.
+    pub(crate) fn for_semantic_phase(declarations: &'d DeclarationTypeTable, resolver: &'d crate::resolver::LinkedTypeResolver, _origin: &'static str) -> Self {
+        let cache = Self::with_linked_resolver(declarations, resolver);
+        #[cfg(feature = "perf-observability")]
+        let cache = Self {
+            enabled: std::env::var_os("TELOS_PERF_FRESH_NATIVE_DISPATCH").is_none(),
+            origin: _origin,
+            ..cache
+        };
+        cache
     }
 
     fn native_availability(&mut self, resolver: &dyn TypeResolver, module: &ModuleId) -> (bool, bool) {
@@ -148,6 +167,7 @@ impl<'d> NativeSignatureContextCache<'d> {
         let (complete, _availability_hit) = self.native_availability(resolver, module);
         #[cfg(feature = "perf-observability")]
         if let Some(mut span) = availability {
+            span.tag("origin", self.origin.to_string());
             span.tag("hit", _availability_hit.to_string());
             span.finish(telos_observability::PerfOutcome::Success);
         }
@@ -167,6 +187,8 @@ impl<'d> NativeSignatureContextCache<'d> {
         });
         #[cfg(feature = "perf-observability")]
         if let Some(mut span) = reuse {
+            span.tag("origin", self.origin.to_string());
+            span.tag("complete", complete.to_string());
             span.tag("hit", reusable.to_string());
             span.finish(telos_observability::PerfOutcome::Success);
         }
@@ -191,7 +213,7 @@ impl<'d> NativeSignatureContextCache<'d> {
                 }
             }
             ensure_core_object_type_tests(store, self.declarations, &mut dispatch);
-            *entry = Some(NativeSignatureDispatch {
+            *entry = Some(NativeDispatchSnapshot {
                 dispatch,
                 binders,
                 store_id: store.id(),
@@ -200,7 +222,9 @@ impl<'d> NativeSignatureContextCache<'d> {
                 parameters: store.parameter_count(),
             });
             #[cfg(feature = "perf-observability")]
-            if let Some(span) = span {
+            if let Some(mut span) = span {
+                span.tag("origin", self.origin.to_string());
+                span.tag("complete", complete.to_string());
                 span.finish(telos_observability::PerfOutcome::Success);
             }
         }
@@ -2062,16 +2086,16 @@ impl<'a> CheckingContext<'a> {
     }
 
     /// Borrow the exact native-only authority, not the evolving workspace dispatch.
-    pub(crate) fn new_for_signature(
+    pub(crate) fn new_with_scoped_native_dispatch(
         store: &'a mut TypeStore,
         hierarchy: &'a dyn TypeHierarchy,
         resolver: &'a dyn TypeResolver,
         name_resolver: &dyn TypeResolver,
         declarations: &'a DeclarationTypeTable,
         current_module: ModuleId,
-        cache: Option<&'a mut NativeSignatureContextCache<'_>>,
+        cache: Option<&'a mut NativeCheckingContextCache<'_>>,
     ) -> Self {
-        if let Some(cache) = cache {
+        if let Some(cache) = cache.filter(|cache| cache.enabled) {
             assert!(std::ptr::eq(declarations, cache.declarations));
             let dispatch = cache.dispatch(store, name_resolver, &current_module);
             Self::new_with_dispatch_ref(store, hierarchy, resolver, declarations, dispatch, current_module)
@@ -8487,7 +8511,7 @@ mod tests {
 
     #[test]
     fn native_availability_receipts_are_module_and_static_definition_scoped() {
-        use super::{NativeSignatureContextCache, native_core_available};
+        use super::{NativeCheckingContextCache, native_core_available};
         let baseline = crate::canonical_baseline::canonical_universe_semantic_baseline();
         let declarations = &baseline.base_declarations;
         let resolver = crate::resolver::LinkedTypeResolver::new(
@@ -8496,7 +8520,7 @@ mod tests {
             ModuleId::universe_root(),
         );
         let module = ModuleId::universe_root();
-        let mut cache = NativeSignatureContextCache::with_linked_resolver(declarations, &resolver);
+        let mut cache = NativeCheckingContextCache::with_linked_resolver(declarations, &resolver);
         let expected = native_core_available(&resolver, declarations, &module);
         assert_eq!(cache.native_availability(&resolver, &module), (expected, false));
         assert_eq!(cache.native_availability(&resolver, &module), (expected, true));
@@ -8515,7 +8539,7 @@ mod tests {
 
     #[test]
     fn native_signature_cache_restores_binders_and_isolates_incomplete_authority() {
-        use super::{NativeSignatureContextCache, native_core_available};
+        use super::{NativeCheckingContextCache, native_core_available};
         let module = ModuleId::universe_root();
         let baseline = crate::canonical_baseline::canonical_universe_semantic_baseline();
         let mut store = baseline.store.clone();
@@ -8523,7 +8547,7 @@ mod tests {
         let resolver = SimpleTypeResolver::new();
         let hierarchy = MapTypeHierarchy::new();
         assert!(native_core_available(&resolver, declarations, &module));
-        let mut cache = NativeSignatureContextCache::new(declarations);
+        let mut cache = NativeCheckingContextCache::new(declarations);
         let initial = cache.dispatch(&mut store, &resolver, &module).surfaces().clone();
         assert!(!initial.is_empty());
         let binders = cache.complete.as_ref().unwrap().binders.clone();
@@ -8537,7 +8561,7 @@ mod tests {
             assert_ne!(changed, *id);
         }
         {
-            let context = CheckingContext::new_for_signature(&mut store, &hierarchy, &resolver, &resolver, declarations, module.clone(), Some(&mut cache));
+            let context = CheckingContext::new_with_scoped_native_dispatch(&mut store, &hierarchy, &resolver, &resolver, declarations, module.clone(), Some(&mut cache));
             assert!(std::sync::Arc::ptr_eq(context.dispatch.surfaces(), &initial));
             for (id, data) in &binders {
                 assert_eq!(context.store.find_type_parameter_id(&data.owner, data.index), Some(*id));
@@ -8558,6 +8582,61 @@ mod tests {
         let fresh = CheckingContext::new(&mut store, &hierarchy, &resolver, declarations, module);
         assert_eq!(initial.iter().map(|(id, surface)| (id.clone(), crate::db::fingerprint::declaration_surface_product_fingerprint(surface, fresh.store))).collect::<Vec<_>>(),
             fresh.dispatch.surfaces().iter().map(|(id, surface)| (id.clone(), crate::db::fingerprint::declaration_surface_product_fingerprint(surface, fresh.store))).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn scoped_native_dispatch_rebuilds_for_distinct_store_forks() {
+        use super::NativeCheckingContextCache;
+        let baseline = crate::canonical_baseline::canonical_universe_semantic_baseline();
+        let declarations = &baseline.base_declarations;
+        let module = ModuleId::universe_root();
+        let resolver = SimpleTypeResolver::new();
+        let mut a = baseline.store.fork_from_baseline();
+        let mut b = baseline.store.fork_from_baseline();
+        let mut cache = NativeCheckingContextCache::new(declarations);
+        let first = cache.dispatch(&mut a, &resolver, &module).surfaces().clone();
+        let second = cache.dispatch(&mut b, &resolver, &module).surfaces().clone();
+        assert!(!std::sync::Arc::ptr_eq(&first, &second));
+        assert_eq!(cache.complete.as_ref().unwrap().store_id, b.id());
+    }
+
+    #[test]
+    #[ignore = "explicit debug qualification benchmark"]
+    fn scoped_native_dispatch_debug_scale() {
+        use super::NativeCheckingContextCache;
+        use std::time::Instant;
+        let baseline = crate::canonical_baseline::canonical_universe_semantic_baseline();
+        let declarations = &baseline.base_declarations;
+        let module = ModuleId::universe_root();
+        let resolver = SimpleTypeResolver::new();
+        let hierarchy = MapTypeHierarchy::new();
+        for count in [1, 32, 256] {
+            let mut samples = Vec::new();
+            for trial in 0..5 {
+                let mut fresh_store = baseline.store.fork_from_baseline();
+                let mut shared_store = baseline.store.fork_from_baseline();
+                let mut cache = NativeCheckingContextCache::new(declarations);
+                let mut fresh = || {
+                    let start = Instant::now();
+                    for _ in 0..count {
+                        let context = CheckingContext::new(&mut fresh_store, &hierarchy, &resolver, declarations, module.clone());
+                        std::hint::black_box(context.dispatch.surfaces());
+                    }
+                    start.elapsed()
+                };
+                let mut shared = || {
+                    let start = Instant::now();
+                    for _ in 0..count {
+                        let context = CheckingContext::new_with_scoped_native_dispatch(&mut shared_store, &hierarchy, &resolver, &resolver, declarations, module.clone(), Some(&mut cache));
+                        std::hint::black_box(context.dispatch.surfaces());
+                    }
+                    start.elapsed()
+                };
+                let (a, b) = if trial % 2 == 0 { (fresh(), shared()) } else { let b = shared(); (fresh(), b) };
+                samples.push((a.as_secs_f64() * 1000.0, b.as_secs_f64() * 1000.0));
+            }
+            eprintln!("contexts={count} fresh/scoped milliseconds: {samples:?}");
+        }
     }
 
     struct IdentityOnlyTypeResolver(TypeMemberDeclarationId);

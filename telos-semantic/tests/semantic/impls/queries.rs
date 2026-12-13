@@ -3088,3 +3088,50 @@ impl<T> Cell<T> where T |= ClosedAdd {
     ));
     assert_eq!(expression.knowledge.ty(), Some(subject), "trait Self must specialize to its rigid subject");
 }
+
+#[test]
+fn unchanged_effective_signature_revalidates_in_place_but_changed_return_evidence_replaces_it() {
+    use telos_semantic::db::query::query_bootstrap_callable_signature;
+    use telos_semantic::db::{QueryOutcome, SemanticDb};
+    use telos_semantic::signature::ReturnContractValidation;
+
+    let mut session = SemanticWorkspaceSession::new();
+    let snapshot = session
+        .update(single_module_input(
+            test_module(),
+            "class User {}\nimpl User { greet() -> String { \"hi\" } }\n",
+        ))
+        .expect("source signature")
+        .snapshot;
+    let callable = impl_callable("User", Selector::method("greet", []).unwrap());
+    let signature = Arc::new(snapshot.callable_signatures.get(&callable).expect("impl method").clone());
+    let key = QueryKey::CallableSignature(callable);
+    let mut db = SemanticDb::new();
+    let publish = |db: &mut SemanticDb, requested| {
+        let QueryOutcome::Ready(actual) = query_bootstrap_callable_signature(db, &snapshot.store, requested) else {
+            panic!("signature publication failed");
+        };
+        assert!(db.is_current(&key));
+        let product = db.product(&key).unwrap();
+        assert_eq!(product.as_callable_signature(), Some(&actual));
+        assert!(Arc::ptr_eq(product, db.last_known_good_product(&key).unwrap()));
+        product.clone()
+    };
+    let first = publish(&mut db, signature.clone());
+    db.begin_revision();
+    assert!(!db.is_current(&key));
+    let second = publish(&mut db, signature.clone());
+    assert!(Arc::ptr_eq(&first, &second));
+
+    db.begin_revision();
+    let mut changed = (*signature).clone();
+    changed.return_validation = if changed.return_validation == ReturnContractValidation::Refuted {
+        ReturnContractValidation::Unchecked
+    } else {
+        ReturnContractValidation::Refuted
+    };
+    let changed = Arc::new(changed);
+    let third = publish(&mut db, changed.clone());
+    assert!(!Arc::ptr_eq(&second, &third));
+    assert_eq!(third.as_callable_signature(), Some(&changed));
+}

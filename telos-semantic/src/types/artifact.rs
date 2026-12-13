@@ -93,6 +93,8 @@ pub struct TypeExportContext<'identity> {
     ids: Option<ExportIds<'identity>>,
     sorted_roots: BTreeMap<CanonicalTypeRootKey, TypeGraphRoot>,
     identity: StableIdentityContext<'identity>,
+    #[cfg(feature = "perf-observability")]
+    scan_registration: bool,
 }
 
 impl<'identity> TypeExportContext<'identity> {
@@ -105,6 +107,8 @@ impl<'identity> TypeExportContext<'identity> {
             ids: None,
             sorted_roots: BTreeMap::new(),
             identity,
+            #[cfg(feature = "perf-observability")]
+            scan_registration: std::env::var_os("TELOS_PERF_SCAN_TYPE_ROOTS").as_deref() == Some(std::ffi::OsStr::new("1")),
         }
     }
 
@@ -118,6 +122,8 @@ impl<'identity> TypeExportContext<'identity> {
             ids: Some(ids),
             sorted_roots: BTreeMap::new(),
             identity,
+            #[cfg(feature = "perf-observability")]
+            scan_registration: std::env::var_os("TELOS_PERF_SCAN_TYPE_ROOTS").as_deref() == Some(std::ffi::OsStr::new("1")),
         })
     }
 
@@ -153,12 +159,25 @@ impl<'identity> TypeExportContext<'identity> {
         if self.closed {
             return Err(TypeArtifactError::GraphAlreadyClosed);
         }
-        if let Some(previous) = self.sorted_roots.get(&key) {
-            if *previous != root {
-                return Err(TypeArtifactError::DuplicateRootKey(key));
+        #[cfg(feature = "perf-observability")]
+        if self.scan_registration {
+            if let Some(previous) = self.sorted_roots.get(&key) {
+                if *previous != root { return Err(TypeArtifactError::DuplicateRootKey(key)); }
+            } else {
+                self.sorted_roots.insert(key, root);
             }
-        } else {
-            self.sorted_roots.insert(key, root);
+            return Ok(());
+        }
+        match self.sorted_roots.entry(key) {
+            std::collections::btree_map::Entry::Vacant(entry) => {
+                entry.insert(root);
+            }
+            std::collections::btree_map::Entry::Occupied(entry) => {
+                if *entry.get() != root {
+                    // CanonicalTypeRootKey and its owners use structural Eq/Ord.
+                    return Err(TypeArtifactError::DuplicateRootKey(entry.key().clone()));
+                }
+            }
         }
         Ok(())
     }
@@ -5408,6 +5427,86 @@ mod artifact_owner_catalog_regressions {
     use crate::artifact::{StableOwnerCatalog, empty_owner_inputs};
     use telos_modules::{ProjectIdentity, ProjectUniverse};
     use telos_type_meta::fingerprint::Fingerprint128;
+
+    #[test]
+    fn optimization_root_entry_preserves_error_precedence_and_graph_bytes() {
+        let limits = ValidationLimits::default();
+        let projects = ProjectUniverse::new();
+        let mut store = TypeStore::new();
+        let first = store.nominal_type(DeclarationId::new(ModuleId::universe_root(), "First".into()));
+        let second = store.nominal_type(DeclarationId::new(ModuleId::universe_root(), "Second".into()));
+        let owner = StableOwnerRef::Declaration(to_stable_declaration_with_context(
+            &DeclarationId::new(ModuleId::universe_root(), "Owner".into()), &StableIdentityContext::new(&projects),
+        ));
+        let key = |ordinal| CanonicalTypeRootKey { family_tag: CanonicalRootFamilyTag::GenericSignature, owner: owner.clone(), product_subkey: ordinal };
+        let mut actual = TypeExportContext::new(&store, StableIdentityContext::new(&projects));
+        let mut reference = TypeExportContext::new(&store, StableIdentityContext::new(&projects));
+        let lineage = actual.expected_lineage();
+        let foreign = TypeStoreLineageId(lineage.0.wrapping_add(1));
+        let oracle = |ctx: &mut TypeExportContext<'_>, lineage, key: CanonicalTypeRootKey, root| {
+            ctx.verify_lineage(lineage)?;
+            if ctx.closed { return Err(TypeArtifactError::GraphAlreadyClosed); }
+            if let Some(previous) = ctx.sorted_roots.get(&key) {
+                if *previous != root { return Err(TypeArtifactError::DuplicateRootKey(key)); }
+            } else { ctx.sorted_roots.insert(key, root); }
+            Ok(())
+        };
+        let stream = [(lineage, 2, first), (lineage, 1, second), (lineage, 2, first), (lineage, 2, second), (foreign, 3, first)];
+        for (lineage, ordinal, ty) in stream {
+            assert_eq!(actual.register_type_root(lineage, key(ordinal), ty), oracle(&mut reference, lineage, key(ordinal), TypeGraphRoot::Type(ty)));
+            assert_eq!(actual.sorted_roots, reference.sorted_roots);
+        }
+        actual.close_graph(&store, &limits).unwrap();
+        reference.close_graph(&store, &limits).unwrap();
+        assert_eq!(actual.project_graph(&store, &limits).unwrap().encode().unwrap(), reference.project_graph(&store, &limits).unwrap().encode().unwrap());
+        for lineage in [foreign, actual.expected_lineage()] {
+            assert_eq!(actual.register_type_root(lineage, key(1), first), oracle(&mut reference, lineage, key(1), TypeGraphRoot::Type(first)));
+        }
+    }
+
+    #[test]
+    #[ignore = "explicit debug registration scale probe"]
+    fn optimization_root_entry_debug_scale() {
+        let projects = ProjectUniverse::new();
+        let store = TypeStore::new();
+        let identity = StableIdentityContext::new(&projects);
+        let owner = StableOwnerRef::Declaration(to_stable_declaration_with_context(
+            &DeclarationId::new(ModuleId::universe_root(), "Owner".into()), &identity,
+        ));
+        let keys = (0..100_000).map(|ordinal| CanonicalTypeRootKey {
+            family_tag: CanonicalRootFamilyTag::GenericSignature,
+            owner: owner.clone(), product_subkey: ordinal,
+        }).collect::<Vec<_>>();
+        let mut old_times = Vec::new();
+        let mut new_times = Vec::new();
+        for pair in 0..5 {
+            let mut old = TypeExportContext::new(&store, identity);
+            let mut new = TypeExportContext::new(&store, identity);
+            let root = TypeGraphRoot::Type(store.never());
+            let lineage = new.expected_lineage();
+            for indexed in [pair % 2 == 1, pair % 2 == 0] {
+                let inputs = keys.clone();
+                let start = std::time::Instant::now();
+                if indexed {
+                    for key in inputs { new.register_root(lineage, key, root).unwrap(); }
+                    new_times.push(start.elapsed().as_secs_f64() * 1000.0);
+                } else {
+                    for key in inputs {
+                        old.verify_lineage(lineage).unwrap();
+                        assert!(!old.closed);
+                        if let Some(previous) = old.sorted_roots.get(&key) {
+                            assert_eq!(*previous, root);
+                        } else { old.sorted_roots.insert(key, root); }
+                    }
+                    old_times.push(start.elapsed().as_secs_f64() * 1000.0);
+                }
+            }
+            assert_eq!(old.sorted_roots, new.sorted_roots);
+        }
+        old_times.sort_by(f64::total_cmp);
+        new_times.sort_by(f64::total_cmp);
+        println!("100000 roots: old_ms={:.3} entry_ms={:.3} five-pair median",old_times[2],new_times[2]);
+    }
 
     #[test]
     fn independently_selected_type_graphs_do_not_include_other_roots() {

@@ -63,6 +63,7 @@ pub struct PackageCompilerImage {
 }
 
 /// A package whose native project graph was resolved before capture.
+#[derive(Clone)]
 pub(crate) struct ResolvedPackageRoot {
     /// Complete native project graph, including the package itself.
     pub(crate) projects: telos_modules::ProjectUniverse,
@@ -96,8 +97,76 @@ impl PackageCaptureMode {
     }
 }
 
+/// A successful source generation and an optional live working session.
+/// An unsuccessful update drops its working state before it can be reused.
+#[derive(Default)]
+pub(crate) struct CheckRevision {
+    pub(super) successful: Option<super::compile::DiscoveredProgramClosure>,
+    pub(super) working: Option<telos_semantic::SemanticWorkspaceSession>,
+    pub(crate) disposition: super::package_executable::CheckDisposition,
+}
+
+fn discover_package_sources(
+    projects: &telos_modules::ProjectUniverse,
+    project: telos_modules::ResolvedProjectId,
+    entry: ModuleId,
+    source_root: std::path::PathBuf,
+    external_modules: Arc<dyn ExternalModuleAuthority>,
+) -> Result<super::compile::DiscoveredProgramClosure, PackageCompilerImageError> {
+    let provider = PackageOwnedSourceProvider {
+        project,
+        source_root,
+        filesystem: FilesystemSourceProvider::new(),
+    };
+    let mut module_resolver = ModuleResolver::with_external_modules(projects, &provider, external_modules);
+    let mut pending = vec![entry.clone(), ModuleId::resolved(project, ModulePath::root())];
+    pending.sort_unstable();
+    pending.dedup();
+    Ok(crate::perf_span_result!(
+        telos_observability::PerfPhase::SourceDiscovery,
+        || {
+            super::compile::discover_reachable_dependencies(
+                &mut module_resolver,
+                projects,
+                BTreeMap::new(),
+                BTreeMap::new(),
+                BTreeMap::new(),
+                pending,
+                None,
+            )
+        },
+        |_| telos_observability::PerfOutcome::OtherFailure,
+    )?)
+}
+
+impl ResolvedPackageRoot {
+    pub(super) fn discover(&self, base: &ComposedArtifactSemanticBase) -> Result<super::compile::DiscoveredProgramClosure, PackageCompilerImageError> {
+        let entry = ModuleId::resolved(self.project, self.entry_path.clone());
+        discover_package_sources(&self.projects, self.project, entry, self.source_root.clone(), base.modules().clone())
+    }
+}
+
+impl super::compile::DiscoveredProgramClosure {
+    fn same_graph(&self, current: &Self) -> bool {
+        self.resolved == current.resolved
+            && self.sources.len() == current.sources.len()
+            && current.sources.iter().all(|(id, unit)| {
+                self.sources.get(id).is_some_and(|prior| unit.kind == prior.kind && unit.source == prior.source)
+            })
+    }
+
+    pub(super) fn same_inputs(&self, current: &Self) -> bool {
+        self.same_graph(current) && current.sources.iter().all(|(id, source)| source.text == self.sources[id].text)
+    }
+}
+
 /// Seed for constructing a package's semantic workspace session.
 pub(crate) enum PackageSemanticSessionSeed<'a> {
+    Retained {
+        state: &'a mut CheckRevision,
+        sources: &'a super::compile::DiscoveredProgramClosure,
+        cancel: &'a telos_semantic::db::CancellationToken,
+    },
     Cold,
     Resumed {
         prior_queries: &'a telos_semantic::canonical_image::CanonicalSemanticQueryImage,
@@ -304,30 +373,14 @@ impl PackageCompilerImage {
         let projects = Arc::new(project_universe);
 
         let external_modules: Arc<dyn ExternalModuleAuthority> = base.modules().clone();
-        let provider = PackageOwnedSourceProvider {
-            project,
-            source_root: package_source_root,
-            filesystem: FilesystemSourceProvider::new(),
+        let fresh;
+        let discovered = match &session_seed {
+            PackageSemanticSessionSeed::Retained { sources, .. } => *sources,
+            _ => {
+                fresh = discover_package_sources(&projects, project, entry.clone(), package_source_root, Arc::clone(&external_modules))?;
+                &fresh
+            }
         };
-        let mut module_resolver = ModuleResolver::with_external_modules(projects.as_ref(), &provider, Arc::clone(&external_modules));
-        let mut pending = vec![entry.clone(), ModuleId::resolved(project, ModulePath::root())];
-        pending.sort_unstable();
-        pending.dedup();
-        let discovered = crate::perf_span_result!(
-            telos_observability::PerfPhase::SourceDiscovery,
-            || {
-                super::compile::discover_reachable_dependencies(
-                    &mut module_resolver,
-                    projects.as_ref(),
-                    BTreeMap::new(),
-                    BTreeMap::new(),
-                    BTreeMap::new(),
-                    pending,
-                    None,
-                )
-            },
-            |_| telos_observability::PerfOutcome::OtherFailure,
-        )?;
         let runtime_modules = discovered.interfaces.keys().cloned().collect::<BTreeSet<_>>();
         if runtime_modules.is_empty()
             || runtime_modules
@@ -349,7 +402,44 @@ impl PackageCompilerImage {
             ));
         }
         let mut capture_stats = PackageIncrementalCaptureStats::default();
+        let mut revision = None;
+        let mut module_update = None;
         let (mut semantic_session, prior_queries_for_stats) = match session_seed {
+            PackageSemanticSessionSeed::Retained { state, cancel, .. } => {
+                use super::package_executable::CheckDisposition;
+                let same_graph = state.successful.as_ref().is_some_and(|old| old.same_graph(discovered));
+                if state.successful.as_ref().is_some_and(|old| old.same_inputs(discovered)) {
+                    state.disposition = CheckDisposition::Exact;
+                    return Ok((None, capture_stats));
+                }
+                let new_session = || base.semantic_session(telos_semantic::identity::WorkspaceId::from_raw(1))
+                    .map(|session| session.with_product_request(product_request))
+                    .map_err(|error| PackageCompilerImageError::SemanticImage(error.to_string()));
+                let working = state.working.take().filter(|_| same_graph);
+                let resumed = working.is_some();
+                let mut session = match working {
+                    Some(session) => session,
+                    None => new_session()?,
+                };
+                // Ordinary discovery remains the oracle. Any disagreement about
+                // ownership, imports or interfaces takes the ordinary cold path.
+                let candidate = session.module_session_mut().apply_resolved_package_sources(&projects, project, &discovered.sources);
+                if let Ok(update) = candidate
+                    && update.blocked_modules.is_empty()
+                    && update.diagnostics.values().all(Vec::is_empty)
+                    && session.module_session().resolved_imports() == &discovered.resolved
+                    && update.interfaces.len() == discovered.interfaces.len()
+                    && discovered.interfaces.iter().all(|(id, interface)| update.interfaces.get(id).is_some_and(|row| row.as_ref() == interface))
+                {
+                    module_update = Some(update);
+                    state.disposition = if resumed { CheckDisposition::Updated } else { CheckDisposition::Initialized };
+                } else {
+                    state.disposition = CheckDisposition::Cold;
+                    session = new_session()?;
+                }
+                revision = Some((state, cancel));
+                (session, None)
+            }
             PackageSemanticSessionSeed::Cold => (
                 crate::perf_span_result!(
                     telos_observability::PerfPhase::SemanticSessionInit,
@@ -419,6 +509,22 @@ impl PackageCompilerImage {
         let (linked, snapshot) = crate::perf_span_result!(
             telos_observability::PerfPhase::Compilation,
             || {
+                if let (Some(update), Some((_, cancel))) = (module_update, &revision) {
+                    let semantic = Arc::new(linker.link_semantic(entry.clone(), &discovered.resolved)?);
+                    let snapshot = crate::perf_span_result!(
+                        telos_observability::PerfPhase::SemanticUpdate,
+                        || semantic_session.update_executable_module_workspace(
+                            update, Arc::clone(&semantic),
+                            super::compile::semantic_attribute_execution_mode(crate::compiler::attributes::CompileMode::Debug),
+                            cancel,
+                        ),
+                        |_| telos_observability::PerfOutcome::SemanticError,
+                    )?.snapshot;
+                    let executable = super::compile::finalize_analyzed_link_with_availability(
+                        &linker, &semantic, &snapshot, &discovered.sources, &runtime_modules, Some(&availability),
+                    )?;
+                    return Ok::<_, ProgramCompileError>((executable, snapshot));
+                }
                 link_analyze_finalize_for_package_image(
                     &linker,
                     entry.clone(),
@@ -516,6 +622,11 @@ impl PackageCompilerImage {
             capture_semantic_execution_metrics(semantic_session.db(), &mut capture_stats);
         }
         if mode == PackageCaptureMode::CheckOnly {
+            if let Some((state, _)) = revision {
+                if state.disposition != super::package_executable::CheckDisposition::Cold && semantic_session.module_session().generation() < 64 {
+                    state.working = Some(semantic_session);
+                }
+            }
             return Ok((None, capture_stats));
         }
         let sources = discovered.sources.clone();

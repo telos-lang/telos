@@ -214,6 +214,9 @@ pub enum TeloscArtifactError {
     CanonicalImage(#[from] CanonicalImageError),
     #[error("capability error: {0}")]
     Capability(&'static str),
+    /// An experimental compiler-only product has an unqualified obligation.
+    #[error("compiler-only product unsupported: {0}")]
+    CompilerOnlyUnsupported(&'static str),
     #[error("allocation budget exceeded: limit {limit_bytes} bytes")]
     BudgetExceeded { limit_bytes: usize },
     #[error("package compiler image error: {0}")]
@@ -935,6 +938,12 @@ pub fn write_full_universe_telosc(path: &Path, built: &BuiltUniverseTelosc) -> R
 
 /// Loads a compiled `universe.telosc` artifact from disk (`PERF003.C2.P7.T12`).
 pub fn load_universe_telosc(path: &Path, limits: &ValidationLimits) -> Result<Arc<LoadedUniverseArtifact>, TeloscArtifactError> {
+    load_universe_telosc_with_input(path, limits).map(|(loaded, _)| loaded)
+}
+
+/// Return the exact file input consumed under the normal loader budget so a
+/// resident toolchain can compare later selections without a second open.
+pub fn load_universe_telosc_with_input(path: &Path, limits: &ValidationLimits) -> Result<(Arc<LoadedUniverseArtifact>, Vec<u8>), TeloscArtifactError> {
     let t0 = Instant::now();
     #[cfg(feature = "perf-observability")]
     let perf_file_read = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::UniverseArtifactFileRead);
@@ -974,7 +983,8 @@ pub fn load_universe_telosc(path: &Path, limits: &ValidationLimits) -> Result<Ar
     };
     #[cfg(feature = "perf-observability")]
     perf_file_read.finish(telos_observability::PerfOutcome::Success);
-    load_universe_telosc_from_bytes_with_timings_and_budget(&bytes, limits, &mut timings, &mut allocations)
+    let loaded = load_universe_telosc_from_bytes_with_timings_and_budget(&bytes, limits, &mut timings, &mut allocations)?;
+    Ok((loaded, bytes))
 }
 
 /// Loads a compiled `universe.telosc` artifact from an in-memory buffer (`PERF003.C2.P7.T12`).

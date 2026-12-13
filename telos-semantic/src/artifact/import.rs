@@ -8135,7 +8135,7 @@ pub fn validate_and_import_semantic_world_into_type_store_with_attributes_and_mo
     let mut allocations = transaction.child(section_limit);
     let mut candidate = receiving_type_store.clone();
     let parts = validate_and_import_semantic_world_inner(
-        world,
+        std::borrow::Cow::Owned(world),
         attributes,
         Some(module_world),
         Some(projects),
@@ -8259,7 +8259,7 @@ pub fn validate_and_import_semantic_world_into_shared_stores_with_attributes_and
 
 #[allow(clippy::too_many_arguments)]
 pub fn validate_and_import_semantic_world_into_shared_stores_with_attributes_route_prefix_catalog_and_allocation_budget(
-    world: SemanticWorldV4,
+    world: impl std::borrow::Borrow<SemanticWorldV4>,
     attributes: Option<&telos_compiler_artifact::attribute::AttributeArtifactSectionV1>,
     module_world: &telos_compiler_artifact::module_world_v5::ModuleWorldV5,
     projects: &telos_modules::ProjectUniverse,
@@ -8280,7 +8280,7 @@ pub fn validate_and_import_semantic_world_into_shared_stores_with_attributes_rou
     let mut type_candidate = receiving_type_store.clone();
     let mut static_candidate = receiving_static_values.clone();
     let parts = validate_and_import_semantic_world_inner(
-        world,
+        std::borrow::Cow::Borrowed(world.borrow()),
         attributes,
         Some(module_world),
         Some(projects),
@@ -8389,7 +8389,7 @@ fn validate_and_import_semantic_world_with_optional_module_world_and_attributes_
     let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
     let mut allocations = transaction.child(section_limit);
     let parts = validate_and_import_semantic_world_inner(
-        world,
+        std::borrow::Cow::Owned(world),
         attributes,
         module_world,
         projects,
@@ -8418,7 +8418,7 @@ pub(super) fn allocation_error(error: AllocationError) -> ArtifactError {
 
 #[allow(clippy::too_many_arguments)]
 fn validate_and_import_semantic_world_inner(
-    world: SemanticWorldV4,
+    world: std::borrow::Cow<'_, SemanticWorldV4>,
     attributes: Option<&telos_compiler_artifact::attribute::AttributeArtifactSectionV1>,
     module_world: Option<&telos_compiler_artifact::module_world_v5::ModuleWorldV5>,
     projects: Option<&telos_modules::ProjectUniverse>,
@@ -8457,7 +8457,7 @@ fn validate_and_import_semantic_world_inner(
 
 #[allow(clippy::too_many_arguments)]
 fn validate_and_import_semantic_world_inner_scoped(
-    world: SemanticWorldV4,
+    input: std::borrow::Cow<'_, SemanticWorldV4>,
     attributes: Option<&telos_compiler_artifact::attribute::AttributeArtifactSectionV1>,
     module_world: Option<&telos_compiler_artifact::module_world_v5::ModuleWorldV5>,
     projects: Option<&telos_modules::ProjectUniverse>,
@@ -8473,6 +8473,7 @@ fn validate_and_import_semantic_world_inner_scoped(
     limits: &ValidationLimits,
     allocations: &mut AllocationBudget,
 ) -> Result<ValidatedSemanticParts, ArtifactError> {
+    let world = input.as_ref();
     #[cfg(feature = "perf-observability")]
     let import_perf = telos_observability::PerfContext::current_thread();
     #[cfg(feature = "perf-observability")]
@@ -9860,11 +9861,22 @@ fn validate_and_import_semantic_world_inner_scoped(
     let mut declarations = allocations
         .vector(world.structural_contracts.declaration_shells.len())
         .map_err(allocation_error)?;
-    declarations.extend(world.structural_contracts.declaration_shells.into_iter().map(|shell| shell.declaration));
     let mut data = allocations.vector(world.structural_contracts.data_contracts.len()).map_err(allocation_error)?;
-    data.extend(world.structural_contracts.data_contracts.into_iter().map(|data| data.owner));
     let mut enums = allocations.vector(world.structural_contracts.enum_contracts.len()).map_err(allocation_error)?;
-    enums.extend(world.structural_contracts.enum_contracts.into_iter().map(|enm| enm.owner));
+    match input {
+        std::borrow::Cow::Owned(world) => {
+            declarations.extend(world.structural_contracts.declaration_shells.into_iter().map(|shell| shell.declaration));
+            data.extend(world.structural_contracts.data_contracts.into_iter().map(|data| data.owner));
+            enums.extend(world.structural_contracts.enum_contracts.into_iter().map(|enm| enm.owner));
+        }
+        std::borrow::Cow::Borrowed(world) => {
+            // Only stable names escape through the secondary indexes. Their
+            // payloads are already charged by portable decode on every admission.
+            declarations.extend(world.structural_contracts.declaration_shells.iter().map(|shell| shell.declaration.clone()));
+            data.extend(world.structural_contracts.data_contracts.iter().map(|data| data.owner.clone()));
+            enums.extend(world.structural_contracts.enum_contracts.iter().map(|enm| enm.owner.clone()));
+        }
+    }
     let owner_indexes = ReconstructedModuleOwnerIndexes {
         declarations_by_module: import_module_owner_index(declarations, allocations)?,
         data_by_module: import_module_owner_index(data, allocations)?,

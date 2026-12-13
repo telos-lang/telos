@@ -59,13 +59,21 @@ impl DependencyRecorder {
         });
     }
 
-    pub fn finish(mut self) -> Vec<DependencyEdge> {
-        // Preserve conflicting observations for publication validation; only
-        // identical observations may be collapsed.
-        self.edges.sort_unstable();
-        self.edges.dedup();
-        self.edges
+    pub(super) fn finish_ordered(self) -> (QueryKey, Vec<DependencyEdge>) {
+        let key = self.dependent;
+        (key, normalize(self.edges))
     }
+
+    pub fn finish(self) -> Vec<DependencyEdge> {
+        self.finish_ordered().1
+    }
+}
+
+pub(super) fn normalize(mut edges: Vec<DependencyEdge>) -> Vec<DependencyEdge> {
+    // Preserve conflicting reads for the live publication validator.
+    edges.sort_unstable();
+    edges.dedup();
+    edges
 }
 
 /// Two-way index tracking query dependencies and reverse invalidation edges.
@@ -79,7 +87,13 @@ pub struct DependencyIndex {
 #[derive(Clone, Debug, Default)]
 struct DependencyIndexUndo {
     forward: BTreeMap<QueryKey, Option<Vec<DependencyEdge>>>,
-    reverse: BTreeMap<QueryKey, Option<BTreeSet<QueryKey>>>,
+    reverse: BTreeMap<QueryKey, ReverseUndo>,
+}
+
+#[derive(Clone, Debug)]
+struct ReverseUndo {
+    existed: bool,
+    memberships: BTreeMap<QueryKey, bool>,
 }
 
 impl DependencyIndex {
@@ -111,25 +125,29 @@ impl DependencyIndex {
             }
         }
         for (key, old) in undo.reverse {
-            match old {
-                Some(dependents) => {
-                    self.reverse.insert(key, dependents);
-                }
-                None => {
-                    self.reverse.remove(&key);
+            if !old.existed {
+                self.reverse.remove(&key);
+                continue;
+            }
+            let row = self.reverse.entry(key).or_default();
+            for (dependent, present) in old.memberships {
+                if present {
+                    row.insert(dependent);
+                } else {
+                    row.remove(&dependent);
                 }
             }
         }
     }
 
-    fn remember_forward(&mut self, key: &QueryKey) {
+    fn remember_forward(&mut self, key: &QueryKey, old: Option<Vec<DependencyEdge>>) {
         let Some(transaction) = &mut self.transaction else {
             return;
         };
         if transaction.forward.contains_key(key) {
             return;
         }
-        transaction.forward.insert(key.clone(), self.forward.get(key).cloned());
+        transaction.forward.insert(key.clone(), old);
         #[cfg(feature = "perf-observability")]
         {
             use telos_observability::{PerfContext, PerfCounter};
@@ -139,20 +157,35 @@ impl DependencyIndex {
         }
     }
 
-    fn remember_reverse(&mut self, key: &QueryKey) {
-        let Some(transaction) = &mut self.transaction else {
-            return;
-        };
-        if transaction.reverse.contains_key(key) {
+    fn reverse_undo(&mut self, dependency: &QueryKey) -> Option<&mut ReverseUndo> {
+        let transaction = self.transaction.as_mut()?;
+        Some(transaction.reverse.entry(dependency.clone()).or_insert_with(|| {
+            #[cfg(feature = "perf-observability")]
+            {
+                use telos_observability::{PerfContext, PerfCounter};
+                let context = PerfContext::current_thread();
+                context.record_counter(PerfCounter::SemanticDbUndoDependencyEntries, 1);
+                context.record_counter(PerfCounter::SemanticDbUndoDependencyReverseEntries, 1);
+            }
+            ReverseUndo {
+                existed: self.reverse.contains_key(dependency),
+                memberships: BTreeMap::new(),
+            }
+        }))
+    }
+
+    fn set_membership(&mut self, dependency: &QueryKey, dependent: &QueryKey, present: bool) {
+        let was_present = self.reverse.get(dependency).is_some_and(|row| row.contains(dependent));
+        if was_present == present {
             return;
         }
-        transaction.reverse.insert(key.clone(), self.reverse.get(key).cloned());
-        #[cfg(feature = "perf-observability")]
-        {
-            use telos_observability::{PerfContext, PerfCounter};
-            let context = PerfContext::current_thread();
-            context.record_counter(PerfCounter::SemanticDbUndoDependencyEntries, 1);
-            context.record_counter(PerfCounter::SemanticDbUndoDependencyReverseEntries, 1);
+        if let Some(undo) = self.reverse_undo(dependency) {
+            undo.memberships.entry(dependent.clone()).or_insert(was_present);
+        }
+        if present {
+            self.reverse.entry(dependency.clone()).or_default().insert(dependent.clone());
+        } else if let Some(row) = self.reverse.get_mut(dependency) {
+            row.remove(dependent);
         }
     }
 
@@ -167,62 +200,33 @@ impl DependencyIndex {
         dependencies: impl IntoIterator<Item = DependencyEdge>,
         is_immutable: impl Fn(&QueryKey) -> bool,
     ) {
-        let mut edges: Vec<DependencyEdge> = dependencies.into_iter().collect();
-        edges.sort_unstable();
-        edges.dedup();
-        let mut reverse_keys = self
-            .forward
-            .get(&key)
-            .into_iter()
-            .flat_map(|old_edges| {
-                old_edges
-                    .iter()
-                    .filter(|edge| !is_immutable(&edge.dependency))
-                    .map(|edge| edge.dependency.clone())
-            })
-            .collect::<BTreeSet<_>>();
-        reverse_keys.extend(edges.iter().filter(|edge| !is_immutable(&edge.dependency)).map(|edge| edge.dependency.clone()));
-        self.remember_forward(&key);
-        for dependency in reverse_keys {
-            self.remember_reverse(&dependency);
-        }
-        if let Some(old_edges) = self.forward.remove(&key) {
-            for edge in old_edges {
-                if let Some(dependents) = self.reverse.get_mut(&edge.dependency) {
-                    dependents.remove(&key);
-                }
-            }
-        }
+        self.install_ordered(key, normalize(dependencies.into_iter().collect()), is_immutable);
+    }
 
-        for edge in &edges {
-            if is_immutable(&edge.dependency) {
-                continue;
+    pub(super) fn install_ordered(&mut self, key: QueryKey, edges: Vec<DependencyEdge>, is_immutable: impl Fn(&QueryKey) -> bool) {
+        debug_assert!(edges.windows(2).all(|pair| pair[0] < pair[1]));
+        let old = self.forward.remove(&key);
+        // Live rows have a single dependent and are ordered by dependency.
+        // General callers can also supply heterogeneous edges.
+        let ordered = edges.windows(2).all(|pair| pair[0].dependency <= pair[1].dependency);
+        for edge in old.iter().flatten() {
+            if !ordered || edges.binary_search_by(|new| new.dependency.cmp(&edge.dependency)).is_err() {
+                self.set_membership(&edge.dependency, &key, false);
             }
-            self.reverse.entry(edge.dependency.clone()).or_default().insert(key.clone());
         }
+        for edge in &edges {
+            self.set_membership(&edge.dependency, &key, !is_immutable(&edge.dependency));
+        }
+        self.remember_forward(&key, old);
         self.forward.insert(key, edges);
     }
 
     pub fn remove_dependencies(&mut self, key: &QueryKey) {
-        let dependencies = self
-            .forward
-            .get(key)
-            .map(|edges| edges.iter().map(|edge| edge.dependency.clone()).collect::<BTreeSet<_>>())
-            .unwrap_or_default();
-        self.remember_forward(key);
-        for dependency in dependencies {
-            // Immutable leaves have no reverse row to mutate or journal.
-            if self.reverse.contains_key(&dependency) {
-                self.remember_reverse(&dependency);
-            }
+        let old = self.forward.remove(key);
+        for edge in old.iter().flatten() {
+            self.set_membership(&edge.dependency, key, false);
         }
-        if let Some(old_edges) = self.forward.remove(key) {
-            for edge in old_edges {
-                if let Some(dependents) = self.reverse.get_mut(&edge.dependency) {
-                    dependents.remove(key);
-                }
-            }
-        }
+        self.remember_forward(key, old);
     }
 
     /// Removes obsolete query identities from both dependency directions.
@@ -230,22 +234,24 @@ impl DependencyIndex {
         for key in keys {
             self.remove_dependencies(key);
         }
-        let reverse_rows_to_change = self
+        // Removal already detached every outgoing edge. Retiring a producer
+        // also drops its incoming row, including any surviving consumers.
+        let retired = self
             .reverse
             .iter()
-            .filter(|(dependency, dependents)| keys.contains(*dependency) || dependents.iter().any(|dependent| keys.contains(dependent)))
+            .filter(|(dependency, row)| keys.contains(*dependency) || row.is_empty())
             .map(|(dependency, _)| dependency.clone())
             .collect::<Vec<_>>();
-        for dependency in reverse_rows_to_change {
-            self.remember_reverse(&dependency);
-        }
-        self.reverse.retain(|dependency, dependents| {
-            if keys.contains(dependency) {
-                return false;
+        for dependency in retired {
+            self.reverse_undo(&dependency);
+            if let Some(row) = self.reverse.remove(&dependency)
+                && let Some(undo) = self.transaction.as_mut().and_then(|tx| tx.reverse.get_mut(&dependency))
+            {
+                for dependent in row {
+                    undo.memberships.entry(dependent).or_insert(true);
+                }
             }
-            dependents.retain(|dependent| !keys.contains(dependent));
-            !dependents.is_empty()
-        });
+        }
     }
 
     pub fn dependencies_of(&self, key: &QueryKey) -> Option<&[DependencyEdge]> {
@@ -290,5 +296,81 @@ impl DependencyIndex {
         let _ = (seed_count, nodes_visited, edges_considered);
 
         closure
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::identity::ModuleId;
+
+    fn key(name: &str) -> QueryKey {
+        QueryKey::PublicExport(ModuleId::universe_root(), name.to_owned())
+    }
+
+    fn edge(from: &QueryKey, to: &QueryKey, fp: u64) -> DependencyEdge {
+        DependencyEdge {
+            dependent: from.clone(),
+            dependency: to.clone(),
+            observed_fingerprint: ProductFingerprint::new(fp),
+        }
+    }
+
+    #[test]
+    fn reverse_journal_fan_in() {
+        let producer = key("producer");
+        let edited = key("consumer-0");
+        for fan_in in [1, 64, 1024, 16384] {
+            let mut index = DependencyIndex::new();
+            for ordinal in 0..fan_in {
+                let dependent = key(&format!("consumer-{ordinal}"));
+                index.replace_dependencies(dependent.clone(), [edge(&dependent, &producer, 1)]);
+            }
+            index.begin_transaction();
+            let start = std::time::Instant::now();
+            index.remove_dependencies(&edited);
+            index.replace_dependencies(edited.clone(), [edge(&edited, &producer, 2)]);
+            let elapsed = start.elapsed();
+            let saved = index.transaction.as_ref().unwrap().reverse[&producer].memberships.len();
+            eprintln!("fan_in={fan_in} saved_members={saved} edit_us={}", elapsed.as_micros());
+            assert_eq!(saved, 1);
+            index.rollback_transaction();
+            assert_eq!(index.dependencies_of(&edited).unwrap(), &[edge(&edited, &producer, 1)]);
+            assert_eq!(index.reverse_closure([producer.clone()]).len(), fan_in + 1);
+        }
+    }
+
+    #[test]
+    fn journal_restores_empty_absent_and_republished_rows() {
+        let (a, b, c, d) = (key("a"), key("b"), key("c"), key("d"));
+        let mut index = DependencyIndex::new();
+        index.replace_dependencies(a.clone(), [edge(&a, &b, 1), edge(&a, &c, 1)]);
+        index.replace_dependencies(a.clone(), [edge(&a, &b, 1)]);
+        index.replace_dependencies(d.clone(), [edge(&d, &b, 1)]);
+        assert!(index.reverse[&c].is_empty());
+        let before = index.clone();
+        let mutate = |index: &mut DependencyIndex| {
+            index.replace_dependencies(a.clone(), [edge(&a, &b, 2)]);
+            assert_eq!(index.dependencies_of(&a).unwrap()[0].observed_fingerprint, ProductFingerprint::new(2));
+            index.remove_dependencies(&a);
+            index.replace_dependencies(a.clone(), [edge(&a, &d, 1)]);
+            index.purge_keys(&BTreeSet::from([b.clone()]));
+            index.replace_dependencies_with_leaves(a.clone(), [edge(&a, &b, 3), edge(&a, &d, 2)], |key| key == &d);
+            assert!(!index.reverse.contains_key(&c));
+            assert_eq!(index.reverse[&b], BTreeSet::from([a.clone()]));
+            assert!(index.reverse[&d].is_empty());
+        };
+        index.begin_transaction();
+        mutate(&mut index);
+        index.rollback_transaction();
+        assert_eq!(index.forward, before.forward);
+        assert_eq!(index.reverse, before.reverse);
+        let mut expected = before;
+        mutate(&mut expected);
+        index.begin_transaction();
+        mutate(&mut index);
+        index.commit_transaction();
+        assert_eq!(index.forward, expected.forward);
+        assert_eq!(index.reverse, expected.reverse);
     }
 }

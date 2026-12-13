@@ -890,7 +890,7 @@ pub(super) fn probe_package(
             let sidecar = SendFacts::capture(source, &types)?;
             let ordinals = CallableAnalysisOrdinalMap::new(callable, source, &identity)?;
             let bindings = binding_authorities(snapshot, source);
-            let base = export_callable_analysis_record(callable, source, &bindings, &types, &snapshot.store, limits)?;
+            let base = export_callable_analysis_record(callable, source, &bindings, &types, &snapshot.store, Some(&snapshot.data_semantics), limits)?;
             let mut record = telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(base.clone(), phases.clone());
             record.case_trait_dispatches.rows_mut().extend(export_callable_case_trait_dispatches(callable, source, &ordinals, &types)?);
             record.checked_case_operators.rows = export_callable_case_operators(source, &ordinals)?;
@@ -931,7 +931,9 @@ pub(super) fn probe_package(
             let new_ids = callable_analysis_identity_ordinals(callable, &recovered)?;
             let old_by_ordinal = old_ids.bindings().map(|(id, o)| (o,id)).collect::<BTreeMap<_,_>>();
             let relocated_bindings = new_ids.bindings().filter_map(|(id, o)| bindings.get(&old_by_ordinal[&o]).map(|authority| (id, authority.clone()))).collect();
-            let recovered_base = export_callable_analysis_record(callable, &recovered, &relocated_bindings, &relocated_types, &receiving, limits)?;
+            // The detached receiver imports only the type graph and body. Source
+            // data declarations contain IDs in the publishing store.
+            let recovered_base = export_callable_analysis_record(callable, &recovered, &relocated_bindings, &relocated_types, &receiving, None, limits)?;
             let base_equal = recovered_base == base;
             let recovered_ordinals = CallableAnalysisOrdinalMap::new(callable, &recovered, &identity)?;
             let mut recovered_record = telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(recovered_base, phases);

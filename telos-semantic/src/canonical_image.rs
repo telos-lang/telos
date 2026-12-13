@@ -1557,10 +1557,30 @@ pub struct CanonicalUniverseFormalImage {
     snapshot: Arc<SemanticSnapshot>,
     queries: Arc<CanonicalSemanticQueryImage>,
     dependency_fingerprints: CanonicalDependencyFingerprints,
+    fingerprint_copy_charge: std::sync::OnceLock<usize>,
     type_prefix: CanonicalTypePrefixId,
 }
 
 impl CanonicalUniverseFormalImage {
+    /// Retain the exact frozen table in this image's native lineage. The first
+    /// composition measures the original copy, including nested owner layouts.
+    /// A tighter budget follows the original fallible path and failure order.
+    pub fn share_dependency_fingerprints(&self, allocations: &mut AllocationBudget) -> Result<CanonicalDependencyFingerprints, CanonicalImageError> {
+        let CanonicalDependencyFingerprints::Frozen(table) = &self.dependency_fingerprints else {
+            return self.dependency_fingerprints.clone_with_allocation_budget(allocations);
+        };
+        if let Some(&charge) = self.fingerprint_copy_charge.get()
+            && charge <= allocations.remaining()
+        {
+            allocations.reserve_bytes(charge)?;
+            return Ok(CanonicalDependencyFingerprints::Frozen(Arc::clone(table)));
+        }
+        let before = allocations.requested();
+        let copy = self.dependency_fingerprints.clone_with_allocation_budget(allocations)?;
+        let _ = self.fingerprint_copy_charge.set(allocations.requested() - before);
+        Ok(copy)
+    }
+
     /// Exact immutable dependency evidence, independent of query freeze eligibility.
     /// Aggregate-only entries do not imply a reusable query or typed query product.
     pub fn dependency_fingerprint(&self, key: &QueryKey) -> Option<ProductFingerprint> {
@@ -1786,6 +1806,7 @@ impl CanonicalUniverseFormalImage {
             snapshot,
             queries,
             dependency_fingerprints,
+            fingerprint_copy_charge: Default::default(),
             type_prefix,
         })?;
         record_publication_census(9, formal_image_start, &transaction);
@@ -2141,6 +2162,7 @@ fn build_with_session(
         snapshot,
         queries,
         dependency_fingerprints,
+        fingerprint_copy_charge: Default::default(),
         type_prefix,
     });
     if provider.is_canonical() {

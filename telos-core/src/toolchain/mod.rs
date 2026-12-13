@@ -20,6 +20,8 @@ pub mod execute;
 pub mod plan;
 pub mod validate;
 
+pub use crate::modules::package_executable::{ArtifactDecodeTransaction, CheckDisposition};
+pub use execute::RetainedPackageCheck;
 pub use execute::{
     PlanExecutionError, analyze_package, build_package_artifact_incremental, check_package, check_package_with_state, check_package_with_state_and_prior_reuse, document_package, emit_executable,
     freeze_package_artifact, freeze_package_artifact_with_options,

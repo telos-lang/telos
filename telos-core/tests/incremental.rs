@@ -205,6 +205,45 @@ fn ic_01_unchanged_build() {
     assert_eq!(mtime1, mtime2, "projection must not be touched on Unchanged");
 }
 
+#[test]
+fn same_stat_overwrite_invalidates_check_and_build() {
+    let temp = tempfile::tempdir().unwrap();
+    let (pkg_root, state_dir, projection) = setup_test_package(temp.path());
+    let builder = IncrementalBuilder::new();
+    let request = BuildRequest {
+        package_root: &pkg_root,
+        package_name: "my_package".into(),
+        package_namespace: None,
+        package_version: "0.1.0".into(),
+        profile: "debug".into(),
+        state_dir: &state_dir,
+        projection: Some(&projection),
+        dependencies: &[],
+        force_cold: false,
+        producer_override: None,
+    };
+    let path = pkg_root.join("main.telos");
+    let file = fs::OpenOptions::new().write(true).open(&path).unwrap();
+    let timestamp = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+    file.set_modified(timestamp).unwrap();
+    let original = fs::read_to_string(&path).unwrap();
+    let first = builder.build_with_compiler(&request, dummy_compiler).unwrap();
+    let changed = original.replace("run", "new");
+    assert_ne!(original, changed);
+    assert_eq!(original.len(), changed.len());
+    fs::write(&path, &changed).unwrap();
+    file.set_modified(timestamp).unwrap();
+    assert!(!builder.probe_semantic_freshness(&request, |_, _| Ok(())).unwrap());
+    let second = builder.build_with_compiler(&request, dummy_compiler).unwrap();
+    assert_ne!(first.generation, second.generation);
+    assert!(fs::read(&projection).unwrap().ends_with(changed.as_bytes()));
+    fs::write(&path, &original).unwrap();
+    file.set_modified(timestamp).unwrap();
+    let reverted = builder.build_with_compiler(&request, dummy_compiler).unwrap();
+    assert_eq!(first.generation, reverted.generation);
+    assert_eq!(first.artifact_digest, reverted.artifact_digest);
+}
+
 /// IC-11: semantic producer fingerprint changed -> Cold(producer:semantic).
 #[test]
 fn ic_11_semantic_producer_changed() {

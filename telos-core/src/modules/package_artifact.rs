@@ -97,6 +97,18 @@ pub(crate) fn build_package_telosc_with_options_target_and_compiled(
     options: &PackageBuildOptions,
     target_role: Option<&TestTargetRoleV2>,
 ) -> Result<(BuiltPackageTelosc, CompiledProgram), TeloscArtifactError> {
+    let (identity, projection) = project_converged_package(image, limits, options, target_role)?;
+    build_container(image, identity, projection, limits)
+}
+
+/// Keep the bounded identity retry and all projection checks ahead of
+/// container construction. Only the converged, owned projection escapes.
+fn project_converged_package(
+    image: &PackageCompilerImage,
+    limits: &ValidationLimits,
+    options: &PackageBuildOptions,
+    target_role: Option<&TestTargetRoleV2>,
+) -> Result<(StableProjectRef, PackageProjection), TeloscArtifactError> {
     let (package, version) = match &image.identity {
         StableProjectRef::Package { package, version, .. } => (package.as_ref(), version.as_ref()),
         _ => return Err(incomplete("package compiler image has a non-package publishing identity")),
@@ -129,9 +141,7 @@ pub(crate) fn build_package_telosc_with_options_target_and_compiled(
         )?;
         let new_inputs = actual_external.difference(&identity_inputs).cloned().collect::<Vec<_>>();
         if new_inputs.is_empty() {
-            let compiled = projection.compiled.clone();
-            let artifact = build_container(image, identity, projection, limits)?;
-            return Ok((artifact, compiled));
+            return Ok((identity, projection));
         }
         if pass == 1 {
             return Err(incomplete("package projection external-owner closure changed after the bounded identity retry"));
@@ -142,7 +152,30 @@ pub(crate) fn build_package_telosc_with_options_target_and_compiled(
     Err(incomplete("package identity projection did not converge"))
 }
 
+/// Compiler-identity digests of the exact encoded section buffers. These
+/// are not the directory's DOMAIN_SECTION digests or the artifact digest.
+/// Constructed once per projection pass; never reused across identity retry.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct CompilerSectionDigests {
+    interface: ArtifactDigest,
+    semantic: ArtifactDigest,
+    query: ArtifactDigest,
+    metadata: ArtifactDigest,
+}
+
+impl CompilerSectionDigests {
+    fn compute(module: &[u8], semantic: &[u8], query: &[u8], metadata: &[u8]) -> Self {
+        Self {
+            interface: ArtifactDigest::digest_domain(DOMAIN_MODULE_WORLD, module),
+            semantic: ArtifactDigest::digest_domain(DOMAIN_SEMANTIC_WORLD, semantic),
+            query: ArtifactDigest::digest_domain(DOMAIN_QUERY_IMAGE, query),
+            metadata: ArtifactDigest::digest_domain(DOMAIN_METADATA, metadata),
+        }
+    }
+}
+
 struct PackageProjection {
+    compiler_digests: CompilerSectionDigests,
     module_world: ModuleWorldV5,
     module_world_bytes: Vec<u8>,
     semantic_world_bytes: Vec<u8>,
@@ -195,8 +228,15 @@ fn project_package_sections(
     let projection = ArtifactSemanticProjection::new(&image.snapshot, &image.scope, *identity_context);
     let mut types = TypeExportContext::new(&image.snapshot.store, *identity_context);
     let mut statics = StaticExportContext::new(image.snapshot.static_values.as_ref());
-    telos_semantic::artifact::roots::register_semantic_world_roots_scoped(projection, &mut types, &mut statics)?;
-    statics.register_type_roots(&image.snapshot.static_values, &mut types, limits)?;
+    crate::perf_span_result!(
+        telos_observability::PerfPhase::PackageTypeRootRegistration,
+        || {
+            telos_semantic::artifact::roots::register_semantic_world_roots_scoped(projection, &mut types, &mut statics)?;
+            statics.register_type_roots(&image.snapshot.static_values, &mut types, limits)?;
+            Ok::<(), TeloscArtifactError>(())
+        },
+        |_| telos_observability::PerfOutcome::OtherFailure,
+    )?;
     types.close_graph(&image.snapshot.store, limits)?;
     statics
         .close_graph(image.snapshot.static_values.as_ref(), &types, limits)
@@ -292,18 +332,15 @@ fn project_package_sections(
         package_digest,
         role: target_role.cloned().unwrap_or(TestTargetRoleV2::LibraryUnit),
     };
-    let interface_digest = ArtifactDigest::digest_domain(DOMAIN_MODULE_WORLD, &module_world_bytes);
-    let semantic_digest = ArtifactDigest::digest_domain(DOMAIN_SEMANTIC_WORLD, &semantic_world_bytes);
-    let query_digest = ArtifactDigest::digest_domain(DOMAIN_QUERY_IMAGE, &query_image_bytes);
-    let metadata_digest = ArtifactDigest::digest_domain(DOMAIN_METADATA, &metadata_bytes);
+    let compiler_digests = CompilerSectionDigests::compute(&module_world_bytes, &semantic_world_bytes, &query_image_bytes, &metadata_bytes);
     let artifact_identity = ArtifactIdentity::derive_compiler(
         &package_digest,
         &target_identity,
         &image.source_digest,
-        &interface_digest,
-        &semantic_digest,
-        &query_digest,
-        &metadata_digest,
+        &compiler_digests.interface,
+        &compiler_digests.semantic,
+        &compiler_digests.query,
+        &compiler_digests.metadata,
         &artifact_fingerprint.0,
     );
     let test_catalog_v2 = project_test_catalog_v2_section(image, &target_identity, artifact_identity)?;
@@ -314,6 +351,7 @@ fn project_package_sections(
     let test_catalog_v2_bytes = test_catalog_v2.as_ref().map(TestCatalogSectionV2::encode).transpose()?;
 
     Ok(PackageProjection {
+        compiler_digests,
         module_world,
         module_world_bytes,
         semantic_world_bytes,
@@ -551,7 +589,7 @@ fn build_container(
     identity: StableProjectRef,
     projection: PackageProjection,
     limits: &ValidationLimits,
-) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
+) -> Result<(BuiltPackageTelosc, CompiledProgram), TeloscArtifactError> {
     let package_identity = match &identity {
         StableProjectRef::Package { package, version, .. } => TeloscPackageIdentity::Package {
             package: package.clone(),
@@ -566,10 +604,10 @@ fn build_container(
     header.capabilities = telos_compiler_artifact::header::TeloscCapabilities::CANONICAL_COMPILER_IMAGE_V1
         | telos_compiler_artifact::header::TeloscCapabilities::RUNTIME_PUBLIC_METADATA;
     header.source_digest = image.source_digest;
-    header.interface_digest = ArtifactDigest::digest_domain(DOMAIN_MODULE_WORLD, &projection.module_world_bytes);
-    header.semantic_digest = ArtifactDigest::digest_domain(DOMAIN_SEMANTIC_WORLD, &projection.semantic_world_bytes);
-    header.query_digest = ArtifactDigest::digest_domain(DOMAIN_QUERY_IMAGE, &projection.query_image_bytes);
-    header.metadata_digest = ArtifactDigest::digest_domain(DOMAIN_METADATA, &projection.metadata_bytes);
+    header.interface_digest = projection.compiler_digests.interface;
+    header.semantic_digest = projection.compiler_digests.semantic;
+    header.query_digest = projection.compiler_digests.query;
+    header.metadata_digest = projection.compiler_digests.metadata;
     header.artifact_digest = ArtifactDigest::ZERO;
     header.section_count = 4;
     if projection.attributes_bytes.is_some() {
@@ -658,12 +696,15 @@ fn build_container(
         executable_bytes: 0,
         artifact_digest: *container.header().artifact_digest.as_bytes(),
     };
-    Ok(BuiltPackageTelosc {
-        bytes,
-        summary,
-        identity,
-        incremental_graph: Some(std::sync::Arc::clone(&image.incremental_graph)),
-    })
+    Ok((
+        BuiltPackageTelosc {
+            bytes,
+            summary,
+            identity,
+            incremental_graph: Some(std::sync::Arc::clone(&image.incremental_graph)),
+        },
+        projection.compiled,
+    ))
 }
 
 fn collect_external_projects(
@@ -750,6 +791,86 @@ mod tests {
     use crate::modules::canonical_universe::canonical_universe_program;
     use crate::modules::package_executable::build_full_package_telosc;
     use telos_compiler_artifact::test_catalog_v2::{TestCatalogSectionV2, TestIsolationV2};
+
+    #[test]
+    fn converged_package_projection_preserves_bytes_and_moves_compiled_program() {
+        let limits = ValidationLimits::default();
+        // Pin the checked-in artifact rather than rebuild Universe for each arm.
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let universe = crate::modules::canonical_artifact::load_universe_telosc(&root.join("artifacts/universe.telosc"), &limits).expect("admit pinned Universe");
+        let temp = tempfile::tempdir().unwrap();
+        let pkg = temp.path().join("projection_sample");
+        std::fs::create_dir_all(pkg.join("src")).unwrap();
+        std::fs::write(pkg.join("Archon.toml"), "[package]\nname = \"projection_sample\"\nnamespace = \"projection_sample\"\nversion = \"0.1.0\"\n\n[lib]\n").unwrap();
+        std::fs::write(pkg.join("src/.telos"), "expose .values\n").unwrap();
+        std::fs::write(pkg.join("src/values.telos"), "/// A sample value.\nclass Sample {\n  /// Reads the value.\n  Self.value() -> Int { 42 }\n}\nexport Sample\n").unwrap();
+        let image = PackageCompilerImage::capture_from_universe(&pkg, &universe, &limits).expect("capture package");
+        for documentation in [DocumentationRetentionV1::None, DocumentationRetentionV1::All] {
+            let options = PackageBuildOptions { documentation };
+            let (identity, projection) = project_converged_package(&image, &limits, &options, None).expect("converged projection");
+            let expected_identity = identity.clone();
+            let expected_digests = CompilerSectionDigests {
+                interface: ArtifactDigest::digest_domain(DOMAIN_MODULE_WORLD, &projection.module_world_bytes),
+                semantic: ArtifactDigest::digest_domain(DOMAIN_SEMANTIC_WORLD, &projection.semantic_world_bytes),
+                query: ArtifactDigest::digest_domain(DOMAIN_QUERY_IMAGE, &projection.query_image_bytes),
+                metadata: ArtifactDigest::digest_domain(DOMAIN_METADATA, &projection.metadata_bytes),
+            };
+            assert_eq!(projection.compiler_digests, expected_digests);
+            // The original clone would allocate distinct BTreeMap nodes.
+            let entry = projection.compiled.entry.clone();
+            let original = projection.compiled.modules.get(&entry).expect("entry module") as *const _;
+            let (built, compiled) = build_container(&image, identity, projection, &limits).expect("assemble");
+            assert_eq!(built.identity, expected_identity);
+            assert_eq!(compiled.entry, entry);
+            assert_eq!(compiled.modules.get(&entry).unwrap() as *const _, original);
+            let view = TeloscContainerView::parse(&built.bytes, &limits).unwrap();
+            let mut header = view.header().clone();
+            // Independent old-path digest computation over encoded payloads.
+            header.interface_digest = ArtifactDigest::digest_domain(DOMAIN_MODULE_WORLD, view.require_section(SectionKind::ModuleWorld).unwrap());
+            header.semantic_digest = ArtifactDigest::digest_domain(DOMAIN_SEMANTIC_WORLD, view.require_section(SectionKind::SemanticWorld).unwrap());
+            header.query_digest = ArtifactDigest::digest_domain(DOMAIN_QUERY_IMAGE, view.require_section(SectionKind::QueryImage).unwrap());
+            header.metadata_digest = ArtifactDigest::digest_domain(DOMAIN_METADATA, view.require_section(SectionKind::Metadata).unwrap());
+            header.artifact_digest = ArtifactDigest::ZERO;
+            let mut reference = TeloscContainerBuilder::new(header);
+            for section in view.directory() {
+                reference.add_section(section.kind, section.schema_version, section.flags, view.require_section(section.kind).unwrap().to_vec());
+            }
+            assert_eq!(reference.build().unwrap(), built.bytes);
+            let public = build_package_telosc_with_options(&image, &limits, &options).unwrap();
+            assert_eq!(public.bytes, built.bytes);
+            assert_eq!(public.summary, built.summary);
+            assert_eq!(public.identity, built.identity);
+        }
+    }
+
+    #[test]
+    #[ignore = "explicit debug qualification of redundant compiler-domain hashing"]
+    fn compiler_section_digest_debug_scale() {
+        use std::time::Instant;
+        let limits = ValidationLimits::default();
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let bytes = std::fs::read(root.join("artifacts/universe.telosc")).unwrap();
+        let view = TeloscContainerView::parse(&bytes, &limits).unwrap();
+        let module = view.require_section(SectionKind::ModuleWorld).unwrap();
+        let semantic = view.require_section(SectionKind::SemanticWorld).unwrap();
+        let query = view.require_section(SectionKind::QueryImage).unwrap();
+        let metadata = view.require_section(SectionKind::Metadata).unwrap();
+        let size = module.len() + semantic.len() + query.len() + metadata.len();
+        let run = |repeat: bool| {
+            let start = Instant::now();
+            let d = std::hint::black_box(CompilerSectionDigests::compute(module, semantic, query, metadata));
+            let h = if repeat { std::hint::black_box(CompilerSectionDigests::compute(module, semantic, query, metadata)) } else { std::hint::black_box(d) };
+            assert_eq!(d, h);
+            (h, start.elapsed().as_secs_f64() * 1000.0)
+        };
+        let mut samples = Vec::new();
+        for i in 0..7 {
+            let (a, b) = if i % 2 == 0 { (run(true), run(false)) } else { let b = run(false); (run(true), b) };
+            assert_eq!(a.0, b.0);
+            samples.push((a.1, b.1));
+        }
+        eprintln!("compiler-domain digest calls=8/4 bytes={}/{} baseline/candidate ms={samples:?}", size * 2, size);
+    }
 
     #[test]
     fn test_catalog_v2_end_to_end_captures_skip_and_isolate() {

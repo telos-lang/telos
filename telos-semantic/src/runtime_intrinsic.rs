@@ -388,7 +388,7 @@ pub fn runtime_intrinsic_wrapper_target(snapshot: &crate::SemanticSnapshot, wrap
 /// semantic construction path; it never inherits these source-local ordinals.
 /// The differential test below checks all 51 bindings, not just the typed arms.
 const VERIFIED_REGISTRY_SOURCE: telos_compiler_artifact::digest::ArtifactDigest = telos_compiler_artifact::digest::ArtifactDigest::from_bytes([
-    84, 108, 21, 222, 18, 180, 154, 78, 120, 126, 105, 86, 132, 221, 126, 53, 198, 108, 12, 207, 193, 18, 148, 172, 65, 212, 246, 13, 57, 28, 86, 76,
+    206, 34, 205, 76, 209, 227, 31, 167, 177, 159, 214, 160, 171, 243, 112, 83, 26, 204, 211, 221, 134, 146, 97, 184, 36, 73, 234, 12, 43, 225, 130, 234,
 ]);
 const VERIFIED_REGISTRY_CATALOG: telos_native_surface::NativeCatalogFingerprint =
     telos_native_surface::NativeCatalogFingerprint([103, 10, 7, 233, 53, 53, 86, 18, 204, 163, 0, 210, 36, 203, 75, 130]);
@@ -714,6 +714,23 @@ mod tests {
         assert!(VERIFIED_ARTIFACT_SCOPE.with(|scope| scope.get()));
         drop(outer);
         assert!(!VERIFIED_ARTIFACT_SCOPE.with(|scope| scope.get()));
+    }
+
+    #[test]
+    #[ignore = "receipt qualification requires the exact pinned source checkout"]
+    fn qualify_current_intrinsic_projection_against_source() {
+        let source = telos_modules::UniverseSourceProvider::new().source_digest().unwrap();
+        let catalog = telos_native_surface::catalog_fingerprint();
+        let reference = RuntimeIntrinsicRegistry::from_catalog_and_signatures(
+            &NATIVE_SURFACE_CATALOG, &canonical_universe_semantic_baseline().base_callable_signatures,
+        );
+        let projected = RuntimeIntrinsicRegistry::verified_host_projection().expect("host projection");
+        assert_eq!(projected.by_callable, reference.by_callable);
+        assert_eq!(projected.by_native_key, reference.by_native_key);
+        assert_eq!(projected.by_callable.len(), 51);
+        assert_eq!(catalog, VERIFIED_REGISTRY_CATALOG);
+        assert_eq!(source, VERIFIED_REGISTRY_SOURCE, "source receipt requires refresh after map parity");
+        assert_eq!(RuntimeIntrinsicRegistry::build_canonical().1, "verified-source-projection");
     }
 
     #[test]

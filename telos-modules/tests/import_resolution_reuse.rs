@@ -131,9 +131,57 @@ fn body_only_edit_zero_import_resolutions() {
         )
         .unwrap();
 
+    assert_eq!(up_a.stats.interfaces_built, 1);
+    assert!(Arc::ptr_eq(&up_b.interfaces, &up_a.interfaces));
+    assert!(Arc::ptr_eq(&up_b.linked, &up_a.linked));
+    assert!(Arc::ptr_eq(&up_b.import_products, &up_a.import_products));
+    assert!(Arc::ptr_eq(&up_b.reverse_importers, &up_a.reverse_importers));
+    assert!(Arc::ptr_eq(&up_b.sites_by_importer, &up_a.sites_by_importer));
+    assert!(Arc::ptr_eq(&up_b.reverse_site_importers, &up_a.reverse_site_importers));
+    assert_eq!(up_a.topology.generation.0, up_b.topology.generation.0 + 1);
+    assert_eq!(up_a.stats.import_product_root_full_clones, 0);
+    assert_eq!(up_a.stats.import_product_root_materializations, 0);
+    assert_eq!(up_a.stats.linked_components_recomputed, 0);
+    assert!(!up_a.module_graph_changed);
     assert_eq!(up_a.stats.imports_resolved, 0, "body-only edit must resolve 0 imports");
     assert_eq!(up_a.stats.import_resolutions_recomputed, 0);
     assert!(up_a.stats.import_sites_reused >= 1, "import sites must be reused");
+
+    // Keep both old readers alive through a shifted import, a missing target
+    // and recovery. Compare each published revision with independent discovery.
+    let original = "import .b as B\nclass A { bar() -> Int { 3 } }\nexport A\n";
+    let longer = original.replace("{ 3 }", "{ 300 }");
+    let shifted = format!("\n{original}");
+    let missing = shifted.replace(".b as B", ".absent as B");
+    for (ordinal, text) in [longer.as_str(), &shifted, &missing, original].into_iter().enumerate() {
+        let revision = SourceRevision(3 + ordinal as u64);
+        let actual = session.set_overlay(location(&file_a), Arc::from(text), revision).unwrap();
+        if ordinal == 0 {
+            assert!(Arc::ptr_eq(&up_a.linked, &actual.linked));
+            assert!(Arc::ptr_eq(&up_a.import_products, &actual.import_products));
+            assert_eq!(actual.stats.linked_components_recomputed, 0);
+        }
+        let mut fresh = WorkspaceModuleSession::new();
+        fresh
+            .set_overlay(location(&root.join(".telos")), Arc::from("export A\nexport B\n"), SourceRevision(1))
+            .unwrap();
+        fresh
+            .set_overlay(location(&file_b), Arc::from("class B { foo() -> Int { 2 } }\nexport B\n"), SourceRevision(2))
+            .unwrap();
+        let expected = fresh.set_overlay(location(&file_a), Arc::from(text), revision).unwrap();
+        assert_eq!(actual.interfaces, expected.interfaces);
+        assert_eq!(actual.import_products, expected.import_products);
+        assert_eq!(actual.reverse_importers, expected.reverse_importers);
+        assert_eq!(actual.sites_by_importer, expected.sites_by_importer);
+        assert_eq!(actual.reverse_site_importers, expected.reverse_site_importers);
+        assert_eq!(actual.diagnostics, expected.diagnostics);
+        assert_eq!(actual.blocked_modules, expected.blocked_modules);
+        assert_eq!(actual.linked.modules, expected.linked.modules);
+        assert_eq!(actual.linked.initialization_order, expected.linked.initialization_order);
+        assert_eq!(actual.topology.generation.0, up_a.topology.generation.0 + ordinal as u64 + 1);
+        assert_eq!(up_b.import_products.len(), 1);
+        assert!(up_a.import_products.values().all(|site| site.target.is_ok()));
+    }
 }
 
 #[test]

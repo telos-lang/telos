@@ -483,3 +483,53 @@ fn callable_body_observability_relocation_retains_semantic_authority() {
         && span.outcome == PerfOutcome::Success
         && span.tags.get("lifecycle").is_some_and(|kind| kind == "relocated_reuse")));
 }
+
+/// Compare actual session scheduling in separate processes using the fresh
+/// constructor control. Detailed spans count work; elapsed time here is
+/// attribution-only, not observer-off end-to-end qualification.
+#[cfg(feature = "perf-observability")]
+#[test]
+#[ignore = "explicit debug qualification; run with and without TELOS_PERF_FRESH_NATIVE_DISPATCH"]
+fn scoped_native_dispatch_session_work_counts() {
+    use telos_observability::{ObservabilityLevel, PerfPhase, PerfRecorder, PerfRunMetadata};
+    use telos_semantic::db::fingerprint::callable_signature_product_fingerprint;
+    let count = 32;
+    let source = (0..count).map(|i| format!(
+        "trait Contract{i} {{ foo() -> Int }}\ndata Subject{i}(_ value: Int)\nimpl Contract{i} for Subject{i} {{ foo() -> Int {{ self.value }} }}\n"
+    )).collect::<String>();
+    let module = module_id();
+    let input = request_input_with_source(module.clone(), &source, 1);
+    let mut session = SemanticWorkspaceSession::new()
+        .with_product_request(SemanticProductRequest::canonical_compiler_image());
+    let recorder = PerfRecorder::new(PerfRunMetadata::new("native-dispatch-session", ObservabilityLevel::Detailed));
+    let installed = recorder.context().install_current_thread();
+    let update = session.update(input).expect("session update");
+    drop(installed);
+    assert!(!update.snapshot.has_errors(), "diagnostics: {:?}", update.snapshot.diagnostics);
+    let report = recorder.report();
+    let full = report.spans.iter().filter(|span| span.phase == PerfPhase::CheckerNativeDispatch).collect::<Vec<_>>();
+    let reused = report.spans.iter().filter(|span| span.phase == PerfPhase::CheckerNativeDispatchReuse
+        && span.tags.get("hit").is_some_and(|hit| hit == "true")).collect::<Vec<_>>();
+    let mut registrations = BTreeMap::new();
+    for span in &full {
+        *registrations.entry(span.tags.get("origin").map(String::as_str).unwrap_or("fresh")).or_insert(0usize) += 1;
+    }
+    let mut hits = BTreeMap::new();
+    for span in &reused {
+        *hits.entry(span.tags.get("origin").map(String::as_str).unwrap_or("unknown")).or_insert(0usize) += 1;
+    }
+    let fresh = std::env::var_os("TELOS_PERF_FRESH_NATIVE_DISPATCH").is_some();
+    if !fresh {
+        assert!(hits.get("trait_surface").copied().unwrap_or(0) >= count - 1, "{hits:?}");
+        assert!(hits.get("conformance").copied().unwrap_or(0) >= count - 1, "{hits:?}");
+    }
+    eprintln!("fresh={fresh} registrations={registrations:?} hits={hits:?} native_ms={:.3} update_ms={:.3}",
+        full.iter().map(|span| span.duration_ns).sum::<u64>() as f64 / 1e6, report.elapsed_ns as f64 / 1e6);
+    // Fingerprints, not native TypeIds, are the cross-process oracle.
+    let products = update.snapshot.callable_signatures.iter()
+        .filter(|(id, _)| id.module() == &module)
+        .map(|(id, signature)| (format!("{id:?}"), format!("{:?}", callable_signature_product_fingerprint(signature, &update.snapshot.store))))
+        .collect::<BTreeMap<_, _>>();
+    assert!(!products.is_empty());
+    eprintln!("SIGNATURE_PRODUCTS={products:?}");
+}

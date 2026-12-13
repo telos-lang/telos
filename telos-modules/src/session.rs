@@ -203,6 +203,8 @@ pub struct WorkspaceModuleUpdate {
 
 #[derive(Debug, Error)]
 pub enum WorkspaceModuleSessionError {
+    #[error("source batch does not match the resolved package graph")]
+    InvalidResolvedBatch,
     #[error(transparent)]
     Project(#[from] ProjectError),
     #[error(transparent)]
@@ -502,6 +504,34 @@ impl<'a, P: SourceProvider> SourceProvider for StagedOverlayProvider<'a, P> {
     }
 }
 
+type StagedInterfaces = BTreeMap<ModuleId, Result<UnlinkedModuleInterface, InterfaceError>>;
+
+// A semantic fingerprint deliberately excludes source ranges. The linker
+// keeps import and declaration spans, but for a local binding it uses the
+// declaration range rather than the range of the export spelling.
+fn same_link_inputs(old: &UnlinkedModuleInterface, next: &UnlinkedModuleInterface) -> bool {
+    old.id == next.id
+        && old.kind == next.kind
+        && old.declarations == next.declarations
+        && old.imports == next.imports
+        && old.exposed_children == next.exposed_children
+        && old.metadata == next.metadata
+        && old.route_patterns == next.route_patterns
+        && old.routes.len() == next.routes.len()
+        && old.routes.iter().all(|(key, route)| {
+            next.routes.get(key).is_some_and(|candidate| {
+                route.public_selector == candidate.public_selector
+                    && route.target == candidate.target
+                    && (route.range == candidate.range || matches!(route.target, crate::interface::UnlinkedModuleRouteTarget::LocalBinding { .. }))
+            })
+        })
+}
+
+enum StagedRebuild {
+    Retain(WorkspaceModuleUpdate),
+    Replace(RebuildOutput),
+}
+
 pub struct RebuildOutput {
     pub linked: Arc<LinkedProgram>,
     pub parsed_sources: BTreeMap<ModuleId, Arc<ParsedModuleUnit>>,
@@ -523,6 +553,28 @@ pub struct RebuildOutput {
     pub module_graph_changed: bool,
 }
 
+fn remove_reverse_site(
+    site: &ImportSiteId,
+    target: &ModuleId,
+    reverse_sites: &mut BTreeMap<ModuleId, BTreeSet<ImportSiteId>>,
+    reverse_importers: &mut BTreeMap<ModuleId, BTreeSet<ModuleId>>,
+) {
+    if let Some(sites) = reverse_sites.get_mut(target) {
+        sites.remove(site);
+        if sites.is_empty() {
+            reverse_sites.remove(target);
+        } else if sites.iter().any(|other| other.importer == site.importer) {
+            return;
+        }
+    }
+    if let Some(importers) = reverse_importers.get_mut(target) {
+        importers.remove(&site.importer);
+        if importers.is_empty() {
+            reverse_importers.remove(target);
+        }
+    }
+}
+
 /// Helper function to atomically reconcile forward and reverse dependencies for an importer.
 fn reconcile_site_dependencies(
     importer: &ModuleId,
@@ -537,14 +589,7 @@ fn reconcile_site_dependencies(
         for site in &old_sites {
             if let Some(prod) = import_products.remove(site) {
                 if let Ok(target) = &prod.target {
-                    if let Some(site_set) = reverse_site_importers.get_mut(target) {
-                        site_set.remove(site);
-                    }
-                    if let Some(importers) = reverse_importers.get_mut(target) {
-                        if !reverse_site_importers.get(target).is_some_and(|s| s.iter().any(|st| &st.importer == importer)) {
-                            importers.remove(importer);
-                        }
-                    }
+                    remove_reverse_site(site, target, reverse_site_importers, reverse_importers);
                 }
             }
         }
@@ -798,6 +843,8 @@ pub struct WorkspaceModuleSession {
     standalone_projects: BTreeMap<SourceId, SyntheticProjectId>,
     synthetic_ids: SyntheticProjectIdAllocator,
     interfaces: Arc<BTreeMap<ModuleId, (Arc<UnlinkedModuleInterface>, crate::fingerprint::InterfaceFingerprint)>>,
+    published_interfaces: Arc<BTreeMap<ModuleId, Arc<UnlinkedModuleInterface>>>,
+    negative_import_count: usize,
     import_products: Arc<BTreeMap<ImportSiteId, Arc<crate::resolver::ImportResolutionProduct>>>,
     reverse_importers: Arc<BTreeMap<ModuleId, BTreeSet<ModuleId>>>,
     sites_by_importer: Arc<BTreeMap<ModuleId, BTreeSet<ImportSiteId>>>,
@@ -867,6 +914,8 @@ impl WorkspaceModuleSession {
             standalone_projects: BTreeMap::new(),
             synthetic_ids: SyntheticProjectIdAllocator,
             interfaces: Arc::new(BTreeMap::new()),
+            published_interfaces: Arc::new(BTreeMap::new()),
+            negative_import_count: 0,
             import_products: Arc::new(BTreeMap::new()),
             reverse_importers: Arc::new(BTreeMap::new()),
             sites_by_importer: Arc::new(BTreeMap::new()),
@@ -1086,6 +1135,7 @@ impl WorkspaceModuleSession {
             removed_modules.clone(),
             removed_modules.clone(),
             &self.source_identity_aliases,
+            StagedInterfaces::new(),
             stats,
             target_generation,
         )?;
@@ -1099,6 +1149,8 @@ impl WorkspaceModuleSession {
         self.sources_by_module = target_sources_by_module;
         self.provider.base().clear_cache();
         self.interfaces = rebuild_output.interfaces;
+        self.published_interfaces = Arc::new(self.interfaces.iter().map(|(id, (iface, _))| (id.clone(), iface.clone())).collect());
+        self.negative_import_count = rebuild_output.import_products.values().filter(|product| product.target.is_err()).count();
         self.import_products = rebuild_output.import_products;
         self.resolved_imports = rebuild_output.resolved_imports;
         self.reverse_importers = rebuild_output.reverse_importers.clone();
@@ -1114,7 +1166,7 @@ impl WorkspaceModuleSession {
         self.blocked_modules = rebuild_output.blocked_modules.clone();
         self.generation = self.generation.saturating_add(1);
 
-        let interfaces = Arc::new(self.interfaces.iter().map(|(id, (iface, _))| (id.clone(), iface.clone())).collect());
+        let interfaces = self.published_interfaces.clone();
 
         Ok(WorkspaceModuleUpdate {
             linked: rebuild_output.linked,
@@ -1143,6 +1195,63 @@ impl WorkspaceModuleSession {
     where
         I: IntoIterator<Item = WorkspaceSourceBatchMutation>,
     {
+        self.apply_batch_inner(mutations, None)
+    }
+
+    /// Apply the compiler's discovered package sources without rediscovering
+    /// manifests. The first batch binds real source IDs to the resolved graph.
+    /// Later batches may replace content only, within the same project.
+    pub fn apply_resolved_package_sources(
+        &mut self,
+        projects: &ProjectUniverse,
+        project: crate::ResolvedProjectId,
+        sources: &BTreeMap<ModuleId, Arc<ParsedModuleUnit>>,
+    ) -> Result<WorkspaceModuleUpdate, WorkspaceModuleSessionError> {
+        let initial = self.sources_by_module.is_empty();
+        let graph = if initial { projects } else { &self.universe };
+        let mut bindings = BTreeMap::new();
+        let mut batch = Vec::new();
+        let revision = SourceRevision(self.generation().saturating_add(1));
+        if !initial && !self.sources_by_module.keys().eq(sources.keys()) {
+            return Err(WorkspaceModuleSessionError::InvalidResolvedBatch);
+        }
+        for (module, parsed) in sources {
+            let location = parsed.source.as_ref().ok_or(WorkspaceModuleSessionError::InvalidResolvedBatch)?;
+            let owner = graph.get_project(project).ok_or(WorkspaceModuleSessionError::InvalidResolvedBatch)?;
+            if module.project != crate::ProjectIdentity::Resolved(project) || &parsed.id != module
+                || self.external.as_ref().is_none_or(|external| external.owns_project(module.project))
+            {
+                return Err(WorkspaceModuleSessionError::InvalidResolvedBatch);
+            }
+            if let Some(previous) = self.sources_by_module.get(module) {
+                if previous.location != *location || previous.kind != parsed.kind {
+                    return Err(WorkspaceModuleSessionError::InvalidResolvedBatch);
+                }
+                if previous.text == parsed.text {
+                    continue;
+                }
+            }
+            let unit = crate::source::resolve_source_path(owner, &location.display_path)?;
+            if unit.id != *module || unit.kind != parsed.kind || unit.source.source_id != location.source_id
+                || bindings.insert(location.source_id.clone(), module.clone()).is_some()
+            {
+                return Err(WorkspaceModuleSessionError::InvalidResolvedBatch);
+            }
+            batch.push(WorkspaceSourceBatchMutation::SetDiskSnapshot {
+                source: location.clone(),
+                text: Arc::clone(&parsed.text),
+                revision,
+                recovered_program: Some(Arc::clone(&parsed.program)),
+            });
+        }
+        self.apply_batch_inner(batch, Some((initial.then(|| projects.clone()), bindings)))
+    }
+
+    fn apply_batch_inner(
+        &mut self,
+        mutations: impl IntoIterator<Item = WorkspaceSourceBatchMutation>,
+        resolved: Option<(Option<ProjectUniverse>, BTreeMap<SourceId, ModuleId>)>,
+    ) -> Result<WorkspaceModuleUpdate, WorkspaceModuleSessionError> {
         enum OverlayOp {
             Set(SourceOverlay),
             Remove(ModuleId),
@@ -1150,12 +1259,12 @@ impl WorkspaceModuleSession {
 
         let mut mutated_sources = BTreeMap::new();
         let mut removed_sources = BTreeSet::new();
-        let mut mutated_modules_by_source = BTreeMap::new();
+        let resolved_batch = resolved.is_some();
+        let (mut universe_override, mut mutated_modules_by_source) = resolved.unwrap_or_default();
         let mut removed_modules_by_source = BTreeSet::new();
         let mut mutated_project_roots = BTreeMap::new();
         let mut mutated_standalone_projects = BTreeMap::new();
         let mut synthetic_ids = self.synthetic_ids.clone();
-        let mut universe_override: Option<ProjectUniverse> = None;
         let mut changed_modules = BTreeSet::new();
         let mut identity_changes = BTreeSet::new();
         let mut overlay_ops = Vec::new();
@@ -1180,6 +1289,7 @@ impl WorkspaceModuleSession {
             committed_modules.get(source_id).cloned()
         };
 
+        let mut has_recovery = false;
         for mutation in mutations {
             let mutation = Self::canonicalize_batch_mutation(mutation, &mut source_identity_aliases);
             match mutation {
@@ -1217,6 +1327,7 @@ impl WorkspaceModuleSession {
                     }
                     let kind = Self::kind_for_source_delta(&module, &source, &mutated_sources, &removed_sources, &self.sources_by_module);
                     let text_for_parse = text.clone();
+                    has_recovery |= !resolved_batch && recovered_program.is_some();
                     let parsed = recovered_program.map_or_else(
                         || parse_source(module.clone(), kind, source.clone(), text_for_parse),
                         |program| {
@@ -1284,6 +1395,7 @@ impl WorkspaceModuleSession {
                     }
 
                     content_invalidations.insert(source.source_id.clone());
+                    has_recovery |= !resolved_batch && recovered_program.is_some();
                     let parsed = recovered_program.map_or_else(
                         || parse_source(module.clone(), ModuleKind::Module, source.clone(), text.clone()),
                         |program| {
@@ -1353,6 +1465,7 @@ impl WorkspaceModuleSession {
                     }
                     let kind = Self::kind_for_source_delta(&module, &source, &mutated_sources, &removed_sources, &self.sources_by_module);
                     let text_for_parse = text.clone();
+                    has_recovery |= !resolved_batch && recovered_program.is_some();
                     let parsed = recovered_program.map_or_else(
                         || parse_source(module.clone(), kind, source.clone(), text_for_parse),
                         |program| {
@@ -1518,7 +1631,7 @@ impl WorkspaceModuleSession {
 
         // Reclassification if project structure markers changed.
         // Purely derived over &self and transaction state without mutating self.
-        if ownership_reclassifications {
+        if ownership_reclassifications && !resolved_batch {
             let reclass = self.derive_reclassification(
                 &mutated_sources,
                 &removed_modules_by_source,
@@ -1611,17 +1724,88 @@ impl WorkspaceModuleSession {
 
         let target_generation = ResolverGeneration(self.generation.saturating_add(1));
         // Derive new state privately without mutating committed state
-        let rebuild_output = self.derive_rebuild(
-            effective_universe,
-            &staged_provider,
-            &target_sources_by_module,
-            changed_modules.clone(),
-            removed_modules.clone(),
-            identity_changes.clone(),
-            &source_identity_aliases,
-            stats.clone(),
-            target_generation,
-        )?;
+        // Only ordinary existing-source replacements can retain all graph
+        // roots. A miss feeds the exact staged results to normal reconciliation.
+        let mut staged = StagedInterfaces::new();
+        let mut retain = !has_recovery
+            && !pending_topology_invalidations
+            && universe_override.is_none()
+            && self.linked.is_some()
+            && self.blocked_modules.is_empty()
+            && !changed_modules.is_empty()
+            && removed_modules.is_empty()
+            && identity_changes.is_empty();
+        if retain {
+            for module in &changed_modules {
+                let Some((old, state)) = self.sources_by_module.get(module).zip(target_sources_by_module.get_state(module)) else {
+                    retain = false;
+                    break;
+                };
+                if old.kind != state.kind || old.location != state.location {
+                    retain = false;
+                    break;
+                }
+                let result = InterfaceBuilder::build(module.clone(), state.kind, &state.parsed.program);
+                retain = result.as_ref().is_ok_and(|next| {
+                    self.interfaces.get(module).is_some_and(|(prior, fp)| *fp == next.fingerprint() && same_link_inputs(prior, next))
+                });
+                staged.insert(module.clone(), result);
+                if !retain {
+                    break;
+                }
+            }
+        }
+        let rebuild = if retain {
+            stats.changed_sources = changed_modules.len();
+            stats.interfaces_built = staged.len();
+            stats.interfaces_reused = self.interfaces.len().saturating_sub(staged.len());
+            stats.linked_modules_reused = self.linked_modules.len();
+            stats.linked_components_reused = self.retained_components.len();
+            stats.affected_modules = changed_modules.len();
+            stats.import_sites_retained = self.import_products.len();
+            stats.import_sites_reused = self.import_products.len();
+            stats.import_resolutions_reused = self.import_products.len();
+            stats.negative_resolutions_reused = self.negative_import_count;
+            let mut topology = (*self.topology).clone();
+            topology.generation = target_generation;
+            let mut interfaces = self.published_interfaces.clone();
+            for (module, result) in staged {
+                let interface = result.expect("retention requires a complete staged interface");
+                if interfaces[&module].as_ref() != &interface {
+                    Arc::make_mut(&mut interfaces).insert(module, Arc::new(interface));
+                }
+            }
+            StagedRebuild::Retain(WorkspaceModuleUpdate {
+                linked: self.linked.clone().expect("retention requires an existing link"),
+                sources: target_sources_by_module.iter_states().map(|(id, state)| (id.clone(), state.parsed.clone())).collect(),
+                interfaces,
+                import_products: self.import_products.clone(),
+                diagnostics: self.diagnostics.clone(),
+                blocked_modules: self.blocked_modules.clone(),
+                changed_modules: changed_modules.clone(),
+                removed_modules: BTreeSet::new(),
+                identity_changes: BTreeSet::new(),
+                stats,
+                topology: Arc::new(topology),
+                reverse_importers: self.reverse_importers.clone(),
+                sites_by_importer: self.sites_by_importer.clone(),
+                reverse_site_importers: self.reverse_site_importers.clone(),
+                module_graph_changed: false,
+            })
+        } else {
+            StagedRebuild::Replace(self.derive_rebuild(
+                effective_universe,
+                &staged_provider,
+                &target_sources_by_module,
+                changed_modules.clone(),
+                removed_modules.clone(),
+                identity_changes.clone(),
+                &source_identity_aliases,
+                staged,
+                stats,
+                target_generation,
+            )?)
+        };
 
         // Test-only late failure injection seam
         if self.late_failure_injected {
@@ -1668,6 +1852,21 @@ impl WorkspaceModuleSession {
             self.universe = u;
         }
 
+        let rebuild_output = match rebuild {
+            StagedRebuild::Retain(update) => {
+                if !Arc::ptr_eq(&update.interfaces, &self.published_interfaces) {
+                    for module in &update.changed_modules {
+                        Arc::make_mut(&mut self.interfaces).get_mut(module).expect("existing interface").0 = update.interfaces[module].clone();
+                    }
+                    self.published_interfaces = update.interfaces.clone();
+                }
+                self.topology = update.topology.clone();
+                self.generation = self.generation.saturating_add(1);
+                return Ok(update);
+            }
+            StagedRebuild::Replace(output) => output,
+        };
+
         // 3. Commit newly discovered transitive sources
         for discovered in rebuild_output.new_discovered_sources {
             self.modules_by_source.insert(discovered.location.source_id.clone(), discovered.module.clone());
@@ -1676,6 +1875,8 @@ impl WorkspaceModuleSession {
 
         // 4. Commit rebuild products
         self.interfaces = rebuild_output.interfaces;
+        self.published_interfaces = Arc::new(self.interfaces.iter().map(|(id, (iface, _))| (id.clone(), iface.clone())).collect());
+        self.negative_import_count = rebuild_output.import_products.values().filter(|product| product.target.is_err()).count();
         self.import_products = rebuild_output.import_products;
         self.resolved_imports = rebuild_output.resolved_imports;
         self.reverse_importers = rebuild_output.reverse_importers.clone();
@@ -1693,7 +1894,7 @@ impl WorkspaceModuleSession {
         // 5. Advance generation once at successful commit
         self.generation = self.generation.saturating_add(1);
 
-        let interfaces = Arc::new(self.interfaces.iter().map(|(id, (iface, _))| (id.clone(), iface.clone())).collect());
+        let interfaces = self.published_interfaces.clone();
 
         Ok(WorkspaceModuleUpdate {
             linked: rebuild_output.linked,
@@ -2052,6 +2253,7 @@ impl WorkspaceModuleSession {
         removed_modules: BTreeSet<ModuleId>,
         identity_changes: BTreeSet<ModuleId>,
         source_identity_aliases: &A,
+        mut staged_interfaces: StagedInterfaces,
         mut stats: WorkspaceModuleStats,
         target_generation: ResolverGeneration,
     ) -> Result<RebuildOutput, WorkspaceModuleSessionError> {
@@ -2089,14 +2291,7 @@ impl WorkspaceModuleSession {
                     if let Some(prod) = import_products.as_mut().and_then(|products| products.remove(site)) {
                         stats.purged_products += 1;
                         if let Ok(target) = &prod.target {
-                            if let Some(rev) = reverse_site_importers.get_mut(target) {
-                                rev.remove(site);
-                                if !rev.iter().any(|remaining| &remaining.importer == removed)
-                                    && let Some(importers) = reverse_importers.get_mut(target)
-                                {
-                                    importers.remove(removed);
-                                }
-                            }
+                            remove_reverse_site(site, target, &mut reverse_site_importers, &mut reverse_importers);
                         }
                     }
                 }
@@ -2118,6 +2313,7 @@ impl WorkspaceModuleSession {
 
         // 2. Build or check unlinked interfaces for changed/new modules
         let mut modules_with_changed_interface = BTreeSet::new();
+        let mut changed_link_inputs = BTreeSet::new();
         let mut changed_exposures = BTreeSet::new();
         let mut added_modules = BTreeSet::new();
         for module in &changed_modules {
@@ -2128,11 +2324,15 @@ impl WorkspaceModuleSession {
                 added_modules.insert(module.clone());
             }
             stats.interfaces_built += 1;
-            match InterfaceBuilder::build(module.clone(), state.kind, &state.parsed.program) {
+            let result = staged_interfaces.remove(module).unwrap_or_else(|| InterfaceBuilder::build(module.clone(), state.kind, &state.parsed.program));
+            match result {
                 Ok(interface) => {
                     let new_fp = interface.fingerprint();
                     let old_fp = interfaces.get(module).map(|(_, fp)| *fp);
                     let fp_changed = old_fp != Some(new_fp);
+                    if !fp_changed && !same_link_inputs(&interfaces[module].0, &interface) {
+                        changed_link_inputs.insert(module.clone());
+                    }
                     if fp_changed {
                         let old_exposures = interfaces.get(module).map(|(iface, _)| &iface.exposed_children);
                         if old_exposures != Some(&interface.exposed_children) {
@@ -2169,7 +2369,12 @@ impl WorkspaceModuleSession {
         };
 
         // 3. Body-only edit short-circuit:
-        if modules_with_changed_interface.is_empty() && removed_modules.is_empty() && identity_changes.is_empty() && self.linked.is_some() {
+        if modules_with_changed_interface.is_empty()
+            && changed_link_inputs.is_empty()
+            && removed_modules.is_empty()
+            && identity_changes.is_empty()
+            && self.linked.is_some()
+        {
             stats.linked_modules_reused = linked_modules.len();
             stats.linked_components_considered = 0;
             stats.linked_components = 0;
@@ -2192,7 +2397,7 @@ impl WorkspaceModuleSession {
                 linked: self.linked.clone().unwrap(),
                 parsed_sources,
                 new_discovered_sources: Vec::new(),
-                interfaces: self.interfaces.clone(),
+                interfaces: Arc::new(interfaces),
                 import_products: self.import_products.clone(),
                 resolved_imports,
                 reverse_importers: Arc::new(reverse_importers),
@@ -2356,6 +2561,7 @@ impl WorkspaceModuleSession {
         }
 
         let mut affected_modules_set = modules_with_changed_interface.clone();
+        affected_modules_set.extend(changed_link_inputs.iter().cloned());
         affected_modules_set.extend(removed_modules.clone());
         affected_modules_set.extend(recomputed_importers.iter().cloned());
         stats.affected_modules = affected_modules_set.len();
@@ -2367,6 +2573,7 @@ impl WorkspaceModuleSession {
         let mut affected_components = BTreeSet::new();
         for m in modules_with_changed_interface
             .iter()
+            .chain(&changed_link_inputs)
             .chain(&added_modules)
             .chain(&identity_changes)
             .chain(&recomputed_importers)

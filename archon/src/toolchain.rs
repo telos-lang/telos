@@ -10,7 +10,7 @@ use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use telos_compiler_artifact::limits::ValidationLimits;
-use telos_core::modules::canonical_artifact::{LoadedUniverseArtifact, load_universe_telosc};
+use telos_core::modules::canonical_artifact::{LoadedUniverseArtifact, load_universe_telosc_with_input};
 use telos_core::toolchain::{ResolvedToolchainAuthority, ResolvedUniverseArtifact};
 use thiserror::Error;
 
@@ -90,6 +90,7 @@ pub struct Toolchain {
     pub universe_authority: ResolvedUniverseArtifact,
     /// The loaded Universe artifact.
     pub universe: Arc<LoadedUniverseArtifact>,
+    pub(crate) decodes: telos_core::toolchain::ArtifactDecodeTransaction,
     /// Limits every artifact is validated under.
     pub limits: ValidationLimits,
     /// Optional prepared `telos-docs` renderer, resolved from the selected toolchain.
@@ -126,17 +127,17 @@ impl Toolchain {
     ///
     /// Fails when the definition or Universe is unreadable, malformed, or invalid.
     pub fn load(directory: &Path) -> Result<Self, ToolchainError> {
-        crate::archon_perf_span_result!(telos_observability::PerfPhase::ArchonToolchainLoad, || Self::load_inner(directory),)
+        crate::archon_perf_span_result!(telos_observability::PerfPhase::ArchonToolchainLoad, || Self::load_inner(directory).map(|(toolchain, _, _)| toolchain),)
     }
 
-    fn load_inner(directory: &Path) -> Result<Self, ToolchainError> {
+    pub(crate) fn load_inner(directory: &Path) -> Result<(Self, String, Vec<u8>), ToolchainError> {
         let definition_path = directory.join(TOOLCHAIN_FILE);
-        let raw: RawToolchain = crate::archon_perf_span_result!(telos_observability::PerfPhase::ArchonToolchainDefinition, || {
+        let (raw, definition): (RawToolchain, String) = crate::archon_perf_span_result!(telos_observability::PerfPhase::ArchonToolchainDefinition, || {
             let text = std::fs::read_to_string(&definition_path).map_err(|error| ToolchainError::Unreadable {
                 path: definition_path.clone(),
                 error: error.to_string(),
             })?;
-            toml::from_str(&text).map_err(|error| ToolchainError::Invalid(error.message().to_owned()))
+            toml::from_str(&text).map(|raw| (raw, text)).map_err(|error| ToolchainError::Invalid(error.message().to_owned()))
         },)?;
         if raw.id.is_empty() || raw.compatibility.is_empty() {
             return Err(ToolchainError::Invalid("`id` and `compatibility` must not be empty".into()));
@@ -151,7 +152,7 @@ impl Toolchain {
             path: universe_path.clone(),
             error,
         };
-        let universe = crate::archon_perf_span_result!(telos_observability::PerfPhase::ArchonUniverseLoad, || load_universe_telosc(
+        let (universe, input) = crate::archon_perf_span_result!(telos_observability::PerfPhase::ArchonUniverseLoad, || load_universe_telosc_with_input(
             &universe_path,
             &limits
         )
@@ -180,7 +181,7 @@ impl Toolchain {
             .configure_testing_framework_receipts(&receipt_root)
             .map_err(|error| ToolchainError::Invalid(error.into()))?;
         let docsite = raw.docsite.map(|path| if path.is_absolute() { path } else { directory.join(path) });
-        Ok(Self {
+        Ok((Self {
             directory: directory.to_path_buf(),
             authority: ResolvedToolchainAuthority {
                 id: raw.id,
@@ -192,9 +193,10 @@ impl Toolchain {
                 compatibility: raw.compatibility,
             },
             universe,
+            decodes: Default::default(),
             limits,
             docsite,
-        })
+        }, definition, input))
     }
 }
 

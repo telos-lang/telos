@@ -795,7 +795,7 @@ fn expression_products(
         .cloned()
         .collect::<Vec<_>>();
     sites.extend(attachments.values().flat_map(|attachment| attachment.expression_sites.iter().cloned()));
-    sites.sort_by_key(|site| (site.range.start, site.range.len(), site.id.clone()));
+    sites.sort_by(|left, right| (left.range.start, left.range.len(), &left.id).cmp(&(right.range.start, right.range.len(), &right.id)));
     let intervals = RangeIndex::new(sites.iter().enumerate().map(|(index, site)| RangeEntry::new(site.range, index, 0)));
     (Arc::from(sites), intervals)
 }

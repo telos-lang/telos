@@ -195,6 +195,24 @@ pub fn callable_id_for_function_in(module: ModuleId, statements: &[telos_ast::as
     Some(base)
 }
 
+/// Canonical module function identities in source order, with one base
+/// identity formation per function (including repeated exact selectors).
+pub(crate) fn callable_ids_for_module_functions<'a>(
+    module: &ModuleId,
+    statements: &'a [telos_ast::ast::Statement],
+) -> impl Iterator<Item = (usize, CallableId)> + 'a {
+    let mut seen = BTreeMap::<CallableId, u32>::new();
+    let module = module.clone();
+    statements.iter().enumerate().filter_map(move |(index, statement)| {
+        let telos_ast::ast::Statement::Function(function) = statement else { return None };
+        let base = callable_id_for_function(module.clone(), function)?;
+        let ordinal = seen.entry(base.clone()).or_insert(0);
+        let id = base.with_local(crate::identity::CallableLocalId(*ordinal));
+        *ordinal += 1;
+        Some((index, id))
+    })
+}
+
 fn collect_module_behavior(module: ModuleId, program: &Program) -> ModuleBehaviorCollection {
     let mut routes = BTreeMap::<Selector, ModuleBehaviorRoute>::new();
     let mut diagnostics = Vec::new();

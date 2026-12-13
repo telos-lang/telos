@@ -18,6 +18,9 @@
 //! references land on generation-zero objects and package references on the
 //! package generation. No package source is read after `build`.
 
+mod portable_decode;
+pub use portable_decode::ArtifactDecodeTransaction;
+
 use super::canonical_artifact::{LoadedUniverseArtifact, ProgramCompilationFailure, TeloscArtifactError, TeloscCapabilities};
 use super::compile::{CompiledModule, CompiledProgram};
 use super::package_artifact::{
@@ -160,6 +163,112 @@ pub(crate) struct ResolvedPackageGraph {
     pub(crate) test_target_role: Option<telos_compiler_artifact::test_catalog_v2::TestTargetRoleV2>,
 }
 
+/// Outcome of one in-process, already resolved check.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum CheckDisposition {
+    /// Ordinary one-shot analysis.
+    #[default]
+    Cold,
+    /// Initialized a working session over the current project graph.
+    Initialized,
+    /// All discovered inputs matched a completed check.
+    Exact,
+    /// Applied a batch of changed sources to the existing session.
+    Updated,
+}
+
+/// The base belongs to a single loaded Universe and one exact ordered plan.
+pub(crate) struct CheckClosure {
+    pub(crate) artifacts: DependencyArtifactSet,
+    base: Arc<ComposedArtifactSemanticBase>,
+    root: super::package_image::ResolvedPackageRoot,
+    frameworks: Vec<(telos_modules::TestingFrameworkPackage, ArtifactDigest, bool)>,
+    revision: super::package_image::CheckRevision,
+}
+
+impl CheckClosure {
+    pub(crate) fn admit(
+        graph: &ResolvedPackageGraph,
+        universe: &LoadedUniverseArtifact,
+        limits: &ValidationLimits,
+    ) -> Result<Self, TeloscArtifactError> {
+        let (admitted, root) = admit_and_register_root(graph, universe, limits)?;
+        Ok(Self {
+            artifacts: graph.dependency_artifacts.clone(),
+            base: admitted.base,
+            root,
+            frameworks: admitted.packages.iter().filter_map(|package| package.framework).collect(),
+            revision: Default::default(),
+        })
+    }
+
+    pub(crate) fn matches(&self, graph: &ResolvedPackageGraph, universe: &LoadedUniverseArtifact) -> bool {
+        self.artifacts.iter().map(SharedDependencyArtifact::as_bytes)
+            .eq(graph.dependency_artifacts.iter().map(SharedDependencyArtifact::as_bytes))
+            && self.receipts_match(universe)
+    }
+
+    pub(crate) fn receipts_match(&self, universe: &LoadedUniverseArtifact) -> bool {
+        self.frameworks.iter().all(|&(kind, digest, present)| universe.testing_framework_authority.contains(kind, digest) == present)
+    }
+
+    pub(crate) fn sources_match(&self) -> bool {
+        self.revision.successful.as_ref().is_some_and(|old| {
+            self.root.discover(&self.base).is_ok_and(|current| old.same_inputs(&current))
+        })
+    }
+
+    pub(crate) fn check(&mut self, universe: &LoadedUniverseArtifact, limits: &ValidationLimits) -> Result<CheckDisposition, TeloscArtifactError> {
+        let sources = self.root.discover(&self.base)?;
+        let result = self.check_sources(universe, limits, &sources, &telos_semantic::db::CancellationToken::new())?;
+        self.revision.successful = Some(sources);
+        Ok(result)
+    }
+
+    /// Keep the attempted inputs local until the second scan agrees. This
+    /// also protects diagnostics from a failed edit that was already reverted.
+    pub(crate) fn resume(
+        &mut self,
+        universe: &LoadedUniverseArtifact,
+        limits: &ValidationLimits,
+        cancel: &telos_semantic::db::CancellationToken,
+        dependencies_current: impl FnOnce() -> bool,
+    ) -> Option<Result<CheckDisposition, TeloscArtifactError>> {
+        let sources = self.root.discover(&self.base).ok()?;
+        if cancel.is_cancelled() {
+            return None;
+        }
+        let result = self.check_sources(universe, limits, &sources, cancel);
+        if cancel.is_cancelled()
+            || !dependencies_current()
+            || !self.receipts_match(universe)
+            || !self.root.discover(&self.base).is_ok_and(|current| sources.same_inputs(&current))
+            || cancel.is_cancelled()
+        {
+            self.revision.working = None;
+            return None;
+        }
+        if result.is_ok() {
+            self.revision.successful = Some(sources);
+        }
+        Some(result)
+    }
+
+    fn check_sources(
+        &mut self,
+        universe: &LoadedUniverseArtifact,
+        limits: &ValidationLimits,
+        sources: &super::compile::DiscoveredProgramClosure,
+        cancel: &telos_semantic::db::CancellationToken,
+    ) -> Result<CheckDisposition, TeloscArtifactError> {
+        PackageCompilerImage::check_resolved_root_with_seed(
+            self.root.clone(), Arc::clone(&self.base), Arc::new(universe.header().clone()), Arc::clone(universe.availability()), limits,
+            super::package_image::PackageSemanticSessionSeed::Retained { state: &mut self.revision, sources, cancel },
+        )?;
+        Ok(self.revision.disposition)
+    }
+}
+
 /// Admits the graph's dependency artifacts and registers the root project.
 fn admit_and_register_root(
     graph: &ResolvedPackageGraph,
@@ -237,6 +346,79 @@ pub(crate) fn build_full_package_telosc_from_resolved_graph(
     let target_role = graph.test_target_role.clone();
     let (image, prefix) = capture_resolved_graph(&graph, universe, limits)?;
     freeze_full_package(image, prefix, universe, limits, options, target_role.as_ref())
+}
+
+/// Experimental compiler-only library product. Callers must independently
+/// admit the result against the same dependency bytes before publication.
+/// No VM is created; actual executable emission/validation is not performed.
+pub(crate) fn build_compiler_package_telosc_from_resolved_graph(
+    graph: ResolvedPackageGraph,
+    universe: &LoadedUniverseArtifact,
+    limits: &ValidationLimits,
+    options: &PackageBuildOptions,
+) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
+    let root = &graph.specs[graph.root];
+    if super::testing_framework_authority::framework_for_package(&root.name, root.namespace.as_str()).is_some() {
+        return Err(TeloscArtifactError::CompilerOnlyUnsupported("testing framework requires full executable products"));
+    }
+    let target_role = graph.test_target_role.clone();
+    let (mut image, _prefix) = capture_resolved_graph(&graph, universe, limits)?;
+    let _intrinsic_scope = telos_semantic::runtime_intrinsic::VerifiedArtifactIntrinsicAuthority::scope(
+        telos_semantic::RuntimeIntrinsicRegistry::verified_artifact_authority(&universe.formal_image),
+    );
+    let (compiler, compiled) = prepare_package_compiler(&mut image, universe, limits, options, target_role.as_ref())?;
+    validate_compiler_only_sections(&TeloscContainerView::parse(&compiler.bytes, limits)?)?;
+    // Inherited publication chains can belong to a different source owner.
+    // Check lowered, package-owned modules as well as the portable sections.
+    // Plain declaration reflection is generated even for unannotated classes.
+    // It is executable-only metadata, omitted along with the executable itself;
+    // actual attribute publications, configurations and recipes remain excluded.
+    if compiled
+        .modules
+        .values()
+        .filter(|module| module.id.project == compiled.entry.project)
+        .any(|module| {
+            let lowering = &module.lowering;
+            !lowering.attribute_configurations.is_empty()
+                || !lowering.attribute_plans.plans.is_empty()
+                || !lowering.attribute_plans.failures.is_empty()
+                || !lowering.attribute_plans.pending.is_empty()
+                || !lowering.attribute_representations.is_empty()
+                || !lowering.attribute_chains.is_empty()
+                || !lowering.attribute_publication_chains.is_empty()
+                || !lowering.inherited_direct_aliases.is_empty()
+                || !lowering.attribute_registrations.is_empty()
+        })
+    {
+        return Err(TeloscArtifactError::CompilerOnlyUnsupported(
+            "library has unqualified executable attribute lowering requirements",
+        ));
+    }
+    Ok(compiler)
+}
+
+/// The initial product excludes all attribute/test publication sections,
+/// including semantic-only attributes, until executable obligations are proven.
+pub(crate) fn validate_compiler_only_sections(view: &TeloscContainerView<'_>) -> Result<(), TeloscArtifactError> {
+    if view.header().capabilities.contains(HeaderCapabilities::PORTABLE_EXECUTABLE)
+        || view.get_section(SectionKind::Executable).is_some()
+    {
+        return Err(TeloscArtifactError::Capability("compiler-only product unexpectedly contains executable products"));
+    }
+    if [
+        SectionKind::Attributes,
+        SectionKind::TestCatalog,
+        SectionKind::TestCatalogV2,
+        SectionKind::TestEntries,
+    ]
+    .iter()
+    .any(|kind| view.get_section(*kind).is_some())
+    {
+        return Err(TeloscArtifactError::CompilerOnlyUnsupported(
+            "library has unqualified attribute or testing products",
+        ));
+    }
+    Ok(())
 }
 
 /// Incrementally rebuilds a full package artifact from a resolved package graph
@@ -441,6 +623,25 @@ pub(crate) fn analyze_package_from_resolved_graph(
     Ok(image)
 }
 
+/// Shared compiler preparation. Both products retain the normal identity
+/// convergence, wrapper authority, compiler metadata and semantic lowering.
+fn prepare_package_compiler(
+    image: &mut PackageCompilerImage,
+    universe: &LoadedUniverseArtifact,
+    limits: &ValidationLimits,
+    options: &PackageBuildOptions,
+    target_role: Option<&telos_compiler_artifact::test_catalog_v2::TestTargetRoleV2>,
+) -> Result<(BuiltPackageTelosc, CompiledProgram), TeloscArtifactError> {
+    if let Some(exec) = universe.executable() {
+        image.set_certified_wrappers(exec.wrapper_authority());
+    }
+    crate::perf_span_result!(
+        telos_observability::PerfPhase::PackageCompilerProjection,
+        || build_package_telosc_with_options_target_and_compiled(image, limits, options, target_role),
+        |_| telos_observability::PerfOutcome::OtherFailure,
+    )
+}
+
 /// Compiles and captures the executable half of a package and assembles the
 /// full artifact from the already-built compiler `image`.
 ///
@@ -457,10 +658,7 @@ fn freeze_full_package(
     let _intrinsic_scope = telos_semantic::runtime_intrinsic::VerifiedArtifactIntrinsicAuthority::scope(
         telos_semantic::RuntimeIntrinsicRegistry::verified_artifact_authority(&universe.formal_image),
     );
-    if let Some(exec) = universe.executable() {
-        image.set_certified_wrappers(exec.wrapper_authority());
-    }
-    let (compiler, compiled) = build_package_telosc_with_options_target_and_compiled(&image, limits, options, target_role)?;
+    let (compiler, compiled) = prepare_package_compiler(&mut image, universe, limits, options, target_role)?;
 
     let compiled = &compiled;
     let project = match &compiled.entry.project {
@@ -474,8 +672,16 @@ fn freeze_full_package(
         .cloned()
         .collect::<BTreeSet<_>>();
     let (captured_executable, admitted) = {
-        let mut vm = universe.new_vm().map_err(TeloscArtifactError::VmBootstrap)?;
-        prefix.install_into(&mut vm).map_err(TeloscArtifactError::DriveExecution)?;
+        let mut vm = crate::perf_span_result!(
+            telos_observability::PerfPhase::PackageVmCreate,
+            || universe.new_vm().map_err(TeloscArtifactError::VmBootstrap),
+            |_| telos_observability::PerfOutcome::OtherFailure,
+        )?;
+        crate::perf_span_result!(
+            telos_observability::PerfPhase::PackagePrefixInstall,
+            || prefix.install_into(&mut vm).map_err(TeloscArtifactError::DriveExecution),
+            |_| telos_observability::PerfOutcome::OtherFailure,
+        )?;
         // Publishing scope: package-owned identities export as the exact
         // published package identity; upstream identities stay as published.
         let _identity = ArtifactIdentityScope::enter_with_aliases(
@@ -483,7 +689,11 @@ fn freeze_full_package(
             Some((project, compiler.identity.clone())),
             vec![image.project],
         );
-        let captured = capture_package_executable(&mut vm, compiled, scope, Arc::clone(&image.snapshot))?;
+        let captured = crate::perf_span_result!(
+            telos_observability::PerfPhase::PackageExecutableCapture,
+            || capture_package_executable(&mut vm, compiled, scope, Arc::clone(&image.snapshot)),
+            |_| telos_observability::PerfOutcome::OtherFailure,
+        )?;
         // Admitted owners are named under the same publishing scope as the
         // captured image, so both sides agree on package identities.
         let admitted = crate::artifact::validate::admitted_conformance_owners(
@@ -498,44 +708,70 @@ fn freeze_full_package(
     };
     let staged = captured_executable.executable;
 
-    let executable_limits = ExecutableImageLimitsV1::default();
     let mut budget = total_budget(limits);
-    let decoded = Arc::new(ExecutableImageV1::decode(staged.payload(), limits, &executable_limits, &mut budget)?);
-    let expected = decoded.modules.iter().map(|module| module.identity.clone()).collect::<BTreeSet<_>>();
-    let prefixes = prefix.executable_prefixes(universe, None)?;
-    {
-        // Validation resolves package-owned stable class identities back to
-        // native declarations of `image.snapshot` (class policy authority), so
-        // it needs a publishing scope too. The capture scope above has already
-        // dropped; this one binds the published identity to the snapshot's own
-        // project id, with the compiled project as an alias of it.
-        let _identity = ArtifactIdentityScope::enter_with_aliases(
-            compiled.project_universe.as_ref(),
-            Some((image.project, compiler.identity.clone())),
-            vec![project],
-        );
-        crate::artifact::validate::validate_package_executable_image_with_proof_snapshot(
-            decoded,
-            &expected,
-            &prefixes,
-            &admitted,
-            &image.snapshot,
-            &image.snapshot,
-            &executable_limits,
-            universe.executable().map(ValidatedExecutableImage::wrapper_authority),
-        )
-        .and_then(|validated| {
-            validated.with_attributes(
-                captured_executable.attributes.as_ref().cloned().map(Arc::new),
-                Some(&image.snapshot.attribute_publications),
-            )
-        })
-        .map_err(|error| TeloscArtifactError::GeneratedExecutableValidation(error.into()))?;
-    }
+    crate::perf_span_result!(
+        telos_observability::PerfPhase::PackageExecutableValidate,
+        || {
+            let executable_limits = ExecutableImageLimitsV1::default();
+            let decoded = Arc::new(ExecutableImageV1::decode(staged.payload(), limits, &executable_limits, &mut budget)?);
+            let expected = decoded.modules.iter().map(|module| module.identity.clone()).collect::<BTreeSet<_>>();
+            let prefixes = prefix.executable_prefixes(universe, None)?;
+            {
+                // Validation resolves package-owned stable class identities back to
+                // native declarations of `image.snapshot` (class policy authority), so
+                // it needs a publishing scope too. The capture scope above has already
+                // dropped; this one binds the published identity to the snapshot's own
+                // project id, with the compiled project as an alias of it.
+                let _identity = ArtifactIdentityScope::enter_with_aliases(
+                    compiled.project_universe.as_ref(),
+                    Some((image.project, compiler.identity.clone())),
+                    vec![project],
+                );
+                crate::artifact::validate::validate_package_executable_image_with_proof_snapshot(
+                    decoded,
+                    &expected,
+                    &prefixes,
+                    &admitted,
+                    &image.snapshot,
+                    &image.snapshot,
+                    &executable_limits,
+                    universe.executable().map(ValidatedExecutableImage::wrapper_authority),
+                )
+                .and_then(|validated| {
+                    validated.with_attributes(
+                        captured_executable.attributes.as_ref().cloned().map(Arc::new),
+                        Some(&image.snapshot.attribute_publications),
+                    )
+                })
+                .map_err(|error| TeloscArtifactError::GeneratedExecutableValidation(error.into()))?;
+            }
 
+            Ok::<(), TeloscArtifactError>(())
+        },
+        |_| telos_observability::PerfOutcome::OtherFailure,
+    )?;
+
+    crate::perf_span_result!(
+        telos_observability::PerfPhase::PackageExecutableAttach,
+        || attach_package_executable(compiler, staged, captured_executable.attributes, &image, universe, limits, &mut budget),
+        |_| telos_observability::PerfOutcome::OtherFailure,
+    )
+}
+
+/// Attach the independently validated executable and bind executable-specific
+/// test/attribute identities. The compiler-only product never enters here.
+fn attach_package_executable(
+    compiler: BuiltPackageTelosc,
+    staged: StagedExecutableSectionV1,
+    attributes: Option<PortableExecutableAttributeSectionV1>,
+    image: &PackageCompilerImage,
+    universe: &LoadedUniverseArtifact,
+    limits: &ValidationLimits,
+    budget: &mut AllocationBudget,
+) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
     let view = TeloscContainerView::parse(&compiler.bytes, limits)?;
     let existing_attributes = view.get_section(SectionKind::Attributes);
-    let merged_attributes_bytes = if let Some(executable_attributes) = captured_executable.attributes {
+    let merged_attributes_bytes = if let Some(executable_attributes) = attributes {
         let mut attr_section = match existing_attributes {
             Some(bytes) => AttributeArtifactSectionV1::decode(bytes, limits, &AttributeSectionLimitsV1::default())?,
             None => AttributeArtifactSectionV1::default(),
@@ -557,7 +793,8 @@ fn freeze_full_package(
     let existing_test_entries = view.get_section(SectionKind::TestEntries);
     let rebound_test_entries = match (existing_test_entries, rebound_test_catalog_v2.as_ref()) {
         (Some(bytes), Some(catalog)) => {
-            let private = telos_compiler_artifact::test_entries_v1::TestEntryAuthoritySectionV1::decode_with_allocation_budget(bytes, limits, &mut budget)?;
+            let private =
+                telos_compiler_artifact::test_entries_v1::TestEntryAuthoritySectionV1::decode_with_allocation_budget(bytes, limits, budget)?;
             Some(private.rebind_to_catalog(catalog, limits)?)
         }
         (None, _) => None,
@@ -734,6 +971,7 @@ struct AdmittedTestEntryAuthority {
 /// One package of an admitted package set.
 #[derive(Clone)]
 struct AdmittedPackage {
+    framework: Option<(telos_modules::TestingFrameworkPackage, ArtifactDigest, bool)>,
     identity: StableProjectRef,
     project: ResolvedProjectId,
     metadata: Arc<telos_type_meta::SemanticMetadataBundle>,
@@ -846,6 +1084,7 @@ fn admit_package_set_with_target(
         admission_span.tag("artifact_count", blobs.len().to_string());
     }
     struct Claim {
+        framework: Option<(telos_modules::TestingFrameworkPackage, ArtifactDigest, bool)>,
         identity: StableProjectRef,
         project: ResolvedProjectId,
         scope: BTreeSet<StableModuleRef>,
@@ -859,10 +1098,13 @@ fn admit_package_set_with_target(
         .map(|bytes| {
             #[cfg(feature = "perf-observability")]
             let mut span = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::ArtifactAdmissionDecode);
-            let result = StagedTeloscCompilerWire::decode(bytes, limits, &mut budget).map_err(TeloscArtifactError::Staging);
+            let (decoded, _disposition) = portable_decode::decode(bytes, limits, &mut budget);
+            let result = decoded.map_err(TeloscArtifactError::Staging);
             #[cfg(feature = "perf-observability")]
             {
                 if telos_observability::PerfContext::current_thread().collects_details() {
+                    span.tag("portable_decode", _disposition);
+                    span.tag("retained_charge_bytes", portable_decode::retained_charge().to_string());
                     span.tag("bytes", bytes.len().to_string());
                     if let Ok((wire, _)) = &result {
                         span.tag("artifact_digest", wire.artifact_digest().to_string());
@@ -940,8 +1182,9 @@ fn admit_package_set_with_target(
             "telos-artifact://{package}@{version}/{}",
             digest.as_bytes().iter().map(|byte| format!("{byte:02x}")).collect::<String>()
         );
-        let testing_framework = super::testing_framework_authority::framework_for_package(&package, namespace.as_str())
-            .filter(|kind| universe.testing_framework_authority.contains(*kind, digest));
+        let framework = super::testing_framework_authority::framework_for_package(&package, namespace.as_str())
+            .map(|kind| (kind, digest, universe.testing_framework_authority.contains(kind, digest)));
+        let testing_framework = framework.and_then(|(kind, _, present)| present.then_some(kind));
         let project = projects
             .register_artifact_package(&package, &version, namespace.clone(), &uri)
             .map_err(TeloscArtifactError::Project)?;
@@ -961,7 +1204,7 @@ fn admit_package_set_with_target(
         if Some(order_pos) == publishing_index {
             target_info = Some((identity.clone(), project, capabilities));
         }
-        claims.push(Claim { identity, project, scope });
+        claims.push(Claim { identity, project, scope, framework });
         wires.push(wire);
     }
     for (identity, digest, project, _) in &resolver.claims {
@@ -1156,6 +1399,7 @@ fn admit_package_set_with_target(
             (_, None) => BTreeMap::new(),
         };
         packages.push(AdmittedPackage {
+            framework: claim.framework,
             identity: claim.identity.clone(),
             project: claim.project,
             metadata: Arc::clone(metadata),
@@ -1199,7 +1443,7 @@ fn admit_package_set_with_target(
 ///
 /// Project ids come from package identity, not from this order; the order
 /// only makes admission deterministic and independent of `--dep` order.
-fn admission_order(wires: &[StagedTeloscCompilerWire]) -> Result<Vec<usize>, TeloscArtifactError> {
+fn admission_order(wires: &[Arc<StagedTeloscCompilerWire>]) -> Result<Vec<usize>, TeloscArtifactError> {
     let identities = wires
         .iter()
         .map(|wire| {

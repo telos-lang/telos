@@ -13,8 +13,8 @@ use crate::modules::canonical_artifact::{LoadedUniverseArtifact, TeloscArtifactE
 use crate::modules::package_artifact::BuiltPackageTelosc;
 use crate::modules::package_documentation::PackageDocumentation;
 use crate::modules::package_executable::{
-    ResolvedPackageGraph, analyze_package_from_resolved_graph, build_full_package_telosc_from_resolved_graph, check_package_from_resolved_graph,
-    document_package_from_resolved_graph,
+    ResolvedPackageGraph, analyze_package_from_resolved_graph, build_compiler_package_telosc_from_resolved_graph,
+    build_full_package_telosc_from_resolved_graph, check_package_from_resolved_graph, document_package_from_resolved_graph,
 };
 use crate::modules::package_image::PackageCompilerImage;
 use std::path::{Path, PathBuf};
@@ -84,16 +84,24 @@ pub fn build_package_artifact_incremental(
     use crate::incremental::{BuildRequest, CompiledArtifact, Disposition, IncrementalBuilder, ResolvedDependencyArtifact};
     use telos_compiler_artifact::digest::{ArtifactDigest, ArtifactHasher};
 
-    let graph = realize_graph(plan, universe, limits)?;
+    let graph = crate::perf_span_result!(
+        telos_observability::PerfPhase::PackageGraphRealization,
+        || realize_graph(plan, universe, limits),
+        |_| telos_observability::PerfOutcome::OtherFailure,
+    )?;
     let resolved = plan.plan();
+    let compiler_only = matches!(&resolved.outputs, OutputRequest::FreezeCompilerPackageArtifact { .. });
     let root = resolved.project(resolved.root).expect("validated plan root");
     let ProjectInputAuthority::Source(source) = &root.input else {
         return Err(PlanExecutionError::NoPackageArtifactRequested);
     };
     let canonical_framework =
         crate::modules::testing_framework_authority::framework_for_source(&root.package.name, root.package.namespace.as_str(), &source.source_root);
+    if compiler_only && crate::modules::testing_framework_authority::framework_for_package(&root.package.name, root.package.namespace.as_str()).is_some() {
+        return Err(TeloscArtifactError::CompilerOnlyUnsupported("testing framework requires full executable products").into());
+    }
     let destination = match &resolved.outputs {
-        OutputRequest::FreezePackageArtifact { artifact } => artifact,
+        OutputRequest::FreezePackageArtifact { artifact } | OutputRequest::FreezeCompilerPackageArtifact { artifact } => artifact,
         OutputRequest::EmitExecutable { executable } => executable,
         OutputRequest::FreezeArtifactAndEmitExecutable { artifact, executable } if artifact == executable => artifact,
         _ => return Err(PlanExecutionError::NoPackageArtifactRequested),
@@ -101,7 +109,7 @@ pub fn build_package_artifact_incremental(
     // These values contain stable package identities and aliases, never plan
     // indexes, artifact locations or source-root host paths. Producer changes
     // invalidate this private configuration encoding automatically.
-    let (profile, dependencies) = package_incremental_inputs(plan, &graph, universe, options, source);
+    let (profile, dependencies) = package_incremental_inputs(plan, &graph.dependency_artifacts, universe, options, source);
     let request = BuildRequest {
         package_root: &source.source_root,
         package_name: root.package.name.clone(),
@@ -126,7 +134,11 @@ pub fn build_package_artifact_incremental(
         let mut prior_graph_for_incremental = None;
         if let Some(prior) = prior {
             let loaded = &prior.validated.loaded;
-            if canonical_framework.is_none() && loaded.is_executable() && prior.disposition == Disposition::Reassembled {
+            if compiler_only {
+                // Exact validated hits are handled by the incremental engine.
+                // Changed-source warm starts and reassembly remain unqualified.
+                rejection = Some("compiler-only changed-input reuse is not yet supported".into());
+            } else if canonical_framework.is_none() && loaded.is_executable() && prior.disposition == Disposition::Reassembled {
                 let view = TeloscContainerView::parse(prior.bytes, limits).map_err(TeloscArtifactError::Artifact)?;
                 let mut container = telos_compiler_artifact::container::TeloscContainerBuilder::new(prior.validated.header.clone());
                 for section in view.directory() {
@@ -168,7 +180,12 @@ pub fn build_package_artifact_incremental(
         let graph = graph
             .take()
             .ok_or(TeloscArtifactError::Capability("package graph consumed twice during incremental compilation"))?;
-        let (built, capture_stats) = if let Some(prior_loaded) = prior_loaded.as_ref() {
+        let (built, capture_stats) = if compiler_only {
+            (
+                build_compiler_package_telosc_from_resolved_graph(graph, universe, limits, options)?,
+                crate::modules::package_image::PackageIncrementalCaptureStats::default(),
+            )
+        } else if let Some(prior_loaded) = prior_loaded.as_ref() {
             crate::modules::package_executable::build_incremental_package_telosc_from_resolved_graph(
                 graph,
                 universe,
@@ -187,7 +204,14 @@ pub fn build_package_artifact_incremental(
             rejection = capture_stats.warm_start_rejection;
         }
         let dep_slices = dep_set.as_slices();
-        let loaded = crate::modules::package_executable::load_package_telosc_from_slices(&built.bytes, universe, &dep_slices, limits)?;
+        let loaded = crate::perf_span_result!(
+            telos_observability::PerfPhase::PackagePublicationAdmission,
+            || crate::modules::package_executable::load_package_telosc_from_slices(&built.bytes, universe, &dep_slices, limits),
+            |_| telos_observability::PerfOutcome::OtherFailure,
+        )?;
+        if loaded.is_executable() == compiler_only {
+            return Err(TeloscArtifactError::Capability("built package does not satisfy requested product"));
+        }
         let source_digest = TeloscContainerView::parse(&built.bytes, limits)
             .map_err(TeloscArtifactError::Artifact)?
             .header()
@@ -202,7 +226,7 @@ pub fn build_package_artifact_incremental(
             warm_start_rejection: rejection,
             incremental_graph,
             stats: crate::incremental::BuildStats {
-                executable_modules_rebuilt: loaded.modules().len(),
+                executable_modules_rebuilt: if compiler_only { 0 } else { loaded.modules().len() },
                 queries_recomputed: capture_stats.queries_recomputed,
                 queries_revalidated: capture_stats.queries_revalidated,
                 queries_reused: capture_stats.queries_reused,
@@ -216,7 +240,7 @@ pub fn build_package_artifact_incremental(
         })
     };
     let builder = IncrementalBuilder::new();
-    Ok(builder.build_with_typed_validated_incremental_compiler(
+    let mut report = builder.build_with_typed_validated_incremental_compiler(
         &request,
         &mut compile,
         |manifest, bytes| {
@@ -230,9 +254,18 @@ pub fn build_package_artifact_incremental(
                 return Err("cached testing framework artifact has no trusted compiler receipt".into());
             }
             let dep_slices = dep_set.as_slices();
-            let loaded =
-                crate::modules::package_executable::load_package_telosc_for_prior_reuse(bytes, universe, &dep_slices, limits).map_err(|error| error.to_string())?;
-            if !loaded.is_executable() {
+            let loaded = if compiler_only {
+                crate::modules::package_executable::validate_compiler_only_sections(&view).map_err(|error| error.to_string())?;
+                crate::modules::package_executable::load_package_telosc_from_slices(bytes, universe, &dep_slices, limits)
+            } else {
+                crate::modules::package_executable::load_package_telosc_for_prior_reuse(bytes, universe, &dep_slices, limits)
+            }
+            .map_err(|error| error.to_string())?;
+            if compiler_only {
+                if loaded.is_executable() {
+                    return Err("prior package is not compiler-only".into());
+                }
+            } else if !loaded.is_executable() {
                 return Err("prior package lacks executable products".into());
             }
             if view.header().source_digest != manifest.source_digest {
@@ -244,6 +277,9 @@ pub fn build_package_artifact_incremental(
             })
         },
         |manifest, _disposition| {
+            if compiler_only {
+                return Err("compiler-only changed-input reuse is not yet supported".into());
+            }
             if canonical_framework.is_some() {
                 return Err("canonical testing framework requires a cold build".into());
             }
@@ -253,7 +289,14 @@ pub fn build_package_artifact_incremental(
             }
             Ok(())
         },
-    )?)
+    )?;
+    // The generic engine's exact-hit/restored statistics count source rows as
+    // executable reuse. This product carries no executable modules at all.
+    if compiler_only {
+        report.stats.executable_modules_reused = 0;
+        report.stats.executable_modules_rebuilt = 0;
+    }
+    Ok(report)
 }
 
 /// Freezes the plan's root package into a full `.telosc` over `universe`.
@@ -342,7 +385,7 @@ pub fn emit_executable(
 /// with the package's diagnostics when it does not analyze cleanly.
 fn package_incremental_inputs(
     plan: &ValidatedBuildPlan,
-    graph: &crate::modules::package_executable::ResolvedPackageGraph,
+    artifacts: &crate::modules::package_executable::DependencyArtifactSet,
     universe: &LoadedUniverseArtifact,
     options: &PackageBuildOptions,
     source: &super::plan::ResolvedSourceAuthority,
@@ -367,6 +410,10 @@ fn package_incremental_inputs(
         )
         .as_bytes(),
     );
+    let compiler_only = matches!(&resolved.outputs, OutputRequest::FreezeCompilerPackageArtifact { .. });
+    if compiler_only {
+        configuration.write(b"compiler-only-package-product:v1");
+    }
     let configuration = configuration.finalize();
     let target = ArtifactDigest::digest(
         format!(
@@ -393,15 +440,65 @@ fn package_incremental_inputs(
         },
     ];
     let artifact_nodes = resolved.projects.iter().filter(|node| matches!(node.input, ProjectInputAuthority::Artifact(_)));
-    for (node, dep) in artifact_nodes.zip(graph.dependency_artifacts.iter()) {
+    for (node, dep) in artifact_nodes.zip(artifacts.iter()) {
         dependencies.push(ResolvedDependencyArtifact {
             name: format!("{}@{}", node.package.name, node.package.version),
             artifact_digest: dep.artifact_digest(),
             interface_digest: dep.interface_digest(),
         });
     }
-    let profile = format!("{:?}-{target}", resolved.configuration.compile_mode).to_lowercase();
+    let mut profile = format!("{:?}-{target}", resolved.configuration.compile_mode).to_lowercase();
+    if compiler_only {
+        profile.push_str("-compiler-only");
+    }
     (profile, dependencies)
+}
+
+mod retained;
+
+fn eligible_check(request: &super::ResolvedBuildPlan) -> bool {
+    request.request.action == super::BuildAction::Check && request.outputs == OutputRequest::CheckOnly
+        && !request.request.target.target.allows_dev_dependencies()
+        && request.project(request.root).is_some_and(|root| {
+            crate::modules::testing_framework_authority::framework_for_package(&root.package.name, root.package.namespace.as_str()).is_none()
+        })
+}
+
+/// In-process discriminator for production source checks. The caller owns
+/// toolchain selection, package resolution and output repair on every request.
+/// No successful check creates a build artifact or a freshness receipt.
+pub struct RetainedPackageCheck<'a> {
+    universe: &'a LoadedUniverseArtifact,
+    limits: ValidationLimits,
+    frozen: Option<Vec<retained::FrozenDependency>>,
+    current: Option<(super::ResolvedBuildPlan, crate::modules::package_executable::CheckClosure)>,
+}
+
+impl<'a> RetainedPackageCheck<'a> {
+    pub fn new(universe: &'a LoadedUniverseArtifact, limits: ValidationLimits) -> Self {
+        Self { universe, limits, current: None, frozen: None }
+    }
+
+    pub fn check(&mut self, plan: &ValidatedBuildPlan) -> Result<super::CheckDisposition, PlanExecutionError> {
+        let request = plan.plan();
+        if !eligible_check(request) {
+            check_package(plan, self.universe, &self.limits)?;
+            return Ok(super::CheckDisposition::Cold);
+        }
+        // Realization reopens and authenticates mutable inputs. The closure
+        // compares the complete bytes, including bytes outside section digests.
+        let graph = realize_graph(plan, self.universe, &self.limits)?;
+        if let Some((previous, closure)) = &mut self.current
+            && previous == request && closure.matches(&graph, self.universe)
+        {
+            return Ok(closure.check(self.universe, &self.limits)?);
+        }
+        let mut candidate = crate::modules::package_executable::CheckClosure::admit(&graph, self.universe, &self.limits)?;
+        let disposition = candidate.check(self.universe, &self.limits)?;
+        self.frozen = None;
+        self.current = Some((request.clone(), candidate));
+        Ok(disposition)
+    }
 }
 
 pub fn check_package(plan: &ValidatedBuildPlan, universe: &LoadedUniverseArtifact, limits: &ValidationLimits) -> Result<(), PlanExecutionError> {
@@ -468,7 +565,7 @@ fn check_package_with_state_impl(
                     .is_none()
             {
                 let options = PackageBuildOptions::default();
-                let (profile, dependencies) = package_incremental_inputs(plan, &graph, universe, &options, source);
+                let (profile, dependencies) = package_incremental_inputs(plan, &graph.dependency_artifacts, universe, &options, source);
                 let request = crate::incremental::BuildRequest {
                     package_root: &source.source_root,
                     package_name: root.package.name.clone(),

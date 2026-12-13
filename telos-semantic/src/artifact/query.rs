@@ -918,13 +918,13 @@ pub fn reconstruct_query_image_v4_with_allocation_budget(
     limits: &telos_compiler_artifact::ValidationLimits,
     transaction: &mut AllocationBudget,
 ) -> Result<(Arc<CanonicalSemanticQueryImage>, CanonicalDependencyFingerprints), CanonicalImageError> {
-    reconstruct_query_image_v4_with_owner_catalog_and_allocation_budget(image, snapshot, world, modules, None, limits, transaction)
+    reconstruct_query_image_v4_with_owner_catalog_and_allocation_budget(&image, snapshot, world, modules, None, limits, transaction)
 }
 
 /// Package-aware V4 query reconstruction. No project owner is recovered from
 /// display names or arbitrary artifact bytes.
 pub fn reconstruct_query_image_v4_with_project_catalog_and_allocation_budget(
-    image: QueryImageV4,
+    image: impl std::borrow::Borrow<QueryImageV4>,
     snapshot: &Arc<SemanticSnapshot>,
     world: &CanonicalSemanticWorldId,
     modules: &telos_modules::canonical_products::CanonicalExternalModuleWorld,
@@ -934,12 +934,12 @@ pub fn reconstruct_query_image_v4_with_project_catalog_and_allocation_budget(
 ) -> Result<(Arc<CanonicalSemanticQueryImage>, CanonicalDependencyFingerprints), CanonicalImageError> {
     crate::artifact::identity::ambient::with_owner_scope(module_world, modules.linked().universe.as_ref(), || {
         let catalog = crate::artifact::StableOwnerCatalog::new(module_world, modules.linked().universe.as_ref()).map_err(CanonicalImageError::Artifact)?;
-        reconstruct_query_image_v4_with_owner_catalog_and_allocation_budget(image, snapshot, world, modules, Some(&catalog), limits, transaction)
+        reconstruct_query_image_v4_with_owner_catalog_and_allocation_budget(image.borrow(), snapshot, world, modules, Some(&catalog), limits, transaction)
     })
 }
 
 fn reconstruct_query_image_v4_with_owner_catalog_and_allocation_budget(
-    image: QueryImageV4,
+    image: &QueryImageV4,
     snapshot: &Arc<SemanticSnapshot>,
     world: &CanonicalSemanticWorldId,
     modules: &telos_modules::canonical_products::CanonicalExternalModuleWorld,

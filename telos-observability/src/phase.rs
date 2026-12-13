@@ -66,6 +66,24 @@ pub enum PerfPhase {
     PackageDocumentation,
     #[serde(rename = "package.incremental_graph")]
     PackageIncrementalGraph,
+    #[serde(rename = "package.type_root_registration")]
+    PackageTypeRootRegistration,
+    #[serde(rename = "metadata.callable_index_build")]
+    MetadataCallableIndexBuild,
+    #[serde(rename = "package.compiler_projection")]
+    PackageCompilerProjection,
+    #[serde(rename = "package.vm_create")]
+    PackageVmCreate,
+    #[serde(rename = "package.prefix_install")]
+    PackagePrefixInstall,
+    #[serde(rename = "package.executable_capture")]
+    PackageExecutableCapture,
+    #[serde(rename = "package.executable_validate")]
+    PackageExecutableValidate,
+    #[serde(rename = "package.executable_attach")]
+    PackageExecutableAttach,
+    #[serde(rename = "package.publication_admission")]
+    PackagePublicationAdmission,
     #[serde(rename = "package.executable_finalize")]
     PackageExecutableFinalize,
     #[serde(rename = "incremental_graph.node_capture")]

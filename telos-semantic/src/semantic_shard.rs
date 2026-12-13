@@ -24,6 +24,59 @@ impl StructuralBodyRange {
     }
 }
 
+/// Syntax coordinates tied to the shard's exact parsed source generation.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum CallableSourceLocation {
+    ModuleFunction(usize),
+    ClassMember(usize, usize),
+    TraitMember(usize, usize),
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct CallableSourceIndex {
+    pub(crate) locations: BTreeMap<CallableId, CallableSourceLocation>,
+    module_functions: Vec<(usize, CallableId)>,
+}
+
+impl CallableSourceIndex {
+    fn new(source: &ParsedModuleUnit) -> Self {
+        use crate::checker::declaration_signature as ids;
+        let module_functions: Vec<_> = crate::module_functions::callable_ids_for_module_functions(&source.id, &source.program.statements).collect();
+        let mut locations = BTreeMap::new();
+        for (index, callable) in &module_functions {
+            locations.entry(callable.clone()).or_insert(CallableSourceLocation::ModuleFunction(*index));
+        }
+        for (statement_index, statement) in source.program.statements.iter().enumerate() {
+            match statement {
+                Statement::Class(class) => {
+                    let owner = DeclarationId::new(source.id.clone(), class.name.clone().into());
+                    for (member_index, (member, id)) in class.members.iter().zip(ids::callable_ids_for_members(&owner, &class.members)).enumerate() {
+                        let id = match member {
+                            ClassMember::Initializer(initializer) => ids::initializer_body_id(&owner, initializer),
+                            _ => id,
+                        };
+                        if let Some(id) = id {
+                            locations.entry(id).or_insert(CallableSourceLocation::ClassMember(statement_index, member_index));
+                        }
+                    }
+                }
+                Statement::Trait(trait_def) => {
+                    let owner = CallableOwnerId::Declaration(DeclarationId::new(source.id.clone(), trait_def.name.clone().into()));
+                    for (member_index, member) in trait_def.members.iter().enumerate() {
+                        if let Some(member) = member.behavior() {
+                            if let Some(id) = ids::callable_id_for_syntax(&owner, ids::CallableSyntaxRef::from(member), behavior_side(member)) {
+                                locations.entry(id).or_insert(CallableSourceLocation::TraitMember(statement_index, member_index));
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        Self { locations, module_functions }
+    }
+}
+
 /// Source-local declaration structure retained between semantic snapshots.
 ///
 /// This shard contains syntax that can be extracted without solving cross-module
@@ -35,6 +88,7 @@ pub struct ModuleSemanticStructureShard {
     pub module: ModuleId,
     /// Parsed source retained for query inputs and source provenance.
     pub source: Arc<ParsedModuleUnit>,
+    pub(crate) callable_source_index: Arc<CallableSourceIndex>,
     /// Stable declaration blueprints needed for predeclaration.
     pub declarations: Arc<[DeclarationBlueprint]>,
     /// Alias identities declared by this module.
@@ -76,6 +130,29 @@ impl ModuleSemanticStructureShard {
     /// Extracts source-local declaration structure once for one parsed module.
     #[allow(deprecated)]
     pub fn from_source(source: Arc<ParsedModuleUnit>) -> Arc<Self> {
+        let fingerprint = Self::structural_fingerprint(&source);
+        Self::from_source_with_fingerprint(source, fingerprint)
+    }
+
+    /// Select a replacement for one exact parsed unit. The fingerprint is
+    /// computed once and never supplied by a caller for a different unit.
+    pub(crate) fn select_changed_source(
+        source: Arc<ParsedModuleUnit>,
+        previous: Option<&Arc<Self>>,
+        allow_structural_reuse: bool,
+    ) -> (Arc<Self>, bool, usize) {
+        let (fingerprint, range_deletions) = Self::structural_fingerprint_with_work(&source);
+        if allow_structural_reuse
+            && let Some(previous) = previous
+            && fingerprint == previous.source_fingerprint
+        {
+            return (Self::with_source_and_fingerprint(previous, source, fingerprint), true, range_deletions);
+        }
+        (Self::from_source_with_fingerprint(source, fingerprint), false, range_deletions)
+    }
+
+    #[allow(deprecated)]
+    fn from_source_with_fingerprint(source: Arc<ParsedModuleUnit>, source_fingerprint: u64) -> Arc<Self> {
         let mut declarations = Vec::new();
         let mut aliases = Vec::new();
         let mut declaration_header_fingerprints = BTreeMap::new();
@@ -86,6 +163,7 @@ impl ModuleSemanticStructureShard {
         let mut module_function_signature_fingerprints = BTreeMap::new();
         let mut module_function_body_fingerprints = BTreeMap::new();
         let mut alias_sources = BTreeMap::new();
+        let callable_source_index = Arc::new(CallableSourceIndex::new(&source));
         let module_function_collection = ModuleFunctionTable::collect(source.id.clone(), &source.program);
         for statement in &source.program.statements {
             let (name, kind) = match statement {
@@ -178,11 +256,9 @@ impl ModuleSemanticStructureShard {
             }
         }
 
-        for statement in &source.program.statements {
-            let Statement::Function(function) = statement else { continue };
-            let Some(callable) = crate::module_functions::callable_id_for_function_in(source.id.clone(), &source.program.statements, function) else {
-                continue;
-            };
+        for (index, callable) in &callable_source_index.module_functions {
+            let Statement::Function(function) = &source.program.statements[*index] else { unreachable!() };
+            let callable = callable.clone();
             if !module_function_collection
                 .table
                 .by_selector(&callable.selector)
@@ -196,11 +272,11 @@ impl ModuleSemanticStructureShard {
             }
         }
 
-        let source_fingerprint = Self::structural_fingerprint(&source);
         let (conformance_source_fingerprints, conformance_formal_fingerprints) = conformance_fingerprints(&source);
         Arc::new(Self {
             module: source.id.clone(),
             source: source.clone(),
+            callable_source_index,
             declarations: Arc::from(declarations.into_boxed_slice()),
             aliases: Arc::from(aliases.into_boxed_slice()),
             declaration_header_fingerprints: Arc::new(declaration_header_fingerprints),
@@ -219,11 +295,24 @@ impl ModuleSemanticStructureShard {
         })
     }
 
+    pub(crate) fn source_module_functions(&self) -> impl Iterator<Item = (&telos_ast::ast::FunctionDef, &CallableId)> {
+        self.callable_source_index.module_functions.iter().map(|(position, callable)| {
+            let Statement::Function(function) = &self.source.program.statements[*position] else { unreachable!() };
+            (function, callable)
+        })
+    }
+
     /// Computes source identity after removing callable body text.
     ///
     /// Declaration names, signatures, fields, aliases, and hierarchy syntax
     /// remain in the fingerprint. Callable implementation edits do not.
     pub fn structural_fingerprint(source: &ParsedModuleUnit) -> u64 {
+        Self::structural_fingerprint_with_work(source).0
+    }
+
+    // Preserve the old byte stream, including recovery behavior. Count actual
+    // range deletions rather than assuming all discovered ranges are valid.
+    pub(crate) fn structural_fingerprint_with_work(source: &ParsedModuleUnit) -> (u64, usize) {
         let mut body_ranges = Vec::new();
         for statement in &source.program.statements {
             match statement {
@@ -259,6 +348,7 @@ impl ModuleSemanticStructureShard {
 
         body_ranges.sort_by_key(|range| std::cmp::Reverse(range.range().start));
         let mut text = source.text.to_string();
+        let mut range_deletions = 0;
         for body_range in body_ranges {
             match body_range {
                 StructuralBodyRange::Braced(range) => {
@@ -266,11 +356,13 @@ impl ModuleSemanticStructureShard {
                         continue;
                     };
                     text.replace_range(open + 1..close, "");
+                    range_deletions += 1;
                 }
                 StructuralBodyRange::Exact(range)
                     if range.start <= range.end && range.end <= text.len() && text.is_char_boundary(range.start) && text.is_char_boundary(range.end) =>
                 {
                     text.replace_range(range.start..range.end, "");
+                    range_deletions += 1;
                 }
                 StructuralBodyRange::Exact(_) => {}
             }
@@ -281,7 +373,7 @@ impl ModuleSemanticStructureShard {
         for word in text.split_whitespace() {
             word.hash(&mut hasher);
         }
-        hasher.finish()
+        (hasher.finish(), range_deletions)
     }
 
     /// Retains source-local declaration structure while replacing the parsed
@@ -290,6 +382,11 @@ impl ModuleSemanticStructureShard {
     /// must not force declaration-shard reconstruction.
     pub fn with_source(previous: &Arc<Self>, source: Arc<ParsedModuleUnit>) -> Arc<Self> {
         let source_fingerprint = Self::structural_fingerprint(&source);
+        Self::with_source_and_fingerprint(previous, source, source_fingerprint)
+    }
+
+    fn with_source_and_fingerprint(previous: &Arc<Self>, source: Arc<ParsedModuleUnit>, source_fingerprint: u64) -> Arc<Self> {
+        let callable_source_index = Arc::new(CallableSourceIndex::new(&source));
         let module_function_collection = ModuleFunctionTable::collect(source.id.clone(), &source.program);
         let module_functions = if previous.module_functions.as_ref() == &module_function_collection.table {
             previous.module_functions.clone()
@@ -305,6 +402,7 @@ impl ModuleSemanticStructureShard {
         Arc::new(Self {
             module: previous.module.clone(),
             source: source.clone(),
+            callable_source_index: callable_source_index.clone(),
             declarations: previous.declarations.clone(),
             aliases: previous.aliases.clone(),
             declaration_header_fingerprints: previous.declaration_header_fingerprints.clone(),
@@ -314,8 +412,8 @@ impl ModuleSemanticStructureShard {
             callable_body_fingerprints: Arc::new(callable_body_fingerprints_for_source(&source)),
             conformance_source_fingerprints: Arc::new(conformance_source_fingerprints),
             conformance_formal_fingerprints: Arc::new(conformance_formal_fingerprints),
-            module_function_signature_fingerprints: Arc::new(module_function_signature_fingerprints_for_source(&source, &module_functions)),
-            module_function_body_fingerprints: Arc::new(module_function_body_fingerprints_for_source(&source, &module_functions)),
+            module_function_signature_fingerprints: Arc::new(module_function_signature_fingerprints_for_source(&source, &module_functions, &callable_source_index)),
+            module_function_body_fingerprints: Arc::new(module_function_body_fingerprints_for_source(&source, &module_functions, &callable_source_index)),
             module_functions,
             module_function_diagnostics,
             alias_sources: previous.alias_sources.clone(),
@@ -403,13 +501,11 @@ fn callable_body_fingerprints_for_source(source: &ParsedModuleUnit) -> BTreeMap<
     callable_bodies
 }
 
-fn module_function_signature_fingerprints_for_source(source: &ParsedModuleUnit, module_functions: &ModuleFunctionTable) -> BTreeMap<CallableId, u64> {
+fn module_function_signature_fingerprints_for_source(source: &ParsedModuleUnit, module_functions: &ModuleFunctionTable, index: &CallableSourceIndex) -> BTreeMap<CallableId, u64> {
     let mut fingerprints = BTreeMap::new();
-    for statement in &source.program.statements {
-        let Statement::Function(function) = statement else { continue };
-        let Some(callable) = crate::module_functions::callable_id_for_function_in(source.id.clone(), &source.program.statements, function) else {
-            continue;
-        };
+    for (position, callable) in &index.module_functions {
+        let Statement::Function(function) = &source.program.statements[*position] else { unreachable!() };
+        let callable = callable.clone();
         if module_functions
             .by_selector(&callable.selector)
             .is_some_and(|route| route.callable().is_some_and(|entry| entry.same_entry(&callable)))
@@ -429,16 +525,14 @@ fn module_function_signature_fingerprint(source: &ParsedModuleUnit, function: &t
     }
 }
 
-fn module_function_body_fingerprints_for_source(source: &ParsedModuleUnit, module_functions: &ModuleFunctionTable) -> BTreeMap<CallableId, u64> {
+fn module_function_body_fingerprints_for_source(source: &ParsedModuleUnit, module_functions: &ModuleFunctionTable, index: &CallableSourceIndex) -> BTreeMap<CallableId, u64> {
     let mut fingerprints = BTreeMap::new();
-    for statement in &source.program.statements {
-        let Statement::Function(function) = statement else { continue };
+    for (position, callable) in &index.module_functions {
+        let Statement::Function(function) = &source.program.statements[*position] else { unreachable!() };
         if function.behavior.body().is_declaration() {
             continue;
         }
-        let Some(callable) = crate::module_functions::callable_id_for_function_in(source.id.clone(), &source.program.statements, function) else {
-            continue;
-        };
+        let callable = callable.clone();
         if module_functions
             .by_selector(&callable.selector)
             .is_some_and(|route| route.callable().is_some_and(|entry| entry.same_entry(&callable)))
