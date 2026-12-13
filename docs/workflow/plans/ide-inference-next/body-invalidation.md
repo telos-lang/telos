@@ -57,4 +57,4 @@ Extend [recomputation metrics and parity tests](../../../../telos-semantic/tests
 
 Compare each successful revision to a fresh analysis of the same workspace with the same overlays. Include definitions, effective returns, hover, hint locations, diagnostics and the dependencies needed by the next revision. After a cancellation or malformed edit, verify recovery with a change in another file and an exact-text revert. A warm result can look right once while retaining a wrong edge that fails on the next edit.
 
-Report candidate count, unique checker keys, total checker entries, repeated attempts, relocations, changed products and end-to-end latency. A smaller count is useful only when the negative controls still invalidate their readers.
+Report candidate count, unique checker keys, total checker entries, repeated attempts, relocations, changed products and time to the correct hint. A smaller count is useful only when the negative controls still invalidate their readers.

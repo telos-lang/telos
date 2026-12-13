@@ -37,11 +37,11 @@ The [verification guide](verification.md) gives the fixture matrix, commands, fa
 
 ## Boundaries that matter
 
-- **A request can be cheap.** A query may validate a retained product without running its checker. Count requests, validations, executions and replacements separately.
-- **A local edit can have external effects.** Inferred returns, static values, overload selection, witnesses and dispatch may change even if the public declaration text stays fixed.
-- **Freshness has two dimensions.** The document must match the published source. Other files and the canonical facts used to infer the type must also be current. A revert can restore identical text after an imported declaration changed.
-- **Hints consume compiler facts.** Formal and advisory results have distinct authority. The LSP owns protocol ranges and presentation policy. It must never infer a substitute type to make a deadline.
-- **A failed publication has no latency.** Record missing, wrong, stale and timed-out answers explicitly. Never turn one into a fast empty response or silently drop it from the denominator.
+- A query may validate a retained product without running its checker. Count requests, validations, executions and replacements separately.
+- Inferred returns, static values, overload selection, witnesses and dispatch may change even if the public declaration text stays fixed.
+- The document must match the published source. Other files and the canonical facts used to infer the type must also be current. A revert can restore identical text after an imported declaration changed.
+- Formal and advisory results have distinct authority. The LSP owns protocol ranges and presentation policy. It must never infer a substitute type to make a deadline.
+- Record missing, wrong, stale and timed-out answers explicitly. Never turn one into a fast empty response or silently drop it from the denominator.
 
 ## Relationship to the broader compiler campaign
 
@@ -49,4 +49,4 @@ The [nine-package report review](../../logs/opt/results/ide-inference-2026-12-13
 
 The language server already keeps a semantic session alive. CLI startup, executable capture and dependency VM creation need their own budgets. A persistent CLI cannot by itself remove the server's warm validation cost. Consider parallel execution only after traces establish independent work, a deterministic merge order and a cancellation policy. Otherwise multiple workers may repeat the same avoidable work.
 
-This folder proposes future work against the locally modified checkout at `2419e4ca65`. It does not change the [campaign checkpoint](../../logs/opt/results/CHECKPOINT.md), the earlier [implementation record](../../logs/opt/results/ide-inference-2026-12-13/05-implementation-and-verification.md) or the language rules. The source links are navigation aids. Verify the named symbols when line numbers move.
+The measurements came from a locally modified checkout based on `2419e4ca65`. The release binary hash and source inventory in the verification guide identify the control more precisely than the branch tip. It does not change the [campaign checkpoint](../../logs/opt/results/CHECKPOINT.md), the earlier [implementation record](../../logs/opt/results/ide-inference-2026-12-13/05-implementation-and-verification.md) or the language rules. The source links are navigation aids. Verify the named symbols when line numbers move.

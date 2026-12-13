@@ -6,7 +6,7 @@ Use this guide for a new candidate. The commands below are prospective. The [pre
 
 ## Establish a trustworthy control
 
-Work in `/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization` on `perf/compiler-optimization`. The previous study used a modified checkout. A branch name and commit alone cannot reproduce it. The starting point for the next comparison is the **combined** server from December, including its shorter wait and unchanged-signature reuse.
+Work in `/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization` on `perf/compiler-optimization`. The previous study used a modified checkout. A branch name and commit alone cannot reproduce it. The starting point for the next comparison is the combined server from December, including its shorter wait and unchanged-signature reuse.
 
 The following setup assumes the recorded release executable still exists. Use one shell so the new run directory survives between steps. Stop on a failed identity check and locate the preserved binary, or establish a new pre-change baseline with its own provenance. Never rename a newly built candidate as the old control.
 
@@ -94,6 +94,8 @@ sh "$N/paired.sh" "$RUN/bin" "$RUN/paired"
 python3 "$N/review.py" "$RUN/paired" leaf siblings rational semver
 ```
 
+Use a new run directory if the build or any comparison fails. Verify the build succeeded before copying its output so a stale executable cannot stand in for a candidate.
+
 The script runs baseline, candidate, candidate, baseline per fixture. Each process opens a document, performs 16 edits and sends a ten-edit burst. Excluding the first edit leaves 15 warm samples per session. Use nearest-rank p95. Keep per-session medians and individual slow samples. The burst timer starts at the final input. Whole-process CPU includes setup and shutdown.
 
 The [reviewer](../../logs/opt/results/ide-inference-2026-12-13/review.py) expects one observed batch start per warm edit and tolerates a historical cancellation error for baseline bursts. The new control should have no such errors. Inspect both arms. If scheduling changes the event sequence, preserve the original records and add a versioned reviewer that checks the new invariant. Do not discard difficult samples to satisfy the old event shape.
@@ -109,6 +111,6 @@ The driver supports `measure-src` and `ecom-src` as additional workspace roots. 
 
 ## Decision record for each candidate
 
-Retain a short new Markdown report with the hypothesis, exact change, excluded cases, binary and source hashes, executed tests, raw data paths, phase timings and first unexpected result. Give the denominator for successful, unavailable, superseded, wrong, stale and timed-out answers. Define mutually exclusive final outcomes and report intermediate cancellations separately. Include both missing and unexpectedly present hints.
+Retain a short new Markdown report with the hypothesis, exact change, excluded cases, binary and source hashes, executed tests, raw data paths, phase timings and first unexpected result. Give the number of attempted edits and count each outcome. Distinguish a missing answer from a timeout, a wrong label from a stale one and a superseded edit from a completed edit. Define mutually exclusive final outcomes and report intermediate cancellations separately. Include both missing and unexpectedly present hints.
 
 A correctness mismatch blocks the change. Investigate one concrete cause and preserve the shortest failing sequence. If a control variable drifted, mark the comparison inconclusive and rerun in a fresh directory. If only the instrumented counter improves, describe it as a reduction in work until an ordinary release comparison supports a latency claim. Report the [editor result](vscode-latency.md) independently.
