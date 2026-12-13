@@ -210,7 +210,7 @@ pub struct PackageGraphView<'a> {
 // ---------------------------------------------------------------------------
 
 /// One package node of the resolved project graph (backwards compatibility).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GraphNode {
     /// Canonical package root (the directory holding `Archon.toml`).
     pub root_dir: PathBuf,

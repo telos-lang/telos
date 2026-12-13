@@ -1947,6 +1947,10 @@ fn production_module_delta_body_edit_reuses_structural_world() {
     assert_eq!(updated.stats.linked_importers_considered, 0);
     assert_eq!(updated.stats.semantic_structure_shards_recomputed, 0);
     assert_eq!(updated.stats.semantic_structure_shards_reused, 3);
+    assert_eq!(updated.stats.structural_hash_calls, 1);
+    assert_eq!(updated.stats.structural_diff_shard_pairs_compared, 1);
+    assert_eq!(updated.stats.structural_hash_source_bytes_copied, "class A { value() -> Int { 4 } }\n".len());
+    assert!(updated.stats.structural_hash_range_deletions > 0);
     assert!(updated.stats.query_products_recomputed > 0);
     assert!(Arc::ptr_eq(
         initial

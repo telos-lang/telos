@@ -37,3 +37,27 @@ async fn inlay_hint_skips_explicit_binding_annotation() {
 
     lsp.finish().await;
 }
+
+#[tokio::test]
+async fn body_edit_refreshes_the_inferred_local_at_its_current_position() {
+    let mut lsp = TestLsp::start().await;
+    lsp.initialize(None).await;
+    let uri = "file:///workspace/hint-edit.telos";
+    let body = |gap: &str, expr: &str| format!("class Leaf {{\n  sample(_ a: Int) -> Int {{\n{gap}    let hintValue = {expr}\n    a\n  }}\n}}\n");
+    let initial = body("", "a + 1");
+    lsp.open_and_wait(uri, &initial).await;
+    for (step, line, label) in [(0, 2, ": Int"), (1, 3, ": Bool"), (2, 2, ": Int")] {
+        if step == 1 {
+            lsp.change(uri, &body("", "a + 2")).await;
+            lsp.change_and_wait(uri, &body("\n", "a < 2")).await;
+        } else if step == 2 {
+            lsp.change_and_wait(uri, &initial).await;
+        }
+        let response = lsp.inlay_hints(uri, 8).await;
+        let hints = response["result"].as_array().expect("inlay hints");
+        assert_eq!(hints.len(), 1, "{response:#?}");
+        assert_eq!(hints[0]["position"], json!({"line": line, "character": 17}));
+        assert_eq!(hints[0]["label"], label);
+    }
+    lsp.finish().await;
+}

@@ -718,6 +718,60 @@ fn editing_consumer_preserves_unchanged_provider_data_capability() {
 }
 
 #[test]
+fn editing_consumer_revalidates_bodyless_enum_requirements_from_their_owner() {
+    use std::sync::Arc;
+    use telos_modules::{SourceId, SourceLocation, SourceRevision, WorkspaceSourceBatchMutation};
+    use telos_semantic::db::QueryKey;
+
+    let root = tempfile::tempdir().expect("temporary semantic project");
+    std::fs::write(root.path().join(".telos"), "").unwrap();
+    let provider = root.path().join("provider.telos");
+    let consumer = root.path().join("consumer.telos");
+    let choices = "export data Choice { Left(_ id: Int); Right(_ id: Int) }\nimpl Choice {\n  id -> Int\n  identifier -> Int = id\n}\n";
+    let reader = |value| format!("from .provider import Choice\nclass Reader {{ read(_ item: Choice) -> Int {{ item.id + {value} }} }}\n");
+    std::fs::write(&provider, choices).unwrap();
+    std::fs::write(&consumer, reader(1)).unwrap();
+    let overlay = |path: &std::path::Path, text: &str, revision| WorkspaceSourceBatchMutation::SetOverlay {
+        source: SourceLocation {
+            source_id: SourceId(path.to_string_lossy().into()),
+            display_path: path.to_path_buf(),
+        },
+        text: Arc::from(text),
+        revision: SourceRevision(revision),
+        recovered_program: None,
+    };
+    let mut retained = SemanticWorkspaceSession::new();
+    let initial = retained
+        .apply_module_mutations([overlay(&provider, choices, 1), overlay(&consumer, &reader(1), 1)])
+        .expect("initial analysis");
+    assert!(!initial.snapshot.has_errors(), "{:?}", initial.snapshot.diagnostics);
+    let warm = retained.apply_module_mutations([overlay(&consumer, &reader(2), 2)]).expect("edited analysis");
+    let mut fresh = SemanticWorkspaceSession::new();
+    let cold = fresh
+        .apply_module_mutations([overlay(&provider, choices, 1), overlay(&consumer, &reader(2), 2)])
+        .expect("cold analysis");
+    for (session, snapshot) in [(&retained, &warm.snapshot), (&fresh, &cold.snapshot)] {
+        assert!(!snapshot.has_errors(), "{:?}", snapshot.diagnostics);
+        let module = snapshot.module_for_display_path(&provider).expect("provider module");
+        let getter = getter_callable(module, "Choice", "id");
+        assert!(snapshot.callable_definitions.get(&getter).is_none());
+        let owner = QueryKey::EnumRequirements(DeclarationId::new(module.clone(), "Choice".into()));
+        let contract = QueryKey::CallableDeclarationContract(getter.clone());
+        let signature = QueryKey::CallableSignature(getter);
+        let db = session.db();
+        for key in [&owner, &contract, &signature] {
+            assert!(db.is_current(key), "{key:?}");
+        }
+        for (key, dependency) in [(&contract, &owner), (&signature, &contract), (&signature, &owner)] {
+            let fingerprint = db.dependency_fingerprint(dependency).expect("current dependency");
+            assert!(db.index().dependencies_of(key).unwrap().iter().any(|edge| {
+                &edge.dependency == dependency && edge.observed_fingerprint == fingerprint
+            }), "missing edge from {key:?} to {dependency:?}");
+        }
+    }
+}
+
+#[test]
 fn associated_data_type_alias_selects_nominal_not_case_value() {
     use telos_semantic::identity::{AssociatedStaticDomainDeclarationId, StaticDomainDeclarationId, VariantId};
 

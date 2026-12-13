@@ -44,8 +44,7 @@ use crate::signature::{
 use crate::snapshot::SemanticSnapshot;
 use crate::source::ParsedModuleUnit;
 use crate::source_index::{
-    SourceIndexContext, SourceSemanticIndex, build_source_scope_index, resolve_type_member_projection_targets, resolve_type_parameter_source_targets,
-    resolve_type_reference_targets,
+    SourceIndexContext, SourceSemanticIndex, build_source_scope_index,
 };
 use crate::static_definition::{StaticDefinitionTable, resolve_static_definition};
 use crate::traits::{TraitHeader, TraitRef, TraitSurfaceTable, build_trait_surface};
@@ -348,6 +347,17 @@ pub struct SemanticUpdateStats {
     pub advisory_callables_recomputed: usize,
     pub semantic_structure_shards_recomputed: usize,
     pub semantic_structure_shards_reused: usize,
+    /// Work on shard selection, separate from downstream query currentness.
+    pub structural_selection_modules_visited: usize,
+    pub structural_hash_calls: usize,
+    pub structural_hash_source_bytes_copied: usize,
+    pub structural_hash_range_deletions: usize,
+    /// Previous map keys visited to discover retired shards.
+    pub structural_retirement_keys_visited: usize,
+    /// Shard pairs actually compared, excluding shared immutable Arcs.
+    pub structural_diff_shard_pairs_compared: usize,
+    /// Fingerprint-map entry visits by changed/removed-key passes.
+    pub structural_diff_fingerprint_entries_visited: usize,
     pub declaration_products_recomputed: usize,
     pub declaration_products_reused: usize,
     pub hierarchy_edges_recomputed: usize,
@@ -1241,7 +1251,7 @@ fn service_one_static_constant_body_demand(
     }
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 struct SemanticContributionDelta {
     declarations: BTreeSet<DeclarationId>,
     declarations_removed: BTreeSet<DeclarationId>,
@@ -1352,15 +1362,43 @@ fn removed_fingerprinted_keys<K: Clone + Ord>(current: Option<&BTreeMap<K, u64>>
         .collect()
 }
 
+/// The original full-diff traversal is retained as the differential oracle.
+#[cfg(test)]
 fn contribution_delta(
     current: &BTreeMap<ModuleId, Arc<ModuleSemanticStructureShard>>,
     previous: &BTreeMap<ModuleId, Arc<ModuleSemanticStructureShard>>,
 ) -> SemanticContributionDelta {
-    let mut delta = SemanticContributionDelta::default();
     let modules = current.keys().chain(previous.keys()).cloned().collect::<BTreeSet<_>>();
+    contribution_delta_for_modules(current, previous, modules, false, &mut SemanticUpdateStats::default())
+}
+
+fn contribution_delta_for_modules(
+    current: &BTreeMap<ModuleId, Arc<ModuleSemanticStructureShard>>,
+    previous: &BTreeMap<ModuleId, Arc<ModuleSemanticStructureShard>>,
+    modules: impl IntoIterator<Item = ModuleId>,
+    skip_shared: bool,
+    stats: &mut SemanticUpdateStats,
+) -> SemanticContributionDelta {
+    let mut delta = SemanticContributionDelta::default();
     for module in modules {
         let now = current.get(&module);
         let old = previous.get(&module);
+        if skip_shared && matches!((now, old), (Some(now), Some(old)) if Arc::ptr_eq(now, old)) {
+            continue;
+        }
+        stats.structural_diff_shard_pairs_compared += 1;
+        for (shard, is_previous) in now.into_iter().map(|s| (s, false)).chain(old.into_iter().map(|s| (s, true))) {
+            let removed_pass = shard.declaration_header_fingerprints.len()
+                + shard.callable_signature_fingerprints.len()
+                + shard.module_function_signature_fingerprints.len()
+                + shard.field_signature_fingerprints.len()
+                + shard.callable_body_fingerprints.len()
+                + shard.module_function_body_fingerprints.len();
+            let changed_pass = removed_pass + shard.hierarchy_edge_fingerprints.len()
+                + shard.conformance_source_fingerprints.len()
+                + shard.conformance_formal_fingerprints.len();
+            stats.structural_diff_fingerprint_entries_visited += changed_pass + if is_previous { removed_pass } else { 0 };
+        }
         let selectors = now
             .into_iter()
             .flat_map(|shard| shard.module_functions.iter().map(|(selector, _)| selector.clone()))
@@ -1463,6 +1501,72 @@ fn contribution_delta(
         }
     }
     delta
+}
+
+/// Select exact retained or replacement shards before doing any structural
+/// hashing. The production delta has already merged pending failed edits and
+/// identity changes. Complete-input callers use their existing source hash.
+fn select_structure_shards(
+    sources: &BTreeMap<ModuleId, Arc<ParsedModuleUnit>>,
+    previous: &BTreeMap<ModuleId, Arc<ModuleSemanticStructureShard>>,
+    source_fingerprints: &BTreeMap<ModuleId, u64>,
+    delta_driven: bool,
+    changed: &BTreeSet<ModuleId>,
+    identity_changes: &BTreeSet<ModuleId>,
+    stats: &mut SemanticUpdateStats,
+) -> (
+    BTreeMap<ModuleId, Arc<ModuleSemanticStructureShard>>,
+    BTreeSet<ModuleId>,
+    BTreeSet<ModuleId>,
+    SemanticContributionDelta,
+) {
+    let mut current = BTreeMap::new();
+    let mut recomputed = BTreeSet::new();
+    let mut reused = BTreeSet::new();
+    let mut diff_modules = BTreeSet::new();
+    for (module, source) in sources {
+        stats.structural_selection_modules_visited += 1;
+        let old = previous.get(module);
+        let explicitly_changed = changed.contains(module) || identity_changes.contains(module);
+        // Preserve the old path's reuse authority. A complete-input caller
+        // must not infer unchanged source from the structural hash alone.
+        let unchanged = old.is_some() && if delta_driven {
+            !explicitly_changed
+        } else {
+            source_fingerprints.get(module).is_some_and(|fingerprint| *fingerprint == compute_module_fingerprint(source))
+        };
+        if unchanged {
+            current.insert(module.clone(), old.expect("retained shard").clone());
+            reused.insert(module.clone());
+            stats.semantic_structure_shards_reused += 1;
+            continue;
+        }
+        stats.structural_hash_calls += 1;
+        stats.structural_hash_source_bytes_copied += source.text.len();
+        let (shard, structure_reused, range_deletions) =
+            ModuleSemanticStructureShard::select_changed_source(source.clone(), old, delta_driven && explicitly_changed);
+        stats.structural_hash_range_deletions += range_deletions;
+        current.insert(module.clone(), shard);
+        diff_modules.insert(module.clone());
+        if structure_reused {
+            reused.insert(module.clone());
+            stats.semantic_structure_shards_reused += 1;
+        } else {
+            recomputed.insert(module.clone());
+            stats.semantic_structure_shards_recomputed += 1;
+        }
+    }
+    // Discover all removals from the complete source map, not just the
+    // explicit delta. This also handles complete-input and identity changes.
+    // The O(modules) map traversal remains visible in the work counters.
+    for module in previous.keys() {
+        stats.structural_retirement_keys_visited += 1;
+        if !current.contains_key(module) {
+            diff_modules.insert(module.clone());
+        }
+    }
+    let delta = contribution_delta_for_modules(&current, previous, diff_modules, true, stats);
+    (current, recomputed, reused, delta)
 }
 
 fn module_route_key_from_dependency(dependency: &crate::checker::analysis::SemanticDependency) -> Option<QueryKey> {
@@ -2488,37 +2592,12 @@ impl SemanticWorkspaceSession {
 
         #[cfg(feature = "perf-observability")]
         let perf_structural = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateStructuralShards);
-        let mut semantic_structure_shards = BTreeMap::new();
-        let mut structural_recomputed_modules = BTreeSet::new();
-        let mut structural_reused_modules = BTreeSet::new();
-        for (module, source) in &input.sources {
-            let explicitly_changed = delta_changed_modules.contains(module) || delta_identity_changes.contains(module);
-            if let Some(previous) = self.semantic_structure_shards.get(module) {
-                let structural_unchanged = ModuleSemanticStructureShard::structural_fingerprint(source) == previous.source_fingerprint;
-                let unchanged = if delta_driven && explicitly_changed && structural_unchanged {
-                    semantic_structure_shards.insert(module.clone(), ModuleSemanticStructureShard::with_source(previous, source.clone()));
-                    structural_reused_modules.insert(module.clone());
-                    stats.semantic_structure_shards_reused += 1;
-                    continue;
-                } else if delta_driven && !explicitly_changed {
-                    true
-                } else {
-                    self.source_fingerprints
-                        .get(module)
-                        .is_some_and(|fingerprint| *fingerprint == compute_module_fingerprint(source))
-                };
-                if unchanged {
-                    semantic_structure_shards.insert(module.clone(), previous.clone());
-                    structural_reused_modules.insert(module.clone());
-                    stats.semantic_structure_shards_reused += 1;
-                    continue;
-                }
-            }
-            semantic_structure_shards.insert(module.clone(), ModuleSemanticStructureShard::from_source(source.clone()));
-            structural_recomputed_modules.insert(module.clone());
-            stats.semantic_structure_shards_recomputed += 1;
-        }
-        let contribution_delta = contribution_delta(&semantic_structure_shards, previous_structure_shards);
+        let (semantic_structure_shards, structural_recomputed_modules, structural_reused_modules, contribution_delta) =
+            select_structure_shards(
+                &input.sources, previous_structure_shards, &self.source_fingerprints,
+                delta_driven, &delta_changed_modules, &delta_identity_changes, &mut stats,
+            );
+        let mut structural_recomputed_modules = structural_recomputed_modules;
         self.semantic_structure_shards = semantic_structure_shards;
         // Publish the formal conformance-candidate catalog before any proof
         // provider can run. This root deliberately excludes implementation
@@ -6632,12 +6711,13 @@ impl SemanticWorkspaceSession {
         for module in structural_recomputed_modules.iter().chain(removed_modules.iter()) {
             trait_surfaces.remove_module(module);
         }
+        let mut native_trait_cache = crate::checker::context::NativeCheckingContextCache::for_semantic_phase(&declarations, &resolver, "trait_surface");
         for (module_id, shard) in &self.semantic_structure_shards {
             for stmt in &shard.source.program.statements {
                 let Statement::Trait(trait_def) = stmt else { continue };
                 let declaration = DeclarationId::new(module_id.clone(), trait_def.name.clone().into());
                 let Some(header) = trait_headers.get(&declaration) else { continue };
-                let mut context = CheckingContext::new(Arc::make_mut(&mut self.store), &hierarchy, &resolver, &declarations, module_id.clone());
+                let mut context = CheckingContext::new_with_scoped_native_dispatch(Arc::make_mut(&mut self.store), &hierarchy, &resolver, &resolver, &declarations, module_id.clone(), Some(&mut native_trait_cache));
                 let surface = build_trait_surface(&mut context, header, trait_def);
                 diags_by_module
                     .entry(module_id.clone())
@@ -6653,6 +6733,7 @@ impl SemanticWorkspaceSession {
                 trait_surfaces.insert(surface);
             }
         }
+        drop(native_trait_cache);
         crate::traits::elaborate_supertrait_closures(Arc::make_mut(&mut self.store), &mut trait_surfaces, &mut diags_by_module);
         crate::traits::check_member_existential_formation(
             &self.store,
@@ -7096,7 +7177,7 @@ impl SemanticWorkspaceSession {
         #[cfg(feature = "perf-observability")]
         let perf_signatures_context = perf_signatures.child_context().install_current_thread();
 
-        let mut native_signature_cache = crate::checker::context::NativeSignatureContextCache::with_linked_resolver(&declarations, &resolver);
+        let mut native_signature_cache = crate::checker::context::NativeCheckingContextCache::with_linked_resolver(&declarations, &resolver);
         let mut dispatch = previous_snapshot.as_ref().map_or_else(
             || self.base_dispatch.clone(),
             |snapshot| {
@@ -7304,13 +7385,8 @@ impl SemanticWorkspaceSession {
             }
 
             let mut published_module_functions = Vec::<crate::signature::CallableSemanticSignature>::new();
-            for statement in &shard.source.program.statements {
-                let Statement::Function(function) = statement else {
-                    continue;
-                };
-                let Some(callable) = crate::module_functions::callable_id_for_function_in(module_id.clone(), &shard.source.program.statements, function) else {
-                    continue;
-                };
+            for (function, callable) in shard.source_module_functions() {
+                let callable = callable.clone();
                 if !shard
                     .module_functions
                     .by_selector(&callable.selector)
@@ -7370,7 +7446,7 @@ impl SemanticWorkspaceSession {
 
             // Route formation consumes the same canonical signatures published
             // above; it must never reconstruct a parallel function signature.
-            let mut context = crate::checker::CheckingContext::new_for_signature(
+            let mut context = crate::checker::CheckingContext::new_with_scoped_native_dispatch(
                 Arc::make_mut(&mut self.store),
                 &hierarchy,
                 &resolver,
@@ -8170,6 +8246,25 @@ impl SemanticWorkspaceSession {
             let _ = query_enum_requirements(&mut self.db, decl_id.clone(), base_req.clone());
         }
 
+        // Rebuilding and removed owners were pruned above. Retained local
+        // requirements have no source definition to query during body replay.
+        // Refresh their structural owner before validating its generated rows.
+        for (owner, requirements) in enum_requirements_table.requirements.iter() {
+            if requirements.is_empty() || !current_modules.contains(&owner.module) {
+                continue;
+            }
+            let key = QueryKey::EnumRequirements(owner.clone());
+            if self.db.validate_ready(&key) {
+                crate::db::query::publish_generated_callable_signatures(
+                    &mut self.db,
+                    &self.store,
+                    &key,
+                    requirements.iter().map(|requirement| &requirement.signature),
+                )
+                .map_err(QueryOutcome::Failed)?;
+            }
+        }
+
         for module_id in &structural_work_modules {
             let Some(shard) = self.semantic_structure_shards.get(module_id) else {
                 continue;
@@ -8570,6 +8665,7 @@ impl SemanticWorkspaceSession {
             .cloned()
             .chain(conformance_work.admission_rebuilds.iter().map(|impl_id| impl_id.module.clone()))
             .collect::<BTreeSet<_>>();
+        let mut native_conformance_cache = crate::checker::context::NativeCheckingContextCache::for_semantic_phase(&declarations, &resolver, "conformance");
         for module_id in &conformance_rebuild_modules {
             let Some(shard) = self.semantic_structure_shards.get(module_id) else {
                 continue;
@@ -8593,7 +8689,7 @@ impl SemanticWorkspaceSession {
                             unreachable!()
                         };
                         let mut context =
-                            crate::checker::CheckingContext::new(Arc::make_mut(&mut self.store), &hierarchy, &resolver, &declarations, module_id.clone());
+                            crate::checker::CheckingContext::new_with_scoped_native_dispatch(Arc::make_mut(&mut self.store), &hierarchy, &resolver, &resolver, &declarations, module_id.clone(), Some(&mut native_conformance_cache));
                         context.attach_data_semantics(&data_semantics);
                         context.attach_enum_semantics(&enum_semantics);
                         let mut resolved_heads = Vec::with_capacity(trait_refs.len());
@@ -9086,7 +9182,7 @@ impl SemanticWorkspaceSession {
                         continue;
                     }
                     let mut context =
-                        crate::checker::CheckingContext::new(Arc::make_mut(&mut self.store), &hierarchy, &resolver, &declarations, module_id.clone());
+                        crate::checker::CheckingContext::new_with_scoped_native_dispatch(Arc::make_mut(&mut self.store), &hierarchy, &resolver, &resolver, &declarations, module_id.clone(), Some(&mut native_conformance_cache));
                     context.attach_field_signatures(&field_signatures);
                     context.attach_data_semantics(&data_semantics);
                     context.attach_enum_semantics(&enum_semantics);
@@ -9221,6 +9317,8 @@ impl SemanticWorkspaceSession {
                 }
             }
         }
+
+        drop(native_conformance_cache);
 
         // A retained candidate that failed re-admission is not live authority.
         for callable in &retained_rebuild_witnesses {
@@ -10651,6 +10749,9 @@ impl SemanticWorkspaceSession {
                     &callable_analyses,
                 );
             }
+            let mut native_body_cache = crate::checker::context::NativeCheckingContextCache::for_semantic_phase(
+                &declarations, &resolver, if constructors_only { "initial_constructor_pass" } else { "initial_body_pass" },
+            );
             for (module_id, shard) in &self.semantic_structure_shards {
                 if !semantic_work_modules.contains(module_id) {
                     continue;
@@ -10684,24 +10785,22 @@ impl SemanticWorkspaceSession {
                         // this module's exact callable projections before
                         // checking its bodies so callers see the same formal
                         // evidence that a cold pass will publish.
-                        for member in &class_def.members {
-                            let Some(callable) = crate::checker::declaration_signature::callable_id_for_member_in(&decl_id, &class_def.members, member) else {
+                        let member_ids = crate::checker::declaration_signature::callable_ids_for_members(&decl_id, &class_def.members);
+                        for callable in member_ids.iter().flatten() {
+                            let Some(signature) = callable_signatures.get(callable) else {
                                 continue;
                             };
-                            let Some(signature) = callable_signatures.get(&callable) else {
-                                continue;
-                            };
-                            dispatch.update_callable_return_type(&callable, signature.published_return_knowledge());
+                            dispatch.update_callable_return_type(callable, signature.published_return_knowledge());
                         }
 
-                        for member in &class_def.members {
+                        for (member, callable) in class_def.members.iter().zip(member_ids) {
                             let is_constructor = matches!(member, ClassMember::Initializer(_));
                             if is_constructor != constructors_only {
                                 continue;
                             }
                             let callable_body_id = match member {
                                 ClassMember::Initializer(initializer) => crate::checker::declaration_signature::initializer_body_id(&decl_id, initializer),
-                                _ => crate::checker::declaration_signature::callable_id_for_member_in(&decl_id, &class_def.members, member),
+                                _ => callable,
                             };
                             let body_content = match member {
                                 ClassMember::Method(method) => body_content(&method.body),
@@ -11047,7 +11146,7 @@ impl SemanticWorkspaceSession {
                         }
                         let impl_id = crate::identity::ImplId::new(module_id.clone(), crate::identity::ImplLocalId(stmt_idx as u32));
                         let mut ctx =
-                            crate::checker::CheckingContext::new(Arc::make_mut(&mut self.store), &hierarchy, &resolver, &declarations, module_id.clone());
+                            crate::checker::CheckingContext::new_with_scoped_native_dispatch(Arc::make_mut(&mut self.store), &hierarchy, &resolver, &resolver, &declarations, module_id.clone(), Some(&mut native_body_cache));
                         ctx.attach_field_signatures(&field_signatures);
                         ctx.attach_data_semantics(&data_semantics);
                         ctx.attach_enum_semantics(&enum_semantics);
@@ -11323,13 +11422,8 @@ impl SemanticWorkspaceSession {
             let Some(unit) = retained_sources.get(module) else {
                 continue;
             };
-            for statement in &shard.source.program.statements {
-                let Statement::Function(function) = statement else {
-                    continue;
-                };
-                let Some(callable) = crate::module_functions::callable_id_for_function_in(module.clone(), &shard.source.program.statements, function) else {
-                    continue;
-                };
+            for (function, callable) in shard.source_module_functions() {
+                let callable = callable.clone();
                 if !function.behavior.body().is_executable()
                     || !shard
                         .module_functions
@@ -11339,7 +11433,7 @@ impl SemanticWorkspaceSession {
                     continue;
                 }
                 if callable_signatures.get_for_body(&callable).is_none()
-                    || source_body_for_callable(&callable, callable_definitions.get(&callable), unit).is_none()
+                    || indexed_source_body_for_callable(&callable, callable_definitions.get(&callable), unit, Some(shard)).is_none()
                 {
                     continue;
                 }
@@ -11385,6 +11479,7 @@ impl SemanticWorkspaceSession {
                     &mut self.db,
                     &callable,
                     unit,
+                    self.semantic_structure_shards.get(callable.module()).map(Arc::as_ref),
                     &module_fn_inputs,
                     &default_field_lifecycle,
                     DownstreamCallableBodyState {
@@ -11486,7 +11581,7 @@ impl SemanticWorkspaceSession {
                     current_modules.contains(callable.module())
                         && retained_sources
                             .get(callable.module())
-                            .is_some_and(|unit| source_body_for_callable(callable, callable_definitions.get(callable), unit).is_some())
+                            .is_some_and(|unit| indexed_source_body_for_callable(callable, callable_definitions.get(callable), unit, self.semantic_structure_shards.get(callable.module()).map(Arc::as_ref)).is_some())
                 })
                 .collect::<BTreeSet<_>>();
             if downstream_body_work.is_empty() {
@@ -11596,6 +11691,7 @@ impl SemanticWorkspaceSession {
                     &mut self.db,
                     &callable,
                     &unit,
+                    self.semantic_structure_shards.get(callable.module()).map(Arc::as_ref),
                     &formal_inputs,
                     &default_field_lifecycle,
                     DownstreamCallableBodyState {
@@ -11983,7 +12079,7 @@ impl SemanticWorkspaceSession {
                         && callable_signatures.get_for_body(callable).is_some()
                         && retained_sources
                             .get(callable.module())
-                            .is_some_and(|unit| source_body_for_callable(callable, callable_definitions.get(callable), unit).is_some())
+                            .is_some_and(|unit| indexed_source_body_for_callable(callable, callable_definitions.get(callable), unit, self.semantic_structure_shards.get(callable.module()).map(Arc::as_ref)).is_some())
                 })
                 .collect::<BTreeSet<_>>();
             #[cfg(feature = "perf-observability")]
@@ -12090,6 +12186,7 @@ impl SemanticWorkspaceSession {
                     &mut self.db,
                     callable,
                     unit,
+                    self.semantic_structure_shards.get(callable.module()).map(Arc::as_ref),
                     &formal_inputs,
                     &default_field_lifecycle,
                     DownstreamCallableBodyState {
@@ -12478,13 +12575,8 @@ impl SemanticWorkspaceSession {
         // owner and their exact dependencies are recorded on CallableBody.
         let mut module_body_callables = callable_analyses.keys().cloned().collect::<BTreeSet<_>>();
         for (module, shard) in &self.semantic_structure_shards {
-            for statement in &shard.source.program.statements {
-                let Statement::Function(function) = statement else {
-                    continue;
-                };
-                let Some(callable) = crate::module_functions::callable_id_for_function_in(module.clone(), &shard.source.program.statements, function) else {
-                    continue;
-                };
+            for (function, callable) in shard.source_module_functions() {
+                let callable = callable.clone();
                 if function.behavior.body().is_executable()
                     && shard
                         .module_functions
@@ -12803,13 +12895,14 @@ impl SemanticWorkspaceSession {
                     continue;
                 }
                 let definition = callable_definitions.get(&callable);
-                if callable_signatures.get_for_body(&callable).is_none() || source_body_for_callable(&callable, definition, unit).is_none() {
+                if callable_signatures.get_for_body(&callable).is_none() || indexed_source_body_for_callable(&callable, definition, unit, self.semantic_structure_shards.get(callable.module()).map(Arc::as_ref)).is_none() {
                     continue;
                 }
                 match revalidate_downstream_callable_body(
                     &mut self.db,
                     &callable,
                     unit,
+                    self.semantic_structure_shards.get(callable.module()).map(Arc::as_ref),
                     &module_body_inputs,
                     &default_field_lifecycle,
                     DownstreamCallableBodyState {
@@ -14022,23 +14115,31 @@ impl SemanticWorkspaceSession {
             }
         }
 
-        let mut tarjan_state = ConstantTarjan {
-            graph: &constant_graph,
-            next: 0,
-            indices: HashMap::new(),
-            lowlinks: HashMap::new(),
-            stack: Vec::new(),
-            on_stack: BTreeSet::new(),
-            components: Vec::new(),
-        };
-
-        for id in constant_graph.keys() {
-            if !tarjan_state.indices.contains_key(id) {
-                visit_constant(id.clone(), &mut tarjan_state);
+        // A receiver constant may have no type during discovery. Once its
+        // value is published, the checked call can expose additional reads.
+        // Keep the pending graph so a new edge can use the same SCC rules.
+        fn pending_components(
+            graph: &BTreeMap<crate::static_constant::StaticConstantId, BTreeSet<crate::static_constant::StaticConstantId>>,
+        ) -> std::vec::IntoIter<BTreeSet<crate::static_constant::StaticConstantId>> {
+            let mut state = ConstantTarjan {
+                graph,
+                next: 0,
+                indices: HashMap::new(),
+                lowlinks: HashMap::new(),
+                stack: Vec::new(),
+                on_stack: BTreeSet::new(),
+                components: Vec::new(),
+            };
+            for id in graph.keys() {
+                if !state.indices.contains_key(id) {
+                    visit_constant(id.clone(), &mut state);
+                }
             }
+            state.components.into_iter()
         }
 
-        for component in tarjan_state.components {
+        let mut components = pending_components(&constant_graph);
+        'settle: while let Some(component) = components.next() {
             let is_cycle = component.len() > 1 || component.iter().any(|node| constant_graph.get(node).is_some_and(|deps| deps.contains(node)));
             let includes_computed_key_edge = component.iter().any(|source| {
                 constant_record_key_dependencies
@@ -14047,6 +14148,9 @@ impl SemanticWorkspaceSession {
             });
 
             if is_cycle {
+                for id in &component {
+                    constant_graph.remove(id);
+                }
                 for id in component {
                     let Some(decl) = constant_declarations.get(&id) else { continue };
                     let Some(catalog) = module_static_binding_catalogs.get(&decl.module_id) else {
@@ -14151,6 +14255,7 @@ impl SemanticWorkspaceSession {
                 }
             } else {
                 for id in component {
+                    let mut dependencies = constant_graph.remove(&id).expect("pending constant");
                     let Some(decl) = constant_declarations.get(&id) else { continue };
 
                     if !decl.has_computed_record_keys && decl.annotation_const_deps.is_empty() && !checked_constants.contains_key(&id) {
@@ -14381,6 +14486,25 @@ impl SemanticWorkspaceSession {
                         .cloned()
                         .collect::<BTreeSet<_>>();
                     crate::static_callable::merge_execution_frontier(&mut checked, frontier);
+                    // Never publish against an unsettled local producer. A retry
+                    // adds at least one edge, and only pending nodes participate.
+                    // Imported reads still require their ordinary authority.
+                    let mut reschedule = false;
+                    for symbol in checked.static_constant_reads.iter() {
+                        let dependency = crate::static_constant::StaticConstantId(symbol.clone());
+                        if (dependency == id || constant_graph.contains_key(&dependency)) && dependencies.insert(dependency) {
+                            reschedule = true;
+                        }
+                    }
+                    if reschedule {
+                        if cancel.is_cancelled() {
+                            return Err(QueryOutcome::Cancelled);
+                        }
+                        checked_constants.insert(id.clone(), Arc::new(checked));
+                        constant_graph.insert(id, dependencies);
+                        components = pending_components(&constant_graph);
+                        continue 'settle;
+                    }
                     let checked = Arc::new(checked);
 
                     let mut eval_budget = budget;
@@ -18531,7 +18655,7 @@ fn build_source_associated_surfaces(
                 let mut behavior_bases = class_def
                     .members
                     .iter()
-                    .filter_map(|member| crate::checker::declaration_signature::callable_id_for_member_in(owner, &class_def.members, member))
+                    .filter_map(|member| crate::checker::declaration_signature::callable_id_for_member(owner, member))
                     .map(|callable| callable.selector.base)
                     .collect::<HashSet<_>>();
                 let (impl_static_shells, impl_behavior_bases) = impl_shells.get(owner).cloned().unwrap_or_default();
@@ -19453,7 +19577,7 @@ struct SourceSemanticIndexInputs<'a> {
     import_products: &'a BTreeMap<telos_modules::identity::ImportSiteId, Arc<telos_modules::resolver::ImportResolutionProduct>>,
     require_canonical_import_products: bool,
     linked: &'a LinkedProgram,
-    type_resolver: &'a dyn TypeResolver,
+    type_resolver: &'a LinkedTypeResolver,
     nominal_declarations: &'a HashSet<DeclarationId>,
     previous: Option<&'a SourceSemanticIndex>,
     rebuild_modules: &'a BTreeSet<ModuleId>,
@@ -19557,6 +19681,7 @@ fn build_source_semantic_index(inputs: SourceSemanticIndexInputs<'_>) -> (Source
         ..SourceIndexContext::default()
     };
     for (module, source) in &index_sources {
+        let mut collected = None;
         for statement in &source.program.statements {
             match statement {
                 Statement::Trait(trait_def) => {
@@ -19575,7 +19700,9 @@ fn build_source_semantic_index(inputs: SourceSemanticIndexInputs<'_>) -> (Source
                     let telos_ast::ast::ImplKind::Conformance { trait_refs, .. } = &impl_def.kind else {
                         continue;
                     };
-                    let trait_ranges = resolve_type_reference_targets(module, &source.program, type_resolver);
+                    let trait_ranges = &collected.get_or_insert_with(|| {
+                        crate::source_index::builder::collect_source_type_targets(module, &source.program, type_resolver)
+                    }).targets;
                     for trait_ref in trait_refs {
                         let Some(trait_declaration) = trait_ranges
                             .iter()
@@ -19612,18 +19739,19 @@ fn build_source_semantic_index(inputs: SourceSemanticIndexInputs<'_>) -> (Source
                 _ => {}
             }
         }
-    }
-    for (module, source) in &index_sources {
+        // These maps have disjoint keys by module; associated projection collection
+        // does not read them. Publish and release each module's collector here.
         if previous.is_some() && !rebuild_modules.contains(module) {
             continue;
         }
-        for (range, declaration) in resolve_type_reference_targets(module, &source.program, type_resolver) {
+        let collected = collected.unwrap_or_else(|| crate::source_index::builder::collect_source_type_targets(module, &source.program, type_resolver));
+        for (range, declaration) in collected.targets {
             context.type_reference_targets.insert((module.clone(), range), declaration);
         }
-        for (range, member) in resolve_type_member_projection_targets(module, &source.program, type_resolver) {
+        for (range, member) in collected.type_member_targets {
             context.type_member_projection_targets.insert((module.clone(), range), member);
         }
-        let type_parameters = resolve_type_parameter_source_targets(module, &source.program, type_resolver);
+        let type_parameters = collected.type_parameter_sources;
         for (range, name) in type_parameters.declarations {
             context.type_parameter_declarations.insert((module.clone(), range), name);
         }
@@ -20077,15 +20205,14 @@ fn build_advisory_workspace(inputs: AdvisoryWorkspaceInputs<'_>) -> AdvisoryWork
                             }
                         }
                     }
-                    Statement::Function(function) => {
-                        if let (Some(callable), Some(body)) = (
-                            crate::module_functions::callable_id_for_function_in(module.clone(), &source.program.statements, function),
-                            body_content(function.behavior.body()),
-                        ) {
-                            member_bodies.insert(callable, body);
-                        }
-                    }
                     _ => {}
+                }
+            }
+
+            for (index, callable) in crate::module_functions::callable_ids_for_module_functions(module, &source.program.statements) {
+                let Statement::Function(function) = &source.program.statements[index] else { unreachable!() };
+                if let Some(body) = body_content(function.behavior.body()) {
+                    member_bodies.insert(callable, body);
                 }
             }
 
@@ -20547,13 +20674,8 @@ fn advisory_target_resolution(site: &SourceSiteId, target: &SemanticTargetId) ->
 ///   executable authority.
 /// - `Foreign`: always pending until a foreign module-function route exists.
 fn module_function_products_pending(module: &ModuleId, statements: &[Statement], is_body_complete: impl Fn(&CallableId) -> bool) -> bool {
-    statements.iter().any(|statement| {
-        let Statement::Function(function) = statement else {
-            return false;
-        };
-        let Some(callable) = crate::module_functions::callable_id_for_function_in(module.clone(), statements, function) else {
-            return false;
-        };
+    crate::module_functions::callable_ids_for_module_functions(module, statements).any(|(index, callable)| {
+        let Statement::Function(function) = &statements[index] else { unreachable!() };
         match function.behavior.implementation() {
             telos_common::modifier::ImplementationKind::Telos => !function.behavior.body().is_executable() || !is_body_complete(&callable),
             telos_common::modifier::ImplementationKind::Native => {
@@ -20623,6 +20745,47 @@ fn publish_admitted_inherent_definition(
     }
     ready_or_error(query_callable_definition(db, store, Arc::new(definition.clone())))?;
     Ok(())
+}
+
+fn indexed_source_body_for_callable<'a>(
+    callable: &CallableId,
+    definition: Option<&crate::impls::EffectiveCallableDefinition>,
+    unit: &'a ParsedModuleUnit,
+    shard: Option<&crate::semantic_shard::ModuleSemanticStructureShard>,
+) -> Option<(crate::checker::body::CallableBodyContent<'a>, SourceRange)> {
+    use crate::semantic_shard::CallableSourceLocation as L;
+    if definition.is_some_and(|d| &d.callable != callable || !matches!(&d.origin, crate::impls::CallableDefinitionOrigin::PrimaryDeclaration)) {
+        return source_body_for_callable(callable, definition, unit);
+    }
+    let Some(shard) = shard.filter(|s| std::ptr::eq(s.source.as_ref(), unit)) else {
+        return source_body_for_callable(callable, definition, unit);
+    };
+    let Some(location) = shard.callable_source_index.locations.get(callable) else {
+        return source_body_for_callable(callable, definition, unit);
+    };
+    match *location {
+        L::ModuleFunction(index) => {
+            let Statement::Function(function) = unit.program.statements.get(index)? else { return None };
+            Some((body_content(function.behavior.body())?, function.range()))
+        }
+        L::ClassMember(index, member_index) => {
+            let Statement::Class(class) = unit.program.statements.get(index)? else { return None };
+            let member = class.members.get(member_index)?;
+            let body = match member {
+                ClassMember::Method(method) => body_content(&method.body)?,
+                ClassMember::Initializer(initializer) => body_content(&initializer.body)?,
+                ClassMember::Getter(getter) => body_content(&getter.body)?,
+                ClassMember::Setter(setter) => body_content(&setter.body)?,
+                ClassMember::Index(index) => body_content(&index.body)?,
+                _ => return None,
+            };
+            Some((body, member.range()))
+        }
+        L::TraitMember(index, member_index) => {
+            let Statement::Trait(trait_def) = unit.program.statements.get(index)? else { return None };
+            behavior_source_body(trait_def.members.get(member_index)?.behavior()?)
+        }
+    }
 }
 
 fn source_body_for_callable<'a>(
@@ -20821,6 +20984,7 @@ fn revalidate_downstream_callable_body(
     db: &mut SemanticDb,
     callable: &CallableId,
     unit: &ParsedModuleUnit,
+    shard: Option<&crate::semantic_shard::ModuleSemanticStructureShard>,
     formal_inputs: &FormalQueryInputs<'_>,
     default_field_lifecycle: &crate::checker::field_lifecycle::FieldLifecycleTable,
     state: DownstreamCallableBodyState<'_>,
@@ -20883,7 +21047,7 @@ fn revalidate_downstream_callable_body(
         if let Some(definition) = &definition {
             ready_or_error(query_callable_definition(db, store, definition.clone()))?;
         }
-        let Some((body, body_range)) = source_body_for_callable(callable, definition.as_deref(), unit) else {
+        let Some((body, body_range)) = indexed_source_body_for_callable(callable, definition.as_deref(), unit, shard) else {
             return Ok(None);
         };
         let body_context = definition.as_ref().and_then(|definition| definition.inherent_body_context.clone());
@@ -22918,6 +23082,139 @@ mod tests {
         );
     }
 
+    fn structural_test_unit(name: &str, text: &str) -> Arc<crate::source::ParsedModuleUnit> {
+        use crate::identity::{ModuleComponent, ModulePath};
+        let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier(name).unwrap()]));
+        let parsed = telos_ast::parse(text, 0);
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        Arc::new(crate::source::ParsedModuleUnit::new(module, ModuleKind::Module, None, Arc::from(text), Arc::new(parsed.program)))
+    }
+
+    #[test]
+    fn structural_selection_delta_matches_full_diff() {
+        use super::{select_structure_shards, contribution_delta, compute_module_fingerprint, SemanticUpdateStats};
+        use crate::semantic_shard::ModuleSemanticStructureShard as Shard;
+        use std::collections::BTreeMap;
+        let a = structural_test_unit("a", "fn f() -> Int { 1 }\n");
+        let b = structural_test_unit("b", "fn g() -> Int = 2\n");
+        let c = structural_test_unit("c", "type Alias = Int\n");
+        let d = structural_test_unit("d", "class D { value() -> Int { 3 } }\n");
+        let previous = [&a, &b, &c].into_iter().map(|u| (u.id.clone(), Shard::from_source(u.clone()))).collect::<BTreeMap<_, _>>();
+        let hashes = [&a, &b, &c].into_iter().map(|u| (u.id.clone(), compute_module_fingerprint(u))).collect::<BTreeMap<_, _>>();
+        let edited = structural_test_unit("a", "fn f() -> Int { 100 }\n");
+        let current = [&edited, &b, &d].into_iter().map(|u| (u.id.clone(), u.clone())).collect::<BTreeMap<_, _>>();
+        let mut stats = SemanticUpdateStats::default();
+        let (shards, recomputed, reused, delta) = select_structure_shards(&current, &previous, &hashes, true,
+            &BTreeSet::from([edited.id.clone()]), &BTreeSet::from([d.id.clone()]), &mut stats);
+        assert_eq!(delta, contribution_delta(&shards, &previous));
+        assert_eq!(stats.structural_hash_calls, 2);
+        assert_eq!(stats.structural_hash_source_bytes_copied, edited.text.len() + d.text.len());
+        assert_eq!(stats.structural_diff_shard_pairs_compared, 3);
+        assert_eq!(stats.structural_selection_modules_visited, 3);
+        assert_eq!(stats.structural_retirement_keys_visited, 3);
+        assert!(Arc::ptr_eq(&shards[&b.id], &previous[&b.id]));
+        assert!(!Arc::ptr_eq(&shards[&a.id], &previous[&a.id]));
+        assert!(reused.contains(&a.id) && reused.contains(&b.id));
+        assert_eq!(recomputed, BTreeSet::from([d.id.clone()]));
+        assert!(delta.aliases.iter().any(|id| id.module == c.id));
+        assert!(!delta.callable_bodies.is_empty());
+        let mut full_stats = SemanticUpdateStats::default();
+        let (full, full_recomputed, _, full_delta) = select_structure_shards(&current, &previous, &hashes, false,
+            &BTreeSet::new(), &BTreeSet::new(), &mut full_stats);
+        assert_eq!(full_delta, contribution_delta(&full, &previous));
+        assert_eq!(full_stats.structural_hash_calls, 2);
+        assert!(full_recomputed.contains(&a.id));
+        let unchanged = [&a, &b, &c].into_iter().map(|u| (u.id.clone(), u.clone())).collect::<BTreeMap<_, _>>();
+        for delta_driven in [true, false] {
+            let mut noop = SemanticUpdateStats::default();
+            let (_, _, _, delta) = select_structure_shards(&unchanged, &previous, &hashes, delta_driven, &BTreeSet::new(), &BTreeSet::new(), &mut noop);
+            assert_eq!(delta, Default::default());
+            assert_eq!(noop.structural_hash_calls, 0);
+            assert_eq!(noop.structural_diff_shard_pairs_compared, 0);
+            assert_eq!(noop.structural_diff_fingerprint_entries_visited, 0);
+        }
+        let mut moved = unchanged.clone();
+        moved.insert(a.id.clone(), structural_test_unit("a", "\nfn f() -> Int { 1 }\n"));
+        let mut moved_stats = SemanticUpdateStats::default();
+        let (moved_shards, _, _, moved_delta) = select_structure_shards(&moved, &previous, &hashes, true, &BTreeSet::from([a.id.clone()]), &BTreeSet::new(), &mut moved_stats);
+        assert_eq!(moved_delta, contribution_delta(&moved_shards, &previous));
+        assert!(!moved_delta.module_behavior_provenance.is_empty());
+        assert_eq!(moved_stats.structural_hash_calls, 1);
+        assert_eq!(moved_stats.structural_diff_shard_pairs_compared, 1);
+    }
+
+    #[test]
+    #[ignore = "explicit debug qualification benchmark"]
+    fn structural_selection_delta_debug_scale() {
+        use super::{select_structure_shards, contribution_delta_for_modules, compute_module_fingerprint, SemanticUpdateStats};
+        use crate::semantic_shard::ModuleSemanticStructureShard as Shard;
+        use std::collections::BTreeMap;
+        use std::time::Instant;
+        for (untouched, body_size) in [(1, 16), (32, 16), (256, 16), (256, 256)] {
+            let old = structural_test_unit("edit", "fn f() -> Int { 1 }\n");
+            let edited = structural_test_unit("edit", "fn f() -> Int { 2 }\n");
+            let mut previous = BTreeMap::from([(old.id.clone(), Shard::from_source(old.clone()))]);
+            let mut current = BTreeMap::from([(edited.id.clone(), edited.clone())]);
+            let text = (0..8).map(|i| format!("fn f{i}() -> Int {{ {}1 }}\n", " ".repeat(body_size))).collect::<String>();
+            for i in 0..untouched {
+                let unit = structural_test_unit(&format!("retained{i}"), &text);
+                previous.insert(unit.id.clone(), Shard::from_source(unit.clone()));
+                current.insert(unit.id.clone(), unit);
+            }
+            let hashes = previous.iter().map(|(module, shard)| (module.clone(), compute_module_fingerprint(&shard.source))).collect::<BTreeMap<_, _>>();
+            let changed = BTreeSet::from([edited.id.clone()]);
+            let baseline = || {
+                let start = Instant::now();
+                let mut stats = SemanticUpdateStats::default();
+                let mut shards = BTreeMap::new();
+                // Original selection: discarded hash on retained modules,
+                // repeated hash on the edited source.
+                for (module, source) in &current {
+                    let old = &previous[module];
+                    let (fingerprint, deletions) = Shard::structural_fingerprint_with_work(source);
+                    stats.structural_hash_calls += 1;
+                    stats.structural_hash_source_bytes_copied += source.text.len();
+                    stats.structural_hash_range_deletions += deletions;
+                    if changed.contains(module) {
+                        let shard = if fingerprint == old.source_fingerprint { Shard::with_source(old, source.clone()) } else { Shard::from_source(source.clone()) };
+                        stats.structural_hash_calls += 1;
+                        stats.structural_hash_source_bytes_copied += source.text.len();
+                        stats.structural_hash_range_deletions += deletions;
+                        shards.insert(module.clone(), shard);
+                    } else {
+                        shards.insert(module.clone(), old.clone());
+                    }
+                }
+                let modules = shards.keys().chain(previous.keys()).cloned().collect::<BTreeSet<_>>();
+                let delta = contribution_delta_for_modules(&shards, &previous, modules, false, &mut stats);
+                (delta, stats, start.elapsed())
+            };
+            let candidate = || {
+                let start = Instant::now();
+                let mut stats = SemanticUpdateStats::default();
+                let (_, _, _, delta) = select_structure_shards(&current, &previous, &hashes, true, &changed, &BTreeSet::new(), &mut stats);
+                (delta, stats, start.elapsed())
+            };
+            let mut times = Vec::new();
+            for trial in 0..5 {
+                let (a, b) = if trial % 2 == 0 { (baseline(), candidate()) } else { let b = candidate(); (baseline(), b) };
+                assert_eq!(a.0, b.0);
+                assert_eq!(b.1.structural_hash_calls, 1);
+                assert_eq!(b.1.structural_diff_shard_pairs_compared, 1);
+                if trial == 0 {
+                    eprintln!("untouched={untouched} body_padding={body_size} hash_calls={}/{} copied_bytes={}/{} deletions={}/{} pairs={}/{} fingerprint_entry_visits={}/{} map_visits={}/{}",
+                        a.1.structural_hash_calls, b.1.structural_hash_calls, a.1.structural_hash_source_bytes_copied, b.1.structural_hash_source_bytes_copied,
+                        a.1.structural_hash_range_deletions, b.1.structural_hash_range_deletions,
+                        a.1.structural_diff_shard_pairs_compared, b.1.structural_diff_shard_pairs_compared,
+                        a.1.structural_diff_fingerprint_entries_visited, b.1.structural_diff_fingerprint_entries_visited,
+                        b.1.structural_selection_modules_visited, b.1.structural_retirement_keys_visited);
+                }
+                times.push((a.2.as_secs_f64() * 1000.0, b.2.as_secs_f64() * 1000.0));
+            }
+            eprintln!("baseline/candidate milliseconds: {times:?}");
+        }
+    }
+
     #[test]
     fn module_function_deltas_use_callable_scheduling_and_retirement() {
         use super::contribution_delta;
@@ -23101,6 +23398,80 @@ mod tests {
             _ => panic!("expected second impl"),
         };
         assert_eq!(selected_range, expected_range, "selector scanning must not choose the first impl body");
+    }
+
+    #[test]
+    fn source_callable_index_matches_scan_across_generation_and_ordinals() {
+        use super::indexed_source_body_for_callable;
+        use crate::semantic_shard::ModuleSemanticStructureShard;
+        let module = ModuleId::universe_root();
+        let parse = |source: &str| {
+            let parsed = telos_ast::parse(source, 0);
+            assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
+            Arc::new(crate::source::ParsedModuleUnit::new(module.clone(), ModuleKind::Module, None, Arc::from(source), Arc::new(parsed.program)))
+        };
+        let first = parse("fn f() -> Int { 1 }\nfn f() -> Int { 2 }\nfn g() -> Int { 3 }\nclass User { ping() -> Unit = 1 }\n");
+        let shard = ModuleSemanticStructureShard::from_source(first.clone());
+        let check = |shard: &Arc<ModuleSemanticStructureShard>| {
+            for (function, id) in shard.source_module_functions() {
+                assert_eq!(crate::module_functions::callable_id_for_function_in(shard.module.clone(), &shard.source.program.statements, function).as_ref(), Some(id));
+            }
+            for id in shard.callable_source_index.locations.keys() {
+                let scan = source_body_for_callable(id, None, &shard.source).map(|(_, range)| range);
+                let indexed = indexed_source_body_for_callable(id, None, &shard.source, Some(shard)).map(|(_, range)| range);
+                assert_eq!(scan, indexed, "{id:?}");
+            }
+        };
+        check(&shard);
+        let second = parse("fn f() -> Int { 1000 }\nfn g() -> Int { 3 }\nclass User { ping() -> Unit = 1 }\n");
+        let refreshed = ModuleSemanticStructureShard::with_source(&shard, second.clone());
+        check(&refreshed);
+        // An index belonging to a different AST generation must fall back.
+        for id in refreshed.callable_source_index.locations.keys() {
+            assert_eq!(
+                source_body_for_callable(id, None, &second).map(|(_, range)| range),
+                indexed_source_body_for_callable(id, None, &second, Some(&shard)).map(|(_, range)| range),
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "explicit debug qualification benchmark"]
+    fn source_callable_index_debug_scale() {
+        use super::indexed_source_body_for_callable;
+        use crate::semantic_shard::ModuleSemanticStructureShard;
+        use std::time::Instant;
+        let module = ModuleId::universe_root();
+        for count in [16, 64, 256, 1024] {
+            let source = (0..count).map(|i| format!("fn f{i}() -> Int {{ 1 }}\n")).collect::<String>();
+            let parsed = telos_ast::parse(&source, 0);
+            assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
+            let unit = Arc::new(crate::source::ParsedModuleUnit::new(module.clone(), ModuleKind::Module, None, Arc::from(source), Arc::new(parsed.program)));
+            let start = Instant::now();
+            let shard = ModuleSemanticStructureShard::from_source(unit.clone());
+            let setup = start.elapsed();
+            let ids = shard.source_module_functions().map(|(_, id)| id.clone()).collect::<Vec<_>>();
+            let mut samples = Vec::new();
+            // The original nested scan is cubic; cap repeated trials at 256.
+            if count <= 256 {
+                for trial in 0..3 {
+                    let scan = || {
+                        let start = Instant::now();
+                        let ranges = ids.iter().map(|id| source_body_for_callable(id, None, &unit).map(|(_, range)| range)).collect::<Vec<_>>();
+                        (ranges, start.elapsed())
+                    };
+                    let indexed = || {
+                        let start = Instant::now();
+                        let ranges = ids.iter().map(|id| indexed_source_body_for_callable(id, None, &unit, Some(&shard)).map(|(_, range)| range)).collect::<Vec<_>>();
+                        (ranges, start.elapsed())
+                    };
+                    let (a, b) = if trial % 2 == 0 { (scan(), indexed()) } else { let b = indexed(); (scan(), b) };
+                    assert_eq!(a.0, b.0);
+                    samples.push((a.1.as_secs_f64() * 1000.0, b.1.as_secs_f64() * 1000.0));
+                }
+            }
+            eprintln!("functions={count} shard_setup_ms={} scan/indexed_ms={samples:?}", setup.as_secs_f64()*1000.0);
+        }
     }
 
     #[test]

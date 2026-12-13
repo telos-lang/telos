@@ -114,52 +114,47 @@ impl SourceIndexContext {
     }
 }
 
+/// Collect all three source products in one walk over a fixed linked authority.
+pub(crate) struct SourceTypeTargets {
+    pub(crate) targets: BTreeMap<SourceRange, DeclarationId>,
+    pub(crate) type_member_targets: BTreeMap<SourceRange, crate::types::type_member::TypeMemberDeclarationId>,
+    pub(crate) type_parameter_sources: TypeParameterSourceTargets,
+}
+
+pub(crate) fn collect_source_type_targets(module: &ModuleId, program: &Program, resolver: &dyn TypeResolver) -> SourceTypeTargets {
+    let mut collector = TypeReferenceTargetCollector {
+        module,
+        resolver,
+        targets: BTreeMap::new(),
+        type_member_targets: BTreeMap::new(),
+        type_parameter_sources: TypeParameterSourceTargets::default(),
+    };
+    collector.statement_list(&program.statements, &BoundTypeParameters::default());
+    SourceTypeTargets {
+        targets: collector.targets,
+        type_member_targets: collector.type_member_targets,
+        type_parameter_sources: collector.type_parameter_sources,
+    }
+}
+
 /// Resolves nominal type-reference tokens using the compiler's linked type
-/// resolver. The result is source identity data only: no type checking or
-/// inference is performed here.
+/// resolver. The result is source identity data only.
 pub fn resolve_type_reference_targets(module: &ModuleId, program: &Program, resolver: &dyn TypeResolver) -> BTreeMap<SourceRange, DeclarationId> {
-    let mut collector = TypeReferenceTargetCollector {
-        module,
-        resolver,
-        targets: BTreeMap::new(),
-        type_member_targets: BTreeMap::new(),
-        type_parameter_sources: TypeParameterSourceTargets::default(),
-    };
-    collector.statement_list(&program.statements, &BoundTypeParameters::default());
-    collector.targets
+    collect_source_type_targets(module, program, resolver).targets
 }
 
-/// Collects product-expansion generic declaration/reference ranges for the
-/// source index. The resulting declaration identities are assigned by the
-/// source-index builder within the current snapshot.
+/// Collects product-expansion generic declaration/reference ranges.
 pub fn resolve_type_parameter_source_targets(module: &ModuleId, program: &Program, resolver: &dyn TypeResolver) -> TypeParameterSourceTargets {
-    let mut collector = TypeReferenceTargetCollector {
-        module,
-        resolver,
-        targets: BTreeMap::new(),
-        type_member_targets: BTreeMap::new(),
-        type_parameter_sources: TypeParameterSourceTargets::default(),
-    };
-    collector.statement_list(&program.statements, &BoundTypeParameters::default());
-    collector.type_parameter_sources
+    collect_source_type_targets(module, program, resolver).type_parameter_sources
 }
 
-/// Resolves authored type-member projection selectors to canonical owner and
-/// selector identities for source-index occurrence publication.
+/// Resolves authored type-member projection selectors to canonical identities.
 pub fn resolve_type_member_projection_targets(
     module: &ModuleId,
     program: &Program,
     resolver: &dyn TypeResolver,
 ) -> BTreeMap<SourceRange, crate::types::type_member::TypeMemberDeclarationId> {
-    let mut collector = TypeReferenceTargetCollector {
-        module,
-        resolver,
-        targets: BTreeMap::new(),
-        type_member_targets: BTreeMap::new(),
-        type_parameter_sources: TypeParameterSourceTargets::default(),
-    };
-    collector.statement_list(&program.statements, &BoundTypeParameters::default());
-    collector.type_member_targets
+    collect_source_type_targets(module, program, resolver).type_member_targets
 }
 
 type BoundTypeParameters = BTreeMap<String, Option<SourceRange>>;
@@ -2649,5 +2644,46 @@ pub(crate) fn statement_range(statement: &Statement) -> SourceRange {
         Statement::TypeDefinition(type_alias) => type_alias.range,
         Statement::TypeAlias(type_alias) => type_alias.range,
         Statement::Impl(impl_def) => impl_def.range,
+    }
+}
+
+
+#[cfg(test)]
+mod optimization_tests {
+    use super::*;
+    use std::cell::Cell;
+
+    struct CountingResolver { calls: Cell<usize> }
+    impl TypeResolver for CountingResolver {
+        fn resolve_type_name(&self, module: &ModuleId, root: &str, members: &[String]) -> Option<DeclarationId> {
+            self.calls.set(self.calls.get()+1);
+            members.is_empty().then(|| DeclarationId::new(module.clone(), root.into()))
+        }
+    }
+
+    #[test]
+    fn optimization_source_type_targets_single_walk_matches_three() {
+        let source = (0..128).map(|n| format!("class C{n} {{ run(_ input: Input) -> Output {{ input }} }}\n")).collect::<String>();
+        let parsed = telos_ast::parser::parse(&source, 0);
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        let module = ModuleId::universe_root();
+        let resolver = CountingResolver { calls: Cell::new(0) };
+        let start = std::time::Instant::now();
+        let expected = (
+            resolve_type_reference_targets(&module, &parsed.program, &resolver),
+            resolve_type_member_projection_targets(&module, &parsed.program, &resolver),
+            resolve_type_parameter_source_targets(&module, &parsed.program, &resolver),
+        );
+        let old_ms = start.elapsed().as_secs_f64()*1000.0;
+        let old_calls = resolver.calls.replace(0);
+        let start = std::time::Instant::now();
+        let actual = collect_source_type_targets(&module, &parsed.program, &resolver);
+        let new_ms = start.elapsed().as_secs_f64()*1000.0;
+        assert_eq!(actual.targets, expected.0);
+        assert_eq!(actual.type_member_targets, expected.1);
+        assert_eq!(actual.type_parameter_sources, expected.2);
+        assert!(!actual.targets.is_empty());
+        assert_eq!(old_calls, resolver.calls.get()*3);
+        println!("source collector calls {old_calls} -> {}; three walks {old_ms:.3} ms, one {new_ms:.3} ms",resolver.calls.get());
     }
 }

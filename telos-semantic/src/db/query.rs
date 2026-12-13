@@ -4663,7 +4663,7 @@ fn query_callable_declaration_contract_with_inputs_cached(
     callable: CallableId,
     unit: Arc<ParsedModuleUnit>,
     inputs: SignatureQueryInputs<'_>,
-    native_cache: Option<&mut crate::checker::context::NativeSignatureContextCache<'_>>,
+    native_cache: Option<&mut crate::checker::context::NativeCheckingContextCache<'_>>,
 ) -> QueryOutcome<Arc<crate::signature::CallableDeclarationContract>> {
     #[cfg(feature = "perf-observability")]
     let request = CallableBodyPerfScope::new(telos_observability::PerfPhase::SignatureContractRequest);
@@ -4698,7 +4698,7 @@ fn query_callable_declaration_contract_inner(
     callable: CallableId,
     unit: Arc<ParsedModuleUnit>,
     inputs: SignatureQueryInputs<'_>,
-    native_cache: Option<&mut crate::checker::context::NativeSignatureContextCache<'_>>,
+    native_cache: Option<&mut crate::checker::context::NativeCheckingContextCache<'_>>,
     #[cfg(feature = "perf-observability")] perf_stage: &mut Option<CallableBodyPerfScope>,
 ) -> QueryOutcome<Arc<crate::signature::CallableDeclarationContract>> {
     let query_start = Instant::now();
@@ -4891,7 +4891,7 @@ fn query_callable_declaration_contract_inner(
         };
         db.metrics().record_provider_execution(crate::db::QueryKind::CallableDeclarationContract);
         signature_stage!(perf_stage, SignatureContextSetup);
-        let mut context = crate::checker::CheckingContext::new_for_signature(
+        let mut context = crate::checker::CheckingContext::new_with_scoped_native_dispatch(
             store,
             hierarchy,
             resolver,
@@ -4914,7 +4914,7 @@ fn query_callable_declaration_contract_inner(
         if let Some(member) = source_member {
             db.metrics().record_provider_execution(crate::db::QueryKind::CallableDeclarationContract);
             signature_stage!(perf_stage, SignatureContextSetup);
-            let mut context = crate::checker::CheckingContext::new_for_signature(
+            let mut context = crate::checker::CheckingContext::new_with_scoped_native_dispatch(
                 store,
                 hierarchy,
                 resolver,
@@ -5054,7 +5054,7 @@ pub(crate) fn query_callable_signature_with_inputs_cached(
     callable: CallableId,
     unit: Arc<ParsedModuleUnit>,
     inputs: SignatureQueryInputs<'_>,
-    native_cache: Option<&mut crate::checker::context::NativeSignatureContextCache<'_>>,
+    native_cache: Option<&mut crate::checker::context::NativeCheckingContextCache<'_>>,
 ) -> QueryOutcome<Arc<CallableSemanticSignature>> {
     let query_start = Instant::now();
     let key = QueryKey::CallableSignature(callable.clone());
@@ -5241,7 +5241,7 @@ pub(crate) fn query_field_signature_with_inputs_cached<'a>(
     field: FieldId,
     unit: Arc<ParsedModuleUnit>,
     inputs: impl Into<FieldSignatureQueryInputs<'a>>,
-    native_cache: Option<&mut crate::checker::context::NativeSignatureContextCache<'_>>,
+    native_cache: Option<&mut crate::checker::context::NativeCheckingContextCache<'_>>,
 ) -> QueryOutcome<Arc<FieldSemanticSignature>> {
     #[cfg(feature = "perf-observability")]
     let request = CallableBodyPerfScope::new(telos_observability::PerfPhase::SignatureFieldRequest);
@@ -5276,7 +5276,7 @@ fn query_field_signature_inner<'a>(
     field: FieldId,
     unit: Arc<ParsedModuleUnit>,
     inputs: FieldSignatureQueryInputs<'a>,
-    native_cache: Option<&mut crate::checker::context::NativeSignatureContextCache<'_>>,
+    native_cache: Option<&mut crate::checker::context::NativeCheckingContextCache<'_>>,
     #[cfg(feature = "perf-observability")] perf_stage: &mut Option<CallableBodyPerfScope>,
 ) -> QueryOutcome<Arc<FieldSemanticSignature>> {
     let query_start = Instant::now();
@@ -5452,7 +5452,7 @@ fn query_field_signature_inner<'a>(
     let mut context = if let Some(inference) = initializer_inference.as_ref() {
         crate::checker::CheckingContext::new_with_dispatch_ref(store, hierarchy, resolver, declarations, inference.dispatch, field.owner.module.clone())
     } else {
-        crate::checker::CheckingContext::new_for_signature(
+        crate::checker::CheckingContext::new_with_scoped_native_dispatch(
             store,
             hierarchy,
             resolver,
@@ -7764,6 +7764,28 @@ fn query_callable_body_with_requirement_inner(
     {
         *lifecycle_kind = CallableBodyLifecycleKind::Recomputed;
         *prep_span = CallableBodyPerfScope::new(telos_observability::PerfPhase::CallableBodyRecomputeLifecycle);
+        // Observe the old edge set before discard. These tags never feed
+        // readiness, dependency ordering or publication.
+        if let Some(scope) = prep_span.as_mut() {
+            let reason = if retained_definition_observation != current_definition_observation {
+                "DefinitionChanged".to_string()
+            } else {
+                db.reuse_failure_reason(&key, input_fingerprint).map_or_else(|| "Unexplained".to_string(), |reason| format!("{reason:?}"))
+            };
+            scope.span.tag("reason", reason);
+            scope.span.tag("body_input", input_fingerprint.0.to_string());
+            scope.span.tag("revision", format!("{:?}", db.revision()));
+            let stale = db.index().dependencies_of(&key).into_iter().flatten().filter(|edge| !db.dependency_matches(edge));
+            let mut count = 0;
+            for edge in stale {
+                if count < 8 {
+                    let current = db.dependency_fingerprint(&edge.dependency);
+                    scope.span.tag(format!("stale_{count}"), format!("{:?} {:?} -> {:?}", edge.dependency, edge.observed_fingerprint, current));
+                }
+                count += 1;
+            }
+            scope.span.tag("stale_count", count.to_string());
+        }
     }
 
     // A ready product with a different input, or a non-ready state from an
@@ -7828,7 +7850,11 @@ fn query_callable_body_with_requirement_inner(
         crate::checker::body::analyze_callable_body_with_observations(body_context, body_request)
     };
     #[cfg(feature = "perf-observability")]
-    if let Some(span) = checker_span {
+    if let Some(mut span) = checker_span {
+        if let Some(owner) = pending_query_demands.iter().find(|owner| matches!(owner, QueryKey::StaticConstant(_))) {
+            span.span.tag("pending_owner", format!("{owner:?}"));
+        }
+        span.span.tag("observations", observations.len().to_string());
         use telos_observability::PerfOutcome;
         let outcome = match analysis.status {
             CallableAnalysisStatus::Cancelled => PerfOutcome::Cancelled,
@@ -8048,17 +8074,12 @@ fn query_callable_body_with_requirement_inner(
             if let Some(observation) = declared_contract_observation {
                 recorder.record_observation(observation);
             }
-            let observations = recorder.finish().into_iter().map(|edge| crate::db::SemanticObservation {
-                dependency: edge.dependency,
-                observed_fingerprint: edge.observed_fingerprint,
-            });
-            match db.publish_observed_product_ready(
-                key.clone(),
+            match db.publish_recorded_product_ready(
                 db.revision(),
                 input_fingerprint,
                 product_fingerprint,
                 SemanticProduct::CallableBody(arc_analysis.clone()),
-                observations,
+                recorder,
             ) {
                 Ok(()) => {
                     if let Some(source) = current_source {

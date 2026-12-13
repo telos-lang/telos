@@ -450,9 +450,15 @@ fn validate_request(plan: &ResolvedBuildPlan) -> Result<(), PlanValidationError>
         return Err(PlanValidationError::ActionTargetMismatch { action: request.action });
     }
 
+    if matches!(&plan.outputs, OutputRequest::FreezeCompilerPackageArtifact { .. })
+        && (request.action != BuildAction::Build || selected.target != RequestedTarget::Library)
+    {
+        return Err(PlanValidationError::OutputMismatch("compiler-only artifacts require an ordinary library build"));
+    }
+
     let (freezes, emits, check_only) = match &plan.outputs {
         OutputRequest::CheckOnly => (false, false, true),
-        OutputRequest::FreezePackageArtifact { .. } => (true, false, false),
+        OutputRequest::FreezePackageArtifact { .. } | OutputRequest::FreezeCompilerPackageArtifact { .. } => (true, false, false),
         OutputRequest::EmitExecutable { .. } => (false, true, false),
         OutputRequest::FreezeArtifactAndEmitExecutable { .. } => (true, true, false),
     };

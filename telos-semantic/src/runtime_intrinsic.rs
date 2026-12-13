@@ -725,6 +725,23 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "receipt qualification requires the exact pinned source checkout"]
+    fn qualify_current_intrinsic_projection_against_source() {
+        let source = telos_modules::UniverseSourceProvider::new().source_digest().unwrap();
+        let catalog = telos_native_surface::catalog_fingerprint();
+        let reference = RuntimeIntrinsicRegistry::from_catalog_and_signatures(
+            &NATIVE_SURFACE_CATALOG, &canonical_universe_semantic_baseline().base_callable_signatures,
+        );
+        let projected = RuntimeIntrinsicRegistry::verified_host_projection().expect("host projection");
+        assert_eq!(projected.by_callable, reference.by_callable);
+        assert_eq!(projected.by_native_key, reference.by_native_key);
+        assert_eq!(projected.by_callable.len(), 51);
+        assert_eq!(catalog, VERIFIED_REGISTRY_CATALOG);
+        assert_eq!(source, VERIFIED_REGISTRY_SOURCE, "source receipt requires refresh after map parity");
+        assert_eq!(RuntimeIntrinsicRegistry::build_canonical().1, "verified-source-projection");
+    }
+
+    #[test]
     fn verified_registry_projection_matches_complete_canonical_baseline() {
         let provider = telos_modules::UniverseSourceProvider::new();
         let source = provider.source_digest().unwrap();

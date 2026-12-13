@@ -422,6 +422,265 @@ fn declaration_shell_image(owner: StableDeclarationRef, family: PortableQueryPro
     }
 }
 
+// The single-item API remains the independent scan oracle for batch evidence.
+fn indexed_shell_fixture(count: usize) -> (SemanticWorldV4, QueryImageV4) {
+    let mut world = sample_semantic_world();
+    world.structural_contracts.declaration_shells.clear();
+    let mut image = QueryImageV4::default();
+    for i in (0..count).rev() {
+        let owner = PortableQueryOwnerKeyV1::Declaration(StableDeclarationRef {
+            module: StableModuleRef {
+                project: StableProjectRef::Builtin { namespace: "index-test".into(), version: "1".into() },
+                path: vec![format!("module{}", i % 16).into_boxed_str()].into_boxed_slice(),
+            },
+            path: vec![format!("Shell{i:05}").into_boxed_str()].into_boxed_slice(),
+        });
+        let PortableQueryOwnerKeyV1::Declaration(declaration) = &owner else { unreachable!() };
+        world.structural_contracts.declaration_shells.push(nominal_shell(declaration.clone()));
+        image.dependency_evidence.push(DependencyEvidenceEntryV4 {
+            key: PortableQueryKeyV1 { kind: PortableQueryKindV1::DeclarationShell, owner: owner.clone() },
+            stable_aggregate_owner: owner,
+            product_fingerprint: 0,
+        });
+    }
+    (world, image)
+}
+
+fn scan_refresh(image: &mut QueryImageV4, world: &SemanticWorldV4) -> Result<(), telos_compiler_artifact::error::ArtifactError> {
+    for evidence in &mut image.dependency_evidence {
+        if let Some(fingerprint) = telos_compiler_artifact::query::portable_structural_dependency_product_fingerprint_v4(&evidence.key, world)? {
+            evidence.product_fingerprint = fingerprint;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn indexed_structural_evidence_matches_scan_and_preserves_error_order() {
+    let (mut world, mut batch) = indexed_shell_fixture(64);
+    let mut scan = batch.clone();
+    scan_refresh(&mut scan, &world).unwrap();
+    batch.refresh_portable_structural_fingerprints_v4(&world).unwrap();
+    assert_eq!(batch.encode().unwrap(), scan.encode().unwrap());
+    batch.validate_portable_structural_fingerprints_v4(&world).unwrap();
+
+    // An unreferenced duplicate must not fail a batch.
+    let mut unused = world.structural_contracts.declaration_shells[0].clone();
+    unused.declaration.path = vec!["Unused".into()].into_boxed_slice();
+    world.structural_contracts.declaration_shells.extend([unused.clone(), unused]);
+    batch.validate_portable_structural_fingerprints_v4(&world).unwrap();
+
+    // Foreign module evidence is intentionally deferred.
+    let mut foreign = batch.dependency_evidence[0].clone();
+    let PortableQueryOwnerKeyV1::Declaration(owner) = &mut foreign.key.owner else { unreachable!() };
+    owner.module.path = vec!["foreign".into()].into_boxed_slice();
+    foreign.stable_aggregate_owner = foreign.key.owner.clone();
+    foreign.product_fingerprint = 123;
+    batch.dependency_evidence.push(foreign);
+    batch.validate_portable_structural_fingerprints_v4(&world).unwrap();
+
+    // A later ambiguous row cannot mask the first earlier bad fingerprint.
+    let duplicate = world.structural_contracts.declaration_shells[1].clone();
+    world.structural_contracts.declaration_shells.push(duplicate);
+    let mut tampered = batch.clone();
+    tampered.dependency_evidence[0].product_fingerprint ^= 1;
+    let error = tampered.validate_portable_structural_fingerprints_v4(&world).unwrap_err().to_string();
+    let mut one = tampered.clone();
+    one.dependency_evidence.truncate(1);
+    assert_eq!(error, one.validate_portable_structural_fingerprints_v4(&world).unwrap_err().to_string());
+    let expected = telos_compiler_artifact::query::portable_structural_dependency_product_fingerprint_v4(&batch.dependency_evidence[1].key, &world).unwrap_err().to_string();
+    assert_eq!(expected, batch.validate_portable_structural_fingerprints_v4(&world).unwrap_err().to_string());
+    assert_eq!(expected, batch.refresh_portable_structural_fingerprints_v4(&world).unwrap_err().to_string());
+
+    world.structural_contracts.declaration_shells.pop();
+    world.structural_contracts.declaration_shells.remove(0);
+    let expected = telos_compiler_artifact::query::portable_structural_dependency_product_fingerprint_v4(&batch.dependency_evidence[0].key, &world).unwrap_err().to_string();
+    assert_eq!(expected, batch.validate_portable_structural_fingerprints_v4(&world).unwrap_err().to_string());
+}
+
+#[test]
+fn indexed_structural_evidence_respects_full_callable_identity_and_nested_definition_owner() {
+    use telos_compiler_artifact::semantic::aggregates::{DeclaredTypeBasisV1, DeclaredTypeFactV1, DeclaredTypeStateV1, UnknownReasonV1};
+    use telos_compiler_artifact::semantic::world::{
+        CallableDefinitionBodyProvenanceV1, CallableDefinitionOriginV1, CallableDefinitionRecordV1, CallableSignatureRecordV1,
+        EffectSpecV1, ImplementationKindV1, NativeLifecycleSpecV1, RaisesSpecV1, ReturnContractValidationV1, ReturnFlowV1, StaticCallContractV1,
+    };
+    use telos_type_meta::identity::{StableCallableOwnerRef, StableCallableRef, StableDispatchSide};
+    let (mut world, mut batch) = indexed_shell_fixture(16);
+    let PortableQueryOwnerKeyV1::Declaration(owner) = &batch.dependency_evidence[0].key.owner else { unreachable!() };
+    let owner = owner.clone();
+    for i in 0..16 {
+        let callable = StableCallableRef {
+            owner: StableCallableOwnerRef::Declaration(owner.clone()),
+            side: if i % 2 == 0 { StableDispatchSide::Instance } else { StableDispatchSide::Class },
+            selector: format!("method{}", i / 2).into_boxed_str(),
+        };
+        let signature = CallableSignatureRecordV1 {
+            static_call_contract: StaticCallContractV1::RuntimeOrdinary,
+            is_final: false,
+            is_intrinsic: false,
+            owner: owner.clone(),
+            side: (i % 2) as u8,
+            selector: callable.selector.clone(),
+            callable: callable.clone(),
+            generics: None,
+            parameters: vec![],
+            declared_return: DeclaredTypeFactV1 {
+                state: DeclaredTypeStateV1::Unknown { reason: UnknownReasonV1::NoTypeEvidence },
+                basis: DeclaredTypeBasisV1::Unspecified,
+            },
+            return_validation: ReturnContractValidationV1::NotApplicable,
+            inferred_return: None,
+            source: None,
+            implementation: ImplementationKindV1::Telos,
+            native_id: None,
+            effects: EffectSpecV1::Unknown,
+            raises: RaisesSpecV1::Unknown,
+            flow: ReturnFlowV1::Value,
+            lifecycle: NativeLifecycleSpecV1 { since: None, deprecated_since: None, replacement: None },
+        };
+        world.callable_signatures.push(signature.clone());
+        world.callable_definitions.push(CallableDefinitionRecordV1 {
+            callable: callable.clone(),
+            origin: CallableDefinitionOriginV1::PrimaryDeclaration,
+            source_member_index: i as u32,
+            signature,
+            body_provenance: CallableDefinitionBodyProvenanceV1::SourceBody,
+            inherent_body_context: None,
+        });
+        let owner = PortableQueryOwnerKeyV1::Callable(callable);
+        for kind in [PortableQueryKindV1::CallableDeclarationContract, PortableQueryKindV1::CallableDefinition] {
+            batch.dependency_evidence.push(DependencyEvidenceEntryV4 {
+                key: PortableQueryKeyV1 { kind, owner: owner.clone() },
+                stable_aggregate_owner: owner.clone(),
+                product_fingerprint: 0,
+            });
+        }
+    }
+    let mut scan = batch.clone();
+    scan_refresh(&mut scan, &world).unwrap();
+    batch.refresh_portable_structural_fingerprints_v4(&world).unwrap();
+    assert_eq!(batch, scan);
+
+    // A row whose outer owner matches but nested signature owner differs
+    // is not an additional authority in the original predicate.
+    let mut malformed = world.callable_definitions[0].clone();
+    malformed.signature.callable = world.callable_definitions[1].callable.clone();
+    world.callable_definitions.push(malformed);
+    batch.validate_portable_structural_fingerprints_v4(&world).unwrap();
+
+    let duplicate = world.callable_definitions[0].clone();
+    world.callable_definitions.push(duplicate);
+    let key = &batch.dependency_evidence[17].key;
+    let expected = telos_compiler_artifact::query::portable_structural_dependency_product_fingerprint_v4(key, &world).unwrap_err().to_string();
+    assert_eq!(batch.validate_portable_structural_fingerprints_v4(&world).unwrap_err().to_string(), expected);
+}
+
+#[test]
+fn indexed_structural_evidence_rejects_nominal_alias_collision() {
+    let (mut world, owner) = semantic_world_with_static_alias(Some("Alias"), false);
+    let owner_key = PortableQueryOwnerKeyV1::Declaration(owner.clone());
+    let evidence = DependencyEvidenceEntryV4 {
+        key: PortableQueryKeyV1 { kind: PortableQueryKindV1::DeclarationShell, owner: owner_key.clone() },
+        stable_aggregate_owner: owner_key,
+        product_fingerprint: 0,
+    };
+    let mut batch = QueryImageV4 { supported_roots: vec![], dependency_evidence: vec![evidence; 8] };
+    batch.refresh_portable_structural_fingerprints_v4(&world).unwrap();
+    world.structural_contracts.declaration_shells.push(nominal_shell(owner));
+    let expected = telos_compiler_artifact::query::portable_structural_dependency_product_fingerprint_v4(&batch.dependency_evidence[0].key, &world).unwrap_err().to_string();
+    assert_eq!(batch.validate_portable_structural_fingerprints_v4(&world).unwrap_err().to_string(), expected);
+    assert_eq!(batch.refresh_portable_structural_fingerprints_v4(&world).unwrap_err().to_string(), expected);
+}
+
+#[test]
+#[ignore = "explicit debug qualification benchmark"]
+fn indexed_structural_evidence_debug_scale() {
+    use std::time::Instant;
+    for count in [64, 256, 1024, 4096] {
+        let (world, fixture) = indexed_shell_fixture(count);
+        let mut scan = fixture.clone();
+        let mut indexed = fixture.clone();
+        scan_refresh(&mut scan, &world).unwrap();
+        indexed.refresh_portable_structural_fingerprints_v4(&world).unwrap();
+        assert_eq!(scan, indexed);
+        let mut samples = Vec::new();
+        for trial in 0..5 {
+            let mut a = fixture.clone();
+            let mut b = fixture.clone();
+            let mut run_scan = || {
+                let start = Instant::now();
+                scan_refresh(&mut a, &world).unwrap();
+                start.elapsed()
+            };
+            let mut run_indexed = || {
+                let start = Instant::now();
+                b.refresh_portable_structural_fingerprints_v4(&world).unwrap();
+                start.elapsed()
+            };
+            let (a_time, b_time) = if trial % 2 == 0 { (run_scan(), run_indexed()) } else {
+                let b = run_indexed();
+                (run_scan(), b)
+            };
+            assert_eq!(a, b);
+            samples.push((a_time.as_secs_f64() * 1000.0, b_time.as_secs_f64() * 1000.0));
+        }
+        eprintln!("rows={count} scan/indexed milliseconds: {samples:?}");
+    }
+}
+
+#[test]
+#[ignore = "explicit debug qualification against a pinned Universe artifact"]
+fn indexed_structural_evidence_universe_debug() {
+    use std::time::Instant;
+    use telos_compiler_artifact::container::TeloscContainerView;
+    use telos_compiler_artifact::query::{portable_structural_dependency_product_fingerprint_v4, portable_structural_root_fingerprints_v4};
+    use telos_compiler_artifact::section::SectionKind;
+    let path = std::env::var_os("TELOS_PERF_UNIVERSE_ARTIFACT").map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../artifacts/universe.telosc"));
+    let bytes = std::fs::read(&path).expect("read pinned Universe");
+    let limits = ValidationLimits::default();
+    let view = TeloscContainerView::parse(&bytes, &limits).expect("parse Universe");
+    let world = SemanticWorldV4::decode(view.require_section(SectionKind::SemanticWorld).unwrap(), &limits).expect("decode semantic world");
+    let image = QueryImageV4::decode(view.require_section(SectionKind::QueryImage).unwrap(), &limits).expect("decode query image");
+    eprintln!("artifact={} bytes={} roots={} evidence={} signatures={} definitions={} shells={} aliases={} data={} enums={} associated={} members={} trait_surfaces={} dispatch_surfaces={} import_phases={} static_bindings={}",
+        path.display(), bytes.len(), image.supported_roots.len(), image.dependency_evidence.len(),
+        world.callable_signatures.len(), world.callable_definitions.len(), world.structural_contracts.declaration_shells.len(),
+        world.structural_contracts.type_aliases.len(), world.structural_contracts.data_contracts.len(), world.structural_contracts.enum_contracts.len(),
+        world.associated_surfaces.len(), world.type_member_declarations.len(), world.trait_surfaces.len(), world.dispatch_surfaces.len(),
+        world.module_execution_authority.import_phase_products.len(), world.module_static_bindings.len());
+    let scan = || {
+        for root in &image.supported_roots {
+            if let Some((input, product)) = portable_structural_root_fingerprints_v4(root, &world).unwrap() {
+                assert_eq!((input, product), (root.input_fingerprint, root.product_fingerprint));
+            }
+        }
+        for evidence in &image.dependency_evidence {
+            if let Some(product) = portable_structural_dependency_product_fingerprint_v4(&evidence.key, &world).unwrap() {
+                assert_eq!(evidence.key.owner, evidence.stable_aggregate_owner);
+                assert_eq!(product, evidence.product_fingerprint);
+            }
+        }
+    };
+    let indexed = || image.validate_portable_structural_fingerprints_v4(&world).unwrap();
+    scan();
+    indexed();
+    let mut samples = Vec::new();
+    for trial in 0..5 {
+        let timed = |run: &dyn Fn()| {
+            let start = Instant::now();
+            run();
+            start.elapsed().as_secs_f64() * 1000.0
+        };
+        let (a, b) = if trial % 2 == 0 { (timed(&scan), timed(&indexed)) } else { let b = timed(&indexed); (timed(&scan), b) };
+        samples.push((a, b));
+    }
+    eprintln!("Universe fingerprint validation scan/indexed ms: {samples:?}");
+    let mut refreshed = image.clone();
+    refreshed.refresh_portable_structural_fingerprints_v4(&world).unwrap();
+    assert_eq!(refreshed.encode().unwrap(), image.encode().unwrap());
+}
+
 #[test]
 fn declaration_shell_query_round_trips_nominal_and_alias_product_families() {
     let module = StableModuleRef {

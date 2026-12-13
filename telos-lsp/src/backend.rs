@@ -460,11 +460,11 @@ impl Backend {
         self.client.publish_diagnostics(uri, diagnostics, version).await;
     }
 
-    fn update_semantic_for_source(&self, uri: &Url, revision: telos_modules::SourceRevision, text: Arc<str>, program: &telos_ast::ast::Program) {
+    fn update_semantic_for_source(&self, uri: &Url, revision: telos_modules::SourceRevision, text: Arc<str>, program: telos_ast::ast::Program) {
         if crate::source_transport::source_location_for_uri(uri).is_none() {
             return;
         }
-        self.analysis.enqueue_file_update(uri.clone(), revision, text, Arc::new(program.clone()));
+        self.analysis.enqueue_file_update(uri.clone(), revision, text, Arc::new(program));
     }
 
     fn cache_source(&self, uri: Url, text: impl Into<Arc<str>>) {
@@ -1449,7 +1449,7 @@ impl LanguageServer for Backend {
             self.cache_source(uri.clone(), doc.text.clone());
             (doc.revision, doc.text.clone(), program)
         }) {
-            self.update_semantic_for_source(&uri, revision, text, &program);
+            self.update_semantic_for_source(&uri, revision, text, program);
         }
         self.publish_diagnostics_for(uri, Some(version)).await;
     }
@@ -1477,7 +1477,7 @@ impl LanguageServer for Backend {
             self.cache_source(uri.clone(), doc.text.clone());
             (doc.revision, doc.text.clone(), program)
         }) {
-            self.update_semantic_for_source(&uri, revision, text, &program);
+            self.update_semantic_for_source(&uri, revision, text, program);
         }
         self.publish_diagnostics_for(uri, Some(version)).await;
     }
@@ -1881,7 +1881,7 @@ mod tests {
         backend.documents.open_or_update_versioned(uri.clone(), text.clone(), Some(1));
         let parse_result = telos_ast::parser::parse(&text, 0);
         let revision = SourceRevision(1);
-        backend.update_semantic_for_source(&uri, revision, std::sync::Arc::from(text.as_str()), &parse_result.program);
+        backend.update_semantic_for_source(&uri, revision, std::sync::Arc::from(text.as_str()), parse_result.program);
         backend.analysis.flush();
 
         let position = tower_lsp::lsp_types::Position { line: 0, character: 10 };

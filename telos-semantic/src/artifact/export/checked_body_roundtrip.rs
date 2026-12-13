@@ -1174,7 +1174,7 @@ pub(super) fn probe_package(
             let sidecar = SendFacts::capture(source, &types)?;
             let ordinals = CallableAnalysisOrdinalMap::new(callable, source, &identity)?;
             let bindings = binding_authorities(snapshot, source);
-            let base = export_callable_analysis_record(callable, source, &bindings, &types, &snapshot.store, limits)?;
+            let base = export_callable_analysis_record(callable, source, &bindings, &types, &snapshot.store, Some(&snapshot.data_semantics), limits)?;
             let mut record =
                 telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(base.clone(), phases.clone());
             record
@@ -1228,7 +1228,7 @@ pub(super) fn probe_package(
                 .bindings()
                 .filter_map(|(id, o)| bindings.get(&old_by_ordinal[&o]).map(|authority| (id, authority.clone())))
                 .collect();
-            let recovered_base = export_callable_analysis_record(callable, &recovered, &relocated_bindings, &relocated_types, &receiving, limits)?;
+            let recovered_base = export_callable_analysis_record(callable, &recovered, &relocated_bindings, &relocated_types, &receiving, None, limits)?;
             let base_equal = recovered_base == base;
             let recovered_ordinals = CallableAnalysisOrdinalMap::new(callable, &recovered, &identity)?;
             let mut recovered_record =

@@ -14,6 +14,12 @@ use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex};
 
+/// A library plan includes all transitive production dependencies. Workspace
+/// overlay ordering can also name dev edges, but those never enter this plan.
+fn library_prerequisites(graph: &ResolvedPackageGraph, node: NodeId) -> impl Iterator<Item = NodeId> {
+    graph.production_closure(&[node]).into_iter().filter(move |id| *id != node)
+}
+
 /// Operation kind dispatched through the workspace executor.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum WorkspaceOperation {
@@ -113,8 +119,8 @@ impl<'a> WorkspaceBuildExecutor<'a> {
                 }
                 self.realized.get(node_id).expect("all required libraries must be realized");
                 let mut builder = Builder::new(self.toolchain, &project_graph, self.output_dir.clone());
-                for (id, pkg) in &built {
-                    builder.inject_built_package(id.index(), pkg.clone());
+                for id in library_prerequisites(&self.graph, node_id) {
+                    builder.inject_built_package(id.index(), built[&id].clone());
                 }
                 let origin = package_origin(&project_graph.nodes[node_id.index()]);
                 let built_pkg = builder.build_single_library(node_id.index(), origin).map_err(crate::cli::ArchonError::Build)?;
@@ -182,7 +188,7 @@ impl<'a> WorkspaceBuildExecutor<'a> {
                     #[cfg(feature = "perf-observability")]
                     let _perf_guard = worker_perf.install_current_thread();
                     loop {
-                        let (node_id, built_snapshot) = {
+                        let node_id = {
                             let mut guard = state.lock().unwrap();
                             while guard.failure.is_none() && guard.ready.is_empty() && guard.in_flight > 0 {
                                 guard = condvar.wait(guard).unwrap();
@@ -192,13 +198,16 @@ impl<'a> WorkspaceBuildExecutor<'a> {
                             }
                             let node_id = guard.ready.pop_front().unwrap();
                             guard.in_flight += 1;
-                            let snapshot = guard.built.clone();
-                            (node_id, snapshot)
+                            node_id
                         };
 
                         let mut builder = Builder::new(executor.toolchain, project_graph, executor.output_dir.clone());
-                        for (id, pkg) in &built_snapshot {
-                            builder.inject_built_package(id.index(), pkg.clone());
+                        let prerequisites = library_prerequisites(&executor.graph, node_id);
+                        {
+                            let guard = state.lock().unwrap();
+                            for id in prerequisites {
+                                builder.inject_built_package(id.index(), guard.built[&id].clone());
+                            }
                         }
                         let origin = package_origin(&project_graph.nodes[node_id.index()]);
                         let result = builder.build_single_library(node_id.index(), origin);
@@ -336,6 +345,9 @@ root = "pkg_a"
             ]),
             normal_topo_order: vec![NodeId(1), NodeId(2), NodeId(0)],
         });
+
+        assert_eq!(library_prerequisites(&graph, NodeId(0)).collect::<Vec<_>>(), vec![NodeId(1)]);
+        assert!(library_prerequisites(&graph, NodeId(2)).next().is_none());
 
         // Build/Check op: should ONLY require pkg_b (normal dependency)
         let build_libs = WorkspaceBuildExecutor::compute_required_libraries_for_graph(&graph, &[WorkspaceMemberId(0)], WorkspaceOperation::Build);

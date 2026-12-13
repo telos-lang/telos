@@ -1368,6 +1368,37 @@ fn occurrence_index_selects_nested_site_and_keeps_unresolved_hint_advisory() {
 }
 
 #[test]
+fn optimization_borrowed_occurrence_sort_matches_owned_keys() {
+    let module = ModuleId::universe_root();
+    let owner = SourceOwner::Module(module.clone());
+    let other = SourceOwner::Callable(CallableId::new(
+        DeclarationId::new(module, "Owner".into()), Selector::getter("method").unwrap(), DispatchSide::Instance,
+    ));
+    let rows = (0..8192).rev().map(|n| {
+        let owner = if n % 3 == 0 { owner.clone() } else { other.clone() };
+        let start = n % 17;
+        SemanticOccurrence {
+            site: SourceSiteId { owner: owner.clone(), local: SourceSiteLocalId((n % 32) as u32) },
+            range: (start..start + n % 5).into(),
+            kind: OccurrenceKind::Binding,
+            role: OccurrenceRole::Read,
+            owner,
+            // Distinguish equal sort keys so stable tie order is observable.
+            hint: Some(OccurrenceHint::Name(format!("row-{n}").into())),
+        }
+    }).collect::<Vec<_>>();
+    let mut expected = rows.clone();
+    let start = std::time::Instant::now();
+    expected.sort_by_key(|row| (row.range.start, row.range.len(), row.site.clone()));
+    let old_ms = start.elapsed().as_secs_f64()*1000.0;
+    let start = std::time::Instant::now();
+    let actual = OccurrenceIndex::new(rows, BTreeMap::new());
+    let new_ms = start.elapsed().as_secs_f64()*1000.0;
+    assert_eq!(actual.all(), expected.as_slice());
+    println!("occurrence sort owned key only={old_ms:.3} ms borrowed sort plus interval build={new_ms:.3} ms");
+}
+
+#[test]
 fn occurrence_interval_queries_remain_bounded_for_large_indexes() {
     let owner = SourceOwner::Module(ModuleId::universe_root());
     let occurrences = (0..4096)

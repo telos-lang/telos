@@ -5306,9 +5306,19 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
                 },
             };
             let mut builder = session.builder();
-            let outcome = crate::archon_perf_span_result!(telos_observability::PerfPhase::ArchonRootAction, || builder
-                .run(&RootRequest { action, target })
-                .map_err(ArchonError::Build),)?;
+            let outcome = crate::archon_perf_span_result!(telos_observability::PerfPhase::ArchonRootAction, || {
+                let request = RootRequest { action, target };
+                // Experimental: actual executable emission diagnostics are
+                // not yet proven equivalent. Never change the default route.
+                if action == BuildAction::Check
+                    && std::env::var_os("TELOS_EXPERIMENTAL_COMPILER_ONLY_CHECK_DEPS").as_deref() == Some(std::ffi::OsStr::new("1"))
+                {
+                    builder.run_with_compiler_only_dependencies(&request)
+                } else {
+                    builder.run(&request)
+                }
+                .map_err(ArchonError::Build)
+            },)?;
             let name = &manifest.package.name;
             match (action, &outcome.artifact) {
                 (BuildAction::Check, _) => println!("checked {name} {}: no errors", manifest.package.version),

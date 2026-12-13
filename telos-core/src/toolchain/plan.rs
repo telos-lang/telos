@@ -269,6 +269,12 @@ pub enum OutputRequest {
         /// Destination of the artifact.
         artifact: PathBuf,
     },
+    /// Freeze compiler authority only, without an installable executable.
+    /// Experimental, explicit library product; not a runnable artifact.
+    FreezeCompilerPackageArtifact {
+        /// Destination, distinct from the full artifact's projection.
+        artifact: PathBuf,
+    },
     /// Emit the runnable product of the selected target.
     EmitExecutable {
         /// Destination of the executable product.

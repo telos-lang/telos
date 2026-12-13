@@ -549,6 +549,8 @@ fn diamond_of_package_artifacts_runs_from_artifacts_in_any_dependency_order() {
     };
     let keys = build(&keys, &[]);
     let left = build(&left, &[&keys]);
+    let transaction = telos_core::toolchain::ArtifactDecodeTransaction::default();
+    let _scope = transaction.enter();
     let right = build(&right, &[&keys]);
     // `left` and `right` were each built beside `keys` alone; `top` admits
     // them together, in an order unrelated to how either was built.
@@ -583,6 +585,23 @@ fn diamond_of_package_artifacts_runs_from_artifacts_in_any_dependency_order() {
         .err()
         .expect("duplicate package ownership must fail admission");
     assert!(duplicate.to_string().contains("one artifact twice"), "duplicate package admission: {duplicate}");
+
+    // A cached prefix cannot authorize the last, damaged member.
+    let mut damaged = right.clone();
+    damaged.pop();
+    let first_error = |deps: &[Vec<u8>]| {
+        load_package_telosc_from_bytes(&top, &universe, deps, &limits)
+            .err()
+            .expect("invalid prefix must fail admission")
+            .to_string()
+    };
+    let corrupted = [keys.clone(), left.clone(), damaged];
+    let error = first_error(&corrupted);
+    drop(_scope);
+    assert_eq!(error, first_error(&corrupted));
+    assert_eq!(missing.to_string(), first_error(&[left.clone(), right.clone()]));
+    assert_eq!(duplicate.to_string(), first_error(&[keys.clone(), left.clone(), left.clone(), right.clone()]));
+    let _scope = transaction.enter();
 
     for dependencies in [vec![&keys, &left, &right], vec![&right, &left, &keys]] {
         let dependencies = dependencies.into_iter().cloned().collect::<Vec<_>>();

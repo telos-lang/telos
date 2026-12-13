@@ -37,6 +37,28 @@ pub fn open_project_context_with_details(
     locked: bool,
     offline: bool,
 ) -> Result<ProjectContext, ArchonError> {
+    let graph = resolve_standalone(manifest_path_opt, registry_opt, locked, offline)?;
+    let toolchain_dir = Toolchain::select(toolchain_opt, std::env::var_os(TOOLCHAIN_ENV).map(PathBuf::from))?;
+    let toolchain = Toolchain::load(&toolchain_dir)?;
+    let root = &graph.nodes[graph.root()];
+    let output_dir = target_dir_opt
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| root.root_dir.join(".telos").join("build").join("debug"));
+
+    Ok(ProjectContext {
+        graph,
+        toolchain,
+        output_dir,
+    })
+}
+
+/// Run the same discovery, lockfile policy and resolver for resident checks.
+pub(crate) fn resolve_standalone(
+    manifest_path_opt: Option<&Path>,
+    registry_opt: Option<&Path>,
+    locked: bool,
+    offline: bool,
+) -> Result<ProjectGraph, ArchonError> {
     let current_dir = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
     let (manifest_path, root_manifest) = crate::archon_perf_span_result!(telos_observability::PerfPhase::ArchonProjectDiscovery, || {
         let manifest_path = discovery::locate(manifest_path_opt, &current_dir)?;
@@ -85,18 +107,7 @@ pub fn open_project_context_with_details(
         }
     }
 
-    let toolchain_dir = Toolchain::select(toolchain_opt, std::env::var_os(TOOLCHAIN_ENV).map(PathBuf::from))?;
-    let toolchain = Toolchain::load(&toolchain_dir)?;
-    let root = &res.graph.nodes[res.graph.root()];
-    let output_dir = target_dir_opt
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| root.root_dir.join(".telos").join("build").join("debug"));
-
-    Ok(ProjectContext {
-        graph: res.graph,
-        toolchain,
-        output_dir,
-    })
+    Ok(res.graph)
 }
 
 impl ProjectContext {

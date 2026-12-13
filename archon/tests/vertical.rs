@@ -371,6 +371,78 @@ fn a_path_dependency_is_built_first_and_imported_as_an_artifact() {
 }
 
 #[test]
+fn experimental_compiler_only_check_preserves_full_dependency_generations() {
+    use telos_compiler_artifact::container::TeloscContainerView;
+    use telos_compiler_artifact::section::SectionKind;
+
+    let baseline = tempfile::tempdir().unwrap();
+    let candidate = tempfile::tempdir().unwrap();
+    let baseline_manifest = app_with_path_dependency(baseline.path());
+    let candidate_manifest = app_with_path_dependency(candidate.path());
+    let baseline_toolchain = toolchain(baseline.path());
+    let candidate_toolchain = toolchain(candidate.path());
+    let execute = |action: &str, manifest: &Path, toolchain: &Path, experimental: bool, label: &str| {
+        let mut command = ProcessCommand::new(env!("CARGO_BIN_EXE_archon"));
+        command.args([action, "--manifest-path", path(manifest), "--toolchain", path(toolchain)]);
+        if experimental {
+            command.env("TELOS_EXPERIMENTAL_COMPILER_ONLY_CHECK_DEPS", "1");
+        } else {
+            command.env_remove("TELOS_EXPERIMENTAL_COMPILER_ONLY_CHECK_DEPS");
+        }
+        #[cfg(feature = "perf-observability")]
+        let report_path = manifest.parent().unwrap().join(format!("{label}.json"));
+        #[cfg(feature = "perf-observability")]
+        command.args(["--perf-report", path(&report_path)]);
+        let started = std::time::Instant::now();
+        let output = command.output().unwrap();
+        println!("{label}: {:.3} ms", started.elapsed().as_secs_f64() * 1000.0);
+        assert!(output.status.success(), "{label}: {}", String::from_utf8_lossy(&output.stderr));
+        #[cfg(feature = "perf-observability")]
+        {
+            use telos_observability::{PerfPhase, PerfReport};
+            let report = PerfReport::from_json_str(&std::fs::read_to_string(report_path).unwrap()).unwrap();
+            let count = report.spans.iter().filter(|span| span.phase == PerfPhase::PackageVmCreate).count();
+            println!("{label}: report {:.3} ms, VM creates {count}", report.elapsed_ns as f64 / 1e6);
+            if label == "full-cold-check" { assert_eq!(count, 1); }
+            if label == "compiler-cold-check" || label == "compiler-warm-check" { assert_eq!(count, 0, "{label}: {}", String::from_utf8_lossy(&output.stderr)); }
+        }
+        output
+    };
+    execute("check", &baseline_manifest, &baseline_toolchain, false, "full-cold-check");
+    execute("check", &candidate_manifest, &candidate_toolchain, true, "compiler-cold-check");
+    let relative = "util/.telos/build/debug";
+    let full = candidate.path().join(relative).join("util-0.2.0.telosc");
+    let compiler = candidate.path().join(relative).join("compiler-only/util-0.2.0.telosc");
+    assert!(!full.exists());
+    let compiler_bytes = std::fs::read(&compiler).unwrap();
+    let view = TeloscContainerView::parse(&compiler_bytes, &ValidationLimits::default()).unwrap();
+    assert!(view.get_section(SectionKind::Executable).is_none());
+    execute("check", &candidate_manifest, &candidate_toolchain, true, "compiler-warm-check");
+    assert_eq!(std::fs::read(&compiler).unwrap(), compiler_bytes);
+    let first_run = execute("run", &candidate_manifest, &candidate_toolchain, true, "check-then-run");
+    assert!(String::from_utf8_lossy(&first_run.stdout).contains("app 3"));
+    let full_bytes = std::fs::read(&full).unwrap();
+    let view = TeloscContainerView::parse(&full_bytes, &ValidationLimits::default()).unwrap();
+    assert!(view.get_section(SectionKind::Executable).is_some());
+    let current = candidate.path().join("util/.telos/current");
+    let snapshot = || -> std::collections::BTreeMap<OsString, Vec<u8>> {
+        std::fs::read_dir(&current).unwrap().map(|entry| {
+            let entry = entry.unwrap();
+            (entry.file_name(), std::fs::read(entry.path()).unwrap())
+        }).collect()
+    };
+    let before = snapshot();
+    assert_eq!(before.len(), 2);
+    execute("check", &candidate_manifest, &candidate_toolchain, true, "run-then-check");
+    assert_eq!(snapshot(), before);
+    assert_eq!(std::fs::read(&full).unwrap(), full_bytes);
+    let second_run = execute("run", &candidate_manifest, &candidate_toolchain, true, "run-after-check");
+    assert!(String::from_utf8_lossy(&second_run.stdout).contains("app 3"));
+    assert_eq!(snapshot(), before);
+    assert_eq!(std::fs::read(&full).unwrap(), full_bytes);
+}
+
+#[test]
 fn transitive_path_dependencies_build_in_dependency_order() {
     let scratch = tempfile::tempdir().expect("scratch");
     let root = scratch.path();
@@ -390,8 +462,18 @@ fn transitive_path_dependencies_build_in_dependency_order() {
     let graph = ProjectGraph::load(&manifest).expect("resolve graph");
     assert!(graph.find_by_package_name("util").unwrap() < graph.find_by_package_name("leaf").unwrap());
     let toolchain = toolchain(root);
+    let candidate = ProcessCommand::new(env!("CARGO_BIN_EXE_archon"))
+        .args(["check", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)])
+        .env("TELOS_EXPERIMENTAL_COMPILER_ONLY_CHECK_DEPS", "1")
+        .output()
+        .unwrap();
+    assert!(candidate.status.success(), "{}", String::from_utf8_lossy(&candidate.stderr));
+    let leaf = root.join("leaf/.telos/build/debug/leaf-0.1.0.telosc");
+    let leaf_bytes = std::fs::read(&leaf).unwrap();
+    assert!(root.join("util/.telos/build/debug/compiler-only/util-0.2.0.telosc").is_file());
+    assert!(!root.join("util/.telos/build/debug/util-0.2.0.telosc").exists());
     assert_eq!(archon(&["check", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)]), 0);
-    assert!(root.join("leaf/.telos/build/debug/leaf-0.1.0.telosc").is_file());
+    assert_eq!(std::fs::read(leaf).unwrap(), leaf_bytes);
     assert!(root.join("util/.telos/build/debug/util-0.2.0.telosc").is_file());
 }
 
@@ -1506,4 +1588,409 @@ fn skippedProp(_ x: Int) -> Unit { () }
         out_changed_second.contains("skipped by --changed"),
         "second `archon test --changed` after passing test run should skip unchanged target: {out_changed_second}"
     );
+}
+
+#[cfg(feature = "perf-observability")]
+#[test]
+fn standalone_check_revalidates_before_skipping_dependency_freezes() {
+    use archon::build::{Builder, ResidentToolchain, RootRequest, StandaloneCheck};
+    use telos_core::toolchain::{BuildAction, CheckDisposition::*};
+    use telos_observability::{ObservabilityLevel, PerfPhase::*, PerfRecorder, PerfRunMetadata};
+
+    let scratch = tempfile::tempdir().unwrap();
+    let root = scratch.path();
+    let manifest = app_with_path_dependency(root);
+    write(
+        root,
+        "leaf/Archon.toml",
+        "[package]\nname = \"leaf\"\nnamespace = \"leaf\"\nversion = \"0.1.0\"\n[lib]\n",
+    );
+    write(root, "leaf/src/.telos", "expose .key\n");
+    write(root, "leaf/src/key.telos", UTIL_KEY);
+    let util_manifest = std::fs::read_to_string(root.join("util/Archon.toml")).unwrap() + "\n[dependencies]\nleaf = { path = \"../leaf\" }\n";
+    write(root, "util/Archon.toml", &util_manifest);
+    let directory = toolchain(root);
+    let resident = ResidentToolchain::load(&directory).unwrap();
+    let output = root.join("out");
+    let new_owner = || StandaloneCheck::new(&resident, manifest.clone(), output.clone());
+    let mut owner = new_owner();
+    let main = root.join("app/src/main.telos");
+    let original = std::fs::read_to_string(&main).unwrap() + "class Main { edited() -> Int { 1 } }\nexport Main\n";
+    std::fs::write(&main, &original).unwrap();
+    let edit = original.replace("Int { 1 }", "Int { 4 }");
+    write(root, "app/src/.telos", "expose .main\nexpose .sibling\n");
+    let sibling = |value| {
+        write(
+            root,
+            "app/src/sibling.telos",
+            &format!("class Sibling {{ untouched() -> Int {{ {value} }} }}\nexport Sibling\n"),
+        )
+    };
+    sibling(1);
+    let projection = root.join("util/.telos/build/debug/util-0.2.0.telosc");
+    let check = |owner: &mut StandaloneCheck<'_>, expected| {
+        let recorder = PerfRecorder::new(PerfRunMetadata::new("archon-standalone", ObservabilityLevel::Detailed));
+        let start = std::time::Instant::now();
+        let result = {
+            let _guard = recorder.context().install_current_thread();
+            owner.check(None)
+        };
+        let elapsed = start.elapsed();
+        let report = recorder.report();
+        let count = |phase| report.spans.iter().filter(|span| span.phase == phase).count();
+        eprintln!(
+            "{result:?} {elapsed:?} freezes={} admissions={} decodes={} generations={} validations={} imports={} updates={} providers={}",
+            count(PackageGraphRealization),
+            count(ArtifactAdmissionSet),
+            count(ArtifactAdmissionDecode),
+            count(ArtifactAdmissionSemanticGeneration),
+            count(PackageExecutableValidate),
+            count(UniverseArtifactSemanticImport),
+            count(SemanticUpdate),
+            count(CallableBodyChecker)
+        );
+        assert_eq!(result.as_ref().ok().copied(), expected);
+        if matches!(expected, Some(Exact | Updated) | None) {
+            for phase in [
+                PackageGraphRealization,
+                ArtifactAdmissionSet,
+                ArtifactAdmissionDecode,
+                ArtifactAdmissionSemanticGeneration,
+                PackageExecutableValidate,
+                UniverseArtifactExecutableValidate,
+                UniverseArtifactSemanticImport,
+                ArchonUniverseLoad,
+            ] {
+                assert_eq!(count(phase), 0, "repeated {phase:?}");
+            }
+        }
+        if expected == Some(Exact) {
+            assert_eq!(count(SemanticUpdate) + count(CallableBodyChecker) + count(PackageCapture), 0);
+        }
+        assert!(!output.exists());
+        for dir in ["current", "generations", "objects", "build"] {
+            let path = root.join("app/.telos").join(dir);
+            assert!(
+                !path.exists() || std::fs::read_dir(&path).unwrap().next().is_none(),
+                "check published in {path:?}"
+            );
+        }
+        if expected == Some(Updated) {
+            assert_eq!(count(SemanticUpdate), 1);
+            assert!(count(CallableBodyChecker) > 0);
+        }
+        result.err().map(|error| error.to_string())
+    };
+    let ordinary = archon::toolchain::Toolchain::load(&directory).unwrap();
+    let run = |action| {
+        let graph = ProjectGraph::load(&manifest).unwrap();
+        let target = archon::target::select_build_target(&graph.nodes[graph.root()].manifest, None).unwrap();
+        Builder::new(&ordinary, &graph, output.clone()).run(&RootRequest { action, target })
+    };
+    check(&mut owner, Some(Initialized));
+    let bytes = std::fs::read(&projection).unwrap();
+    check(&mut owner, Some(Exact));
+    std::fs::write(&main, &edit).unwrap();
+    check(&mut owner, Some(Updated));
+    std::fs::write(&main, "let broken: Int = \"wrong\"\n").unwrap();
+    let error = check(&mut owner, None).unwrap();
+    assert_eq!(error, run(BuildAction::Check).err().unwrap().to_string());
+    std::fs::write(&main, &edit).unwrap();
+    sibling(2);
+    check(&mut owner, Some(Initialized));
+    sibling(1);
+    std::fs::write(&main, &original).unwrap();
+    check(&mut owner, Some(Updated));
+    for broken in [None, Some(&bytes[..64])] {
+        if let Some(partial) = broken {
+            std::fs::write(&projection, partial).unwrap();
+        } else {
+            std::fs::remove_file(&projection).unwrap();
+        }
+        check(&mut owner, Some(Initialized));
+        assert_eq!(std::fs::read(&projection).unwrap(), bytes);
+    }
+    let current = std::fs::read_dir(root.join("util/.telos/current")).unwrap().next().unwrap().unwrap().path();
+    let pointer = std::fs::read(&current).unwrap();
+    std::fs::write(&current, "0".repeat(64)).unwrap();
+    check(&mut owner, Some(Initialized));
+    assert_eq!(std::fs::read(&current).unwrap(), pointer);
+    write(root, "util/src/key.telos", &UTIL_KEY.replace("_n = n", "_n = n + 1"));
+    check(&mut owner, Some(Initialized));
+    assert_ne!(std::fs::read(&projection).unwrap(), bytes);
+    check(&mut owner, Some(Exact));
+    let prior = std::fs::read(&projection).unwrap();
+    let state = telos_core::incremental::PackageStateDir::open(&root.join("util/.telos")).unwrap();
+    // Hold the second package lock until the first package has completed
+    // its scan. A competing publisher then rolls the leaf pointer back to a
+    // real prior generation. The post-check pass must reject the mixed view.
+    let leaf = telos_core::incremental::PackageStateDir::open(&root.join("leaf/.telos")).unwrap();
+    let profile = std::fs::read_dir(leaf.root().join("current")).unwrap().next().unwrap().unwrap().file_name();
+    let profile = profile.to_str().unwrap();
+    let earlier = leaf.read_current(profile).unwrap();
+    write(root, "leaf/src/key.telos", &UTIL_KEY.replace("_n = n", "_n = n + 2"));
+    check(&mut owner, Some(Initialized));
+    let latest = leaf.read_current(profile).unwrap();
+    assert_ne!(earlier, latest);
+    let index = leaf.sources_index_path();
+    let wait_for_scan = |path: &Path| {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !path.exists() {
+            assert!(std::time::Instant::now() < deadline, "scan never started for {path:?}");
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    };
+    for cancel_scan in [true, false] {
+        std::fs::remove_file(&index).unwrap();
+        let token = telos_semantic::db::CancellationToken::new();
+        std::thread::scope(|scope| {
+            let gate = state.lock().unwrap();
+            let leaf = &leaf;
+            let index = &index;
+            let signal = token.clone();
+            let publisher = scope.spawn(move || {
+                wait_for_scan(index);
+                let _lock = leaf.lock().unwrap();
+                if cancel_scan {
+                    signal.cancel();
+                } else {
+                    leaf.write_current(profile, &earlier).unwrap();
+                }
+                drop(gate);
+            });
+            if cancel_scan {
+                let error = owner.check_cancellable(None, &token).unwrap_err();
+                assert!(error.to_string().contains("standalone check cancelled"), "{error}");
+            } else {
+                check(&mut owner, Some(Initialized));
+            }
+            publisher.join().unwrap();
+        });
+        check(&mut owner, Some(Exact));
+    }
+    // Move the gates from util to leaf and back. The second leaf scan
+    // starts only after the failed root edit has produced a diagnostic.
+    let util_index = state.sources_index_path();
+    std::fs::remove_file(&index).unwrap();
+    std::fs::remove_file(&util_index).unwrap();
+    std::fs::write(&main, "let broken: Int = \"wrong\"\n").unwrap();
+    std::thread::scope(|scope| {
+        let first_gate = state.lock().unwrap();
+        let (leaf, state, main, original) = (&leaf, &state, &main, &original);
+        let writer = scope.spawn(move || {
+            wait_for_scan(&index);
+            let second_gate = leaf.lock().unwrap();
+            std::fs::remove_file(&index).unwrap();
+            drop(first_gate);
+            wait_for_scan(&util_index);
+            let final_gate = state.lock().unwrap();
+            drop(second_gate);
+            wait_for_scan(&index);
+            std::fs::write(main, original).unwrap();
+            drop(final_gate);
+        });
+        check(&mut owner, Some(Initialized));
+        writer.join().unwrap();
+    });
+    assert_eq!(leaf.read_current(profile), Some(latest));
+    check(&mut owner, Some(Exact));
+    // An in-place private edit can preserve every stat hint.
+    let leaf_path = root.join("leaf/src/key.telos");
+    let metadata = std::fs::metadata(&leaf_path).unwrap();
+    let replacement = UTIL_KEY.replace("_n = n", "_n = n + 3");
+    assert_eq!(metadata.len(), replacement.len() as u64);
+    std::fs::write(&leaf_path, replacement).unwrap();
+    std::fs::File::options().write(true).open(&leaf_path).unwrap().set_modified(metadata.modified().unwrap()).unwrap();
+    let changed = std::fs::metadata(&leaf_path).unwrap();
+    assert_eq!(metadata.modified().unwrap(), changed.modified().unwrap());
+    #[cfg(unix)]
+    assert_eq!(std::os::unix::fs::MetadataExt::ino(&metadata), std::os::unix::fs::MetadataExt::ino(&changed));
+    check(&mut owner, Some(Initialized));
+    assert_ne!(leaf.read_current(profile), Some(latest));
+    check(&mut owner, Some(Exact));
+    write(root, "leaf/src/key.telos", UTIL_KEY);
+    check(&mut owner, Some(Initialized));
+    assert_eq!(std::fs::read(&projection).unwrap(), prior);
+    let object = state.object_path(&telos_compiler_artifact::digest::ArtifactDigest::digest(&prior));
+    assert_eq!(std::fs::read(&object).unwrap(), prior);
+    std::fs::write(&object, &prior[..32]).unwrap();
+    check(&mut owner, Some(Initialized));
+    assert_eq!(std::fs::read(&object).unwrap(), prior);
+    write(root, "util/Archon.toml", &util_manifest.replace("leaf = {", "renamed = {"));
+    check(&mut owner, Some(Initialized));
+    check(&mut owner, Some(Exact));
+    #[cfg(unix)]
+    {
+        let before_retarget = std::fs::read(&projection).unwrap();
+        let key = root.join("util/src/key.telos");
+        let saved = root.join("util/src/saved-source");
+        std::fs::rename(&key, &saved).unwrap();
+        std::os::unix::fs::symlink(&saved, &key).unwrap();
+        check(&mut owner, Some(Cold));
+        std::fs::remove_file(&key).unwrap();
+        let alternative = root.join("util/src/alternative-source");
+        std::fs::write(&alternative, UTIL_KEY).unwrap();
+        std::os::unix::fs::symlink(&alternative, &key).unwrap();
+        check(&mut owner, Some(Cold));
+        assert_ne!(std::fs::read(&projection).unwrap(), before_retarget);
+        std::fs::remove_file(&key).unwrap();
+        std::fs::rename(saved, key).unwrap();
+    }
+    let definition = std::fs::read(directory.join("toolchain.toml")).unwrap();
+    std::fs::write(directory.join("toolchain.toml"), "invalid").unwrap();
+    assert!(matches!(owner.check(None), Err(archon::cli::ArchonError::Toolchain(_))));
+    std::fs::write(directory.join("toolchain.toml"), definition).unwrap();
+    check(&mut new_owner(), Some(Initialized));
+    let artifact = run(BuildAction::Build).unwrap().artifact.unwrap();
+    let before = std::fs::read(&artifact).unwrap();
+    assert_eq!(owner.check(None).unwrap(), Cold);
+    assert_eq!(std::fs::read(&artifact).unwrap(), before);
+}
+
+#[cfg(feature = "perf-observability")]
+#[test]
+#[ignore = "real Ecom closure with pinned full Universe"]
+fn standalone_check_ecom_retains_the_admitted_prefix_across_body_edits() {
+    use archon::build::{ResidentToolchain, StandaloneCheck};
+    use std::fs;
+    use telos_core::toolchain::CheckDisposition::*;
+    use telos_observability::{ObservabilityLevel, PerfPhase::*, PerfRecorder, PerfRunMetadata};
+
+    fn copy_sources(from: &Path, to: &Path) {
+        fs::create_dir_all(to).unwrap();
+        for entry in fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            let destination = to.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                copy_sources(&entry.path(), &destination);
+            } else {
+                fs::copy(entry.path(), destination).unwrap();
+            }
+        }
+    }
+
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let root = scratch.path();
+    for package in ["examples/ecom", "packages/testkit", "packages/hypothesis", "packages/measure"] {
+        let path = root.join(package);
+        copy_sources(&repo.join(package).join("src"), &path.join("src"));
+        fs::copy(repo.join(package).join("Archon.toml"), path.join("Archon.toml")).unwrap();
+    }
+    let tool = root.join("toolchain");
+    fs::create_dir_all(tool.join("artifacts")).unwrap();
+    for file in ["toolchain.toml", "artifacts/universe.telosc"] {
+        fs::copy(repo.join(file), tool.join(file)).unwrap();
+    }
+    let initial = std::time::Instant::now();
+    let resident = ResidentToolchain::load(&tool).unwrap();
+    eprintln!("Ecom toolchain load {:?}", initial.elapsed());
+    let manifest = root.join("examples/ecom/Archon.toml");
+    let mut owner = StandaloneCheck::new(&resident, manifest, root.join("target"));
+    let source = root.join("examples/ecom/src/manufacturing.telos");
+    let original = fs::read_to_string(&source).unwrap();
+    let edited = original.replacen("units.units <= 0", "units.units < 1", 1);
+    assert_ne!(original, edited);
+    for (step, input, expected) in [
+        ("first", &original, Initialized),
+        ("exact", &original, Exact),
+        ("body", &edited, Updated),
+        ("edited-exact", &edited, Exact),
+        ("revert", &original, Updated),
+    ] {
+        if matches!(expected, Updated) {
+            fs::write(&source, input).unwrap();
+        }
+        let recorder = PerfRecorder::new(PerfRunMetadata::new(step, ObservabilityLevel::Detailed));
+        let start = std::time::Instant::now();
+        let result = {
+            let _guard = recorder.context().install_current_thread();
+            owner.check(None).unwrap()
+        };
+        let elapsed = start.elapsed();
+        let report = recorder.report();
+        let count = |phase| report.spans.iter().filter(|s| s.phase == phase).count();
+        let millis = |phase| report.spans.iter().filter(|s| s.phase == phase).map(|s| s.duration_ns).sum::<u64>() as f64 / 1e6;
+        eprintln!(
+            "Ecom {step} {result:?} wall={elapsed:?} graphs={} admissions={} decodes={} generations={} validations={} imports={} updates={} providers={} discovery_ms={:.3} update_ms={:.3}",
+            count(PackageGraphRealization),
+            count(ArtifactAdmissionSet),
+            count(ArtifactAdmissionDecode),
+            count(ArtifactAdmissionSemanticGeneration),
+            count(PackageExecutableValidate),
+            count(UniverseArtifactSemanticImport),
+            count(SemanticUpdate),
+            count(CallableBodyChecker),
+            millis(SourceDiscovery),
+            millis(SemanticUpdate)
+        );
+        assert_eq!(result, expected);
+        assert!(!root.join("target").exists());
+        if expected != Initialized {
+            for phase in [
+                PackageGraphRealization,
+                ArtifactAdmissionSet,
+                ArtifactAdmissionDecode,
+                ArtifactAdmissionSemanticGeneration,
+                PackageExecutableValidate,
+                UniverseArtifactExecutableValidate,
+                UniverseArtifactSemanticImport,
+                ArchonUniverseLoad,
+            ] {
+                assert_eq!(count(phase), 0, "{step} repeated {phase:?}");
+            }
+        }
+        if expected == Exact {
+            assert_eq!(count(SemanticUpdate) + count(CallableBodyChecker) + count(PackageCapture), 0);
+        }
+        if expected == Updated {
+            assert_eq!(count(SemanticUpdate), 1);
+            assert!(count(CallableBodyChecker) > 0);
+            let by_id = report.spans.iter().map(|span| (span.id, span)).collect::<std::collections::BTreeMap<_, _>>();
+            for span in report.spans.iter().filter(|span| span.phase == CallableBodyChecker) {
+                let mut parent = span;
+                while parent.phase != CallableBodyRequest {
+                    parent = by_id[&parent.parent_id.expect("checker owner")];
+                }
+                eprintln!("{step} checker_ns={} tags={:?}", span.duration_ns, parent.tags);
+            }
+        }
+    }
+}
+
+#[test]
+fn standalone_check_rechecks_framework_receipt_presence() {
+    use archon::build::{ResidentToolchain, StandaloneCheck};
+    use telos_compiler_artifact::container::TeloscContainerView;
+    use telos_core::toolchain::CheckDisposition::*;
+
+    let scratch = tempfile::tempdir().unwrap();
+    let root = scratch.path();
+    let manifest = app_with_path_dependency(root);
+    write(
+        root,
+        "util/Archon.toml",
+        "[package]\nname = \"testkit\"\nnamespace = \"testkit\"\nversion = \"0.2.0\"\n[lib]\n",
+    );
+    let directory = toolchain(root);
+    let resident = ResidentToolchain::load(&directory).unwrap();
+    let mut owner = StandaloneCheck::new(&resident, manifest, root.join("target"));
+    assert_eq!(owner.check(None).unwrap(), Initialized);
+    assert_eq!(owner.check(None).unwrap(), Exact);
+    let bytes = std::fs::read(root.join("util/.telos/build/debug/testkit-0.2.0.telosc")).unwrap();
+    let digest = TeloscContainerView::parse(&bytes, &ValidationLimits::default())
+        .unwrap()
+        .header()
+        .artifact_digest;
+    // The fixture owns a disposable toolchain. Toggle only its receipt file.
+    let universe = std::fs::read(universe_path()).unwrap();
+    let scope = TeloscContainerView::parse(&universe, &ValidationLimits::default()).unwrap().header().artifact_digest;
+    let receipt = directory.join(".telos/testing-framework-receipts-v1").join(scope.to_string()).join("testkit").join(digest.to_string());
+    std::fs::create_dir_all(receipt.parent().unwrap()).unwrap();
+    std::fs::write(&receipt, []).unwrap();
+    assert_eq!(owner.check(None).unwrap(), Initialized);
+    assert_eq!(owner.check(None).unwrap(), Exact);
+    std::fs::remove_file(receipt).unwrap();
+    assert_eq!(owner.check(None).unwrap(), Initialized);
+    assert_eq!(owner.check(None).unwrap(), Exact);
 }

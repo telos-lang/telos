@@ -853,8 +853,8 @@ impl VM {
                     };
                     if symbol.module.project.is_universe() {
                         let declaration = telos_modules::DeclarationId::new(symbol.module.clone(), symbol.name.clone());
-                        if !self.is_canonical_none_singleton_binding(&declaration)
-                            && let Some(class_id) = self.resolve_universe_declaration_class(&declaration)
+                        if let Some(class_id) = self.resolve_universe_declaration_class(&declaration)
+                            && class_id != self.universe.classes.none_class
                         {
                             self.heap.module_mut(target_mod_obj).set_global(slot, crate::value::Value::obj(class_id))?;
                         }
@@ -1008,8 +1008,8 @@ impl VM {
                         };
                         if symbol_id.module.project.is_universe() {
                             let declaration = telos_modules::DeclarationId::new(symbol_id.module.clone(), symbol_id.name.clone());
-                            if !self.is_canonical_none_singleton_binding(&declaration)
-                                && let Some(class_id) = self.resolve_universe_declaration_class(&declaration)
+                            if let Some(class_id) = self.resolve_universe_declaration_class(&declaration)
+                                && class_id != self.universe.classes.none_class
                             {
                                 self.heap.module_mut(target_obj).set_global(slot, crate::value::Value::obj(class_id))?;
                             }
@@ -1573,7 +1573,16 @@ impl VM {
         let class_methods = self.heap.class(metaclass_id).methods.clone();
         let class_rest_methods = self.heap.class(metaclass_id).rest_methods.clone();
         let mut method_semantics = Vec::new();
-        for (record, callable) in metadata_bundle.callables.iter().enumerate() {
+        let candidates = self.typing_registry.get_pool(metadata_pool_id)
+            .and_then(|pool| pool.callable_candidates(metadata_bundle, declaration));
+        let fallback_end = if candidates.is_none() { metadata_bundle.callables.len() } else { 0 };
+        if metadata_pool_id.0 == 0 {
+            crate::perf_counter!(telos_observability::PerfCounter::MetadataCallableBindRequests, 1);
+            crate::perf_counter!(telos_observability::PerfCounter::MetadataCallableCandidateVisits, candidates.as_ref().map_or(fallback_end, Vec::len));
+        }
+        let records = candidates.into_iter().flatten().chain(0..fallback_end);
+        for record in records {
+            let callable = &metadata_bundle.callables[record];
             let (target_methods, target_rest_methods) = if declaration.instance_callables.iter().any(|candidate| candidate == &callable.callable) {
                 (&instance_methods, &instance_rest_methods)
             } else if declaration.class_callables.iter().any(|candidate| candidate == &callable.callable) {

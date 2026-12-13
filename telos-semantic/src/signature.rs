@@ -1409,6 +1409,22 @@ impl FieldSignatureTable {
         })
     }
 
+    /// Field IDs determine reflection root ordinals. Local hash iteration
+    /// would assign different keys to the same fields in different processes.
+    pub fn iter_module<'a>(&'a self, module: &'a ModuleId) -> impl Iterator<Item = (&'a FieldId, &'a FieldSemanticSignature)> + 'a {
+        let mut tables = Vec::new();
+        let mut current = Some(self);
+        while let Some(table) = current {
+            tables.push(table);
+            current = table.parent.as_deref();
+        }
+        tables.into_iter().rev().flat_map(move |table| {
+            let frozen = table.frozen.iter().flat_map(|entries| entries.iter()).filter(move |(id, _)| &id.owner.module == module);
+            let local = table.module_fields.get(module).into_iter().flatten().filter_map(move |id| table.by_id.get_key_value(id));
+            frozen.chain(local)
+        })
+    }
+
     pub fn iter_local(&self) -> impl Iterator<Item = (&FieldId, &FieldSemanticSignature)> {
         self.frozen.iter().flat_map(|entries| entries.iter()).chain(self.by_id.iter())
     }

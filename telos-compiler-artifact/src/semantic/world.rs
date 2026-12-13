@@ -3651,34 +3651,36 @@ record!(SemanticWorldV3 {
 pub(super) enum StructuralValidationAuthority<'a> {
     V1(&'a StructuralPrimaryContractsV1),
     V2(&'a StructuralPrimaryContractsV2),
+    // Only constructed after successful structural validation.
+    V2Ordered(&'a StructuralPrimaryContractsV2),
 }
 
 impl StructuralValidationAuthority<'_> {
     fn validate_with_allocation_budget(&self, limits: &ValidationLimits, allocations: &mut AllocationBudget) -> Result<(), ArtifactError> {
         match self {
             Self::V1(contracts) => contracts.validate_with_allocation_budget(limits, allocations),
-            Self::V2(contracts) => contracts.validate_with_allocation_budget(limits, allocations),
+            Self::V2(contracts) | Self::V2Ordered(contracts) => contracts.validate_with_allocation_budget(limits, allocations),
         }
     }
 
     pub(super) fn enum_contracts(&self) -> &[crate::semantic::aggregates::EnumInfoV1] {
         match self {
             Self::V1(contracts) => &contracts.enum_contracts,
-            Self::V2(contracts) => &contracts.enum_contracts,
+            Self::V2(contracts) | Self::V2Ordered(contracts) => &contracts.enum_contracts,
         }
     }
 
     pub(super) fn data_contracts(&self) -> &[crate::semantic::aggregates::DataInfoV1] {
         match self {
             Self::V1(contracts) => &contracts.data_contracts,
-            Self::V2(contracts) => &contracts.data_contracts,
+            Self::V2(contracts) | Self::V2Ordered(contracts) => &contracts.data_contracts,
         }
     }
 
     pub(super) fn variant_contracts(&self) -> &[crate::semantic::aggregates::VariantInfoV1] {
         match self {
             Self::V1(contracts) => &contracts.variant_contracts,
-            Self::V2(contracts) => &contracts.variant_contracts,
+            Self::V2(contracts) | Self::V2Ordered(contracts) => &contracts.variant_contracts,
         }
     }
 
@@ -3686,6 +3688,7 @@ impl StructuralValidationAuthority<'_> {
         let shell = match self {
             Self::V1(contracts) => contracts.declaration_shells.iter().any(|row| &row.declaration == owner),
             Self::V2(contracts) => contracts.declaration_shells.iter().any(|row| &row.declaration == owner),
+            Self::V2Ordered(contracts) => contracts.declaration_shells.binary_search_by(|row| row.declaration.cmp(owner)).is_ok(),
         };
         shell || self.data_contracts().iter().any(|row| &row.owner == owner) || self.enum_contracts().iter().any(|row| &row.owner == owner)
     }
@@ -3708,6 +3711,9 @@ impl StructuralValidationAuthority<'_> {
         let published = match self {
             Self::V1(contracts) => contracts.declaration_shells.iter().any(|row| local(&row.declaration)),
             Self::V2(contracts) => contracts.declaration_shells.iter().any(|row| local(&row.declaration)),
+            // StableDeclarationRef orders by module, whose first key is
+            // project. Project membership is therefore a contiguous range.
+            Self::V2Ordered(contracts) => contracts.declaration_shells.binary_search_by(|row| row.declaration.module.project.cmp(project)).is_ok(),
         };
         !published
     }
@@ -3733,11 +3739,16 @@ impl StructuralValidationAuthority<'_> {
                         .find(|row| &row.owner == owner)
                         .and_then(|row| row.generic_signature.as_ref())
                 }),
-            Self::V2(contracts) => contracts
-                .declaration_shells
-                .iter()
-                .find(|row| &row.declaration == owner)
-                .and_then(|row| row.generic_signature.as_ref())
+            Self::V2(contracts) | Self::V2Ordered(contracts) => {
+                let shell = match self {
+                    Self::V2Ordered(_) => contracts
+                        .declaration_shells
+                        .binary_search_by(|row| row.declaration.cmp(owner))
+                        .ok()
+                        .map(|index| &contracts.declaration_shells[index]),
+                    _ => contracts.declaration_shells.iter().find(|row| &row.declaration == owner),
+                };
+                shell.and_then(|row| row.generic_signature.as_ref())
                 .or_else(|| {
                     contracts
                         .generic_signatures
@@ -3757,7 +3768,8 @@ impl StructuralValidationAuthority<'_> {
                         .iter()
                         .find(|row| &row.owner == owner)
                         .and_then(|row| row.generic_signature.as_ref())
-                }),
+                })
+            }
         }
     }
 
@@ -3768,7 +3780,7 @@ impl StructuralValidationAuthority<'_> {
                 .iter()
                 .find(|row| &row.declaration == owner)
                 .and_then(|row| row.aliased_type),
-            Self::V2(contracts) => contracts.type_aliases.iter().find(|row| &row.declaration == owner).map(|row| row.form),
+            Self::V2(contracts) | Self::V2Ordered(contracts) => contracts.type_aliases.iter().find(|row| &row.declaration == owner).map(|row| row.form),
         }
     }
 }
@@ -3991,6 +4003,10 @@ pub(super) struct SemanticWorldValidationView<'a> {
     upstream_callable_authority: Option<&'a dyn Fn(&StableCallableRef, &mut AllocationBudget) -> Result<(), ArtifactError>>,
     external_callable_projects: Option<&'a [StableProjectRef]>,
     upstream_structural_invocation_authority: Option<&'a dyn Fn(&InvocationTargetV1, &mut AllocationBudget) -> Result<(), ArtifactError>>,
+    #[cfg(test)]
+    scan_callable_signatures: bool,
+    #[cfg(test)]
+    scan_declaration_shells: bool,
 }
 
 impl<'a> From<&'a SemanticWorldV3> for SemanticWorldValidationView<'a> {
@@ -4021,6 +4037,10 @@ impl<'a> From<&'a SemanticWorldV3> for SemanticWorldValidationView<'a> {
             upstream_callable_authority: None,
             external_callable_projects: None,
             upstream_structural_invocation_authority: None,
+            #[cfg(test)]
+            scan_callable_signatures: false,
+            #[cfg(test)]
+            scan_declaration_shells: false,
         }
     }
 }
@@ -4111,6 +4131,20 @@ impl SemanticWorldValidationView<'_> {
         self.type_graph.validate_scoped_tuple_topology(allocations)?;
         self.type_graph.validate_scoped_binders(limits, allocations)?;
         self.structural.validate_with_allocation_budget(limits, allocations)?;
+        let mut checked = *self;
+        // Raw V1 and standalone proof-authority entry points retain their
+        // original scans. The V2 shell table is ordered only after the
+        // successful structural pass above, never merely because it is V2.
+        let use_order = true;
+        #[cfg(test)]
+        let use_order = use_order && !self.scan_declaration_shells;
+        if use_order && let StructuralValidationAuthority::V2(contracts) = checked.structural {
+            checked.structural = StructuralValidationAuthority::V2Ordered(contracts);
+        }
+        checked.validate_after_structural(limits, allocations)
+    }
+
+    fn validate_after_structural(&self, limits: &ValidationLimits, allocations: &mut AllocationBudget) -> Result<(), ArtifactError> {
         self.static_values.validate_with_allocation_budget(limits, allocations)?;
         if self.witness_plans.len() > limits.max_semantic_entries_per_family
             || self.derived_conformance_rules.len() > limits.max_semantic_entries_per_family
@@ -5511,6 +5545,21 @@ impl SemanticWorldValidationView<'_> {
         }
     }
 
+    /// All invocation checks are reached after validate_inner has checked
+    /// strict signature owner order and uniqueness. Reuse that existing
+    /// canonical index rather than rescanning signatures for every call.
+    /// Rest capture must use this exact signature, not a dispatch fact.
+    fn invocation_signature(&self, callable: &StableCallableRef) -> Option<&CallableSignatureRecordV1> {
+        #[cfg(test)]
+        if self.scan_callable_signatures {
+            return self.callable_signatures.iter().find(|row| &row.callable == callable);
+        }
+        self.callable_signatures
+            .binary_search_by(|row| row.callable.cmp(callable))
+            .ok()
+            .map(|index| &self.callable_signatures[index])
+    }
+
     /// A rest capture names the declaration minimum even when that minimum
     /// does not satisfy the acquisition pattern. Only the actual local
     /// callable signature may prove an intersecting declaration envelope.
@@ -5533,7 +5582,7 @@ impl SemanticWorldValidationView<'_> {
         {
             return Ok(false);
         }
-        let Some(signature) = self.callable_signatures.iter().find(|signature| &signature.callable == callable) else {
+        let Some(signature) = self.invocation_signature(callable) else {
             return Ok(false);
         };
         let TypeMemberSelectorV1::Named { name } = &pattern.base else {
@@ -5869,7 +5918,7 @@ impl SemanticWorldValidationView<'_> {
                 .ok_or_else(|| invalid("external callable has no prefix authority"))?;
             return validate(callable, allocations);
         }
-        let signature = self.callable_signatures.iter().any(|row| &row.callable == callable)
+        let signature = self.invocation_signature(callable).is_some()
             || self
                 .enum_requirements
                 .iter()
@@ -6642,6 +6691,10 @@ impl<'a> From<&'a SemanticWorldV4> for SemanticWorldValidationView<'a> {
             upstream_callable_authority: None,
             external_callable_projects: None,
             upstream_structural_invocation_authority: None,
+            #[cfg(test)]
+            scan_callable_signatures: false,
+            #[cfg(test)]
+            scan_declaration_shells: false,
         }
     }
 }
@@ -11615,6 +11668,115 @@ mod case_trait_dispatch_wire_tests {
                 !case_match_result_status_supports_proof(&status),
                 "unexpectedly accepted match result status: {status:?}"
             );
+        }
+    }
+
+    #[test]
+    #[ignore = "explicit real-artifact debug qualification"]
+    fn invocation_signature_index_universe_debug() {
+        use std::time::Instant;
+        let limits = ValidationLimits::default();
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../artifacts/universe.telosc");
+        let bytes = std::fs::read(path).expect("read pinned Universe");
+        let container = crate::container::TeloscContainerView::parse(&bytes, &limits).unwrap();
+        let world = SemanticWorldV4::decode(container.require_section(crate::section::SectionKind::SemanticWorld).unwrap(), &limits).unwrap();
+        let indexed = SemanticWorldValidationView::from(&world);
+        let scan = SemanticWorldValidationView { scan_callable_signatures: true, scan_declaration_shells: true, ..indexed };
+        let signatures_only = SemanticWorldValidationView { scan_declaration_shells: true, ..indexed };
+        let shells_only = SemanticWorldValidationView { scan_callable_signatures: true, ..indexed };
+        for row in &world.callable_signatures {
+            assert_eq!(indexed.invocation_signature(&row.callable), scan.invocation_signature(&row.callable));
+        }
+        let run = |view: &SemanticWorldValidationView<'_>, remaining| {
+            let mut budget = AllocationBudget::new(remaining);
+            let start = Instant::now();
+            let result = view.validate_inner(&limits, &mut budget);
+            (result.map_err(|error| error.to_string()), budget.requested(), start.elapsed().as_secs_f64() * 1000.0)
+        };
+        let cap = limits.max_decoded_section_bytes as usize;
+        let mut samples = Vec::new();
+        for i in 0..5 {
+            let (a,b) = if i % 2 == 0 { (run(&scan, cap),run(&indexed,cap)) } else { let b = run(&indexed,cap); (run(&scan,cap),b) };
+            assert_eq!(a.0, b.0);
+            assert!(b.0.is_ok(), "{:?}", b.0);
+            assert_eq!(a.1,b.1);
+            samples.push((a.2,b.2));
+        }
+        let (_, expected_charge, _) = run(&indexed, cap);
+        let mut attribution = Vec::new();
+        let arms = [scan, signatures_only, shells_only, indexed];
+        for trial in 0..8 {
+            let mut times = [0.0; 4];
+            for offset in 0..4 {
+                let i = (trial + offset) % 4;
+                let (result, charge, elapsed) = run(&arms[i], cap);
+                assert!(result.is_ok());
+                assert_eq!(charge, expected_charge);
+                times[i] = elapsed;
+            }
+            attribution.push(times);
+        }
+        eprintln!("attribution [scan, signatures-only, shells-only, both] ms={attribution:?}");
+        let (_, charge, _) = run(&indexed, cap);
+        assert!(charge > 0);
+        let a = run(&scan, charge - 1);
+        let b = run(&indexed, charge - 1);
+        assert!(a.0.is_err());
+        assert_eq!((a.0,a.1),(b.0,b.1));
+        eprintln!("Universe signatures={} validation charge={} scan/indexed ms={samples:?}", world.callable_signatures.len(), charge);
+        // A malformed shell table must reject before ordered lookups, with
+        // the same first failure and allocation ledger.
+        let mut malformed = world.clone();
+        malformed.structural_contracts.declaration_shells.swap(0, 1);
+        let malformed_indexed = SemanticWorldValidationView::from(&malformed);
+        let malformed_scan = SemanticWorldValidationView { scan_callable_signatures: true, scan_declaration_shells: true, ..malformed_indexed };
+        let a = run(&malformed_scan, cap);
+        let b = run(&malformed_indexed, cap);
+        assert!(a.0.is_err());
+        assert_eq!((a.0,a.1),(b.0,b.1));
+        let structural = &world.structural_contracts;
+        let old = StructuralValidationAuthority::V2(structural);
+        let new = StructuralValidationAuthority::V2Ordered(structural);
+        for shell in &structural.declaration_shells {
+            let owner = &shell.declaration;
+            assert_eq!(old.has_declaration(owner), new.has_declaration(owner));
+            assert_eq!(old.is_upstream(owner), new.is_upstream(owner));
+            assert_eq!(old.declaration_generic_signature(owner), new.declaration_generic_signature(owner));
+            let mut absent = owner.clone();
+            absent.path = vec!["<absent-owner-probe>".into()].into_boxed_slice();
+            assert_eq!(old.has_declaration(&absent), new.has_declaration(&absent));
+            assert_eq!(old.declaration_generic_signature(&absent), new.declaration_generic_signature(&absent));
+        }
+        let absent_project = StableProjectRef::Builtin { namespace: "absent-probe".into(), version: "0".into() };
+        assert_eq!(old.is_upstream_project(&absent_project), new.is_upstream_project(&absent_project));
+        let timed_shells = |authority: StructuralValidationAuthority<'_>| {
+            let start = Instant::now();
+            for shell in &structural.declaration_shells {
+                assert!(std::hint::black_box(authority.has_declaration(std::hint::black_box(&shell.declaration))));
+            }
+            start.elapsed().as_secs_f64() * 1000.0
+        };
+        let mut shell_pairs = Vec::new();
+        for i in 0..5 {
+            shell_pairs.push(if i % 2 == 0 { (timed_shells(old), timed_shells(new)) } else { let b = timed_shells(new); (timed_shells(old), b) });
+        }
+        eprintln!("shell count={} scan/indexed ms={shell_pairs:?}", structural.declaration_shells.len());
+        // Isolate signature lookup cost using actual canonical keys.
+        for count in [64, 256, 1024, world.callable_signatures.len()] {
+            let indexed = SemanticWorldValidationView { callable_signatures: &world.callable_signatures[..count], ..indexed };
+            let scan = SemanticWorldValidationView { scan_callable_signatures: true, ..indexed };
+            let timed = |view: &SemanticWorldValidationView<'_>| {
+                let start = Instant::now();
+                for row in view.callable_signatures {
+                    assert!(std::hint::black_box(view.invocation_signature(std::hint::black_box(&row.callable))).is_some());
+                }
+                start.elapsed().as_secs_f64() * 1000.0
+            };
+            let mut pairs = Vec::new();
+            for i in 0..5 {
+                pairs.push(if i % 2 == 0 { (timed(&scan),timed(&indexed)) } else { let b = timed(&indexed); (timed(&scan),b) });
+            }
+            eprintln!("signature count={count} scan/indexed ms={pairs:?}");
         }
     }
 

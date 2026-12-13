@@ -240,7 +240,7 @@ impl StagedTeloscCompilerWire {
     /// by their exact stable package identity, and non-artifact source
     /// dependencies are not admitted through this source-free authority path.
     pub(crate) fn package_import_order(
-        artifacts: &[Self],
+        artifacts: &[Arc<Self>],
         limits: &ValidationLimits,
         allocations: &mut AllocationBudget,
     ) -> Result<Vec<usize>, TeloscStagingError> {
@@ -288,7 +288,7 @@ impl StagedTeloscCompilerWire {
     /// there is no parallel canonical-image lookup and no Universe source
     /// fallback once this base is published.
     pub(crate) fn compose_artifact_semantic_base(
-        artifacts: Vec<Self>,
+        artifacts: Vec<Arc<Self>>,
         universe: Arc<CanonicalUniverseFormalImage>,
         resolver: &dyn TrustedPackageResolver,
         limits: &ValidationLimits,
@@ -306,7 +306,7 @@ impl StagedTeloscCompilerWire {
     /// Like [`Self::compose_artifact_semantic_base`], over a caller catalog
     /// that extends the Universe catalog with artifact package projects.
     pub(crate) fn compose_artifact_semantic_base_over_projects(
-        artifacts: Vec<Self>,
+        artifacts: Vec<Arc<Self>>,
         universe: Arc<CanonicalUniverseFormalImage>,
         projects: &ProjectUniverse,
         resolver: &dyn TrustedPackageResolver,
@@ -342,7 +342,7 @@ impl StagedTeloscCompilerWire {
 
     #[cfg(test)]
     fn compose_package_semantic_base_without_universe_for_test(
-        artifacts: Vec<Self>,
+        artifacts: Vec<Arc<Self>>,
         projects: &ProjectUniverse,
         resolver: &dyn TrustedPackageResolver,
         limits: &ValidationLimits,
@@ -355,7 +355,7 @@ impl StagedTeloscCompilerWire {
     /// path and the empty-base unit discriminator. Production callers must pass
     /// a Universe image.
     fn compose_artifact_semantic_base_impl(
-        artifacts: Vec<Self>,
+        artifacts: Vec<Arc<Self>>,
         projects: &ProjectUniverse,
         universe: Option<Arc<CanonicalUniverseFormalImage>>,
         resolver: &dyn TrustedPackageResolver,
@@ -369,7 +369,12 @@ impl StagedTeloscCompilerWire {
         let generation_count = artifact_count
             .checked_add(usize::from(universe.is_some()))
             .ok_or_else(|| ArtifactError::from(ValidationError::ReferentialIntegrity("artifact generation count overflow".into())))?;
-        let mut pending = composition_budget.vector::<Option<Self>>(artifact_count).map_err(ArtifactError::Allocation)?;
+        // Pending slots used to hold the entire wire inline. Charge the same
+        // logical layout even when the immutable wire is shared across plans.
+        let mut pending = composition_budget.vector::<Option<Arc<Self>>>(artifact_count).map_err(ArtifactError::Allocation)?;
+        let saved = std::mem::size_of::<Option<Self>>() - std::mem::size_of::<Option<Arc<Self>>>();
+        composition_budget.reserve_bytes(saved.checked_mul(artifact_count).ok_or(telos_type_meta::allocation::AllocationError::Overflow)
+            .map_err(ArtifactError::Allocation)?).map_err(ArtifactError::Allocation)?;
         for artifact in artifacts {
             pending.push(Some(artifact));
         }
@@ -395,7 +400,7 @@ impl StagedTeloscCompilerWire {
                 ))
                 .into());
             }
-            let fingerprints = universe.dependency_fingerprints().clone_with_allocation_budget(&mut composition_budget)?;
+            let fingerprints = universe.share_dependency_fingerprints(&mut composition_budget)?;
             let fingerprints = composition_budget.arc(fingerprints).map_err(ArtifactError::Allocation)?;
             worlds.push(Arc::clone(universe.modules()));
             generations.push(StagedArtifactSemanticGeneration {
@@ -411,6 +416,10 @@ impl StagedTeloscCompilerWire {
 
         #[cfg(feature = "perf-observability")]
         let mut perf_prefix = Vec::<String>::new();
+        let mut upstream_witness_fingerprints = Vec::new();
+        let mut upstream_callable_signatures = Vec::new();
+        let mut upstream_dispatch = Vec::new();
+        let mut upstream_hierarchies = Vec::new();
         for index in order {
             let artifact = pending.get_mut(index).and_then(Option::take).ok_or_else(|| {
                 ArtifactError::from(ValidationError::ReferentialIntegrity(
@@ -421,29 +430,16 @@ impl StagedTeloscCompilerWire {
             // against generations already authenticated and admitted above.
             let prefix = ExternalModuleAuthoritySet::from_worlds(Arc::new(project_candidate.clone()), worlds.clone())
                 .map_err(|error| ArtifactError::from(ValidationError::ReferentialIntegrity(error)))?;
-            let upstream_witness_fingerprints = generations
-                .iter()
-                .flat_map(|generation| {
-                    generation
-                        .snapshot
-                        .conformance_witness_plans
-                        .iter()
-                        .map(|(id, plan)| (id.clone(), plan.fingerprint))
-                })
-                .collect::<Vec<_>>();
+            // Exactly one generation has joined since the previous import.
+            // The first iteration sees only Universe (or the empty test base).
+            if let Some(generation) = generations.last() {
+                let snapshot = &generation.snapshot;
+                upstream_witness_fingerprints.extend(snapshot.conformance_witness_plans.iter().map(|(id, plan)| (id.clone(), plan.fingerprint)));
+                upstream_callable_signatures.push(Arc::clone(&snapshot.callable_signatures));
+                upstream_dispatch.push(Arc::clone(&snapshot.dispatch));
+                upstream_hierarchies.push(Arc::clone(&snapshot.hierarchy));
+            }
             let upstream_static_contracts = AdmittedPrefixStaticContracts::new(&generations);
-            let upstream_callable_signatures = generations
-                .iter()
-                .map(|generation| Arc::clone(&generation.snapshot.callable_signatures))
-                .collect::<Vec<_>>();
-            let upstream_dispatch = generations
-                .iter()
-                .map(|generation| Arc::clone(&generation.snapshot.dispatch))
-                .collect::<Vec<_>>();
-            let upstream_hierarchies = generations
-                .iter()
-                .map(|generation| Arc::clone(&generation.snapshot.hierarchy))
-                .collect::<Vec<_>>();
             #[cfg(feature = "perf-observability")]
             let mut generation_span =
                 telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::ArtifactAdmissionSemanticGeneration);
@@ -845,7 +841,7 @@ impl StagedTeloscCompilerWire {
         reason = "Atomic import requires distinct project, prefix, resolver, type, static, witness, limit, and budget authorities"
     )]
     pub(crate) fn stage_package_semantic_generation_into_shared_stores(
-        self,
+        &self,
         projects: &ProjectUniverse,
         prefix: &dyn telos_modules::ExternalModuleAuthority,
         resolver: &dyn TrustedPackageResolver,
@@ -869,7 +865,7 @@ impl StagedTeloscCompilerWire {
         let module_products = self.stage_package_modules(projects, Some(prefix), resolver, limits, &mut generation_budget)?;
         let modules = generation_budget.arc(module_products).map_err(ArtifactError::Allocation)?;
         let parts = validate_and_import_semantic_world_into_shared_stores_with_attributes_route_prefix_catalog_and_allocation_budget(
-            self.semantic_world,
+            &self.semantic_world,
             self.attributes.as_ref(),
             &self.module_world.module_world.module_world,
             modules.linked().universe.as_ref(),
@@ -886,9 +882,9 @@ impl StagedTeloscCompilerWire {
             &mut generation_budget,
         )?;
 
-        let header = self.header;
+        let header = &self.header;
         let compatibility = telos_compiler_artifact::CanonicalCompatibilityIdentity {
-            package: header.package_identity,
+            package: header.package_identity.clone(),
             source_digest: header.source_digest,
             interface_digest: header.interface_digest,
             semantic_digest: header.semantic_digest,
@@ -903,7 +899,7 @@ impl StagedTeloscCompilerWire {
         };
         let world = CanonicalSemanticWorldId::for_artifact_world(1, header.source_digest, compatibility);
         let (queries, fingerprints) = reconstruct_query_image_v4_with_project_catalog_and_allocation_budget(
-            self.query_image,
+            &self.query_image,
             &parts.snapshot,
             &world,
             &modules,
@@ -920,8 +916,8 @@ impl StagedTeloscCompilerWire {
             snapshot: parts.snapshot,
             queries,
             fingerprints,
-            executable_attributes: self.attributes.and_then(|section| section.executable),
-            test_catalog_v2: self.test_catalog_v2,
+            executable_attributes: self.attributes.as_ref().and_then(|section| section.executable.clone()),
+            test_catalog_v2: self.test_catalog_v2.clone(),
         };
         allocations.commit_child(generation_budget).map_err(ArtifactError::Allocation)?;
         *receiving_types = type_candidate;

@@ -1593,6 +1593,34 @@ const key: Symbol = Outer<>
 }
 
 #[test]
+fn inferred_receiver_exposes_a_late_static_producer_before_publication() {
+    use telos_semantic::db::QueryKey;
+    let module = test_module();
+    let (_root, projects) = registered_query_projects();
+    let _identity = telos_semantic::metadata::stable_identity::artifact_scope::ArtifactIdentityScope::enter(&projects, None);
+    let answer = StaticConstantId::new(module.clone(), "answer");
+    let later = StaticConstantId::new(module.clone(), "zValue");
+    let mut session = SemanticWorkspaceSession::new();
+    for (revision, expected) in [(1, 17), (2, 23), (3, 17)] {
+        let source = format!(r#"
+const zValue = {expected}
+const data Receiver()
+impl Receiver {{
+  const result -> Int = zValue
+}}
+const receiver = Receiver()
+const answer = receiver.result
+"#);
+        let update = session.update(single_module_input(module.clone(), &source, revision)).expect("settle late producer");
+        assert!(!update.snapshot.has_errors(), "{:?}", update.snapshot.diagnostics);
+        let value = update.snapshot.static_constant(&answer).unwrap().value().unwrap();
+        assert_eq!(update.snapshot.static_values().get(value).unwrap(), &StaticValueData::Int(StaticInt::Small(expected)));
+        let edges = session.db().index().dependencies_of(&QueryKey::StaticConstant(answer.clone())).unwrap();
+        assert!(edges.iter().any(|edge| edge.dependency == QueryKey::StaticConstant(later.clone())));
+    }
+}
+
+#[test]
 fn bulk_static_callable_execution_frontier_tracks_replacement_and_edits() {
     use telos_semantic::db::QueryKey;
     use telos_semantic::identity::CallableId;

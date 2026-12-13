@@ -28,6 +28,34 @@ use telos_semantic::types::store::{TypeData, TypeStore};
 use telos_type_meta::type_node::TypeNodeId;
 use thiserror::Error;
 
+// One immutable lookup pass per module, created only for nonempty attachments.
+type BindingOccurrenceIndex<'a> = BTreeMap<&'a telos_semantic::identity::SourceSiteId, Vec<(usize, SourceRange)>>;
+
+fn index_binding_occurrences(occurrences: &telos_semantic::source_index::OccurrenceIndex) -> BindingOccurrenceIndex<'_> {
+    let mut index = BindingOccurrenceIndex::new();
+    for (ordinal, occurrence) in occurrences.all().iter().enumerate() {
+        if let Some(SemanticTargetId::Binding(site)) = occurrences.target_for(&occurrence.site) {
+            index.entry(site).or_default().push((ordinal, occurrence.range));
+        }
+    }
+    index
+}
+
+fn ordered_binding_occurrences(
+    index: &BindingOccurrenceIndex<'_>,
+    bindings: &BTreeMap<&telos_semantic::identity::SourceSiteId, BindingId>,
+) -> Vec<(usize, SourceRange, BindingId)> {
+    let mut rows = Vec::new();
+    for (site, binding) in bindings {
+        if let Some(occurrences) = index.get(site) {
+            rows.extend(occurrences.iter().map(|&(ordinal, range)| (ordinal, range, *binding)));
+        }
+    }
+    // Distinct target sites may share a range; preserve the original last write.
+    rows.sort_unstable_by_key(|row| row.0);
+    rows
+}
+
 /// Classification of an AST expression site for lowering attachment.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum LoweringSiteKind {
@@ -3912,10 +3940,25 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
     let mut bottom_intrinsics = BTreeMap::new();
     let mut bilateral_plans = BTreeMap::new();
     if let Some(module_index) = snapshot.source_index().module(module) {
-        for callable_id in snapshot.callable_analyses.keys().filter(|callable| callable.owner.module() == module) {
-            let Some(attachment) = snapshot.source_index().formal_attachment(callable_id) else {
-                continue;
-            };
+        #[cfg(feature = "perf-observability")]
+        let scan_control = std::env::var_os("TELOS_PERF_SCAN_BINDING_OCCURRENCES").as_deref() == Some(std::ffi::OsStr::new("1"));
+        #[cfg(not(feature = "perf-observability"))]
+        let scan_control = false;
+        let mut occurrences_by_binding = None;
+        // Filter the attachment stream before peeking, preserving the original callable order.
+        // A module with only one nonempty attachment does not amortize index construction.
+        let mut attachments = snapshot.callable_analyses.keys()
+            .filter(|callable| callable.owner.module() == module)
+            .filter_map(|callable| snapshot.source_index().formal_attachment(callable))
+            .filter(|attachment| scan_control || !attachment.formal_bindings.is_empty())
+            .peekable();
+        let mut first = true;
+        let mut indexed = false;
+        while let Some(attachment) = attachments.next() {
+            if first {
+                indexed = !scan_control && attachments.peek().is_some();
+                first = false;
+            }
             let binding_by_site = attachment
                 .formal_bindings
                 .iter()
@@ -3928,13 +3971,29 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
                 }
             }
 
-            for occurrence in module_index.occurrences.all() {
-                let Some(SemanticTargetId::Binding(site)) = module_index.occurrences.target_for(&occurrence.site) else {
-                    continue;
-                };
-                if let Some(binding) = binding_by_site.get(site) {
-                    bindings.insert(occurrence.range, *binding);
+            if indexed {
+                let occurrences = occurrences_by_binding.get_or_insert_with(|| {
+                    crate::perf_counter!(telos_observability::PerfCounter::LoweringBindingTargetLookups, module_index.occurrences.len());
+                    index_binding_occurrences(&module_index.occurrences)
+                });
+                let rows = ordered_binding_occurrences(occurrences, &binding_by_site);
+                crate::perf_counter!(telos_observability::PerfCounter::LoweringBindingOccurrenceWrites, rows.len());
+                for (_, range, binding) in rows {
+                    bindings.insert(range, binding);
                 }
+            } else {
+                crate::perf_counter!(telos_observability::PerfCounter::LoweringBindingTargetLookups, module_index.occurrences.len());
+                #[cfg(feature = "perf-observability")]
+                let mut writes = 0;
+                for occurrence in module_index.occurrences.all() {
+                    let Some(SemanticTargetId::Binding(site)) = module_index.occurrences.target_for(&occurrence.site) else { continue };
+                    if let Some(binding) = binding_by_site.get(site) {
+                        bindings.insert(occurrence.range, *binding);
+                        #[cfg(feature = "perf-observability")]
+                        { writes += 1; }
+                    }
+                }
+                crate::perf_counter!(telos_observability::PerfCounter::LoweringBindingOccurrenceWrites, writes);
             }
         }
     }
@@ -9462,10 +9521,8 @@ pub(crate) fn declaration_reflection_type_roots(module: &ModuleId, snapshot: &Se
             roots.push(ty);
         }
     };
-    for (field_id, sig) in snapshot.field_signatures.iter() {
-        if &field_id.owner.module == module
-            && let Some(ty) = sig.declared_type.canonical_type()
-        {
+    for (_, sig) in snapshot.field_signatures.iter_module(module) {
+        if let Some(ty) = sig.declared_type.canonical_type() {
             push(ty);
         }
     }
@@ -12216,6 +12273,58 @@ mod tests {
     use telos_semantic::types::store::StaticArgument;
     use telos_semantic::types::type_member::{ProjectionSubject, TypeLevelProjection, TypeMemberSelector};
     use telos_semantic::types::{KindId, ScopedTypeData, TypeStore};
+
+    #[test]
+    fn optimization_binding_join_preserves_order_and_empty_inputs() {
+        use super::{index_binding_occurrences, ordered_binding_occurrences};
+        use telos_semantic::identity::{BindingId, SemanticTargetId, SourceOwner, SourceSiteId, SourceSiteLocalId};
+        use telos_semantic::source_index::{OccurrenceIndex, OccurrenceKind, OccurrenceRole, SemanticOccurrence};
+        let owner = SourceOwner::Module(ModuleId::universe_root());
+        let site = |n| SourceSiteId { owner: owner.clone(), local: SourceSiteLocalId(n) };
+        let first = site(90);
+        let second = site(91);
+        let missing = site(92);
+        let rows = (0..4096).map(|n| SemanticOccurrence {
+            site: site(n),
+            range: ((n as usize % 32)..(n as usize % 32 + 1)).into(),
+            kind: OccurrenceKind::Binding,
+            role: OccurrenceRole::Read,
+            owner: owner.clone(),
+            hint: None,
+        }).collect();
+        let targets = (0..4096).filter(|n| n % 7 != 0).map(|n| {
+            (site(n), SemanticTargetId::Binding(if n % 2 == 0 { first.clone() } else { second.clone() }))
+        }).collect();
+        let occurrences = OccurrenceIndex::new(rows, targets);
+        let mut scan_ns = 0;
+        let mut empty_scan_ns = 0;
+        let mut indexed_ns = 0;
+        let started = std::time::Instant::now();
+        let index = index_binding_occurrences(&occurrences);
+        indexed_ns += started.elapsed().as_nanos();
+        for n in 0..64 {
+            let bindings = match n % 4 {
+                0 => BTreeMap::new(),
+                1 => BTreeMap::from([(&first, BindingId(n)), (&missing, BindingId(100))]),
+                2 => BTreeMap::from([(&second, BindingId(n))]),
+                _ => BTreeMap::from([(&first, BindingId(n)), (&second, BindingId(n+1))]),
+            };
+            let start = std::time::Instant::now();
+            let expected = occurrences.all().iter().enumerate().filter_map(|(ordinal, occurrence)| {
+                let SemanticTargetId::Binding(target) = occurrences.target_for(&occurrence.site)? else { return None; };
+                Some((ordinal, occurrence.range, *bindings.get(target)?))
+            }).collect::<Vec<_>>();
+            let elapsed = start.elapsed().as_nanos();
+            scan_ns += elapsed;
+            if bindings.is_empty() { empty_scan_ns += elapsed; }
+            let start = std::time::Instant::now();
+            let actual = if bindings.is_empty() { Vec::new() } else { ordered_binding_occurrences(&index, &bindings) };
+            indexed_ns += start.elapsed().as_nanos();
+            assert_eq!(actual, expected);
+        }
+        println!("binding join scan_ms={:.3} empty_scan_ms={:.3} nonempty_scan_ms={:.3} indexed_ms={:.3} (including construction)",
+            scan_ns as f64/1e6, empty_scan_ns as f64/1e6, (scan_ns-empty_scan_ns) as f64/1e6, indexed_ns as f64/1e6);
+    }
 
     #[test]
     fn checked_attribute_physical_type_matches_initialize_and_rejects_dynamic() {

@@ -497,6 +497,35 @@ impl IncrementalBuilder {
         })
     }
 
+    /// Verify a previously validated full product under the normal state lock.
+    /// Any missing evidence falls through to build_inner, including projection
+    /// repair. The pinned bytes were authenticated and hashed at admission.
+    pub(crate) fn retained_generation(
+        &self,
+        request: &BuildRequest<'_>,
+        generation: ArtifactDigest,
+        object: ArtifactDigest,
+        pinned: &[u8],
+    ) -> Option<GenerationManifest> {
+        let state = PackageStateDir::open(request.state_dir).ok()?;
+        let _lock = state.lock().ok()?;
+        if state.read_current(&request.profile)? != generation {
+            return None;
+        }
+        let manifest = state.read_manifest(&generation).ok()?;
+        let (source, modules, _) = self.scan_and_hash_sources::<()>(request, &state).ok()?;
+        let producers = request.producer_fingerprints();
+        let key = self.compute_build_key(request, &source, &modules, &producers);
+        if generation != key || manifest.artifact_digest != object
+            || !exact_generation_matches(&manifest, request, key, &modules, &producers)
+            || fs::read(state.object_path(&object)).ok()? != pinned
+            || fs::read(request.projection?).ok()? != pinned
+        {
+            return None;
+        }
+        Some(manifest)
+    }
+
     fn build_inner<P, F, V, W, E>(
         &self,
         request: &BuildRequest<'_>,
@@ -939,22 +968,18 @@ impl IncrementalBuilder {
             #[cfg(not(unix))]
             let inode = 0u64;
 
-            let digest = if let Some(cached) = stat_index.query(rel_path, size, mtime_ns, inode) {
-                cached
-            } else {
-                let content = fs::read(&full_path)?;
-                let mut hasher = ArtifactHasher::new_domain(DOMAIN_SOURCE);
-                hasher.write(&content);
-                let computed = hasher.finalize();
-                if stat_index.entries.contains_key(rel_path) {
-                    changed_count += 1;
-                } else {
-                    added_count += 1;
-                }
-                stat_index.update(rel_path.clone(), size, mtime_ns, inode, computed);
-                computed
-            };
-
+            // An in-place overwrite can preserve size, mtime and inode. A
+            // stale stat hit must not certify either a check or its build fallback.
+            let content = fs::read(&full_path)?;
+            let mut hasher = ArtifactHasher::new_domain(DOMAIN_SOURCE);
+            hasher.write(&content);
+            let digest = hasher.finalize();
+            match stat_index.entries.get(rel_path) {
+                Some(previous) if previous.digest != digest => changed_count += 1,
+                None => added_count += 1,
+                _ => {}
+            }
+            stat_index.update(rel_path.clone(), size, mtime_ns, inode, digest);
             module_fingerprints.insert(rel_path.clone(), digest);
         }
 

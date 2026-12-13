@@ -190,6 +190,9 @@ pub fn render_telosc_artifact_error(
             render_generic_error("artifact.canonical_image.invalid", "artifact", &error.to_string(), context, config, format)
         }
         TeloscArtifactError::Capability(message) => render_generic_error("artifact.capability.missing", "artifact", message, context, config, format),
+        TeloscArtifactError::CompilerOnlyUnsupported(message) => {
+            render_generic_error("artifact.compiler_only.unsupported", "artifact", message, context, config, format)
+        }
         TeloscArtifactError::BudgetExceeded { limit_bytes } => render_generic_error(
             "artifact.allocation_budget.exceeded",
             "artifact",

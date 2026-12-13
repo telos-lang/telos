@@ -66,6 +66,18 @@ pub(crate) struct PendingWork {
 }
 
 impl PendingWork {
+    fn single_overlay(&self) -> Option<&Url> {
+        if self.full_workspace_rebuild_requested
+            || self.workspace_scan.is_some()
+            || !self.disk_refreshes.is_empty()
+            || !self.removals.is_empty()
+            || self.file_updates.len() != 1
+        {
+            return None;
+        }
+        self.file_updates.keys().next()
+    }
+
     fn is_idle(&self) -> bool {
         self.file_updates.is_empty()
             && self.removals.is_empty()
@@ -280,8 +292,12 @@ pub struct AnalysisService {
 }
 
 impl AnalysisService {
-    /// Standard edit debounce duration before committing a batch to semantic analysis.
+    /// Coalescing interval for background and mixed batches.
     pub const DEBOUNCE_DURATION: Duration = Duration::from_millis(150);
+
+    /// Bound the wait for one live buffer. A typing burst can replace the
+    /// queued revision without restarting this interval on every keystroke.
+    const INTERACTIVE_DELAY: Duration = Duration::from_millis(12);
 
     /// Creates a new `AnalysisService` with a dedicated background worker thread.
     pub fn new() -> (Self, mpsc::UnboundedReceiver<AnalysisEvent>) {
@@ -691,10 +707,15 @@ fn worker_loop(
         let is_first_time = compiler_workspace_state.session.last_snapshot().is_none() || pending.full_workspace_rebuild_requested;
 
         if !is_first_time {
-            // Debounce / edit coalescing: wait for edits to settle
-            let timeout = AnalysisService::DEBOUNCE_DURATION;
-            let result = shared.condvar.wait_timeout(pending, timeout).expect("worker condvar wait_timeout poisoned");
-            pending = result.0;
+            let interactive = pending.single_overlay().is_some_and(|uri| is_open_source(&shared, uri));
+            let wait = if interactive {
+                shared.condvar.wait_timeout_while(pending, AnalysisService::INTERACTIVE_DELAY, |pending| {
+                    !shared.shutdown.load(Ordering::SeqCst) && pending.single_overlay().is_some()
+                })
+            } else {
+                shared.condvar.wait_timeout(pending, AnalysisService::DEBOUNCE_DURATION)
+            };
+            pending = wait.expect("worker condvar wait_timeout poisoned").0;
         }
 
         // Process pending work batch
@@ -803,13 +824,13 @@ fn worker_loop(
                         candidate_snapshot = Some(publication_result.snapshot);
                     }
                 }
+                Err(telos_semantic::SemanticWorkspaceUpdateError::Semantic(telos_semantic::SemanticUpdateFailure::Cancelled)) if cancelled() => {
+                    // A newer buffer superseded the work. The stale-batch event
+                    // below accounts for it without reporting an IDE error.
+                    shared.counters.semantic_cancellation_observed.fetch_add(1, Ordering::Relaxed);
+                    publication_failed = true;
+                }
                 Err(err) => {
-                    if matches!(
-                        err,
-                        telos_semantic::SemanticWorkspaceUpdateError::Semantic(telos_semantic::SemanticUpdateFailure::Cancelled)
-                    ) {
-                        shared.counters.semantic_cancellation_observed.fetch_add(1, Ordering::Relaxed);
-                    }
                     publication_failed = true;
                     let _ = event_tx.send(AnalysisEvent::Error {
                         message: format!("module mutation application failed: {err:?}"),
@@ -1076,7 +1097,7 @@ fn process_scan_batch(
         // Publish discovered disk sources through the canonical session in
         // both modes. Local mode limits scheduling policy; it must not create
         // a second shallow semantic world for imported declarations.
-        semantic_files.push((discovered.uri, revision, source_text, (*program).clone()));
+        semantic_files.push((discovered.uri, revision, source_text, program));
     }
     if !semantic_files.is_empty() {
         // Do not let a scan candidate cross a newer interactive update. The
@@ -1100,7 +1121,7 @@ fn process_scan_batch(
                 source,
                 text,
                 revision: telos_modules::SourceRevision(revision.0),
-                recovered_program: Some(Arc::new(program)),
+                recovered_program: Some(program),
             })
         });
         let publication = if mode == AnalysisMode::Local {
@@ -1183,5 +1204,47 @@ mod scan_publication_tests {
     fn a_committed_scan_is_still_discarded_after_epoch_supersession() {
         let result = classify_scan_semantic_publication::<()>(Ok(()), 7, 8);
         assert!(matches!(result, ScanSemanticPublication::Stale));
+    }
+}
+
+#[cfg(test)]
+mod interactive_tests {
+    use super::*;
+
+    #[test]
+    fn superseded_overlay_publishes_only_the_latest_revision_without_an_error() {
+        let (service, mut events) = AnalysisService::new();
+        let gate = Arc::new(TestBatchGate::default());
+        service.install_test_batch_gate(gate.clone());
+        let uri = Url::parse("file:///superseded-overlay.telos").unwrap();
+        service.mark_open(uri.clone());
+        let enqueue = |version, text: &str| {
+            let program = telos_ast::parser::parse(text, 0).program;
+            service.enqueue_file_update(uri.clone(), SourceRevision(version), Arc::from(text), Arc::new(program));
+        };
+        enqueue(1, "let value = 1\n");
+        gate.wait_until_before_entered();
+        let latest = "let value = true\n";
+        enqueue(2, latest);
+        gate.release_before();
+        service.flush();
+
+        let mut discarded = 0;
+        let mut published = 0;
+        while let Ok(event) = events.try_recv() {
+            match event {
+                AnalysisEvent::Published { .. } => published += 1,
+                AnalysisEvent::StaleBatchDiscarded { .. } => discarded += 1,
+                AnalysisEvent::Error { message } => panic!("unexpected analysis error: {message}"),
+                AnalysisEvent::Log(log) => assert_ne!(log.event, "semantic.batch.error"),
+                _ => {}
+            }
+        }
+        assert_eq!((discarded, published), (1, 1));
+        assert!(
+            service
+                .semantic_publication_handle()
+                .contains_exact_source(&uri.to_file_path().unwrap(), latest)
+        );
     }
 }
