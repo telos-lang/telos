@@ -15,7 +15,7 @@ use crate::metadata::stable_identity::{
 use crate::static_value::store::{
     FrozenStaticValuePrefix, StaticDataValue, StaticDataValueId, StaticFloat, StaticPackBacking, StaticPackBackingId, StaticPackData, StaticPackId,
     StaticRecordField, StaticRecordId, StaticSequenceData, StaticSequenceFamily, StaticSequenceId, StaticStringId, StaticSymbolId, StaticTupleBacking,
-    StaticTupleBackingId, StaticTupleData, StaticTupleId, StaticValueData, StaticValueId, StaticValueRef, StaticValueStore, StaticValueStoreError,
+    StaticTupleBackingId, StaticTupleId, StaticValueData, StaticValueId, StaticValueRef, StaticValueStore, StaticValueStoreError,
     StaticValueStoreId, StaticVariantValue, StaticVariantValueId,
 };
 use crate::types::id::TypeId;
@@ -989,14 +989,14 @@ pub(crate) fn relocate_static_value_graph_for_semantic_world(
 
     // 4. Tuples
     let mut tuple_backings_buf = allocations.vector(graph.tuples.len()).map_err(ArtifactError::Allocation)?;
-    let mut tuples_buf = allocations.vector(graph.tuples.len()).map_err(ArtifactError::Allocation)?;
+    let mut tuple_visible_to_id_vec = allocations.vector(graph.tuples.len()).map_err(ArtifactError::Allocation)?;
     let mut lane_index = 0usize;
     for (tuple_ordinal, tuple) in graph.tuples.iter().enumerate() {
         let lanes = graph.tuple_lanes.rows.get(lane_index).filter(|lanes| lanes.tuple.0 as usize == tuple_ordinal);
         let positional_len = lanes.map_or(tuple.len(), |lanes| lanes.positional_len as usize);
         let mut positionals_vec = allocations.vector(positional_len).map_err(ArtifactError::Allocation)?;
         for &child in &tuple[..positional_len] {
-            positionals_vec.push(relocation.value(child)?);
+            positionals_vec.push(relocation.value(child)?.value_id());
         }
         let positionals = allocations.boxed_slice(positionals_vec).map_err(ArtifactError::Allocation)?;
 
@@ -1008,50 +1008,40 @@ pub(crate) fn relocate_static_value_graph_for_semantic_world(
             let labels = allocations.boxed_slice(labels_vec).map_err(ArtifactError::Allocation)?;
             let mut values_vec = allocations.vector(tuple.len() - positional_len).map_err(ArtifactError::Allocation)?;
             for &child in &tuple[positional_len..] {
-                values_vec.push(relocation.value(child)?);
+                values_vec.push(relocation.value(child)?.value_id());
             }
             let values = allocations.boxed_slice(values_vec).map_err(ArtifactError::Allocation)?;
             lane_index += 1;
             (labels, values)
         } else {
-            (Vec::<StaticSymbolId>::new().into_boxed_slice(), Vec::<StaticValueRef>::new().into_boxed_slice())
+            (
+                Vec::<StaticSymbolId>::new().into_boxed_slice(),
+                Vec::<crate::static_value::StaticValueId>::new().into_boxed_slice(),
+            )
         };
-        let pos_len = u32::try_from(positionals.len()).map_err(|_| referential("static Tuple positional extent exceeds artifact range"))?;
-        let lab_len = u32::try_from(labeled_values.len()).map_err(|_| referential("static Tuple labeled extent exceeds artifact range"))?;
-        tuple_backings_buf.push(StaticTupleBacking {
-            positionals,
-            labels,
-            labeled_values,
-        });
-        tuples_buf.push(StaticTupleData {
-            backing: StaticTupleBackingId(tuple_ordinal as u32),
-            positional_start: 0,
-            positional_len: pos_len,
-            labeled_start: 0,
-            labeled_len: lab_len,
-        });
+        let _pos_len = u32::try_from(positionals.len()).map_err(|_| referential("static Tuple positional extent exceeds artifact range"))?;
+        let _lab_len = u32::try_from(labeled_values.len()).map_err(|_| referential("static Tuple labeled extent exceeds artifact range"))?;
+        let backing = StaticTupleBacking::new(positionals, labels, labeled_values);
+        let visible_hash = backing.root_visible_hash;
+        tuple_backings_buf.push(allocations.arc(backing).map_err(ArtifactError::Allocation)?);
+        tuple_visible_to_id_vec.push((visible_hash, StaticTupleId::from_backing(StaticTupleBackingId(tuple_ordinal as u32))));
     }
     if lane_index != graph.tuple_lanes.rows.len() {
         return Err(referential("static Tuple lane authority references absent Tuple root"));
     }
     let tuple_backings = allocations.boxed_slice(tuple_backings_buf).map_err(ArtifactError::Allocation)?;
-    let mut tuple_backing_to_id_vec = allocations.vector(tuple_backings.len()).map_err(ArtifactError::Allocation)?;
-    for i in 0..tuple_backings.len() {
-        tuple_backing_to_id_vec.push(StaticTupleBackingId(i as u32));
+    tuple_visible_to_id_vec.sort_unstable_by(|a, b| a.cmp(b));
+    for pair in tuple_visible_to_id_vec.windows(2) {
+        if pair[0].0 == pair[1].0 {
+            let left = &tuple_backings[pair[0].1.index()];
+            let right = &tuple_backings[pair[1].1.index()];
+            if left.positionals == right.positionals && left.labels == right.labels && left.labeled_values == right.labeled_values {
+                return Err(referential("duplicate canonical static tuple node"));
+            }
+        }
     }
-    tuple_backing_to_id_vec.sort_unstable_by(|&a, &b| tuple_backings[a.0 as usize].cmp(&tuple_backings[b.0 as usize]));
-    let tuple_backing_to_id = allocations.boxed_slice(tuple_backing_to_id_vec).map_err(ArtifactError::Allocation)?;
-    let tuples = allocations.boxed_slice(tuples_buf).map_err(ArtifactError::Allocation)?;
-
-    let mut tuple_to_id_vec = allocations.vector(graph.tuples.len()).map_err(ArtifactError::Allocation)?;
-    for i in 0..graph.tuples.len() {
-        tuple_to_id_vec.push(StaticTupleId(i as u32));
-    }
-    tuple_to_id_vec.sort_unstable_by(|&a, &b| tuples[a.0 as usize].cmp(&tuples[b.0 as usize]));
-    if tuple_to_id_vec.windows(2).any(|pair| tuples[pair[0].0 as usize] == tuples[pair[1].0 as usize]) {
-        return Err(referential("duplicate canonical static tuple node"));
-    }
-    let tuple_to_id = allocations.boxed_slice(tuple_to_id_vec).map_err(ArtifactError::Allocation)?;
+    let tuple_visible_to_id = allocations.boxed_slice(tuple_visible_to_id_vec).map_err(ArtifactError::Allocation)?;
+    let tuple_views = allocations.boxed_slice(Vec::new()).map_err(ArtifactError::Allocation)?;
 
     // 5. Sequences
     let mut sequences_buf = allocations.vector(graph.sequences.len()).map_err(ArtifactError::Allocation)?;
@@ -1387,9 +1377,8 @@ pub(crate) fn relocate_static_value_graph_for_semantic_world(
         symbols,
         symbol_to_id,
         tuple_backings,
-        tuple_backing_to_id,
-        tuples,
-        tuple_to_id,
+        tuple_views,
+        tuple_visible_to_id,
         sequences,
         sequence_to_id,
         records,

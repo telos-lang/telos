@@ -96,7 +96,7 @@ pub fn bool_and_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDri
     let receiver_idx = args.receiver_index();
     vm.stack.truncate(receiver_idx);
     vm.stack.push(block);
-    let layout = InvocationLayout::ordinary(0, Box::new([]));
+    let layout = InvocationLayout::ordinary(0, []);
     let view = ArgumentView::from_layout(receiver_idx, layout, vm.current_access_class(), vm.current_access_origin());
     vm.activate_function(block, view, SourceRange::default())
 }
@@ -131,7 +131,7 @@ pub fn bool_or_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriv
     let receiver_idx = args.receiver_index();
     vm.stack.truncate(receiver_idx);
     vm.stack.push(block);
-    let layout = InvocationLayout::ordinary(0, Box::new([]));
+    let layout = InvocationLayout::ordinary(0, []);
     let view = ArgumentView::from_layout(receiver_idx, layout, vm.current_access_class(), vm.current_access_origin());
     vm.activate_function(block, view, SourceRange::default())
 }
@@ -197,7 +197,7 @@ pub fn bool_if_true_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> V
         },
     );
 
-    let layout = InvocationLayout::ordinary(0, Box::new([]));
+    let layout = InvocationLayout::ordinary(0, []);
     let view = ArgumentView::from_layout(receiver_idx, layout, caller_auth.0, caller_auth.1);
     vm.activate_function(block, view, source_range)
 }
@@ -249,7 +249,7 @@ pub fn bool_if_false_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> 
         },
     );
 
-    let layout = InvocationLayout::ordinary(0, Box::new([]));
+    let layout = InvocationLayout::ordinary(0, []);
     let view = ArgumentView::from_layout(receiver_idx, layout, caller_auth.0, caller_auth.1);
     vm.activate_function(block, view, source_range)
 }
@@ -292,7 +292,7 @@ pub fn bool_if_true_if_false_shape(vm: &mut VM, receiver: Value, args: ArgumentV
     let receiver_idx = args.receiver_index();
     vm.stack.truncate(receiver_idx);
     vm.stack.push(branch);
-    let layout = InvocationLayout::ordinary(0, Box::new([]));
+    let layout = InvocationLayout::ordinary(0, []);
     let view = ArgumentView::from_layout(receiver_idx, layout, vm.current_access_class(), vm.current_access_origin());
     vm.activate_function(branch, view, SourceRange::default())
 }

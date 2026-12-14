@@ -136,6 +136,50 @@ impl ResolvedPackageRoot {
         let entry = ModuleId::resolved(self.project, self.entry_path.clone());
         discover_package_sources(&self.projects, self.project, entry, self.source_root.clone(), base.modules().clone())
     }
+
+    /// Raw byte-inventory BLAKE3 check replacing a second AST parse in `CheckClosure::resume`.
+    pub(super) fn same_raw_sources(&self, prior: &super::compile::DiscoveredProgramClosure) -> bool {
+        let mut known_files = std::collections::HashSet::with_capacity(prior.sources.len());
+        for unit in prior.sources.values() {
+            let Some(loc) = &unit.source else {
+                return false;
+            };
+            let Ok(bytes) = std::fs::read(&loc.display_path) else {
+                return false;
+            };
+            if blake3::hash(&bytes) != blake3::hash(unit.text.as_bytes()) {
+                return false;
+            }
+            if let Ok(canon) = loc.display_path.canonicalize() {
+                known_files.insert(canon);
+            } else {
+                known_files.insert(loc.display_path.clone());
+            }
+        }
+        let mut stack = vec![self.source_root.clone()];
+        let mut discovered_telos_files = 0usize;
+        while let Some(dir) = stack.pop() {
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                return false;
+            };
+            for entry in entries {
+                let Ok(entry) = entry else {
+                    return false;
+                };
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if path.extension().and_then(|e| e.to_str()) == Some("telos") {
+                    let canon = path.canonicalize().unwrap_or(path);
+                    if !known_files.contains(&canon) {
+                        return false;
+                    }
+                    discovered_telos_files += 1;
+                }
+            }
+        }
+        discovered_telos_files <= known_files.len()
+    }
 }
 
 impl super::compile::DiscoveredProgramClosure {

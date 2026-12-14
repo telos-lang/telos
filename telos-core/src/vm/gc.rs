@@ -173,9 +173,8 @@ impl VM {
             execution_control: _,
             // Host-provided strings are plain Rust data — not GC roots.
             host_variables: _,
-            metadata_sequences: _,
-            metadata_element_reifications: _,
-            virtual_rest_elisions: _,
+            metadata_element_cache: _,
+            dynamic_selector_cache: _,
             // The embedder's event sink holds no guest references.
             host_event_sink: _,
             #[cfg(feature = "fiber-pool")]
@@ -261,6 +260,8 @@ impl VM {
         self.collect_roots(&mut roots);
         let swept = self.heap.collect(&roots);
         self.reflection_cache.prune_method_descriptors(&self.heap);
+        self.metadata_element_cache
+            .retain(|_, val| val.gc_obj_ref().is_none_or(|id| self.heap.try_get(id).is_some()));
         swept
     }
 
@@ -349,5 +350,36 @@ impl VM {
             crate::vm_counter!(self, safepoint.gc_taken);
             self.force_gc();
         }
+    }
+}
+
+/// RAII guard restoring `VM::temp_roots` depth on drop (including early error returns).
+pub(crate) struct TempRootGuard<'vm> {
+    vm: &'vm mut VM,
+    depth: usize,
+}
+
+impl<'vm> TempRootGuard<'vm> {
+    #[inline]
+    pub(crate) fn new(vm: &'vm mut VM) -> Self {
+        let depth = vm.temp_root_depth();
+        Self { vm, depth }
+    }
+
+    #[inline]
+    pub(crate) fn vm(&mut self) -> &mut VM {
+        self.vm
+    }
+
+    #[inline]
+    pub(crate) fn push(&mut self, value: crate::value::Value) {
+        self.vm.push_temp_root(value);
+    }
+}
+
+impl Drop for TempRootGuard<'_> {
+    #[inline]
+    fn drop(&mut self) {
+        self.vm.truncate_temp_roots(self.depth);
     }
 }

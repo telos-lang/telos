@@ -11,6 +11,7 @@ pub(crate) use object::{InheritedMethodAliasRuntime, InheritedMethodAliasTarget}
 
 pub use object::{
     ArgumentView, CallOutcome, FrozenMethodBinding, InvocationLayout, LegacyPrimitiveFn, MethodAttributeChain, MethodKind, MethodObject, MethodRoute,
+    SmallLabelSlice,
     ModuleProjection, PrimitiveFn, ProxyRestStubSpec, ProxyStubDelivery, ProxyStubRuntimeSpec, ResolvedAttributeActivationPlan, RouteArmRuntime,
     RoutePlanState, RuntimeAccessOrigin, RuntimeAttributeChain, RuntimeAttributeChainBody, RuntimeAttributeMediator, RuntimeRoutePredicate, ValidatedRoutePlan,
 };
@@ -435,7 +436,7 @@ mod tests {
 
     #[test]
     fn invocation_layout_keeps_setter_value_outside_structural_lanes() {
-        let ordinary = InvocationLayout::ordinary(2, Box::new([Symbol(1)]));
+        let ordinary = InvocationLayout::ordinary(2, [Symbol(1)]);
         assert_eq!(ordinary.structural_positionals(), 2);
         assert_eq!(ordinary.labeled_count(), 1);
         assert!(!ordinary.has_setter_value());
@@ -443,7 +444,7 @@ mod tests {
         assert!(ordinary.validate_for_kind(SignatureKind::Method(3)).is_ok());
         assert!(ordinary.validate_for_kind(SignatureKind::SubscriptSet(3)).is_err());
 
-        let setter = InvocationLayout::setter(2, Box::new([Symbol(1)]));
+        let setter = InvocationLayout::setter(2, [Symbol(1)]);
         assert_eq!(setter.structural_positionals(), 2);
         assert_eq!(setter.labels(), &[Symbol(1)]);
         assert!(setter.has_setter_value());
@@ -470,20 +471,20 @@ mod tests {
     fn invocation_layout_validates_exact_signature_decomposition_and_setter_lane() {
         let label = Symbol(7);
         let mixed = Signature::new(Symbol(10), SignatureKind::Method(2), 1);
-        assert!(InvocationLayout::ordinary(1, Box::new([label])).validate_for_signature(&mixed).is_ok());
+        assert!(InvocationLayout::ordinary(1, [label]).validate_for_signature(&mixed).is_ok());
         assert!(
-            InvocationLayout::ordinary(0, Box::new([label, Symbol(8)]))
+            InvocationLayout::ordinary(0, [label, Symbol(8)])
                 .validate_for_signature(&mixed)
                 .is_err()
         );
-        assert!(InvocationLayout::setter(1, Box::new([label])).validate_for_signature(&mixed).is_err());
+        assert!(InvocationLayout::setter(1, [label]).validate_for_signature(&mixed).is_err());
 
         let setter = Signature::new(Symbol(11), SignatureKind::Setter, 1);
         assert!(InvocationLayout::setter(0, Box::default()).validate_for_signature(&setter).is_ok());
         assert!(InvocationLayout::ordinary(0, Box::default()).validate_for_signature(&setter).is_err());
 
         let subscript_set = Signature::new(Symbol(12), SignatureKind::SubscriptSet(2), 2);
-        assert!(InvocationLayout::setter(1, Box::new([label])).validate_for_signature(&subscript_set).is_ok());
+        assert!(InvocationLayout::setter(1, [label]).validate_for_signature(&subscript_set).is_ok());
         assert!(InvocationLayout::setter(2, Box::default()).validate_for_signature(&subscript_set).is_err());
     }
 
@@ -499,7 +500,7 @@ mod tests {
                     1,
                     Some(RestLayout::new(1, Box::new([]), RestMode::Positional { param_index: 1 })),
                 ),
-                InvocationLayout::ordinary(3, Box::new([])),
+                InvocationLayout::ordinary(3, []),
             ),
             (
                 Signature::new_with_arity(
@@ -508,7 +509,7 @@ mod tests {
                     1,
                     Some(RestLayout::new(1, Box::new([label]), RestMode::Labeled { param_index: 2 })),
                 ),
-                InvocationLayout::ordinary(1, Box::new([label, extra_label])),
+                InvocationLayout::ordinary(1, [label, extra_label]),
             ),
             (
                 Signature::new_with_arity(
@@ -524,7 +525,7 @@ mod tests {
                         },
                     )),
                 ),
-                InvocationLayout::ordinary(2, Box::new([label, extra_label])),
+                InvocationLayout::ordinary(2, [label, extra_label]),
             ),
             (
                 Signature::new_with_arity(
@@ -533,7 +534,7 @@ mod tests {
                     1,
                     Some(RestLayout::new(1, Box::new([label]), RestMode::Complete { param_index: 1 })),
                 ),
-                InvocationLayout::ordinary(2, Box::new([label, extra_label])),
+                InvocationLayout::ordinary(2, [label, extra_label]),
             ),
         ];
 
@@ -552,12 +553,12 @@ mod tests {
             Some(RestLayout::new(1, Box::new([label]), RestMode::Labeled { param_index: 2 })),
         );
         assert!(
-            InvocationLayout::ordinary(2, Box::new([label, extra_label]))
+            InvocationLayout::ordinary(2, [label, extra_label])
                 .validate_for_signature(&labeled_rest)
                 .is_err()
         );
         assert!(
-            InvocationLayout::setter(1, Box::new([label, extra_label]))
+            InvocationLayout::setter(1, [label, extra_label])
                 .validate_for_signature(&labeled_rest)
                 .is_err()
         );

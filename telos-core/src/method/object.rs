@@ -27,6 +27,93 @@ pub enum CallOutcome {
 /// The old native ABI, retained only as a mechanical migration adapter.
 pub type LegacyPrimitiveFn = fn(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> VmDriveResult<Value>;
 
+/// Compact 24-byte label slice shared across `InvocationLayout`,
+/// `ActiveRestWindow`, and `DynamicSelectorKey` (`P08`/`P09`).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum SmallLabelSlice {
+    Empty,
+    Inline { len: u8, syms: [Symbol; 4] },
+    Heap(std::sync::Arc<[Symbol]>),
+}
+
+const _: () = assert!(std::mem::size_of::<SmallLabelSlice>() == 24);
+
+impl SmallLabelSlice {
+    #[inline]
+    pub fn from_slice(syms: &[Symbol]) -> Self {
+        match syms.len() {
+            0 => Self::Empty,
+            1..=4 => {
+                let mut buf = [Symbol(0); 4];
+                buf[..syms.len()].copy_from_slice(syms);
+                Self::Inline {
+                    len: syms.len() as u8,
+                    syms: buf,
+                }
+            }
+            _ => Self::Heap(std::sync::Arc::from(syms)),
+        }
+    }
+
+    #[inline]
+    pub fn from_vec(syms: Vec<Symbol>) -> Self {
+        Self::from_slice(&syms)
+    }
+
+    #[inline]
+    pub fn as_slice(&self) -> &[Symbol] {
+        match self {
+            Self::Empty => &[],
+            Self::Inline { len, syms } => &syms[..usize::from(*len)],
+            Self::Heap(arc) => arc,
+        }
+    }
+
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.as_slice().len()
+    }
+
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        matches!(self, Self::Empty)
+    }
+}
+
+impl From<Box<[Symbol]>> for SmallLabelSlice {
+    #[inline]
+    fn from(value: Box<[Symbol]>) -> Self {
+        if value.is_empty() {
+            Self::Empty
+        } else if value.len() <= 4 {
+            Self::from_slice(&value)
+        } else {
+            Self::Heap(std::sync::Arc::from(value))
+        }
+    }
+}
+
+impl<const N: usize> From<[Symbol; N]> for SmallLabelSlice {
+    #[inline]
+    fn from(value: [Symbol; N]) -> Self {
+        Self::from_slice(&value[..])
+    }
+}
+
+impl From<Vec<Symbol>> for SmallLabelSlice {
+    #[inline]
+    fn from(value: Vec<Symbol>) -> Self {
+        Self::from_slice(&value)
+    }
+}
+
+impl From<&[Symbol]> for SmallLabelSlice {
+    #[inline]
+    fn from(value: &[Symbol]) -> Self {
+        Self::from_slice(value)
+    }
+}
+
 /// The physical argument lanes for one selector-shaped invocation.
 ///
 /// Selector slots describe behavior identity. This layout describes the
@@ -36,29 +123,29 @@ pub type LegacyPrimitiveFn = fn(_vm: &mut VM, _receiver: &Value, _args: &[Value]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InvocationLayout {
     structural_positionals: usize,
-    labels: Box<[Symbol]>,
+    labels: SmallLabelSlice,
     setter_value: bool,
 }
 
 impl InvocationLayout {
     /// Creates an ordinary method/getter/subscript-get layout.
-    pub(crate) fn ordinary(structural_positionals: usize, labels: Box<[Symbol]>) -> Self {
+    pub(crate) fn ordinary(structural_positionals: usize, labels: impl Into<SmallLabelSlice>) -> Self {
         #[cfg(test)]
         crate::vm::intrinsic_test_probe::record(|counts| counts.layout += 1);
         Self {
             structural_positionals,
-            labels,
+            labels: labels.into(),
             setter_value: false,
         }
     }
 
     /// Creates a setter layout with a distinguished trailing value lane.
-    pub(crate) fn setter(structural_positionals: usize, labels: Box<[Symbol]>) -> Self {
+    pub(crate) fn setter(structural_positionals: usize, labels: impl Into<SmallLabelSlice>) -> Self {
         #[cfg(test)]
         crate::vm::intrinsic_test_probe::record(|counts| counts.layout += 1);
         Self {
             structural_positionals,
-            labels,
+            labels: labels.into(),
             setter_value: true,
         }
     }
@@ -70,7 +157,7 @@ impl InvocationLayout {
 
     /// Returns structural labels in their physical call order.
     pub fn labels(&self) -> &[Symbol] {
-        &self.labels
+        self.labels.as_slice()
     }
 
     /// Returns the number of structural labeled values.
@@ -123,7 +210,7 @@ impl InvocationLayout {
     /// decomposition. Rest signatures validate their fixed prefix and capture
     /// mode through `RestLayout`; setter values remain a separate lane.
     pub(crate) fn validate_for_signature(&self, signature: &Signature) -> Result<(), RuntimeError> {
-        Self::validate_signature_shape(signature, self.structural_positionals, &self.labels, self.setter_value)
+        Self::validate_signature_shape(signature, self.structural_positionals, self.labels.as_slice(), self.setter_value)
     }
 
     /// Shared shape validator used both by invocation layouts and rest-family
@@ -257,7 +344,7 @@ mod tests {
     fn argument_view_keeps_labeled_and_setter_offsets_independent() {
         let mut vm = VM::new();
         vm.stack = vec![Value::nil(), Value::int(10), Value::int(20), Value::bool(true), Value::int(99)];
-        let view = ArgumentView::from_layout(0, InvocationLayout::setter(2, Box::new([Symbol(7)])), None, RuntimeAccessOrigin::none());
+        let view = ArgumentView::from_layout(0, InvocationLayout::setter(2, [Symbol(7)]), None, RuntimeAccessOrigin::none());
 
         assert_eq!(view.positional(&vm, 0), Some(Value::int(10)));
         assert_eq!(view.positional(&vm, 1), Some(Value::int(20)));

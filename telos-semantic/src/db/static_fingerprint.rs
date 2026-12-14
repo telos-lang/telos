@@ -456,16 +456,16 @@ impl<'a> StaticSemanticFingerprinter<'a> {
                 } => {
                     positionals.iter().chain(labeled_values.iter()).copied().for_each(&mut push_term);
                 }
-                StaticResidualData::Tuple {
-                    positionals,
-                    labels,
-                    labeled_values,
-                    ..
-                } => {
-                    positionals.iter().chain(labeled_values.iter()).copied().for_each(&mut push_term);
-                    for label in labels.iter() {
-                        if let crate::static_eval::residual::StaticResidualTupleLabel::Dynamic(term) = label {
-                            push_term(*term);
+                StaticResidualData::Tuple { entries, .. } => {
+                    for entry in entries.iter() {
+                        match entry {
+                            crate::static_eval::residual::StaticResidualTupleEntry::Positional(term) => push_term(*term),
+                            crate::static_eval::residual::StaticResidualTupleEntry::FixedLabel { value, .. } => push_term(*value),
+                            crate::static_eval::residual::StaticResidualTupleEntry::ComputedLabel { label, value } => {
+                                push_term(*label);
+                                push_term(*value);
+                            }
+                            crate::static_eval::residual::StaticResidualTupleEntry::Expand { operand, .. } => push_term(*operand),
                         }
                     }
                 }
@@ -561,34 +561,32 @@ impl<'a> StaticSemanticFingerprinter<'a> {
                     self.term(*term, &mut hash)?;
                 }
             }
-            StaticResidualData::Tuple {
-                positionals,
-                labels,
-                labeled_values,
-                result_type,
-            } => {
-                if labels.len() != labeled_values.len() {
-                    return Err("Tuple residual has mismatched labeled lanes".into());
-                }
+            StaticResidualData::Tuple { entries, result_type } => {
                 hash.write_u8(7);
                 hash.write_fingerprint(self.ty(result_type)?);
-                hash.write_u32(positionals.len() as u32);
-                for term in positionals.iter() {
-                    self.term(*term, &mut hash)?;
-                }
-                hash.write_u32(labels.len() as u32);
-                for (label, term) in labels.iter().zip(labeled_values.iter()) {
-                    match label {
-                        crate::static_eval::residual::StaticResidualTupleLabel::Exact(label) => {
+                hash.write_u32(entries.len() as u32);
+                for entry in entries.iter() {
+                    match entry {
+                        crate::static_eval::residual::StaticResidualTupleEntry::Positional(term) => {
                             hash.write_u8(0);
-                            hash.write_str(label);
+                            self.term(*term, &mut hash)?;
                         }
-                        crate::static_eval::residual::StaticResidualTupleLabel::Dynamic(label_term) => {
+                        crate::static_eval::residual::StaticResidualTupleEntry::FixedLabel { label, value } => {
                             hash.write_u8(1);
-                            self.term(*label_term, &mut hash)?;
+                            hash.write_str(label);
+                            self.term(*value, &mut hash)?;
+                        }
+                        crate::static_eval::residual::StaticResidualTupleEntry::ComputedLabel { label, value } => {
+                            hash.write_u8(2);
+                            self.term(*label, &mut hash)?;
+                            self.term(*value, &mut hash)?;
+                        }
+                        crate::static_eval::residual::StaticResidualTupleEntry::Expand { mode, operand } => {
+                            hash.write_u8(3);
+                            hash.write_u8(*mode as u8);
+                            self.term(*operand, &mut hash)?;
                         }
                     }
-                    self.term(*term, &mut hash)?;
                 }
             }
             StaticResidualData::Record { fields, result_type } => {
@@ -648,11 +646,11 @@ impl<'a> StaticSemanticFingerprinter<'a> {
             let data = self.values.get(current).map_err(|error| error.to_string())?;
             match data {
                 StaticValueData::Tuple(id) => {
-                    for child in self.values.tuple_positionals(*id).map_err(|error| error.to_string())? {
-                        work.push((*child, false));
+                    for &vid in self.values.tuple_positional_ids(*id).map_err(|error| error.to_string())? {
+                        work.push((crate::static_value::StaticValueRef::new(self.values.id(), vid), false));
                     }
-                    for child in self.values.tuple_labeled_values(*id).map_err(|error| error.to_string())? {
-                        work.push((*child, false));
+                    for &vid in self.values.tuple_labeled_value_ids(*id).map_err(|error| error.to_string())? {
+                        work.push((crate::static_value::StaticValueRef::new(self.values.id(), vid), false));
                     }
                 }
                 StaticValueData::Sequence(id) => {

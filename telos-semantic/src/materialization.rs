@@ -115,7 +115,7 @@ impl MaterializationDescriptor {
                 let elements = store.get_tuple(*id).ok()?;
                 let mut descs = Vec::with_capacity(elements.len());
                 for elem in elements {
-                    descs.push(Self::from_static_value(store, *elem)?);
+                    descs.push(Self::from_static_value(store, elem)?);
                 }
                 Self::Tuple(Arc::from(descs))
             }

@@ -345,7 +345,7 @@ fn export_attribute_static_value(
         StaticValueData::Tuple(id) => {
             let elems = store.get_tuple(*id).map_err(|_| referential("missing static tuple"))?;
             let mut out = Vec::with_capacity(elems.len());
-            for &elem in elems {
+            for elem in elems {
                 out.push(export_attribute_static_value(elem, store, types, limits, depth + 1)?);
             }
             PortableAttributeStaticValueV1::Tuple { elements: out }

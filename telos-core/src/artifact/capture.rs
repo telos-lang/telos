@@ -1171,6 +1171,21 @@ impl ExecutableImageCapture {
         module: &telos_modules::ModuleId,
         owner: &PrototypeOwnerV1,
     ) -> Result<ConstantRecipeV1, ExecutableCaptureError> {
+        if vm.heap.as_metadata_tuple(object).is_some() {
+            let positionals = crate::typing::descriptor_materialize::materialize_metadata_tuple_all(vm, object)
+                .map_err(|_| self.unsupported(module, owner, 0, "metadata tuple"))?;
+            let positionals = positionals
+                .iter()
+                .copied()
+                .enumerate()
+                .map(|(index, value)| self.capture_constant(vm, value, module, owner, index))
+                .collect::<Result<Vec<_>, _>>()?;
+            return Ok(ConstantRecipeV1::Tuple {
+                positionals,
+                labels: Vec::new(),
+                labeled_values: Vec::new(),
+            });
+        }
         if let Some((labels, positionals, labeled_values)) = vm.tuple_view(object).map(|view| {
             (
                 view.labels().iter().map(|label| vm.interner.lookup(*label).to_owned()).collect::<Vec<_>>(),

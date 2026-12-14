@@ -162,7 +162,7 @@ impl VM {
                     }
                     // No ambient materializer authority is retained. A public
                     // operation needs neither lexical class nor module access.
-                    let value = Value::obj(self.heap.alloc(Object::Family(crate::heap::FamilyObject {
+                    let value = Value::obj(self.heap.alloc(Object::Family(Box::new(crate::heap::FamilyObject {
                         restricted_scope: None,
                         receiver,
                         spec: crate::heap::FamilySpec::Exact(selector),
@@ -174,7 +174,7 @@ impl VM {
                         pattern_authority: None,
                         conditional: std::sync::Arc::from([]),
                         trait_dispatch: None,
-                    })));
+                    }))));
                     pending.insert(allocation, (module, value));
                     value
                 }

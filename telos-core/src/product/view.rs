@@ -7,6 +7,13 @@ use crate::value::Value;
 use crate::vm::VM;
 use telos_semantic::field_key::FieldKey;
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TupleReadError {
+    MissingBacking,
+    OutOfBounds,
+    CorruptSlot,
+}
+
 /// Read-only view over a materialized Tuple (dense root or O(1) root-relative slice).
 pub struct TupleView<'a> {
     object: Option<&'a crate::heap::TupleObject>,
@@ -82,10 +89,36 @@ impl<'a> TupleView<'a> {
         shape.labels.get(self.lab_start..self.lab_start + self.lab_len).unwrap_or(&[])
     }
 
+    #[inline]
+    pub fn load_slot_checked(&self, root_index: usize) -> Result<Value, TupleReadError> {
+        let object = self.object.ok_or(TupleReadError::MissingBacking)?;
+        let layout = self.layout.ok_or(TupleReadError::MissingBacking)?;
+        object
+            .storage()
+            .load_component(layout, root_index as u32)
+            .map_err(|_| TupleReadError::CorruptSlot)
+    }
+
+    #[inline]
+    pub fn load_total_checked(&self, index: usize) -> Result<Value, TupleReadError> {
+        if index < self.pos_len {
+            return self.load_slot_checked(self.pos_start + index);
+        }
+        let lab_offset = index - self.pos_len;
+        if lab_offset < self.lab_len {
+            let root_pos_len = self.shape.ok_or(TupleReadError::MissingBacking)?.positional_len as usize;
+            return self.load_slot_checked(root_pos_len + self.lab_start + lab_offset);
+        }
+        Err(TupleReadError::OutOfBounds)
+    }
+
+    #[inline]
+    pub fn find_label_offset(&self, label: Symbol) -> Option<usize> {
+        self.shape?.find_label_offset(self.lab_start, self.lab_len, label)
+    }
+
     pub fn get_label(&self, label: Symbol) -> Option<Value> {
-        self.labels()
-            .iter()
-            .position(|candidate| *candidate == label)
+        self.find_label_offset(label)
             .and_then(|offset| self.get(self.pos_len + offset))
     }
 

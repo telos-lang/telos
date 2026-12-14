@@ -243,7 +243,7 @@ impl CheckClosure {
         if cancel.is_cancelled()
             || !dependencies_current()
             || !self.receipts_match(universe)
-            || !self.root.discover(&self.base).is_ok_and(|current| sources.same_inputs(&current))
+            || !self.root.same_raw_sources(&sources)
             || cancel.is_cancelled()
         {
             self.revision.working = None;
@@ -2248,7 +2248,7 @@ impl LoadedPackageArtifact {
                 };
                 let mut items = Vec::with_capacity(tuple_items.len());
                 for item in tuple_items {
-                    let val = materialize_static_value_in_vm(vm, &owner_gen.snapshot, generations, self.set.base.projects(), *item)
+                    let val = materialize_static_value_in_vm(vm, &owner_gen.snapshot, generations, self.set.base.projects(), item)
                         .map_err(crate::error::VmDriveError::from)?;
                     vm.push_temp_root(val);
                     items.push(val);
@@ -2778,7 +2778,7 @@ fn materialize_static_value_in_vm(
             let elements = store.get_tuple(*id).map_err(|error| crate::error::RuntimeError::Internal(error.to_string()))?;
             let mut values = Vec::with_capacity(elements.len());
             for element in elements {
-                let item = materialize_static_value_in_vm(vm, owner_snapshot, generations, projects, *element)?;
+                let item = materialize_static_value_in_vm(vm, owner_snapshot, generations, projects, element)?;
                 vm.push_temp_root(item);
                 values.push(item);
             }

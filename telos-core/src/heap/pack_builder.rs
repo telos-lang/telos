@@ -3,11 +3,27 @@
 use crate::interner::Symbol;
 use crate::value::Value;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PackBuilderError {
     DuplicateLabel(Symbol),
     MissingPendingLabel,
     PendingLabelExists,
+    AlreadyConsumed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BuilderLifecycle {
+    #[default]
+    Open,
+    Consumed,
+}
+
+/// Sealed, label-unique argument lanes transferred out of an [`ArgumentPackBuilderObject`].
+#[derive(Debug, Clone)]
+pub struct CompletedArguments {
+    pub positionals: Vec<Value>,
+    pub labels: Vec<Symbol>,
+    pub labeled_values: Vec<Value>,
 }
 
 const LABEL_INDEX_THRESHOLD: usize = 8;
@@ -20,6 +36,7 @@ pub struct ArgumentPackBuilderObject {
     labeled_values: Vec<Value>,
     label_index: Option<std::collections::HashSet<Symbol>>,
     pending_label: Option<usize>,
+    lifecycle: BuilderLifecycle,
 }
 
 impl ArgumentPackBuilderObject {
@@ -93,6 +110,22 @@ impl ArgumentPackBuilderObject {
     }
     pub fn labeled_values(&self) -> &[Value] {
         &self.labeled_values
+    }
+
+    pub fn complete(&mut self) -> Result<CompletedArguments, PackBuilderError> {
+        if self.lifecycle == BuilderLifecycle::Consumed {
+            return Err(PackBuilderError::AlreadyConsumed);
+        }
+        if self.pending_label.is_some() {
+            return Err(PackBuilderError::PendingLabelExists);
+        }
+        self.lifecycle = BuilderLifecycle::Consumed;
+        self.label_index = None;
+        Ok(CompletedArguments {
+            positionals: std::mem::take(&mut self.positionals),
+            labels: std::mem::take(&mut self.labels),
+            labeled_values: std::mem::take(&mut self.labeled_values),
+        })
     }
 
     pub fn take_parts(&mut self) -> (Vec<Value>, Vec<Symbol>, Vec<Value>) {

@@ -554,24 +554,42 @@ fn check_structural_product<T: Clone>(
     }
     let (actual_pos, actual_lab_raw) = match kind {
         ProductKind::Tuple => {
-            let Some(view) = vm.tuple_view_value(value) else {
-                return if value.as_obj().is_some_and(|id| vm.heap.is_tuple_like(id)) {
-                    ReflectedMembership::Unavailable
-                } else {
-                    ReflectedMembership::NotMember
+            if let Some(meta) = value.as_obj().and_then(|id| vm.heap.as_metadata_tuple(id).cloned()) {
+                let has_labeled_expected = expected_elements.iter().any(|(lbl, _)| lbl.is_some());
+                if has_labeled_expected
+                    || !matches!(lab_remainder, ProductRemainder::None | ProductRemainder::Unconstrained)
+                {
+                    return ReflectedMembership::NotMember;
+                }
+                let expected_pos_len = expected_elements.len();
+                let actual_len = meta.len as usize;
+                let len_ok = match pos_remainder {
+                    ProductRemainder::None => actual_len == expected_pos_len,
+                    ProductRemainder::Unconstrained | ProductRemainder::Typed(_) => actual_len >= expected_pos_len,
                 };
-            };
-            // A failed physical read must not remove or shift a visible slot.
-            let Some(positionals) = (0..view.positional_len()).map(|index| view.get(index)).collect::<Option<Vec<_>>>() else {
-                return ReflectedMembership::Unavailable;
-            };
-            let Some(labeled) = (view.positional_len()..view.len()).map(|index| view.get(index)).collect::<Option<Vec<_>>>() else {
-                return ReflectedMembership::Unavailable;
-            };
-            if labeled.len() != view.labels().len() {
-                return ReflectedMembership::Unavailable;
+                if !len_ok {
+                    return ReflectedMembership::NotMember;
+                }
+                let Ok(vals) = crate::typing::descriptor_materialize::materialize_metadata_tuple_all(vm, value.as_obj().unwrap()) else {
+                    return ReflectedMembership::Unavailable;
+                };
+                (vals, Vec::new())
+            } else {
+                let Some(view) = vm.tuple_view_value(value) else {
+                    return ReflectedMembership::NotMember;
+                };
+                // A failed physical read must not remove or shift a visible slot.
+                let Some(positionals) = (0..view.positional_len()).map(|index| view.get(index)).collect::<Option<Vec<_>>>() else {
+                    return ReflectedMembership::Unavailable;
+                };
+                let Some(labeled) = (view.positional_len()..view.len()).map(|index| view.get(index)).collect::<Option<Vec<_>>>() else {
+                    return ReflectedMembership::Unavailable;
+                };
+                if labeled.len() != view.labels().len() {
+                    return ReflectedMembership::Unavailable;
+                }
+                (positionals, view.labels().iter().copied().zip(labeled).collect())
             }
-            (positionals, view.labels().iter().copied().zip(labeled).collect())
         }
         ProductKind::Pack => {
             let Some(view) = vm.pack_view_value(value) else {
@@ -812,19 +830,39 @@ fn value_matches_static_value_node(vm: &mut VM, value: Value, pool: MetadataPool
             }
         }
         StaticValueNode::Tuple(expected_elems) => {
-            let Some(view) = vm.tuple_view_value(value) else {
-                return ReflectedMembership::NotMember;
+            let actual_pos = if let Some(id) = value.as_obj().filter(|id| vm.heap.as_metadata_tuple(*id).is_some()) {
+                let meta_len = vm.heap.as_metadata_tuple(id).unwrap().len as usize;
+                if meta_len != expected_elems.len() {
+                    return ReflectedMembership::NotMember;
+                }
+                let Ok(vals) = crate::typing::descriptor_materialize::materialize_metadata_tuple_all(vm, id) else {
+                    return ReflectedMembership::Unavailable;
+                };
+                vals
+            } else {
+                let Some(view) = vm.tuple_view_value(value) else {
+                    return ReflectedMembership::NotMember;
+                };
+                if view.labeled_len() != 0 || view.positional_len() != expected_elems.len() {
+                    return ReflectedMembership::NotMember;
+                }
+                view.positionals()
             };
-            if view.labeled_len() != 0 || view.positional_len() != expected_elems.len() {
-                return ReflectedMembership::NotMember;
-            }
-            let actual_pos = view.positionals();
             all_membership(actual_pos.into_iter().zip(expected_elems.iter()), |(val, expected_id)| {
                 value_matches_static_value_node(vm, val, pool, *expected_id)
             })
         }
         StaticValueNode::LabeledTuple { positionals, labeled } => {
-            let (actual_positionals, actual_labeled) = {
+            let (actual_positionals, actual_labeled) = if let Some(id) = value.as_obj().filter(|id| vm.heap.as_metadata_tuple(*id).is_some()) {
+                let meta_len = vm.heap.as_metadata_tuple(id).unwrap().len as usize;
+                if !labeled.is_empty() || meta_len != positionals.len() {
+                    return ReflectedMembership::NotMember;
+                }
+                let Ok(vals) = crate::typing::descriptor_materialize::materialize_metadata_tuple_all(vm, id) else {
+                    return ReflectedMembership::Unavailable;
+                };
+                (vals, Vec::new())
+            } else {
                 let Some(view) = vm.tuple_view_value(value) else {
                     return ReflectedMembership::NotMember;
                 };

@@ -40,6 +40,10 @@ pub enum CompilerError {
     #[error("Unknown error during compilation.")]
     Unknown,
 
+    /// An internal compiler invariant failure.
+    #[error("Internal compiler error: {0}")]
+    Internal(String),
+
     /// A reference to a variable the compiler cannot resolve.
     #[error("Undefined variable '{0}'.")]
     UndefinedVariable(String),

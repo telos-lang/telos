@@ -14,7 +14,7 @@ use crate::types::store::{TupleTypeElement, TypeStore};
 use im::{HashMap, Vector};
 use num_bigint::BigInt;
 use std::hash::{Hash, Hasher};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Lazily allocated persistent-map overlay. Frozen artifact stores begin with
@@ -152,6 +152,33 @@ macro_rules! structural_id {
 
 structural_id!(StaticTupleBackingId);
 structural_id!(StaticTupleId);
+
+impl StaticTupleId {
+    const VIEW_TAG: u32 = 1 << 31;
+
+    #[inline]
+    pub const fn from_backing(id: StaticTupleBackingId) -> Self {
+        debug_assert!(id.0 < Self::VIEW_TAG);
+        Self(id.0)
+    }
+
+    #[inline]
+    pub const fn from_view_index(index: u32) -> Self {
+        debug_assert!(index < Self::VIEW_TAG);
+        Self(index | Self::VIEW_TAG)
+    }
+
+    #[inline]
+    pub const fn is_view(self) -> bool {
+        (self.0 & Self::VIEW_TAG) != 0
+    }
+
+    #[inline]
+    pub const fn index(self) -> usize {
+        (self.0 & !Self::VIEW_TAG) as usize
+    }
+}
+
 structural_id!(StaticSequenceId);
 structural_id!(StaticRecordId);
 structural_id!(StaticDataValueId);
@@ -167,11 +194,194 @@ pub struct StaticLayoutSlotValue {
     pub result_type: TypeId,
 }
 
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+const TUPLE_M61: u64 = (1u64 << 61) - 1;
+const TUPLE_POS_BASE: u64 = 0x1_2345_6789_abcd;
+const TUPLE_LAB_BASE: u64 = 0x1_fedc_ba98_7654;
+
+#[inline]
+const fn mod_m61(x: u128) -> u64 {
+    let lo = (x as u64) & TUPLE_M61;
+    let hi = (x >> 61) as u64;
+    let sum = lo + hi;
+    if sum >= TUPLE_M61 { sum - TUPLE_M61 } else { sum }
+}
+
+#[inline]
+const fn mul_m61(a: u64, b: u64) -> u64 {
+    mod_m61((a as u128) * (b as u128))
+}
+
+#[inline]
+const fn sub_m61(a: u64, b: u64) -> u64 {
+    if a >= b { a - b } else { TUPLE_M61 - (b - a) }
+}
+
+#[inline]
+const fn mix64_tuple(mut x: u64) -> u64 {
+    x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    x ^ (x >> 31)
+}
+
+#[inline]
+const fn pos_token_m61(vid: StaticValueId) -> u64 {
+    mix64_tuple((vid.0 as u64).wrapping_add(1)) & TUPLE_M61
+}
+
+#[inline]
+const fn lab_token_m61(sym: StaticSymbolId, vid: StaticValueId) -> u64 {
+    let packed = ((sym.0 as u64) << 32) | (vid.0 as u64);
+    mix64_tuple(packed ^ 0x9e37_79b9_7f4a_7c15) & TUPLE_M61
+}
+
+#[inline]
+const fn combine_tuple_visible_hash(pos_hash: u64, pos_len: usize, lab_hash: u64, lab_len: usize) -> u64 {
+    let left = mix64_tuple(pos_hash ^ ((pos_len as u64) << 32));
+    let right = mix64_tuple(lab_hash ^ ((lab_len as u64) << 32) ^ 0x517c_c1b7_2722_0a95);
+    left ^ right.rotate_left(17)
+}
+
+fn compute_tuple_visible_hash_direct(positionals: &[StaticValueId], labels: &[StaticSymbolId], labeled_values: &[StaticValueId]) -> u64 {
+    let mut pos_hash = 0u64;
+    for &vid in positionals {
+        pos_hash = mod_m61((pos_hash as u128) * (TUPLE_POS_BASE as u128) + (pos_token_m61(vid) as u128));
+    }
+    let mut lab_hash = 0u64;
+    for (&sym, &vid) in labels.iter().zip(labeled_values.iter()) {
+        lab_hash = mod_m61((lab_hash as u128) * (TUPLE_LAB_BASE as u128) + (lab_token_m61(sym, vid) as u128));
+    }
+    combine_tuple_visible_hash(pos_hash, positionals.len(), lab_hash, labeled_values.len())
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TuplePrefixHashes {
+    pos_prefix: Box<[u64]>,
+    pos_pow: Box<[u64]>,
+    lab_prefix: Box<[u64]>,
+    lab_pow: Box<[u64]>,
+}
+
+impl TuplePrefixHashes {
+    fn build(positionals: &[StaticValueId], labels: &[StaticSymbolId], labeled_values: &[StaticValueId]) -> Self {
+        let mut pos_prefix = Vec::with_capacity(positionals.len() + 1);
+        let mut pos_pow = Vec::with_capacity(positionals.len() + 1);
+        pos_prefix.push(0);
+        pos_pow.push(1);
+        let mut acc = 0u64;
+        let mut pow = 1u64;
+        for &vid in positionals {
+            acc = mod_m61((acc as u128) * (TUPLE_POS_BASE as u128) + (pos_token_m61(vid) as u128));
+            pow = mul_m61(pow, TUPLE_POS_BASE);
+            pos_prefix.push(acc);
+            pos_pow.push(pow);
+        }
+
+        let mut lab_prefix = Vec::with_capacity(labeled_values.len() + 1);
+        let mut lab_pow = Vec::with_capacity(labeled_values.len() + 1);
+        lab_prefix.push(0);
+        lab_pow.push(1);
+        let mut acc = 0u64;
+        let mut pow = 1u64;
+        for (&sym, &vid) in labels.iter().zip(labeled_values.iter()) {
+            acc = mod_m61((acc as u128) * (TUPLE_LAB_BASE as u128) + (lab_token_m61(sym, vid) as u128));
+            pow = mul_m61(pow, TUPLE_LAB_BASE);
+            lab_prefix.push(acc);
+            lab_pow.push(pow);
+        }
+
+        Self {
+            pos_prefix: pos_prefix.into_boxed_slice(),
+            pos_pow: pos_pow.into_boxed_slice(),
+            lab_prefix: lab_prefix.into_boxed_slice(),
+            lab_pow: lab_pow.into_boxed_slice(),
+        }
+    }
+
+    #[inline]
+    fn slice_hash(&self, ps: usize, pe: usize, ls: usize, le: usize) -> u64 {
+        let pos_hash = sub_m61(self.pos_prefix[pe], mul_m61(self.pos_prefix[ps], self.pos_pow[pe - ps]));
+        let lab_hash = sub_m61(self.lab_prefix[le], mul_m61(self.lab_prefix[ls], self.lab_pow[le - ls]));
+        combine_tuple_visible_hash(pos_hash, pe - ps, lab_hash, le - ls)
+    }
+}
+
+#[derive(Clone, Debug)]
 pub struct StaticTupleBacking {
-    pub positionals: Box<[StaticValueRef]>,
+    pub positionals: Box<[StaticValueId]>,
     pub labels: Box<[StaticSymbolId]>,
-    pub labeled_values: Box<[StaticValueRef]>,
+    pub labeled_values: Box<[StaticValueId]>,
+    pub root_visible_hash: u64,
+    prefix_hashes: OnceLock<Box<TuplePrefixHashes>>,
+}
+
+impl StaticTupleBacking {
+    pub fn new(positionals: Box<[StaticValueId]>, labels: Box<[StaticSymbolId]>, labeled_values: Box<[StaticValueId]>) -> Self {
+        let root_visible_hash = compute_tuple_visible_hash_direct(&positionals, &labels, &labeled_values);
+        Self {
+            positionals,
+            labels,
+            labeled_values,
+            root_visible_hash,
+            prefix_hashes: OnceLock::new(),
+        }
+    }
+
+    pub fn slice_visible_hash(&self, ps: usize, pe: usize, ls: usize, le: usize) -> u64 {
+        if ps == 0 && pe == self.positionals.len() && ls == 0 && le == self.labeled_values.len() {
+            return self.root_visible_hash;
+        }
+        if self.positionals.len() + self.labeled_values.len() <= 64 {
+            return compute_tuple_visible_hash_direct(&self.positionals[ps..pe], &self.labels[ls..le], &self.labeled_values[ls..le]);
+        }
+        let prefix = self
+            .prefix_hashes
+            .get_or_init(|| Box::new(TuplePrefixHashes::build(&self.positionals, &self.labels, &self.labeled_values)));
+        prefix.slice_hash(ps, pe, ls, le)
+    }
+}
+
+impl PartialEq for StaticTupleBacking {
+    fn eq(&self, other: &Self) -> bool {
+        self.root_visible_hash == other.root_visible_hash
+            && self.positionals == other.positionals
+            && self.labels == other.labels
+            && self.labeled_values == other.labeled_values
+    }
+}
+
+impl Eq for StaticTupleBacking {}
+
+impl PartialOrd for StaticTupleBacking {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for StaticTupleBacking {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.positionals
+            .cmp(&other.positionals)
+            .then_with(|| self.labels.cmp(&other.labels))
+            .then_with(|| self.labeled_values.cmp(&other.labeled_values))
+    }
+}
+
+impl Hash for StaticTupleBacking {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.root_visible_hash.hash(state);
+        self.positionals.hash(state);
+        self.labels.hash(state);
+        self.labeled_values.hash(state);
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct StaticTupleView {
+    pub backing: StaticTupleBackingId,
+    pub positional_start: u32,
+    pub positional_len: u32,
+    pub labeled_start: u32,
+    pub labeled_len: u32,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -545,10 +755,9 @@ pub struct FrozenStaticValuePrefix {
     pub string_to_id: Box<[StaticStringId]>,
     pub symbols: Box<[Box<str>]>,
     pub symbol_to_id: Box<[StaticSymbolId]>,
-    pub tuple_backings: Box<[StaticTupleBacking]>,
-    pub tuple_backing_to_id: Box<[StaticTupleBackingId]>,
-    pub tuples: Box<[StaticTupleData]>,
-    pub tuple_to_id: Box<[StaticTupleId]>,
+    pub tuple_backings: Box<[Arc<StaticTupleBacking>]>,
+    pub tuple_views: Box<[StaticTupleView]>,
+    pub tuple_visible_to_id: Box<[(u64, StaticTupleId)]>,
     pub sequences: Box<[StaticSequenceData]>,
     pub sequence_to_id: Box<[StaticSequenceId]>,
     pub records: Box<[Box<[StaticRecordField]>]>,
@@ -579,17 +788,10 @@ impl FrozenStaticValuePrefix {
         Some(self.symbol_to_id[idx])
     }
 
-    pub fn find_tuple_backing(&self, data: &StaticTupleBacking) -> Option<StaticTupleBackingId> {
-        let idx = self
-            .tuple_backing_to_id
-            .binary_search_by(|&id| self.tuple_backings[id.0 as usize].cmp(data))
-            .ok()?;
-        Some(self.tuple_backing_to_id[idx])
-    }
-
-    pub fn find_tuple(&self, data: &StaticTupleData) -> Option<StaticTupleId> {
-        let idx = self.tuple_to_id.binary_search_by(|&id| self.tuples[id.0 as usize].cmp(data)).ok()?;
-        Some(self.tuple_to_id[idx])
+    pub fn find_tuple_visible(&self, hash: u64) -> &[ (u64, StaticTupleId) ] {
+        let start = self.tuple_visible_to_id.partition_point(|&(h, _)| h < hash);
+        let end = start + self.tuple_visible_to_id[start..].partition_point(|&(h, _)| h == hash);
+        &self.tuple_visible_to_id[start..end]
     }
 
     pub fn find_sequence(&self, data: &StaticSequenceData) -> Option<StaticSequenceId> {
@@ -644,10 +846,9 @@ pub struct StaticValueStore {
     string_ids: LazyHashMap<Box<str>, StaticStringId>,
     symbols: Vector<Box<str>>,
     symbol_ids: LazyHashMap<Box<str>, StaticSymbolId>,
-    tuple_backings: Vector<StaticTupleBacking>,
-    tuple_backing_ids: LazyHashMap<StaticTupleBacking, StaticTupleBackingId>,
-    tuples: Vector<StaticTupleData>,
-    tuple_ids: LazyHashMap<StaticTupleData, StaticTupleId>,
+    tuple_backings: Vector<Arc<StaticTupleBacking>>,
+    tuple_views: Vector<StaticTupleView>,
+    tuple_visible_interner: LazyHashMap<u64, Vec<StaticTupleId>>,
     sequences: Vector<StaticSequenceData>,
     sequence_ids: LazyHashMap<StaticSequenceData, StaticSequenceId>,
     records: Vector<Box<[StaticRecordField]>>,
@@ -689,8 +890,8 @@ impl StaticValueStore {
             && self.tuple_backing_count() >= prefix.tuple_backing_count()
             && (0..prefix.tuple_backing_count())
                 .all(|i| self.get_tuple_backing(StaticTupleBackingId(i as u32)) == prefix.get_tuple_backing(StaticTupleBackingId(i as u32)))
-            && self.tuple_count() >= prefix.tuple_count()
-            && (0..prefix.tuple_count()).all(|i| self.get_tuple_data(StaticTupleId(i as u32)) == prefix.get_tuple_data(StaticTupleId(i as u32)))
+            && self.tuple_view_count() >= prefix.tuple_view_count()
+            && (0..prefix.tuple_view_count()).all(|i| self.get_tuple_view(i) == prefix.get_tuple_view(i))
             && self.sequence_count() >= prefix.sequence_count()
             && (0..prefix.sequence_count()).all(|i| self.get_sequence(StaticSequenceId(i as u32)) == prefix.get_sequence(StaticSequenceId(i as u32)))
             && self.record_count() >= prefix.record_count()
@@ -973,9 +1174,8 @@ impl StaticValueStore {
             symbols: Vector::new(),
             symbol_ids: LazyHashMap::default(),
             tuple_backings: Vector::new(),
-            tuple_backing_ids: LazyHashMap::default(),
-            tuples: Vector::new(),
-            tuple_ids: LazyHashMap::default(),
+            tuple_views: Vector::new(),
+            tuple_visible_interner: LazyHashMap::default(),
             sequences: Vector::new(),
             sequence_ids: LazyHashMap::default(),
             records: Vector::new(),
@@ -1006,9 +1206,8 @@ impl StaticValueStore {
             symbols: Vector::new(),
             symbol_ids: LazyHashMap::default(),
             tuple_backings: Vector::new(),
-            tuple_backing_ids: LazyHashMap::default(),
-            tuples: Vector::new(),
-            tuple_ids: LazyHashMap::default(),
+            tuple_views: Vector::new(),
+            tuple_visible_interner: LazyHashMap::default(),
             sequences: Vector::new(),
             sequence_ids: LazyHashMap::default(),
             records: Vector::new(),
@@ -1061,9 +1260,13 @@ impl StaticValueStore {
         self.frozen.as_ref().map_or(0, |f| f.tuple_backings.len()) + self.tuple_backings.len()
     }
 
+    #[inline]
+    pub fn tuple_view_count(&self) -> usize {
+        self.frozen.as_ref().map_or(0, |f| f.tuple_views.len()) + self.tuple_views.len()
+    }
+
     pub fn tuple_count(&self) -> usize {
-        let frozen_len = self.frozen.as_ref().map_or(0, |f| f.tuples.len());
-        frozen_len + self.tuples.len()
+        self.tuple_backing_count() + self.tuple_view_count()
     }
 
     #[inline]
@@ -1192,6 +1395,36 @@ impl StaticValueStore {
     ///
     /// Labels retain encounter order and must be unique by canonical Symbol spelling.
     /// Zero total arity canonicalizes to Unit.
+    fn find_existing_tuple_by_visible(
+        &self,
+        visible_hash: u64,
+        pos: &[StaticValueId],
+        labs: &[StaticSymbolId],
+        lab_vals: &[StaticValueId],
+    ) -> Option<StaticTupleId> {
+        if let Some(cands) = self.tuple_visible_interner.get(&visible_hash) {
+            for &cand in cands {
+                if self.tuple_positional_ids(cand).ok() == Some(pos)
+                    && self.tuple_labels(cand).ok() == Some(labs)
+                    && self.tuple_labeled_value_ids(cand).ok() == Some(lab_vals)
+                {
+                    return Some(cand);
+                }
+            }
+        }
+        if let Some(frozen) = &self.frozen {
+            for &(_, cand) in frozen.find_tuple_visible(visible_hash) {
+                if self.tuple_positional_ids(cand).ok() == Some(pos)
+                    && self.tuple_labels(cand).ok() == Some(labs)
+                    && self.tuple_labeled_value_ids(cand).ok() == Some(lab_vals)
+                {
+                    return Some(cand);
+                }
+            }
+        }
+        None
+    }
+
     pub fn intern_tuple_lanes(
         &mut self,
         positionals: Vec<StaticValueRef>,
@@ -1210,47 +1443,47 @@ impl StaticValueStore {
             }
         }
 
-        let pos_len = u32::try_from(positionals.len()).map_err(|_| StaticValueStoreError::InvalidPackSliceRange)?;
-        let lab_len = u32::try_from(labeled.len()).map_err(|_| StaticValueStoreError::InvalidPackSliceRange)?;
-        let (labels, labeled_values): (Vec<_>, Vec<_>) = labeled.into_iter().unzip();
-        let backing_node = StaticTupleBacking {
-            positionals: positionals.into_boxed_slice(),
-            labels: labels.into_boxed_slice(),
-            labeled_values: labeled_values.into_boxed_slice(),
-        };
-        let backing = if let Some(&id) = self.tuple_backing_ids.get(&backing_node) {
-            id
-        } else if let Some(id) = self.frozen.as_ref().and_then(|f| f.find_tuple_backing(&backing_node)) {
-            id
+        let _pos_len = u32::try_from(positionals.len()).map_err(|_| StaticValueStoreError::InvalidPackSliceRange)?;
+        let _lab_len = u32::try_from(labeled.len()).map_err(|_| StaticValueStoreError::InvalidPackSliceRange)?;
+        let pos_ids: Box<[StaticValueId]> = positionals.into_iter().map(StaticValueRef::value_id).collect();
+        let mut labels = Vec::with_capacity(labeled.len());
+        let mut lab_val_ids = Vec::with_capacity(labeled.len());
+        for (sym, val) in labeled {
+            labels.push(sym);
+            lab_val_ids.push(val.value_id());
+        }
+        let labels = labels.into_boxed_slice();
+        let lab_val_ids = lab_val_ids.into_boxed_slice();
+
+        let visible_hash = compute_tuple_visible_hash_direct(&pos_ids, &labels, &lab_val_ids);
+        let id = if let Some(existing) = self.find_existing_tuple_by_visible(visible_hash, &pos_ids, &labels, &lab_val_ids) {
+            existing
         } else {
+            let backing_node = Arc::new(StaticTupleBacking {
+                positionals: pos_ids,
+                labels,
+                labeled_values: lab_val_ids,
+                root_visible_hash: visible_hash,
+                prefix_hashes: OnceLock::new(),
+            });
             let frozen_len = self.frozen.as_ref().map_or(0, |f| f.tuple_backings.len());
-            let id = StaticTupleBackingId((frozen_len + self.tuple_backings.len()) as u32);
-            self.tuple_backings.push_back(backing_node.clone());
-            self.tuple_backing_ids.insert(backing_node, id);
-            id
-        };
-        let data = StaticTupleData {
-            backing,
-            positional_start: 0,
-            positional_len: pos_len,
-            labeled_start: 0,
-            labeled_len: lab_len,
-        };
-        let id = if let Some(&id) = self.tuple_ids.get(&data) {
-            id
-        } else if let Some(id) = self.frozen.as_ref().and_then(|f| f.find_tuple(&data)) {
-            id
-        } else {
-            let frozen_len = self.frozen.as_ref().map_or(0, |f| f.tuples.len());
-            let id = StaticTupleId((frozen_len + self.tuples.len()) as u32);
-            self.tuples.push_back(data);
-            self.tuple_ids.insert(data, id);
+            let backing_id = StaticTupleBackingId((frozen_len + self.tuple_backings.len()) as u32);
+            self.tuple_backings.push_back(backing_node);
+            let id = StaticTupleId::from_backing(backing_id);
+            let entry = self
+                .tuple_visible_interner
+                .0
+                .get_or_insert_with(im::HashMap::new)
+                .entry(visible_hash)
+                .or_default();
+            entry.push(id);
             id
         };
         Ok(self.intern(StaticValueData::Tuple(id)))
     }
 
-    /// Interns an O(1) slice of an existing static Tuple over the same backing.
+    /// Interns an O(1) slice of an existing static Tuple over the same backing,
+    /// canonicalized by visible content so `slice_id == direct_id`.
     ///
     /// Empty slices canonicalize to `Unit` after validating bounds; whole-range
     /// slices reuse the existing `StaticValueRef`.
@@ -1269,7 +1502,7 @@ impl StaticValueStore {
                 }
                 return Err(StaticValueStoreError::InvalidPackSliceRange);
             }
-            StaticValueData::Tuple(id) => *self.get_tuple_data(id)?,
+            StaticValueData::Tuple(id) => self.get_tuple_data(id)?,
             _ => return Err(StaticValueStoreError::InvalidPackSliceRange),
         };
         if pos_offset.checked_add(pos_len).ok_or(StaticValueStoreError::InvalidPackSliceRange)? > data.positional_len
@@ -1283,22 +1516,38 @@ impl StaticValueStore {
         if pos_offset == 0 && pos_len == data.positional_len && lab_offset == 0 && lab_len == data.labeled_len {
             return Ok(tuple_ref);
         }
-        let new_data = StaticTupleData {
-            backing: data.backing,
-            positional_start: data.positional_start + pos_offset,
-            positional_len: pos_len,
-            labeled_start: data.labeled_start + lab_offset,
-            labeled_len: lab_len,
-        };
-        let id = if let Some(&id) = self.tuple_ids.get(&new_data) {
-            id
-        } else if let Some(id) = self.frozen.as_ref().and_then(|f| f.find_tuple(&new_data)) {
-            id
+        let ps = (data.positional_start + pos_offset) as usize;
+        let pe = ps + pos_len as usize;
+        let ls = (data.labeled_start + lab_offset) as usize;
+        let le = ls + lab_len as usize;
+
+        let backing_arc = self.get_tuple_backing(data.backing)?.clone();
+        let visible_hash = backing_arc.slice_visible_hash(ps, pe, ls, le);
+        let pos_slice = &backing_arc.positionals[ps..pe];
+        let lab_slice = &backing_arc.labels[ls..le];
+        let lab_val_slice = &backing_arc.labeled_values[ls..le];
+
+        let id = if let Some(existing) = self.find_existing_tuple_by_visible(visible_hash, pos_slice, lab_slice, lab_val_slice) {
+            existing
         } else {
-            let frozen_len = self.frozen.as_ref().map_or(0, |f| f.tuples.len());
-            let id = StaticTupleId((frozen_len + self.tuples.len()) as u32);
-            self.tuples.push_back(new_data);
-            self.tuple_ids.insert(new_data, id);
+            let new_view = StaticTupleView {
+                backing: data.backing,
+                positional_start: ps as u32,
+                positional_len: pos_len,
+                labeled_start: ls as u32,
+                labeled_len: lab_len,
+            };
+            let frozen_len = self.frozen.as_ref().map_or(0, |f| f.tuple_views.len());
+            let view_idx = (frozen_len + self.tuple_views.len()) as u32;
+            self.tuple_views.push_back(new_view);
+            let id = StaticTupleId::from_view_index(view_idx);
+            let entry = self
+                .tuple_visible_interner
+                .0
+                .get_or_insert_with(im::HashMap::new)
+                .entry(visible_hash)
+                .or_default();
+            entry.push(id);
             id
         };
         Ok(self.intern(StaticValueData::Tuple(id)))
@@ -1408,7 +1657,7 @@ impl StaticValueStore {
     }
 
     /// Looks up a Tuple's immutable backing.
-    pub fn get_tuple_backing(&self, id: StaticTupleBackingId) -> Result<&StaticTupleBacking, StaticValueStoreError> {
+    pub fn get_tuple_backing(&self, id: StaticTupleBackingId) -> Result<&Arc<StaticTupleBacking>, StaticValueStoreError> {
         let index = id.0 as usize;
         if let Some(frozen) = &self.frozen {
             if index < frozen.tuple_backings.len() {
@@ -1422,21 +1671,46 @@ impl StaticValueStore {
         }
     }
 
-    /// Looks up the canonical lane-aware Tuple view descriptor.
-    pub fn get_tuple_data(&self, id: StaticTupleId) -> Result<&StaticTupleData, StaticValueStoreError> {
-        let index = id.0 as usize;
+    pub fn get_tuple_view(&self, index: usize) -> Result<StaticTupleView, StaticValueStoreError> {
         if let Some(frozen) = &self.frozen {
-            if index < frozen.tuples.len() {
-                return Ok(&frozen.tuples[index]);
+            if index < frozen.tuple_views.len() {
+                return Ok(frozen.tuple_views[index]);
             }
-            self.tuples.get(index - frozen.tuples.len()).ok_or(StaticValueStoreError::UnknownValue(id.0))
+            self.tuple_views
+                .get(index - frozen.tuple_views.len())
+                .copied()
+                .ok_or(StaticValueStoreError::UnknownValue(index as u32))
         } else {
-            self.tuples.get(index).ok_or(StaticValueStoreError::UnknownValue(id.0))
+            self.tuple_views.get(index).copied().ok_or(StaticValueStoreError::UnknownValue(index as u32))
+        }
+    }
+
+    /// Looks up the canonical lane-aware Tuple view descriptor.
+    pub fn get_tuple_data(&self, id: StaticTupleId) -> Result<StaticTupleData, StaticValueStoreError> {
+        if id.is_view() {
+            let view = self.get_tuple_view(id.index())?;
+            Ok(StaticTupleData {
+                backing: view.backing,
+                positional_start: view.positional_start,
+                positional_len: view.positional_len,
+                labeled_start: view.labeled_start,
+                labeled_len: view.labeled_len,
+            })
+        } else {
+            let backing_id = StaticTupleBackingId(id.0);
+            let backing = self.get_tuple_backing(backing_id)?;
+            Ok(StaticTupleData {
+                backing: backing_id,
+                positional_start: 0,
+                positional_len: backing.positionals.len() as u32,
+                labeled_start: 0,
+                labeled_len: backing.labeled_values.len() as u32,
+            })
         }
     }
 
     /// Legacy positional-only adapter. Labeled Tuples must use lane-aware accessors.
-    pub fn get_tuple(&self, id: StaticTupleId) -> Result<&[StaticValueRef], StaticValueStoreError> {
+    pub fn get_tuple(&self, id: StaticTupleId) -> Result<Vec<StaticValueRef>, StaticValueStoreError> {
         let tuple = self.get_tuple_data(id)?;
         if tuple.labeled_len != 0 {
             return Err(StaticValueStoreError::LabeledTupleRequiresLaneAccess);
@@ -1444,12 +1718,21 @@ impl StaticValueStore {
         self.tuple_positionals(id)
     }
 
-    pub fn tuple_positionals(&self, id: StaticTupleId) -> Result<&[StaticValueRef], StaticValueStoreError> {
+    /// Zero-allocation slice of positional `StaticValueId`s.
+    pub fn tuple_positional_ids(&self, id: StaticTupleId) -> Result<&[StaticValueId], StaticValueStoreError> {
         let data = self.get_tuple_data(id)?;
         let backing = self.get_tuple_backing(data.backing)?;
         let start = data.positional_start as usize;
         let end = start + data.positional_len as usize;
         backing.positionals.get(start..end).ok_or(StaticValueStoreError::InvalidPackSliceRange)
+    }
+
+    pub fn tuple_positionals(&self, id: StaticTupleId) -> Result<Vec<StaticValueRef>, StaticValueStoreError> {
+        Ok(self
+            .tuple_positional_ids(id)?
+            .iter()
+            .map(|&vid| StaticValueRef::new(self.id, vid))
+            .collect())
     }
 
     pub fn tuple_labels(&self, id: StaticTupleId) -> Result<&[StaticSymbolId], StaticValueStoreError> {
@@ -1460,7 +1743,8 @@ impl StaticValueStore {
         backing.labels.get(start..end).ok_or(StaticValueStoreError::InvalidPackSliceRange)
     }
 
-    pub fn tuple_labeled_values(&self, id: StaticTupleId) -> Result<&[StaticValueRef], StaticValueStoreError> {
+    /// Zero-allocation slice of labeled value `StaticValueId`s.
+    pub fn tuple_labeled_value_ids(&self, id: StaticTupleId) -> Result<&[StaticValueId], StaticValueStoreError> {
         let data = self.get_tuple_data(id)?;
         let backing = self.get_tuple_backing(data.backing)?;
         let start = data.labeled_start as usize;
@@ -1468,20 +1752,32 @@ impl StaticValueStore {
         backing.labeled_values.get(start..end).ok_or(StaticValueStoreError::InvalidPackSliceRange)
     }
 
+    pub fn tuple_labeled_values(&self, id: StaticTupleId) -> Result<Vec<StaticValueRef>, StaticValueStoreError> {
+        Ok(self
+            .tuple_labeled_value_ids(id)?
+            .iter()
+            .map(|&vid| StaticValueRef::new(self.id, vid))
+            .collect())
+    }
+
     pub fn tuple_labeled(&self, id: StaticTupleId) -> Result<Vec<(StaticSymbolId, StaticValueRef)>, StaticValueStoreError> {
         let labels = self.tuple_labels(id)?;
-        let values = self.tuple_labeled_values(id)?;
-        Ok(labels.iter().copied().zip(values.iter().copied()).collect())
+        let values = self.tuple_labeled_value_ids(id)?;
+        Ok(labels
+            .iter()
+            .copied()
+            .zip(values.iter().map(|&vid| StaticValueRef::new(self.id, vid)))
+            .collect())
     }
 
     pub fn tuple_value_at(&self, id: StaticTupleId, index: usize) -> Result<StaticValueRef, StaticValueStoreError> {
-        let positionals = self.tuple_positionals(id)?;
+        let positionals = self.tuple_positional_ids(id)?;
         if index < positionals.len() {
-            return Ok(positionals[index]);
+            return Ok(StaticValueRef::new(self.id, positionals[index]));
         }
-        self.tuple_labeled_values(id)?
+        self.tuple_labeled_value_ids(id)?
             .get(index - positionals.len())
-            .copied()
+            .map(|&vid| StaticValueRef::new(self.id, vid))
             .ok_or(StaticValueStoreError::UnknownValue(id.0))
     }
 
@@ -2450,17 +2746,17 @@ impl StaticValueStore {
             (StaticValueData::SelectorPattern(a), StaticValueData::SelectorPattern(b)) => a == b,
             (StaticValueData::Type(a) | StaticValueData::TestCarrier(a), StaticValueData::Type(b) | StaticValueData::TestCarrier(b)) => a == b,
             (StaticValueData::Tuple(a), StaticValueData::Tuple(b)) => {
-                let left_pos = self.tuple_positionals(*a)?;
-                let right_pos = self.tuple_positionals(*b)?;
+                let left_pos = self.tuple_positional_ids(*a)?;
+                let right_pos = self.tuple_positional_ids(*b)?;
                 let left_labels = self.tuple_labels(*a)?;
                 let right_labels = self.tuple_labels(*b)?;
-                let left_lab_vals = self.tuple_labeled_values(*a)?;
-                let right_lab_vals = self.tuple_labeled_values(*b)?;
+                let left_lab_vals = self.tuple_labeled_value_ids(*a)?;
+                let right_lab_vals = self.tuple_labeled_value_ids(*b)?;
                 if left_pos.len() != right_pos.len() || left_labels.len() != right_labels.len() {
                     return Ok(false);
                 }
                 for (&left_value, &right_value) in left_pos.iter().zip(right_pos.iter()) {
-                    if !self.semantic_eq(left_value, right_value)? {
+                    if !self.semantic_eq(StaticValueRef::new(self.id, left_value), StaticValueRef::new(self.id, right_value))? {
                         return Ok(false);
                     }
                 }
@@ -2472,7 +2768,9 @@ impl StaticValueStore {
                 {
                     let left_spelling = self.get_symbol(left_label).ok_or(StaticValueStoreError::UnknownValue(left_label.0))?;
                     let right_spelling = self.get_symbol(right_label).ok_or(StaticValueStoreError::UnknownValue(right_label.0))?;
-                    if left_spelling != right_spelling || !self.semantic_eq(left_value, right_value)? {
+                    if left_spelling != right_spelling
+                        || !self.semantic_eq(StaticValueRef::new(self.id, left_value), StaticValueRef::new(self.id, right_value))?
+                    {
                         return Ok(false);
                     }
                 }
@@ -2595,18 +2893,18 @@ impl StaticValueStore {
             }
             StaticValueData::Tuple(id) => {
                 hash.byte(8);
-                let positionals = self.tuple_positionals(*id)?;
+                let positionals = self.tuple_positional_ids(*id)?;
                 let labels = self.tuple_labels(*id)?;
-                let labeled_values = self.tuple_labeled_values(*id)?;
+                let labeled_values = self.tuple_labeled_value_ids(*id)?;
                 hash.u64(positionals.len() as u64);
                 hash.u64(labels.len() as u64);
-                for child in positionals.iter() {
-                    hash.u64(self.content_fingerprint(*child)?);
+                for &child in positionals {
+                    hash.u64(self.content_fingerprint(StaticValueRef::new(self.id, child))?);
                 }
-                for (label, child) in labels.iter().copied().zip(labeled_values.iter().copied()) {
+                for (&label, &child) in labels.iter().zip(labeled_values.iter()) {
                     let spelling = self.get_symbol(label).ok_or(StaticValueStoreError::UnknownValue(label.0))?;
                     hash.bytes(spelling.as_bytes());
-                    hash.u64(self.content_fingerprint(child)?);
+                    hash.u64(self.content_fingerprint(StaticValueRef::new(self.id, child))?);
                 }
             }
             StaticValueData::Sequence(id) => {
@@ -2726,18 +3024,18 @@ impl StaticValueStore {
             }
             StaticValueData::Tuple(id) => {
                 hash.byte(8);
-                let positionals = self.tuple_positionals(*id)?;
+                let positionals = self.tuple_positional_ids(*id)?;
                 let labels = self.tuple_labels(*id)?;
-                let labeled_values = self.tuple_labeled_values(*id)?;
+                let labeled_values = self.tuple_labeled_value_ids(*id)?;
                 hash.u64(positionals.len() as u64);
                 hash.u64(labels.len() as u64);
-                for child in positionals.iter() {
-                    hash.u64(self.semantic_hash(*child)?);
+                for &child in positionals {
+                    hash.u64(self.semantic_hash(StaticValueRef::new(self.id, child))?);
                 }
-                for (label, child) in labels.iter().copied().zip(labeled_values.iter().copied()) {
+                for (&label, &child) in labels.iter().zip(labeled_values.iter()) {
                     let spelling = self.get_symbol(label).ok_or(StaticValueStoreError::UnknownValue(label.0))?;
                     hash.bytes(spelling.as_bytes());
-                    hash.u64(self.semantic_hash(child)?);
+                    hash.u64(self.semantic_hash(StaticValueRef::new(self.id, child))?);
                 }
             }
             StaticValueData::Sequence(id) => {
@@ -3124,6 +3422,7 @@ mod persistent_root_tests {
             store.content_fingerprint(direct).unwrap(),
             "content_fingerprint must depend on visible elements, not backing ID"
         );
+        assert_eq!(sub, direct, "canonical visible-content interner must yield identical StaticValueRef for slice and direct tuple");
         let StaticValueData::Tuple(sub_id) = store.get(sub).unwrap() else {
             panic!("expected Tuple");
         };
@@ -3135,6 +3434,11 @@ mod persistent_root_tests {
             store.get_tuple_data(*root_id).unwrap().backing,
             "O(1) slice must share backing"
         );
+        // Also test reverse order: direct created before slice!
+        let direct2 = store.intern_tuple_lanes(vec![a, b], vec![(name, t_str)]).unwrap();
+        let root2 = store.intern_tuple_lanes(vec![c, a, b], vec![(ready, t_true), (name, t_str)]).unwrap();
+        let sub2 = store.intern_tuple_slice(root2, 1, 2, 1, 1).unwrap();
+        assert_eq!(sub2, direct2, "slice of existing direct tuple must canonicalize to direct2");
         assert!(store.intern_tuple_slice(root, 3, 1, 0, 0).is_err());
     }
 }

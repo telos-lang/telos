@@ -64,7 +64,72 @@ pub struct VirtualShapePlan {
     pub leaf_count: u16,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ProjectionPlan {
+    Scalar(u16),
+    VirtualSubshape,
+    MaterializedLeaf,
+    Unsupported,
+}
+
 impl VirtualShapePlan {
+    pub fn plan_projection(&self, path: &[u32]) -> ProjectionPlan {
+        if path.is_empty() {
+            return ProjectionPlan::VirtualSubshape;
+        }
+        let first = path[0];
+        for comp in self.components.iter() {
+            match comp {
+                VirtualComponentPlan::Scalar {
+                    logical_component,
+                    leaf_offset,
+                } if *logical_component == first => {
+                    return if path.len() == 1 {
+                        ProjectionPlan::Scalar(*leaf_offset)
+                    } else {
+                        ProjectionPlan::Unsupported
+                    };
+                }
+                VirtualComponentPlan::NestedProduct {
+                    logical_component,
+                    leaf_offset,
+                    shape,
+                } if *logical_component == first => {
+                    if path.len() == 1 {
+                        return ProjectionPlan::VirtualSubshape;
+                    }
+                    return match shape.plan_projection(&path[1..]) {
+                        ProjectionPlan::Scalar(sub) => ProjectionPlan::Scalar(leaf_offset + sub),
+                        other => other,
+                    };
+                }
+                _ => {}
+            }
+        }
+        ProjectionPlan::Unsupported
+    }
+
+    pub fn validate_invariants(&self) -> bool {
+        let mut expected_offset = 0u16;
+        for comp in self.components.iter() {
+            match comp {
+                VirtualComponentPlan::Scalar { leaf_offset, .. } => {
+                    if *leaf_offset != expected_offset {
+                        return false;
+                    }
+                    expected_offset += 1;
+                }
+                VirtualComponentPlan::NestedProduct { leaf_offset, shape, .. } => {
+                    if *leaf_offset != expected_offset || !shape.validate_invariants() {
+                        return false;
+                    }
+                    expected_offset += shape.leaf_count;
+                }
+            }
+        }
+        expected_offset == self.leaf_count
+    }
+
     pub fn scalar_offset_for_path(&self, path: &[u32]) -> Option<u16> {
         if path.is_empty() {
             return None;
@@ -283,8 +348,20 @@ impl<'a> ProductPlanner<'a> {
         self.lowering?.bindings.get(&range).copied()
     }
 
+    fn has_represented_storage(&self, owner: &telos_semantic::identity::DeclarationId) -> bool {
+        self.lowering.is_some_and(|lowering| {
+            lowering.attribute_representations.keys().any(|storage| {
+                matches!(
+                    storage,
+                    telos_semantic::attribute_analysis::AttributeStorageId::DataComponent(comp) if &comp.owner == owner
+                )
+            })
+        })
+    }
+
     /// Recursively builds a `VirtualShapePlan` for a data or variant construction expression.
-    pub fn build_virtual_shape(&self, expr: &Expr, current_leaf_offset: u16, depth: usize) -> Option<VirtualShapePlan> {
+    /// Every nested sub-shape uses 0-based child-local leaf offsets (`O-A01`).
+    pub fn build_virtual_shape(&self, expr: &Expr, depth: usize) -> Option<VirtualShapePlan> {
         if depth > 4 {
             return None;
         }
@@ -305,8 +382,8 @@ impl<'a> ProductPlanner<'a> {
                     arity,
                     construction,
                 } => {
-                    if *arity == 0 {
-                        return None; // Nullary already immediate
+                    if *arity == 0 || self.has_represented_storage(&constructor.owner) {
+                        return None; // Nullary already immediate; @Represent keeps exact adapter effects
                     }
                     let args = match expr {
                         Expr::AssociatedInvoke(inv) => &inv.args,
@@ -323,9 +400,9 @@ impl<'a> ProductPlanner<'a> {
                         }
                     }
 
-                    // Build components
+                    // Build components with strict 0-based child-local offsets
                     let mut components = Vec::new();
-                    let mut leaf_offset = current_leaf_offset;
+                    let mut leaf_offset = 0u16;
                     for (arg_idx, comp_idx) in construction.argument_to_component.iter().enumerate() {
                         let arg_expr = match &args[arg_idx] {
                             PackItem::Positional { expr, .. } => expr,
@@ -334,7 +411,7 @@ impl<'a> ProductPlanner<'a> {
                         };
 
                         // Check if nested product construction
-                        if let Some(nested_shape) = self.build_virtual_shape(arg_expr, leaf_offset, depth + 1) {
+                        if let Some(nested_shape) = self.build_virtual_shape(arg_expr, depth + 1) {
                             let leaf_count = nested_shape.leaf_count;
                             components.push(VirtualComponentPlan::NestedProduct {
                                 logical_component: *comp_idx,
@@ -350,18 +427,20 @@ impl<'a> ProductPlanner<'a> {
                             leaf_offset += 1;
                         }
                     }
-                    let leaf_count = leaf_offset - current_leaf_offset;
+                    let leaf_count = leaf_offset;
                     if leaf_count as usize > MAX_VIRTUAL_PRODUCT_LEAVES {
                         return None;
                     }
-                    return Some(VirtualShapePlan {
+                    let plan = VirtualShapePlan {
                         kind: VirtualProductKind::Data {
                             constructor: constructor.clone(),
                             construction: construction.clone(),
                         },
                         components: components.into_boxed_slice(),
                         leaf_count,
-                    });
+                    };
+                    debug_assert!(plan.validate_invariants());
+                    return Some(plan);
                 }
                 AssociatedLoweringSpec::ConstructVariant { variant, arity, .. } => {
                     // Case witness dispatch needs the allocated value, not just its payload.
@@ -375,7 +454,7 @@ impl<'a> ProductPlanner<'a> {
                     }
                     // General enum case payload is treated as scalar leaves in P2
                     let mut components = Vec::new();
-                    let mut leaf_offset = current_leaf_offset;
+                    let mut leaf_offset = 0u16;
                     for logical_component in 0..(*arity as u32) {
                         components.push(VirtualComponentPlan::Scalar {
                             logical_component,
@@ -383,7 +462,7 @@ impl<'a> ProductPlanner<'a> {
                         });
                         leaf_offset += 1;
                     }
-                    let leaf_count = leaf_offset - current_leaf_offset;
+                    let leaf_count = leaf_offset;
                     if leaf_count as usize > MAX_VIRTUAL_PRODUCT_LEAVES {
                         return None;
                     }
@@ -409,14 +488,14 @@ impl<'a> ProductPlanner<'a> {
                 .find(|(site, _)| site.range == rec.range && site.kind == LoweringSiteKind::AssociatedInvoke)
                 .map(|(_, s)| s)
             {
-                if *arity == 0 {
+                if *arity == 0 || self.has_represented_storage(&constructor.owner) {
                     return None;
                 }
                 let mut components = Vec::new();
-                let mut leaf_offset = current_leaf_offset;
+                let mut leaf_offset = 0u16;
                 for (arg_idx, comp_idx) in construction.argument_to_component.iter().enumerate() {
                     let entry = &rec.entries[arg_idx];
-                    if let Some(nested_shape) = self.build_virtual_shape(&entry.value, leaf_offset, depth + 1) {
+                    if let Some(nested_shape) = self.build_virtual_shape(&entry.value, depth + 1) {
                         let leaf_count = nested_shape.leaf_count;
                         components.push(VirtualComponentPlan::NestedProduct {
                             logical_component: *comp_idx,
@@ -432,18 +511,20 @@ impl<'a> ProductPlanner<'a> {
                         leaf_offset += 1;
                     }
                 }
-                let leaf_count = leaf_offset - current_leaf_offset;
+                let leaf_count = leaf_offset;
                 if leaf_count as usize > MAX_VIRTUAL_PRODUCT_LEAVES {
                     return None;
                 }
-                return Some(VirtualShapePlan {
+                let plan = VirtualShapePlan {
                     kind: VirtualProductKind::Data {
                         constructor: constructor.clone(),
                         construction: construction.clone(),
                     },
                     components: components.into_boxed_slice(),
                     leaf_count,
-                });
+                };
+                debug_assert!(plan.validate_invariants());
+                return Some(plan);
             }
         }
 
@@ -456,14 +537,19 @@ impl<'a> ProductPlanner<'a> {
                         return None; // Zero arity is Unit
                     }
                     let mut components = Vec::new();
-                    let mut leaf_offset = current_leaf_offset;
+                    let mut leaf_offset = 0u16;
                     for (comp_idx, entry) in t.entries.iter().enumerate() {
                         let comp_expr = match entry {
                             telos_ast::ast::TupleLiteralEntry::Positional { expr, .. } => expr,
-                            telos_ast::ast::TupleLiteralEntry::Labeled { value, .. } => value,
-                            telos_ast::ast::TupleLiteralEntry::Expand { .. } => return None,
+                            telos_ast::ast::TupleLiteralEntry::Labeled {
+                                label: telos_ast::ast::ProductLabel::Static { .. },
+                                value,
+                                ..
+                            } => value,
+                            telos_ast::ast::TupleLiteralEntry::Labeled { .. }
+                            | telos_ast::ast::TupleLiteralEntry::Expand { .. } => return None,
                         };
-                        if let Some(nested_shape) = self.build_virtual_shape(comp_expr, leaf_offset, depth + 1) {
+                        if let Some(nested_shape) = self.build_virtual_shape(comp_expr, depth + 1) {
                             let leaf_count = nested_shape.leaf_count;
                             components.push(VirtualComponentPlan::NestedProduct {
                                 logical_component: comp_idx as u32,
@@ -479,15 +565,17 @@ impl<'a> ProductPlanner<'a> {
                             leaf_offset += 1;
                         }
                     }
-                    let leaf_count = leaf_offset - current_leaf_offset;
+                    let leaf_count = leaf_offset;
                     if leaf_count as usize > MAX_VIRTUAL_PRODUCT_LEAVES {
                         return None;
                     }
-                    return Some(VirtualShapePlan {
+                    let plan = VirtualShapePlan {
                         kind: VirtualProductKind::Tuple { spec },
                         components: components.into_boxed_slice(),
                         leaf_count,
-                    });
+                    };
+                    debug_assert!(plan.validate_invariants());
+                    return Some(plan);
                 }
             }
         }
@@ -500,13 +588,13 @@ impl<'a> ProductPlanner<'a> {
                         return None; // Zero arity is Unit
                     }
                     let mut components = Vec::new();
-                    let mut leaf_offset = current_leaf_offset;
+                    let mut leaf_offset = 0u16;
                     for (entry_idx, comp_idx) in source_to_logical.iter().enumerate() {
                         let entry = match &r.entries[entry_idx] {
                             telos_ast::ast::RecordLiteralEntry::Field(field) => field,
                             telos_ast::ast::RecordLiteralEntry::Expansion { .. } => return None,
                         };
-                        if let Some(nested_shape) = self.build_virtual_shape(&entry.value, leaf_offset, depth + 1) {
+                        if let Some(nested_shape) = self.build_virtual_shape(&entry.value, depth + 1) {
                             let leaf_count = nested_shape.leaf_count;
                             components.push(VirtualComponentPlan::NestedProduct {
                                 logical_component: *comp_idx,
@@ -522,7 +610,7 @@ impl<'a> ProductPlanner<'a> {
                             leaf_offset += 1;
                         }
                     }
-                    let leaf_count = leaf_offset - current_leaf_offset;
+                    let leaf_count = leaf_offset;
                     if leaf_count as usize > MAX_VIRTUAL_PRODUCT_LEAVES {
                         return None;
                     }
@@ -579,7 +667,7 @@ impl<'a> ProductPlanner<'a> {
                 // Analyze initializer BEFORE inserting into scope
                 let shape = if let Some(init_expr) = &binding.value {
                     self.visit_expression(init_expr, UseContext::Value);
-                    self.build_virtual_shape(init_expr, 0, 0)
+                    self.build_virtual_shape(init_expr, 0)
                 } else {
                     None
                 };
@@ -753,8 +841,11 @@ impl<'a> ProductPlanner<'a> {
                         self.visit_expression(curr_expr, UseContext::DataProjection(&path));
                         return;
                     }
-                    // If root is a direct constructor, record ephemeral projection
-                    if let Some(shape) = self.build_virtual_shape(curr_expr, 0, 0) {
+                    // If root is a direct constructor, record ephemeral projection (only when optimization is Enabled & path resolves to a scalar leaf)
+                    if self.mode == ProductOptimizationMode::Enabled
+                        && let Some(shape) = self.build_virtual_shape(curr_expr, 0)
+                        && matches!(shape.plan_projection(&path), ProjectionPlan::Scalar(_))
+                    {
                         self.ephemeral_projections.insert(expr.range(), (shape, path.into_boxed_slice()));
                         self.visit_expression(curr_expr, UseContext::Value);
                         return;

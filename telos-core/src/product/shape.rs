@@ -23,23 +23,102 @@ pub enum AnonymousProductKind {
 }
 
 /// Coordinate shape for a Tuple product.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct TupleProductShape {
     pub positional_len: u32,
     pub labels: Box<[Symbol]>,
+    /// Sorted `(label, offset_in_labels)` index built when `labels.len() >= 12`
+    /// for O(log L) label lookup without HashMap/SipHash overhead.
+    label_index: Option<Box<[(Symbol, u32)]>>,
+}
+
+impl PartialEq for TupleProductShape {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        self.positional_len == other.positional_len && self.labels == other.labels
+    }
+}
+
+impl Eq for TupleProductShape {}
+
+impl std::hash::Hash for TupleProductShape {
+    #[inline]
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.positional_len.hash(state);
+        self.labels.hash(state);
+    }
 }
 
 impl TupleProductShape {
-    pub fn new(positional_len: u32, labels: Box<[Symbol]>) -> Self {
-        // Assert label uniqueness
-        for (i, label) in labels.iter().enumerate() {
-            assert!(!labels[..i].contains(label), "Tuple shape labels must be unique");
+    const BINARY_SEARCH_THRESHOLD: usize = 12;
+
+    fn build_label_index(labels: &[Symbol]) -> Option<Box<[(Symbol, u32)]>> {
+        if labels.len() < Self::BINARY_SEARCH_THRESHOLD {
+            return None;
         }
-        Self { positional_len, labels }
+        let mut entries: Vec<(Symbol, u32)> = labels.iter().copied().enumerate().map(|(i, s)| (s, i as u32)).collect();
+        entries.sort_unstable_by_key(|&(s, _)| s.0);
+        Some(entries.into_boxed_slice())
+    }
+
+    pub fn try_new(positional_len: u32, labels: Box<[Symbol]>) -> Result<Self, &'static str> {
+        if let Some(index) = Self::build_label_index(&labels) {
+            if index.windows(2).any(|w| w[0].0 == w[1].0) {
+                return Err("Tuple shape labels must be unique");
+            }
+            return Ok(Self {
+                positional_len,
+                labels,
+                label_index: Some(index),
+            });
+        }
+        for (i, label) in labels.iter().enumerate() {
+            if labels[..i].contains(label) {
+                return Err("Tuple shape labels must be unique");
+            }
+        }
+        Ok(Self {
+            positional_len,
+            labels,
+            label_index: None,
+        })
+    }
+
+    pub fn try_new_trusted_unique(positional_len: u32, labels: Box<[Symbol]>) -> Self {
+        let label_index = Self::build_label_index(&labels);
+        Self {
+            positional_len,
+            labels,
+            label_index,
+        }
+    }
+
+    pub fn new(positional_len: u32, labels: Box<[Symbol]>) -> Self {
+        Self::try_new(positional_len, labels).expect("Tuple shape labels must be unique")
     }
 
     pub fn total_len(&self) -> u32 {
         self.positional_len + self.labels.len() as u32
+    }
+
+    /// Finds `label` within the visible slice `[lab_start .. lab_start + lab_len)`
+    /// and returns its relative offset `0..lab_len`.
+    #[inline]
+    pub fn find_label_offset(&self, lab_start: usize, lab_len: usize, label: Symbol) -> Option<usize> {
+        if let Some(index) = &self.label_index {
+            let pos = index.binary_search_by_key(&label.0, |&(s, _)| s.0).ok()?;
+            let raw_offset = index[pos].1 as usize;
+            if raw_offset >= lab_start && raw_offset < lab_start + lab_len {
+                Some(raw_offset - lab_start)
+            } else {
+                None
+            }
+        } else {
+            self.labels
+                .get(lab_start..lab_start + lab_len)?
+                .iter()
+                .position(|&candidate| candidate == label)
+        }
     }
 }
 

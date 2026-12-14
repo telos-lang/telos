@@ -187,7 +187,7 @@ pub enum FamilySpecKind {
     Pattern,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PackSendKind {
     Method,
     SubscriptGet,

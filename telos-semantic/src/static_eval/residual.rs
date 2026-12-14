@@ -155,9 +155,20 @@ pub struct StaticResidualMatch {
 
 /// Interned canonical payload of a static residual.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub enum StaticResidualTupleLabel {
-    Exact(Box<str>),
-    Dynamic(StaticEvalTerm),
+pub enum StaticResidualTupleEntry {
+    Positional(StaticEvalTerm),
+    FixedLabel {
+        label: Box<str>,
+        value: StaticEvalTerm,
+    },
+    ComputedLabel {
+        label: StaticEvalTerm,
+        value: StaticEvalTerm,
+    },
+    Expand {
+        mode: telos_ast::ast::ExpansionMode,
+        operand: StaticEvalTerm,
+    },
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -196,9 +207,7 @@ pub enum StaticResidualData {
         result_type: TypeId,
     },
     Tuple {
-        positionals: Box<[StaticEvalTerm]>,
-        labels: Box<[StaticResidualTupleLabel]>,
-        labeled_values: Box<[StaticEvalTerm]>,
+        entries: Box<[StaticResidualTupleEntry]>,
         result_type: TypeId,
     },
     Record {
@@ -245,24 +254,17 @@ impl StaticResidualData {
                 .saturating_add(labeled_values.len())
                 .saturating_add(labels.len())
                 .saturating_add(labels.iter().map(|label| label.len()).fold(0usize, usize::saturating_add)),
-            Self::Tuple {
-                positionals,
-                labels,
-                labeled_values,
-                ..
-            } => positionals
-                .len()
-                .saturating_add(labeled_values.len())
-                .saturating_add(labels.len())
-                .saturating_add(
-                    labels
-                        .iter()
-                        .map(|label| match label {
-                            StaticResidualTupleLabel::Exact(label) => label.len(),
-                            StaticResidualTupleLabel::Dynamic(_) => 1,
-                        })
-                        .fold(0usize, usize::saturating_add),
-                ),
+            Self::Tuple { entries, .. } => entries.len().saturating_add(
+                entries
+                    .iter()
+                    .map(|entry| match entry {
+                        StaticResidualTupleEntry::Positional(_) => 1,
+                        StaticResidualTupleEntry::FixedLabel { label, .. } => 1 + label.len(),
+                        StaticResidualTupleEntry::ComputedLabel { .. } => 2,
+                        StaticResidualTupleEntry::Expand { .. } => 1,
+                    })
+                    .fold(0usize, usize::saturating_add),
+            ),
             Self::Record { fields, .. } => fields.len().saturating_add(
                 fields
                     .iter()
@@ -516,26 +518,22 @@ impl StaticResidualStore {
         result_type: TypeId,
         budget: &mut impl ResidualBudget,
     ) -> Result<StaticResidualRef, StaticResidualStoreError> {
-        self.tuple_lanes(positionals, Box::new([]), Box::new([]), result_type, budget)
+        let entries = positionals
+            .into_vec()
+            .into_iter()
+            .map(StaticResidualTupleEntry::Positional)
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+        self.tuple_entries(entries, result_type, budget)
     }
 
-    pub fn tuple_lanes(
+    pub fn tuple_entries(
         &mut self,
-        positionals: Box<[StaticEvalTerm]>,
-        labels: Box<[StaticResidualTupleLabel]>,
-        labeled_values: Box<[StaticEvalTerm]>,
+        entries: Box<[StaticResidualTupleEntry]>,
         result_type: TypeId,
         budget: &mut impl ResidualBudget,
     ) -> Result<StaticResidualRef, StaticResidualStoreError> {
-        self.intern(
-            StaticResidualData::Tuple {
-                positionals,
-                labels,
-                labeled_values,
-                result_type,
-            },
-            budget,
-        )
+        self.intern(StaticResidualData::Tuple { entries, result_type }, budget)
     }
 
     pub fn record(
@@ -653,28 +651,23 @@ impl StaticResidualStore {
                     validate(term)?;
                 }
             }
-            StaticResidualData::Tuple {
-                positionals,
-                labels,
-                labeled_values,
-                ..
-            } => {
-                if labels.len() != labeled_values.len() {
-                    return Err(StaticResidualStoreError::InvalidTupleLanes);
-                }
-                let mut seen = std::collections::HashSet::with_capacity(labels.len());
-                for label in labels.iter() {
-                    match label {
-                        StaticResidualTupleLabel::Exact(label) => {
+            StaticResidualData::Tuple { entries, .. } => {
+                let mut seen = std::collections::HashSet::with_capacity(entries.len());
+                for entry in entries.iter() {
+                    match entry {
+                        StaticResidualTupleEntry::Positional(term) => validate(term)?,
+                        StaticResidualTupleEntry::FixedLabel { label, value } => {
                             if !seen.insert(label.as_ref()) {
                                 return Err(StaticResidualStoreError::DuplicateTupleLabel(label.clone()));
                             }
+                            validate(value)?;
                         }
-                        StaticResidualTupleLabel::Dynamic(term) => validate(term)?,
+                        StaticResidualTupleEntry::ComputedLabel { label, value } => {
+                            validate(label)?;
+                            validate(value)?;
+                        }
+                        StaticResidualTupleEntry::Expand { operand, .. } => validate(operand)?,
                     }
-                }
-                for term in positionals.iter().chain(labeled_values.iter()) {
-                    validate(term)?;
                 }
             }
             StaticResidualData::Record { fields, .. } => {
@@ -809,34 +802,32 @@ impl StaticResidualStore {
                     self.fingerprint_term(lv, hasher)?;
                 }
             }
-            StaticResidualData::Tuple {
-                positionals,
-                labels,
-                labeled_values,
-                result_type,
-            } => {
+            StaticResidualData::Tuple { entries, result_type } => {
                 17u8.hash(hasher);
                 result_type.hash(hasher);
-                positionals.len().hash(hasher);
-                for term in positionals.iter() {
-                    self.fingerprint_term(term, hasher)?;
-                }
-                labels.len().hash(hasher);
-                for label in labels.iter() {
-                    match label {
-                        StaticResidualTupleLabel::Exact(label) => {
+                entries.len().hash(hasher);
+                for entry in entries.iter() {
+                    match entry {
+                        StaticResidualTupleEntry::Positional(term) => {
                             0u8.hash(hasher);
-                            label.hash(hasher);
-                        }
-                        StaticResidualTupleLabel::Dynamic(term) => {
-                            1u8.hash(hasher);
                             self.fingerprint_term(term, hasher)?;
                         }
+                        StaticResidualTupleEntry::FixedLabel { label, value } => {
+                            1u8.hash(hasher);
+                            label.hash(hasher);
+                            self.fingerprint_term(value, hasher)?;
+                        }
+                        StaticResidualTupleEntry::ComputedLabel { label, value } => {
+                            2u8.hash(hasher);
+                            self.fingerprint_term(label, hasher)?;
+                            self.fingerprint_term(value, hasher)?;
+                        }
+                        StaticResidualTupleEntry::Expand { mode, operand } => {
+                            3u8.hash(hasher);
+                            mode.hash(hasher);
+                            self.fingerprint_term(operand, hasher)?;
+                        }
                     }
-                }
-                labeled_values.len().hash(hasher);
-                for term in labeled_values.iter() {
-                    self.fingerprint_term(term, hasher)?;
                 }
             }
             StaticResidualData::Record { fields, result_type } => {

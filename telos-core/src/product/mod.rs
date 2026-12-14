@@ -217,27 +217,48 @@ pub(crate) fn finish_tuple(vm: &mut VM, mut positionals: Vec<Value>, labeled: Ve
         labels.push(label);
         positionals.push(value);
     }
-    let shape = ProductShape::Tuple(TupleProductShape::new(
-        positionals.len() as u32 - labels.len() as u32,
-        labels.into_boxed_slice(),
-    ));
+    let pos_len = positionals.len() as u32 - labels.len() as u32;
+    let shape = ProductShape::Tuple(TupleProductShape::try_new_trusted_unique(pos_len, labels.into_boxed_slice()));
     let shape_id = vm.product_shapes.register(shape);
-    let layout_spec = ProductLayoutSpec::new(
-        (0..positionals.len())
-            .map(|logical_index| ProductComponentSpec {
-                logical_index: logical_index as u32,
-                repr: ProductSlotRepr::Value,
-            })
-            .collect(),
-    );
-    let layout = layout_spec.build_layout().map_err(ProductBuildError::Storage)?;
-    let layout_id = vm.heap.product_layouts.register(layout);
+    let layout_id = vm.heap.product_layouts.all_value_layout(positionals.len());
     let layout = vm
         .heap
         .product_layouts
         .get(layout_id)
         .ok_or(ProductBuildError::Storage("missing registered layout"))?;
     let storage = ProductStorage::from_values(layout_id, layout, &positionals).map_err(ProductBuildError::Storage)?;
+    let descriptor = vm
+        .anonymous_product_descriptors
+        .register(AnonymousProductKind::Tuple, shape_id, layout_id, None);
+    Ok(Value::obj(vm.heap.alloc_tuple_nonempty(descriptor, storage)))
+}
+
+/// Finalizes a Tuple directly from sealed [`CompletedArguments`] without
+/// re-zipping labels or re-running duplicate-label `HashSet` scans (`P13`).
+pub(crate) fn finish_tuple_from_completed(
+    vm: &mut VM,
+    completed: crate::heap::CompletedArguments,
+) -> Result<Value, ProductBuildError> {
+    let total = completed.positionals.len().saturating_add(completed.labeled_values.len());
+    if total == 0 {
+        return Ok(Value::unit());
+    }
+    if completed.labels.len() != completed.labeled_values.len() {
+        return Err(ProductBuildError::InvalidSpec);
+    }
+    let shape = ProductShape::Tuple(TupleProductShape::try_new_trusted_unique(
+        completed.positionals.len() as u32,
+        completed.labels.into_boxed_slice(),
+    ));
+    let shape_id = vm.product_shapes.register(shape);
+    let layout_id = vm.heap.product_layouts.all_value_layout(total);
+    let layout = vm
+        .heap
+        .product_layouts
+        .get(layout_id)
+        .ok_or(ProductBuildError::Storage("missing registered layout"))?;
+    let storage = ProductStorage::from_two_lanes(layout_id, layout, &completed.positionals, &completed.labeled_values)
+        .map_err(ProductBuildError::Storage)?;
     let descriptor = vm
         .anonymous_product_descriptors
         .register(AnonymousProductKind::Tuple, shape_id, layout_id, None);
@@ -441,6 +462,47 @@ fn materialize_exact_type(vm: &mut VM, recipe: RuntimeTypeRecipe) -> Result<Runt
 }
 
 /// Finalizes a statically-shaped Tuple from source-order component values.
+/// Finalizes a statically-shaped Tuple directly from a stack slice `[base..base + total]`
+/// without popping into a temporary `Vec` or calling `reverse()`, keeping values stack-rooted
+/// across `materialize_exact_type`.
+pub(crate) fn finish_tuple_from_spec_stack(
+    vm: &mut VM,
+    spec: &AnonymousProductConstructionLoweringSpec,
+    base: usize,
+) -> Result<Value, ProductBuildError> {
+    let AnonymousProductConstructionKind::Tuple { positional_len, labels } = &spec.kind else {
+        return Err(ProductBuildError::InvalidSpec);
+    };
+    let total = usize::try_from(*positional_len)
+        .ok()
+        .and_then(|n| n.checked_add(labels.len()))
+        .ok_or(ProductBuildError::InvalidSpec)?;
+    if base + total != vm.stack.len() || spec.layout.components.len() != total {
+        return Err(ProductBuildError::InvalidSpec);
+    }
+    if total == 0 {
+        return Ok(Value::unit());
+    }
+    let labels = labels.iter().map(|label| vm.interner.intern(label)).collect::<Vec<_>>().into_boxed_slice();
+    let shape_id = vm.product_shapes.register(ProductShape::Tuple(TupleProductShape::new(*positional_len, labels)));
+    let layout = spec.layout.build_layout().map_err(ProductBuildError::Storage)?;
+    let layout_id = vm.heap.product_layouts.register(layout);
+    let storage = {
+        let layout = vm
+            .heap
+            .product_layouts
+            .get(layout_id)
+            .ok_or(ProductBuildError::Storage("missing registered layout"))?;
+        ProductStorage::from_values(layout_id, layout, &vm.stack[base..base + total]).map_err(ProductBuildError::Storage)?
+    };
+    let exact_type = materialize_exact_type(vm, spec.type_recipe)?;
+    let descriptor = vm
+        .anonymous_product_descriptors
+        .register(AnonymousProductKind::Tuple, shape_id, layout_id, Some(exact_type));
+    vm.stack.truncate(base);
+    Ok(Value::obj(vm.heap.alloc_tuple_nonempty(descriptor, storage)))
+}
+
 pub(crate) fn finish_tuple_from_spec(
     vm: &mut VM,
     spec: &AnonymousProductConstructionLoweringSpec,

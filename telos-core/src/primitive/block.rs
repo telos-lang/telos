@@ -160,7 +160,10 @@ pub fn block_call_with_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -
     } else if let Some(view) = vm.pack_view_value(packed) {
         (view.positionals(), view.labeled_entries())
     } else if let Some(id) = packed.as_obj() {
-        if matches!(vm.heap.get(id), Object::Tuple(_) | Object::TupleSlice(_)) {
+        if vm.heap.as_metadata_tuple(id).is_some() {
+            let values = crate::typing::descriptor_materialize::materialize_metadata_tuple_all(vm, id)?;
+            (values, Vec::new())
+        } else if matches!(vm.heap.get(id), Object::Tuple(_) | Object::TupleSlice(_)) {
             let tuple = vm
                 .tuple_view(id)
                 .ok_or_else(|| RuntimeError::Internal("Tuple descriptor is unavailable".into()))?;
@@ -323,7 +326,7 @@ pub fn block_while_true_shape(vm: &mut VM, receiver: Value, args: ArgumentView) 
         ControlPhase::WhileCondition { condition: receiver, body },
     );
 
-    let layout = InvocationLayout::ordinary(0, Box::new([]));
+    let layout = InvocationLayout::ordinary(0, []);
     let view = ArgumentView::from_layout(receiver_idx, layout, caller_auth.0, caller_auth.1);
     vm.activate_function(receiver, view, source_range)
 }
@@ -332,7 +335,7 @@ pub fn block_while_true(vm: &mut VM, receiver: &Value, args: &[Value]) -> VmDriv
     let receiver_idx = vm.stack.len();
     vm.stack.push(*receiver);
     vm.stack.extend_from_slice(args);
-    let layout = InvocationLayout::ordinary(args.len(), Box::new([]));
+    let layout = InvocationLayout::ordinary(args.len(), []);
     let view = ArgumentView::from_layout(receiver_idx, layout, vm.current_access_class(), vm.current_access_origin());
     match block_while_true_shape(vm, *receiver, view)? {
         CallOutcome::Returned(v) => Ok(v),
@@ -387,7 +390,7 @@ pub fn block_on_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDri
         ControlPhase::OnBody { class: class_arg, handler },
     );
 
-    let layout = InvocationLayout::ordinary(0, Box::new([]));
+    let layout = InvocationLayout::ordinary(0, []);
     let view = ArgumentView::from_layout(receiver_idx, layout, caller_auth.0, caller_auth.1);
     vm.activate_function(receiver, view, source_range)
 }
@@ -396,7 +399,7 @@ pub fn block_on(vm: &mut VM, receiver: &Value, args: &[Value]) -> VmDriveResult<
     let receiver_idx = vm.stack.len();
     vm.stack.push(*receiver);
     vm.stack.extend_from_slice(args);
-    let layout = InvocationLayout::ordinary(args.len(), Box::new([]));
+    let layout = InvocationLayout::ordinary(args.len(), []);
     let view = ArgumentView::from_layout(receiver_idx, layout, vm.current_access_class(), vm.current_access_origin());
     match block_on_shape(vm, *receiver, view)? {
         CallOutcome::Returned(v) => Ok(v),
@@ -438,7 +441,7 @@ pub fn block_ensure_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> V
         ControlPhase::EnsureBody { cleanup },
     );
 
-    let layout = InvocationLayout::ordinary(0, Box::new([]));
+    let layout = InvocationLayout::ordinary(0, []);
     let view = ArgumentView::from_layout(receiver_idx, layout, caller_auth.0, caller_auth.1);
     vm.activate_function(receiver, view, source_range)
 }
@@ -447,7 +450,7 @@ pub fn block_ensure(vm: &mut VM, receiver: &Value, args: &[Value]) -> VmDriveRes
     let receiver_idx = vm.stack.len();
     vm.stack.push(*receiver);
     vm.stack.extend_from_slice(args);
-    let layout = InvocationLayout::ordinary(args.len(), Box::new([]));
+    let layout = InvocationLayout::ordinary(args.len(), []);
     let view = ArgumentView::from_layout(receiver_idx, layout, vm.current_access_class(), vm.current_access_origin());
     match block_ensure_shape(vm, *receiver, view)? {
         CallOutcome::Returned(v) => Ok(v),

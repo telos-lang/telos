@@ -1574,15 +1574,18 @@ fn partially_known_tuple_construction_specializes_to_the_cold_value() {
     assert!(matches!(
         residuals.get(tuple).unwrap(),
         telos_semantic::static_eval::StaticResidualData::Tuple {
-            positionals,
-            labels,
-            labeled_values,
+            entries,
             result_type: _,
-        } if labels.is_empty()
-            && labeled_values.is_empty()
-            && positionals.len() == 2
-            && positionals[0] == telos_semantic::static_eval::StaticEvalTerm::Residual(open_parameter)
-            && matches!(positionals[1], telos_semantic::static_eval::StaticEvalTerm::Value(_))
+        } if entries.len() == 2
+            && entries[0] == telos_semantic::static_eval::residual::StaticResidualTupleEntry::Positional(
+                telos_semantic::static_eval::StaticEvalTerm::Residual(open_parameter)
+            )
+            && matches!(
+                entries[1],
+                telos_semantic::static_eval::residual::StaticResidualTupleEntry::Positional(
+                    telos_semantic::static_eval::StaticEvalTerm::Value(_)
+                )
+            )
     ));
     assert_eq!(
         specialize_helper(

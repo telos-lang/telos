@@ -95,9 +95,18 @@ impl TupleSliceObject {
 ///
 /// Shares the `Tuple` language class and value semantics while deferring
 /// `TypeDescriptor` element materialization until an individual coordinate is read.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct MetadataTupleObject {
-    pub sequence_id: u32,
+    pub sequence: std::sync::Arc<crate::typing::descriptor_materialize::MetadataSequence>,
     pub start: u32,
     pub len: u32,
 }
+
+impl PartialEq for MetadataTupleObject {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        self.sequence.uid == other.sequence.uid && self.start == other.start && self.len == other.len
+    }
+}
+
+impl Eq for MetadataTupleObject {}

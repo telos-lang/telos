@@ -204,23 +204,86 @@ impl VM {
             let rhs_tuple = rhs.as_obj().filter(|id| self.heap.is_tuple_like(*id));
             match (lhs_tuple, rhs_tuple) {
                 (Some(lhs_id), Some(rhs_id)) => {
-                    let (lhs_pos, lhs_labels, lhs_vals) = if self.heap.as_metadata_tuple(lhs_id).is_some() {
-                        let vals = crate::typing::descriptor_materialize::materialize_metadata_tuple_all(self, lhs_id)?;
-                        (vals.len(), Vec::new(), vals)
-                    } else {
-                        let Some(left) = self.tuple_view(lhs_id) else { return Ok(false) };
-                        (left.positional_len(), left.labels().to_vec(), left.values())
+                    let tuple_lane_lens = |vm: &VM, id: crate::heap::ObjRef| -> Option<(usize, usize)> {
+                        if let Some(meta) = vm.heap.as_metadata_tuple(id) {
+                            Some((meta.len as usize, 0))
+                        } else {
+                            vm.tuple_view(id).map(|v| (v.positional_len(), v.labeled_len()))
+                        }
                     };
-                    let (rhs_pos, rhs_labels, rhs_vals) = if self.heap.as_metadata_tuple(rhs_id).is_some() {
-                        let vals = crate::typing::descriptor_materialize::materialize_metadata_tuple_all(self, rhs_id)?;
-                        (vals.len(), Vec::new(), vals)
-                    } else {
-                        let Some(right) = self.tuple_view(rhs_id) else { return Ok(false) };
-                        (right.positional_len(), right.labels().to_vec(), right.values())
+                    let Some((lhs_pos, lhs_lab)) = tuple_lane_lens(self, lhs_id) else {
+                        return Ok(false);
                     };
-                    if lhs_pos != rhs_pos || lhs_labels != rhs_labels {
+                    let Some((rhs_pos, rhs_lab)) = tuple_lane_lens(self, rhs_id) else {
+                        return Ok(false);
+                    };
+                    if (lhs_pos, lhs_lab) != (rhs_pos, rhs_lab) {
                         return Ok(false);
                     }
+                    if let (Some(left_meta), Some(right_meta)) = (self.heap.as_metadata_tuple(lhs_id), self.heap.as_metadata_tuple(rhs_id))
+                        && left_meta == right_meta
+                    {
+                        continue;
+                    }
+                    let depth = self.temp_root_depth();
+                    self.push_temp_root(lhs);
+                    self.push_temp_root(rhs);
+                    let lhs_is_meta = self.heap.as_metadata_tuple(lhs_id).is_some();
+                    let rhs_is_meta = self.heap.as_metadata_tuple(rhs_id).is_some();
+                    let lhs_vals = if lhs_is_meta {
+                        let vals = match crate::typing::descriptor_materialize::materialize_metadata_tuple_all(self, lhs_id) {
+                            Ok(v) => v,
+                            Err(e) => {
+                                self.truncate_temp_roots(depth);
+                                return Err(e.into());
+                            }
+                        };
+                        for &v in &vals {
+                            self.push_temp_root(v);
+                        }
+                        vals
+                    } else {
+                        let Some(left) = self.tuple_view(lhs_id) else {
+                            self.truncate_temp_roots(depth);
+                            return Ok(false);
+                        };
+                        let vals = left.values();
+                        if rhs_is_meta {
+                            for &v in &vals {
+                                self.push_temp_root(v);
+                            }
+                        }
+                        vals
+                    };
+                    let rhs_vals = if rhs_is_meta {
+                        let vals = match crate::typing::descriptor_materialize::materialize_metadata_tuple_all(self, rhs_id) {
+                            Ok(v) => v,
+                            Err(e) => {
+                                self.truncate_temp_roots(depth);
+                                return Err(e.into());
+                            }
+                        };
+                        for &v in &vals {
+                            self.push_temp_root(v);
+                        }
+                        vals
+                    } else {
+                        let Some(right) = self.tuple_view(rhs_id) else {
+                            self.truncate_temp_roots(depth);
+                            return Ok(false);
+                        };
+                        let lhs_labels = if lhs_is_meta {
+                            Vec::new()
+                        } else {
+                            self.tuple_view(lhs_id).map(|v| v.labels().to_vec()).unwrap_or_default()
+                        };
+                        if lhs_labels != right.labels() {
+                            self.truncate_temp_roots(depth);
+                            return Ok(false);
+                        }
+                        right.values()
+                    };
+                    pending.push(Work::ReleaseRoots(depth));
                     pending.extend(lhs_vals.into_iter().zip(rhs_vals).rev().map(|(a, b)| Work::Compare(a, b)));
                     continue;
                 }

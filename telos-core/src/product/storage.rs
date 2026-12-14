@@ -5,41 +5,56 @@ use crate::interner::Symbol;
 use crate::value::Value;
 
 #[derive(Debug, Clone)]
-enum ProductWords {
-    Inline { len: u8, words: [u64; 2] },
-    Heap(Box<[u64]>),
+enum ProductStorageInner {
+    Inline {
+        layout: ProductLayoutId,
+        len: u8,
+        words: [u64; 2],
+    },
+    Heap {
+        layout: ProductLayoutId,
+        words: Box<[u64]>,
+    },
 }
 
-impl ProductWords {
+impl ProductStorageInner {
+    #[inline]
+    fn layout_id(&self) -> ProductLayoutId {
+        match self {
+            Self::Inline { layout, .. } | Self::Heap { layout, .. } => *layout,
+        }
+    }
+
     #[inline]
     fn as_slice(&self) -> &[u64] {
         match self {
-            Self::Inline { len, words } => &words[..usize::from(*len)],
-            Self::Heap(slice) => slice,
+            Self::Inline { len, words, .. } => &words[..usize::from(*len)],
+            Self::Heap { words, .. } => words,
         }
     }
 
     #[inline]
     fn as_mut_slice(&mut self) -> &mut [u64] {
         match self {
-            Self::Inline { len, words } => &mut words[..usize::from(*len)],
-            Self::Heap(slice) => slice,
+            Self::Inline { len, words, .. } => &mut words[..usize::from(*len)],
+            Self::Heap { words, .. } => words,
         }
     }
 }
 
-impl PartialEq for ProductWords {
+impl PartialEq for ProductStorageInner {
     #[inline]
     fn eq(&self, other: &Self) -> bool {
-        self.as_slice() == other.as_slice()
+        self.layout_id() == other.layout_id() && self.as_slice() == other.as_slice()
     }
 }
 
-impl Eq for ProductWords {}
+impl Eq for ProductStorageInner {}
 
-impl std::hash::Hash for ProductWords {
+impl std::hash::Hash for ProductStorageInner {
     #[inline]
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.layout_id().hash(state);
         self.as_slice().hash(state);
     }
 }
@@ -47,26 +62,28 @@ impl std::hash::Hash for ProductWords {
 /// Word-packed storage buffer for one product instance.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProductStorage {
-    layout: ProductLayoutId,
-    words: ProductWords,
+    inner: ProductStorageInner,
 }
+
+const _: () = assert!(std::mem::size_of::<ProductStorage>() == 24);
 
 impl ProductStorage {
     /// Returns the layout ID of this storage.
+    #[inline]
     pub fn layout_id(&self) -> ProductLayoutId {
-        self.layout
+        self.inner.layout_id()
     }
 
     /// Returns the raw word slice.
     #[inline]
     pub fn words(&self) -> &[u64] {
-        self.words.as_slice()
+        self.inner.as_slice()
     }
 
     /// Returns the number of 64-bit words in this storage buffer.
     #[inline]
     pub fn word_len(&self) -> usize {
-        self.words.as_slice().len()
+        self.inner.as_slice().len()
     }
 
     /// Encodes exactly one complete product before publication to the heap.
@@ -81,24 +98,51 @@ impl ProductStorage {
         Ok(storage)
     }
 
+    /// Encodes exactly one complete product from two contiguous lanes (`positionals`, `labeled_values`)
+    /// without intermediate `Vec` concatenation (`P13`).
+    pub fn from_two_lanes(
+        layout_id: ProductLayoutId,
+        layout: &ProductLayout,
+        positionals: &[Value],
+        labeled_values: &[Value],
+    ) -> Result<Self, &'static str> {
+        let total = positionals.len().saturating_add(labeled_values.len());
+        if total != layout.components.len() {
+            return Err("product component count does not match layout");
+        }
+        let mut storage = Self::new(layout_id, layout);
+        for (index, value) in positionals.iter().copied().enumerate() {
+            storage.store_component(layout, index as u32, value)?;
+        }
+        let pos_len = positionals.len();
+        for (offset, value) in labeled_values.iter().copied().enumerate() {
+            storage.store_component(layout, (pos_len + offset) as u32, value)?;
+        }
+        Ok(storage)
+    }
+
     /// Allocates zeroed product storage matching the specified layout.
     #[inline]
     pub fn new(layout_id: ProductLayoutId, layout: &ProductLayout) -> Self {
         let word_len = layout.word_len as usize;
-        let words = if word_len <= 2 {
-            ProductWords::Inline {
+        let inner = if word_len <= 2 {
+            ProductStorageInner::Inline {
+                layout: layout_id,
                 len: word_len as u8,
                 words: [0u64; 2],
             }
         } else {
-            ProductWords::Heap(vec![0u64; word_len].into_boxed_slice())
+            ProductStorageInner::Heap {
+                layout: layout_id,
+                words: vec![0u64; word_len].into_boxed_slice(),
+            }
         };
-        Self { layout: layout_id, words }
+        Self { inner }
     }
 
     /// Stores a component into the storage buffer according to its physical layout.
     pub fn store_component(&mut self, layout: &ProductLayout, logical_index: u32, value: Value) -> Result<(), &'static str> {
-        let words = self.words.as_mut_slice();
+        let words = self.inner.as_mut_slice();
         if layout.word_len as usize != words.len() {
             return Err("storage size does not match layout word count");
         }
@@ -134,7 +178,7 @@ impl ProductStorage {
     /// Loads a component from the storage buffer as a uniform `Value`.
     #[inline]
     pub fn load_component(&self, layout: &ProductLayout, logical_index: u32) -> Result<Value, &'static str> {
-        let words = self.words.as_slice();
+        let words = self.inner.as_slice();
         if layout.word_len as usize != words.len() {
             return Err("storage size does not match layout word count");
         }

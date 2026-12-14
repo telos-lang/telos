@@ -2058,7 +2058,7 @@ fn register_static_value_type_roots(
         StaticValueData::Type(ty) | StaticValueData::TestCarrier(ty) => roots.ty(*ty)?,
         StaticValueData::Tuple(id) => {
             if let Ok(items) = store.get_tuple(*id) {
-                for &item in items {
+                for item in items {
                     register_static_value_type_roots(roots, store, item, seen, depth + 1)?;
                 }
             }

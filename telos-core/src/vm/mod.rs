@@ -202,6 +202,16 @@ pub struct RuntimeRoots {
     pub entry: Option<ObjRef>,
 }
 
+/// Key for `VM::dynamic_selector_cache` (`P09`), avoiding selector string
+/// encode->decode round-trips on repeated dynamic `InvokePack` calls.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct DynamicSelectorKey {
+    pub(crate) base: Symbol,
+    pub(crate) kind: crate::bytecode::PackSendKind,
+    pub(crate) positionals: u16,
+    pub(crate) labels: crate::method::SmallLabelSlice,
+}
+
 /// A terminal scheduler-owned Fiber failure that has no completion observer.
 ///
 /// The record owns both handles needed for later diagnostic reporting. Keeping
@@ -605,12 +615,10 @@ pub struct VM {
     pub product_shapes: crate::product::ProductShapeRegistry,
     /// Anonymous product descriptor registry (LANG005.C1.P3).
     pub anonymous_product_descriptors: crate::product::RuntimeAnonymousProductDescriptorRegistry,
-    /// Committed immutable descriptor plan sequences backing lazy `MetadataTupleObject`s.
-    pub(crate) metadata_sequences: Vec<crate::typing::descriptor_materialize::MetadataSequencePlans>,
-    /// Counter of individual `MetadataTupleObject` element materializations (P10/P11).
-    pub metadata_element_reifications: u64,
-    /// Counter of rest-capture invocations satisfied without materializing a `Tuple` (P08).
-    pub virtual_rest_elisions: u64,
+    /// GC-weak cache of materialized `MetadataTupleObject` elements keyed by `(sequence.uid, abs_index)`.
+    pub(crate) metadata_element_cache: HashMap<(u64, u32), Value>,
+    /// Bounded cache mapping dynamic pack call shapes to interned selector symbols (`P09`).
+    pub(crate) dynamic_selector_cache: HashMap<DynamicSelectorKey, Symbol>,
     /// Product optimization mode seam (LANG005.C1.P2).
     pub product_optimization_mode: crate::compiler::lib::product_opt::ProductOptimizationMode,
     /// Optional cooperative execution budget / cancellation control installed by an embedder.

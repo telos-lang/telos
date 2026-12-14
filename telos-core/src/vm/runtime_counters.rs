@@ -252,6 +252,22 @@ impl RuntimeIntrinsicCounters {
     }
 }
 
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct TuplePhysicalCounters {
+    pub metadata_element_reifications: u64,
+    pub virtual_rest_elisions: u64,
+    pub virtual_rest_activations: u64,
+    pub virtual_rest_forwards: u64,
+    pub virtual_rest_materializations: u64,
+    pub reflect_tuple_counts: u64,
+    pub reflect_tuple_lookups: u64,
+    pub dynamic_selector_cache_hits: u64,
+    pub dynamic_selector_cache_misses: u64,
+    pub tuple_layout_cache_hits: u64,
+    pub tuple_pattern_label_hits: u64,
+    pub tuple_at_intrinsic_hits: u64,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct RuntimeCounters {
     pub send: SendCounters,
@@ -263,6 +279,7 @@ pub struct RuntimeCounters {
     pub frame: FrameCounters,
     pub safepoint: SafepointCounters,
     pub runtime_intrinsic: RuntimeIntrinsicCounters,
+    pub tuple: TuplePhysicalCounters,
 }
 
 impl RuntimeCounters {

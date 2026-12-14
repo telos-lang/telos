@@ -1952,7 +1952,11 @@ impl<'vm> Compiler<'vm> {
                         curr = &gp.object;
                     }
                     self.compile_virtual_constructor_into_slots(curr, &shape, head_slot, get_prop.range)?;
-                    let leaf_offset = shape.scalar_offset_for_path(&path).unwrap_or(0);
+                    let crate::compiler::lib::product_opt::ProjectionPlan::Scalar(leaf_offset) = shape.plan_projection(&path) else {
+                        return Err(CompilerError::Internal(
+                            "ephemeral projection must resolve to a scalar leaf".into(),
+                        ));
+                    };
                     self.emit(Bytecode::GetLocal(head_slot + leaf_offset), get_prop.range);
                     self.release_pack_scratch_from(head_slot, shape.leaf_count as usize, get_prop.range);
                     return Ok(());

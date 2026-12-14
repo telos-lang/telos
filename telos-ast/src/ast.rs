@@ -2552,7 +2552,7 @@ impl ParameterDef {
 }
 
 /// The expansion lane of a pack contribution.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ExpansionMode {
     Positional,
     Labeled,

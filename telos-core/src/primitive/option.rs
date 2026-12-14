@@ -70,7 +70,7 @@ pub fn option_match_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> V
             vm.stack[receiver_idx] = some_branch;
             vm.stack[receiver_idx + 1] = value;
             vm.stack.truncate(receiver_idx + 2);
-            let layout = InvocationLayout::ordinary(1, Box::new([]));
+            let layout = InvocationLayout::ordinary(1, []);
             let view = ArgumentView::from_layout(receiver_idx, layout, args.caller_authority().0, args.caller_authority().1);
             vm.activate_function(some_branch, view, source_range)
         }
@@ -79,7 +79,7 @@ pub fn option_match_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> V
             let source_range = SourceRange::default();
             vm.stack[receiver_idx] = none_branch;
             vm.stack.truncate(receiver_idx + 1);
-            let layout = InvocationLayout::ordinary(0, Box::new([]));
+            let layout = InvocationLayout::ordinary(0, []);
             let view = ArgumentView::from_layout(receiver_idx, layout, args.caller_authority().0, args.caller_authority().1);
             vm.activate_function(none_branch, view, source_range)
         }
@@ -91,7 +91,7 @@ pub fn option_match(vm: &mut VM, receiver: &Value, args: &[Value]) -> VmDriveRes
     let receiver_idx = vm.stack.len();
     vm.stack.push(*receiver);
     vm.stack.extend_from_slice(args);
-    let layout = InvocationLayout::ordinary(args.len(), Box::new([]));
+    let layout = InvocationLayout::ordinary(args.len(), []);
     let view = ArgumentView::from_layout(receiver_idx, layout, vm.current_access_class(), vm.current_access_origin());
     match option_match_shape(vm, *receiver, view)? {
         CallOutcome::Returned(v) => Ok(v),

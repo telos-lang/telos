@@ -128,7 +128,18 @@ impl Value {
                     format!("({})", parts.join(", "))
                 }
                 Object::MetadataTuple(meta) => {
-                    format!("(<metadata-tuple len={}>)", meta.len)
+                    let parts: Vec<String> = (0..meta.len)
+                        .map(|offset| {
+                            let abs_index = meta.start + offset;
+                            if let Some(&cached) = vm.metadata_element_cache.get(&(meta.sequence.uid, abs_index))
+                                && cached.gc_obj_ref().is_none_or(|id| vm.heap.try_get(id).is_some())
+                            {
+                                return cached.to_string(vm);
+                            }
+                            "<TypeDescriptor>".to_string()
+                        })
+                        .collect();
+                    format!("({})", parts.join(", "))
                 }
                 Object::Pack(_) => {
                     if let Some(pack) = vm.pack_view(id) {

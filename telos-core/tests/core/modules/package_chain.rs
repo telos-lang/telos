@@ -5387,14 +5387,17 @@ if not ok {
     let loaded_count = load_package_telosc_from_bytes(&built_count.bytes, &universe, &[], &limits).expect("load G7 fusion count");
     let mut vm_count = universe.new_vm().expect("source-free Universe VM");
     loaded_count.install_into(&mut vm_count).expect("run G7 fusion count");
-    assert_eq!(
-        vm_count.metadata_element_reifications, 0,
-        "P10: descriptorCount must reify zero metadata elements"
-    );
-    assert!(
-        vm_count.virtual_rest_elisions >= 1,
-        "P08: RestConsumer.count must elide rest tuple materialization"
-    );
+    #[cfg(feature = "runtime-counters")]
+    {
+        assert_eq!(
+            vm_count.runtime_counters.tuple.metadata_element_reifications, 0,
+            "P10: descriptorCount must reify zero metadata elements"
+        );
+        assert!(
+            vm_count.runtime_counters.tuple.virtual_rest_elisions >= 1,
+            "P08: RestConsumer.count must elide rest tuple materialization"
+        );
+    }
 
     // Part B: descriptorLast -> exactly 1 element reification (P11)
     let proj_last = package(
@@ -5433,8 +5436,9 @@ if not ok {
     let loaded_last = load_package_telosc_from_bytes(&built_last.bytes, &universe, &[], &limits).expect("load G7 fusion last");
     let mut vm_last = universe.new_vm().expect("source-free Universe VM");
     loaded_last.install_into(&mut vm_last).expect("run G7 fusion last");
+    #[cfg(feature = "runtime-counters")]
     assert_eq!(
-        vm_last.metadata_element_reifications, 1,
+        vm_last.runtime_counters.tuple.metadata_element_reifications, 1,
         "P11: descriptorLast must reify only the single selected metadata element"
     );
 }

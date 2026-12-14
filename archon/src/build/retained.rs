@@ -12,12 +12,75 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use telos_core::toolchain::{BuildAction, CheckDisposition, OutputRequest, PackageOrigin, RetainedPackageCheck, ValidatedBuildPlan};
 
-/// The definition and the bytes that the normal loader actually consumed.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct FileWitness {
+    len: u64,
+    #[cfg(unix)]
+    dev: u64,
+    #[cfg(unix)]
+    ino: u64,
+    modified: Option<std::time::SystemTime>,
+    blake3: [u8; 32],
+}
+
+impl FileWitness {
+    fn from_path_and_bytes(path: &Path, bytes: &[u8]) -> io::Result<Self> {
+        let meta = fs::metadata(path)?;
+        #[cfg(unix)]
+        use std::os::unix::fs::MetadataExt;
+        Ok(Self {
+            len: meta.len(),
+            #[cfg(unix)]
+            dev: meta.dev(),
+            #[cfg(unix)]
+            ino: meta.ino(),
+            modified: meta.modified().ok(),
+            blake3: *blake3::hash(bytes).as_bytes(),
+        })
+    }
+
+    fn matches(&self, path: &Path) -> bool {
+        let Ok(meta) = fs::metadata(path) else {
+            return false;
+        };
+        if meta.len() != self.len {
+            return false;
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            if meta.dev() == self.dev && meta.ino() == self.ino && meta.modified().ok() == self.modified {
+                return true;
+            }
+        }
+        #[cfg(not(unix))]
+        if meta.modified().ok() == self.modified {
+            return true;
+        }
+        let Ok(mut file) = fs::File::open(path) else {
+            return false;
+        };
+        let mut hasher = blake3::Hasher::new();
+        let mut buffer = [0u8; 32768];
+        loop {
+            match file.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(n) => {
+                    hasher.update(&buffer[..n]);
+                }
+                Err(_) => return false,
+            }
+        }
+        *hasher.finalize().as_bytes() == self.blake3
+    }
+}
+
+/// The definition and the stat/BLAKE3 witness of the bytes that the normal loader actually consumed.
 pub struct ResidentToolchain {
     toolchain: Toolchain,
     canonical: PathBuf,
     definition: String,
-    universe: Vec<u8>,
+    universe_witness: FileWitness,
 }
 
 fn same_file(path: &Path, expected: &[u8]) -> io::Result<bool> {
@@ -37,11 +100,13 @@ impl ResidentToolchain {
     pub fn load(directory: &Path) -> Result<Self, ArchonError> {
         let canonical = directory.canonicalize().map_err(|error| ArchonError::Run(error.to_string()))?;
         let (toolchain, definition, universe) = Toolchain::load_inner(directory)?;
+        let universe_witness = FileWitness::from_path_and_bytes(&toolchain.universe_authority.path, &universe)
+            .map_err(|error| ArchonError::Run(error.to_string()))?;
         Ok(Self {
             toolchain,
             canonical,
             definition,
-            universe,
+            universe_witness,
         })
     }
 
@@ -49,7 +114,7 @@ impl ResidentToolchain {
         let directory = &self.toolchain.directory;
         directory.canonicalize().ok().as_ref() == Some(&self.canonical)
             && same_file(&directory.join(crate::toolchain::TOOLCHAIN_FILE), self.definition.as_bytes()).unwrap_or(false)
-            && same_file(&self.toolchain.universe_authority.path, &self.universe).unwrap_or(false)
+            && self.universe_witness.matches(&self.toolchain.universe_authority.path)
     }
 }
 

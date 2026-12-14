@@ -100,7 +100,7 @@ pub use object::{
 pub(crate) use object::{TraitFamilyDispatch, TraitFamilyDispatchEntry};
 pub use ordered_set::OrderedSetObject;
 pub use pack::{PackObject, PackStorage};
-pub use pack_builder::{ArgumentPackBuilderObject, PackBuilderError};
+pub use pack_builder::{ArgumentPackBuilderObject, CompletedArguments, PackBuilderError};
 pub use persistent_hash::PersistentHashNode;
 pub use persistent_keyed::PersistentKeyedObject;
 pub use range::RangeObject;
@@ -673,8 +673,13 @@ impl Heap {
     }
 
     /// Allocates a lazy [`Object::MetadataTuple`] over a committed metadata sequence.
-    pub(crate) fn alloc_metadata_tuple(&mut self, sequence_id: u32, start: u32, len: u32) -> ObjRef {
-        self.insert(Object::MetadataTuple(MetadataTupleObject { sequence_id, start, len }))
+    pub(crate) fn alloc_metadata_tuple(
+        &mut self,
+        sequence: std::sync::Arc<crate::typing::descriptor_materialize::MetadataSequence>,
+        start: u32,
+        len: u32,
+    ) -> ObjRef {
+        self.insert(Object::MetadataTuple(MetadataTupleObject { sequence, start, len }))
     }
 
     /// Allocates a positive-arity [`Object::Record`].

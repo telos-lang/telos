@@ -195,7 +195,7 @@ pub enum Object {
     /// selector-pattern object.
     ///
     /// [ADR-0047]: ../../../docs/adr/accepted/0047-amend-floor-admit-family-call-router.md
-    Family(FamilyObject),
+    Family(Box<FamilyObject>),
     /// An unbound `&Type#selector` callable reference awaiting a receiver
     /// (`UnboundFamily<-S, +P>`, `typed-callables.md` §4). Boxed to preserve
     /// arena slot size.
@@ -254,6 +254,11 @@ pub enum Object {
     /// A VM-private carrier for an existential value.
     Existential(Box<ExistentialCarrierObject>),
 }
+
+const _: () = assert!(std::mem::size_of::<TupleObject>() == 32);
+const _: () = assert!(std::mem::size_of::<TupleSliceObject>() == 24);
+const _: () = assert!(std::mem::size_of::<MetadataTupleObject>() == 16);
+const _: () = assert!(std::mem::size_of::<Object>() <= 48);
 
 /// A bound `&` callable reference (selectors.md §3).
 ///

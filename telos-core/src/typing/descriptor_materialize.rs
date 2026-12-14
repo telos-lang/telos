@@ -91,6 +91,7 @@ pub fn reify_published_slot(vm: &mut VM, bundle: &SemanticMetadataBundle, slot: 
     let rooted = vm.stack.len();
     let result = Materializer {
         vm,
+        pool: crate::typing::MetadataPoolId(0),
         bundle,
         constructors: HashMap::new(),
         in_progress: HashSet::new(),
@@ -190,6 +191,7 @@ pub fn reify_callable_signature_with_result_override(
             let rooted = vm.stack.len();
             let result = Materializer {
                 vm,
+                pool: loaded.id,
                 bundle: &loaded.bundle,
                 constructors: HashMap::new(),
                 in_progress: HashSet::new(),
@@ -204,6 +206,7 @@ pub fn reify_callable_signature_with_result_override(
             vm.stack.push(value);
             Materializer {
                 vm,
+                pool: loaded.id,
                 bundle: &loaded.bundle,
                 constructors: HashMap::new(),
                 in_progress: HashSet::new(),
@@ -216,6 +219,7 @@ pub fn reify_callable_signature_with_result_override(
     let rooted = vm.stack.len();
     let result = Materializer {
         vm,
+        pool: loaded.id,
         bundle: &loaded.bundle,
         constructors: HashMap::new(),
         in_progress: HashSet::new(),
@@ -239,6 +243,7 @@ pub fn reify_type_constructor(vm: &mut VM, declaration: &StableDeclarationRef) -
     let rooted = vm.stack.len();
     let result = Materializer {
         vm,
+        pool: loaded.id,
         bundle: &loaded.bundle,
         constructors: HashMap::new(),
         in_progress: HashSet::new(),
@@ -337,6 +342,7 @@ pub fn reify_declaration_type(vm: &mut VM, declaration: &StableDeclarationRef) -
     let rooted = vm.stack.len();
     let result = Materializer {
         vm,
+        pool: loaded.id,
         bundle: &loaded.bundle,
         constructors: HashMap::new(),
         in_progress: HashSet::new(),
@@ -353,9 +359,16 @@ pub fn reify_declaration_type(vm: &mut VM, declaration: &StableDeclarationRef) -
 /// extensions for `Surface`, `RecursiveSurface`, `SurfaceOf`, and generated
 /// proxy classes (`TypeDescriptor::Generated`). Unsupported forms fail closed
 /// rather than falling back to display-name reconstruction.
+fn runtime_type_pool(handle: RuntimeTypeRef) -> crate::typing::MetadataPoolId {
+    match handle {
+        RuntimeTypeRef::Base { pool, .. } => pool,
+        RuntimeTypeRef::Overlay(_) => crate::typing::MetadataPoolId(0),
+    }
+}
+
 pub fn reify_runtime_type(vm: &mut VM, handle: RuntimeTypeRef) -> Outcome<Value> {
     let plan = runtime_plan(vm, handle, 0)?;
-    reify_runtime_plan(vm, &plan)
+    reify_runtime_plan(vm, runtime_type_pool(handle), &plan)
 }
 
 /// Reifies one closed or open declaration-scoped [`crate::typing::RuntimeTypeRecipe`]
@@ -382,11 +395,18 @@ pub(crate) fn reify_runtime_type_recipe(vm: &mut VM, recipe: crate::typing::Runt
 /// return descriptors.
 pub(crate) fn reify_runtime_type_callable_signature(vm: &mut VM, handle: RuntimeTypeRef) -> Outcome<Value> {
     let plan = runtime_plan(vm, handle, 0)?;
-    let bundle = vm.typing_registry.pools().first().cloned().ok_or(MaterializeError::MissingMetadata)?;
+    let pool = runtime_type_pool(handle);
+    let bundle = vm
+        .typing_registry
+        .get_pool(pool)
+        .or_else(|| vm.typing_registry.pools().first())
+        .cloned()
+        .ok_or(MaterializeError::MissingMetadata)?;
     let rooted = vm.stack.len();
     let result = {
         let mut materializer = Materializer {
             vm,
+            pool: bundle.id,
             bundle: &bundle.bundle,
             constructors: HashMap::new(),
             in_progress: HashSet::new(),
@@ -403,11 +423,17 @@ pub(crate) fn reify_runtime_type_callable_signature(vm: &mut VM, handle: Runtime
 
 /// Materializes one already-authoritative descriptor plan through the same
 /// source-owned Universe data algebra used by metadata/runtime reification.
-pub(crate) fn reify_descriptor_plan(vm: &mut VM, plan: &DescriptorPlan) -> Outcome<Value> {
-    let bundle = vm.typing_registry.pools().first().cloned().ok_or(MaterializeError::MissingMetadata)?;
+pub(crate) fn reify_descriptor_plan(vm: &mut VM, pool: crate::typing::MetadataPoolId, plan: &DescriptorPlan) -> Outcome<Value> {
+    let bundle = vm
+        .typing_registry
+        .get_pool(pool)
+        .or_else(|| vm.typing_registry.pools().first())
+        .cloned()
+        .ok_or(MaterializeError::MissingMetadata)?;
     let rooted = vm.stack.len();
     let result = Materializer {
         vm,
+        pool: bundle.id,
         bundle: &bundle.bundle,
         constructors: HashMap::new(),
         in_progress: HashSet::new(),
@@ -417,14 +443,20 @@ pub(crate) fn reify_descriptor_plan(vm: &mut VM, plan: &DescriptorPlan) -> Outco
     result
 }
 
-fn reify_runtime_plan(vm: &mut VM, plan: &RuntimePlan) -> Outcome<Value> {
+fn reify_runtime_plan(vm: &mut VM, pool: crate::typing::MetadataPoolId, plan: &RuntimePlan) -> Outcome<Value> {
     if let RuntimePlan::Descriptor(descriptor) = plan {
-        return reify_descriptor_plan(vm, descriptor);
+        return reify_descriptor_plan(vm, pool, descriptor);
     }
-    let bundle = vm.typing_registry.pools().first().cloned().ok_or(MaterializeError::MissingMetadata)?;
+    let bundle = vm
+        .typing_registry
+        .get_pool(pool)
+        .or_else(|| vm.typing_registry.pools().first())
+        .cloned()
+        .ok_or(MaterializeError::MissingMetadata)?;
     let rooted = vm.stack.len();
     let result = Materializer {
         vm,
+        pool: bundle.id,
         bundle: &bundle.bundle,
         constructors: HashMap::new(),
         in_progress: HashSet::new(),
@@ -434,53 +466,91 @@ fn reify_runtime_plan(vm: &mut VM, plan: &RuntimePlan) -> Outcome<Value> {
     result
 }
 
-/// Committed immutable metadata plan sequences backing lazy `MetadataTupleObject`s.
+static NEXT_METADATA_SEQUENCE_UID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// Backing store for a lazy `MetadataTupleObject`, owned via `Arc` so GC reclaims
+/// unused sequences automatically without unbounded VM vector growth.
 #[derive(Clone)]
-pub(crate) enum MetadataSequencePlans {
+pub(crate) enum MetadataSequenceBacking {
     Descriptors(std::sync::Arc<[DescriptorPlan]>),
     Runtime(std::sync::Arc<[RuntimePlan]>),
 }
 
-impl MetadataSequencePlans {
+/// Committed immutable metadata sequence owned by one or more `MetadataTupleObject`s.
+#[derive(Clone)]
+pub struct MetadataSequence {
+    pub(crate) uid: u64,
+    pub(crate) pool: crate::typing::MetadataPoolId,
+    pub(crate) viewer_module: Option<crate::heap::ObjRef>,
+    pub(crate) backing: MetadataSequenceBacking,
+}
+
+impl std::fmt::Debug for MetadataSequence {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MetadataSequence")
+            .field("uid", &self.uid)
+            .field("pool", &self.pool)
+            .field("len", &self.len())
+            .finish()
+    }
+}
+
+impl MetadataSequence {
+    pub(crate) fn new(pool: crate::typing::MetadataPoolId, viewer_module: Option<crate::heap::ObjRef>, backing: MetadataSequenceBacking) -> Self {
+        let uid = NEXT_METADATA_SEQUENCE_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Self {
+            uid,
+            pool,
+            viewer_module,
+            backing,
+        }
+    }
+
     pub(crate) fn len(&self) -> usize {
-        match self {
-            Self::Descriptors(plans) => plans.len(),
-            Self::Runtime(plans) => plans.len(),
+        match &self.backing {
+            MetadataSequenceBacking::Descriptors(plans) => plans.len(),
+            MetadataSequenceBacking::Runtime(plans) => plans.len(),
         }
     }
 }
 
-/// Materializes one element of a committed [`MetadataSequencePlans`] on demand,
-/// incrementing `VM::metadata_element_reifications`.
-pub(crate) fn materialize_metadata_tuple_element(vm: &mut VM, sequence_id: u32, index: u32) -> crate::error::PhResult<Value> {
+/// Materializes one element of a committed [`MetadataSequence`] on demand,
+/// consulting the ABA-safe GC-weak cache first and incrementing
+/// `VM::metadata_element_reifications` on cache miss.
+pub(crate) fn materialize_metadata_tuple_element(vm: &mut VM, sequence: &MetadataSequence, index: u32) -> crate::error::PhResult<Value> {
+    if let Some(&cached) = vm.metadata_element_cache.get(&(sequence.uid, index)) {
+        if cached.gc_obj_ref().is_none_or(|id| vm.heap.try_get(id).is_some()) {
+            return Ok(cached);
+        }
+        vm.metadata_element_cache.remove(&(sequence.uid, index));
+    }
     enum SelectedPlan {
         Descriptor(DescriptorPlan),
         Runtime(RuntimePlan),
     }
-    let selected = {
-        let seq = vm
-            .metadata_sequences
-            .get(sequence_id as usize)
-            .ok_or_else(|| RuntimeError::Internal("missing metadata descriptor sequence".into()))?;
-        match seq {
-            MetadataSequencePlans::Descriptors(plans) => plans
-                .get(index as usize)
-                .cloned()
-                .map(SelectedPlan::Descriptor)
-                .ok_or_else(|| RuntimeError::Internal("metadata descriptor sequence index out of bounds".into()))?,
-            MetadataSequencePlans::Runtime(plans) => plans
-                .get(index as usize)
-                .cloned()
-                .map(SelectedPlan::Runtime)
-                .ok_or_else(|| RuntimeError::Internal("metadata descriptor sequence index out of bounds".into()))?,
-        }
+    let selected = match &sequence.backing {
+        MetadataSequenceBacking::Descriptors(plans) => plans
+            .get(index as usize)
+            .cloned()
+            .map(SelectedPlan::Descriptor)
+            .ok_or_else(|| RuntimeError::Internal("metadata descriptor sequence index out of bounds".into()))?,
+        MetadataSequenceBacking::Runtime(plans) => plans
+            .get(index as usize)
+            .cloned()
+            .map(SelectedPlan::Runtime)
+            .ok_or_else(|| RuntimeError::Internal("metadata descriptor sequence index out of bounds".into()))?,
     };
-    vm.metadata_element_reifications = vm.metadata_element_reifications.saturating_add(1);
+    crate::vm_counter!(vm, tuple.metadata_element_reifications);
     let outcome = match selected {
-        SelectedPlan::Descriptor(plan) => reify_descriptor_plan(vm, &plan),
-        SelectedPlan::Runtime(plan) => reify_runtime_plan(vm, &plan),
+        SelectedPlan::Descriptor(plan) => reify_descriptor_plan(vm, sequence.pool, &plan),
+        SelectedPlan::Runtime(plan) => reify_runtime_plan(vm, sequence.pool, &plan),
     };
-    outcome.map_err(|err| RuntimeError::Message(format!("metadata descriptor element materialization failed: {err:?}")).into())
+    let value = outcome.map_err(|err| RuntimeError::Message(format!("metadata descriptor element materialization failed: {err:?}")))?;
+    if vm.metadata_element_cache.len() >= 4096 {
+        vm.metadata_element_cache.clear();
+    }
+    vm.metadata_element_cache.insert((sequence.uid, index), value);
+    Ok(value)
 }
 
 /// Materializes all visible elements of a `MetadataTupleObject` into a rooted `Vec<Value>`.
@@ -491,7 +561,7 @@ pub(crate) fn materialize_metadata_tuple_all(vm: &mut VM, id: crate::heap::ObjRe
     let mut out = Vec::with_capacity(meta.len as usize);
     let rooted = vm.stack.len();
     for offset in 0..meta.len {
-        let val = match materialize_metadata_tuple_element(vm, meta.sequence_id, meta.start + offset) {
+        let val = match materialize_metadata_tuple_element(vm, &meta.sequence, meta.start + offset) {
             Ok(val) => val,
             Err(err) => {
                 vm.stack.truncate(rooted);
@@ -710,6 +780,7 @@ pub(crate) fn materialize_runtime_static_value(vm: &mut VM, value: crate::typing
     let rooted = vm.stack.len();
     let result = Materializer {
         vm,
+        pool: loaded.id,
         bundle: &loaded.bundle,
         constructors: HashMap::new(),
         in_progress: HashSet::new(),
@@ -721,7 +792,7 @@ pub(crate) fn materialize_runtime_static_value(vm: &mut VM, value: crate::typing
 
 /// Canonical top type used by erased/unparameterized reflection contracts.
 pub(crate) fn reify_top_descriptor(vm: &mut VM) -> Outcome<Value> {
-    reify_descriptor_plan(vm, &DescriptorPlan::Top)
+    reify_descriptor_plan(vm, crate::typing::MetadataPoolId(0), &DescriptorPlan::Top)
 }
 
 const MAX_RUNTIME_DESCRIPTOR_DEPTH: usize = 128;
@@ -1541,6 +1612,7 @@ fn reject_specialization(handle: RuntimeCallableSignatureRef) -> Outcome<Runtime
 
 struct Materializer<'a> {
     vm: &'a mut VM,
+    pool: crate::typing::MetadataPoolId,
     bundle: &'a SemanticMetadataBundle,
     constructors: HashMap<StableDeclarationRef, Value>,
     in_progress: HashSet<StableDeclarationRef>,
@@ -1587,10 +1659,12 @@ impl Materializer<'_> {
         let Ok(len) = u32::try_from(plans.len()) else {
             return Err(MaterializeError::Runtime(RuntimeError::Message("metadata sequence exceeds u32".into())));
         };
-        let sequence_id = u32::try_from(self.vm.metadata_sequences.len())
-            .map_err(|_| MaterializeError::Runtime(RuntimeError::Message("metadata sequence registry overflow".into())))?;
-        self.vm.metadata_sequences.push(MetadataSequencePlans::Descriptors(std::sync::Arc::from(plans)));
-        let value = Value::obj(self.vm.heap.alloc_metadata_tuple(sequence_id, 0, len));
+        let sequence = std::sync::Arc::new(MetadataSequence::new(
+            self.pool,
+            None,
+            MetadataSequenceBacking::Descriptors(std::sync::Arc::from(plans)),
+        ));
+        let value = Value::obj(self.vm.heap.alloc_metadata_tuple(sequence, 0, len));
         Ok(self.root(value))
     }
 
@@ -1608,10 +1682,12 @@ impl Materializer<'_> {
         let Ok(len) = u32::try_from(plans.len()) else {
             return Err(MaterializeError::Runtime(RuntimeError::Message("metadata sequence exceeds u32".into())));
         };
-        let sequence_id = u32::try_from(self.vm.metadata_sequences.len())
-            .map_err(|_| MaterializeError::Runtime(RuntimeError::Message("metadata sequence registry overflow".into())))?;
-        self.vm.metadata_sequences.push(MetadataSequencePlans::Runtime(plans.to_vec().into()));
-        let value = Value::obj(self.vm.heap.alloc_metadata_tuple(sequence_id, 0, len));
+        let sequence = std::sync::Arc::new(MetadataSequence::new(
+            self.pool,
+            None,
+            MetadataSequenceBacking::Runtime(plans.to_vec().into()),
+        ));
+        let value = Value::obj(self.vm.heap.alloc_metadata_tuple(sequence, 0, len));
         Ok(self.root(value))
     }
 
@@ -2593,6 +2669,7 @@ mod labeled_tuple_materialization_tests {
         };
         let value = Materializer {
             vm: &mut vm,
+            pool: crate::typing::MetadataPoolId(0),
             bundle: &bundle,
             constructors: HashMap::new(),
             in_progress: HashSet::new(),

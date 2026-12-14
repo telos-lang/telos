@@ -597,7 +597,7 @@ impl VM {
         let receiver_idx = self.stack.len();
         self.stack.push(callable);
         self.stack.extend_from_slice(args);
-        let layout = InvocationLayout::ordinary(args.len(), Box::new([]));
+        let layout = InvocationLayout::ordinary(args.len(), []);
         let view = ArgumentView::from_layout(receiver_idx, layout, self.current_access_class(), self.current_access_origin());
         self.activate_function(callable, view, source_range)
     }

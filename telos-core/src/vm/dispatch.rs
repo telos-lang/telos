@@ -56,6 +56,7 @@ impl VM {
             },
             crate::heap::PackBuilderError::MissingPendingLabel => RuntimeError::Internal("pack fill without a reserved label".into()),
             crate::heap::PackBuilderError::PendingLabelExists => RuntimeError::Internal("pack contribution attempted while a label is pending".into()),
+            crate::heap::PackBuilderError::AlreadyConsumed => RuntimeError::Internal("pack builder already consumed".into()),
         }
     }
 
@@ -111,7 +112,7 @@ impl VM {
     /// Returns Unit/EmptyPack/Tuple/Pack positional-lane values without invoking ordinary
     /// iteration. The copied lane can safely cross the target append
     /// operation, including any future GC safepoint.
-    fn positional_lane(&self, value: Value) -> Option<Vec<Value>> {
+    fn positional_lane(&mut self, value: Value) -> Option<Vec<Value>> {
         if value.is_unit() || value.is_empty_pack() {
             Some(Vec::new())
         } else if let Some(view) = self.pack_view_value(value) {
@@ -121,7 +122,9 @@ impl VM {
             }
             Some(pos)
         } else if let Some(id) = value.as_obj() {
-            if matches!(self.heap.get(id), Object::Tuple(_) | Object::TupleSlice(_)) {
+            if self.heap.as_metadata_tuple(id).is_some() {
+                crate::typing::descriptor_materialize::materialize_metadata_tuple_all(self, id).ok()
+            } else if matches!(self.heap.get(id), Object::Tuple(_) | Object::TupleSlice(_)) {
                 Some(self.tuple_view(id)?.positionals())
             } else {
                 None
@@ -280,6 +283,7 @@ impl VM {
             Ok(entries)
         } else if let Some(id) = source.as_obj() {
             match self.heap.get(id) {
+                Object::MetadataTuple(_) => Ok(Vec::new()),
                 Object::Tuple(_) | Object::TupleSlice(_) => self
                     .tuple_view(id)
                     .map(|tuple| tuple.labeled_entries())
@@ -339,6 +343,7 @@ impl VM {
             return Err(RuntimeError::InvalidStarStarOperand { found: source.type_name() });
         };
         match self.heap.get(id) {
+            Object::MetadataTuple(_) => Ok(Vec::new()),
             Object::Tuple(_) | Object::TupleSlice(_) => self
                 .tuple_view(id)
                 .map(|tuple| {
@@ -496,11 +501,6 @@ impl VM {
                 send_site,
             );
         }
-        if self.product_optimization_mode == crate::compiler::lib::product_opt::ProductOptimizationMode::Enabled
-            && let Some(result) = self.try_elide_virtual_rest_count(method, receiver_idx, positional_count, labels, &layout)
-        {
-            return result;
-        }
         self.reshape_rest_method_arguments(receiver_idx, positional_count, labels, &layout)?;
         let local_arity = self.stack.len() - receiver_idx - 1;
         self.call_method_with_selector_as_and_environments_at_site(
@@ -515,64 +515,6 @@ impl VM {
             conformance_environment,
             send_site,
         )
-    }
-
-    pub(super) fn try_elide_virtual_rest_count(
-        &mut self,
-        method: crate::heap::ObjRef,
-        receiver_idx: usize,
-        positional_count: usize,
-        labels: &[Symbol],
-        layout: &crate::method::RestLayout,
-    ) -> Option<VmDriveResult<()>> {
-        if !layout.accepts(positional_count, labels) {
-            return None;
-        }
-        let crate::method::MethodKind::Closure(closure_id) = self.heap.method(method).kind else {
-            return None;
-        };
-        let fixed_pos = layout.fixed_positionals() as usize;
-        let fixed_labels = layout.fixed_labels().len();
-        let rest_slot = match layout.mode() {
-            crate::method::RestMode::Positional { .. } | crate::method::RestMode::Complete { .. } | crate::method::RestMode::Split { .. } => 1 + fixed_pos,
-            crate::method::RestMode::Labeled { .. } => 1 + fixed_pos + fixed_labels,
-        };
-        let chunk = &self.heap.closure(closure_id).callable.chunk;
-        let (slot, sel_idx) = match chunk.code.as_slice() {
-            [Bytecode::InvokeLocal(slot, 0, sel_idx), Bytecode::Return] => (*slot as usize, *sel_idx),
-            [
-                load,
-                Bytecode::Invoke(0, sel_idx) | Bytecode::InvokeSpecialized(0, sel_idx, _),
-                Bytecode::Return,
-            ] => {
-                let slot = match *load {
-                    Bytecode::GetLocal(slot) | Bytecode::GetLocalChecked(slot, _) => slot as usize,
-                    _ => return None,
-                };
-                (slot, *sel_idx)
-            }
-            _ => return None,
-        };
-        if slot != rest_slot {
-            return None;
-        }
-        let sym = chunk.constants.get(sel_idx as usize).and_then(|v| v.symbol_value())?;
-        let sel_name = self.resolve_symbol(sym);
-        let (res_pos, res_lab) = match layout.mode() {
-            crate::method::RestMode::Positional { .. } => (positional_count - fixed_pos, 0usize),
-            crate::method::RestMode::Labeled { .. } => (0usize, labels.len() - fixed_labels),
-            crate::method::RestMode::Complete { .. } | crate::method::RestMode::Split { .. } => (positional_count - fixed_pos, labels.len() - fixed_labels),
-        };
-        let count = match sel_name {
-            "size" => res_pos + res_lab,
-            "positionalSize" => res_pos,
-            "labeledSize" => res_lab,
-            _ => return None,
-        };
-        self.stack.truncate(receiver_idx);
-        self.stack.push(Value::int(count as i64));
-        self.virtual_rest_elisions = self.virtual_rest_elisions.saturating_add(1);
-        Some(Ok(()))
     }
 
     pub(super) fn reshape_rest_method_arguments(
@@ -4380,7 +4322,7 @@ impl VM {
                     let dispatch_world = self.capture_dispatch_world();
                     let exact_authority = self.acquire_exact_family_authority(recv, family_spec, &[], &dispatch_world)?;
                     self.stack.pop();
-                    let family = Object::Family(crate::heap::FamilyObject {
+                    let family = Object::Family(Box::new(crate::heap::FamilyObject {
                         restricted_scope: None,
                         receiver: recv,
                         spec: family_spec,
@@ -4388,7 +4330,7 @@ impl VM {
                         pattern_authority: None,
                         conditional: Arc::from([]),
                         trait_dispatch: None,
-                    });
+                    }));
                     let family_id = self.heap.alloc(family);
                     self.stack.push(Value::obj(family_id));
                 }
@@ -4509,7 +4451,7 @@ impl VM {
                         .transpose()?;
                     let exact_authority = self.acquire_exact_family_authority(recv, family_spec, &entries, &dispatch_world)?;
                     self.stack.pop();
-                    let family = Object::Family(crate::heap::FamilyObject {
+                    let family = Object::Family(Box::new(crate::heap::FamilyObject {
                         restricted_scope: None,
                         receiver: recv,
                         spec: family_spec,
@@ -4517,7 +4459,7 @@ impl VM {
                         pattern_authority,
                         conditional: Arc::from(entries.into_boxed_slice()),
                         trait_dispatch: None,
-                    });
+                    }));
                     let family_id = self.heap.alloc(family);
                     self.stack.push(Value::obj(family_id));
                 }
@@ -5644,18 +5586,34 @@ impl VM {
                 }
                 Bytecode::GetTupleSlot { labeled, index } => {
                     let receiver = self.pop()?;
-                    let tuple = crate::primitive::expect_tuple_view(self, &receiver)?;
-                    let index = index as usize;
-                    let positionals = tuple.positional_len();
-                    let absolute = if labeled {
-                        positionals.checked_add(index)
+                    if let Some(meta) = receiver.as_obj().and_then(|id| self.heap.as_metadata_tuple(id).cloned()) {
+                        if labeled || (index as usize) >= (meta.len as usize) {
+                            return Err(crate::error::RuntimeError::Internal("Tuple projection outside visible lane".into()).into());
+                        }
+                        let abs_index = meta
+                            .start
+                            .checked_add(index as u32)
+                            .ok_or_else(|| crate::error::RuntimeError::Internal("MetadataTuple index overflow".into()))?;
+                        let value = crate::typing::descriptor_materialize::materialize_metadata_tuple_element(
+                            self,
+                            &meta.sequence,
+                            abs_index,
+                        )?;
+                        self.stack.push(value);
                     } else {
-                        (index < positionals).then_some(index)
-                    };
-                    let value = absolute
-                        .and_then(|index| tuple.get(index))
-                        .ok_or_else(|| crate::error::RuntimeError::Internal("Tuple projection outside visible lane".into()))?;
-                    self.stack.push(value);
+                        let tuple = crate::primitive::expect_tuple_view(self, &receiver)?;
+                        let index = index as usize;
+                        let positionals = tuple.positional_len();
+                        let absolute = if labeled {
+                            positionals.checked_add(index)
+                        } else {
+                            (index < positionals).then_some(index)
+                        };
+                        let value = absolute
+                            .and_then(|index| tuple.get(index))
+                            .ok_or_else(|| crate::error::RuntimeError::Internal("Tuple projection outside visible lane".into()))?;
+                        self.stack.push(value);
+                    }
                 }
                 Bytecode::GetDataProductSlot(logical_index) => {
                     crate::vm_counter!(self, product.get_data_product_slot);
@@ -5721,7 +5679,7 @@ impl VM {
                     self.authorize_method_access_as(binding.head(), access, origin)?;
                     let selector = self.interner.intern(&invocation.requirement.selector.encode());
                     self.stack.pop();
-                    let family_id = self.heap.alloc(Object::Family(crate::heap::FamilyObject {
+                    let family_id = self.heap.alloc(Object::Family(Box::new(crate::heap::FamilyObject {
                         restricted_scope: None,
                         receiver,
                         spec: crate::heap::FamilySpec::Exact(selector),
@@ -5734,7 +5692,7 @@ impl VM {
                             caller_type_environment,
                             caller_conformance_environment,
                         })),
-                    }));
+                    })));
                     self.stack.push(Value::obj(family_id));
                 }
                 Bytecode::MakeExistentialFamily(index) => {
@@ -5750,7 +5708,7 @@ impl VM {
                     self.authorize_method_access_as(binding.head(), access, origin)?;
                     let selector = self.interner.intern(&spec.requirement.selector.encode());
                     self.stack.pop();
-                    let family_id = self.heap.alloc(Object::Family(crate::heap::FamilyObject {
+                    let family_id = self.heap.alloc(Object::Family(Box::new(crate::heap::FamilyObject {
                         restricted_scope: None,
                         receiver,
                         spec: crate::heap::FamilySpec::Exact(selector),
@@ -5758,7 +5716,7 @@ impl VM {
                         pattern_authority: None,
                         conditional: Arc::from([]),
                         trait_dispatch: Some(Arc::new(crate::heap::TraitFamilyDispatch::Existential(Arc::new(spec)))),
-                    }));
+                    })));
                     self.stack.push(Value::obj(family_id));
                 }
                 Bytecode::MakeTraitBoundMethod(target_idx) => {
@@ -5793,7 +5751,7 @@ impl VM {
                     self.authorize_method_access_as(binding.head(), access, origin)?;
                     let selector = self.interner.intern(&invocation.requirement.selector.encode());
                     self.stack.pop();
-                    let family = Object::Family(crate::heap::FamilyObject {
+                    let family = Object::Family(Box::new(crate::heap::FamilyObject {
                         restricted_scope: None,
                         receiver,
                         spec: crate::heap::FamilySpec::Exact(selector),
@@ -5805,7 +5763,7 @@ impl VM {
                             caller_type_environment,
                             caller_conformance_environment,
                         }))),
-                    });
+                    }));
                     let family_id = self.heap.alloc(family);
                     self.stack.push(Value::obj(family_id));
                 }
@@ -6474,7 +6432,9 @@ impl VM {
                         } else if let Some(view) = self.pack_view_value(operand) {
                             view.labeled_entries()
                         } else if let Some(id) = operand.as_obj() {
-                            if matches!(self.heap.get(id), Object::Tuple(_) | Object::TupleSlice(_)) {
+                            if self.heap.as_metadata_tuple(id).is_some() {
+                                Vec::new()
+                            } else if matches!(self.heap.get(id), Object::Tuple(_) | Object::TupleSlice(_)) {
                                 self.snapshot_labeled_lane(operand)?
                             } else {
                                 return Err(RuntimeError::InvalidStarStarStarOperand { found: operand.type_name() }.into());
@@ -6497,12 +6457,15 @@ impl VM {
                                 self.heap.pack_builder_mut(builder).push_positional(value);
                             }
                         } else if let Some(id) = operand.as_obj()
-                            && matches!(self.heap.get(id), Object::Tuple(_) | Object::TupleSlice(_))
+                            && self.heap.is_tuple_like(id)
                         {
-                            let values = self
-                                .tuple_view(id)
-                                .ok_or_else(|| RuntimeError::Internal("Tuple descriptor is unavailable".into()))?
-                                .positionals();
+                            let values = if self.heap.as_metadata_tuple(id).is_some() {
+                                crate::typing::descriptor_materialize::materialize_metadata_tuple_all(self, id)?
+                            } else {
+                                self.tuple_view(id)
+                                    .ok_or_else(|| RuntimeError::Internal("Tuple descriptor is unavailable".into()))?
+                                    .positionals()
+                            };
                             for value in values {
                                 self.heap.pack_builder_mut(builder).push_positional(value);
                             }
@@ -6523,13 +6486,13 @@ impl VM {
                     let Some(id) = builder.as_obj() else {
                         return Err(RuntimeError::Internal("pack builder is not an object".into()).into());
                     };
-                    if self.heap.pack_builder(id).has_pending() {
-                        return Err(RuntimeError::Internal("unfinished pack label at tuple finish".into()).into());
-                    }
-                    let (positionals, labels, values) = self.heap.pack_builder_mut(id).take_parts();
-                    let labeled = labels.into_iter().zip(values).collect();
-                    let tuple =
-                        crate::product::finish_tuple(self, positionals, labeled).map_err(|error| crate::product::runtime_error(self, "Tuple label", error))?;
+                    let completed = self
+                        .heap
+                        .pack_builder_mut(id)
+                        .complete()
+                        .map_err(|error| self.pack_builder_error(error))?;
+                    let tuple = crate::product::finish_tuple_from_completed(self, completed)
+                        .map_err(|error| crate::product::runtime_error(self, "Tuple label", error))?;
                     self.stack.push(tuple);
                 }
                 Bytecode::FinishPack => {
@@ -6556,11 +6519,13 @@ impl VM {
                     let Some(id) = builder.as_obj() else {
                         return Err(RuntimeError::Internal("pack builder is not an object".into()).into());
                     };
-                    if self.heap.pack_builder(id).has_pending() {
-                        return Err(RuntimeError::Internal("unfinished pack label at dynamic send".into()).into());
-                    }
-                    let (positionals, labels, values) = self.heap.pack_builder_mut(id).take_parts();
-                    let arity = positionals.len() + values.len();
+                    let completed = self
+                        .heap
+                        .pack_builder_mut(id)
+                        .complete()
+                        .map_err(|error| self.pack_builder_error(error))?;
+                    let pos_len = completed.positionals.len();
+                    let arity = pos_len + completed.labeled_values.len();
                     if arity > u8::MAX as usize {
                         return Err(RuntimeError::SendArityExceedsLimit {
                             found: arity,
@@ -6569,15 +6534,48 @@ impl VM {
                         .into());
                     }
                     let base = callable.chunk.constants[base_name as usize].as_symbol().map_err(RuntimeError::Internal)?;
-                    let selector = self.dynamic_pack_selector(base, kind, positionals.len(), &labels)?;
-                    self.stack.extend(positionals);
-                    self.stack.extend(values);
+                    let labels_small = crate::method::SmallLabelSlice::from_slice(&completed.labels);
+                    let cache_key = crate::vm::DynamicSelectorKey {
+                        base,
+                        kind,
+                        positionals: pos_len as u16,
+                        labels: labels_small.clone(),
+                    };
+                    let selector = if let Some(&cached) = self.dynamic_selector_cache.get(&cache_key) {
+                        crate::vm_counter!(self, tuple.dynamic_selector_cache_hits);
+                        cached
+                    } else {
+                        crate::vm_counter!(self, tuple.dynamic_selector_cache_misses);
+                        let encoded = self.dynamic_pack_selector(base, kind, pos_len, &completed.labels)?;
+                        if self.dynamic_selector_cache.len() >= 2048 {
+                            self.dynamic_selector_cache.clear();
+                        }
+                        self.dynamic_selector_cache.insert(cache_key, encoded);
+                        encoded
+                    };
+                    let layout = match kind {
+                        crate::bytecode::PackSendKind::Method | crate::bytecode::PackSendKind::SubscriptGet => {
+                            InvocationLayout::ordinary(pos_len, labels_small)
+                        }
+                        crate::bytecode::PackSendKind::SubscriptSet => {
+                            InvocationLayout::setter(pos_len.saturating_sub(1), labels_small)
+                        }
+                    };
+                    self.stack.extend(completed.positionals);
+                    self.stack.extend(completed.labeled_values);
                     let range = callable.chunk.span_at(ip);
                     if access == PackAccess::CompilerInternal {
                         self.compiler_internal_dispatch_depth += 1;
                     }
                     let send_site = callable.chunk.dispatch_send_site_at(ip);
-                    let result = self.invoke_dynamic_selector(receiver_idx, selector, arity, range, send_site);
+                    let result = self.dispatch_selector_window_as_at_site(
+                        receiver_idx,
+                        selector,
+                        layout,
+                        range,
+                        self.current_caller_authority(),
+                        send_site,
+                    );
                     if access == PackAccess::CompilerInternal {
                         self.compiler_internal_dispatch_depth -= 1;
                     }
@@ -6796,13 +6794,13 @@ impl VM {
                         }
                         _ => return Err(RuntimeError::Internal("Tuple bytecode carried a Record construction spec".into()).into()),
                     };
-                    let mut values = Vec::with_capacity(count);
-                    for _ in 0..count {
-                        values.push(self.pop()?);
-                    }
-                    values.reverse();
-                    let product =
-                        crate::product::finish_tuple_from_spec(self, spec, values).map_err(|error| crate::product::runtime_error(self, "Tuple", error))?;
+                    let base = self
+                        .stack
+                        .len()
+                        .checked_sub(count)
+                        .ok_or_else(|| RuntimeError::Internal("BuildStaticTuple stack underflow".into()))?;
+                    let product = crate::product::finish_tuple_from_spec_stack(self, spec, base)
+                        .map_err(|error| crate::product::runtime_error(self, "Tuple", error))?;
                     self.stack.push(product);
                 }
                 Bytecode::BuildStaticRecord { spec } => {
@@ -7338,7 +7336,9 @@ impl VM {
                     // nominal ancestry. The left operand was already evaluated once.
                     let candidates = self.pop()?;
                     let subject = self.pop()?;
-                    let elements = {
+                    let elements = if let Some(id) = candidates.as_obj().filter(|id| self.heap.as_metadata_tuple(*id).is_some()) {
+                        crate::typing::descriptor_materialize::materialize_metadata_tuple_all(self, id)?
+                    } else {
                         let tuple = candidates
                             .as_obj()
                             .filter(|id| matches!(self.heap.get(*id), Object::Tuple(_) | Object::TupleSlice(_)))
@@ -7912,7 +7912,7 @@ mod tests {
         // The discriminating label follows two excess positional arguments.
         // Neither the raw slot at formal index 2 nor any rest value may select an arm.
         vm.stack.extend([Value::nil(), wide_value, wide_value, wide_value, narrow_value, wide_value]);
-        let invocation = InvocationLayout::ordinary(3, Box::new([mode, extra]));
+        let invocation = InvocationLayout::ordinary(3, [mode, extra]);
         let selected = vm
             .select_route_arms_with_layout(old.head(), old.route_arms().unwrap(), 5, Some(&invocation))
             .unwrap();
@@ -7923,7 +7923,7 @@ mod tests {
         assert!(matches!(selected, super::RouteSelection::Selected(arm) if arm == replacement));
         vm.stack.truncate(0);
         vm.stack.extend([Value::nil(), narrow_value, wide_value]);
-        let empty = InvocationLayout::ordinary(1, Box::new([mode]));
+        let empty = InvocationLayout::ordinary(1, [mode]);
         assert!(
             matches!(vm.select_route_arms_with_layout(current.head(), current.route_arms().unwrap(), 2, Some(&empty)).unwrap(), super::RouteSelection::Selected(arm) if arm == second)
         );

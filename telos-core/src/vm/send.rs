@@ -2130,7 +2130,7 @@ impl VM {
                 origin: authority.origin,
             }
         });
-        let family = self.heap.alloc(Object::Family(crate::heap::FamilyObject {
+        let family = self.heap.alloc(Object::Family(Box::new(crate::heap::FamilyObject {
             restricted_scope: None,
             receiver: bound_receiver,
             spec: unbound.spec,
@@ -2138,7 +2138,7 @@ impl VM {
             pattern_authority,
             conditional: unbound.conditional,
             trait_dispatch: unbound.trait_dispatch,
-        }));
+        })));
         Value::obj(family)
     }
 
@@ -3210,7 +3210,7 @@ impl VM {
         };
         let family = match self.heap.get(family_id) {
             Object::AssociatedFamily(_) => return self.activate_associated_family_with_kind(view, invocation, source_range, capture),
-            Object::Family(family) => family.clone(),
+            Object::Family(family) => (**family).clone(),
             _ => {
                 return Err(RuntimeError::Type {
                     expected: "Family",
@@ -3673,15 +3673,6 @@ impl VM {
             )
             && self.heap.method(method).attribute_chain.is_none()
         {
-            if self.product_optimization_mode == crate::compiler::lib::product_opt::ProductOptimizationMode::Enabled
-                && conditional.is_none()
-                && trait_dispatch.is_none()
-                && call_environment.is_none()
-                && let Some(result) = self.try_elide_virtual_rest_count(method, receiver_idx, view.positional_count(), view.labels(), rest)
-            {
-                result?;
-                return Ok(CallOutcome::Returned(self.stack.last().copied().unwrap_or_else(Value::nil)));
-            }
             self.reshape_rest_method_arguments(receiver_idx, view.positional_count(), view.labels(), rest)?;
             layout = None;
         }
@@ -5017,7 +5008,7 @@ mod tests {
             method.visibility = MemberVisibility::Private;
             let method = vm.heap.alloc(Object::Method(Box::new(method)));
             vm.install_method_binding(acquisition_owner, selector, method).unwrap();
-            let family = Value::obj(vm.heap.alloc(Object::Family(FamilyObject {
+            let family = Value::obj(vm.heap.alloc(Object::Family(Box::new(FamilyObject {
                 restricted_scope: None,
                 receiver,
                 spec: FamilySpec::Exact(selector),
@@ -5029,7 +5020,7 @@ mod tests {
                 pattern_authority: None,
                 conditional: Arc::from([]),
                 trait_dispatch: None,
-            })));
+            }))));
             for caller in [None, Some(activation_owner)] {
                 vm.stack = vec![family];
                 let view = ArgumentView::ordinary_window(0, 0, Box::default(), caller, origin);
@@ -5077,7 +5068,7 @@ mod tests {
             .unwrap();
         let lease = grant.lease.clone();
         let origin = crate::method::RuntimeAccessOrigin::none();
-        let source = vm.heap.alloc(Object::Family(FamilyObject {
+        let source = vm.heap.alloc(Object::Family(Box::new(FamilyObject {
             restricted_scope: None,
             receiver,
             spec,
@@ -5085,7 +5076,7 @@ mod tests {
             pattern_authority: Some(grant),
             conditional: Arc::from([]),
             trait_dispatch: None,
-        }));
+        })));
         let scope = |selector: &Selector| SelectorScope::new(vec![SelectorDomain::exact(selector.clone())]);
         let restricted = vm.restrict_acquired_family(source, scope(&getter)).unwrap();
         let restricted_id = restricted.as_obj().unwrap();
@@ -5173,7 +5164,7 @@ mod tests {
         ))));
         vm.heap.class_mut(owner).add_method(selector, method);
         vm.publish_dispatch_class(owner);
-        let family_id = vm.heap.alloc(Object::Family(FamilyObject {
+        let family_id = vm.heap.alloc(Object::Family(Box::new(FamilyObject {
             restricted_scope: None,
             receiver,
             spec: FamilySpec::Exact(selector),
@@ -5181,7 +5172,7 @@ mod tests {
             pattern_authority: None,
             conditional: Arc::from([]),
             trait_dispatch: None,
-        }));
+        })));
         let family = Value::obj(family_id);
         let label = vm.interner.intern("debug");
 
@@ -5194,7 +5185,7 @@ mod tests {
         assert_eq!(vm.heap.instance(receiver_id).slots[0], Value::int(9952));
 
         let pattern = vm.alloc_selector_pattern(telos_common::selector::SelectorPattern::try_decode_pattern("[...]=(_)").expect("valid Family setter pattern"));
-        let pattern_family = Value::obj(vm.heap.alloc(Object::Family(FamilyObject {
+        let pattern_family = Value::obj(vm.heap.alloc(Object::Family(Box::new(FamilyObject {
             restricted_scope: None,
             receiver,
             spec: FamilySpec::Pattern(pattern),
@@ -5202,7 +5193,7 @@ mod tests {
             pattern_authority: None,
             conditional: Arc::from([]),
             trait_dispatch: None,
-        })));
+        }))));
         let tuple = crate::product::finish_tuple_value(&mut vm, vec![Value::int(5)], vec![(label, Value::bool(true))])
             .expect("labeled setter shape tuple should be valid");
         vm.stack = vec![pattern_family, tuple, Value::int(7)];
@@ -5241,7 +5232,7 @@ mod tests {
         vm.stack = vec![Value::nil(), Value::int(42), Value::bool(true), Value::int(99)];
         let view = ArgumentView::from_layout(
             0,
-            InvocationLayout::setter(1, Box::new([label])),
+            InvocationLayout::setter(1, [label]),
             None,
             crate::method::RuntimeAccessOrigin::none(),
         );

@@ -435,7 +435,7 @@ fn hash_static_value(value: StaticValueRef, store: &StaticValueStore, type_store
             if let Ok(items) = store.get_tuple(*id) {
                 items.len().hash(hasher);
                 for item in items {
-                    hash_static_value(*item, store, type_store, hasher, depth + 1);
+                    hash_static_value(item, store, type_store, hasher, depth + 1);
                 }
             }
         }

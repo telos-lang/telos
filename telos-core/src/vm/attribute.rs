@@ -1267,7 +1267,7 @@ impl VM {
             crate::vm::control::ControlDestination::StackOperand { target_index: receiver_idx },
             crate::vm::control::ControlPhase::AttributeLayoutSlotInit { slot, receiver },
         );
-        let layout = crate::method::InvocationLayout::ordinary(0, Box::new([]));
+        let layout = crate::method::InvocationLayout::ordinary(0, []);
         let view = crate::method::ArgumentView::from_layout(receiver_idx, layout, caller_auth.0, caller_auth.1);
         match self.activate_function(initializer, view, source_range) {
             Err(error) => {
@@ -3044,7 +3044,7 @@ mod tests {
         vm.stack.push(slot_b);
         vm.stack.push(r1);
         vm.stack.push(ok_fn);
-        let view = crate::method::ArgumentView::from_layout(0, crate::method::InvocationLayout::ordinary(2, Box::new([])), None, RuntimeAccessOrigin::none());
+        let view = crate::method::ArgumentView::from_layout(0, crate::method::InvocationLayout::ordinary(2, []), None, RuntimeAccessOrigin::none());
         let outcome = vm.attribute_layout_slot_get_or_init(slot_b, view).unwrap();
         assert!(matches!(outcome, CallOutcome::EnteredControl));
         assert_eq!(vm.run_until(0).unwrap().as_int(), Some(123));
