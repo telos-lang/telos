@@ -102,10 +102,19 @@ impl Eq for StaticTupleLaneRowsV1 {}
 
 impl Wire for StaticTupleLaneRowsV1 {
     fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        if out.legacy_pre_v58_world {
+            return Ok(());
+        }
         self.rows.write(out)
     }
 
     fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        if input
+            .semantic_world_schema
+            .is_some_and(|schema| schema < crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V58)
+        {
+            return Ok(Self::default());
+        }
         if !input.reader.has_remaining() {
             return Ok(Self::default());
         }
@@ -179,6 +188,20 @@ record!(#[derive(serde::Serialize, Default)] StaticValueGraphV1 {
 });
 
 impl StaticValueGraphV1 {
+    #[doc(hidden)]
+    pub(crate) fn write_legacy_pre_v58(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.values.write(out)?;
+        self.strings.write(out)?;
+        self.symbols.write(out)?;
+        self.tuples.write(out)?;
+        self.sequences.write(out)?;
+        self.records.write(out)?;
+        self.data_values.write(out)?;
+        self.variant_values.write(out)?;
+        self.pack_backings.write(out)?;
+        self.packs.write(out)
+    }
+
     /// Encodes the graph after validating its local representation and edges.
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         self.validate(&ValidationLimits::default())?;

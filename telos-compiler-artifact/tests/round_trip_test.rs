@@ -1495,14 +1495,10 @@ fn current_worlds_refuse_to_encode_unavailable_class_instantiation() {
 
 #[test]
 fn legacy_world_decodes_class_instantiation_as_unavailable_not_concrete() {
-    use telos_compiler_artifact::semantic::world::{ClassInstantiationRowsV1, SEMANTIC_WORLD_SCHEMA_V17};
+    use telos_compiler_artifact::semantic::world::ClassInstantiationRowsV1;
 
     let world = sample_semantic_world();
-    let mut bytes = world.encode().expect("current world encodes");
-    // `Available(vec![])` is a trailing zero u32; a V17 payload has no such field.
-    assert_eq!(&bytes[bytes.len() - 4..], &[0, 0, 0, 0]);
-    bytes.truncate(bytes.len() - 4);
-    bytes[..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V17.to_le_bytes());
+    let bytes = world.encode_legacy_v17_fixture().expect("minimal V17 world encodes");
     let decoded = SemanticWorldV4::decode(&bytes, &ValidationLimits::default()).expect("V17 world stays decodable");
     assert_eq!(decoded.class_instantiations, ClassInstantiationRowsV1::Unavailable);
 }
@@ -1762,15 +1758,17 @@ fn native_type_relation_binary_operations_require_v40_and_round_trip() {
         assert_eq!(u32::from_le_bytes(encoded[..4].try_into().unwrap()), SEMANTIC_WORLD_SCHEMA_CURRENT);
         assert_eq!(SemanticWorldV4::decode(&encoded, &limits).expect("decode current type relation"), world);
 
-        let mut v40 = encoded.clone();
-        v40[..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V40.to_le_bytes());
+        let v40 = world
+            .encode_for_legacy_schema_fixture(SEMANTIC_WORLD_SCHEMA_V40)
+            .expect("encode V40 type relation");
         assert_eq!(
             SemanticWorldV4::decode(&v40, &limits).expect("V40 must retain native type-relation authority"),
             world
         );
 
-        let mut older = encoded;
-        older[..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V39.to_le_bytes());
+        let older = world
+            .encode_for_legacy_schema_fixture(SEMANTIC_WORLD_SCHEMA_V39)
+            .expect("encode V39 type relation");
         assert!(SemanticWorldV4::decode(&older, &limits).is_err(), "V39 must reject the native relation tag");
     }
 }
@@ -1803,18 +1801,27 @@ fn type_form_identity_operations_require_v41_and_round_trip() {
         definition.canonical_program.result = result;
         definition.canonical_program.root = root;
 
-        let encoded = world.encode().expect("encode V41 TypeForm identity operation");
-        assert_eq!(u32::from_le_bytes(encoded[..4].try_into().unwrap()), SEMANTIC_WORLD_SCHEMA_V41);
+        let encoded = world.encode().expect("encode current TypeForm identity operation");
+        assert_eq!(u32::from_le_bytes(encoded[..4].try_into().unwrap()), SEMANTIC_WORLD_SCHEMA_CURRENT);
         assert_eq!(
-            SemanticWorldV4::decode(&encoded, &limits).expect("decode V41 TypeForm identity operation"),
+            SemanticWorldV4::decode(&encoded, &limits).expect("decode current TypeForm identity operation"),
             world
         );
 
-        let mut older = encoded;
-        older[..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V40.to_le_bytes());
+        // This minimal world has no later-version operational authority. Test
+        // the introduction-version tag gate separately from the current encoder.
+        let v41 = world.encode_for_legacy_schema_fixture(SEMANTIC_WORLD_SCHEMA_V41).expect("encode V41 TypeForm");
+        assert_eq!(
+            SemanticWorldV4::decode(&v41, &limits).expect("V41 admits TypeForm identity operation tags"),
+            world
+        );
+
+        let older = world.encode_for_legacy_schema_fixture(SEMANTIC_WORLD_SCHEMA_V40).expect("encode V40 TypeForm");
+        let error = SemanticWorldV4::decode(&older, &limits).expect_err("V40 must reject V41 TypeForm identity operation tags");
         assert!(
-            SemanticWorldV4::decode(&older, &limits).is_err(),
-            "V40 must reject V41 TypeForm identity operation tags"
+            error.to_string().contains("invalid or unsupported StaticBinaryOpV1 tag")
+                || error.to_string().contains("invalid or unsupported StaticUnaryOpV1 tag"),
+            "unexpected rejection: {error}"
         );
     }
 }
@@ -1838,8 +1845,9 @@ fn stable_tuple_semantic_world_v56_preserves_scoped_open_shape_and_rejects_legac
     assert_eq!(&bytes[..4], &SEMANTIC_WORLD_SCHEMA_CURRENT.to_le_bytes());
     let restored = SemanticWorldV4::decode(&bytes, &limits).expect("current scoped Tuple world decodes");
     assert_eq!(restored.type_graph, world.type_graph);
-    let mut old = bytes;
-    old[..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V55.to_le_bytes());
+    let old = world
+        .encode_for_legacy_schema_fixture(SEMANTIC_WORLD_SCHEMA_V55)
+        .expect("encode V55 scoped Tuple");
     assert!(SemanticWorldV4::decode(&old, &limits).unwrap_err().to_string().contains("schema V56"));
     assert!(world.to_v3_for_validation().encode().unwrap_err().to_string().contains("schema V56"));
 

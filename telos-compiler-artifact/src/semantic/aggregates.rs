@@ -626,6 +626,19 @@ record!(StructuralPrimaryContractsV2 {
 });
 
 impl StructuralPrimaryContractsV2 {
+    #[doc(hidden)]
+    pub(crate) fn write_legacy_pre_v21(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.declaration_shells.write(out)?;
+        self.intrinsic_static_domains.write(out)?;
+        self.intrinsic_type_owners.write(out)?;
+        self.hierarchy_edges.write(out)?;
+        self.type_aliases.write(out)?;
+        self.generic_signatures.write(out)?;
+        self.data_contracts.write(out)?;
+        self.enum_contracts.write(out)?;
+        self.variant_contracts.write(out)
+    }
+
     /// Current worlds require one capability row for every owned ordinary
     /// data/enum contract and no rows for unrelated declarations.
     pub fn validate_current_algebraic_static_capability_coverage(&self) -> Result<(), ArtifactError> {

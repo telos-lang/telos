@@ -4038,6 +4038,7 @@ impl SemanticWorldV3 {
         out.write_u32(SEMANTIC_WORLD_SCHEMA_V3);
         out.legacy_native_identity = true;
         out.legacy_v3_world = true;
+        out.legacy_pre_v58_world = true;
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -6669,6 +6670,54 @@ impl SemanticWorldV4 {
                 .iter()
                 .any(|definition| has_contract_dependency(&definition.canonical_program.dependencies))
             || self.static_constants.iter().any(|constant| has_contract_dependency(&constant.dependencies))
+    }
+
+    /// Compatibility fixture writer for a genuine minimal V17 world without
+    /// post-V17 wire fields (`algebraic_static_capabilities`, `tuple_lanes`,
+    /// `class_instantiations`).
+    #[doc(hidden)]
+    pub fn encode_legacy_v17_fixture(&self) -> Result<Vec<u8>, ArtifactError> {
+        let mut out = BinaryWriter::new();
+        out.legacy_pre_v58_world = true;
+        out.legacy_v60_world = true;
+        out.write_u32(SEMANTIC_WORLD_SCHEMA_V17);
+        self.type_graph.write(&mut out)?;
+        self.structural_contracts.write_legacy_pre_v21(&mut out)?;
+        self.enum_requirements.write(&mut out)?;
+        self.static_values.write_legacy_pre_v58(&mut out)?;
+        self.static_definitions.write(&mut out)?;
+        self.static_constants.write(&mut out)?;
+        self.module_static_bindings.write(&mut out)?;
+        self.witness_plans.write(&mut out)?;
+        self.derived_conformance_rules.write(&mut out)?;
+        self.callable_signatures.write(&mut out)?;
+        self.callable_definitions.write(&mut out)?;
+        self.callable_analyses.write(&mut out)?;
+        self.trait_surfaces.write(&mut out)?;
+        self.dispatch_surfaces.write(&mut out)?;
+        self.conditional_inherent_sets.write(&mut out)?;
+        self.conformance_heads.write(&mut out)?;
+        self.constructor_initializations.write(&mut out)?;
+        self.type_member_declarations.write(&mut out)?;
+        self.associated_static_domains.write(&mut out)?;
+        self.static_case_catalogs.write(&mut out)?;
+        self.static_case_signatures.write(&mut out)?;
+        self.associated_surfaces.write(&mut out)?;
+        self.module_execution_authority.write(&mut out)?;
+        self.static_callable_bodies.write(&mut out)?;
+        Ok(out.into_vec())
+    }
+
+    /// Compatibility fixture writer for pre-V61 schemas that omits `tuple_lanes`
+    /// when `schema < SEMANTIC_WORLD_SCHEMA_V58`.
+    #[doc(hidden)]
+    pub fn encode_for_legacy_schema_fixture(&self, schema: u32) -> Result<Vec<u8>, ArtifactError> {
+        let mut out = BinaryWriter::new();
+        out.legacy_pre_v58_world = schema < SEMANTIC_WORLD_SCHEMA_V58;
+        out.legacy_v60_world = schema <= SEMANTIC_WORLD_SCHEMA_V60;
+        out.write_u32(schema);
+        self.write(&mut out)?;
+        Ok(out.into_vec())
     }
 
     /// Compatibility fixture writer for the previous world schema. Cannot

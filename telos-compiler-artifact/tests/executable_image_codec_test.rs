@@ -2365,3 +2365,198 @@ fn stable_tuple_attributes_schema_2_admits_only_checked_open_recipes() {
     section.executable.as_mut().unwrap().semantic_pool.type_recipes.pop();
     assert_eq!(&section.encode().unwrap()[..4], &ATTRIBUTE_SECTION_SCHEMA_V1.to_le_bytes());
 }
+
+#[test]
+fn stable_tuple_v43_downgrade_and_illegal_symbol_or_range_descriptors_fail_decode() {
+    use telos_compiler_artifact::executable::prototype::{PortableRangeKeyV1, PortableTupleAtSiteV1, PortableTupleOperationV1};
+    use telos_compiler_artifact::executable::semantic::{PortableRuntimeTypeRecipeV1, PortableTypeRecipeId, PortableTypeRecipeV1 as T};
+
+    let mut base = image();
+    let module = module_ref();
+    base.semantic_pools[0].type_recipes.push(T::Special { name: "Int".into() });
+    base.semantic_pools[0]
+        .exact_value_types
+        .push(PortableRuntimeTypeRecipeV1::Template { ty: PortableTypeRecipeId(0) });
+    base.constants.push(ConstantRecipeV1::Symbol { text: "[_]".into() });
+    base.prototypes[0].constants.push(ConstantId(0));
+    base.prototypes[0].max_slots = 2;
+    base.prototypes[0].code = vec![
+        PortableInstructionV1::GetLocal { operand0: 1 },
+        PortableInstructionV1::BuildRange {
+            has_lower: false,
+            has_upper: false,
+            upper_inclusive: false,
+        },
+        PortableInstructionV1::Invoke { operand0: 1, operand1: 0 },
+        PortableInstructionV1::Return {},
+    ];
+    base.prototypes[0].spans = vec![SpanV1 { start: 0, end: 0 }; 4];
+
+    let send_site = |at: PortableTupleAtSiteV1| PortableSendSiteV2 {
+        instruction: 2,
+        kind: PortableSendSiteKindV1::Proven,
+        caller_surface: Some(0),
+        proven_arguments: Some(0),
+        proven_result: Some(0),
+        tuple_at: Some(at),
+    };
+    let marker_expr = 0x5544_3322u32;
+    let marker_bytes = marker_expr.to_le_bytes();
+    let find_marker = |bytes: &[u8]| -> usize {
+        let mut matches = bytes.windows(4).enumerate().filter_map(|(idx, w)| (w == marker_bytes).then_some(idx));
+        let offset = matches.next().expect("marker expression in encoded bytes");
+        assert!(matches.next().is_none(), "marker expression must be unique");
+        offset
+    };
+
+    let limits = ValidationLimits::default();
+    let caps = ExecutableImageLimitsV1::default();
+
+    // 1. V44 RangeSlice round-trips cleanly.
+    let mut v44_range = base.clone();
+    v44_range.compatibility = ExecutableCompatibilityV1::current_v44(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    v44_range.prototypes[0].owner = PrototypeOwnerV1::ModuleInitializer { module: module.clone() };
+    v44_range.prototypes[0].send_sites = vec![send_site(PortableTupleAtSiteV1 {
+        expression: marker_expr,
+        receiver_slot: 1,
+        literal_bits: 0,
+        receiver: 0,
+        key: 0,
+        payload: 0,
+        result: 0,
+        operation: PortableTupleOperationV1::RangeSlice,
+        key_symbol: None,
+        key_range: Some(PortableRangeKeyV1 {
+            lower: None,
+            upper: None,
+            upper_inclusive: false,
+        }),
+    })];
+    let v44_bytes = v44_range.encode().unwrap();
+    let mut budget = AllocationBudget::new(64 * 1024 * 1024);
+    let decoded = ExecutableImageV1::decode(&v44_bytes, &limits, &caps, &mut budget).unwrap();
+    assert_eq!(decoded, v44_range);
+
+    // 2. V44 RangeSlice with invalid open-upper inclusive flag fails at decoder.
+    {
+        let mut bad_inclusive = v44_bytes.clone();
+        let m = find_marker(&bad_inclusive);
+        // Layout from expression: expr(4) + receiver_slot(4) + 4*u32(16) + op(1) + key_symbol(1: 0) + key_range_some(1: 1) + lower(1: 0) + upper(1: 0) + upper_inclusive(1)
+        assert_eq!(bad_inclusive[m + 24], 4); // RangeSlice
+        assert_eq!(bad_inclusive[m + 25], 0); // key_symbol = None
+        assert_eq!(bad_inclusive[m + 26], 1); // key_range = Some
+        assert_eq!(bad_inclusive[m + 29], 0); // upper_inclusive = false
+        bad_inclusive[m + 29] = 1;
+        let mut budget = AllocationBudget::new(64 * 1024 * 1024);
+        let remaining = budget.remaining();
+        let err = ExecutableImageV1::decode(&bad_inclusive, &limits, &caps, &mut budget).unwrap_err();
+        assert!(err.to_string().contains("invalid checked Tuple at site profile"), "{err}");
+        assert_eq!(budget.remaining(), remaining, "failed decode is transactional");
+    }
+
+    // 3. V44 RangeSlice with invalid key_range presence tag fails at decoder.
+    {
+        let mut bad_presence = v44_bytes.clone();
+        let m = find_marker(&bad_presence);
+        bad_presence[m + 26] = 2;
+        let mut budget = AllocationBudget::new(64 * 1024 * 1024);
+        let err = ExecutableImageV1::decode(&bad_presence, &limits, &caps, &mut budget).unwrap_err();
+        assert!(err.to_string().contains("invalid checked Tuple Range key presence"), "{err}");
+    }
+
+    // 4. V43 downgrade: V43-framed bytes carrying RangeSlice operation tag (4) fail at decoder.
+    {
+        let mut v43_int = base.clone();
+        v43_int.compatibility = ExecutableCompatibilityV1::current_v43(CompilationProfileV1::Debug, &[], &[]).unwrap();
+        v43_int.prototypes[0].send_sites = vec![send_site(PortableTupleAtSiteV1 {
+            expression: marker_expr,
+            receiver_slot: 1,
+            literal_bits: 0,
+            receiver: 0,
+            key: 0,
+            payload: 0,
+            result: 0,
+            operation: PortableTupleOperationV1::RaisingIntegerLookup,
+            key_symbol: None,
+            key_range: None,
+        })];
+        let mut v43_downgraded = v43_int.encode().unwrap();
+        let m = find_marker(&v43_downgraded);
+        assert_eq!(v43_downgraded[m + 24], 2); // RaisingIntegerLookup
+        v43_downgraded[m + 24] = 4; // RangeSlice
+        let mut budget = AllocationBudget::new(64 * 1024 * 1024);
+        let remaining = budget.remaining();
+        let err = ExecutableImageV1::decode(&v43_downgraded, &limits, &caps, &mut budget).unwrap_err();
+        assert!(err.to_string().contains("invalid checked Tuple at site profile: schema=43"), "{err}");
+        assert_eq!(budget.remaining(), remaining, "failed decode is transactional");
+    }
+
+    // 5. Illegal Symbol descriptors at decoder (SafeSymbolLookup / RaisingSymbolLookup with key_symbol: None).
+    {
+        let mut v44_int = base.clone();
+        v44_int.compatibility = ExecutableCompatibilityV1::current_v44(CompilationProfileV1::Debug, &[], &[]).unwrap();
+        v44_int.prototypes[0].send_sites = vec![send_site(PortableTupleAtSiteV1 {
+            expression: marker_expr,
+            receiver_slot: 1,
+            literal_bits: 0,
+            receiver: 0,
+            key: 0,
+            payload: 0,
+            result: 0,
+            operation: PortableTupleOperationV1::RaisingIntegerLookup,
+            key_symbol: None,
+            key_range: None,
+        })];
+        let v44_int_bytes = v44_int.encode().unwrap();
+        let m = find_marker(&v44_int_bytes);
+        assert_eq!(v44_int_bytes[m + 24], 2); // RaisingIntegerLookup
+        assert_eq!(v44_int_bytes[m + 25], 0); // key_symbol = None
+
+        for op_tag in [1u8, 3u8] {
+            // 1 = SafeSymbolLookup, 3 = RaisingSymbolLookup
+            let mut missing_sym = v44_int_bytes.clone();
+            missing_sym[m + 24] = op_tag;
+            let mut budget = AllocationBudget::new(64 * 1024 * 1024);
+            let err = ExecutableImageV1::decode(&missing_sym, &limits, &caps, &mut budget).unwrap_err();
+            assert!(err.to_string().contains("invalid checked Tuple at site profile"), "{err}");
+        }
+
+        let mut bad_sym_presence = v44_int_bytes.clone();
+        bad_sym_presence[m + 24] = 3;
+        bad_sym_presence[m + 25] = 2;
+        let mut budget = AllocationBudget::new(64 * 1024 * 1024);
+        let err = ExecutableImageV1::decode(&bad_sym_presence, &limits, &caps, &mut budget).unwrap_err();
+        assert!(err.to_string().contains("invalid checked Tuple Symbol key presence"), "{err}");
+    }
+
+    // 6. Illegal Integer descriptors at decoder (SafeIntegerLookup / RaisingIntegerLookup with key_symbol: Some).
+    {
+        let mut v44_sym = base.clone();
+        v44_sym.compatibility = ExecutableCompatibilityV1::current_v44(CompilationProfileV1::Debug, &[], &[]).unwrap();
+        v44_sym.prototypes[0].send_sites = vec![send_site(PortableTupleAtSiteV1 {
+            expression: marker_expr,
+            receiver_slot: 1,
+            literal_bits: 0,
+            receiver: 0,
+            key: 0,
+            payload: 0,
+            result: 0,
+            operation: PortableTupleOperationV1::RaisingSymbolLookup,
+            key_symbol: Some("ready".into()),
+            key_range: None,
+        })];
+        let v44_sym_bytes = v44_sym.encode().unwrap();
+        let m = find_marker(&v44_sym_bytes);
+        assert_eq!(v44_sym_bytes[m + 24], 3); // RaisingSymbolLookup
+        assert_eq!(v44_sym_bytes[m + 25], 1); // key_symbol = Some
+
+        for op_tag in [0u8, 2u8] {
+            // 0 = SafeIntegerLookup, 2 = RaisingIntegerLookup
+            let mut extra_sym = v44_sym_bytes.clone();
+            extra_sym[m + 24] = op_tag;
+            let mut budget = AllocationBudget::new(64 * 1024 * 1024);
+            let err = ExecutableImageV1::decode(&extra_sym, &limits, &caps, &mut budget).unwrap_err();
+            assert!(err.to_string().contains("invalid checked Tuple at site profile"), "{err}");
+        }
+    }
+}
