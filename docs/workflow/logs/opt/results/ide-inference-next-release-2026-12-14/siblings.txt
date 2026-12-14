@@ -1,0 +1,15 @@
+siblings baseline warm n 30 median/p95 ms
+  wall 167.30/189.60
+  to_start 15.28/15.57
+  start_to_refresh 151.69/173.68
+  refresh_to_response 0.31/0.44
+  session 1 open, first, warm median, burst ms 1033.82 166.42 167.71 220.08 whole process cpu s 3.861 burst started/cancelled/errors 2 1 0 nonempty diagnostic messages 0
+  session 2 open, first, warm median, burst ms 1104.08 166.06 167.13 209.37 whole process cpu s 3.802 burst started/cancelled/errors 2 1 0 nonempty diagnostic messages 0
+siblings candidate warm n 30 median/p95 ms
+  wall 162.77/187.33
+  to_start 15.50/15.59
+  start_to_refresh 147.14/173.44
+  refresh_to_response 0.30/0.37
+  session 1 open, first, warm median, burst ms 1058.37 166.7 164.79 218.74 whole process cpu s 3.822 burst started/cancelled/errors 2 1 0 nonempty diagnostic messages 0
+  session 2 open, first, warm median, burst ms 1046.29 189.96 162.6 208.95 whole process cpu s 3.741 burst started/cancelled/errors 2 1 0 nonempty diagnostic messages 0
+median reduction ms 4.53 percent 2.71

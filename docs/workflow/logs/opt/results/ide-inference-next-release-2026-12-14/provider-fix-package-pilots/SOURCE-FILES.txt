@@ -1,0 +1,12 @@
+telos-modules/src/session.rs
+telos-modules/tests/workspace_session.rs
+telos-observability/src/metric.rs
+telos-observability/src/phase.rs
+telos-semantic/src/canonical_baseline.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/db/mod.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/session.rs
+telos-semantic/src/signature.rs
+telos-semantic/tests/semantic/integration/workspace.rs
+telos-semantic/tests/semantic_product_request.rs

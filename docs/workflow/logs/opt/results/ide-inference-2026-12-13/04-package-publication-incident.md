@@ -1,7 +1,7 @@
 # Two module failures prevent the first hint in Measure and Ecom
 
 13 December 2026 · Compiler optimization · IDE package publication
-· Architecture review requested before changing module ownership or linking
+· Runtime-cycle semantic authority still needs architecture review
 
 ## Where the editor stops
 
@@ -58,6 +58,28 @@ Replaying it reproduced all three saved traces byte for byte.
    [Rational followed by its marker](evidence/module-rational.txt)
    reproduces the same error without a math import.
 
+## Update — provider identity is preserved across marker changes
+
+`WorkspaceModuleSession::derive_reclassification` now preserves an existing
+provider-owned module only when its current kind is `Package`, its project is
+`Universe`, and the configured Universe source provider maps that module to
+the same `SourceId`. A URI-shaped display path alone does not establish
+ownership. Ordinary files still go through filesystem ownership classification.
+
+The new regressions cover marker-first, marker-last and combined batches;
+marker removal and re-addition; an open importer overlay while the marker
+arrives and closes back to disk; a provider test-source override; and a real
+standalone file that must change project identity when its marker arrives.
+The module workspace-session suite passed all 32 tests. Workspace
+dev-dependency feature unification enables `test-support` for this target, so
+the provider-override case ran in that suite. A semantic integration test also
+passed: after the second-batch marker, the exact importing source published
+without diagnostics and the Universe provider source remained unique at its
+canonical ID.
+
+The release candidate in the 14 December paired measurement predates this
+change. No release LSP result yet includes the identity fix.
+
 ## Ownership and link decisions
 
 The tolerant component linker orders modules for runtime initialization, blocks the cycle and its dependents, and omits blocked rows.
@@ -67,6 +89,16 @@ interfaces for cycle participants in a source-backed editor session?
 The existing semantic linker and the canonical baseline have different
 responsibilities. Review their treatment of live overlays before choosing
 one. Keep the runtime cycle diagnostic and executable checks intact.
+
+The runtime-cycle fixture now also verifies that cycle participants remain
+available as source and interfaces while lacking runtime rows, and that an
+unrelated user module still has a linked runtime row. A follow-up update that
+removed the user's `universe.math` import did not remove the already loaded
+Universe cycle: the retained source set still included the internal path from
+Universe.any through behavior, callable and reflection modules back to traits
+and Universe.any. This confirms that cycle recovery must define how the
+provider-owned source closure is retained or retired; changing only the user's
+import text does not clear this cycle in the current session.
 
 ### Virtual source identity
 
