@@ -2775,3 +2775,143 @@ export fn carrierCaseProbe(_ left: Int, _ right: Int) -> Bool {{\n\
         assert_eq!(telos_semantic::canonical_image::canonical_universe_formal_image_build_count(), 0);
     }
 }
+
+#[cfg(test)]
+mod stable_tuple_g5_rebuilt_prefix_artifact {
+    use super::*;
+    use crate::modules::{build_full_package_telosc, load_package_telosc_from_bytes};
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
+    use telos_modules::{ModuleComponent, ModulePath, UniverseSourceProvider};
+
+    const FIXTURE_DIR_ENV: &str = "TELOS_G5_REBUILT_PREFIX_FIXTURE_DIR";
+
+    // Inherent Tuple implementations belong to universe.tuple, not an
+    // arbitrary dependency package. Override that canonical module in the
+    // test provider only; never modify the repository's Universe artifact.
+    fn rebuilt_prefix(source_suffix: &str, limits: &ValidationLimits) -> BuiltUniverseTelosc {
+        let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("tuple").unwrap()]));
+        let source = UniverseSourceProvider::new().source_text(&module).expect("canonical Tuple source");
+        let provider = UniverseSourceProvider::with_test_source_override(module, Arc::from(format!("{source}\n{source_suffix}\n")))
+            .expect("isolated canonical Tuple provider");
+        let canonical =
+            crate::modules::canonical_universe::build_canonical_universe_program_with_provider(&provider).expect("build changed canonical Tuple source");
+        let compiler =
+            build_universe_telosc(&canonical.compiler_image_view().expect("compiler image"), limits).expect("publish changed canonical compiler image");
+        let imported = load_universe_telosc_from_bytes(&compiler.bytes, limits).expect("import changed compiler image");
+        let published =
+            crate::modules::canonical_universe::build_canonical_universe_program_with_provider_and_formal_image(&provider, imported.formal_image.clone())
+                .expect("re-lower changed provider in published coordinates");
+        relower_full_universe_telosc(&published, &compiler.bytes, limits).expect("publish changed executable prefix")
+    }
+
+    #[test]
+    fn rebuilt_canonical_getter_prefix_rejects_stale_projection() {
+        let limits = ValidationLimits::default();
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path();
+        let baseline_path = std::env::var_os("TELOS_TEST_FULL_TELOSC_PATH")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../artifacts/universe.telosc"));
+        let baseline_bytes = std::fs::read(&baseline_path).expect("existing full Universe artifact");
+        let baseline = load_universe_telosc_from_bytes(&baseline_bytes, &limits).expect("load baseline canonical prefix");
+        std::fs::write(root.join("baseline.telosc"), &baseline_bytes).unwrap();
+        let project = root.join("consumer");
+        std::fs::create_dir_all(project.join("src")).unwrap();
+        std::fs::write(
+            project.join("Archon.toml"),
+            "[package]\nname = \"g5prefixconsumer\"\nnamespace = \"g5prefixconsumer\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"g5prefixconsumer\"\nentry = \"g5prefixconsumer.main\"\n",
+        )
+        .unwrap();
+        std::fs::write(project.join("src/.telos"), "expose .main\n").unwrap();
+        std::fs::write(
+            project.join("src/main.telos"),
+            "class Probe { Self.read(_ t: (Int, ready: Bool)) -> Bool { t.ready } }\nSystem.print(Probe.read((7, ready: true)))\n",
+        )
+        .unwrap();
+        let consumer = build_full_package_telosc(&project, &baseline, &[], &limits).expect("build consumer against unchanged canonical prefix");
+        let view = TeloscContainerView::parse(&consumer.bytes, &limits).unwrap();
+        let mut allocations = AllocationBudget::new(usize::try_from(limits.max_total_allocation_bytes).unwrap());
+        let executable = ExecutableImageV1::decode(
+            view.require_section(SectionKind::Executable).unwrap(),
+            &limits,
+            &ExecutableImageLimitsV1::default(),
+            &mut allocations,
+        )
+        .expect("consumer executable");
+        assert!(
+            executable
+                .prototypes
+                .iter()
+                .flat_map(|p| &p.code)
+                .any(|op| matches!(op, PortableInstructionV1::GetTupleSlot { labeled: true, index: 0 }))
+        );
+        std::fs::write(root.join("consumer.telosc"), &consumer.bytes).unwrap();
+        std::fs::remove_dir_all(&project).unwrap();
+        assert!(!project.exists());
+
+        for (name, suffix) in [
+            ("applicable", "impl<***Es> Tuple<***Es> { ready -> Bool { false } }"),
+            (
+                "conditional",
+                "trait G5PrefixGate {}\nimpl<***Es> Tuple<***Es> where Tuple<***Es> |= G5PrefixGate { ready -> Bool { false } }",
+            ),
+        ] {
+            eprintln!("building {name} canonical prefix");
+            let changed = rebuilt_prefix(suffix, &limits);
+            assert_ne!(changed.bytes, baseline_bytes, "{name} must change the prefix");
+            std::fs::write(root.join(format!("{name}.telosc")), changed.bytes).unwrap();
+        }
+
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "modules::canonical_artifact::stable_tuple_g5_rebuilt_prefix_artifact::source_denied_child",
+                "--nocapture",
+            ])
+            .env("TELOS_DENY_SOURCE_BOOTSTRAP", "1")
+            .env("TELOS_UNIVERSE_ARTIFACT_STRICT", "1")
+            .env(FIXTURE_DIR_ENV, root)
+            .output()
+            .expect("launch fresh source-denied child");
+        assert!(
+            output.status.success(),
+            "source-denied child failed\nstdout:\n{}\nstderr:\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"), "child must select its regression");
+    }
+
+    #[test]
+    fn source_denied_child() {
+        let Some(root) = std::env::var_os(FIXTURE_DIR_ENV).map(PathBuf::from) else {
+            return;
+        };
+        assert_eq!(std::env::var("TELOS_DENY_SOURCE_BOOTSTRAP").as_deref(), Ok("1"));
+        assert_eq!(telos_semantic::canonical_image::canonical_universe_formal_image_build_count(), 0);
+        assert!(!root.join("consumer").exists(), "consumer source must be absent");
+        let limits = ValidationLimits::default();
+        let consumer = std::fs::read(root.join("consumer.telosc")).unwrap();
+        let baseline = load_universe_telosc(&root.join("baseline.telosc"), &limits).expect("load unchanged prefix without source");
+        let loaded = load_package_telosc_from_bytes(&consumer, &baseline, &[], &limits).expect("admit unchanged consumer before testing changed prefixes");
+        let mut vm = baseline.new_vm().unwrap();
+        let output = crate::vm::BufferedOutput::new();
+        let captured = output.handle();
+        vm.set_output(Box::new(output));
+        loaded.install_into(&mut vm).unwrap();
+        assert_eq!(captured.bytes(), b"true\n");
+        for (name, expected) in [
+            ("applicable", "Tuple behavior shadows imported projection"),
+            ("conditional", "Tuple getter miss could not be authenticated"),
+        ] {
+            let prefix = load_universe_telosc(&root.join(format!("{name}.telosc")), &limits).expect("load rebuilt canonical prefix without source");
+            assert_ne!(prefix.artifact_digest(), baseline.artifact_digest());
+            assert!(prefix.formal_image.sources().is_empty());
+            let err = load_package_telosc_from_bytes(&consumer, &prefix, &[], &limits)
+                .err()
+                .expect("stale projection must be rejected");
+            assert!(format!("{err:?}").contains(expected), "{name}: expected {expected}, got {err:?}");
+        }
+        assert_eq!(telos_semantic::canonical_image::canonical_universe_formal_image_build_count(), 0);
+    }
+}

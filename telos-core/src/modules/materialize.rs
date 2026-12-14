@@ -2038,7 +2038,13 @@ mod tests {
         let family_site = LoweringSite::new(source.clone(), SourceRange { start: 4, end: 5 }, LoweringSiteKind::CallableReference);
         lowering.callable_references.insert(
             family_site.clone(),
-            CallableReferenceLoweringSpec::MakeAssumedFamily { invocation: invocation(305) },
+            CallableReferenceLoweringSpec::MakeAssumedFamily {
+                invocation: invocation(305),
+                result_type: Some(RuntimeTypeRecipe::Template(RuntimeTypeRef::Base {
+                    pool: MetadataPoolId(0),
+                    node: TypeNodeId(307),
+                })),
+            },
         );
         let pattern_family_site = LoweringSite::new(source, SourceRange { start: 6, end: 7 }, LoweringSiteKind::CallableReference);
         lowering.callable_references.insert(
@@ -2091,10 +2097,17 @@ mod tests {
         check_node(iterator, 303);
         check_node(next, 304);
 
-        let CallableReferenceLoweringSpec::MakeAssumedFamily { invocation } = &lowering.callable_references[&family_site] else {
+        let CallableReferenceLoweringSpec::MakeAssumedFamily { invocation, result_type } = &lowering.callable_references[&family_site] else {
             panic!("expected assumed family");
         };
         check_node(invocation, 305);
+        assert_eq!(
+            *result_type,
+            Some(RuntimeTypeRecipe::Template(RuntimeTypeRef::Base {
+                pool: target_pool,
+                node: TypeNodeId(307),
+            }))
+        );
 
         let CallableReferenceLoweringSpec::MakeUnboundFamily {
             pattern_assumed_invocations, ..

@@ -3004,27 +3004,39 @@ System.print(miss)
         let mut hostile = image.clone();
         let body = hostile
             .prototypes
-            .iter()
+            .iter_mut()
             .find(|p| p.send_sites.iter().filter(|s| s.tuple_at.is_some()).count() == 3)
             .unwrap();
-        let selector = body
+        let (getter_ip, _) = body
             .code
             .iter()
-            .find_map(|op| match op {
-                Op::Invoke { operand0: 0, operand1 } => Some(*operand1),
+            .enumerate()
+            .find_map(|(ip, op)| match op {
+                Op::Invoke { operand0: 0, operand1 }
+                    if matches!(&hostile.constants[body.constants[usize::from(*operand1)].0 as usize],
+                        ConstantRecipeV1::Symbol { text } if text == "-") =>
+                {
+                    Some((ip, *operand1))
+                }
                 _ => None,
             })
             .expect("unary minus getter");
-        let ConstantRecipeV1::Symbol { text } = &mut hostile.constants[body.constants[usize::from(selector)].0 as usize] else {
-            panic!("getter selector must be a symbol");
-        };
-        assert_eq!(text, "-");
-        *text = "+".into();
+        let replacement = u32::try_from(hostile.constants.len()).unwrap();
+        hostile.constants.push(ConstantRecipeV1::Symbol { text: "+".into() });
+        let operand1 = u16::try_from(body.constants.len()).unwrap();
+        body.constants.push(telos_compiler_artifact::executable::prototype::ConstantId(replacement));
+        body.code[getter_ip] = Op::Invoke { operand0: 0, operand1 };
         let bytes = rebuild(&world.encode().unwrap(), &hostile.encode().unwrap());
         let error = load_package_telosc_from_bytes(&bytes, &universe, &[], &limits)
             .err()
             .expect("substituted unary getter admitted");
-        assert!(format!("{error:?}").contains("signed Tuple key getter disagrees"), "{error:?}");
+        // Selector identity is authenticated when mapping the producer to
+        // its checked expression, before the signed-key-specific proof runs.
+        let detail = format!("{error:?}");
+        assert!(
+            detail.contains("Tuple at native result authority") && detail.contains("mandatory Tuple at result sequence disagrees with checked producers"),
+            "{error:?}"
+        );
     }
     for remove_row in [false, true] {
         let mut hostile = world.clone();
@@ -4572,7 +4584,14 @@ fn stable_tuple_g4c_range_slice_survives_portable_package_without_source() {
             prototype::PortableTupleOperationV1,
         },
         section::SectionKind,
-        semantic::world::{CallableTupleAtKeyV1, CallableTupleAtResultV1, SEMANTIC_WORLD_SCHEMA_V68, SemanticWorldV4},
+        semantic::{
+            static_value::StaticValueV1,
+            type_store::TypeV1,
+            world::{
+                CallableTupleAtKeyV1, CallableTupleAtResultV1, CallableTupleOperationV1, CallableTupleRangeEndpointV1, SEMANTIC_WORLD_SCHEMA_V67,
+                SEMANTIC_WORLD_SCHEMA_V68, SemanticWorldV4,
+            },
+        },
     };
     use telos_type_meta::allocation::AllocationBudget;
 
@@ -4618,6 +4637,10 @@ class Probe {
         let p = Probe.prefix(tuple)
         System.print(p.0)
         System.print(p.ready)
+        System.print(p.positionalSize == 1)
+        System.print(p.labeledSize == 1)
+        System.print(p.labelAt(0) == #ready)
+        System.print(p == (7, ready: true))
 
         let s = Probe.suffixInc(tuple)
         System.print(s.ready)
@@ -4865,13 +4888,13 @@ Probe.run()
     {
         let mut hostile = image.clone();
         hostile.compatibility.executable_schema = EXECUTABLE_SCHEMA_V43;
-        let encoded = hostile.encode();
-        if let Ok(bytes) = encoded {
-            let err = load_package_telosc_from_bytes(&rebuild(bytes), &universe, &[], &limits)
-                .err()
-                .expect("hostile 8 (V43 schema carrying RangeSlice) admitted");
-            assert!(!format!("{err:?}").is_empty());
-        }
+        let encode_error = hostile.encode().expect_err("V43 RangeSlice must be rejected by the encoder");
+        assert!(format!("{encode_error:?}").contains("schema 44"), "{encode_error:?}");
+        // The per-prototype encoder independently refuses the illegal schema profile.
+        let err = hostile
+            .encode_unchecked()
+            .expect_err("V43 RangeSlice must be rejected by the prototype encoder");
+        assert!(format!("{err:?}").contains("invalid checked Tuple at site profile"), "{err:?}");
     }
 
     // Hostile 9: replace BuildRange upper Op::Constant (`2`) with a different Int constant (`1`).
@@ -4887,50 +4910,72 @@ Probe.run()
                         upper_inclusive: false
                     }
                 )
-                && matches!(proto.code.get(ip.saturating_sub(2)), Some(Op::Constant { .. }))
+                && matches!(
+                    proto.code.get(ip.saturating_sub(2)),
+                    Some(Op::Constant { operand0 })
+                        if matches!(
+                            proto.constants.get(usize::from(*operand0)).and_then(|id| hostile.constants.get(id.0 as usize)),
+                            Some(ConstantRecipeV1::Integer { bits: 2 })
+                        )
+                )
         })
         .unwrap();
-        let Op::Constant { operand0 } = hostile.prototypes[pidx].code[ip - 2] else {
-            unreachable!()
-        };
-        let cid = hostile.prototypes[pidx].constants[usize::from(operand0)].0 as usize;
-        let ConstantRecipeV1::Integer { bits } = &mut hostile.constants[cid] else {
-            panic!("expected Int constant")
-        };
-        *bits = (*bits).wrapping_add(1);
+        // Change only this instruction's pool reference, not a globally shared recipe.
+        let replacement = hostile
+            .constants
+            .iter()
+            .position(|recipe| matches!(recipe, ConstantRecipeV1::Integer { bits: 1 }))
+            .expect("fixture must contain Int 1");
+        let proto = &mut hostile.prototypes[pidx];
+        let operand0 = u16::try_from(proto.constants.len()).unwrap();
+        proto
+            .constants
+            .push(telos_compiler_artifact::executable::prototype::ConstantId(u32::try_from(replacement).unwrap()));
+        proto.code[ip - 2] = Op::Constant { operand0 };
         let err = load_package_telosc_from_bytes(&rebuild(hostile.encode().unwrap()), &universe, &[], &limits)
             .err()
             .expect("hostile 9 (mutated BuildRange constant endpoint) admitted");
         assert!(format!("{err:?}").contains("endpoint bytecode disagrees"), "{err:?}");
     }
 
-    // Hostile 10: replace BuildRange upper Op::LoadStaticConstant symbol (`End` -> `OtherEnd`).
+    // Hostile 10: substitute the module-constant upper endpoint. Accept
+    // either legitimate lowering profile (named load or folded literal), but
+    // always exercise this rejection, rather than silently skipping it.
     {
         let mut hostile = image.clone();
-        let found = find_slice_site(&hostile, &|proto, _, ip| {
-            matches!(
-                proto.code[ip - 1],
-                Op::BuildRange {
-                    has_lower: true,
-                    has_upper: true,
-                    upper_inclusive: false
-                }
-            ) && matches!(proto.code.get(ip.saturating_sub(2)), Some(Op::LoadStaticConstant { .. }))
-        });
-        if let Some((pidx, _, ip)) = found {
-            let Op::LoadStaticConstant { operand0 } = hostile.prototypes[pidx].code[ip - 2] else {
-                unreachable!()
-            };
-            let cid = hostile.prototypes[pidx].constants[usize::from(operand0)].0 as usize;
-            let ConstantRecipeV1::Symbol { text } = &mut hostile.constants[cid] else {
-                panic!("expected Symbol constant")
-            };
-            *text = "OtherEnd".into();
-            let err = load_package_telosc_from_bytes(&rebuild(hostile.encode().unwrap()), &universe, &[], &limits)
-                .err()
-                .expect("hostile 10 (swapped LoadStaticConstant endpoint) admitted");
-            assert!(format!("{err:?}").contains("endpoint bytecode disagrees"), "{err:?}");
-        }
+        let (pidx, _, ip) = find_slice_site(&hostile, &|proto, _, _| {
+            matches!(&proto.owner, telos_compiler_artifact::executable::prototype::PrototypeOwnerV1::Callable { callable } if callable.selector.as_ref() == "constEnd(_)")
+        }).expect("constEnd RangeSlice site");
+        let proto = &mut hostile.prototypes[pidx];
+        let endpoint = proto.code[ip - 2].clone();
+        let (old_index, replacement) = match endpoint {
+            Op::LoadStaticConstant { operand0 } => {
+                assert!(matches!(&hostile.constants[proto.constants[usize::from(operand0)].0 as usize], ConstantRecipeV1::Symbol { text } if text == "End"));
+                (operand0, ConstantRecipeV1::Symbol { text: "OtherEnd".into() })
+            }
+            Op::Constant { operand0 } => {
+                assert!(matches!(
+                    &hostile.constants[proto.constants[usize::from(operand0)].0 as usize],
+                    ConstantRecipeV1::Integer { bits: 2 }
+                ));
+                (operand0, ConstantRecipeV1::Integer { bits: 1 })
+            }
+            other => panic!("unexpected module-constant endpoint producer: {other:?}"),
+        };
+        let replacement_id = u32::try_from(hostile.constants.len()).unwrap();
+        hostile.constants.push(replacement);
+        let operand0 = u16::try_from(proto.constants.len()).unwrap();
+        assert_ne!(old_index, operand0);
+        proto.constants.push(telos_compiler_artifact::executable::prototype::ConstantId(replacement_id));
+        proto.code[ip - 2] = match endpoint {
+            Op::LoadStaticConstant { .. } => Op::LoadStaticConstant { operand0 },
+            Op::Constant { .. } => Op::Constant { operand0 },
+            _ => unreachable!(),
+        };
+        let err = load_package_telosc_from_bytes(&rebuild(hostile.encode().unwrap()), &universe, &[], &limits)
+            .err()
+            .expect("hostile 10 (substituted module-constant endpoint) admitted");
+        assert!(format!("{err:?}").contains("endpoint bytecode disagrees"), "{err:?}");
     }
 
     // Hostile 11: replace BuildRange with Op::GetLocal (non-BuildRange producer).
@@ -4959,13 +5004,151 @@ Probe.run()
         let mut hostile = image.clone();
         let (pidx, sidx, _) = find_slice_site(&hostile, &|_, _, _| true).unwrap();
         hostile.prototypes[pidx].send_sites[sidx].tuple_at.as_mut().unwrap().key_symbol = Some("ready".into());
-        let encoded = hostile.encode();
-        if let Ok(bytes) = encoded {
-            let err = load_package_telosc_from_bytes(&rebuild(bytes), &universe, &[], &limits)
-                .err()
-                .expect("hostile 12 (RangeSlice with key_symbol) admitted");
-            assert!(!format!("{err:?}").is_empty());
+        let encode_error = hostile.encode().expect_err("RangeSlice key_symbol must be rejected by the encoder");
+        assert!(
+            format!("{encode_error:?}").contains("invalid checked Tuple at site profile"),
+            "{encode_error:?}"
+        );
+        let err = hostile
+            .encode_unchecked()
+            .expect_err("RangeSlice key_symbol must be rejected by the prototype encoder");
+        assert!(format!("{err:?}").contains("invalid checked Tuple at site profile"), "{err:?}");
+    }
+
+    // The checked range call must not be redirected to another Tuple selector.
+    {
+        let mut hostile = image.clone();
+        let (pidx, _, ip) = find_slice_site(&hostile, &|proto, _, _| {
+            matches!(&proto.owner, telos_compiler_artifact::executable::prototype::PrototypeOwnerV1::Callable { callable } if callable.selector.as_ref() == "prefix(_)")
+        }).expect("prefix RangeSlice site");
+        let proto = &mut hostile.prototypes[pidx];
+        let selector = match &mut proto.code[ip] {
+            Op::Invoke { operand1, .. } | Op::InvokeSpecialized { operand1, .. } => operand1,
+            other => panic!("unexpected RangeSlice send: {other:?}"),
+        };
+        assert!(matches!(&hostile.constants[proto.constants[usize::from(*selector)].0 as usize], ConstantRecipeV1::Symbol { text } if text == "[_]"));
+        let replacement = u32::try_from(hostile.constants.len()).unwrap();
+        hostile.constants.push(ConstantRecipeV1::Symbol { text: "at(_)".into() });
+        *selector = u16::try_from(proto.constants.len()).unwrap();
+        proto.constants.push(telos_compiler_artifact::executable::prototype::ConstantId(replacement));
+        let err = load_package_telosc_from_bytes(&rebuild(hostile.encode().unwrap()), &universe, &[], &limits)
+            .err()
+            .expect("redirected RangeSlice selector admitted");
+        assert!(
+            format!("{err:?}").contains("Tuple at native result authority")
+                && format!("{err:?}").contains("mandatory Tuple at result sequence disagrees with checked producers"),
+            "{err:?}"
+        );
+    }
+
+    // Semantic-wire regressions from the G4c plan. These are independent of
+    // the executable descriptor mutations above.
+    let prefix_row = |w: &SemanticWorldV4| {
+        w.callable_analyses
+            .iter()
+            .position(|analysis| analysis.callable.selector.as_ref() == "prefix(_)")
+            .expect("prefix callable analysis")
+    };
+    let prefix_index = prefix_row(&world);
+    let prefix_at_index = world.callable_analyses[prefix_index]
+        .tuple_at
+        .0
+        .iter()
+        .position(|row| row.operation == CallableTupleOperationV1::RangeSlice)
+        .expect("prefix RangeSlice observation");
+    let prefix_at = &world.callable_analyses[prefix_index].tuple_at.0[prefix_at_index];
+    let CallableTupleAtKeyV1::RangeExact {
+        lower: Some(CallableTupleRangeEndpointV1::Literal { term }),
+        ..
+    } = &prefix_at.key
+    else {
+        panic!("prefix literal lower endpoint required");
+    };
+    let lower_term = *term;
+    for operation_swap in [false, true] {
+        let mut hostile = world.clone();
+        let row = &mut hostile.callable_analyses[prefix_index].tuple_at.0[prefix_at_index];
+        if operation_swap {
+            row.operation = CallableTupleOperationV1::RaisingIntegerLookup;
+        } else {
+            row.key = CallableTupleAtKeyV1::Literal { term: lower_term };
         }
+        let err = hostile.encode().expect_err("semantic RangeSlice key/operation cross-wiring admitted");
+        assert!(
+            format!("{err:?}").contains("Tuple lookup site, operands, operation, or selected arm disagree"),
+            "{err:?}"
+        );
+    }
+    for bad_decimal in ["01", "-0"] {
+        let mut hostile = world.clone();
+        let TypeV1::Exact { value } = hostile.type_graph.types[lower_term.0 as usize].form else {
+            panic!("literal endpoint must be an exact term");
+        };
+        let StaticValueV1::Int { decimal } = &mut hostile.type_graph.values.values[value.0 as usize] else {
+            panic!("literal endpoint must be an exact Int");
+        };
+        *decimal = bad_decimal.into();
+        let err = hostile.encode().expect_err("noncanonical semantic RangeSlice endpoint admitted");
+        assert!(format!("{err:?}").contains("noncanonical static integer decimal"), "{err:?}");
+    }
+    {
+        let mut hostile = world.clone();
+        let signed = hostile
+            .callable_analyses
+            .iter_mut()
+            .flat_map(|analysis| &mut analysis.tuple_at.0)
+            .find_map(|row| {
+                let CallableTupleAtKeyV1::RangeExact { lower, upper, .. } = &mut row.key else {
+                    return None;
+                };
+                [lower, upper].into_iter().find_map(|endpoint| match endpoint {
+                    Some(CallableTupleRangeEndpointV1::SignedLiteral { callable, .. }) => Some(callable),
+                    _ => None,
+                })
+            })
+            .expect("signed RangeSlice endpoint");
+        signed.selector = "abs".into();
+        let err = hostile.encode().expect_err("noncanonical signed RangeSlice callable admitted");
+        assert!(
+            format!("{err:?}").contains("Tuple range slice signed endpoint has no canonical unary operation"),
+            "{err:?}"
+        );
+    }
+    {
+        let mut downgraded = world_bytes.to_vec();
+        downgraded[..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V67.to_le_bytes());
+        let err = SemanticWorldV4::decode(&downgraded, &limits).expect_err("V67 world carrying RangeSlice admitted");
+        assert!(
+            format!("{err:?}").contains("RangeSlice Tuple observations require semantic world schema V68"),
+            "{err:?}"
+        );
+    }
+    {
+        let mut hostile = world.clone();
+        let row = &mut hostile.callable_analyses[prefix_index].tuple_at.0[prefix_at_index];
+        // Advisory Slice rows are structurally valid even if the candidate is
+        // wrong. Replaying the calculus, not only the wire profile, must reject.
+        row.result = CallableTupleAtResultV1::Slice { result: row.receiver };
+        let bytes = hostile.encode().expect("structurally valid but false slice candidate");
+        let mut header = container.header().clone();
+        header.artifact_digest = ArtifactDigest::ZERO;
+        header.semantic_digest = ArtifactDigest::digest_domain(telos_compiler_artifact::digest::DOMAIN_SEMANTIC_WORLD, &bytes);
+        let mut builder = TeloscContainerBuilder::new(header);
+        for entry in container.directory() {
+            let section = if entry.kind == SectionKind::SemanticWorld {
+                bytes.clone()
+            } else {
+                container.require_section(entry.kind).unwrap().to_vec()
+            };
+            builder.add_section(entry.kind, entry.schema_version, entry.flags, section);
+        }
+        let err = load_package_telosc_from_bytes(&builder.build().unwrap(), &universe, &[], &limits)
+            .err()
+            .expect("false RangeSlice candidate admitted");
+        assert!(
+            format!("{err:?}").contains("Tuple RangeSlice candidate contradicts intrinsic slice replay"),
+            "{err:?}"
+        );
     }
 
     // Clean source-free execution.
@@ -4977,7 +5160,7 @@ Probe.run()
     loaded.install_into(&mut vm).unwrap();
     assert_eq!(
         String::from_utf8_lossy(&captured.bytes()),
-        "7\ntrue\ntrue\ntelos\n7\ntrue\ntelos\ntelos\ntelos\ntrue\ntrue\ntelos\ntelos\ntrue\ntrue\n7\n2\n2\n2\n1\ntrue\ntrue\n"
+        "7\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntelos\n7\ntrue\ntelos\ntelos\ntelos\ntrue\ntrue\ntelos\ntelos\ntrue\ntrue\n7\n2\n2\n2\n1\ntrue\ntrue\n"
     );
 }
 
@@ -5048,6 +5231,7 @@ System.print(Probe.read((7, ready: true)))
     let mutated_world = world.encode().unwrap();
     let mut header = container.header().clone();
     header.artifact_digest = ArtifactDigest::ZERO;
+    header.semantic_digest = ArtifactDigest::digest_domain(telos_compiler_artifact::digest::DOMAIN_SEMANTIC_WORLD, &mutated_world);
     let mut builder = TeloscContainerBuilder::new(header);
     for entry in container.directory() {
         let section = if entry.kind == SectionKind::SemanticWorld {
@@ -5062,7 +5246,7 @@ System.print(Probe.read((7, ready: true)))
         .err()
         .expect("source-free prefix replay must reject named TupleProjection shadowed by Universe Tuple.size getter");
     assert!(
-        format!("{err:?}").contains("shadows") || format!("{err:?}").contains("Tuple projection"),
+        format!("{err:?}").contains("Tuple behavior shadows imported projection"),
         "unexpected error: {err:?}"
     );
 }
