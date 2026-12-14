@@ -14,7 +14,7 @@ use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
 use crate::dispatch::{DispatchSide, SurfaceDispatchResolver};
 use crate::enum_requirements::{EnumRequirementTable, check_enum_requirements};
 use crate::enum_semantics::{EnumSemanticTable, VariantInfo};
-use crate::identity::{DeclarationId, WorkspaceId};
+use crate::identity::{CallableId, DeclarationId, WorkspaceId};
 use crate::resolver::LinkedTypeResolver;
 use crate::session::{SemanticWorkspaceSession, canonical_universe_linked_program, implementation_owner, ready_kind_for_predeclaration};
 use crate::signature::CallableSignatureTable;
@@ -39,6 +39,8 @@ pub struct CanonicalUniverseSemanticBaseline {
     pub(crate) base_hierarchy: MapTypeHierarchy,
     pub(crate) base_dispatch: SurfaceDispatchResolver,
     pub(crate) base_callable_signatures: CallableSignatureTable,
+    pub(crate) base_callable_contract_fingerprints:
+        Arc<BTreeMap<CallableId, crate::db::fingerprint::BaselineCallableContractFingerprintProof>>,
     pub(crate) base_data_semantics: DataSemanticTable,
     pub(crate) base_data_products: Vec<Arc<DataDeclarationProduct>>,
     pub(crate) base_enum_semantics: EnumSemanticTable,
@@ -1204,6 +1206,18 @@ impl CanonicalUniverseSemanticBaseline {
             )
         };
 
+        let base_callable_contract_fingerprints = Arc::new(
+            base_callable_signatures
+                .iter()
+                .map(|(_, signature)| {
+                    (
+                        signature.callable.clone(),
+                        crate::db::fingerprint::baseline_callable_contract_fingerprint_proof(signature, &store),
+                    )
+                })
+                .collect(),
+        );
+
         Self {
             provider,
             linked: canonical_linked,
@@ -1212,6 +1226,7 @@ impl CanonicalUniverseSemanticBaseline {
             base_hierarchy,
             base_dispatch,
             base_callable_signatures,
+            base_callable_contract_fingerprints,
             base_data_semantics,
             base_data_products,
             base_enum_semantics,

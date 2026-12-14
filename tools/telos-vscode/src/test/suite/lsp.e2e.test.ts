@@ -1,23 +1,35 @@
 import * as assert from 'assert';
+import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 
-function repositoryRoot(): string {
-    // Compiled test location:
-    // tools/telos-vscode/out/test/suite/lsp.e2e.test.js
-    return path.resolve(__dirname, '../../../../..');
+function pinnedLspBinary(): { path: string; sha256: string } {
+    const server = process.env.TELOS_TEST_LSP_PATH;
+    const expectedSha256 = process.env.TELOS_TEST_LSP_SHA256?.toLowerCase();
+    assert.ok(
+        server && path.isAbsolute(server),
+        'test runner must provide an absolute TELOS_TEST_LSP_PATH'
+    );
+    assert.ok(
+        expectedSha256 && /^[0-9a-f]{64}$/.test(expectedSha256),
+        'test runner must provide TELOS_TEST_LSP_SHA256'
+    );
+
+    const resolvedPath = path.resolve(server);
+    const stat = fs.statSync(resolvedPath, { throwIfNoEntry: false });
+    assert.ok(stat?.isFile(), `telos-lsp is not a file: ${resolvedPath}`);
+    const actualSha256 = createHash('sha256')
+        .update(fs.readFileSync(resolvedPath))
+        .digest('hex');
+    assert.strictEqual(actualSha256, expectedSha256, `telos-lsp SHA-256 changed: ${resolvedPath}`);
+    return { path: resolvedPath, sha256: actualSha256 };
 }
 
-function lspBinary(): string {
-    const executable =
-        process.platform === 'win32' ? 'telos-lsp.exe' : 'telos-lsp';
-    return path.join(
-        repositoryRoot(),
-        'target',
-        'release',
-        executable
-    );
+function recordLspBinary(stage: string, expected: { path: string; sha256: string }): void {
+    const current = pinnedLspBinary();
+    assert.deepStrictEqual(current, expected, `telos-lsp identity changed ${stage}`);
+    console.log(`[telos-e2e] ${stage}: ${current.path} sha256=${current.sha256}`);
 }
 
 interface AnalysisPublicationStatus {
@@ -26,6 +38,52 @@ interface AnalysisPublicationStatus {
     generation?: number;
     analyzedFiles?: number;
     message?: string;
+}
+
+interface InlayHintTraceEvent {
+    kind: string;
+    monoNs: string;
+    uri?: string;
+    version?: number;
+    hints?: { label: string; line: number; character: number }[];
+    error?: string;
+}
+
+async function inlayHintTrace(): Promise<InlayHintTraceEvent[]> {
+    return (await vscode.commands.executeCommand<InlayHintTraceEvent[]>(
+        'telos.inspectTestInlayHintTrace'
+    )) ?? [];
+}
+
+async function waitForInlayHint(
+    document: vscode.TextDocument,
+    expectedLabel: string,
+    timeoutMs = 30_000
+): Promise<InlayHintTraceEvent> {
+    const deadline = Date.now() + timeoutMs;
+    let lastEvents: InlayHintTraceEvent[] = [];
+    while (Date.now() < deadline) {
+        lastEvents = await inlayHintTrace();
+        const failed = lastEvents.find(event =>
+            event.kind === 'inlay-provider-error' && event.uri === document.uri.toString()
+        );
+        assert.ok(!failed, `inlay hint provider failed: ${JSON.stringify(failed)}`);
+
+        const answer = lastEvents.find(event =>
+            event.kind === 'inlay-provider-complete'
+            && event.uri === document.uri.toString()
+            && event.version === document.version
+            && event.hints?.some(hint => hint.label === expectedLabel)
+        );
+        if (answer) {
+            return answer;
+        }
+        await new Promise(resolve => setTimeout(resolve, 20));
+    }
+
+    assert.fail(
+        `VS Code did not request the expected ${expectedLabel} hint for ${document.uri} version ${document.version}: ${JSON.stringify(lastEvents)}`
+    );
 }
 
 async function analysisStatus(): Promise<AnalysisPublicationStatus | undefined> {
@@ -111,14 +169,13 @@ suite('Telos LSP extension E2E', function () {
     // default two-second limit expires before this contract can be observed.
     this.timeout(240_000);
     let tempDir: string;
+    let selectedServer: { path: string; sha256: string };
 
     suiteSetup(async () => {
-        const server = lspBinary();
-
-        assert.ok(
-            fs.existsSync(server),
-            `telos-lsp was not built at ${server}; run cargo build --release -p telos-lsp first`
-        );
+        // Validate the requested executable before explicitly activating the
+        // extension, so a stale or missing measurement binary fails at setup.
+        selectedServer = pinnedLspBinary();
+        recordLspBinary('selected-before-activation', selectedServer);
 
         // Configure before opening any .telos document so extension activation
         // observes the test server path.
@@ -126,9 +183,13 @@ suite('Telos LSP extension E2E', function () {
             .getConfiguration('telos')
             .update(
                 'lsp.serverPath',
-                server,
+                selectedServer.path,
                 vscode.ConfigurationTarget.Global
             );
+
+        await vscode.workspace
+            .getConfiguration('editor')
+            .update('inlayHints.enabled', 'on', vscode.ConfigurationTarget.Global);
 
         await vscode.workspace
             .getConfiguration('telos')
@@ -144,6 +205,18 @@ suite('Telos LSP extension E2E', function () {
         assert.ok(extension, 'Telos VS Code extension is not installed');
         await extension.activate();
         await vscode.commands.executeCommand('telos.restartLanguageServer');
+        recordLspBinary('after-language-server-restart', selectedServer);
+
+        console.log(`[telos-e2e] runtime: ${JSON.stringify({
+            vscode: vscode.version,
+            platform: process.platform,
+            architecture: process.arch,
+            extensionVersion: extension.packageJSON.version,
+            analysisMode: vscode.workspace.getConfiguration('telos').get('analysis.mode'),
+            typeHints: vscode.workspace.getConfiguration('telos').get('inlayHints.types'),
+            suppressObvious: vscode.workspace.getConfiguration('telos').get('inlayHints.suppressObvious'),
+            editorInlayHints: vscode.workspace.getConfiguration('editor').get('inlayHints.enabled'),
+        })}`);
 
         // The runner opened a project workspace before LSP initialization.
         // Match the direct LSP harness's canonical project-ownership model.
@@ -154,15 +227,86 @@ suite('Telos LSP extension E2E', function () {
     });
 
     test(
+        'natural inlay-hint refresh returns the current type after an edit',
+        async () => {
+            const file = path.join(tempDir, 'hint-latency.telos');
+            const original = [
+                'class Leaf {',
+                '  sample(_ a: Int) -> Int {',
+                '    let hintValue = a + 1',
+                '    a',
+                '  }',
+                '}',
+                ''
+            ].join('\n');
+            fs.writeFileSync(file, original);
+
+            const previousGeneration = (await analysisStatus())?.generation ?? -1;
+            const document = await vscode.workspace.openTextDocument(file);
+            const editor = await vscode.window.showTextDocument(document);
+            await awaitSemanticPublication(previousGeneration, document);
+            await waitForInlayHint(document, ': Int');
+
+            await vscode.commands.executeCommand('telos.resetTestInlayHintTrace');
+            const replacement = original.replace('a + 1', 'a < 1');
+            const fullRange = new vscode.Range(
+                document.positionAt(0),
+                document.positionAt(document.getText().length)
+            );
+            const applied = await editor.edit(edit => edit.replace(fullRange, replacement));
+            assert.ok(applied, 'VS Code rejected the inlay-hint edit');
+
+            const answer = await waitForInlayHint(document, ': Bool');
+            const trace = await inlayHintTrace();
+            const change = trace.find(event =>
+                event.kind === 'document-change'
+                && event.uri === document.uri.toString()
+                && event.version === document.version
+            );
+            assert.ok(change, `missing document change mark: ${JSON.stringify(trace)}`);
+
+            const offset = replacement.indexOf('hintValue =');
+            const expectedPosition = document.positionAt(offset + 'hintValue'.length);
+            const boolHint = answer.hints?.find(hint => hint.label === ': Bool');
+            assert.ok(boolHint, `missing Bool hint in provider result: ${JSON.stringify(answer)}`);
+            assert.deepStrictEqual(
+                { line: boolHint.line, character: boolHint.character },
+                { line: expectedPosition.line, character: expectedPosition.character },
+                'the hint must follow the current binding position'
+            );
+
+            const staleAnswer = trace.find(event =>
+                event.kind === 'inlay-provider-complete'
+                && event.uri === document.uri.toString()
+                && event.version === document.version
+                && event.hints?.some(hint => hint.label === ': Int')
+            );
+            assert.ok(!staleAnswer, `current document version received a stale Int hint: ${JSON.stringify(staleAnswer)}`);
+
+            const latencyMs = Number(BigInt(answer.monoNs) - BigInt(change.monoNs)) / 1_000_000;
+            console.log(`[telos-e2e] provider-result: ${JSON.stringify({
+                uri: document.uri.toString(),
+                version: document.version,
+                sourceHash: createHash('sha256').update(replacement).digest('hex'),
+                from: ': Int',
+                to: ': Bool',
+                position: { line: boolHint.line, character: boolHint.character },
+                documentChangeToProviderResultMs: latencyMs,
+                trace: trace.map(event => ({ kind: event.kind, version: event.version, monoNs: event.monoNs, hints: event.hints })),
+            })}`);
+        }
+    );
+
+    test(
         'declared and inherited members reach VS Code completion',
         async () => {
             const source = [
                 'class Animal {',
-                '  move() {}',
+                '  move() -> Unit {}',
                 '}',
                 '',
                 'class Dog is Animal {',
-                '  bark() {}',
+                '  bark() -> Unit {}',
                 '}',
                 '',
                 'let dog = Dog.new()',
@@ -183,15 +327,15 @@ suite('Telos LSP extension E2E', function () {
                 await completionLabels(
                     document,
                     'dog.',
-                    labels => labels.includes('bark()') && labels.includes('move()')
+                    labels => labels.includes('bark') && labels.includes('move')
                 );
 
             assert.ok(
-                labels.includes('bark()'),
+                labels.includes('bark'),
                 `missing declared member: ${labels}`
             );
             assert.ok(
-                labels.includes('move()'),
+                labels.includes('move'),
                 `missing inherited member: ${labels}`
             );
         }
@@ -205,7 +349,7 @@ suite('Telos LSP extension E2E', function () {
                 file,
                 [
                     'class Cat {',
-                    '  meow() {}',
+                    '  meow() -> Unit {}',
                     '}',
                     'let value = Cat.new()',
                     'value.meow()',
@@ -224,16 +368,16 @@ suite('Telos LSP extension E2E', function () {
                 await completionLabels(
                     document,
                     'value.',
-                    labels => labels.includes('meow()')
+                    labels => labels.includes('meow')
                 );
             assert.ok(
-                labels.includes('meow()'),
+                labels.includes('meow'),
                 `initial Cat completion missing: ${labels}`
             );
 
             const replacement = [
                 'class Dog {',
-                '  bark() {}',
+                '  bark() -> Unit {}',
                 '}',
                 'let value = Dog.new()',
                 'value.bark()',
@@ -258,15 +402,15 @@ suite('Telos LSP extension E2E', function () {
                 await completionLabels(
                     document,
                     'value.',
-                    labels => labels.includes('bark()') && !labels.includes('meow()')
+                    labels => labels.includes('bark') && !labels.includes('meow')
                 );
 
             assert.ok(
-                labels.includes('bark()'),
+                labels.includes('bark'),
                 `updated Dog completion missing: ${labels}`
             );
             assert.ok(
-                !labels.includes('meow()'),
+                !labels.includes('meow'),
                 `stale Cat completion survived didChange: ${labels}`
             );
         }

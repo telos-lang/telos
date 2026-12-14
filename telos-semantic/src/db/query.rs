@@ -4268,7 +4268,7 @@ pub(crate) fn publish_generated_callable_signatures<'a>(
 
         let query_start = Instant::now();
         let key = QueryKey::CallableSignature(signature.callable.clone());
-        let input_fingerprint = callable_signature_from_contract_input_fingerprint(&signature.callable, contract_input, contract_product);
+        let input_fingerprint = crate::db::fingerprint::callable_signature_input_fingerprint_from_contract(&signature.callable, contract_input, contract_product);
         let product_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(signature, store);
         let has_contract_edge = db
             .index()
@@ -4302,6 +4302,15 @@ pub(crate) fn publish_generated_callable_signatures<'a>(
     Ok(())
 }
 
+// Detailed-only counters distinguish actual operations from provider requests.
+#[cfg(feature = "perf-observability")]
+pub(crate) fn record_signature_work(counter: telos_observability::PerfCounter, amount: u64) {
+    let perf = telos_observability::PerfContext::current_thread();
+    if perf.collects_details() {
+        perf.record_counter(counter, amount);
+    }
+}
+
 /// Publishes one body-independent callable declaration contract for consumers
 /// that need declaration authority without observing effective/body-derived
 /// signature state.
@@ -4310,9 +4319,35 @@ pub fn query_bootstrap_callable_declaration_contract(
     store: &TypeStore,
     contract: Arc<crate::signature::CallableDeclarationContract>,
 ) -> QueryOutcome<Arc<crate::signature::CallableDeclarationContract>> {
+    query_bootstrap_callable_declaration_contract_from(
+        db,
+        store,
+        &contract.callable,
+        || {
+            #[cfg(feature = "perf-observability")]
+            record_signature_work(telos_observability::PerfCounter::BootstrapContractInputHashes, 1);
+            crate::db::fingerprint::callable_declaration_contract_input_fingerprint(&contract, store)
+        },
+        || {
+            #[cfg(feature = "perf-observability")]
+            record_signature_work(telos_observability::PerfCounter::BootstrapContractProductHashes, 1);
+            crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&contract, store)
+        },
+        || contract.clone(),
+    )
+}
+
+fn query_bootstrap_callable_declaration_contract_from(
+    db: &mut SemanticDb,
+    store: &TypeStore,
+    callable: &CallableId,
+    input_fingerprint: impl FnOnce() -> InputFingerprint,
+    product_fingerprint: impl Fn() -> ProductFingerprint,
+    materialize_contract: impl FnOnce() -> Arc<crate::signature::CallableDeclarationContract>,
+) -> QueryOutcome<Arc<crate::signature::CallableDeclarationContract>> {
     let query_start = Instant::now();
-    let key = QueryKey::CallableDeclarationContract(contract.callable.clone());
-    let input_fingerprint = crate::db::fingerprint::callable_declaration_contract_input_fingerprint(&contract, store);
+    let key = QueryKey::CallableDeclarationContract(callable.clone());
+    let input_fingerprint = input_fingerprint();
     // Bootstrap is not a second producer for an owner-tracked contract.
     // A compatibility caller may observe matching semantic authority, but it
     // must never replace a source/admission/generated dependency frontier with
@@ -4320,7 +4355,9 @@ pub fn query_bootstrap_callable_declaration_contract(
     if !db.is_canonical_query(&key) && db.index().dependencies_of(&key).is_some_and(|edges| !edges.is_empty()) {
         if db.validate_ready(&key) {
             if let Some(current) = db.product(&key).and_then(|product| product.as_callable_declaration_contract()) {
-                let expected = crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&contract, store);
+                let expected = product_fingerprint();
+                #[cfg(feature = "perf-observability")]
+                record_signature_work(telos_observability::PerfCounter::BootstrapContractProductHashes, 1);
                 let actual = crate::db::fingerprint::callable_declaration_contract_product_fingerprint(current, store);
                 if expected == actual {
                     return QueryOutcome::Ready(current.clone());
@@ -4330,7 +4367,7 @@ pub fn query_bootstrap_callable_declaration_contract(
         if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
             eprintln!(
                 "bootstrap cannot replace tracked declaration contract {key:?}; expected={:?}; current={:?}",
-                crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&contract, store),
+                product_fingerprint(),
                 db.dependency_fingerprint(&key),
             );
             if let Some(edges) = db.index().dependencies_of(&key) {
@@ -4359,7 +4396,8 @@ pub fn query_bootstrap_callable_declaration_contract(
         db.discard_for_recompute(&key);
     }
     db.metrics().record_miss();
-    let product_fingerprint = crate::db::fingerprint::callable_declaration_contract_product_fingerprint(&contract, store);
+    let product_fingerprint = product_fingerprint();
+    let contract = materialize_contract();
     if let Err(error) = publish_current_product(
         db,
         key.clone(),
@@ -4384,7 +4422,92 @@ pub fn query_bootstrap_callable_signature(
     store: &TypeStore,
     signature: Arc<CallableSemanticSignature>,
 ) -> QueryOutcome<Arc<CallableSemanticSignature>> {
-    match query_bootstrap_callable_declaration_contract(db, store, Arc::new(signature.declaration_contract())) {
+    query_bootstrap_callable_signature_ref(db, store, signature.as_ref())
+}
+
+/// Borrow the baseline signature: publication is owned by the declaration
+/// contract and effective-signature providers, not by this input.
+pub(crate) fn query_bootstrap_callable_signature_ref(
+    db: &mut SemanticDb,
+    store: &TypeStore,
+    signature: &CallableSemanticSignature,
+) -> QueryOutcome<Arc<CallableSemanticSignature>> {
+    query_bootstrap_callable_signature_with_proof(db, store, signature, None)
+}
+
+pub(crate) fn query_bootstrap_callable_signature_with_baseline_fingerprint(
+    db: &mut SemanticDb,
+    store: &TypeStore,
+    signature: &CallableSemanticSignature,
+    proof: &crate::db::fingerprint::BaselineCallableContractFingerprintProof,
+) -> QueryOutcome<Arc<CallableSemanticSignature>> {
+    query_bootstrap_callable_signature_with_proof(db, store, signature, Some(proof))
+}
+
+fn query_bootstrap_callable_signature_with_proof(
+    db: &mut SemanticDb,
+    store: &TypeStore,
+    signature: &CallableSemanticSignature,
+    proof: Option<&crate::db::fingerprint::BaselineCallableContractFingerprintProof>,
+) -> QueryOutcome<Arc<CallableSemanticSignature>> {
+    #[cfg(feature = "perf-observability")]
+    let request = CallableBodyPerfScope::new(telos_observability::PerfPhase::SignatureBootstrapRequest);
+    let outcome = query_bootstrap_callable_signature_inner(db, store, signature, proof);
+    #[cfg(feature = "perf-observability")]
+    if let Some(request) = request {
+        request.finish(callable_body_perf_outcome(&outcome));
+    }
+    outcome
+}
+
+fn query_bootstrap_callable_signature_inner(
+    db: &mut SemanticDb,
+    store: &TypeStore,
+    signature: &CallableSemanticSignature,
+    proof: Option<&crate::db::fingerprint::BaselineCallableContractFingerprintProof>,
+) -> QueryOutcome<Arc<CallableSemanticSignature>> {
+    let proof = proof.filter(|proof| proof.callable() == &signature.callable);
+    let contract_outcome = if let Some(proof) = proof {
+        #[cfg(feature = "perf-observability")]
+        record_signature_work(telos_observability::PerfCounter::BaselineSignatureFingerprintProofReuses, 1);
+        query_bootstrap_callable_declaration_contract_from(
+            db,
+            store,
+            &signature.callable,
+            || proof.input(),
+            || proof.product(),
+            || {
+                #[cfg(feature = "perf-observability")]
+                record_signature_work(telos_observability::PerfCounter::BootstrapSignatureContractProjections, 1);
+                Arc::new(signature.declaration_contract())
+            },
+        )
+    } else {
+        query_bootstrap_callable_declaration_contract_from(
+            db,
+            store,
+            &signature.callable,
+            || {
+                #[cfg(feature = "perf-observability")]
+                {
+                    record_signature_work(telos_observability::PerfCounter::BootstrapSignatureBorrowedContractInputHashes, 1);
+                    record_signature_work(telos_observability::PerfCounter::BootstrapContractInputHashes, 1);
+                }
+                crate::db::fingerprint::callable_declaration_contract_input_fingerprint_from_signature(signature, store)
+            },
+            || {
+                #[cfg(feature = "perf-observability")]
+                record_signature_work(telos_observability::PerfCounter::BootstrapContractProductHashes, 1);
+                crate::db::fingerprint::callable_declaration_contract_product_fingerprint_from_signature(signature, store)
+            },
+            || {
+                #[cfg(feature = "perf-observability")]
+                record_signature_work(telos_observability::PerfCounter::BootstrapSignatureContractProjections, 1);
+                Arc::new(signature.declaration_contract())
+            },
+        )
+    };
+    match contract_outcome {
         QueryOutcome::Ready(_) => {}
         QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
         QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -4402,8 +4525,10 @@ pub fn query_bootstrap_callable_signature(
         let Some(current) = db.product(&key).and_then(|product| product.as_callable_signature()).cloned() else {
             return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(key)));
         };
-        let expected = crate::db::fingerprint::callable_signature_product_fingerprint(&signature, store);
-        if current.as_ref() != signature.as_ref() || db.canonical_query_product_fingerprint(&key) != Some(expected) {
+        #[cfg(feature = "perf-observability")]
+        record_signature_work(telos_observability::PerfCounter::BootstrapSignatureCanonicalProductHashes, 1);
+        let expected = crate::db::fingerprint::callable_signature_product_fingerprint(signature, store);
+        if current.as_ref() != signature || db.canonical_query_product_fingerprint(&key) != Some(expected) {
             return QueryOutcome::Failed(format!(
                 "immutable canonical query {key:?} disagrees with requested CallableSignature product: requested {expected:?}, canonical {:?}; canonical query roots cannot be recomputed locally",
                 db.canonical_query_product_fingerprint(&key),
@@ -4413,7 +4538,21 @@ pub fn query_bootstrap_callable_signature(
         return QueryOutcome::Ready(current);
     }
 
-    query_callable_effective_signature(db, store, &signature.callable, signature.return_validation, signature.inferred_return.clone())
+    let contract_key = QueryKey::CallableDeclarationContract(signature.callable.clone());
+    let signature_input_proof = proof
+        .filter(|proof| {
+            db.query_state(&contract_key).and_then(QueryState::input_fingerprint) == Some(proof.input())
+                && db.ready_product_fingerprint(&contract_key) == Some(proof.product())
+        })
+        .map(|proof| proof.signature_input());
+    query_callable_effective_signature_with_input_proof(
+        db,
+        store,
+        &signature.callable,
+        signature.return_validation,
+        signature.inferred_return.clone(),
+        signature_input_proof,
+    )
 }
 
 /// Composes and publishes the effective caller-facing signature from the current
@@ -4430,6 +4569,17 @@ pub(crate) fn query_callable_effective_signature(
     callable: &CallableId,
     return_validation: crate::signature::ReturnContractValidation,
     inferred_return: Option<crate::types::evidence::TypeKnowledge>,
+) -> QueryOutcome<Arc<CallableSemanticSignature>> {
+    query_callable_effective_signature_with_input_proof(db, store, callable, return_validation, inferred_return, None)
+}
+
+fn query_callable_effective_signature_with_input_proof(
+    db: &mut SemanticDb,
+    store: &TypeStore,
+    callable: &CallableId,
+    return_validation: crate::signature::ReturnContractValidation,
+    inferred_return: Option<crate::types::evidence::TypeKnowledge>,
+    input_fingerprint_proof: Option<InputFingerprint>,
 ) -> QueryOutcome<Arc<CallableSemanticSignature>> {
     let key = QueryKey::CallableSignature(callable.clone());
     if db.canonical_query_product_fingerprint(&key).is_some() {
@@ -4453,15 +4603,60 @@ pub(crate) fn query_callable_effective_signature(
         return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key)));
     };
 
-    let signature = Arc::new(contract.to_effective_signature(return_validation, inferred_return));
+    // A retained signature is only a candidate value here, never current
+    // authority. Exact contract and return-state equality avoids composition;
+    // portable fingerprints and dependency validation below remain mandatory.
+    let signature = match db.product(&key).and_then(|product| product.as_callable_signature()).filter(|previous| {
+        contract.matches_effective_signature(previous)
+            && previous.return_validation == return_validation
+            && previous.inferred_return == inferred_return
+    }) {
+        Some(previous) => {
+            #[cfg(feature = "perf-observability")]
+            record_signature_work(telos_observability::PerfCounter::EffectiveSignatureRetainedCandidates, 1);
+            previous.clone()
+        }
+        None => {
+            #[cfg(feature = "perf-observability")]
+            record_signature_work(telos_observability::PerfCounter::EffectiveSignatureConstructions, 1);
+            Arc::new(contract.to_effective_signature(return_validation, inferred_return))
+        }
+    };
     let Some(contract_fingerprint) = db.ready_product_fingerprint(&contract_key) else {
         return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key)));
     };
     let Some(contract_input_fingerprint) = db.query_state(&contract_key).and_then(QueryState::input_fingerprint) else {
         return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key)));
     };
-    let input_fingerprint = callable_signature_from_contract_input_fingerprint(callable, contract_input_fingerprint, contract_fingerprint);
-    let product_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(&signature, store);
+    let input_fingerprint = match input_fingerprint_proof {
+        Some(input_fingerprint) => {
+            #[cfg(feature = "perf-observability")]
+            record_signature_work(telos_observability::PerfCounter::EffectiveSignatureInputFingerprintProofReuses, 1);
+            input_fingerprint
+        }
+        None => {
+            #[cfg(feature = "perf-observability")]
+            record_signature_work(telos_observability::PerfCounter::EffectiveSignatureInputHashes, 1);
+            crate::db::fingerprint::callable_signature_input_fingerprint_from_contract(callable, contract_input_fingerprint, contract_fingerprint)
+        }
+    };
+    let diagnostics = db
+        .product(&contract_key)
+        .and_then(|product| product.as_callable_declaration_contract_diagnostics())
+        .cloned()
+        .unwrap_or_else(|| Arc::from([]));
+    let product_fingerprint = match db.retained_callable_signature_product_fingerprint(&key, input_fingerprint, &signature, &diagnostics) {
+        Some(product_fingerprint) => {
+            #[cfg(feature = "perf-observability")]
+            record_signature_work(telos_observability::PerfCounter::EffectiveSignatureProductFingerprintProofReuses, 1);
+            product_fingerprint
+        }
+        None => {
+            #[cfg(feature = "perf-observability")]
+            record_signature_work(telos_observability::PerfCounter::EffectiveSignatureProductHashes, 1);
+            crate::db::fingerprint::callable_signature_product_fingerprint(&signature, store)
+        }
+    };
     if matches!(
         db.query_state(&key),
         Some(QueryState::Ready {
@@ -4475,16 +4670,15 @@ pub(crate) fn query_callable_effective_signature(
     ) && db.is_dependency_current(&key)
     {
         if let Some(current) = db.product(&key).and_then(|product| product.as_callable_signature()) {
+            #[cfg(feature = "perf-observability")]
+            record_signature_work(telos_observability::PerfCounter::EffectiveSignatureCurrentHits, 1);
             return QueryOutcome::Ready(current.clone());
         }
     }
 
-    let diagnostics = db
-        .product(&contract_key)
-        .and_then(|product| product.as_callable_declaration_contract_diagnostics())
-        .cloned()
-        .unwrap_or_else(|| Arc::from([]));
     if db.refresh_callable_signature_provenance(&key, input_fingerprint, product_fingerprint, signature.clone(), diagnostics.clone()) {
+        #[cfg(feature = "perf-observability")]
+        record_signature_work(telos_observability::PerfCounter::EffectiveSignatureProvenanceRefreshes, 1);
         db.metrics().record_hit();
         return QueryOutcome::Ready(signature);
     }
@@ -4512,6 +4706,8 @@ pub(crate) fn query_callable_effective_signature(
     ) {
         return query_failure(db, key, error);
     }
+    #[cfg(feature = "perf-observability")]
+    record_signature_work(telos_observability::PerfCounter::EffectiveSignaturePublications, 1);
     QueryOutcome::Ready(signature)
 }
 
@@ -5023,23 +5219,6 @@ fn query_callable_declaration_contract_inner(
     QueryOutcome::Ready(contract)
 }
 
-fn callable_signature_from_contract_input_fingerprint(
-    callable: &CallableId,
-    contract_input_fingerprint: InputFingerprint,
-    contract_fingerprint: ProductFingerprint,
-) -> InputFingerprint {
-    let mut hasher = StableHasher::new();
-    "CallableSignatureFromContract/v2".hash(&mut hasher);
-    callable.hash(&mut hasher);
-    // The semantic product fingerprint deliberately excludes source ranges,
-    // while the declaration-contract input carries current source provenance.
-    // A signature must refresh its stored provenance when the contract moves
-    // without changing the semantic fingerprint observed by downstream users.
-    contract_input_fingerprint.hash(&mut hasher);
-    contract_fingerprint.hash(&mut hasher);
-    InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
-}
-
 pub fn query_callable_signature_with_inputs(
     db: &mut SemanticDb,
     callable: CallableId,
@@ -5082,7 +5261,7 @@ pub(crate) fn query_callable_signature_with_inputs_cached(
     let Some(contract_input_fingerprint) = db.query_state(&contract_key).and_then(QueryState::input_fingerprint) else {
         return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key)));
     };
-    let input_fingerprint = callable_signature_from_contract_input_fingerprint(&callable, contract_input_fingerprint, contract_fingerprint);
+    let input_fingerprint = crate::db::fingerprint::callable_signature_input_fingerprint_from_contract(&callable, contract_input_fingerprint, contract_fingerprint);
     if db.is_reusable(&key, input_fingerprint) && validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|product| product.as_callable_signature()) {
             db.metrics().record_hit();

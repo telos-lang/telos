@@ -18,8 +18,8 @@ use crate::db::product::EnumRequirementsProduct;
 use crate::db::query::{
     CallableBodyQuery, DeclarationSurfaceQuery, FieldInitializerInferenceContext, FieldSignatureQueryInputs, FormalQueryInputs, HierarchyEdgeQueryInputs,
     SignatureQueryInputs, bootstrap_advisory_callable, query_advisory_callable, query_advisory_module, query_associated_surface,
-    query_bootstrap_callable_signature, query_bootstrap_declaration_surface, query_bootstrap_hierarchy_edge, query_bootstrap_trait_header_with_dependencies,
-    query_callable_body_with_formal_inputs, query_callable_definition, query_callable_signature_with_inputs, query_constructor_initialization_owner,
+    query_bootstrap_callable_signature, query_bootstrap_callable_signature_ref, query_bootstrap_declaration_surface, query_bootstrap_hierarchy_edge,
+    query_bootstrap_trait_header_with_dependencies, query_callable_body_with_formal_inputs, query_callable_definition, query_callable_signature_with_inputs, query_constructor_initialization_owner,
     query_data_declaration, query_data_declaration_with_dependencies, query_declaration_shell, query_declaration_surface, query_enum_declaration,
     query_enum_declaration_with_dependencies, query_enum_requirements, query_field_signature_with_inputs, query_hierarchy_edge, query_linked_interface,
     query_source_formal_attachment, query_source_structure, query_static_case_signature, query_static_definition, query_static_definition_with_dependencies,
@@ -1656,6 +1656,8 @@ pub struct SemanticWorkspaceSession {
     base_hierarchy: MapTypeHierarchy,
     base_dispatch: SurfaceDispatchResolver,
     base_callable_signatures: CallableSignatureTable,
+    baseline_callable_contract_fingerprints:
+        Option<Arc<BTreeMap<CallableId, crate::db::fingerprint::BaselineCallableContractFingerprintProof>>>,
     /// Certified multi-arm module-function routes by defining module.
     module_routes: BTreeMap<ModuleId, BTreeMap<crate::identity::DispatchEntryId, Arc<crate::routes::DeclaredRouteSet>>>,
     base_data_semantics: DataSemanticTable,
@@ -1976,6 +1978,7 @@ impl SemanticWorkspaceSession {
             base_hierarchy: (*snapshot.hierarchy).clone(),
             base_dispatch: (*snapshot.dispatch).clone(),
             base_callable_signatures: (*snapshot.callable_signatures).clone(),
+            baseline_callable_contract_fingerprints: None,
             module_routes: BTreeMap::new(),
             base_data_semantics: (*snapshot.data_semantics).clone(),
             // The image query table supplies immutable declaration products
@@ -2076,6 +2079,7 @@ impl SemanticWorkspaceSession {
             base_hierarchy: (*seed.hierarchy).clone(),
             base_dispatch: (*seed.dispatch).clone(),
             base_callable_signatures: (*seed.callable_signatures).clone(),
+            baseline_callable_contract_fingerprints: None,
             module_routes: BTreeMap::new(),
             base_data_semantics: (*seed.data_semantics).clone(),
             base_data_products: Vec::new(),
@@ -2153,6 +2157,7 @@ impl SemanticWorkspaceSession {
             base_hierarchy: baseline.base_hierarchy.clone(),
             base_dispatch: baseline.base_dispatch.clone(),
             base_callable_signatures: baseline.base_callable_signatures.clone(),
+            baseline_callable_contract_fingerprints: Some(Arc::clone(&baseline.base_callable_contract_fingerprints)),
             module_routes: BTreeMap::new(),
             base_data_semantics: baseline.base_data_semantics.clone(),
             base_data_products: baseline.base_data_products.clone(),
@@ -6832,68 +6837,126 @@ impl SemanticWorkspaceSession {
                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
             }
         }
-        for (_, signature) in self.base_callable_signatures.iter() {
-            let key = QueryKey::CallableSignature(signature.callable.clone());
-            if self.db.is_canonical_query(&key) {
-                let Some(canonical_signature) = self.db.product(&key).and_then(|product| product.as_callable_signature()) else {
-                    return Err(QueryOutcome::Failed(format!(
-                        "canonical callable signature {:?} has no typed CallableSignature product",
-                        signature.callable
-                    )));
-                };
-                if canonical_signature.callable != signature.callable {
-                    return Err(QueryOutcome::Failed(format!(
-                        "canonical callable signature key {:?} disagrees with product owner {:?}",
-                        signature.callable, canonical_signature.callable
-                    )));
-                }
-                self.db.metrics().record_hit();
-                continue;
-            }
-            if self.db.is_dependency_current(&key) {
-                self.db.metrics().record_hit();
-                continue;
-            }
-            if prior_variant_getters.contains(&signature.callable)
-                && self
-                    .db
-                    .index()
-                    .dependencies_of(&QueryKey::CallableDeclarationContract(signature.callable.clone()))
-                    .is_some_and(|edges| edges.iter().any(|edge| matches!(&edge.dependency, QueryKey::EnumDeclaration(_))))
-            {
-                // The structural enum producer below owns this refresh.
-                continue;
-            }
-            // A resumed artifact retains owner-tracked contracts before the
-            // first source revision has reconstructed their prerequisites.
-            // The baseline is only a seed: do not ask its dependency-free
-            // provider to replace a tracked contract that the current source
-            // worklist will settle below. Keep the retained rows and edges
-            // intact for the actual source/admission provider's red-green check.
-            let contract_key = QueryKey::CallableDeclarationContract(signature.callable.clone());
-            if previous_snapshot.is_none()
-                && current_modules.contains(signature.callable.module())
-                && callable_signature_work.contains(&signature.callable)
-                && self.db.index().dependencies_of(&contract_key).is_some_and(|edges| !edges.is_empty())
-            {
-                if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
-                    eprintln!("defer retained source contract to its scheduled provider: {contract_key:?}");
-                }
-                continue;
-            }
-            match query_bootstrap_callable_signature(&mut self.db, &self.store, Arc::new(signature.clone())) {
-                QueryOutcome::Ready(_) => {}
-                QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
-                QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
-                QueryOutcome::Blocked(reason) => {
-                    if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
-                        eprintln!("baseline callable bootstrap blocked: {key:?}: {reason:?}");
+        #[cfg(feature = "perf-observability")]
+        let baseline_span = {
+            let perf = telos_observability::PerfContext::current_thread();
+            perf.collects_details().then(|| perf.span(telos_observability::PerfPhase::SignatureBaselineTraversal))
+        };
+        #[cfg(feature = "perf-observability")]
+        let baseline_context = baseline_span.as_ref().map(|span| span.child_context().install_current_thread());
+        let baseline_result = (|| {
+            for (_, signature) in self.base_callable_signatures.iter() {
+                #[cfg(feature = "perf-observability")]
+                crate::db::query::record_signature_work(telos_observability::PerfCounter::BaselineSignatureVisits, 1);
+                let key = QueryKey::CallableSignature(signature.callable.clone());
+                if self.db.is_canonical_query(&key) {
+                    let Some(canonical_signature) = self.db.product(&key).and_then(|product| product.as_callable_signature()) else {
+                        #[cfg(feature = "perf-observability")]
+                        crate::db::query::record_signature_work(telos_observability::PerfCounter::BaselineSignatureCanonicalFailures, 1);
+                        return Err(QueryOutcome::Failed(format!(
+                            "canonical callable signature {:?} has no typed CallableSignature product",
+                            signature.callable
+                        )));
+                    };
+                    if canonical_signature.callable != signature.callable {
+                        #[cfg(feature = "perf-observability")]
+                        crate::db::query::record_signature_work(telos_observability::PerfCounter::BaselineSignatureCanonicalFailures, 1);
+                        return Err(QueryOutcome::Failed(format!(
+                            "canonical callable signature key {:?} disagrees with product owner {:?}",
+                            signature.callable, canonical_signature.callable
+                        )));
                     }
-                    return Err(QueryOutcome::Blocked(reason));
+                    #[cfg(feature = "perf-observability")]
+                    crate::db::query::record_signature_work(telos_observability::PerfCounter::BaselineSignatureCanonicalHits, 1);
+                    self.db.metrics().record_hit();
+                    continue;
                 }
-                QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                if self.db.is_dependency_current(&key) {
+                    #[cfg(feature = "perf-observability")]
+                    crate::db::query::record_signature_work(telos_observability::PerfCounter::BaselineSignatureCurrentHits, 1);
+                    self.db.metrics().record_hit();
+                    continue;
+                }
+                if prior_variant_getters.contains(&signature.callable)
+                    && self
+                        .db
+                        .index()
+                        .dependencies_of(&QueryKey::CallableDeclarationContract(signature.callable.clone()))
+                        .is_some_and(|edges| edges.iter().any(|edge| matches!(&edge.dependency, QueryKey::EnumDeclaration(_))))
+                {
+                    #[cfg(feature = "perf-observability")]
+                    crate::db::query::record_signature_work(telos_observability::PerfCounter::BaselineSignatureEnumDeferrals, 1);
+                    // The structural enum producer below owns this refresh.
+                    continue;
+                }
+                // A resumed artifact retains owner-tracked contracts before the
+                // first source revision has reconstructed their prerequisites.
+                // The baseline is only a seed: do not ask its dependency-free
+                // provider to replace a tracked contract that the current source
+                // worklist will settle below. Keep the retained rows and edges
+                // intact for the actual source/admission provider's red-green check.
+                let contract_key = QueryKey::CallableDeclarationContract(signature.callable.clone());
+                if previous_snapshot.is_none()
+                    && current_modules.contains(signature.callable.module())
+                    && callable_signature_work.contains(&signature.callable)
+                    && self.db.index().dependencies_of(&contract_key).is_some_and(|edges| !edges.is_empty())
+                {
+                    #[cfg(feature = "perf-observability")]
+                    crate::db::query::record_signature_work(telos_observability::PerfCounter::BaselineSignatureTrackedDeferrals, 1);
+                    if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
+                        eprintln!("defer retained source contract to its scheduled provider: {contract_key:?}");
+                    }
+                    continue;
+                }
+                #[cfg(feature = "perf-observability")]
+                crate::db::query::record_signature_work(telos_observability::PerfCounter::BaselineSignatureProviderCalls, 1);
+                let baseline_contract_fingerprint = self
+                    .baseline_callable_contract_fingerprints
+                    .as_ref()
+                    .filter(|_| !current_modules.contains(signature.callable.module()))
+                    .filter(|_| !callable_signature_work.contains(&signature.callable))
+                    .and_then(|fingerprints| fingerprints.get(&signature.callable))
+                    .filter(|proof| proof.callable() == &signature.callable);
+                let outcome = match baseline_contract_fingerprint {
+                    Some(proof) => crate::db::query::query_bootstrap_callable_signature_with_baseline_fingerprint(
+                        &mut self.db,
+                        &self.store,
+                        signature,
+                        proof,
+                    ),
+                    None => query_bootstrap_callable_signature_ref(&mut self.db, &self.store, signature),
+                };
+                match outcome {
+                    QueryOutcome::Ready(_) => {}
+                    QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                    QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                    QueryOutcome::Blocked(reason) => {
+                        if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
+                            eprintln!("baseline callable bootstrap blocked: {key:?}: {reason:?}");
+                        }
+                        return Err(QueryOutcome::Blocked(reason));
+                    }
+                    QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                }
+            }
+            Ok(())
+        })();
+        #[cfg(feature = "perf-observability")]
+        {
+            drop(baseline_context);
+            if let Some(span) = baseline_span {
+                use telos_observability::PerfOutcome;
+                let outcome = match &baseline_result {
+                    Ok(()) => PerfOutcome::Success,
+                    Err(QueryOutcome::Cancelled) => PerfOutcome::Cancelled,
+                    Err(QueryOutcome::BudgetExceeded(_)) => PerfOutcome::BudgetExceeded,
+                    Err(QueryOutcome::Blocked(_)) => PerfOutcome::Blocked,
+                    Err(_) => PerfOutcome::OtherFailure,
+                };
+                span.finish(outcome);
             }
         }
+        baseline_result?;
         // Canonical source declarations (for example Duration) participate in
         // tracked hierarchy dependencies just like native bootstrap classes.
         // Imported images may retain HierarchyEdge as dependency evidence

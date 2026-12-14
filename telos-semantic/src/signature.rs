@@ -342,6 +342,49 @@ impl CallableDeclarationContract {
         }
     }
 
+    /// Exact equality of the declaration-owned fields, including source provenance.
+    /// Unlike a semantic fingerprint this also checks fields whose meaning is
+    /// not part of the portable product digest. The effective provider must
+    /// separately check body-derived return state and current dependency evidence.
+    pub(crate) fn matches_effective_signature(&self, signature: &CallableSemanticSignature) -> bool {
+        let Self {
+            callable,
+            owner,
+            side,
+            selector,
+            generics,
+            parameters,
+            declared_return,
+            source,
+            implementation,
+            native_id,
+            effects,
+            raises,
+            flow,
+            lifecycle,
+            static_call_contract,
+            is_final,
+            is_intrinsic,
+        } = self;
+        callable == &signature.callable
+            && owner == &signature.owner
+            && side == &signature.side
+            && selector == &signature.selector
+            && generics == &signature.generics
+            && parameters == &signature.parameters
+            && declared_return == &signature.declared_return
+            && source == &signature.source
+            && implementation == &signature.implementation
+            && native_id == &signature.native_id
+            && effects == &signature.effects
+            && raises == &signature.raises
+            && flow == &signature.flow
+            && lifecycle == &signature.lifecycle
+            && static_call_contract == &signature.static_call_contract
+            && is_final == &signature.is_final
+            && is_intrinsic == &signature.is_intrinsic
+    }
+
     /// Projects this declaration contract into an effective caller-facing
     /// signature by supplying body-derived validation and inferred return.
     pub fn to_effective_signature(&self, return_validation: ReturnContractValidation, inferred_return: Option<TypeKnowledge>) -> CallableSemanticSignature {

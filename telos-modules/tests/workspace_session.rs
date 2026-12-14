@@ -1,7 +1,7 @@
 use std::fs;
 use std::sync::Arc;
 use telos_modules::{
-    ModuleId, NullDependencyProvider, ProjectUniverse, SourceId, SourceLocation, SourceProvider, SourceRevision, WorkspaceModuleSession,
+    ModuleId, ModulePath, NullDependencyProvider, ProjectUniverse, SourceId, SourceLocation, SourceProvider, SourceRevision, WorkspaceModuleSession,
     WorkspaceSourceBatchMutation,
 };
 use tempfile::TempDir;
@@ -11,6 +11,344 @@ fn location(path: &std::path::Path) -> SourceLocation {
         source_id: SourceId(path.to_string_lossy().into()),
         display_path: path.to_path_buf(),
     }
+}
+
+#[test]
+fn virtual_universe_module_keeps_identity_when_package_marker_arrives_second() {
+    let temp = TempDir::new().unwrap();
+    let user_file = temp.path().join("diagnostic-user.telos");
+    let package_marker = temp.path().join(".telos");
+    fs::write(&user_file, "from universe.diagnostic import ArgumentError\n").unwrap();
+    fs::write(&package_marker, "").unwrap();
+    let user_source = location(&user_file);
+    let marker_source = location(&package_marker);
+    let universe_source = SourceId("telos://universe/diagnostic".into());
+    let mut session = WorkspaceModuleSession::new();
+
+    session
+        .apply_batch([WorkspaceSourceBatchMutation::SetDiskSnapshot {
+            source: user_source,
+            text: Arc::from("from universe.diagnostic import ArgumentError\n"),
+            revision: SourceRevision(1),
+            recovered_program: None,
+        }])
+        .expect("first source batch");
+
+    let canonical = session
+        .module_for_source(&universe_source)
+        .expect("the provider-owned diagnostic module is discovered")
+        .clone();
+    assert_eq!(canonical.project, telos_modules::ProjectIdentity::Universe);
+    assert!(session.linked_modules().contains_key(&canonical));
+
+    session
+        .apply_batch([WorkspaceSourceBatchMutation::SetDiskSnapshot {
+            source: marker_source.clone(),
+            text: Arc::from(""),
+            revision: SourceRevision(2),
+            recovered_program: None,
+        }])
+        .expect("package marker batch");
+
+    let uri_rows = session
+        .sources()
+        .iter()
+        .filter(|(_, state)| state.location.display_path.to_string_lossy() == "telos://universe/diagnostic")
+        .collect::<Vec<_>>();
+    assert_eq!(uri_rows.len(), 1, "a provider URI must identify one source row");
+    assert_eq!(uri_rows[0].0, &canonical);
+    assert_eq!(uri_rows[0].1.kind, telos_modules::ModuleKind::Package);
+    assert_eq!(session.module_for_source(&universe_source), Some(&canonical));
+    assert!(session.interfaces().contains_key(&canonical));
+    assert!(session.linked_modules().contains_key(&canonical));
+    assert!(!session.blocked_modules().contains(&canonical));
+    assert!(session.diagnostics().values().flatten().all(|diagnostic| {
+        !format!("{diagnostic:?}").contains("ExposeOutsidePackage")
+    }));
+
+    fs::remove_file(&package_marker).unwrap();
+    session
+        .apply_batch([WorkspaceSourceBatchMutation::RemoveSourceAt {
+            source: marker_source.clone(),
+        }])
+        .expect("package marker removal");
+    assert_eq!(session.module_for_source(&universe_source), Some(&canonical));
+    assert_eq!(
+        session
+            .sources()
+            .values()
+            .filter(|state| state.location.display_path.to_string_lossy() == "telos://universe/diagnostic")
+            .count(),
+        1
+    );
+
+    fs::write(&package_marker, "").unwrap();
+    session
+        .apply_batch([WorkspaceSourceBatchMutation::SetDiskSnapshot {
+            source: marker_source,
+            text: Arc::from(""),
+            revision: SourceRevision(3),
+            recovered_program: None,
+        }])
+        .expect("package marker re-addition");
+    assert_eq!(session.module_for_source(&universe_source), Some(&canonical));
+    assert_eq!(
+        session
+            .sources()
+            .values()
+            .filter(|state| state.location.display_path.to_string_lossy() == "telos://universe/diagnostic")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn virtual_universe_module_keeps_identity_for_marker_first_and_combined_batches() {
+    let universe_source = SourceId("telos://universe/diagnostic".into());
+    for marker_first in [true, false] {
+        let temp = TempDir::new().unwrap();
+        let user_file = temp.path().join("diagnostic-user.telos");
+        let package_marker = temp.path().join(".telos");
+        fs::write(&user_file, "from universe.diagnostic import ArgumentError\n").unwrap();
+        fs::write(&package_marker, "").unwrap();
+        let user_source = location(&user_file);
+        let marker_source = location(&package_marker);
+        let user = || WorkspaceSourceBatchMutation::SetDiskSnapshot {
+            source: user_source.clone(),
+            text: Arc::from("from universe.diagnostic import ArgumentError\n"),
+            revision: SourceRevision(1),
+            recovered_program: None,
+        };
+        let marker = || WorkspaceSourceBatchMutation::SetDiskSnapshot {
+            source: marker_source.clone(),
+            text: Arc::from(""),
+            revision: SourceRevision(2),
+            recovered_program: None,
+        };
+        let mut session = WorkspaceModuleSession::new();
+
+        if marker_first {
+            session.apply_batch([marker()]).expect("marker-first batch");
+            session.apply_batch([user()]).expect("user-source batch");
+        } else {
+            session.apply_batch([user(), marker()]).expect("combined batch");
+        }
+
+        let module = session
+            .module_for_source(&universe_source)
+            .expect("provider-owned diagnostic module remains indexed")
+            .clone();
+        let uri_rows = session
+            .sources()
+            .iter()
+            .filter(|(_, state)| state.location.display_path.to_string_lossy() == "telos://universe/diagnostic")
+            .collect::<Vec<_>>();
+        assert_eq!(uri_rows.len(), 1);
+        assert_eq!(uri_rows[0].0, &module);
+        assert_eq!(module.project, telos_modules::ProjectIdentity::Universe);
+        assert_eq!(uri_rows[0].1.kind, telos_modules::ModuleKind::Package);
+        assert!(session.linked_modules().contains_key(&module));
+        assert!(!session.blocked_modules().contains(&module));
+        assert!(session.diagnostics().values().flatten().all(|diagnostic| {
+            !format!("{diagnostic:?}").contains("ExposeOutsidePackage")
+        }));
+    }
+}
+
+#[test]
+fn real_standalone_file_changes_owner_when_package_marker_is_added() {
+    let temp = TempDir::new().unwrap();
+    let file = temp.path().join("main.telos");
+    let marker = temp.path().join(".telos");
+    fs::write(&file, "class Main {}\n").unwrap();
+    let source = location(&file);
+    let mut session = WorkspaceModuleSession::new();
+
+    session
+        .apply_batch([WorkspaceSourceBatchMutation::SetDiskSnapshot {
+            source: source.clone(),
+            text: Arc::from("class Main {}\n"),
+            revision: SourceRevision(1),
+            recovered_program: None,
+        }])
+        .expect("standalone source batch");
+    let standalone = session.module_for_source(&source.source_id).unwrap().clone();
+    assert!(matches!(standalone.project, telos_modules::ProjectIdentity::Synthetic(_)));
+
+    fs::write(&marker, "").unwrap();
+    session
+        .apply_batch([WorkspaceSourceBatchMutation::SetDiskSnapshot {
+            source: location(&marker),
+            text: Arc::from(""),
+            revision: SourceRevision(2),
+            recovered_program: None,
+        }])
+        .expect("package marker batch");
+
+    let packaged = session.module_for_source(&source.source_id).unwrap().clone();
+    assert_ne!(packaged, standalone);
+    assert!(matches!(packaged.project, telos_modules::ProjectIdentity::Resolved(_)));
+    assert!(session.source(&standalone).is_none());
+    assert!(session.source(&packaged).is_some());
+}
+
+#[cfg(feature = "test-support")]
+#[test]
+fn provider_source_override_keeps_canonical_identity_during_reclassification() {
+    let temp = TempDir::new().unwrap();
+    let user_file = temp.path().join("diagnostic-user.telos");
+    let package_marker = temp.path().join(".telos");
+    fs::write(&user_file, "from universe.diagnostic import ArgumentError\n").unwrap();
+    fs::write(&package_marker, "").unwrap();
+
+    let diagnostic = ModuleId::universe(ModulePath::from_components(vec![
+        telos_modules::ModuleComponent::from_identifier("diagnostic").unwrap(),
+    ]));
+    let provider = telos_modules::UniverseSourceProvider::with_test_source_override(
+        diagnostic.clone(),
+        Arc::from("class ArgumentError {}\nexport ArgumentError\n"),
+    )
+    .unwrap();
+    let mut session = WorkspaceModuleSession::with_universe_source_provider(provider);
+    session
+        .apply_batch([
+            WorkspaceSourceBatchMutation::SetDiskSnapshot {
+                source: location(&user_file),
+                text: Arc::from("from universe.diagnostic import ArgumentError\n"),
+                revision: SourceRevision(1),
+                recovered_program: None,
+            },
+            WorkspaceSourceBatchMutation::SetDiskSnapshot {
+                source: location(&package_marker),
+                text: Arc::from(""),
+                revision: SourceRevision(1),
+                recovered_program: None,
+            },
+        ])
+        .expect("user source and package marker batch");
+
+    let source_id = SourceId("telos://universe/diagnostic".into());
+    assert_eq!(session.module_for_source(&source_id), Some(&diagnostic));
+    assert!(session.sources().contains_key(&diagnostic));
+    assert_eq!(session.sources()[&diagnostic].kind, telos_modules::ModuleKind::Package);
+    assert!(!session.blocked_modules().contains(&diagnostic));
+}
+
+#[test]
+fn virtual_universe_module_keeps_identity_when_package_marker_arrives_during_overlay() {
+    let temp = TempDir::new().unwrap();
+    let user_file = temp.path().join("diagnostic-user.telos");
+    let package_marker = temp.path().join(".telos");
+    let disk_text = "from universe.diagnostic import ArgumentError\n";
+    fs::write(&user_file, disk_text).unwrap();
+    let user_source = location(&user_file);
+    let marker_source = location(&package_marker);
+    let universe_source = SourceId("telos://universe/diagnostic".into());
+    let mut session = WorkspaceModuleSession::new();
+
+    session
+        .apply_batch([WorkspaceSourceBatchMutation::SetDiskSnapshot {
+            source: user_source.clone(),
+            text: Arc::from(disk_text),
+            revision: SourceRevision(1),
+            recovered_program: None,
+        }])
+        .expect("initial source batch");
+    let canonical = session.module_for_source(&universe_source).unwrap().clone();
+
+    session
+        .set_overlay(
+            user_source.clone(),
+            Arc::from("// open overlay\nfrom universe.diagnostic import ArgumentError\n"),
+            SourceRevision(2),
+        )
+        .expect("open importing-file overlay");
+    fs::write(&package_marker, "").unwrap();
+    session
+        .apply_batch([WorkspaceSourceBatchMutation::SetDiskSnapshot {
+            source: marker_source,
+            text: Arc::from(""),
+            revision: SourceRevision(3),
+            recovered_program: None,
+        }])
+        .expect("package marker arrives while importer overlay is open");
+
+    assert!(session.source(session.module_for_source(&user_source.source_id).unwrap()).unwrap().open_overlay);
+    assert_eq!(session.module_for_source(&universe_source), Some(&canonical));
+    assert_eq!(
+        session
+            .sources()
+            .values()
+            .filter(|state| state.location.display_path.to_string_lossy() == "telos://universe/diagnostic")
+            .count(),
+        1,
+        "an open filesystem overlay must not duplicate the provider-owned module"
+    );
+
+    session.remove_overlay(user_source.source_id.clone()).expect("close importer overlay");
+    let importer = session.source(session.module_for_source(&user_source.source_id).unwrap()).unwrap();
+    assert!(!importer.open_overlay);
+    assert_eq!(importer.text.as_ref(), disk_text, "closing the overlay restores the disk snapshot");
+    assert_eq!(session.module_for_source(&universe_source), Some(&canonical));
+    assert_eq!(
+        session
+            .sources()
+            .values()
+            .filter(|state| state.location.display_path.to_string_lossy() == "telos://universe/diagnostic")
+            .count(),
+        1,
+        "closing the overlay leaves exactly one provider source row"
+    );
+}
+
+#[test]
+fn runtime_cycle_retains_semantic_source_but_blocks_runtime_link_row() {
+    let temp = TempDir::new().unwrap();
+    let user_file = temp.path().join("math-user.telos");
+    let independent_file = temp.path().join("independent.telos");
+    let package_marker = temp.path().join(".telos");
+    fs::write(&user_file, "import universe.math as math\n").unwrap();
+    fs::write(&independent_file, "class Independent {}\n").unwrap();
+    fs::write(&package_marker, "").unwrap();
+
+    let any = ModuleId::universe(ModulePath::from_components(vec![
+        telos_modules::ModuleComponent::from_identifier("any").unwrap(),
+    ]));
+    let mut session = WorkspaceModuleSession::new();
+    let update = session
+        .apply_batch([
+            WorkspaceSourceBatchMutation::SetDiskSnapshot {
+                source: location(&package_marker),
+                text: Arc::from(""),
+                revision: SourceRevision(1),
+                recovered_program: None,
+            },
+            WorkspaceSourceBatchMutation::SetDiskSnapshot {
+                source: location(&user_file),
+                text: Arc::from("import universe.math as math\n"),
+                revision: SourceRevision(1),
+                recovered_program: None,
+            },
+            WorkspaceSourceBatchMutation::SetDiskSnapshot {
+                source: location(&independent_file),
+                text: Arc::from("class Independent {}\n"),
+                revision: SourceRevision(1),
+                recovered_program: None,
+            },
+        ])
+        .expect("runtime-cycle workspace batch");
+
+    assert!(session.source(&any).is_some(), "the cycle participant remains in the source set");
+    assert!(session.interfaces().contains_key(&any), "the source interface remains available");
+    assert!(!session.linked_modules().contains_key(&any), "a runtime-cycle participant has no linked runtime row");
+    assert!(update.blocked_modules.contains(&any));
+    assert!(update.diagnostics.values().flatten().any(|diagnostic| matches!(
+        &diagnostic.kind,
+        telos_modules::ModuleDiagnosticKind::RuntimeCycle { .. }
+    )));
+    let independent_module = session.module_for_source(&SourceId(independent_file.to_string_lossy().into())).unwrap();
+    assert!(session.interfaces().contains_key(independent_module), "an independent interface remains available");
+    assert!(session.linked_modules().contains_key(independent_module), "an independent runtime row remains executable");
 }
 
 #[test]

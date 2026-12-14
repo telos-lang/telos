@@ -67,6 +67,71 @@ fn semantic_batch_publishes_once_and_retains_workspace_store_and_modules() {
 }
 
 #[test]
+fn package_marker_reclassification_publishes_canonical_universe_import() {
+    let temp = TempDir::new().unwrap();
+    let user_file = temp.path().join("diagnostic-user.telos");
+    let package_marker = temp.path().join(".telos");
+    let user_text = "from universe.diagnostic import ArgumentError\nlet errorType = ArgumentError\n";
+    fs::write(&user_file, user_text).unwrap();
+    let user_source = SourceLocation {
+        source_id: SourceId(user_file.to_string_lossy().into_owned().into()),
+        display_path: user_file.clone(),
+    };
+    let marker_source = SourceLocation {
+        source_id: SourceId(package_marker.to_string_lossy().into_owned().into()),
+        display_path: package_marker.clone(),
+    };
+    let universe_source = SourceId("telos://universe/diagnostic".into());
+    let mut session = SemanticWorkspaceSession::new();
+
+    let first = session
+        .apply_module_mutations([WorkspaceSourceBatchMutation::SetOverlay {
+            source: user_source.clone(),
+            text: Arc::from(user_text),
+            revision: SourceRevision(1),
+            recovered_program: None,
+        }])
+        .expect("first source publication");
+    let canonical = first
+        .snapshot
+        .module_for_source(&universe_source)
+        .expect("the provider-owned Universe module is published")
+        .clone();
+
+    fs::write(&package_marker, "").unwrap();
+    let second = session
+        .apply_module_mutations([WorkspaceSourceBatchMutation::SetOverlay {
+            source: marker_source,
+            text: Arc::from(""),
+            revision: SourceRevision(2),
+            recovered_program: None,
+        }])
+        .expect("package marker update publishes the workspace");
+
+    assert_eq!(second.snapshot.module_for_source(&universe_source), Some(&canonical));
+    assert!(second.snapshot.sources.contains_key(&canonical));
+    let user_module = second
+        .snapshot
+        .module_for_source(&user_source.source_id)
+        .expect("the current user overlay remains in the published snapshot");
+    assert_eq!(second.snapshot.sources[user_module].text.as_ref(), user_text);
+    assert!(!second.snapshot.has_errors(), "diagnostics: {:?}", second.snapshot.diagnostics);
+    assert_eq!(
+        session
+            .module_session()
+            .sources()
+            .values()
+            .filter(|state| state.location.display_path.to_string_lossy() == "telos://universe/diagnostic")
+            .count(),
+        1,
+        "semantic publication must see one canonical provider source"
+    );
+    assert!(session.module_session().diagnostics().values().flatten().all(|diagnostic| {
+        !matches!(diagnostic.kind, telos_modules::ModuleDiagnosticKind::ExposeOutsidePackage)
+    }));
+}
+
+#[test]
 fn single_module_analysis_succeeds() {
     let module = ModuleId::universe_root();
     let source: Arc<str> = Arc::from("class Point { getX() -> Int { 42 } }");
