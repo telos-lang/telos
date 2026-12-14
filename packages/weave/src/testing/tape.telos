@@ -1,6 +1,5 @@
 //! Record and replay for differential testing.
 
-from universe.pack import Pack
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
 from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
@@ -12,7 +11,7 @@ data Take(
   selector: Selector,
 
   /// Generic arguments fixed at the site.
-  typeArguments: Pack<*: TypeDescriptor>,
+  typeArguments: (*: TypeDescriptor),
 
   /// Re-sends the caller-site message to a receiver through the Dynamic
   /// boundary and returns the answer as `Any`. It closes over the typed

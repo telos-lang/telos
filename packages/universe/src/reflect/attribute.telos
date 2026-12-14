@@ -1,6 +1,5 @@
 //! Normative attribute reflection and provenance descriptors.
 
-from universe.pack import PositionalPack
 from .routes import MethodDescriptor
 from .type_descriptor import TypeConstructor, TypeDescriptor
 
@@ -45,7 +44,7 @@ intrinsic data AttributeApplicationDescriptor internal(
   value: Any,
   stage: AttributeStage,
   target: AttributeTargetDescriptor,
-  effects: PositionalPack<AttributeEffectDescriptor>,
+  effects: (*: AttributeEffectDescriptor),
 )
 
 /// Descriptive metadata for one class field or stored property.
@@ -56,8 +55,8 @@ intrinsic data StorageMemberDescriptor internal(
   kind: StorageMemberKind,
   logicalType: TypeDescriptor,
   isMutable: Bool,
-  attributes: PositionalPack<Any>,
-  applications: PositionalPack<AttributeApplicationDescriptor>,
+  attributes: (*: Any),
+  applications: (*: AttributeApplicationDescriptor),
 )
 
 /// Descriptive metadata for one product or sum-variant data component.
@@ -67,8 +66,8 @@ intrinsic data DataComponentDescriptor internal(
   sourceIndex: Int,
   name: Option<Symbol>,
   logicalType: TypeDescriptor,
-  attributes: PositionalPack<Any>,
-  applications: PositionalPack<AttributeApplicationDescriptor>,
+  attributes: (*: Any),
+  applications: (*: AttributeApplicationDescriptor),
 )
 
 /// Descriptive metadata for one sum data variant.
@@ -76,19 +75,19 @@ intrinsic data DataVariantDescriptor internal(
   owner: TypeConstructor,
   sourceIndex: Int,
   name: Symbol,
-  attributes: PositionalPack<Any>,
-  applications: PositionalPack<AttributeApplicationDescriptor>,
-  components: PositionalPack<DataComponentDescriptor>,
+  attributes: (*: Any),
+  applications: (*: AttributeApplicationDescriptor),
+  components: (*: DataComponentDescriptor),
 )
 
 /// Descriptive attribute and storage/component provenance for a nominal declaration.
 intrinsic data DeclarationMetadata internal(
   declaration: TypeConstructor,
-  attributes: PositionalPack<Any>,
-  applications: PositionalPack<AttributeApplicationDescriptor>,
-  storageMembers: PositionalPack<StorageMemberDescriptor>,
-  components: PositionalPack<DataComponentDescriptor>,
-  variants: PositionalPack<DataVariantDescriptor>,
+  attributes: (*: Any),
+  applications: (*: AttributeApplicationDescriptor),
+  storageMembers: (*: StorageMemberDescriptor),
+  components: (*: DataComponentDescriptor),
+  variants: (*: DataVariantDescriptor),
 )
 
 export (

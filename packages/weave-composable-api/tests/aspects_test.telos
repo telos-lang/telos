@@ -1,7 +1,6 @@
 import weave_composable_api as W
 from testkit import test
 from universe.concurrency import Backoff
-from universe.pack import Pack
 from universe.selector import Selector, SelectorPattern
 from universe.time.duration import Duration
 from universe.time.testing import ManualClock
@@ -124,7 +123,7 @@ fn semanticLayerFactoriesConstructFreshBehaviorPreservingInterceptors() -> Unit 
   Test.expectEqual(circuitTarget.calls, 1, "circuit layer blocks second target delivery")
 
   let contractPolicy = ContractPolicy()
-    .requires<Pack<Int>>(SelectorPattern.from(#double(_)), "positive", |arguments| { Args.first(arguments) > 0 })
+    .requires<(Int)>(SelectorPattern.from(#double(_)), "positive", |arguments| { Args.first(arguments) > 0 })
   let contractedTarget = Counter(clock: clock, cost: Duration.milliseconds(1))
   let contracted = Weave.of(contractedTarget).with(contracting(contractPolicy).attach).build
   Test.expectEqual(contracted.double(2), 4, "contracting layer admits valid call")
@@ -625,9 +624,9 @@ fn tokenBucketsAndBudgetsRejectWithoutDelivering() -> Unit {
 @test
 fn contractPoliciesAttachFreshCountersAndPreserveApplicability() -> Unit {
   let policy = ContractPolicy()
-    .requires<Pack<Int>>(SelectorPattern.from(#double(_)), "n >= 0", |arguments| { Args.first(arguments) >= 0 })
+    .requires<(Int)>(SelectorPattern.from(#double(_)), "n >= 0", |arguments| { Args.first(arguments) >= 0 })
     .ensures<Int>(SelectorPattern.from(#double(_)), "even", |result| { result % 2 == 0 })
-    .requires<Pack<String>>(SelectorPattern.from(#double(_)), "never applies", |arguments| { false })
+    .requires<(String)>(SelectorPattern.from(#double(_)), "never applies", |arguments| { false })
 
   let contracts = policy.attach
   let fresh = policy.attach
@@ -651,7 +650,7 @@ fn contractPoliciesAttachFreshCountersAndPreserveApplicability() -> Unit {
 @test
 fn rewriteEditsOnlyPacksOfTheRegisteredType() -> Unit {
   let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
-  let bump = W.rewriting<Pack<Int>>(
+  let bump = W.rewriting<(Int)>(
     matching: SelectorPattern.from(#double(_)),
     using: |arguments| { Args.incremented(arguments) }
   )
@@ -661,11 +660,11 @@ fn rewriteEditsOnlyPacksOfTheRegisteredType() -> Unit {
 }
 
 @test
-fn substituteReplacesOnlyTheMatchingTypedArgumentPack() -> Unit {
+fn substituteReplacesOnlyTheMatchingTypedArgument() -> Unit {
   let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
-  let force = W.substituting<Pack<Int>>(
+  let force = W.substituting<(Int)>(
     matching: SelectorPattern.from(#double(_)),
-    with: Pack(7)
+    with: (7,)
   )
   let svc = Weave.of(counter).with(force).build
   Test.expectEqual(svc.double(1), 14, "matching call receives replacement pack")

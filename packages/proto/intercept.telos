@@ -1,6 +1,6 @@
 data TimingRecord(
   selector: Selector,
-  typeArguments: PositionalPack<TypeDescriptor>,
+  typeArguments: (*: TypeDescriptor),
   duration: Duration,
 )
 

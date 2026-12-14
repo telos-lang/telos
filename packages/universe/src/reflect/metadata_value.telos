@@ -1,6 +1,5 @@
 //! Source-owned values retained in module and declaration metadata.
 
-from universe.pack import PositionalPack
 
 /// A named field in a record-valued metadata literal.
 data MetadataField(
@@ -32,10 +31,10 @@ data MetadataValue {
   Symbol(_ value: Symbol)
 
   /// A tuple literal whose elements retain source order.
-  Tuple(_ values: PositionalPack<MetadataValue>)
+  Tuple(_ values: (*: MetadataValue))
 
   /// A record literal whose named fields retain source order.
-  Record(_ fields: PositionalPack<MetadataField>)
+  Record(_ fields: (*: MetadataField))
 }
 
 export MetadataValue, MetadataField

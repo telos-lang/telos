@@ -1,4 +1,3 @@
-from universe.pack import Pack
 from universe.reflect.type_descriptor import TypeDescriptor
 
 abstract base class Body<R> {
@@ -12,7 +11,7 @@ class TypedBody<R, *Ps> is Body<R> {
     _body = body
   }
   invoke(_ value: Any) -> R {
-    if value is Pack<*Ps> {
+    if value is (*Ps) {
       return _body.call(*value)
     }
     throw Error("pack mismatch")

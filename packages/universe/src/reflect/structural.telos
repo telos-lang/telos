@@ -6,8 +6,8 @@
 //! - [`OrderedShape`], [`UnorderedShape`] descriptors and shape views
 //! - Field presence, field info, and lookup outcomes
 
-from universe.pack import PositionalPack, LabeledPack, CompletePack
 from universe.record import FieldKey
+from universe.tuple import CompleteTypePack, LabeledTypePack, TypePack
 from universe.type.type import Type
 
 /// Trait implemented by structural product types (tuples and records).
@@ -23,11 +23,11 @@ trait OrderedProduct {
     /// Ordered shape descriptor.
     type OrderedShape: OrderedShape
     /// All entries packed in declaration order.
-    type Entries: CompletePack<Type>
+    type Entries: CompleteTypePack
     /// Positional entries.
-    type PositionalEntries: PositionalPack<Type>
+    type PositionalEntries: TypePack
     /// Labeled entries.
-    type LabeledEntries: LabeledPack<Type>
+    type LabeledEntries: LabeledTypePack
 }
 
 /// Product type with unordered named fields (e.g. records).
@@ -65,14 +65,14 @@ const intrinsic data OrderedTail<Rest> {
 }
 
 /// Positional rest tail for ordered products.
-type PositionalTail = OrderedTail<PositionalPack<Type>>
+type PositionalTail = OrderedTail<(*: Type)>
 
 /// Labeled rest tail for ordered products.
-type LabeledTail = OrderedTail<LabeledPack<Type>>
+type LabeledTail = OrderedTail<(**: Type)>
 
 /// Structural shape of an ordered product (e.g. tuple).
 const intrinsic data OrderedShape(
-    _ entries: CompletePack<Type>,
+    _ entries: (***: Type),
     _ positionalTail: PositionalTail,
     _ labeledTail: LabeledTail,
 )
@@ -161,10 +161,10 @@ const intrinsic data Variant(
 )
 
 /// Pack of variant descriptors.
-type Variants = PositionalPack<Variant>
+type Variants = (*: Variant)
 
 /// Pack of variant symbol names.
-type VariantNames = PositionalPack<Symbol>
+type VariantNames = (*: Symbol)
 
 /// One viewer-observable structural requirement shared by every exact case of a sum.
 const intrinsic data StructuralRequirement(
@@ -174,7 +174,7 @@ const intrinsic data StructuralRequirement(
 
 /// Root structural requirements preserve declaration order and stay distinct
 /// from the immediate payload components that witness them.
-type StructuralRequirements = PositionalPack<StructuralRequirement>
+type StructuralRequirements = (*: StructuralRequirement)
 
 /// Viewer-scoped one-level structural projection of a reified type.
 const intrinsic data StructuralObservation {

@@ -1,6 +1,5 @@
 from universe.attribute import Attribute, CallableTarget, DeclarationInvocation, DeclarationIntercept, DynamicContext, DynamicBehavior
 from universe.callable.dispatch import CallSite, Intercepted
-from universe.pack import CompletePack
 from testkit import Suite
 from testkit.assertions import expectEqual(_, _)
 
@@ -26,7 +25,7 @@ impl<R> DeclarationIntercept<R> for dynamicTrace {
   }
 }
 
-impl<R, A: CompletePack<Type>, Out> DynamicBehavior<R, CallableTarget<R, A, Out>> for dynamicTrace {
+impl<R, A: (***: Type), Out> DynamicBehavior<R, CallableTarget<R, A, Out>> for dynamicTrace {
   bind(
     _ target: CallableTarget<R, A, Out>,
     _ context: DynamicContext<R, CallableTarget<R, A, Out>>,

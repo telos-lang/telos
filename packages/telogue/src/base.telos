@@ -12,7 +12,7 @@ data KnowledgeBase private(
 impl KnowledgeBase {
   /// Builds a database in the supplied clause order.
   Self.of<*Clauses>(*clauses: *Clauses) -> Self {
-    KnowledgeBase(mut: LogicSequence<Dynamic>.fromView(clauses.positionalView))
+    KnowledgeBase(mut: LogicSequence<Dynamic>.fromView(clauses.positionals))
   }
 
   /// Creates an empty database.

@@ -16,6 +16,7 @@ pub const STATIC_VALUE_GRAPH_SCHEMA_V1: u32 = 1;
 pub const STATIC_VALUE_GRAPH_SCHEMA_V2: u32 = 2;
 pub const STATIC_VALUE_GRAPH_SCHEMA_V3: u32 = 3;
 pub const STATIC_VALUE_GRAPH_SCHEMA_V4: u32 = 4;
+pub const STATIC_VALUE_GRAPH_SCHEMA_V5: u32 = 5;
 
 macro_rules! graph_id {
     ($($name:ident),* $(,)?) => { $(
@@ -206,7 +207,7 @@ impl StaticValueGraphV1 {
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
-        out.write_u32(STATIC_VALUE_GRAPH_SCHEMA_V4);
+        out.write_u32(STATIC_VALUE_GRAPH_SCHEMA_V5);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -233,6 +234,7 @@ impl StaticValueGraphV1 {
             && schema != STATIC_VALUE_GRAPH_SCHEMA_V2
             && schema != STATIC_VALUE_GRAPH_SCHEMA_V3
             && schema != STATIC_VALUE_GRAPH_SCHEMA_V4
+            && schema != STATIC_VALUE_GRAPH_SCHEMA_V5
         {
             return Err(invalid("unsupported static-value graph schema"));
         }

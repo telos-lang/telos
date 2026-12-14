@@ -501,7 +501,6 @@ pub struct ResolvedInherentImplTarget {
 enum StructuralBehaviorFamily {
     Tuple,
     Record,
-    Pack,
 }
 
 impl StructuralBehaviorFamily {
@@ -509,7 +508,6 @@ impl StructuralBehaviorFamily {
         universe_declaration(match self {
             Self::Tuple => UniverseKey::Tuple,
             Self::Record => UniverseKey::Record,
-            Self::Pack => UniverseKey::Pack,
         })
     }
 }
@@ -518,7 +516,6 @@ fn structural_behavior_family(store: &TypeStore, target: TypeId) -> Option<Struc
     match store.get(target) {
         TypeData::Unit | TypeData::Tuple(_) | TypeData::TupleFromPacks { .. } => Some(StructuralBehaviorFamily::Tuple),
         TypeData::Record(_) => Some(StructuralBehaviorFamily::Record),
-        TypeData::Pack(_) | TypeData::PackFromPacks { .. } => Some(StructuralBehaviorFamily::Pack),
         _ => None,
     }
 }
@@ -7241,15 +7238,6 @@ pub fn resolve_inherent_impl_target(
             if parameter_contract_matches {
                 let is_covering = match (family, ctx.store.get(target_type).clone()) {
                     (StructuralBehaviorFamily::Tuple, TypeData::TupleFromPacks { positionals, labeled })
-                        if declaration_parameter_data.kind == KindId::COMPLETE_TYPE_PACK
-                            && declaration_parameter_data.mode == GenericParameterMode::CompletePack =>
-                    {
-                        let parameter_form = ctx.store.parameter_form(impl_parameter);
-                        let expected_positionals = ctx.store.project_positionals(parameter_form).ok();
-                        let expected_labeled = ctx.store.project_labeled(parameter_form).ok();
-                        expected_positionals == Some(positionals) && expected_labeled == Some(labeled)
-                    }
-                    (StructuralBehaviorFamily::Pack, TypeData::PackFromPacks { positionals, labeled })
                         if declaration_parameter_data.kind == KindId::COMPLETE_TYPE_PACK
                             && declaration_parameter_data.mode == GenericParameterMode::CompletePack =>
                     {

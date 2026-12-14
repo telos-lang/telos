@@ -4,7 +4,6 @@
 //! method dictionaries, and reflective calls. [`SelectorPattern`] enables pattern-matching
 //! and filtering over selector families.
 
-from universe.pack import PositionalPack
 from universe.traits import Eq, Hash
 
 /// Raised when selector text is not valid exact-selector syntax.
@@ -41,7 +40,7 @@ export const native data SelectorSlot {
 export const intrinsic data Selector internal(
   base: SelectorBase,
   kind: SelectorKind,
-  slots: PositionalPack<SelectorSlot>,
+  slots: (*: SelectorSlot),
 )
 
 impl Selector {
@@ -64,7 +63,7 @@ impl Selector {
   native Self.make(
     base: SelectorBase,
     kind: SelectorKind,
-    slots: PositionalPack<SelectorSlot>,
+    slots: (*: SelectorSlot),
   ) -> Result<Selector, SelectorFormationError>
 
   /// Canonical interned dictionary symbol for this exact selector.
@@ -85,7 +84,7 @@ impl Selector {
   native positionalCount -> Int
 
   /// Ordered labels in this exact selector.
-  native labels -> PositionalPack<Symbol>
+  native labels -> (*: Symbol)
 }
 
 /// Pattern for matching selectors by name, arity, or slot structure.

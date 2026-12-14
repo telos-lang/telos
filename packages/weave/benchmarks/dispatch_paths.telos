@@ -5,7 +5,6 @@
 //
 // Run: archon bench --bench dispatch_paths
 from universe.message import Message
-from universe.pack import Pack
 from universe.selector import Selector
 from weave import Bench, Composite, Handles, MethodIndex, Multimethod, Registry, Send
 from weave.fixtures import Accounts, Circle, Shape
@@ -34,7 +33,7 @@ Bench.micro("2 send<C> (typed reflective send)", body: || { calc.send(#double(_)
 Bench.micro("3 Dynamic send (entry and result checked)", body: || { dynamic.double(21) })
 
 let doubleSelector = Selector.parse("double(_)").unwrap
-let prebuilt = Message<Selector, Pack<Int>, Int>(for: doubleSelector, with: Pack(21))
+let prebuilt = Message<Selector, (Int), Int>(for: doubleSelector, with: (21,))
 match prebuilt {
   Result::Ok(message) => {
     Bench.micro("4 Message#send(to:) (message prebuilt)", body: || { message.send(to: calc) })
@@ -56,14 +55,14 @@ match prebuilt {
 }
 
 Bench.micro("7 Message(for:with:) + send(to:) (allocates a message)", body: || {
-  match Message<Selector, Pack<Int>, Int>(for: doubleSelector, with: Pack(21)) {
+  match Message<Selector, (Int), Int>(for: doubleSelector, with: (21,)) {
     Result::Ok(message) => message.send(to: calc)
     Result::Error(_) => 0
   }
 })
 
 Bench.micro("8 Send.erased (message, attempt, closure)", body: || {
-  Send.erased<Pack<Int>, Int>(calc, doubleSelector, 21)
+  Send.erased<(Int), Int>(calc, doubleSelector, 21)
 })
 
 let delegates = List<Any>()

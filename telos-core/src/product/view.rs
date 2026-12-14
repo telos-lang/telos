@@ -122,6 +122,16 @@ impl<'a> TupleView<'a> {
             .and_then(|offset| self.get(self.pos_len + offset))
     }
 
+    #[inline]
+    pub fn get_positional(&self, index: usize) -> Option<Value> {
+        (index < self.pos_len).then(|| self.get(index)).flatten()
+    }
+
+    #[inline]
+    pub fn get_labeled_value(&self, index: usize) -> Option<Value> {
+        (index < self.lab_len).then(|| self.get(self.pos_len + index)).flatten()
+    }
+
     pub fn labeled_entries(&self) -> Vec<(Symbol, Value)> {
         self.labels().iter().copied().zip(self.labeled_values()).collect()
     }
@@ -287,58 +297,13 @@ impl VM {
         self.record_view(value.as_obj()?)
     }
 
-    pub fn pack_view(&self, id: ObjRef) -> Option<PackView<'_>> {
-        let object = self.heap.as_pack(id)?;
-        let (root_id, storage, descriptor_id, pos_start, pos_len, lab_start, lab_len) = match object.storage() {
-            crate::heap::pack::PackStorage::Root { descriptor, storage } => (
-                id,
-                storage,
-                *descriptor,
-                object.positional_start(),
-                object.positional_len(),
-                object.labeled_start(),
-                object.labeled_len(),
-            ),
-            crate::heap::pack::PackStorage::Slice { root } => {
-                let root_obj = self.heap.as_pack(*root)?;
-                let (descriptor, storage) = match root_obj.storage() {
-                    crate::heap::pack::PackStorage::Root { descriptor, storage } => (*descriptor, storage),
-                    crate::heap::pack::PackStorage::Slice { .. } => return None,
-                };
-                (
-                    *root,
-                    storage,
-                    descriptor,
-                    object.positional_start(),
-                    object.positional_len(),
-                    object.labeled_start(),
-                    object.labeled_len(),
-                )
-            }
-        };
-        let (shape_id, layout) = product_metadata(self, descriptor_id)?;
-        let Some(ProductShape::Pack(shape)) = self.product_shapes.get(shape_id) else {
-            return None;
-        };
-        Some(PackView {
-            root: Some(root_id),
-            storage: Some(storage),
-            shape: Some(shape),
-            layout: Some(layout),
-            pos_start,
-            pos_len,
-            lab_start,
-            lab_len,
-        })
+    pub fn pack_view(&self, _id: ObjRef) -> Option<PackView<'_>> {
+        None
     }
 
-    /// Canonical value-level Pack view. EmptyPack is the zero-lane Pack
-    /// and is represented directly without allocating a heap object.
-    pub fn pack_view_value(&self, value: Value) -> Option<PackView<'_>> {
-        if value.is_empty_pack() {
-            return Some(PackView::empty());
-        }
-        self.pack_view(value.as_obj()?)
+    /// Canonical value-level Pack view. Retired in V69 (`Object::Pack` deleted).
+    pub fn pack_view_value(&self, _value: Value) -> Option<PackView<'_>> {
+        None
     }
 
     /// Unified read-only view over either a canonical Tuple/Unit or a legacy Pack/EmptyPack.

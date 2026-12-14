@@ -264,7 +264,7 @@ impl Default for CoreDeclarationIds {
             range: universe_declaration(UniverseKey::Range),
             bytes: universe_declaration(UniverseKey::Bytes),
             tuple: universe_declaration(UniverseKey::Tuple),
-            pack: universe_declaration(UniverseKey::Pack),
+            pack: DeclarationId::new(universe_module(&["pack"]), "Pack".into()),
             function: universe_declaration(UniverseKey::Function),
             closure: universe_declaration(UniverseKey::Closure),
             option: universe_declaration(UniverseKey::Option),
@@ -350,7 +350,7 @@ impl StructuralDomainUniverseIds {
         Self {
             tuple: universe_declaration(UniverseKey::Tuple),
             record: universe_declaration(UniverseKey::Record),
-            pack: universe_declaration(UniverseKey::Pack),
+            pack: DeclarationId::new(universe_module(&["pack"]), "Pack".into()),
             type_pack: DeclarationId::new(tuple_module.clone(), "TypePack".into()),
             labeled_type_pack: DeclarationId::new(tuple_module.clone(), "LabeledTypePack".into()),
             complete_type_pack: DeclarationId::new(tuple_module, "CompleteTypePack".into()),

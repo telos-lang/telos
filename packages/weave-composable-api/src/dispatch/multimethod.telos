@@ -3,16 +3,15 @@
 from universe.collection import MutMap
 from universe.message import Message
 from universe.module import Module
-from universe.pack import Pack
 from universe.selector import Selector
-from universe.reflect.type_descriptor import TypeDescriptor, PackShapeDescriptor, PackElementDescriptor, PackTailDescriptor
+from universe.reflect.type_descriptor import TypeDescriptor, TupleShapeDescriptor, TupleElementDescriptor, TupleTailDescriptor
 from weave_composable_api.errors import AmbiguousDispatchError, NoHandlerError, RouteContractError
 from weave_composable_api.mirror.type_text import TypeText
 from weave_composable_api.support import Packs, Viewer
 
 /// Receiver-owned answer adapters avoid escaped method-generic frames.
 abstract base class MultimethodBody {
-  invoke(_ arguments: Pack<*: Any>) -> Any { throw NoHandlerError("abstract multimethod body") }
+  invoke(_ arguments: (*: Any)) -> Any { throw NoHandlerError("abstract multimethod body") }
 }
 
 class LegacyBody<R> is MultimethodBody {
@@ -21,7 +20,7 @@ class LegacyBody<R> is MultimethodBody {
     super()
     _body = body
   }
-  invoke(_ arguments: Pack<*: Any>) -> Any {
+  invoke(_ arguments: (*: Any)) -> Any {
     _body.call(Packs.values(arguments))
   }
 }
@@ -32,7 +31,7 @@ class PackBody<R, B> is MultimethodBody {
     super()
     _body = body
   }
-  invoke(_ arguments: Pack<*: Any>) -> Any {
+  invoke(_ arguments: (*: Any)) -> Any {
     if arguments is B {
       return _body.call(arguments)
     }
@@ -189,7 +188,7 @@ class Multimethod<R> {
   /// Arbitrary-arity typed registration over an exact closed positional Pack.
   /// Labels and open tails are rejected, not flattened into positional slots.
   onPack<B>(_ body: (B) -> R) -> Multimethod<R>
-    where B <: Pack<*: Any>
+    where B <: (*: Any)
   {
     let parameters = Self.packParameters(TypeDescriptor.reflect<B>())
     self.install(parameters, PackBody<R, B>(body))
@@ -197,21 +196,21 @@ class Multimethod<R> {
 
   Self.packParameters(_ descriptor: TypeDescriptor) -> List<TypeDescriptor> {
     match descriptor {
-      TypeDescriptor::Pack(shape) => Self.closedParameters(shape)
-      _ => { throw RouteContractError("multimethod requires a reified Pack") }
+      TypeDescriptor::Tuple(shape) => Self.closedParameters(shape)
+      _ => { throw RouteContractError("multimethod requires a reified Tuple") }
     }
   }
 
-  Self.closedParameters(_ shape: PackShapeDescriptor) -> List<TypeDescriptor> {
-    if shape.positionalTail != PackTailDescriptor::Closed or shape.labeledTail != PackTailDescriptor::Closed {
-      throw RouteContractError("multimethod registration requires a fixed closed positional Pack")
+  Self.closedParameters(_ shape: TupleShapeDescriptor) -> List<TypeDescriptor> {
+    if shape.positionalTail != TupleTailDescriptor::Closed or shape.labeledTail != TupleTailDescriptor::Closed {
+      throw RouteContractError("multimethod registration requires a fixed closed positional Tuple")
     }
-    let elements = Packs.typed<PackElementDescriptor>(shape.elements)
+    let elements = Packs.typed<TupleElementDescriptor>(shape.elements)
     let parameters = List<TypeDescriptor>()
     let mut index = 0
     while index < elements.size {
       match elements.at(index) {
-        PackElementDescriptor::Positional(descriptor) => parameters.append(descriptor)
+        TupleElementDescriptor::Positional(descriptor) => parameters.append(descriptor)
         _ => { throw RouteContractError("labeled multimethod registration is unsupported") }
       }
       index = index + 1
@@ -269,10 +268,10 @@ class Multimethod<R> {
   }
 
   /// Compatibility adapters share the same selection and invocation path.
-  call0 -> R { self.callPack(Pack()) }
-  call1<A>(_ a: A) -> R { self.callPack(Pack(a)) }
-  call2<A, B>(_ a: A, _ b: B) -> R { self.callPack(Pack(a, b)) }
-  call3<A, B, C>(_ a: A, _ b: B, _ c: C) -> R { self.callPack(Pack(a, b, c)) }
+  call0 -> R { self.callPack(()) }
+  call1<A>(_ a: A) -> R { self.callPack((a,)) }
+  call2<A, B>(_ a: A, _ b: B) -> R { self.callPack((a, b)) }
+  call3<A, B, C>(_ a: A, _ b: B, _ c: C) -> R { self.callPack((a, b, c)) }
 
   /// Positional variadic entry point; use callMessage for an exact message.
   call(*arguments: Any) -> R {
@@ -280,17 +279,17 @@ class Multimethod<R> {
   }
 
   /// Calls with the positional arguments of an exact message.
-  callMessage<TSel, A>(_ message: Message<TSel, A, R>) -> R where TSel <: Selector, A <: Pack<***: Any> {
+  callMessage<TSel, A>(_ message: Message<TSel, A, R>) -> R where TSel <: Selector, A <: (***: Any) {
     self.callPack(message.arguments)
   }
 
   /// The original immutable Pack is retained until the selected typed body
   /// authenticates it, rather than flattening and reconstructing arguments.
-  callPack(_ arguments: Pack<***: Any>) -> R {
+  callPack(_ arguments: (***: Any)) -> R {
     if arguments.labeledSize != 0 {
       throw RouteContractError("labeled multimethod calls are unsupported")
     }
-    if arguments is Pack<*: Any> {
+    if arguments is (*: Any) {
       let types = List<TypeDescriptor>()
       let values = Packs.values(arguments)
       let mut index = 0

@@ -157,7 +157,7 @@ pub fn block_call_with_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -
     })?;
     let (positionals, labeled): (Vec<Value>, Vec<(crate::interner::Symbol, Value)>) = if packed.is_unit() || packed.is_empty_pack() {
         (Vec::new(), Vec::new())
-    } else if let Some(view) = vm.pack_view_value(packed) {
+    } else if let Some(view) = vm.tuple_view_value(packed) {
         (view.positionals(), view.labeled_entries())
     } else if let Some(id) = packed.as_obj() {
         if vm.heap.as_metadata_tuple(id).is_some() {

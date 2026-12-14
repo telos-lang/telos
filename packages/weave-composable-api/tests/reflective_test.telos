@@ -1,6 +1,5 @@
 from testkit import test
 from universe.message import Message
-from universe.pack import Pack
 from universe.selector import Selector
 from weave_composable_api import MethodIndex, Send, TypeText
 from weave_composable_api.support import Packs
@@ -21,7 +20,7 @@ fn typedPerformErasedSendsAndDirectSendsAgree() -> Unit {
   let erased = Accounts()
   Test.expectEqual(direct.deposit("a", amount: 5), 5, "direct")
   Test.expectEqual(typed.send(#deposit(_, amount), "a", amount: 5), 5, "send<C> is typed as the static send")
-  match Send.erased<Pack<String, amount: Int>, Int>(erased, Selector.parse("deposit(_,amount)").unwrap, "a", amount: 5) {
+  match Send.erased<(String, amount: Int), Int>(erased, Selector.parse("deposit(_,amount)").unwrap, "a", amount: 5) {
     Result::Ok(value) => Test.expectEqual(value, 5, "Message#send(to:)")
     Result::Error(error) => Test.expect(false, error.message)
   }
@@ -36,7 +35,7 @@ fn anExactInvocationRunsTheReflectedArmAndNeverReDispatches() -> Unit {
   Test.expectEqual(savings.interest("a"), 20, "the override")
   let base = MethodIndex.of(Accounts().class).named(Symbol("interest")).at(0)
   let executable = Accounts.acquire(base).unwrap
-  match Message<Selector, Pack<String>, Number>(for: Selector.parse("interest(_)").unwrap, with: Pack("a")) {
+  match Message<Selector, (String), Number>(for: Selector.parse("interest(_)").unwrap, with: ("a",)) {
     Result::Ok(message) => {
       Test.expectEqual(executable.invoke(message, on: savings), 0, "the base arm, run on a subclass receiver (MTH-EXACT-ENTRY)")
     }
@@ -46,7 +45,7 @@ fn anExactInvocationRunsTheReflectedArmAndNeverReDispatches() -> Unit {
 
 @test
 fn messageForWithRejectsArgumentsThatDoNotFitTheSelector() -> Unit {
-  match Message<Selector, Pack<String>, Any>(for: Selector.parse("deposit(_,amount)").unwrap, with: Pack("a")) {
+  match Message<Selector, (String), Any>(for: Selector.parse("deposit(_,amount)").unwrap, with: ("a",)) {
     Result::Ok(_) => Test.expect(false, "a missing labeled argument must be an ArgumentError (MSG-OF-CHECKED)")
     Result::Error(_) => Test.expect(true, "rejected")
   }
@@ -54,13 +53,13 @@ fn messageForWithRejectsArgumentsThatDoNotFitTheSelector() -> Unit {
 
 @test
 fn decodeIsExactAndReportsTheFailingSlot() -> Unit {
-  match Message<Selector, Pack<Int>, Any>(for: Selector.parse("double(_)").unwrap, with: Pack(3)) {
+  match Message<Selector, (Int), Any>(for: Selector.parse("double(_)").unwrap, with: (3,)) {
     Result::Ok(message) => {
-      match message.decode<Pack<Int>>() {
-        Result::Ok(arguments) => Test.expectEqual(Packs.count(arguments), 1, "decoded as Pack<Int>")
+      match message.decode<(Int)>() {
+        Result::Ok(arguments) => Test.expectEqual(Packs.count(arguments), 1, "decoded as (Int)")
         Result::Error(error) => Test.expect(false, error.message)
       }
-      match message.decode<Pack<String>>() {
+      match message.decode<(String)>() {
         Result::Ok(_) => Test.expect(false, "an Int slot is not a String")
         Result::Error(error) => Test.expectContains(error.message, "expected", "TypeError names both types")
       }
@@ -72,7 +71,7 @@ fn decodeIsExactAndReportsTheFailingSlot() -> Unit {
 @test
 fn messagesRememberTheCallerSExpectedResultType() -> Unit {
   let double = Selector.parse("double(_)").unwrap
-  match Message<Selector, Pack<Int>, String>(for: double, with: Pack(3)) {
+  match Message<Selector, (Int), String>(for: double, with: (3,)) {
     Result::Ok(message) => {
       Test.expectEqual(TypeText.render(message.expects), "String", "R is reified")
       Test.expectEqual(Packs.count(message.argumentTypes), 1, "one argument type")
@@ -107,7 +106,7 @@ fn exactResolutionAndDynamicDispatchPickTheSameArm() -> Unit {
   let mut round = 0
   while round < 40 {
     let amount = rng.next(100)
-    let viaTable = Send.exact<Pack<String, amount: Int>, Int>(accounts, deposit, "k", amount: amount)
+    let viaTable = Send.exact<(String, amount: Int), Int>(accounts, deposit, "k", amount: amount)
     match viaTable {
       Option::Some(Result::Ok(value)) => {
         Test.expectEqual(value, accounts.balance("k").unwrap, "exact arm and live state agree")

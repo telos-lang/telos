@@ -23,7 +23,7 @@ impl Structure {
 
   /// Builds a symbolic compound from positional arguments.
   Self.named<*Arguments>(_ name: Symbol, *arguments: *Arguments) -> Self {
-    let values = LogicSequence<Dynamic>.fromView(arguments.positionalView)
+    let values = LogicSequence<Dynamic>.fromView(arguments.positionals)
     Structure(name: name, arguments: values)
   }
 
@@ -56,7 +56,7 @@ impl LogicList {
 
   /// A proper Prolog list. Use cons(..., onto: tail) for an open list.
   Self.of<*Values>(*values: *Values) -> LogicList {
-    let mut remaining = LogicSequence<Dynamic>.fromView(values.positionalView).reversed
+    let mut remaining = LogicSequence<Dynamic>.fromView(values.positionals).reversed
     let mut result: LogicList = LogicList::Nil
 
     while not remaining.isEmpty {

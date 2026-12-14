@@ -1,6 +1,5 @@
 //! Literal attributes retained in module metadata.
 
-from universe.pack import PositionalPack
 from universe.reflect.metadata_target import MetadataTarget
 from universe.reflect.metadata_value import MetadataValue
 
@@ -13,5 +12,5 @@ export data MetadataAttribute(
   name: Symbol,
 
   /// Literal arguments retained in source order.
-  arguments: PositionalPack<MetadataValue>
+  arguments: (*: MetadataValue)
 )

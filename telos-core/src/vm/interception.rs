@@ -2460,7 +2460,7 @@ impl VM {
     }
 
     pub(super) fn selector_pack_arguments(&mut self, selector: Symbol, pack: Value) -> Result<Vec<Value>, RuntimeError> {
-        let view = self.pack_view_value(pack).ok_or(RuntimeError::Type {
+        let view = self.tuple_view_value(pack).ok_or(RuntimeError::Type {
             expected: "Pack",
             found: pack.type_name(),
         })?;

@@ -5,7 +5,6 @@ from http.attributes import get
 from http.endpoint.extract import path(_)
 from http.testing import MockServerDriver, RequestBuilder, TestClient
 from universe.message import Message
-from universe.pack import Pack
 from universe.reflect.routes import DynamicMethod
 from universe.selector import Selector
 from universe.time.testing import ManualClock
@@ -27,9 +26,9 @@ fn routesFor(_ controller: Any) -> Router {
       let exactMethod: DynamicMethod = method
       let target: Any = controller
       let handler = Handler.sync(|context| {
-        let message = match Message<Selector, Pack<RequestContext>, Response>(
+        let message = match Message<Selector, (RequestContext), Response>(
           for: selector,
-          with: Pack(context),
+          with: (context,),
         ) {
           Result::Ok(value) => value
           Result::Error(error) => throw error

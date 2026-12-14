@@ -115,7 +115,7 @@ impl VM {
     fn positional_lane(&mut self, value: Value) -> Option<Vec<Value>> {
         if value.is_unit() || value.is_empty_pack() {
             Some(Vec::new())
-        } else if let Some(view) = self.pack_view_value(value) {
+        } else if let Some(view) = self.tuple_view_value(value) {
             let mut pos = Vec::with_capacity(view.positional_len());
             for i in 0..view.positional_len() {
                 pos.push(view.get_positional(i)?);
@@ -273,10 +273,10 @@ impl VM {
     fn snapshot_labeled_lane(&mut self, source: Value) -> Result<Vec<(Symbol, Value)>, RuntimeError> {
         if source.is_unit() || source.is_empty_record() || source.is_empty_pack() {
             Ok(Vec::new())
-        } else if let Some(view) = self.pack_view_value(source) {
+        } else if let Some(view) = self.tuple_view_value(source) {
             let mut entries = Vec::with_capacity(view.labeled_len());
             for i in 0..view.labeled_len() {
-                let label = view.get_label(i).ok_or_else(|| RuntimeError::Internal("missing pack label".into()))?;
+                let label = view.labels().get(i).copied().ok_or_else(|| RuntimeError::Internal("missing pack label".into()))?;
                 let val = view.get_labeled_value(i).ok_or_else(|| RuntimeError::Internal("missing pack value".into()))?;
                 entries.push((label, val));
             }
@@ -332,7 +332,7 @@ impl VM {
         if source.is_unit() || source.is_empty_record() || source.is_empty_pack() {
             return Ok(Vec::new());
         }
-        if let Some(view) = self.pack_view_value(source) {
+        if let Some(view) = self.tuple_view_value(source) {
             return Ok(view
                 .labeled_entries()
                 .into_iter()
@@ -6634,7 +6634,7 @@ impl VM {
                     let entries = if complete {
                         if operand.is_unit() || operand.is_empty_pack() {
                             Vec::new()
-                        } else if let Some(view) = self.pack_view_value(operand) {
+                        } else if let Some(view) = self.tuple_view_value(operand) {
                             view.labeled_entries()
                         } else if let Some(id) = operand.as_obj() {
                             if self.heap.as_metadata_tuple(id).is_some() {
@@ -6657,7 +6657,7 @@ impl VM {
                             .map_err(|error| self.pack_builder_error(error))?;
                     }
                     if complete {
-                        if let Some(view) = self.pack_view_value(operand) {
+                        if let Some(view) = self.tuple_view_value(operand) {
                             for value in view.positionals() {
                                 self.heap.pack_builder_mut(builder).push_positional(value);
                             }

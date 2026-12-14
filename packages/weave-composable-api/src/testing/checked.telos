@@ -3,10 +3,9 @@ from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocat
 from universe.callable.family import Family
 from universe.callable.method import Method
 from universe.collection import MutMap
-from universe.pack import Pack
 from universe.proxy import Proxy
 from universe.reflect.routes import DispatchRoute, RouteDescriptor, SurfaceEntry
-from universe.reflect.type_descriptor import CallableSignature, PackElementDescriptor, PackShapeDescriptor, PackTailDescriptor, ParameterDescriptor, TypeDescriptor
+from universe.reflect.type_descriptor import CallableSignature, ParameterDescriptor, TupleElementDescriptor, TupleShapeDescriptor, TupleTailDescriptor, TypeDescriptor
 from universe.selector import Selector
 from weave_composable_api.errors import StubMissError, StubContractError, UnexpectedCallError
 from weave_composable_api.support import Packs, Viewer
@@ -124,7 +123,7 @@ export class StubRule {
 
   /// Answer receives the complete typed argument pack, never a dynamic list.
   answers<B, R>(_ body: (B) -> R) -> Unit
-    where B <: Pack<***: Any>
+    where B <: (***: Any)
   {
     if not ExactRoute.acceptsPack(_signature, TypeDescriptor.reflect<B>()) {
       throw StubContractError("\(_selector): incompatible answer argument pack")

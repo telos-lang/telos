@@ -2,7 +2,6 @@
 
 from weave_composable_api.support.lists import Lists
 from universe.collection import MutMap
-from universe.pack import Pack
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
 from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
@@ -15,7 +14,7 @@ data Observed(
   selector: Selector,
 
   /// Generic arguments fixed at the site.
-  typeArguments: Pack<*: TypeDescriptor>,
+  typeArguments: (*: TypeDescriptor),
 
   /// The selected arm's arguments, as the pack value.
   arguments: Any,

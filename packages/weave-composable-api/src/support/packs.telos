@@ -1,6 +1,5 @@
 //! Walking pack values at runtime.
 
-from universe.pack import Pack, PositionalPackView
 from universe.reflect.type_descriptor import TypeDescriptor
 
 /// Runtime helpers that turn pack values into lists.
@@ -10,12 +9,12 @@ from universe.reflect.type_descriptor import TypeDescriptor
 /// so every package that reads reflection data needs one place that walks them.
 class Packs {
   /// The positional values of any pack, in slot order.
-  Self.values(_ pack: Pack<*: Dynamic>) -> List<Dynamic> {
+  Self.values(_ pack: (*: Dynamic)) -> List<Dynamic> {
     let out = List<Dynamic>()
-    let mut view: PositionalPackView<Dynamic> = pack.positionalView
-    while let PositionalPackView::Entry(value, rest) = view {
-      out.append(value)
-      view = rest.positionalView
+    let mut i = 0
+    while i < pack.positionalSize {
+      out.append(pack[i])
+      i = i + 1
     }
     out
   }
@@ -26,24 +25,24 @@ class Packs {
   /// `List<T>: Iterate` by binding `T`, and `Dynamic` is not a bindable type, so
   /// the `List<Dynamic>` from `values` cannot be iterated. Pass the element type
   /// explicitly (`Packs.typed<DynamicMethod>(table.entries)`): it is not inferred
-  /// from a `Pack<*: T>` argument.
-  Self.typed<T>(_ pack: Pack<*: T>) -> List<T> {
+  /// from a `(*: T)` argument.
+  Self.typed<T>(_ pack: (*: T)) -> List<T> {
     let out = List<T>()
-    let mut view: PositionalPackView<Dynamic> = pack.positionalView
-    while let PositionalPackView::Entry(value, rest) = view {
-      out.append(value)
-      view = rest.positionalView
+    let mut i = 0
+    while i < pack.positionalSize {
+      out.append(pack[i])
+      i = i + 1
     }
     out
   }
 
   /// The type descriptors of a descriptor pack, in slot order.
-  Self.types(_ pack: Pack<*: TypeDescriptor>) -> List<TypeDescriptor> {
+  Self.types(_ pack: (*: TypeDescriptor)) -> List<TypeDescriptor> {
     Packs.typed<TypeDescriptor>(pack)
   }
 
   /// Number of positional values in `pack`.
-  Self.count(_ pack: Pack<*: Dynamic>) -> Int {
+  Self.count(_ pack: (*: Dynamic)) -> Int {
     pack.positionalSize
   }
 }

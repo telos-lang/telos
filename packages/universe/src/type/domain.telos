@@ -1,6 +1,5 @@
 //! Kinds and binder modes: the classifiers of type-level entities.
 
-from universe.pack import PositionalPack
 
 /// A kind classifies type-level entities.
 export const intrinsic data Kind {
@@ -8,7 +7,7 @@ export const intrinsic data Kind {
   Type
 
   /// A type function whose parameters and result have the supplied classifiers.
-  Arrow(_ parameters: PositionalPack<Parameter>, _ result: Type)
+  Arrow(_ parameters: (*: Parameter), _ result: Type)
 
   /// A row kind whose fields have the supplied classifier.
   Row(_ field: Type)

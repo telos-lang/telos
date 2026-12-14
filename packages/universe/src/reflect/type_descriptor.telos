@@ -1,7 +1,6 @@
 //! Canonical, interned descriptors for reified semantic types.
 
 from universe.module import Module
-from universe.pack import PositionalPack
 from universe.record import FieldKey
 from universe.selector import Selector
 from universe.traits import Hash
@@ -26,7 +25,7 @@ intrinsic data TypeConstructor internal(
   form: DeclarationForm,
 
   /// Declared type parameters in source order.
-  parameters: PositionalPack<TypeParameterDescriptor>,
+  parameters: (*: TypeParameterDescriptor),
 )
 
 impl TypeConstructor {
@@ -50,7 +49,7 @@ intrinsic data DeclarationForm {
   Data
 
   /// Trait declaration with elaborated supertraits.
-  Trait(supertraits: PositionalPack<TypeDescriptor>)
+  Trait(supertraits: (*: TypeDescriptor))
 }
 
 /// A declaration parameter with source spelling and normalized bounds.
@@ -58,7 +57,7 @@ intrinsic data TypeParameterDescriptor(
   name: Symbol,
   kind: Kind,
   variance: Variance,
-  bounds: PositionalPack<BoundDescriptor>,
+  bounds: (*: BoundDescriptor),
 )
 
 /// A canonical binder used by callable type descriptors.
@@ -66,7 +65,7 @@ intrinsic data GenericParameterDescriptor(
   index: Int,
   kind: Kind,
   variance: Variance,
-  bounds: PositionalPack<BoundDescriptor>,
+  bounds: (*: BoundDescriptor),
 )
 
 /// Semantic identity of a type parameter, independent of its spelling.
@@ -78,7 +77,7 @@ intrinsic data ParameterIdentity {
 /// A normalized upper bound retained by a type descriptor.
 intrinsic data BoundDescriptor {
   /// A trait conformance requirement and its canonical arguments.
-  Conforms(_ traitConstructor: TypeConstructor, _ arguments: PositionalPack<TypeDescriptor>)
+  Conforms(_ traitConstructor: TypeConstructor, _ arguments: (*: TypeDescriptor))
 
   /// A subtype upper bound.
   Subtype(_ upper: TypeDescriptor)
@@ -108,8 +107,8 @@ intrinsic data ParameterDescriptor {
 
 /// Canonical callable contract used by type and route descriptors.
 intrinsic data CallableSignature(
-  generics: PositionalPack<GenericParameterDescriptor>,
-  parameters: PositionalPack<ParameterDescriptor>,
+  generics: (*: GenericParameterDescriptor),
+  parameters: (*: ParameterDescriptor),
   result: TypeDescriptor,
   isConst: Bool,
 )
@@ -126,7 +125,7 @@ intrinsic data RecordFieldDescriptor(
 
 /// Canonical structural record row.
 intrinsic data RecordRowDescriptor(
-  fields: PositionalPack<RecordFieldDescriptor>,
+  fields: (*: RecordFieldDescriptor),
   tail: RowTail,
 )
 
@@ -144,24 +143,24 @@ intrinsic data TupleTailDescriptor {
 
 /// Exact semantic Tuple shape.
 intrinsic data TupleShapeDescriptor(
-  elements: PositionalPack<TupleElementDescriptor>,
+  elements: (*: TupleElementDescriptor),
   positionalTail: TupleTailDescriptor,
   labeledTail: TupleTailDescriptor,
 )
 
 /// A reified type. Parameters occur only inside generic declarations.
 intrinsic data TypeDescriptor {
-  Applied(_ head: TypeConstructor, _ arguments: PositionalPack<TypeDescriptor>)
+  Applied(_ head: TypeConstructor, _ arguments: (*: TypeDescriptor))
   Variant(_ sum: TypeDescriptor, _ selector: Selector)
-  Existential(_ traitConstructor: TypeConstructor, _ arguments: PositionalPack<TypeDescriptor>)
+  Existential(_ traitConstructor: TypeConstructor, _ arguments: (*: TypeDescriptor))
   Tuple(_ shape: TupleShapeDescriptor)
   Record(_ row: RecordRowDescriptor)
   Callable(_ signature: CallableSignature)
-  Routes(_ arms: PositionalPack<CallableSignature>)
-  Intersection(_ members: PositionalPack<TypeDescriptor>)
+  Routes(_ arms: (*: CallableSignature))
+  Intersection(_ members: (*: TypeDescriptor))
   Surface(_ surface: SurfaceDescriptor)
   Generated(_ identity: GeneratedTypeIdentity, _ surface: SurfaceDescriptor)
-  Union(_ members: PositionalPack<TypeDescriptor>)
+  Union(_ members: (*: TypeDescriptor))
   Singleton(_ value: Any)
   Meta(_ instance: TypeDescriptor)
   Parameter(_ parameter: ParameterIdentity)

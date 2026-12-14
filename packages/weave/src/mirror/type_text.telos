@@ -1,6 +1,5 @@
 //! Canonical text for reified types, signatures, and surfaces.
 
-from universe.pack import Pack
 from universe.reflect.routes import RestSurfaceEntry, RouteDescriptor, SurfaceDescriptor, SurfaceEntry
 from universe.reflect.structural import Presence
 from universe.reflect.type_descriptor import (
@@ -9,9 +8,9 @@ from universe.reflect.type_descriptor import (
   GenericParameterDescriptor,
   ParameterDescriptor,
   ParameterIdentity,
-  PackElementDescriptor,
-  PackShapeDescriptor,
-  PackTailDescriptor,
+  TupleElementDescriptor,
+  TupleShapeDescriptor,
+  TupleTailDescriptor,
   RecordFieldDescriptor,
   RecordRowDescriptor,
   RestContractDescriptor,
@@ -40,10 +39,7 @@ class TypeText {
         let shown = TypeText.list(arguments)
         if shown.size == 0 { "any \(TypeText.name(constructor.name))" } else { "any \(TypeText.name(constructor.name))<\(shown)>" }
       }
-      TypeDescriptor::Tuple(elements) => {
-        "(\(TypeText.list(elements)))"
-      }
-      TypeDescriptor::Pack(shape) => TypeText.packShape(shape)
+      TypeDescriptor::Tuple(shape) => TypeText.tupleShape(shape)
       TypeDescriptor::Record(row) => {
         TypeText.row(row)
       }
@@ -90,12 +86,12 @@ class TypeText {
   }
 
   /// Comma-separated types.
-  Self.list(_ types: Pack<*: TypeDescriptor>) -> String {
+  Self.list(_ types: (*: TypeDescriptor)) -> String {
     TypeText.list(types, ", ")
   }
 
   /// Types joined with `separator`.
-  Self.list(_ types: Pack<*: TypeDescriptor>, _ separator: String) -> String {
+  Self.list(_ types: (*: TypeDescriptor), _ separator: String) -> String {
     let parts = List<String>()
     for item in Packs.types(types) {
       parts.append(TypeText.render(item))
@@ -112,26 +108,26 @@ class TypeText {
     }
   }
 
-  /// Text of a Pack, retaining each lane and its independent remainder.
-  Self.packShape(_ shape: PackShapeDescriptor) -> String {
+  /// Text of a Tuple shape, retaining each lane and its independent remainder.
+  Self.tupleShape(_ shape: TupleShapeDescriptor) -> String {
     let parts = List<String>()
-    for element in Packs.typed<PackElementDescriptor>(shape.elements) {
+    for element in Packs.typed<TupleElementDescriptor>(shape.elements) {
       match element {
-        PackElementDescriptor::Positional(descriptor) => parts.append(TypeText.render(descriptor))
-        PackElementDescriptor::Labeled(label, descriptor) => parts.append("\(TypeText.name(label)): \(TypeText.render(descriptor))")
+        TupleElementDescriptor::Positional(descriptor) => parts.append(TypeText.render(descriptor))
+        TupleElementDescriptor::Labeled(label, descriptor) => parts.append("\(TypeText.name(label)): \(TypeText.render(descriptor))")
       }
     }
     match shape.positionalTail {
-      PackTailDescriptor::Closed => {}
-      PackTailDescriptor::Unconstrained => parts.append("*")
-      PackTailDescriptor::Typed(descriptor) => parts.append("*: \(TypeText.render(descriptor))")
+      TupleTailDescriptor::Closed => {}
+      TupleTailDescriptor::Unconstrained => parts.append("*")
+      TupleTailDescriptor::Typed(descriptor) => parts.append("*: \(TypeText.render(descriptor))")
     }
     match shape.labeledTail {
-      PackTailDescriptor::Closed => {}
-      PackTailDescriptor::Unconstrained => parts.append("**")
-      PackTailDescriptor::Typed(descriptor) => parts.append("**: \(TypeText.render(descriptor))")
+      TupleTailDescriptor::Closed => {}
+      TupleTailDescriptor::Unconstrained => parts.append("**")
+      TupleTailDescriptor::Typed(descriptor) => parts.append("**: \(TypeText.render(descriptor))")
     }
-    "Pack<\(parts.join(", "))>"
+    "(\(parts.join(", ")))"
   }
 
   /// Text for a record row.
@@ -168,7 +164,7 @@ class TypeText {
   }
 
   /// Text for a generic binder list such as `<T0 |= Eq, T1>`; empty when monomorphic.
-  Self.generics(_ generics: Pack<*: GenericParameterDescriptor>) -> String {
+  Self.generics(_ generics: (*: GenericParameterDescriptor)) -> String {
     let binders = Packs.typed<GenericParameterDescriptor>(generics)
     if binders.size == 0 {
       return ""

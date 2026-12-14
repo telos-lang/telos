@@ -6579,7 +6579,9 @@ pub const SEMANTIC_WORLD_SCHEMA_V66: u32 = 66;
 pub const SEMANTIC_WORLD_SCHEMA_V67: u32 = 67;
 /// Checked Tuple `RangeSlice` observations, exact integral Range endpoints, and Slice results.
 pub const SEMANTIC_WORLD_SCHEMA_V68: u32 = 68;
-pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V68;
+/// Retires proper `Pack` identities and `Tuple::Entries` (`TM28`/`SV5`/`V69`/`V45`/`ABI21`).
+pub const SEMANTIC_WORLD_SCHEMA_V69: u32 = 69;
+pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V69;
 
 /// The container directory and section decoder must accept the same versions.
 /// Field-level feature gates use their introduction version, not an exhaustive

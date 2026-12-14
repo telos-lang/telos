@@ -1,6 +1,5 @@
 //! Immutable generic parameter metadata.
 
-from universe.pack import PositionalPack
 from universe.type.domain import Kind
 from universe.type.type import Type
 
@@ -40,7 +39,7 @@ const intrinsic data TypeParameter(
   variance: Variance,
 
   /// Declared constraints.
-  constraints: PositionalPack<GenericConstraint>,
+  constraints: (*: GenericConstraint),
 )
 
 export TypeParameter, Variance, GenericConstraint

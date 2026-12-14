@@ -112,6 +112,8 @@ pub const EXECUTABLE_SCHEMA_V42: u32 = 42;
 pub const EXECUTABLE_SCHEMA_V43: u32 = 43;
 /// Checked Tuple RangeSlice descriptors carrying exact integral Range bound recipe roots.
 pub const EXECUTABLE_SCHEMA_V44: u32 = 44;
+/// Stable Tuples closure: retires `Pack` opcodes, adds `TryGetTupleLabel` (`160`), `RestWindow` (`161..=165`), `ReflectTuple*` (`166..=167`).
+pub const EXECUTABLE_SCHEMA_V45: u32 = 45;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.
@@ -153,6 +155,8 @@ pub const PORTABLE_BYTECODE_ABI_V18: u32 = 18;
 /// Adds proof-directed runtime-intrinsic bytecodes (`TryRuntimeIntrinsic`, `RuntimeIntrinsic`).
 pub const PORTABLE_BYTECODE_ABI_V19: u32 = 19;
 pub const PORTABLE_BYTECODE_ABI_V20: u32 = 20;
+/// Adds `TryGetTupleLabel` (`160`), `RestWindow` (`161..=165`), `ReflectTuple*` (`166..=167`).
+pub const PORTABLE_BYTECODE_ABI_V21: u32 = 21;
 pub const EMITTER_ABI_V1: u32 = 1;
 pub const VM_OPERAND_FRAME_ABI_V1: u32 = 1;
 pub const NATIVE_RUNTIME_ABI_V1: u32 = 1;

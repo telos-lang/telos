@@ -597,7 +597,7 @@ impl VM {
             return Err(RuntimeError::Internal("data singleton has no components".into()));
         }
 
-        if let Some(view) = self.pack_view_value(receiver) {
+        if let Some(view) = self.tuple_view_value(receiver) {
             let index = logical_index as usize;
             let positional_len = view.positional_len();
             let val = if index < positional_len {

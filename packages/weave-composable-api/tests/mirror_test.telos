@@ -1,6 +1,5 @@
 from testkit import test
 from universe.message import Message
-from universe.pack import Pack
 from universe.selector import Selector
 from universe.reflect.routes import DispatchRoute, RestSurfaceEntry
 from universe.reflect.type_descriptor import TypeDescriptor
@@ -88,7 +87,7 @@ fn effectiveMethodsIncludeInheritedArmsAndDeclaredOnesDoNot() -> Unit {
 fn reflectiveResolutionAgreesWithDispatchForExactGenericAndRestRoutes() -> Unit {
   let index = MethodIndex.of(Accounts().class)
   let describe = Selector.parse("describe(_)").unwrap
-  match Message<Selector, Pack<String>, String>(for: describe, with: Pack("a")) {
+  match Message<Selector, (String), String>(for: describe, with: ("a",)) {
     Result::Ok(message) => {
       match index.resolve(describe, for: message.argumentTypes) {
         Option::Some(resolution) => {
@@ -101,7 +100,7 @@ fn reflectiveResolutionAgreesWithDispatchForExactGenericAndRestRoutes() -> Unit 
     Result::Error(error) => Test.expect(false, error.message)
   }
   let echo = Selector.parse("echo(_)").unwrap
-  match Message<Selector, Pack<Int>, Any>(for: echo, with: Pack(3)) {
+  match Message<Selector, (Int), Any>(for: echo, with: (3,)) {
     Result::Ok(message) => {
       match index.resolve(echo, for: message.argumentTypes) {
         Option::Some(resolution) => {
@@ -118,7 +117,7 @@ fn reflectiveResolutionAgreesWithDispatchForExactGenericAndRestRoutes() -> Unit 
     Result::Error(error) => Test.expect(false, error.message)
   }
   let sum = Selector.parse("sum(_,_)").unwrap
-  match Message<Selector, Pack<Int, Int>, Any>(for: sum, with: Pack(1, 2)) {
+  match Message<Selector, (Int, Int), Any>(for: sum, with: (1, 2)) {
     Result::Ok(message) => {
       match index.resolve(sum, for: message.argumentTypes) {
         Option::Some(resolution) => {

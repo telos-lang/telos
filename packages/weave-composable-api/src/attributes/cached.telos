@@ -6,7 +6,6 @@ from universe.attribute import DeclarationIntercept, DeclarationInvocation
 from universe.attribute import DynamicBehavior, DynamicContext, DynamicLayoutSlot
 from universe.attribute import LayoutDerive, LayoutContext, LayoutSlot
 from universe.callable.dispatch import CallSite, Intercepted
-from universe.pack import PositionalPack
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.traits import Eq, Hash
 from weave_composable_api.support import Lru
@@ -17,7 +16,7 @@ from weave_composable_api.support import Lru
 /// Getter arguments are empty; fixed generic arguments remain represented so
 /// future generic getter forms cannot create a type-confused cache hit.
 data cachedGetterKey(
-  _ typeArguments: PositionalPack<TypeDescriptor>,
+  _ typeArguments: (*: TypeDescriptor),
 )
 
 

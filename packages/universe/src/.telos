@@ -42,7 +42,6 @@ expose .feature
 expose .collection
 expose .iteration
 expose .tuple
-expose .pack
 expose .record
 expose .proxy
 expose .reflect
@@ -276,16 +275,6 @@ export Object from .object
 export (Add, Sub, Mul, Pow) from .operators
 export Option from .option
 export Ordering from .ordering
-export (
-  PositionalPackView,
-  LabeledPackView,
-  PositionalTypePackView,
-  LabeledTypePackView,
-  Pack,
-  PositionalPack,
-  LabeledPack,
-  CompletePack
-) from .pack
 export Package from .package
 export Project from .project
 export (

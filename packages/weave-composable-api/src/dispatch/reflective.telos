@@ -1,7 +1,6 @@
 //! The four ways to send a message reflectively, side by side.
 
 from universe.message import Message
-from universe.pack import Pack
 from universe.reflect.dynamic_route import MethodResolution
 from universe.selector import Selector
 from universe.callable import Call
@@ -21,7 +20,7 @@ from weave_composable_api.support import Attempt
 class Send {
   /// A typed reflective send, typed exactly as the static send of `C::Sel` (`send<C>`).
   Self.typed<T, C>(_ receiver: T, _ selector: C::Sel, ***arguments: ***C::Arguments) -> C::Result
-    where C |= Call<T>, C::Arguments <: Pack<***: Any>
+    where C |= Call<T>, C::Arguments <: (***: Any)
   {
     receiver.send(selector, ***arguments)
   }
@@ -35,7 +34,7 @@ class Send {
     _ selector: Selector,
     ***arguments: ***A,
   ) -> Result<R, Error>
-    where A <: Pack<***: Any>
+    where A <: (***: Any)
   {
     match Message<Selector, A, R>(for: selector, with: arguments) {
       Result::Ok(message) => Attempt.run<R>(|| { message.send(to: receiver) })
@@ -52,7 +51,7 @@ class Send {
     _ selector: Selector,
     ***arguments: ***A,
   ) -> Option<Result<R, Error>>
-    where A <: Pack<***: Any>
+    where A <: (***: Any)
   {
     match Message<Selector, A, R>(for: selector, with: arguments) {
       Result::Error(error) => Option<Result<R, Error>>::Some(Result<R, Error>::Error(error))
@@ -75,7 +74,7 @@ class Send {
     _ selector: Selector,
     ***arguments: ***A,
   ) -> Option<MethodResolution>
-    where A <: Pack<***: Any>
+    where A <: (***: Any)
   {
     match Message<Selector, A, R>(for: selector, with: arguments) {
       Result::Error(_) => Option<MethodResolution>::None

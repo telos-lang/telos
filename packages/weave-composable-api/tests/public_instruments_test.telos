@@ -1,5 +1,4 @@
 from testkit import test
-from universe.pack import Pack
 from universe.selector import Selector, SelectorPattern
 from weave_composable_api import Command, CommandBus, EventBus, Handles, handles, Stub, Mock, HandlerContractError, StubContractError
 from .support.fixtures import Pure
@@ -121,11 +120,11 @@ fn stubValidatesReturnAndPackBeforeRegistration() -> Unit {
   let rule = stub.when(selector: selector)
   rule.returns(41)
   let _ = Test.expectRaises("bad return", || { rule.returns("wrong") })
-  let _ = Test.expectRaises("bad argument pack", || { rule.answers<Pack<String>, Int>(|args| { 2 }) })
+  let _ = Test.expectRaises("bad argument pack", || { rule.answers<(String), Int>(|args| { 2 }) })
   Test.expectEqual(stub.target.square(3), 41, "invalid registration retained valid response")
   Test.expectEqual(source.evaluations, 0, "stub did not deliver")
   Test.expectEqual(stub.target.concat("a", "b"), "ab", "partial stub forwards")
-  rule.answers<Pack<Int>, Int>(|args| { Args.first(args) + 1 })
+  rule.answers<(Int), Int>(|args| { Args.first(args) + 1 })
   Test.expectEqual(stub.target.square(3), 4, "typed answer")
   rule.raises(Error("canned"))
   let _ = Test.expectRaises("configured error", || { stub.target.square(3) })

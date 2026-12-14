@@ -1,6 +1,5 @@
 //! Reusable permissive and checked contracts over selected call arms.
 
-from universe.pack import Pack
 from universe.proxy import Proxy
 from universe.selector import Selector, SelectorPattern
 from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation, Protocol, Understands
@@ -82,7 +81,7 @@ data Clause(
 
 impl Clause {
   Self.pre<B>(_ pattern: SelectorPattern, _ label: String, _ predicate: (B) -> Bool) -> Clause
-    where B <: Pack<***: Any>
+    where B <: (***: Any)
   {
     Clause(selection: CallSelection.matching(pattern), exact: Option<StrictRoute>::None,
       phase: Phase::Pre, label: label, body: PrePredicate<B>(predicate))
@@ -108,7 +107,7 @@ class ContractPolicy {
   init Self() { _clauses = List<Clause>() }
 
   requires<B>(_ pattern: SelectorPattern, _ label: String, _ predicate: (B) -> Bool) -> ContractPolicy
-    where B <: Pack<***: Any>
+    where B <: (***: Any)
   {
     _clauses.append(Clause.pre<B>(pattern, label, predicate))
     self
@@ -136,7 +135,7 @@ export class ContractRule {
   selector -> Selector { _route.selector }
 
   requires<B>(_ label: String, _ predicate: (B) -> Bool) -> ContractRule
-    where B <: Pack<***: Any>
+    where B <: (***: Any)
   {
     self.validatePack(TypeDescriptor.reflect<B>())
     self.add(Phase::Pre, label, PrePredicate<B>(predicate))
@@ -149,7 +148,7 @@ export class ContractRule {
 
   /// Relates the selected argument pack to the normal return value.
   ensuresWith<B, R>(_ label: String, _ predicate: (B, R) -> Bool) -> ContractRule
-    where B <: Pack<***: Any>
+    where B <: (***: Any)
   {
     self.validatePack(TypeDescriptor.reflect<B>())
     self.validateResult(TypeDescriptor.reflect<R>())

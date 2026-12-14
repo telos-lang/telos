@@ -711,6 +711,7 @@ impl ExecutableImageV1 {
             super::EXECUTABLE_SCHEMA_V41 | super::EXECUTABLE_SCHEMA_V42 | super::EXECUTABLE_SCHEMA_V43 | super::EXECUTABLE_SCHEMA_V44 => {
                 self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V20
             }
+            super::EXECUTABLE_SCHEMA_V45 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V21,
             super::EXECUTABLE_SCHEMA_V22 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V12,
             _ => false,
         };
@@ -1647,6 +1648,7 @@ fn decode_inner(
             | super::EXECUTABLE_SCHEMA_V42
             | super::EXECUTABLE_SCHEMA_V43
             | super::EXECUTABLE_SCHEMA_V44
+            | super::EXECUTABLE_SCHEMA_V45
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }

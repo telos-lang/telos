@@ -17,7 +17,6 @@ from weave import (
   rateLimit,
   retry,
 )
-from universe.pack import PositionalPack
 from universe.time.duration import Duration
 from universe.time.testing import ManualClock
 from weave.intercept.breaker import BreakerState, Circuit
@@ -133,7 +132,7 @@ class LruFixture {
   }
 
   @lru(4)
-  restCount(*values: PositionalPack<Dynamic>) -> Int {
+  restCount(*values: (*: Dynamic)) -> Int {
     _restRuns = _restRuns + 1
     values.size
   }

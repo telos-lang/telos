@@ -1364,10 +1364,6 @@ pub(crate) fn intrinsic_binding_for_source(module: &ModuleId, name: &str) -> Opt
             semantic_form: DeclarationSemanticForm::Intrinsic(IntrinsicTypeApplication::Record),
             runtime_owner: Some(IntrinsicRuntimeOwner::Record),
         }),
-        (module, "Pack") if module == &ids.pack.module => Some(DeclarationTypeBinding {
-            semantic_form: DeclarationSemanticForm::Intrinsic(IntrinsicTypeApplication::Pack),
-            runtime_owner: Some(IntrinsicRuntimeOwner::Pack),
-        }),
         _ => None,
     }
 }

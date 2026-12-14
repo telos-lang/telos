@@ -37,7 +37,8 @@ pub const MIN_SUPPORTED_TYPE_METADATA_SCHEMA_VERSION: u32 = 1;
 /// Schema v25 preserves explicit structural rest value roles.
 /// Schema v26 distinguishes declared structural rest domains from legacy patterns.
 /// Schema 27 adds private open kinded positional/labeled lane nodes.
-pub const TYPE_METADATA_SCHEMA_VERSION: u32 = 27;
+/// Schema 28 retires proper Pack types (`V69` / `V45` / `ABI21` cutover).
+pub const TYPE_METADATA_SCHEMA_VERSION: u32 = 28;
 /// V2 qualifies nominal structural fingerprints by the complete stable declaration identity.
 pub const SEMANTIC_MODEL_VERSION: u32 = 2;
 pub const NATIVE_SURFACE_SCHEMA_VERSION: u32 = 2;

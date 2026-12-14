@@ -3,7 +3,6 @@
 //! [`Method`] represents a compiled method stored in a behavior's method table,
 //! exposing declaration metadata and runtime invocation.
 
-from universe.pack import PositionalPack
 from universe.reflect.routes import DispatchRoute, ImplementationKind, MethodDescriptor
 from universe.reflect.type_descriptor import CallableSignature, TypeDescriptor
 from universe.selector import Selector
@@ -49,7 +48,7 @@ export primitive class Method<H, Sel: Selector, F> is Object
   native descriptor -> MethodDescriptor
 
   /// Typed attribute query for this method declaration.
-  native attributes<T>() -> PositionalPack<T>
+  native attributes<T>() -> (*: T)
 }
 
 /// Method bound to a specific receiver instance, behaving as a [`Function`].

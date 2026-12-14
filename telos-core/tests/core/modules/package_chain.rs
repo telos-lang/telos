@@ -4596,7 +4596,7 @@ fn stable_tuple_g4c_range_slice_survives_portable_package_without_source() {
         container::{TeloscContainerBuilder, TeloscContainerView},
         digest::ArtifactDigest,
         executable::{
-            EXECUTABLE_SCHEMA_V43, EXECUTABLE_SCHEMA_V44,
+            EXECUTABLE_SCHEMA_V43, EXECUTABLE_SCHEMA_V45,
             constant::ConstantRecipeV1,
             image::{ExecutableImageLimitsV1, ExecutableImageV1},
             instruction::PortableInstructionV1 as Op,
@@ -4608,7 +4608,7 @@ fn stable_tuple_g4c_range_slice_survives_portable_package_without_source() {
             type_store::TypeV1,
             world::{
                 CallableTupleAtKeyV1, CallableTupleAtResultV1, CallableTupleOperationV1, CallableTupleRangeEndpointV1, SEMANTIC_WORLD_SCHEMA_V67,
-                SEMANTIC_WORLD_SCHEMA_V68, SemanticWorldV4,
+                SEMANTIC_WORLD_SCHEMA_V69, SemanticWorldV4,
             },
         },
     };
@@ -4703,7 +4703,7 @@ Probe.run()
     let built = build_full_package_telosc(&project, &universe, &[], &limits).expect("build portable Tuple RangeSlice package");
     let container = TeloscContainerView::parse(&built.bytes, &limits).unwrap();
     let world_bytes = container.require_section(SectionKind::SemanticWorld).unwrap();
-    assert_eq!(u32::from_le_bytes(world_bytes[0..4].try_into().unwrap()), SEMANTIC_WORLD_SCHEMA_V68);
+    assert_eq!(u32::from_le_bytes(world_bytes[0..4].try_into().unwrap()), SEMANTIC_WORLD_SCHEMA_V69);
     let world = SemanticWorldV4::decode(world_bytes, &limits).unwrap();
     let rows = world.callable_analyses.iter().flat_map(|analysis| &analysis.tuple_at.0).collect::<Vec<_>>();
     assert!(rows.iter().any(|row| matches!(row.key, CallableTupleAtKeyV1::RangeExact { .. })));
@@ -4719,7 +4719,7 @@ Probe.run()
         &mut AllocationBudget::new(128 * 1024 * 1024),
     )
     .unwrap();
-    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V44);
+    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V45);
     let checked_slice_count = image
         .prototypes
         .iter()
@@ -4903,10 +4903,11 @@ Probe.run()
         assert!(format!("{err:?}").contains("result recipe differs"), "{err:?}");
     }
 
-    // Hostile 8: downgrade executable_schema from V44 to V43.
+    // Hostile 8: downgrade executable_schema from V45 to V43.
     {
         let mut hostile = image.clone();
         hostile.compatibility.executable_schema = EXECUTABLE_SCHEMA_V43;
+        hostile.compatibility.portable_bytecode_abi = telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V20;
         let encode_error = hostile.encode().expect_err("V43 RangeSlice must be rejected by the encoder");
         assert!(format!("{encode_error:?}").contains("schema 44"), "{encode_error:?}");
         // The per-prototype encoder independently refuses the illegal schema profile.

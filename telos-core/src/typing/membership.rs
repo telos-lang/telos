@@ -592,7 +592,7 @@ fn check_structural_product<T: Clone>(
             }
         }
         ProductKind::Pack => {
-            let Some(view) = vm.pack_view_value(value) else {
+            let Some(view) = vm.tuple_view_value(value) else {
                 return ReflectedMembership::NotMember;
             };
             (view.positionals(), view.labeled_entries())
@@ -937,7 +937,7 @@ fn value_matches_static_value_node(vm: &mut VM, value: Value, pool: MetadataPool
             })
         }
         StaticValueNode::Pack { positionals, labeled } => {
-            let Some(view) = vm.pack_view_value(value) else {
+            let Some(view) = vm.tuple_view_value(value) else {
                 return ReflectedMembership::NotMember;
             };
             if view.positional_len() != positionals.len() || view.labeled_len() != labeled.len() {

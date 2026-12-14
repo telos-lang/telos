@@ -2,7 +2,6 @@
 
 from universe.collection import MutMap
 from universe.behavior import Behavior
-from universe.pack import Pack
 from universe.reflect.dynamic_route import MethodResolution, MethodTable
 from universe.reflect.routes import DispatchRoute, MethodDescriptor, ImplementationKind
 from universe.reflect.type_descriptor import TypeDescriptor
@@ -231,7 +230,7 @@ class MethodIndex {
 
   /// Resolves `selector` for runtime argument types exactly as a Dynamic send
   /// would, including generic inference (MTH-RESOLVE-SAME-KERNEL).
-  resolve(_ selector: Selector, for arguments: Pack<*: TypeDescriptor>) -> Option<MethodResolution> {
+  resolve(_ selector: Selector, for arguments: (*: TypeDescriptor)) -> Option<MethodResolution> {
     _table.resolveDynamic(selector, for: arguments)
   }
 }

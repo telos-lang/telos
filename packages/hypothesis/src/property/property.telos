@@ -9,7 +9,6 @@ from .search import SearchEngine
 import ..strategies.strategy as StrategyModule
 from ..strategies.strategy import Strategy
 from universe.attribute import Attribute, CallableTarget, ParameterTarget, RegistrationContext, RegistrationDerive
-from universe.pack import CompletePack
 from universe.module import Module
 
 /// Marks a callable as a generated property.

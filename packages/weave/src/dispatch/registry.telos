@@ -3,7 +3,6 @@
 from universe.attribute import Attribute
 from universe.message import Message
 from universe.module import Module
-from universe.pack import Pack
 from universe.reflect.routes import DynamicMethod, MethodDescriptor
 from universe.reflect.type_descriptor import ParameterDescriptor, TypeDescriptor
 from universe.selector import Selector
@@ -176,7 +175,7 @@ class Registry {
         throw NoHandlerError("no handler for \(TypeText.render(TypeDescriptor(of: command)))")
       }
       Option::Some(binding) => {
-        match Message<Selector, Pack<C>, R>(for: binding.selector, with: Pack(command)) {
+        match Message<Selector, (C), R>(for: binding.selector, with: (command,)) {
           Result::Ok(message) => binding.method.invoke(message, on: binding.target)
           Result::Error(error) => throw error
         }
@@ -203,7 +202,7 @@ class Registry {
     }
     let ordered = self.mostSpecificFirst(matched)
     for binding in ordered {
-      match Message<Selector, Pack<E>, Any>(for: binding.selector, with: Pack(event)) {
+      match Message<Selector, (E), Any>(for: binding.selector, with: (event,)) {
         Result::Ok(message) => {
           binding.method.invoke(message, on: binding.target)
         }

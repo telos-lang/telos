@@ -1,5 +1,4 @@
 from testkit import Suite
-from universe.pack import Pack
 from universe.selector import Selector, SelectorPattern
 from universe.time.duration import Duration
 from universe.time.testing import ManualClock
@@ -298,9 +297,9 @@ suite.case("token buckets and budgets reject without delivering") || {
 suite.case("contracts check preconditions and postconditions against caller types") || {
   let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
   let contracts = Contracts()
-    .requires<Pack<Int>>(SelectorPattern.from(#double(_)), "n >= 0", |arguments| { Args.first(arguments) >= 0 })
+    .requires<(Int)>(SelectorPattern.from(#double(_)), "n >= 0", |arguments| { Args.first(arguments) >= 0 })
     .ensures<Int>(SelectorPattern.from(#double(_)), "even", |result| { result % 2 == 0 })
-    .requires<Pack<String>>(SelectorPattern.from(#double(_)), "never applies", |arguments| { false })
+    .requires<(String)>(SelectorPattern.from(#double(_)), "never applies", |arguments| { false })
   let svc = Weave.of(counter).with(contracts).build
   Test.expectEqual(svc.double(2), 4, "valid call")
   let message = Test.expectRaises("negative argument", || { svc.double(-1) })
@@ -311,7 +310,7 @@ suite.case("contracts check preconditions and postconditions against caller type
 
 suite.case("rewrite edits only packs of the registered type") || {
   let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
-  let bump = Rewrite<Pack<Int>>(
+  let bump = Rewrite<(Int)>(
     pattern: SelectorPattern.from(#double(_)),
     edit: |arguments| { Args.incremented(arguments) }
   )

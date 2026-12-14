@@ -76,7 +76,6 @@ pub enum UniverseKey {
     Bag,
     Bijection,
     Tuple,
-    Pack,
     Record,
     Range,
     Bytes,
@@ -382,10 +381,6 @@ pub const UNIVERSE_CLASS_RELATIONS: &[UniverseClassRelationSpec] = &[
         superclass: Some(UniverseKey::Data),
     },
     UniverseClassRelationSpec {
-        class: UniverseKey::Pack,
-        superclass: Some(UniverseKey::Data),
-    },
-    UniverseClassRelationSpec {
         class: UniverseKey::Record,
         superclass: Some(UniverseKey::Data),
     },
@@ -561,7 +556,6 @@ impl UniverseKey {
             Self::Bag => &["collection", "bag"],
             Self::Bijection => &["collection", "bijection"],
             Self::Tuple => &["tuple"],
-            Self::Pack => &["pack"],
             Self::Record | Self::EmptyRecord => &["record"],
             Self::Range => &["collection", "range"],
             Self::Bytes | Self::Resource => &["collection", "bytes"],
@@ -681,7 +675,6 @@ impl UniverseKey {
             Self::Bag => "Bag",
             Self::Bijection => "Bijection",
             Self::Tuple => "Tuple",
-            Self::Pack => "Pack",
             Self::Record => "Record",
             Self::EmptyRecord => "EmptyRecord",
             Self::Range => "Range",
@@ -806,7 +799,6 @@ impl UniverseKey {
             "Bag" => Some(Self::Bag),
             "Bijection" => Some(Self::Bijection),
             "Tuple" => Some(Self::Tuple),
-            "Pack" => Some(Self::Pack),
             "Record" => Some(Self::Record),
             "EmptyRecord" => Some(Self::EmptyRecord),
             "Range" => Some(Self::Range),
@@ -1261,13 +1253,6 @@ pub const UNIVERSE_BINDINGS: &[UniverseBindingSpec] = &[
         prelude: true,
     },
     UniverseBindingSpec {
-        key: UniverseKey::Pack,
-        name: "Pack",
-        kind: UniverseBindingKind::Class,
-        exported: true,
-        prelude: true,
-    },
-    UniverseBindingSpec {
         key: UniverseKey::Record,
         name: "Record",
         kind: UniverseBindingKind::Class,
@@ -1713,7 +1698,6 @@ mod collection_tests {
 
         for (key, name, expected_super) in [
             (UniverseKey::Tuple, "Tuple", Some(UniverseKey::Data)),
-            (UniverseKey::Pack, "Pack", Some(UniverseKey::Data)),
             (UniverseKey::Record, "Record", Some(UniverseKey::Data)),
             (UniverseKey::Option, "Option", Some(UniverseKey::SumData)),
             (UniverseKey::Result, "Result", Some(UniverseKey::SumData)),

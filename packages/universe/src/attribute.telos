@@ -11,7 +11,6 @@
 //! runtime value of a context type can exist.
 
 from universe.callable.dispatch import CallSite, Intercepted
-from universe.pack import PositionalPack
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
 from universe.type.identity import DeclarationRef
@@ -180,7 +179,7 @@ export primitive class DeclarationInvocation<R, S, Site, Arm> is Object
   native selector -> Site::Sel
 
   /// Already-fixed generic arguments from the initiating call site.
-  native typeArguments -> PositionalPack<TypeDescriptor>
+  native typeArguments -> (*: TypeDescriptor)
 
   /// Resumes at the next mediator, or at the effective implementation after
   /// the last one, with the captured arguments.

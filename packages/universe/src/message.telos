@@ -6,7 +6,6 @@
 from .reflect.type_descriptor import TypeDescriptor
 from universe.diagnostic.argument import ArgumentError
 from .diagnostic.type_error import TypeError
-from universe.pack import PositionalPack
 from universe.selector import Selector
 
 /// A send, typed by what the caller knows: A is its argument pack, R the result it
@@ -20,7 +19,7 @@ intrinsic data Message<
   selector: TSel,
 
   /// Fixed route generic arguments retained by a VM-built Message.
-  typeArguments: PositionalPack<TypeDescriptor>,
+  typeArguments: (*: TypeDescriptor),
 
   /// The arguments for this message.
   arguments: A,
@@ -59,7 +58,7 @@ impl<
   /// Labels are not duplicated here: they remain in selector.slots.
   ///
   /// @returns The caller's argument types in value/slot order.
-  native argumentTypes -> PositionalPack<TypeDescriptor>
+  native argumentTypes -> (*: TypeDescriptor)
 
   /// The caller's expected result type, read from the reified R. Survives upcasting.
   ///

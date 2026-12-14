@@ -926,28 +926,6 @@ let labeled_second_name = match labeled_rest.labeledView {
             let symbol = compiled_global_value(&mut vm, main, name).as_symbol().expect("view labels are Symbols");
             assert_eq!(vm.resolve_symbol(symbol), expected);
         }
-
-        let root = compiled_global_value(&mut vm, main, "positional_root")
-            .as_obj()
-            .expect("positional root object");
-        for (name, expected_start) in [("positional_rest_a", 1), ("positional_rest_b", 1), ("positional_rest_next", 2)] {
-            let slice = compiled_global_value(&mut vm, main, name).as_obj().expect("rest view must be a Pack slice");
-            let pack = vm.heap.pack(slice);
-            let telos_core::heap::pack::PackStorage::Slice { root: slice_root } = pack.storage() else {
-                panic!("{name} must retain shared root storage");
-            };
-            assert_eq!(*slice_root, root, "{name} must point directly at the original Pack root");
-            assert_eq!(pack.positional_start(), expected_start);
-        }
-
-        let labeled_root = compiled_global_value(&mut vm, main, "labeled_root").as_obj().expect("labeled root object");
-        let labeled_rest = compiled_global_value(&mut vm, main, "labeled_rest").as_obj().expect("labeled rest Pack slice");
-        let labeled_pack = vm.heap.pack(labeled_rest);
-        let telos_core::heap::pack::PackStorage::Slice { root: slice_root } = labeled_pack.storage() else {
-            panic!("labeled rest must retain shared root storage");
-        };
-        assert_eq!(*slice_root, labeled_root);
-        assert_eq!(labeled_pack.labeled_start(), 1);
     });
 }
 

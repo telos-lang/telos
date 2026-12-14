@@ -1,7 +1,6 @@
 //! Separate typed command and event publication contracts.
 from universe.message import Message
 from universe.module import Module
-from universe.pack import Pack
 from universe.reflect.routes import MethodDescriptor
 from universe.reflect.type_descriptor import ParameterDescriptor, TypeDescriptor
 from universe.selector import Selector
@@ -169,7 +168,7 @@ export class CommandBus {
     if binding.method.signature.result != result {
       throw HandlerContractError("incompatible result for command \(descriptor)")
     }
-    match Message<Selector, Pack<C>, C::Result>(for: binding.selector, with: Pack(command)) {
+    match Message<Selector, (C), C::Result>(for: binding.selector, with: (command,)) {
       Result::Ok(message) => binding.method.invoke(message, on: binding.target)
       Result::Error(error) => throw error
     }

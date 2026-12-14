@@ -3,7 +3,6 @@
 from universe.collection import MutMap
 from universe.message import Message
 from universe.module import Module
-from universe.pack import Pack
 from universe.selector import Selector
 from universe.reflect.type_descriptor import TypeDescriptor
 from weave.errors import AmbiguousDispatchError, NoHandlerError
@@ -189,7 +188,7 @@ class Multimethod<R> {
 
   /// Calls with the positional arguments of a message, using the message's
   /// caller-static argument types for the cache key but each value's exact type for selection.
-  call<TSel, A>(_ message: Message<TSel, A, R>) -> R where TSel <: Selector, A <: Pack<***: Any> {
+  call<TSel, A>(_ message: Message<TSel, A, R>) -> R where TSel <: Selector, A <: (***: Any) {
     let values = Packs.values(message.arguments)
     let types = List<TypeDescriptor>()
     // `values` is a `List<Dynamic>`, which canonical `for` iteration cannot

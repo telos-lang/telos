@@ -556,6 +556,21 @@ impl ExecutableCompatibilityV1 {
         )
     }
 
+    /// Schema 45 retires proper Pack identities and adds `160..=167` under portable bytecode ABI 21.
+    pub fn current_v45(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V45,
+            super::PORTABLE_BYTECODE_ABI_V21,
+        )
+    }
+
     /// Schema 44 adds checked Tuple `RangeSlice` descriptors carrying exact
     /// integral Range bound recipe roots without changing portable bytecode ABI 20.
     pub fn current_v44(

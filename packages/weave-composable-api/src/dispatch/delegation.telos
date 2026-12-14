@@ -1,7 +1,6 @@
 //! Delegation through `doesNotUnderstand`, with typed results.
 
 from universe.message import Message
-from universe.pack import Pack
 from universe.selector import Selector
 from weave_composable_api.support import Attempt
 
@@ -43,7 +42,7 @@ class Composite {
   }
 
   doesNotUnderstand<TSel, A, R>(_ message: Message<TSel, A, R>) -> R
-    where TSel <: Selector, A <: Pack<***: Any> {
+    where TSel <: Selector, A <: (***: Any) {
     let traversal1 = _delegates
     let mut cursor1 = 0
     while cursor1 < traversal1.size {
@@ -82,7 +81,7 @@ class Broadcast {
   }
 
   doesNotUnderstand<TSel, A, R>(_ message: Message<TSel, A, R>) -> R
-    where TSel <: Selector, A <: Pack<***: Any> {
+    where TSel <: Selector, A <: (***: Any) {
     let mut answer: Option<R> = Option<R>::None
     let mut failure: Option<Error> = Option<Error>::None
     let traversal2 = _delegates
@@ -138,7 +137,7 @@ class Failover {
   }
 
   doesNotUnderstand<TSel, A, R>(_ message: Message<TSel, A, R>) -> R
-    where TSel <: Selector, A <: Pack<***: Any> {
+    where TSel <: Selector, A <: (***: Any) {
     let mut last: Option<Error> = Option<Error>::None
     let traversal3 = _delegates
     let mut cursor3 = 0

@@ -14,7 +14,6 @@ from universe.attribute import (
   ImplementationTransform,
 )
 from universe.callable.dispatch import CallSite, Intercepted
-from universe.pack import Pack, PositionalPackView
 
 /// Applies a bonus after reading the wrapped getter.
 const data AddBonus(_ amount: Int)
@@ -57,18 +56,19 @@ impl ImplementationDerive<Ledger, GetterTarget<Ledger, Int>> for RepeatGetter {
   }
 }
 
-impl ImplementationTransform<Ledger, Pack<Int>, Int> for ScaleArgument {
-  invoke(_ invocation: ImplementationInvocation<Ledger, Pack<Int>, Int>) -> Int {
-    let original = match invocation.arguments.positionalView {
-      PositionalPackView::Entry(head, _) => if head is Int { head } else { 0 }
-      PositionalPackView::Empty => 0
+impl ImplementationTransform<Ledger, (Int), Int> for ScaleArgument {
+  invoke(_ invocation: ImplementationInvocation<Ledger, (Int), Int>) -> Int {
+    let original = if invocation.arguments.positionalSize > 0 and invocation.arguments[0] is Int {
+      invocation.arguments[0]
+    } else {
+      0
     }
-    invocation.proceed(with: Pack(original * factor))
+    invocation.proceed(with: (original * factor,))
   }
 }
 
-impl ImplementationDerive<Ledger, CallableTarget<Ledger, Pack<Int>, Int>> for ScaleArgument {
-  deriveImplementation(_ target: CallableTarget<Ledger, Pack<Int>, Int>, _ context: ImplementationContext<Ledger, CallableTarget<Ledger, Pack<Int>, Int>>) -> Unit {
+impl ImplementationDerive<Ledger, CallableTarget<Ledger, (Int), Int>> for ScaleArgument {
+  deriveImplementation(_ target: CallableTarget<Ledger, (Int), Int>, _ context: ImplementationContext<Ledger, CallableTarget<Ledger, (Int), Int>>) -> Unit {
     context.transform(target, using: self)
   }
 }

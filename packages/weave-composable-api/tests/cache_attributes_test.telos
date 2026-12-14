@@ -18,7 +18,6 @@ from weave_composable_api import (
   rate_limit,
   retry,
 )
-from universe.pack import PositionalPack
 from universe.time.duration import Duration
 from universe.time.testing import ManualClock
 from weave_composable_api.intercept import Memoize

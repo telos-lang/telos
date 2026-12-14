@@ -1,5 +1,4 @@
 from testkit import test
-from universe.pack import Pack
 from universe.proxy import Capability
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
@@ -40,7 +39,7 @@ fn anAttenuatedFacetExposesOnlyTheEntriesItNames() -> Unit {
   let mirror = Mirror.of(readonly)
   Test.expect(mirror.responds(Selector.parse("balance(_)").unwrap), "balance is stubbed")
   Test.expect(not mirror.responds(Selector.parse("deposit(_,amount)").unwrap), "deposit is not stubbed")
-  let attempt = Send.erased<Pack<String, amount: Int>, Int>(readonly, Selector.parse("deposit(_,amount)").unwrap, "a", amount: 1)
+  let attempt = Send.erased<(String, amount: Int), Int>(readonly, Selector.parse("deposit(_,amount)").unwrap, "a", amount: 1)
   match attempt {
     Result::Ok(_) => Test.expect(false, "an erased send must not reach an omitted selector")
     Result::Error(_) => Test.expect(true, "terminal miss on the proxy")

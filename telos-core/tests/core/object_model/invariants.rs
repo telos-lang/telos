@@ -2335,10 +2335,8 @@ fn b2_variant_metaclass_parallel_rule() {
     // 2. Product types under Data
     assert_eq!(vm.heap.class(c.tuple_class).superclass, Some(c.data_class));
     assert_eq!(vm.heap.class(c.record_class).superclass, Some(c.data_class));
-    assert_eq!(vm.heap.class(c.pack_class).superclass, Some(c.data_class));
     assert_eq!(vm.heap.class(c.tuple_class).stratum, telos_core::heap::InstanceStratum::Value);
     assert_eq!(vm.heap.class(c.record_class).stratum, telos_core::heap::InstanceStratum::Value);
-    assert_eq!(vm.heap.class(c.pack_class).stratum, telos_core::heap::InstanceStratum::Value);
 
     // 3. Collections under Value
     assert_eq!(vm.heap.class(c.range_class).superclass, Some(c.value_class));

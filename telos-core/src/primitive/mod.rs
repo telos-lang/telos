@@ -33,7 +33,6 @@ pub mod object;
 pub mod option;
 pub(crate) mod ordered_hash;
 pub mod ordered_set;
-pub mod pack;
 pub mod persistent_hash;
 pub(crate) mod persistent_keyed;
 pub(crate) mod persistent_order;
@@ -564,18 +563,6 @@ pub(crate) fn expect_record<'a>(vm: &'a VM, value: &Value) -> PhResult<crate::pr
     vm.record_view_value(*value).ok_or_else(|| {
         RuntimeError::Type {
             expected: "Record",
-            found: value.type_name(),
-        }
-        .into()
-    })
-}
-
-/// Extracts the canonical Pack view from a value, including immediate EmptyPack
-/// as the zero-lane Pack without allocating a heap object.
-pub(crate) fn expect_pack_view<'a>(vm: &'a VM, value: &Value) -> PhResult<crate::product::PackView<'a>> {
-    vm.pack_view_value(*value).ok_or_else(|| {
-        RuntimeError::Type {
-            expected: "Pack",
             found: value.type_name(),
         }
         .into()

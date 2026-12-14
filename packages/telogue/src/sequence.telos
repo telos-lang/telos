@@ -1,7 +1,6 @@
 //! Persistent ordered storage for clauses, goals, and compound arguments.
 //! Nodes are immutable; List conversions copy containers and share their elements.
 
-from universe.pack import PositionalPackView
 
 /// One immutable link, or the empty tail, in persistent ordered storage.
 data SequenceNode<T> {
@@ -36,22 +35,13 @@ impl<T> LogicSequence<T> {
     result
   }
 
-  /// Copies positional Pack entries in encounter order into immutable nodes.
-  Self.fromView(_ view: PositionalPackView<Dynamic>) -> LogicSequence<Dynamic> {
+  /// Copies positional Tuple entries in encounter order into immutable nodes.
+  Self.fromView(_ tuple: (*: Dynamic)) -> LogicSequence<Dynamic> {
     let mut reversed = LogicSequence<Dynamic>.empty
-    let mut remaining = view
-
-    while true {
-      match remaining {
-        PositionalPackView::Empty => {
-          // The traversal accumulated in reverse to make each prepend constant-time.
-          return reversed.reversed
-        }
-        PositionalPackView::Entry(value, rest) => {
-          reversed = reversed.prepending(value)
-          remaining = rest.positionalView
-        }
-      }
+    let mut i = 0
+    while i < tuple.positionalSize {
+      reversed = reversed.prepending(tuple[i])
+      i = i + 1
     }
     reversed.reversed
   }

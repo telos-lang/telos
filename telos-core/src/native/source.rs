@@ -540,7 +540,6 @@ impl NativeSourceIndex {
         let Some(
             key @ (UniverseKey::Tuple
             | UniverseKey::Record
-            | UniverseKey::Pack
             | UniverseKey::Message
             | UniverseKey::Selector
             | UniverseKey::MethodTable

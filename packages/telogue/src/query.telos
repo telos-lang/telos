@@ -14,7 +14,7 @@ impl<*Goals> Query<*Goals> {
   /// Captures goals in order and allocates their query scope.
   Self.of(*goals: *Goals) -> Self {
     Query<*Goals>(
-      goals: LogicSequence<Dynamic>.fromView(goals.positionalView),
+      goals: LogicSequence<Dynamic>.fromView(goals.positionals),
       scope: VariableScopeId.fresh
     )
   }

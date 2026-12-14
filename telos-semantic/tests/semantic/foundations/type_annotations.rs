@@ -119,7 +119,6 @@ fn setup() -> TestEnv {
         UniverseKey::Map,
         UniverseKey::Object,
         UniverseKey::Tuple,
-        UniverseKey::Pack,
     ] {
         resolver.insert(key.name(), universe_declaration(key));
     }

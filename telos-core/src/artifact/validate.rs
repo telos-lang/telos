@@ -627,7 +627,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
         EXECUTABLE_SCHEMA_V23, EXECUTABLE_SCHEMA_V24, EXECUTABLE_SCHEMA_V25, EXECUTABLE_SCHEMA_V26, EXECUTABLE_SCHEMA_V27, EXECUTABLE_SCHEMA_V28,
         EXECUTABLE_SCHEMA_V29, EXECUTABLE_SCHEMA_V30, EXECUTABLE_SCHEMA_V31, EXECUTABLE_SCHEMA_V32, EXECUTABLE_SCHEMA_V33, EXECUTABLE_SCHEMA_V34,
         EXECUTABLE_SCHEMA_V35, EXECUTABLE_SCHEMA_V36, EXECUTABLE_SCHEMA_V37, EXECUTABLE_SCHEMA_V38, EXECUTABLE_SCHEMA_V39, EXECUTABLE_SCHEMA_V40,
-        EXECUTABLE_SCHEMA_V41, EXECUTABLE_SCHEMA_V42, EXECUTABLE_SCHEMA_V43, EXECUTABLE_SCHEMA_V44,
+        EXECUTABLE_SCHEMA_V41, EXECUTABLE_SCHEMA_V42, EXECUTABLE_SCHEMA_V43, EXECUTABLE_SCHEMA_V44, EXECUTABLE_SCHEMA_V45,
     };
     if !matches!(
         image.compatibility.executable_schema,
@@ -671,21 +671,36 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
             | EXECUTABLE_SCHEMA_V42
             | EXECUTABLE_SCHEMA_V43
             | EXECUTABLE_SCHEMA_V44
+            | EXECUTABLE_SCHEMA_V45
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
     if (image.requires_executable_schema_v44()
         && (image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V44
-            || image.compatibility.portable_bytecode_abi != telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V20))
+            || !matches!(
+                image.compatibility.portable_bytecode_abi,
+                telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V20 | telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V21
+            )))
         || (image.requires_executable_schema_v43()
             && (image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V43
-                || image.compatibility.portable_bytecode_abi != telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V20))
+                || !matches!(
+                    image.compatibility.portable_bytecode_abi,
+                    telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V20 | telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V21
+                )))
         || (image.requires_executable_schema_v42()
             && (image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V42
-                || image.compatibility.portable_bytecode_abi != telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V20))
+                || !matches!(
+                    image.compatibility.portable_bytecode_abi,
+                    telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V20
+                        | telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V21
+                )))
         || (image.requires_executable_schema_v41()
             && (image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V41
-                || image.compatibility.portable_bytecode_abi != telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V20))
+                || !matches!(
+                    image.compatibility.portable_bytecode_abi,
+                    telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V20
+                        | telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V21
+                )))
         || (image.requires_executable_schema_v40() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V40)
         || (image.requires_executable_schema_v39() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V39)
         || (image.requires_executable_schema_v38() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V38)

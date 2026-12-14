@@ -243,7 +243,7 @@ pub(crate) fn alloc_dynamic_route(
 pub(crate) fn positional_pack(vm: &mut VM, values: Vec<Value>) -> PhResult<Value> {
     let rooted = vm.stack.len();
     vm.stack.extend(values.iter().copied());
-    let result = crate::product::finish_pack_value(vm, values, Vec::new());
+    let result = crate::product::finish_tuple_value(vm, values, Vec::new());
     vm.stack.truncate(rooted);
     result
 }
@@ -1039,7 +1039,7 @@ pub fn route_set_descriptor_callable_type(vm: &mut VM, receiver: &Value, _args: 
     let result = match signatures.as_slice() {
         [] => Err(RuntimeError::Internal("a route set descriptor must have at least one arm".into())),
         [only] => construct_variant(vm, &descriptor, "Callable", vec![*only]),
-        _ => crate::product::finish_pack_value(vm, signatures.clone(), Vec::new())
+        _ => crate::product::finish_tuple_value(vm, signatures.clone(), Vec::new())
             .map_err(|error| RuntimeError::Message(format!("route set callable type pack failed: {error:?}")))
             .and_then(|pack| {
                 vm.stack.push(pack);
@@ -1859,7 +1859,6 @@ fn type_descriptor_surface_class(vm: &mut VM, descriptor: Value) -> PhResult<Opt
         "Bottom" => Ok(None),
         "Top" => Ok(Some(vm.universe.classes.any_class)),
         "Tuple" => Ok(Some(vm.universe.classes.tuple_class)),
-        "Pack" => Ok(Some(vm.universe.classes.pack_class)),
         "Record" => Ok(Some(vm.universe.classes.record_class)),
         "Callable" | "Routes" => Ok(Some(vm.universe.classes.function_class)),
         "Singleton" => Ok(Some(vm.case_payload_at(descriptor, 0)?.class(vm))),
@@ -2099,7 +2098,7 @@ fn structural_ordered_shape(
                 None => positionals.push(value),
             }
         }
-        let entries = crate::product::finish_pack_value(vm, positionals, labeled)?;
+        let entries = crate::product::finish_tuple_value(vm, positionals, labeled)?;
         vm.stack.push(entries);
         let positional_tail = structural_closed_tail(vm)?;
         vm.stack.push(positional_tail);

@@ -1,5 +1,4 @@
 from testkit import Suite
-from universe.pack import Pack
 from universe.selector import Selector
 from universe.time.duration import Duration
 from universe.time.testing import ManualClock
@@ -50,7 +49,7 @@ impl<S> Intercept<S> for Bump {
           Arm |= Intercepted<S>
   {
     let current = inv.arguments
-    if current is Pack<Int> {
+    if current is (Int) {
       let next = Args.incremented(current)
       if next is Arm::Arguments {
         return inv.proceed(with: next)
@@ -154,7 +153,7 @@ suite.case("proceed(with:) replaces the selected arm's arguments") || {
   let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
   let svc = Weave.of(counter).with(Bump()).build
   Test.expectEqual(svc.double(4), 10, "double(5) after the bump")
-  Test.expectEqual(svc.add(1, 2), 3, "a two-argument pack is not a Pack<Int> and passes through")
+  Test.expectEqual(svc.add(1, 2), 3, "a two-argument pack is not a (Int) and passes through")
 }
 
 suite.case("forward(to:) sends to another target of the same surface") || {

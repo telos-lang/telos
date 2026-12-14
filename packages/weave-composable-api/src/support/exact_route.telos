@@ -1,7 +1,7 @@
 //! Shared exact monomorphic source-route evidence and pack validation.
 from universe.callable.dispatch import Protocol
 from universe.reflect.routes import RouteDescriptor, SurfaceEntry
-from universe.reflect.type_descriptor import CallableSignature, PackElementDescriptor, PackShapeDescriptor, PackTailDescriptor, ParameterDescriptor, TypeDescriptor
+from universe.reflect.type_descriptor import CallableSignature, ParameterDescriptor, TupleElementDescriptor, TupleShapeDescriptor, TupleTailDescriptor, TypeDescriptor
 from universe.selector import Selector
 from weave_composable_api.errors import RouteContractError
 from .packs import Packs
@@ -50,17 +50,17 @@ export class ExactRoute {
   /// or executing a user-provided answer closure.
   Self.acceptsPack(_ signature: CallableSignature, _ descriptor: TypeDescriptor) -> Bool {
     match descriptor {
-      TypeDescriptor::Pack(shape) => Self.acceptsShape(signature, shape)
+      TypeDescriptor::Tuple(shape) => Self.acceptsShape(signature, shape)
       _ => false
     }
   }
 
-  Self.acceptsShape(_ signature: CallableSignature, _ shape: PackShapeDescriptor) -> Bool {
-    if shape.positionalTail != PackTailDescriptor::Closed or shape.labeledTail != PackTailDescriptor::Closed {
+  Self.acceptsShape(_ signature: CallableSignature, _ shape: TupleShapeDescriptor) -> Bool {
+    if shape.positionalTail != TupleTailDescriptor::Closed or shape.labeledTail != TupleTailDescriptor::Closed {
       return false
     }
     let parameters = Packs.typed<ParameterDescriptor>(signature.parameters)
-    let elements = Packs.typed<PackElementDescriptor>(shape.elements)
+    let elements = Packs.typed<TupleElementDescriptor>(shape.elements)
     if parameters.size != elements.size {
       return false
     }
@@ -74,17 +74,17 @@ export class ExactRoute {
     true
   }
 
-  Self.matches(_ parameter: ParameterDescriptor, _ element: PackElementDescriptor) -> Bool {
+  Self.matches(_ parameter: ParameterDescriptor, _ element: TupleElementDescriptor) -> Bool {
     match parameter {
       ParameterDescriptor::Positional(declared) => {
         match element {
-          PackElementDescriptor::Positional(value) => value == declared
+          TupleElementDescriptor::Positional(value) => value == declared
           _ => false
         }
       }
       ParameterDescriptor::Labeled(label, declared) => {
         match element {
-          PackElementDescriptor::Labeled(key, value) => key == label and value == declared
+          TupleElementDescriptor::Labeled(key, value) => key == label and value == declared
           _ => false
         }
       }

@@ -2,7 +2,6 @@ import weave_composable_api as W
 from weave_composable_api import ContractSet, ContractPolicy, Contracts, compose(_, _)
 from universe.proxy import Proxy
 from universe.selector import Selector, SelectorPattern
-from universe.pack import Pack, PositionalPackView
 
 protocol Surface {
   square(_ n: Int) -> Int
@@ -27,21 +26,17 @@ class Target {
 }
 
 class Args {
-  Self.first(_ args: Pack<Int>) -> Int {
-    let view: PositionalPackView<Dynamic> = args.positionalView
-    match view {
-      PositionalPackView::Entry(value, _) => { if value is Int { value } else { 0 } }
-      PositionalPackView::Empty => 0
-    }
+  Self.first(_ args: (Int)) -> Int {
+    if args.positionalSize > 0 and args[0] is Int { args[0] } else { 0 }
   }
 }
 
 let target = Target()
 let policy = ContractSet<Surface>()
 let rule = policy.forRoute(&target.square(_))
-rule.requires<Pack<Int>>("positive", |args| { Args.first(args) >= 0 })
-rule.ensuresWith<Pack<Int>, Int>("square", |args, result| { result == Args.first(args) * Args.first(args) })
-let badPack = (|| { rule.requires<Pack<String>>("wrong", |args| { true }) }).attempt().isErr
+rule.requires<(Int)>("positive", |args| { Args.first(args) >= 0 })
+rule.ensuresWith<(Int), Int>("square", |args, result| { result == Args.first(args) * Args.first(args) })
+let badPack = (|| { rule.requires<(String)>("wrong", |args| { true }) }).attempt().isErr
 let badResult = (|| { rule.ensures<String>("wrong", |result| { true }) }).attempt().isErr
 let attached = policy.attach
 let fresh = policy.attach
@@ -56,8 +51,8 @@ let post = (|| { next.square(2) }).attempt().isErr
 System.print("##probe checked-contracts \(if badPack and badResult and ok and denied and before and snapshot and post and target.runs == 3 { "pass" } else { "FAIL" })")
 
 let legacy = ContractPolicy()
-  .requires<Pack<Int>>(SelectorPattern.from(#square(_)), "positive", |args| { Args.first(args) >= 0 })
-  .requires<Pack<String>>(SelectorPattern.from(#square(_)), "not applicable", |args| { false })
+  .requires<(Int)>(SelectorPattern.from(#square(_)), "positive", |args| { Args.first(args) >= 0 })
+  .requires<(String)>(SelectorPattern.from(#square(_)), "not applicable", |args| { false })
   .ensures<Int>(SelectorPattern.from(#square(_)), "nonnegative", |result| { result >= 0 })
   .ensures<Int>(SelectorPattern.from(#fail(_)), "not on error", |result| { false })
 let permissive = legacy.attach
@@ -68,7 +63,7 @@ System.print("##probe permissive-contracts \(if good and failure and permissive.
 
 
 let inner = ContractSet<Surface>()
-inner.forRoute(&target.square(_)).requires<Pack<Int>>("inner", |args| { Args.first(args) >= 0 })
+inner.forRoute(&target.square(_)).requires<(Int)>("inner", |args| { Args.first(args) >= 0 })
 let outer = ContractSet<Surface>()
 outer.forRoute(&target.square(_)).ensures<Int>("outer", |result| { result < 10 })
 let direct: Surface = W.weave<Surface>(target, inner)

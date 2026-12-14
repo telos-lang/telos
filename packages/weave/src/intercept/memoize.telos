@@ -1,7 +1,6 @@
 //! Result caching keyed by selector, generic arguments, and the selected arm's arguments.
 
 from universe.collection import MutMap
-from universe.pack import Pack
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector, SelectorKind, SelectorPattern
 from universe.time.clock import Clock, Instant
@@ -52,7 +51,7 @@ data MemoKey(
   selector: Selector,
 
   /// Generic arguments fixed at the site.
-  typeArguments: Pack<*: TypeDescriptor>,
+  typeArguments: (*: TypeDescriptor),
 
   /// Invalidation generation of `selector` when the entry was stored.
   epoch: Int,

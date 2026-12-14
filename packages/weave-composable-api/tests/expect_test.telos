@@ -1,5 +1,4 @@
 from testkit import test
-from universe.pack import Pack
 from universe.selector import Selector
 from weave_composable_api import CallLog, Tape, Weave, recording(into: _), spying(into: _)
 from .support.fixtures import Accounts, SavingsAccounts
@@ -14,7 +13,7 @@ fn calledAndCalledWithPassOnMatchingObservations() -> Unit {
   svc.deposit("a", amount: 5)
   let deposit = Selector.parse("deposit(_,amount)").unwrap
   Expect.called(log, deposit, times: 1)
-  Expect.calledWith(log, deposit, arguments: Pack("a", amount: 5))
+  Expect.calledWith(log, deposit, arguments: ("a", amount: 5))
 }
 
 @test
@@ -35,7 +34,7 @@ fn calledwithAndNeverCalledFailOnTheWrongHistory() -> Unit {
   svc.open("a", balance: 5)
   svc.deposit("a", amount: 5)
   let deposit = Selector.parse("deposit(_,amount)").unwrap
-  let wrong = Test.expectRaises("wrong arguments", || { Expect.calledWith(log, deposit, arguments: Pack("a", amount: 6)) })
+  let wrong = Test.expectRaises("wrong arguments", || { Expect.calledWith(log, deposit, arguments: ("a", amount: 6)) })
   Test.expectContains(wrong, "never called with", "says what was missing")
   let called = Test.expectRaises("called selector", || { Expect.neverCalled(log, deposit) })
   Test.expectContains(called, "deposit", "names the selector")

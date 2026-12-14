@@ -51,7 +51,6 @@ mod module;
 mod mutable_bag;
 mod object;
 mod ordered_set;
-pub mod pack;
 mod pack_builder;
 pub mod persistent_hash;
 mod persistent_keyed;
@@ -99,7 +98,6 @@ pub use object::{
 };
 pub(crate) use object::{TraitFamilyDispatch, TraitFamilyDispatchEntry};
 pub use ordered_set::OrderedSetObject;
-pub use pack::{PackObject, PackStorage};
 pub use pack_builder::{ArgumentPackBuilderObject, CompletedArguments, PackBuilderError};
 pub use persistent_hash::PersistentHashNode;
 pub use persistent_keyed::PersistentKeyedObject;
@@ -691,28 +689,6 @@ impl Heap {
         self.insert(Object::Record(Box::new(RecordObject::new(descriptor, storage))))
     }
 
-    /// Allocates a non-empty root [`Object::Pack`].
-    pub(crate) fn alloc_pack_root(
-        &mut self,
-        descriptor: crate::product::RuntimeAnonymousProductDescriptorId,
-        storage: crate::product::ProductStorage,
-        positional_len: u32,
-        labeled_len: u32,
-    ) -> ObjRef {
-        self.insert(Object::Pack(Box::new(PackObject::new_root(descriptor, storage, positional_len, labeled_len))))
-    }
-
-    /// Allocates a slice [`Object::Pack`] referencing an existing root Pack.
-    pub(crate) fn alloc_pack_slice(&mut self, root: ObjRef, positional_start: u32, positional_len: u32, labeled_start: u32, labeled_len: u32) -> ObjRef {
-        self.insert(Object::Pack(Box::new(PackObject::new_slice(
-            root,
-            positional_start,
-            positional_len,
-            labeled_start,
-            labeled_len,
-        ))))
-    }
-
     /// Allocates an [`Object::Range`] from optional endpoint values.
     pub fn alloc_range(&mut self, lower: Option<crate::value::Value>, upper: Option<crate::value::Value>, upper_inclusive: bool) -> ObjRef {
         self.insert(Object::Range(RangeObject::new(lower, upper, upper_inclusive)))
@@ -824,7 +800,6 @@ impl Heap {
             Some(Object::Bytes(_)) => "Bytes",
             Some(Object::Tuple(_)) | Some(Object::TupleSlice(_)) | Some(Object::MetadataTuple(_)) => "Tuple",
             Some(Object::Record(_)) => "Record",
-            Some(Object::Pack(_)) => "Pack",
             Some(Object::Range(_)) => "Range",
             Some(Object::Family(_)) => "Family",
             Some(Object::UnboundFamily(_)) => "UnboundFamily",

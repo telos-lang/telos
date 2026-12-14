@@ -997,7 +997,7 @@ impl VM {
                     self.stack.push(call.receiver);
                     if let Some(rest) = self.heap.method(call.body_method).signature.rest.clone() {
                         let pack = self
-                            .pack_view_value(arguments[0])
+                            .tuple_view_value(arguments[0])
                             .ok_or_else(|| RuntimeError::Internal("rest attribute invocation has no argument Pack".into()))?;
                         let positionals = pack.positionals();
                         let positional_count = positionals.len();
@@ -1190,7 +1190,7 @@ impl VM {
         pack: Value,
         rest: &crate::method::RestLayout,
     ) -> Result<(Symbol, Vec<Value>), RuntimeError> {
-        let view = self.pack_view_value(pack).ok_or(RuntimeError::Type {
+        let view = self.tuple_view_value(pack).ok_or(RuntimeError::Type {
             expected: "Pack",
             found: pack.type_name(),
         })?;

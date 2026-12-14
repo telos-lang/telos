@@ -6,7 +6,6 @@ from .term import Term
 from .goal import Goal
 from .clause import Clause
 from .rule import Rule
-from universe.pack import PositionalPackView
 
 /// A fresh predicate declaration parameterized by its argument type Pack.
 data Predicate<*Ts> private(
@@ -46,7 +45,7 @@ impl<*Ts> Predicate<*Ts> {
 /// A typed predicate application that can act as either a goal or a fact.
 data Relationship<*Ts> {
   predicate: Predicate<*Ts>,
-  args: Pack<*(Ts::Map<Term>)>,
+  args: (*(Ts::Map<Term>)),
 }
 
 impl<*Ts> Relationship<*Ts> {
@@ -71,24 +70,17 @@ impl<*Ts> Relationship<*Ts> {
     text + ")"
   }
 
-  /// Traverses a positional Pack view to the requested argument.
-  argumentIn(_ view: PositionalPackView<Dynamic>, at index: Int) -> Dynamic {
-    match view {
-      PositionalPackView::Entry(value, rest) => {
-        if index == 0 { value } else {
-          self.argumentIn(rest.positionalView, at: index - 1)
-        }
-      }
-      PositionalPackView::Empty => { IndexError("relationship argument out of bounds").raise() }
+  /// Reads a zero-based positional argument, rejecting out-of-bounds indices.
+  argumentIn(_ tuple: (*: Dynamic), at index: Int) -> Dynamic {
+    if index < 0 or index >= tuple.positionalSize {
+      IndexError("relationship argument out of bounds").raise()
     }
+    tuple[index]
   }
 
   /// Reads a zero-based positional argument, rejecting negative indices.
   argument(at index: Int) -> Dynamic {
-    if index < 0 {
-      IndexError("relationship argument out of bounds").raise()
-    }
-    self.argumentIn(args.positionalView, at: index)
+    self.argumentIn(args.positionals, at: index)
   }
 
   /// Returns the called predicate's identity.
@@ -110,10 +102,7 @@ impl<*Ts> Goal for Relationship<*Ts> {
 
   /// Reads a zero-based positional argument, rejecting negative indices.
   argument(at index: Int) -> Dynamic {
-    if index < 0 {
-      IndexError("relationship argument out of bounds").raise()
-    }
-    self.argumentIn(args.positionalView, at: index)
+    self.argumentIn(args.positionals, at: index)
   }
 }
 

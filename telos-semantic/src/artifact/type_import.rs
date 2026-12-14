@@ -507,15 +507,9 @@ impl<'a> TypeGraphImporter<'a> {
                     positionals: self.type_id(*positionals)?,
                     labeled: self.type_id(*labeled)?,
                 },
-                TypeV1::Pack { pack } => TypeData::Pack(crate::types::store::PackType {
-                    elements: self.tuple_type(pack)?.elements,
-                    positional_remainder: self.type_remainder(&pack.positionals)?,
-                    labeled_remainder: self.type_remainder(&pack.labeled)?,
-                }),
-                TypeV1::PackFromPacks { positionals, labeled } => TypeData::PackFromPacks {
-                    positionals: self.type_id(*positionals)?,
-                    labeled: self.type_id(*labeled)?,
-                },
+                TypeV1::Pack { .. } | TypeV1::PackFromPacks { .. } => {
+                    return Err(ArtifactError::RetiredPackIdentity("proper Pack type retired in V69".into()));
+                }
                 TypeV1::CallableFromPacks { positionals, labeled, result } => TypeData::CallableFromPacks {
                     positionals: self.type_id(*positionals)?,
                     labeled: self.type_id(*labeled)?,
@@ -1426,11 +1420,9 @@ impl<'a> TypeGraphImporter<'a> {
                     positional_remainder: self.scoped_remainder(pack.positionals.clone())?,
                     labeled_remainder: self.scoped_remainder(pack.labeled.clone())?,
                 }),
-                ScopedTypeV1::Pack { pack } => ScopedTypeData::Pack(ScopedPackType {
-                    elements: self.scoped_elements(&pack.elements)?.into_boxed_slice(),
-                    positional_remainder: self.scoped_remainder(pack.positionals.clone())?,
-                    labeled_remainder: self.scoped_remainder(pack.labeled.clone())?,
-                }),
+                ScopedTypeV1::Pack { .. } | ScopedTypeV1::PackFromPacks { .. } | ScopedTypeV1::PackProjection { .. } => {
+                    return Err(ArtifactError::RetiredPackIdentity("proper Pack scoped type retired in V69".into()));
+                }
                 ScopedTypeV1::TypePack { members } => ScopedTypeData::TypePack(self.resolve_scoped_ids(members)?.into_boxed_slice()),
                 ScopedTypeV1::OpenTypePack { fixed, remainder } => ScopedTypeData::OpenTypePack {
                     fixed: self.resolve_scoped_ids(fixed)?.into_boxed_slice(),
@@ -1475,22 +1467,10 @@ impl<'a> TypeGraphImporter<'a> {
                     positionals: self.scoped_id(*positionals)?,
                     labeled: self.scoped_id(*labeled)?,
                 },
-                ScopedTypeV1::PackFromPacks { positionals, labeled } => ScopedTypeData::PackFromPacks {
-                    positionals: self.scoped_id(*positionals)?,
-                    labeled: self.scoped_id(*labeled)?,
-                },
                 ScopedTypeV1::CallableFromPacks { positionals, labeled, result } => ScopedTypeData::CallableFromPacks {
                     positionals: self.scoped_id(*positionals)?,
                     labeled: self.scoped_id(*labeled)?,
                     return_type: self.scoped_id(*result)?,
-                },
-                ScopedTypeV1::PackProjection { subject, lane } => ScopedTypeData::PackProjection {
-                    subject: self.scoped_id(*subject)?,
-                    lane: match lane {
-                        PackLaneV1::Positionals => ScopedPackProjectionLane::Positionals,
-                        PackLaneV1::Labeled => ScopedPackProjectionLane::Labeled,
-                        PackLaneV1::Complete => ScopedPackProjectionLane::Complete,
-                    },
                 },
                 ScopedTypeV1::TypeMemberProjection { projection } => {
                     let subject = match projection.subject {

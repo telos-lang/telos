@@ -312,24 +312,6 @@ impl VM {
                 (None, None) => {}
             }
 
-            let lhs_pack = lhs.as_obj().filter(|id| self.heap.as_pack(*id).is_some());
-            let rhs_pack = rhs.as_obj().filter(|id| self.heap.as_pack(*id).is_some());
-            match (lhs_pack, rhs_pack) {
-                (Some(lhs_id), Some(rhs_id)) => {
-                    let Some(left) = self.pack_view(lhs_id) else { return Ok(false) };
-                    let Some(right) = self.pack_view(rhs_id) else { return Ok(false) };
-                    if left.positional_len() != right.positional_len() || left.labeled_len() != right.labeled_len() || left.labels() != right.labels() {
-                        return Ok(false);
-                    }
-                    let mut pairs = left.positionals().into_iter().zip(right.positionals()).collect::<Vec<_>>();
-                    pairs.extend(left.labeled_values().into_iter().zip(right.labeled_values()));
-                    pending.extend(pairs.into_iter().rev().map(|(a, b)| Work::Compare(a, b)));
-                    continue;
-                }
-                (Some(_), None) | (None, Some(_)) => return Ok(false),
-                (None, None) => {}
-            }
-
             let data_id = |value: Value| {
                 value
                     .as_data_singleton()

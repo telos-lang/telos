@@ -104,14 +104,6 @@ fn receiver_parts(store: &mut TypeStore, receiver: TypeId) -> Option<(Declaratio
             crate::core_surface::universe_declaration(UniverseKey::Tuple),
             vec![structural_complete_pack_argument(store, receiver)?],
         )),
-        TypeData::PackFromPacks { .. } => Some((
-            crate::core_surface::universe_declaration(UniverseKey::Pack),
-            vec![structural_complete_pack_argument(store, receiver)?],
-        )),
-        TypeData::Pack(pack) if pack.is_closed() => Some((
-            crate::core_surface::universe_declaration(UniverseKey::Pack),
-            vec![structural_complete_pack_argument(store, receiver)?],
-        )),
         TypeData::Record(row) => Some((
             crate::core_surface::universe_declaration(UniverseKey::Record),
             vec![StaticArgument::RecordRow(row)],

@@ -1,6 +1,5 @@
 //! Design by contract over any surface, written against caller types.
 
-from universe.pack import Pack
 from universe.selector import Selector, SelectorPattern
 from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
 from weave.errors import ContractViolation
@@ -28,7 +27,7 @@ data Clause(
 ///
 /// Clauses are typed once, at registration, by a reified type parameter, and
 /// erased into `Clause.test`. The check re-establishes the type with a reified
-/// `is` test, so registering `requires<Pack<Int>>` for `deposit(_)` never
+/// `is` test, so registering `requires<(Int)>` for `deposit(_)` never
 /// misfires on a selector whose arguments have another shape.
 class Contracts {
   _clauses: List<Clause>
@@ -48,7 +47,7 @@ class Contracts {
     _ label: String,
     _ predicate: (B) -> Bool,
   ) -> Contracts
-    where B <: Pack<***: Any>
+    where B <: (***: Any)
   {
     _clauses.append(
       Clause(

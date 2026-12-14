@@ -5,7 +5,6 @@
 //! origins are retained on each reflected route descriptor.
 
 from universe.message import Message
-from universe.pack import PositionalPack
 from universe.reflect.structural import Presence
 from universe.selector import Selector
 from .attribute import AttributeApplicationDescriptor
@@ -30,7 +29,7 @@ intrinsic data ParameterShape(
   positionalTail: LaneTail,
 
   /// Fixed labeled lanes in declaration order.
-  labels: PositionalPack<Symbol>,
+  labels: (*: Symbol),
 
   /// Whether additional labeled lanes are accepted.
   labeledTail: LaneTail,
@@ -91,7 +90,7 @@ intrinsic data CallKeyDescriptor(
   selector: Selector,
 
   /// Fixed generic arguments in canonical declaration order.
-  typeArguments: PositionalPack<TypeDescriptor>,
+  typeArguments: (*: TypeDescriptor),
 
   /// Monomorphic callable contract after applying those generic arguments.
   call: CallableSignature,
@@ -137,7 +136,7 @@ intrinsic data ModuleProjectionKind {
 /// Canonical admitted route set for one exact selector.
 intrinsic data RouteSetDescriptor internal(
   /// Route arms in canonical dispatch order.
-  arms: PositionalPack<RouteDescriptor>,
+  arms: (*: RouteDescriptor),
 )
 
 impl RouteSetDescriptor {
@@ -160,7 +159,7 @@ intrinsic data SurfaceEntry(
   presence: Presence,
 
   /// Canonical admitted routes for the selector.
-  routes: PositionalPack<RouteDescriptor>,
+  routes: (*: RouteDescriptor),
 
   /// Whether this selector may receive a proxy stub.
   routable: Bool,
@@ -200,10 +199,10 @@ intrinsic data SurfaceResolution(
 /// A surface view with authority-filtered exact and symbolic entries.
 intrinsic data SurfaceDescriptor(
   /// Exact entries in canonical selector order.
-  entries: PositionalPack<SurfaceEntry>,
+  entries: (*: SurfaceEntry),
 
   /// Rest entries in dispatch precedence order.
-  restEntries: PositionalPack<RestSurfaceEntry>,
+  restEntries: (*: RestSurfaceEntry),
 
   /// Whether the reflected surface has a closed or open tail.
   tail: RowTail,
@@ -260,12 +259,12 @@ intrinsic data MethodDescriptor internal(
   isConditional: Bool,
   isFinal: Bool,
   isConst: Bool,
-  attributes: PositionalPack<Any>,
+  attributes: (*: Any),
 )
 
 impl MethodDescriptor {
   /// Frozen attribute applications and effect provenance attached to this arm.
-  native attributeApplications -> PositionalPack<AttributeApplicationDescriptor>
+  native attributeApplications -> (*: AttributeApplicationDescriptor)
 }
 
 /// One executable method implementation captured from a route snapshot.
@@ -290,10 +289,10 @@ primitive class DynamicMethod is Object {
   native descriptor -> MethodDescriptor
 
   /// Frozen attribute applications and effect provenance attached to this arm.
-  native attributeApplications -> PositionalPack<AttributeApplicationDescriptor>
+  native attributeApplications -> (*: AttributeApplicationDescriptor)
 
   /// Typed attributes attached to this declaration.
-  native attributes<T>() -> PositionalPack<T>
+  native attributes<T>() -> (*: T)
 
   /// Checked erased invocation of this exact method implementation.
   native invoke<TSel <: Selector, A <: (***: Any), R>(

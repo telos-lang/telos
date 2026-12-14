@@ -29,6 +29,9 @@ pub enum ArtifactError {
     #[error("validation error: {0}")]
     Validation(#[from] ValidationError),
 
+    #[error("retired Pack identity in pre-V69 artifact: {0}")]
+    RetiredPackIdentity(String),
+
     #[error("io error: {0}")]
     Io(String),
 }

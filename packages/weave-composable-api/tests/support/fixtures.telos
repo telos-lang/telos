@@ -14,7 +14,6 @@
 //!   limiter and memoization tests.
 
 from universe.collection import MutMap
-from universe.pack import PositionalPackView
 from universe.time.testing import ManualClock
 from universe.time.duration import Duration
 
@@ -99,20 +98,13 @@ base class Accounts {
   /// Sums its positional arguments; a rest declaration.
   sum(*values: Int) -> Int {
     let mut total = 0
-    let mut view: PositionalPackView<Dynamic> = values.positionalView
-    let mut done = false
-    while not done {
-      match view {
-        PositionalPackView::Empty => {
-          done = true
-        }
-        PositionalPackView::Entry(value, rest) => {
-          if value is Int {
-            total = total + value
-          }
-          view = rest.positionalView
-        }
+    let mut i = 0
+    while i < values.positionalSize {
+      let value = values[i]
+      if value is Int {
+        total = total + value
       }
+      i = i + 1
     }
     total
   }

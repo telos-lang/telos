@@ -129,9 +129,6 @@ impl Value {
         if self.is_empty_record() {
             return vm.universe.classes.record_class;
         }
-        if self.is_empty_pack() {
-            return vm.universe.classes.pack_class;
-        }
         if let Some(b) = self.as_bool() {
             return if b { vm.universe.classes.true_class } else { vm.universe.classes.false_class };
         }
@@ -182,7 +179,6 @@ impl Value {
                 Object::Bijection(_) => vm.universe.classes.bijection_class,
                 Object::Tuple(_) | Object::TupleSlice(_) | Object::MetadataTuple(_) => vm.universe.classes.tuple_class,
                 Object::Record(_) => vm.universe.classes.record_class,
-                Object::Pack(_) => vm.universe.classes.pack_class,
                 Object::Range(_) => vm.universe.classes.range_class,
                 // `&` callable reference (selectors.md §3) — reached
                 // through `Value::obj` exactly as `Object::List` is; no
@@ -286,7 +282,6 @@ impl Value {
                 | Object::TupleSlice(_)
                 | Object::MetadataTuple(_)
                 | Object::Record(_)
-                | Object::Pack(_)
                 | Object::Range(_)
                 | Object::Family(_)
                 | Object::UnboundFamily(_)

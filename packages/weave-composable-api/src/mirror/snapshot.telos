@@ -2,7 +2,6 @@
 
 from universe.collection import MutMap
 from universe.module import Module
-from universe.pack import Pack
 from universe.message import Message
 from universe.reflect.routes import RouteDescriptor, SurfaceEntry
 from universe.reflect.type_descriptor import TypeDescriptor
@@ -149,7 +148,7 @@ class Inspector {
   }
 
   Self.read(_ receiver: Any, _ selector: Selector) -> Result<Any, Error> {
-    match Message<Selector, Pack<>, Any>(for: selector, with: Pack()) {
+    match Message<Selector, Unit, Any>(for: selector, with: ()) {
       Result::Ok(message) => Attempt.run<Any>(|| { message.send(to: receiver) })
       Result::Error(error) => Result<Any, Error>::Error(error)
     }

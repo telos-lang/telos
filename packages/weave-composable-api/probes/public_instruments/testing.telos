@@ -1,6 +1,5 @@
 from weave_composable_api import Stub, Mock
 from universe.selector import Selector
-from universe.pack import Pack, PositionalPackView
 
 protocol Surface {
   square(_ n: Int) -> Int
@@ -30,12 +29,8 @@ rule.returns(42)
 let wrong = (|| { rule.returns("wrong") }).attempt().isErr
 let first = stub.target.square(3) == 42 and source.calls == 0
 let forwarded = stub.target.concat("a", "b") == "ab" and source.calls == 1
-rule.answers<Pack<Int>, Int>(|args| {
-  let view: PositionalPackView<Dynamic> = args.positionalView
-  match view {
-    PositionalPackView::Entry(value, _) => { if value is Int { value + 1 } else { 0 } }
-    PositionalPackView::Empty => 0
-  }
+rule.answers<(Int), Int>(|args| {
+  if args.positionalSize > 0 and args[0] is Int { args[0] + 1 } else { 0 }
 })
 let computed = stub.target.square(5) == 6
 rule.raises(Error("canned"))

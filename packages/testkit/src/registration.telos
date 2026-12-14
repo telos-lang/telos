@@ -31,7 +31,6 @@
 from universe.attribute import Attribute, CallableTarget, NullaryMethodTarget, RegistrationContext, RegistrationDerive
 from universe.message import Message
 from universe.module import Module
-from universe.pack import CompletePack, Pack, PositionalPackView
 from universe.reflect.routes import DynamicMethod
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector, SelectorKind
@@ -496,18 +495,12 @@ impl TestDescriptor {
 /// catalog inspection should use `descriptors` instead.
 export data DiscoveredTest(descriptor: TestDescriptor, method: DynamicMethod)
 
-fn collectMethods(_ pack: Pack<*: DynamicMethod>) -> List<DynamicMethod> {
+fn collectMethods(_ pack: (*: DynamicMethod)) -> List<DynamicMethod> {
   let out = List<DynamicMethod>()
-  let mut view: PositionalPackView<Dynamic> = pack.positionalView
-  let mut done = false
-  while not done {
-    match view {
-      PositionalPackView::Empty => { done = true }
-      PositionalPackView::Entry(value, rest) => {
-        out.append(value)
-        view = rest.positionalView
-      }
-    }
+  let mut i = 0
+  while i < pack.positionalSize {
+    out.append(pack[i])
+    i = i + 1
   }
   out
 }
@@ -564,7 +557,7 @@ fn describe(_ className: String, _ method: DynamicMethod) -> Option<DiscoveredTe
 fn instantiate(_ behavior: Dynamic) -> Any {
   match Selector.parse("call()") {
     Result::Ok(selector) => {
-      match Message<Selector, Pack<>, Any>(for: selector, with: Pack()) {
+      match Message<Selector, Unit, Any>(for: selector, with: ()) {
         Result::Ok(message) => message.send(to: behavior)
         Result::Error(error) => throw error
       }
@@ -579,7 +572,7 @@ fn runDiscovered(_ behavior: Dynamic, _ entry: DiscoveredTest) -> Unit {
     Option::None => ()
   }
   let receiver = instantiate(behavior)
-  match Message<Selector, Pack<>, Unit>(for: entry.descriptor.selector, with: Pack()) {
+  match Message<Selector, Unit, Unit>(for: entry.descriptor.selector, with: ()) {
     Result::Ok(message) => { entry.method.invoke(message, on: receiver) }
     Result::Error(error) => throw error
   }

@@ -6,7 +6,6 @@ from universe.attribute import DeclarationIntercept, DeclarationInvocation
 from universe.attribute import DynamicBehavior, DynamicContext, DynamicLayoutSlot
 from universe.attribute import LayoutDerive, LayoutContext, LayoutSlot
 from universe.callable.dispatch import CallSite, Intercepted
-from universe.pack import PositionalPack
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.traits import Eq, Hash
 from weave.support import Lru
@@ -25,7 +24,7 @@ from weave.support import Lru
 /// values: collisions are resolved by `Eq`, so arbitrary argument types do
 /// not need to provide `Hash` evidence.
 data lruCallKey(
-  _ typeArguments: PositionalPack<TypeDescriptor>,
+  _ typeArguments: (*: TypeDescriptor),
   _ arguments: Any,
 )
 

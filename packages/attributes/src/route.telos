@@ -1,6 +1,5 @@
 from universe.attribute import Attribute, CallableTarget, RegistrationContext, RegistrationDerive
 from universe.module import Module
-from universe.pack import CompletePack
 from testkit import Suite
 from testkit.assertions import expectEqual(_, _)
 
@@ -10,7 +9,7 @@ impl Attribute for route {}
 export const data routeKey(_ method: String, _ path: String)
 export const data routeMetadata()
 
-impl<R, A: CompletePack<Type>, Out> RegistrationDerive<CallableTarget<R, A, Out>> for route {
+impl<R, A: (***: Type), Out> RegistrationDerive<CallableTarget<R, A, Out>> for route {
   register(
     _ target: CallableTarget<R, A, Out>,
     _ context: RegistrationContext<CallableTarget<R, A, Out>>,

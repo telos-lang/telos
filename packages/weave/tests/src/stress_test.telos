@@ -1,6 +1,5 @@
 from universe.collection import MutMap
 from testkit import Suite
-from universe.pack import Pack
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
 from universe.time.duration import Duration
@@ -120,7 +119,7 @@ suite.case("a histogram's totals are exact over a hundred thousand observations"
   let tick = Selector.parse("tick(_)").unwrap
   let mut n = 0
   while n < 100000 {
-    histogram.record(TimingRecord(selector: tick, typeArguments: Pack(), duration: Duration.nanoseconds(n % 1000), failed: n % 10 == 0))
+    histogram.record(TimingRecord(selector: tick, typeArguments: (), duration: Duration.nanoseconds(n % 1000), failed: n % 10 == 0))
     n = n + 1
   }
   let stats = histogram.stats(for: tick).unwrap

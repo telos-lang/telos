@@ -121,8 +121,6 @@ mod core_ordered_set;
 mod core_outgoing_packs;
 #[path = "collections/outgoing_packs_completion.rs"]
 mod core_outgoing_packs_completion;
-#[path = "collections/pack.rs"]
-mod core_pack;
 #[path = "collections/persistent_hash.rs"]
 mod core_persistent_hash;
 #[path = "collections/range_map.rs"]

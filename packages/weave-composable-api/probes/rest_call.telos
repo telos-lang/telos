@@ -1,13 +1,13 @@
 // Question: which rest-parameter spelling accepts several positional values?
 // Healthy: no diagnostics for the spelling the spec calls per-element. weave's fixture
-// `Accounts.sum(*values: Pack<*: Int>)` is the `whole` spelling and rejects `sum(1, 2, 3)`
+// `Accounts.sum(*values: (*: Int))` is the `whole` spelling and rejects `sum(1, 2, 3)`
 // even without a proxy, so the weave-side fix is the per-element form `sum(*values: Int)`.
 // Expected today: `whole` fails, `element` passes, `viaProxy` passes.
 from universe.proxy import Proxy
 from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
 
 class Svc {
-  whole(*values: Pack<*: Int>) -> Int { 0 }
+  whole(*values: (*: Int)) -> Int { 0 }
   element(*values: Int) -> Int { 0 }
 }
 

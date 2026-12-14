@@ -496,7 +496,7 @@ impl<'vm> Compiler<'vm> {
             return false;
         };
         let owner = self.vm.heap.module(binding.module);
-        owner.builtin && owner.get_by_slot(binding.slot as usize) == Some(Value::obj(self.vm.universe.classes.pack_class))
+        owner.builtin && owner.get_by_slot(binding.slot as usize) == Some(Value::obj(self.vm.universe.classes.tuple_class))
     }
 
     /// Emits the runtime class of a certified typed route predicate.
@@ -1027,9 +1027,6 @@ impl<'vm> Compiler<'vm> {
         }
         if constructor.owner == telos_semantic::core_surface::universe_declaration(UniverseKey::Record) {
             return Some(IntrinsicRuntimeOwner::Record);
-        }
-        if constructor.owner == telos_semantic::core_surface::universe_declaration(UniverseKey::Pack) {
-            return Some(IntrinsicRuntimeOwner::Pack);
         }
 
         self.lowering()?

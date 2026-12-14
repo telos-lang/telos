@@ -1,6 +1,5 @@
 from testkit import bench
 from universe.message import Message
-from universe.pack import Pack
 from universe.selector import Selector
 from weave_composable_api import Composite, MethodIndex, Multimethod, Registry, Send, handles
 from .support.fixtures import Accounts, Circle, Shape
@@ -20,9 +19,9 @@ class Calc {
 let dispatchCalc = Calc()
 let dispatchDynamic: Dynamic = dispatchCalc
 let dispatchDoubleSelector = Selector.parse("double(_)").unwrap
-let dispatchMessage = Message<Selector, Pack<Int>, Int>(
+let dispatchMessage = Message<Selector, (Int), Int>(
   for: dispatchDoubleSelector,
-  with: Pack(21)
+  with: (21,)
 ).unwrap
 let dispatchResolution = dispatchCalc.class.effectiveMethods
   .resolveDynamic(dispatchDoubleSelector, for: dispatchMessage.argumentTypes)
@@ -82,9 +81,9 @@ fn prebuiltDynamicMethodInvoke() -> Int {
 
 @bench
 fn constructMessageAndSend() -> Int {
-  match Message<Selector, Pack<Int>, Int>(
+  match Message<Selector, (Int), Int>(
     for: dispatchDoubleSelector,
-    with: Pack(21)
+    with: (21,)
   ) {
     Result::Ok(message) => message.send(to: dispatchCalc)
     Result::Error(_) => 0
@@ -93,7 +92,7 @@ fn constructMessageAndSend() -> Int {
 
 @bench
 fn erasedSend() -> Int {
-  Send.erased<Pack<Int>, Int>(dispatchCalc, dispatchDoubleSelector, 21)
+  Send.erased<(Int), Int>(dispatchCalc, dispatchDoubleSelector, 21)
 }
 
 @bench

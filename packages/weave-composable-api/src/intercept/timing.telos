@@ -1,6 +1,5 @@
 //! Latency measurement as a typed interceptor.
 
-from universe.pack import Pack
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
 from universe.time.clock import Clock
@@ -14,7 +13,7 @@ data TimingRecord(
   selector: Selector,
 
   /// Generic arguments fixed at the call site.
-  typeArguments: Pack<*: TypeDescriptor>,
+  typeArguments: (*: TypeDescriptor),
 
   /// Elapsed monotonic time.
   duration: Duration,

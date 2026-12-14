@@ -1,7 +1,6 @@
 from universe.attribute import PublishedRegistration, RegistrationTargetIdentity
 from universe.collection.indexed_dict import IndexedDict
 from universe.module import Module
-from universe.pack import Pack, PositionalPackView
 from .command import CommandKey, CommandMetadata
 
 data CommandDescriptor(
@@ -11,21 +10,14 @@ data CommandDescriptor(
 )
 
 fn collectRegistrations(
-  _ pack: Pack<*: PublishedRegistration<CommandKey, CommandMetadata>>,
+  _ pack: (*: PublishedRegistration<CommandKey, CommandMetadata>),
 ) -> List<PublishedRegistration<CommandKey, CommandMetadata>> {
   let out = List<PublishedRegistration<CommandKey, CommandMetadata>>()
-  let mut view: PositionalPackView<Dynamic> = pack.positionalView
-  let mut done = false
-
-  while not done {
-    match view {
-      PositionalPackView::Empty => { done = true }
-      PositionalPackView::Entry(value, rest) => {
-        let registration: PublishedRegistration<CommandKey, CommandMetadata> = value
-        out.append(registration)
-        view = rest.positionalView
-      }
-    }
+  let mut i = 0
+  while i < pack.positionalSize {
+    let registration: PublishedRegistration<CommandKey, CommandMetadata> = pack[i]
+    out.append(registration)
+    i = i + 1
   }
   out
 }

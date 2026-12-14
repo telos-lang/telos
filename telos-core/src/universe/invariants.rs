@@ -159,7 +159,7 @@ impl Universe {
         // `False` rows (both resolve to `Bool class`) and the absence /
         // collection / message rows. Any newly-added row that breaks the rule
         // fails boot rather than silently mis-dispatching statics.
-        let ordinary_rows: [(&str, ClassId); 49] = [
+        let ordinary_rows: [(&str, ClassId); 48] = [
             ("Number", c.number_class),
             ("Int", c.int_class),
             ("Float", c.float_class),
@@ -200,7 +200,6 @@ impl Universe {
             ("Bijection", c.bijection_class),
             ("Tuple", c.tuple_class),
             ("Record", c.record_class),
-            ("Pack", c.pack_class),
             ("Range", c.range_class),
             ("Bytes", c.bytes_class),
             ("Error", c.error_class),

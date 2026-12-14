@@ -1008,7 +1008,7 @@ impl ExecutableImageCapture {
             Object::Class(_) => ConstantObjectSnapshot::Class,
             Object::Module(value) => ConstantObjectSnapshot::Module(value.id.clone()),
             Object::SelectorPattern(value) => ConstantObjectSnapshot::SelectorPattern(value.pattern.clone()),
-            Object::Tuple(_) | Object::TupleSlice(_) | Object::MetadataTuple(_) | Object::Record(_) | Object::Pack(_) => ConstantObjectSnapshot::Product,
+            Object::Tuple(_) | Object::TupleSlice(_) | Object::MetadataTuple(_) | Object::Record(_) => ConstantObjectSnapshot::Product,
             Object::Method(value) => ConstantObjectSnapshot::Method(MethodCaptureSnapshot {
                 kind: value.kind,
                 inherited_alias_target: value.inherited_alias.as_ref().map(|alias| alias.target),
@@ -1226,10 +1226,11 @@ impl ExecutableImageCapture {
             }
             return Ok(ConstantRecipeV1::Record { labels, values });
         }
-        if let Some((labels, positionals, labeled_values)) = vm.pack_view(object).map(|view| {
-            let labels = (0..view.labeled_len())
-                .filter_map(|index| view.get_label(index))
-                .map(|label| vm.interner.lookup(label).to_owned())
+        if let Some((labels, positionals, labeled_values)) = vm.tuple_view(object).map(|view| {
+            let labels = view
+                .labels()
+                .iter()
+                .map(|&label| vm.interner.lookup(label).to_owned())
                 .collect::<Vec<_>>();
             (labels, view.positionals().to_vec(), view.labeled_values().to_vec())
         }) {
@@ -1590,7 +1591,7 @@ impl ExecutableImageCapture {
                     at.literal_bits = 0;
                 }
             }
-            ExecutableCompatibilityV1::current_v44(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+            ExecutableCompatibilityV1::current_v45(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
         } else if self.image.requires_executable_schema_v43() {
             for site in self.image.prototypes.iter_mut().flat_map(|p| &mut p.send_sites) {
                 if let Some(at) = &mut site.tuple_at {
@@ -2550,7 +2551,6 @@ fn object_kind(object: &Object) -> &'static str {
         Object::Bytes(_) => "bytes",
         Object::Tuple(_) | Object::TupleSlice(_) | Object::MetadataTuple(_) => "tuple",
         Object::Record(_) => "record",
-        Object::Pack(_) => "pack",
         Object::Range(_) => "range",
         Object::Family(_) => "family",
         Object::UnboundFamily(_) => "unbound family",

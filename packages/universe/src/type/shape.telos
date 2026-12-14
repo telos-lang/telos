@@ -1,6 +1,5 @@
 //! One-level public observations of closed type forms.
 
-from universe.pack import PositionalPack
 from universe.reflect.structural import ProductShape
 from .type import AnyForm, Type
 from .identity import DeclarationRef
@@ -44,7 +43,7 @@ const intrinsic data CallableParameterShape {
 /// Callable parameter and result types in declaration order.
 const intrinsic data CallableShape(
   /// Callable parameters in source order.
-  parameters: PositionalPack<CallableParameterShape>,
+  parameters: (*: CallableParameterShape),
 
   /// The callable's result type.
   result: Type,
@@ -62,13 +61,13 @@ const intrinsic data TypeShape {
   Nominal(_ declaration: DeclarationRef)
 
   /// An applied constructor and its static or dynamic arguments.
-  Applied(_ origin: AnyForm, _ arguments: PositionalPack<Argument>)
+  Applied(_ origin: AnyForm, _ arguments: (*: Argument))
 
   /// A normalized union of member types.
-  Union(_ members: PositionalPack<Type>)
+  Union(_ members: (*: Type))
 
   /// A normalized intersection of member types.
-  Intersection(_ members: PositionalPack<Type>)
+  Intersection(_ members: (*: Type))
 
   /// An exact type of a canonical static value.
   Exact(_ value: Any)

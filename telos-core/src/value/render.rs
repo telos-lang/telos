@@ -141,18 +141,6 @@ impl Value {
                         .collect();
                     format!("({})", parts.join(", "))
                 }
-                Object::Pack(_) => {
-                    if let Some(pack) = vm.pack_view(id) {
-                        let mut parts: Vec<String> = pack.positionals().into_iter().map(|v| v.to_string(vm)).collect();
-                        for (label, val) in pack.labeled_entries() {
-                            let label_str = vm.interner.lookup(label);
-                            parts.push(format!("{}: {}", label_str, val.to_string(vm)));
-                        }
-                        format!("Pack({})", parts.join(", "))
-                    } else {
-                        "<pack>".to_string()
-                    }
-                }
                 Object::Range(range) => {
                     let lower = range.lower().map_or_else(String::new, |value| value.to_string(vm));
                     let upper = range.upper().map_or_else(String::new, |value| value.to_string(vm));
@@ -295,7 +283,6 @@ impl Value {
                 Object::PersistentHashNode(_) => "<persistent hash node>".to_string(),
                 Object::Tuple(_) | Object::TupleSlice(_) | Object::MetadataTuple(_) => "<tuple>".to_string(),
                 Object::Record(_) => "<record>".to_string(),
-                Object::Pack(_) => "<pack>".to_string(),
                 Object::Range(_) => "<range>".to_string(),
                 Object::Family(_) => "<family>".to_string(),
                 Object::UnboundFamily(_) => "<unbound family>".to_string(),

@@ -8,8 +8,8 @@
 //! ratified `intrinsic trait` spelling. Canonical identity and semantic
 //! derivation still make these declarations compiler-owned.
 
-from universe.pack import CompletePack, PositionalPack
 from universe.selector import Selector, SelectorPattern
+from universe.tuple import CompleteTypePack, TypePack
 from universe.message import Message
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.type.type import Type
@@ -37,7 +37,7 @@ export trait Protocol {}
 /// Compiler-derived monomorphic callable shape with one argument pack and result type.
 export trait CallShape {
   /// The complete argument pack accepted by this callable shape.
-  type Arguments: CompletePack<Type>
+  type Arguments: CompleteTypePack
 
   /// The result type produced by this callable shape.
   type Result
@@ -58,14 +58,14 @@ export trait Understands<Sel: Selector> {
 
 /// Compiler-derived evidence that `S` accepts selector `Sel` at fixed
 /// generic arguments `G`.
-export trait Accepts<Sel: Selector, G: PositionalPack<Type>> {
+export trait Accepts<Sel: Selector, G: TypePack> {
   /// The route after applying `G`.
   type Route
 }
 
 /// Compiler-derived evidence that the route for `Sel` and fixed `G` covers
 /// argument pack `A`.
-export trait Applies<Sel: Selector, G: PositionalPack<Type>, A: CompletePack<Type>> {
+export trait Applies<Sel: Selector, G: TypePack, A: CompleteTypePack> {
   /// The covered route, which has one monomorphic call shape.
   type Route: CallShape
 }
@@ -74,7 +74,7 @@ export trait Applies<Sel: Selector, G: PositionalPack<Type>, A: CompletePack<Typ
 /// `Sel`, fixed generic arguments `G`, and argument pack `A`.
 ///
 /// A key is well-formed only when `S |= Applies<Sel, G, A>`.
-export intrinsic type CallKey<S, Sel: Selector, G: PositionalPack<Type>, A: CompletePack<Type>>
+export intrinsic type CallKey<S, Sel: Selector, G: TypePack, A: CompleteTypePack>
 
 /// Common projection interface for proven call keys (`Call`), checked
 /// boundary sites (`CallSite`), and instantiated arm evidence (`ArmOf`/`Intercepted`).
@@ -83,13 +83,10 @@ export trait CallSite<S> {
   type Sel: Selector
 
   /// The already-fixed generic arguments in the call key.
-  type Generics: PositionalPack<Type>
+  type Generics: TypePack
 
-  /// The caller's complete argument pack.
-  type Pack: CompletePack<Type>
-
-  /// The argument pack accepted by the call, equal to `Pack`.
-  type Arguments: CompletePack<Type>
+  /// The argument pack accepted by the call.
+  type Arguments: CompleteTypePack
 
   /// The caller-visible or arm-declared result type.
   type Result
@@ -181,7 +178,7 @@ export primitive class Invocation<
   selector -> Selector { self.message.selector }
 
   /// Already-fixed generic arguments from the initiating call site.
-  native typeArguments -> PositionalPack<TypeDescriptor>
+  native typeArguments -> (*: TypeDescriptor)
 
   /// Caller-site message projection, materialized only when requested.
   native message -> Message<Selector, Site::Arguments, Site::Result>
@@ -228,7 +225,7 @@ export class Transformation<S, FA: Type -> Type, FR: Type -> Type, Site, Exposed
   selector -> Selector { _site.selector }
 
   /// Already-fixed generic arguments from the initiating call site.
-  typeArguments -> PositionalPack<TypeDescriptor> { _site.typeArguments }
+  typeArguments -> (*: TypeDescriptor) { _site.typeArguments }
 
   /// Caller-site message projection on the exposed surface.
   message -> Message<Selector, Site::Arguments, Site::Result> { _site.message }
