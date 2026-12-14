@@ -151,6 +151,7 @@ impl VM {
                 anonymous_product_descriptors: crate::product::RuntimeAnonymousProductDescriptorRegistry::new(),
                 metadata_element_cache: HashMap::new(),
                 dynamic_selector_cache: HashMap::new(),
+                rest_windows: Vec::new(),
                 execution_control: None,
 
                 #[cfg(feature = "fiber-pool")]

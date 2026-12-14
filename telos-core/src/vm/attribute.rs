@@ -1012,7 +1012,7 @@ impl VM {
                         let (labels, values): (Vec<_>, Vec<_>) = labeled.into_iter().unzip();
                         self.stack.extend(positionals);
                         self.stack.extend(values);
-                        self.reshape_rest_method_arguments(receiver_index, positional_count, &labels, &rest)?;
+                        self.reshape_rest_method_arguments(receiver_index, positional_count, &labels, &rest, None)?;
                     } else {
                         self.stack.extend_from_slice(&arguments);
                     }

@@ -205,7 +205,7 @@ native class Bytes is Object {
       items.append(self.at(i))
       i = i + 1
     }
-    return Tuple.rawFromList(items)
+    return Tuple.fromList(items)
   }
 
 

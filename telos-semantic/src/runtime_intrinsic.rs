@@ -72,7 +72,7 @@ pub struct RuntimeIntrinsicWrapperTarget {
     pub shape: RuntimeIntrinsicFastShape,
 }
 
-pub const WRAPPER_SEMANTIC_NORMALIZATION_VERSION: u32 = 3;
+pub const WRAPPER_SEMANTIC_NORMALIZATION_VERSION: u32 = 4;
 
 /// The forwarding grammar is restricted to these exact, single-entry native
 /// getters. A sole native binding has the entry's primary callable identity
@@ -87,8 +87,7 @@ fn wrapper_delegate_binding(
     use telos_common::selector::SelectorKind;
     use telos_native_meta::{NativeAnchorPolicy, NativeDispatch, NativeSignatureMode, NativeVisibility, UniverseKey};
     let selector = match (owner, operation) {
-        (UniverseKey::Bytes, RuntimeIntrinsicOperation::BytesSize) | (UniverseKey::Tuple, RuntimeIntrinsicOperation::TupleSize) => "rawSize",
-        (UniverseKey::Tuple, RuntimeIntrinsicOperation::TuplePositionalSize) => "rawPositionalSize",
+        (UniverseKey::Bytes, RuntimeIntrinsicOperation::BytesSize) => "rawSize",
         (UniverseKey::List, RuntimeIntrinsicOperation::ListLength)
         | (UniverseKey::Array, RuntimeIntrinsicOperation::ArrayLength)
         | (UniverseKey::Vector, RuntimeIntrinsicOperation::VectorLength)
@@ -311,7 +310,6 @@ pub fn runtime_intrinsic_wrapper_target(snapshot: &crate::SemanticSnapshot, wrap
         UniverseKey::Array => &[RuntimeIntrinsicOperation::ArrayLength],
         UniverseKey::Vector => &[RuntimeIntrinsicOperation::VectorLength],
         UniverseKey::Slice => &[RuntimeIntrinsicOperation::SliceLength],
-        UniverseKey::Tuple => &[RuntimeIntrinsicOperation::TupleSize, RuntimeIntrinsicOperation::TuplePositionalSize],
         _ => return None,
     };
     let (expected_operation, binding) = candidate_operations

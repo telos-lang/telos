@@ -610,59 +610,11 @@ impl<'vm> Compiler<'vm> {
         failures: &mut Vec<usize>,
         range: SourceRange,
     ) -> Result<u16, CompilerError> {
-        let index_slot = frame
-            .temp_slots
-            .get(depth)
-            .copied()
-            .ok_or_else(|| CompilerError::Message(format!("tuple label lookup scratch layout under-provisioned at depth {depth}")))?;
-        let zero = self.add_constant(Value::int(0), range)?;
-        self.emit(Bytecode::Constant(zero), range);
-        self.emit(Bytecode::SetLocal(index_slot), range);
-        self.emit(Bytecode::Pop, range);
-
-        let loop_start = self.chunk_len();
-        self.emit(Bytecode::GetLocal(tuple_slot), range);
-        self.emit_getter_send("size", range)?;
-        self.emit(Bytecode::GetLocal(tuple_slot), range);
-        self.emit_compiler_internal_getter_send("rawPositionalSize", range)?;
-        self.emit_operator_send("-", 1, range)?;
-        self.emit(Bytecode::GetLocal(index_slot), range);
-        self.emit_operator_send(">", 1, range)?;
-        let missing = self.emit_forward_jump(Bytecode::JumpIfFalse, range);
-
-        self.emit(Bytecode::GetLocal(tuple_slot), range);
-        self.emit(Bytecode::GetLocal(index_slot), range);
-        self.emit_compiler_internal_operator_send("rawLabelAt", 1, range)?;
         let label_symbol = self.vm.interner.intern(label);
-        let label_constant = self.add_constant(Value::symbol(label_symbol), range)?;
-        self.emit(Bytecode::Constant(label_constant), range);
-        self.emit(Bytecode::Same, range);
+        let label_const = self.add_constant(Value::symbol(label_symbol), range)?;
+        self.emit(Bytecode::GetLocal(tuple_slot), range);
+        self.emit(Bytecode::TryGetTupleLabel(label_const), range);
         let not_found = self.emit_forward_jump(Bytecode::JumpIfFalse, range);
-        let found = self.emit_forward_jump(Bytecode::Jump, range);
-        let not_found_label = self.chunk_len();
-        self.patch_forward_jump_to(not_found, not_found_label);
-
-        self.emit(Bytecode::GetLocal(index_slot), range);
-        let one = self.add_constant(Value::int(1), range)?;
-        self.emit(Bytecode::Constant(one), range);
-        self.emit_operator_send("+", 1, range)?;
-        self.emit(Bytecode::SetLocal(index_slot), range);
-        self.emit(Bytecode::Pop, range);
-        self.emit_backward_loop(loop_start, range);
-
-        let missing_label = self.chunk_len();
-        self.patch_forward_jump_to(missing, missing_label);
-        let failure = self.emit_forward_jump(Bytecode::Jump, range);
-        failures.push(failure);
-
-        let found_label = self.chunk_len();
-        self.patch_forward_jump_to(found, found_label);
-        self.emit(Bytecode::GetLocal(tuple_slot), range);
-        self.emit(Bytecode::GetLocal(tuple_slot), range);
-        self.emit_compiler_internal_getter_send("rawPositionalSize", range)?;
-        self.emit(Bytecode::GetLocal(index_slot), range);
-        self.emit_operator_send("+", 1, range)?;
-        self.emit_compiler_internal_operator_send("rawAt", 1, range)?;
         let value_slot = frame
             .temp_slots
             .get(depth + 1)
@@ -670,6 +622,13 @@ impl<'vm> Compiler<'vm> {
             .ok_or_else(|| CompilerError::Message(format!("tuple label value scratch layout under-provisioned at depth {}", depth + 1)))?;
         self.emit(Bytecode::SetLocal(value_slot), range);
         self.emit(Bytecode::Pop, range);
+        let done = self.emit_forward_jump(Bytecode::Jump, range);
+        let missing_label = self.chunk_len();
+        self.patch_forward_jump_to(not_found, missing_label);
+        self.emit(Bytecode::Pop, range);
+        let failure = self.emit_forward_jump(Bytecode::Jump, range);
+        failures.push(failure);
+        self.patch_forward_jump_to(done, self.chunk_len());
         Ok(value_slot)
     }
 
@@ -1119,55 +1078,18 @@ impl<'vm> Compiler<'vm> {
     }
 
     fn emit_required_labeled_tuple_value(&mut self, tuple_slot: u16, label: &str, range: SourceRange) -> Result<u16, CompilerError> {
-        let index_slot = self.reserve_pack_scratch("$destructure_tuple_label_index", range)?;
-        let zero = self.add_constant(Value::int(0), range)?;
-        self.emit(Bytecode::Constant(zero), range);
-        self.emit(Bytecode::SetLocal(index_slot), range);
-        self.emit(Bytecode::Pop, range);
-
-        let loop_start = self.chunk_len();
-        self.emit(Bytecode::GetLocal(tuple_slot), range);
-        self.emit_getter_send("size", range)?;
-        self.emit(Bytecode::GetLocal(tuple_slot), range);
-        self.emit_compiler_internal_getter_send("rawPositionalSize", range)?;
-        self.emit_operator_send("-", 1, range)?;
-        self.emit(Bytecode::GetLocal(index_slot), range);
-        self.emit_operator_send(">", 1, range)?;
-        let missing = self.emit_forward_jump(Bytecode::JumpIfFalse, range);
-
-        self.emit(Bytecode::GetLocal(tuple_slot), range);
-        self.emit(Bytecode::GetLocal(index_slot), range);
-        self.emit_compiler_internal_operator_send("rawLabelAt", 1, range)?;
         let label_symbol = self.vm.interner.intern(label);
-        let label_constant = self.add_constant(Value::symbol(label_symbol), range)?;
-        self.emit(Bytecode::Constant(label_constant), range);
-        self.emit(Bytecode::Same, range);
+        let label_const = self.add_constant(Value::symbol(label_symbol), range)?;
+        self.emit(Bytecode::GetLocal(tuple_slot), range);
+        self.emit(Bytecode::TryGetTupleLabel(label_const), range);
         let not_found = self.emit_forward_jump(Bytecode::JumpIfFalse, range);
-        let found = self.emit_forward_jump(Bytecode::Jump, range);
-        let not_found_label = self.chunk_len();
-        self.patch_forward_jump_to(not_found, not_found_label);
-
-        self.emit(Bytecode::GetLocal(index_slot), range);
-        let one = self.add_constant(Value::int(1), range)?;
-        self.emit(Bytecode::Constant(one), range);
-        self.emit_operator_send("+", 1, range)?;
-        self.emit(Bytecode::SetLocal(index_slot), range);
-        self.emit(Bytecode::Pop, range);
-        self.emit_backward_loop(loop_start, range);
-
+        let skip_raise = self.emit_forward_jump(Bytecode::Jump, range);
         let missing_label = self.chunk_len();
-        self.patch_forward_jump_to(missing, missing_label);
+        self.patch_forward_jump_to(not_found, missing_label);
+        self.emit(Bytecode::Pop, range);
         self.emit_pattern_mismatch_raise(format!("destructuring pattern missing Tuple label `{label}`"), range)?;
         let skip_read = self.emit_forward_jump(Bytecode::Jump, range);
-
-        let found_label = self.chunk_len();
-        self.patch_forward_jump_to(found, found_label);
-        self.emit(Bytecode::GetLocal(tuple_slot), range);
-        self.emit(Bytecode::GetLocal(tuple_slot), range);
-        self.emit_compiler_internal_getter_send("rawPositionalSize", range)?;
-        self.emit(Bytecode::GetLocal(index_slot), range);
-        self.emit_operator_send("+", 1, range)?;
-        self.emit_compiler_internal_operator_send("rawAt", 1, range)?;
+        self.patch_forward_jump_to(skip_raise, self.chunk_len());
         let value_slot = self.claim_pattern_temp("$destructure_tuple_label_value", range)?;
         self.patch_forward_jump_to(skip_read, self.chunk_len());
         Ok(value_slot)

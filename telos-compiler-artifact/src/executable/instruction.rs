@@ -566,6 +566,14 @@ instructions! {
         miss_offset: i32 => RelativeJump
     },
     159 => GetTupleSlot => Fallthrough { labeled: bool => Flag, index: u32 => Component },
+    160 => TryGetTupleLabel => Fallthrough { operand0: u16 => Constant },
+    161 => RestWindowCount => Fallthrough { operand0: u16 => Local },
+    162 => RestWindowPositionalCount => Fallthrough { operand0: u16 => Local },
+    163 => RestWindowLabeledCount => Fallthrough { operand0: u16 => Local },
+    164 => RestWindowAt => Fallthrough { operand0: u16 => Local },
+    165 => RestWindowLookup => Fallthrough { operand0: u16 => Local },
+    166 => ReflectTupleCount => Fallthrough {},
+    167 => ReflectTupleLookup => Fallthrough {},
     158 => RuntimeIntrinsic => Fallthrough {
         site: u16 => RuntimeIntrinsicSite,
         operands: u8 => Count

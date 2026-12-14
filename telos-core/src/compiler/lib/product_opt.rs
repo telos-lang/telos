@@ -1665,3 +1665,102 @@ impl<'vm> Compiler<'vm> {
         self.emit_virtual_materialization(product, range)
     }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RestWindowIndexKind {
+    Int,
+    Symbol,
+}
+
+pub(crate) fn rest_window_index_kind(item: &telos_ast::ast::PackItem) -> Option<RestWindowIndexKind> {
+    let telos_ast::ast::PackItem::Positional { expr, .. } = item else {
+        return None;
+    };
+    match expr {
+        Expr::Int { .. } => Some(RestWindowIndexKind::Int),
+        Expr::Symbol(_) => Some(RestWindowIndexKind::Symbol),
+        Expr::Unary(un) if matches!(un.op, telos_ast::ast::UnaryOp::Minus) => {
+            matches!(&un.expr, Expr::Int { .. }).then_some(RestWindowIndexKind::Int)
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn collect_elided_rest_params(statements: &[Statement], rest_names: &[String]) -> std::collections::HashSet<String> {
+    let mut eligible: std::collections::HashSet<String> = rest_names.iter().cloned().collect();
+    if eligible.is_empty() {
+        return eligible;
+    }
+    fn scan_expr(expr: &Expr, eligible: &mut std::collections::HashSet<String>) {
+        match expr {
+            Expr::Var { value, .. } => {
+                eligible.remove(value);
+            }
+            Expr::GetProperty(gp)
+                if gp.property_range.is_some()
+                    && matches!(gp.property.name(), Some("size" | "positionalSize" | "labeledSize"))
+                    && matches!(gp.object.as_ref(), Expr::Var { .. }) => {}
+            Expr::Index(ix)
+                if ix.args.len() == 1
+                    && matches!(ix.object.as_ref(), Expr::Var { .. })
+                    && rest_window_index_kind(&ix.args[0]).is_some() => {}
+            Expr::GetProperty(gp) => scan_expr(&gp.object, eligible),
+            Expr::Index(ix) => {
+                scan_expr(&ix.object, eligible);
+                for arg in &ix.args {
+                    match arg {
+                        telos_ast::ast::PackItem::Positional { expr, .. }
+                        | telos_ast::ast::PackItem::Labeled { value: expr, .. }
+                        | telos_ast::ast::PackItem::Expand { expr, .. } => scan_expr(expr, eligible),
+                    }
+                }
+            }
+            Expr::Unary(u) => scan_expr(&u.expr, eligible),
+            Expr::Binary(b) => {
+                scan_expr(&b.left, eligible);
+                scan_expr(&b.right, eligible);
+            }
+            Expr::TupleLiteral(t) => {
+                for entry in &t.entries {
+                    match entry {
+                        telos_ast::ast::TupleLiteralEntry::Positional { expr, .. }
+                        | telos_ast::ast::TupleLiteralEntry::Labeled { value: expr, .. }
+                        | telos_ast::ast::TupleLiteralEntry::Expand { expr, .. } => scan_expr(expr, eligible),
+                    }
+                }
+            }
+            Expr::Char { .. }
+            | Expr::Int { .. }
+            | Expr::Float { .. }
+            | Expr::String { .. }
+            | Expr::Boolean { .. }
+            | Expr::Symbol(_)
+            | Expr::SelfVar { .. }
+            | Expr::SuperVar { .. } => {}
+            _ => eligible.clear(),
+        }
+    }
+    fn scan_stmt(stmt: &Statement, eligible: &mut std::collections::HashSet<String>) {
+        match stmt {
+            Statement::Expr { expr, .. } => scan_expr(expr, eligible),
+            Statement::Return(ret) => {
+                if let Some(expr) = &ret.value {
+                    scan_expr(expr, eligible);
+                }
+            }
+            Statement::Let(let_stmt) => {
+                if let Some(init) = &let_stmt.value {
+                    scan_expr(init, eligible);
+                }
+            }
+            _ => eligible.clear(),
+        }
+    }
+    for stmt in statements {
+        scan_stmt(stmt, &mut eligible);
+        if eligible.is_empty() {
+            break;
+        }
+    }
+    eligible
+}

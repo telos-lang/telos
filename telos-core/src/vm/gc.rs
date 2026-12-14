@@ -175,6 +175,7 @@ impl VM {
             host_variables: _,
             metadata_element_cache: _,
             dynamic_selector_cache: _,
+            rest_windows,
             // The embedder's event sink holds no guest references.
             host_event_sink: _,
             #[cfg(feature = "fiber-pool")]
@@ -185,6 +186,9 @@ impl VM {
 
         for frame in frames {
             trace_frame(frame, &mut |id| out.push(id));
+        }
+        for window in rest_windows {
+            window.trace_values(&mut *out);
         }
         for value in stack {
             if let Some(id) = value.gc_obj_ref() {

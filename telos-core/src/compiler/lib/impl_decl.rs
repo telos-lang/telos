@@ -376,6 +376,11 @@ impl<'vm> Compiler<'vm> {
                         return Err(CompilerError::DeclarationBodyRequiresImplementation(method_def.name.clone(), method_def.range));
                     }
                 };
+                self.pending_rest_param_names = if rest.is_some() {
+                    method_def.params.iter().filter(|p| p.is_rest()).map(|p| p.name.clone()).collect()
+                } else {
+                    Vec::new()
+                };
                 let closure_result =
                     self.compile_block_with_receiver_mode(body_stmts, selector_sym, ClosureParameters::fixed(param_names), receiver_mode, false, None);
                 let closure = closure_result?;

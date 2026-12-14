@@ -2930,6 +2930,7 @@ pub(super) fn portable_runtime_intrinsic_operation(
         Op::ArrayRawAt => PortableRuntimeIntrinsicOperationV1::ArrayRawAt,
         Op::VectorRawAt => PortableRuntimeIntrinsicOperationV1::VectorRawAt,
         Op::SliceRawAt => PortableRuntimeIntrinsicOperationV1::SliceRawAt,
+        Op::TupleAt => PortableRuntimeIntrinsicOperationV1::TupleAt,
     }
 }
 

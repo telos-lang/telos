@@ -501,7 +501,11 @@ impl VM {
                 send_site,
             );
         }
-        self.reshape_rest_method_arguments(receiver_idx, positional_count, labels, &layout)?;
+        let method_closure = match self.heap.method(method).kind {
+            crate::method::MethodKind::Closure(c) => Some(c),
+            _ => None,
+        };
+        self.reshape_rest_method_arguments(receiver_idx, positional_count, labels, &layout, method_closure)?;
         let local_arity = self.stack.len() - receiver_idx - 1;
         self.call_method_with_selector_as_and_environments_at_site(
             receiver,
@@ -523,15 +527,37 @@ impl VM {
         positional_count: usize,
         labels: &[Symbol],
         layout: &crate::method::RestLayout,
+        method_closure: Option<crate::heap::ObjRef>,
     ) -> VmDriveResult<()> {
         let arguments = self.stack[receiver_idx + 1..].to_vec();
         let depth = self.temp_root_depth();
         for &argument in &arguments {
             self.push_temp_root(argument);
         }
+        let target_generation = self.next_frame_generation;
+        let fixed_pos = layout.fixed_positionals() as usize;
+        let fixed_labels = layout.fixed_labels().len();
+        let rest_slot_primary = match layout.mode() {
+            crate::method::RestMode::Positional { .. } | crate::method::RestMode::Split { .. } => (1 + fixed_pos) as u16,
+            crate::method::RestMode::Labeled { .. } | crate::method::RestMode::Complete { .. } => (1 + fixed_pos + fixed_labels) as u16,
+        };
+        let rest_slot_secondary = (1 + fixed_pos + 1 + fixed_labels) as u16;
+        let check_slot = |c: crate::heap::ObjRef, slot: u16| -> bool {
+            self.heap.closure(c).callable.chunk.code.iter().any(|op| {
+                matches!(
+                    *op,
+                    Bytecode::RestWindowCount(s)
+                        | Bytecode::RestWindowPositionalCount(s)
+                        | Bytecode::RestWindowLabeledCount(s)
+                        | Bytecode::RestWindowAt(s)
+                        | Bytecode::RestWindowLookup(s)
+                        if s == slot
+                )
+            })
+        };
+        let elide_primary = method_closure.is_some_and(|c| check_slot(c, rest_slot_primary));
+        let elide_secondary = method_closure.is_some_and(|c| check_slot(c, rest_slot_secondary));
         let result = (|| {
-            let fixed_pos = layout.fixed_positionals() as usize;
-            let fixed_labels = layout.fixed_labels().len();
             if !layout.accepts(positional_count, labels) {
                 return Err(RuntimeError::Message("replacement Pack does not match the rest declaration".into()).into());
             }
@@ -539,8 +565,18 @@ impl VM {
             self.stack.extend_from_slice(&arguments[..fixed_pos]);
             match layout.mode() {
                 crate::method::RestMode::Positional { .. } => {
-                    let capture = self.capture_positional_rest_pack(&arguments[fixed_pos..positional_count])?;
-                    self.stack.push(capture);
+                    if elide_primary {
+                        self.rest_windows.push(crate::vm::rest_window::ActiveRestWindow {
+                            frame_generation: target_generation,
+                            slot: rest_slot_primary,
+                            positional: arguments[fixed_pos..positional_count].to_vec(),
+                            labeled: Vec::new(),
+                        });
+                        self.stack.push(Value::nil());
+                    } else {
+                        let capture = self.capture_positional_rest_pack(&arguments[fixed_pos..positional_count])?;
+                        self.stack.push(capture);
+                    }
                     self.stack.extend_from_slice(&arguments[positional_count..positional_count + fixed_labels]);
                 }
                 crate::method::RestMode::Labeled { .. } => {
@@ -550,20 +586,50 @@ impl VM {
                         .copied()
                         .zip(arguments[positional_count + fixed_labels..].iter().copied())
                         .collect();
-                    let capture = self.capture_labeled_rest_pack_owned(labeled)?;
-                    self.stack.push(capture);
+                    if elide_primary {
+                        self.rest_windows.push(crate::vm::rest_window::ActiveRestWindow {
+                            frame_generation: target_generation,
+                            slot: rest_slot_primary,
+                            positional: Vec::new(),
+                            labeled,
+                        });
+                        self.stack.push(Value::nil());
+                    } else {
+                        let capture = self.capture_labeled_rest_pack_owned(labeled)?;
+                        self.stack.push(capture);
+                    }
                 }
                 crate::method::RestMode::Split { .. } => {
-                    let positional_capture = self.capture_positional_rest_pack(&arguments[fixed_pos..positional_count])?;
-                    self.stack.push(positional_capture);
+                    if elide_primary {
+                        self.rest_windows.push(crate::vm::rest_window::ActiveRestWindow {
+                            frame_generation: target_generation,
+                            slot: rest_slot_primary,
+                            positional: arguments[fixed_pos..positional_count].to_vec(),
+                            labeled: Vec::new(),
+                        });
+                        self.stack.push(Value::nil());
+                    } else {
+                        let positional_capture = self.capture_positional_rest_pack(&arguments[fixed_pos..positional_count])?;
+                        self.stack.push(positional_capture);
+                    }
                     self.stack.extend_from_slice(&arguments[positional_count..positional_count + fixed_labels]);
                     let labeled: Vec<(Symbol, Value)> = labels[fixed_labels..]
                         .iter()
                         .copied()
                         .zip(arguments[positional_count + fixed_labels..].iter().copied())
                         .collect();
-                    let labeled_capture = self.capture_labeled_rest_pack_owned(labeled)?;
-                    self.stack.push(labeled_capture);
+                    if elide_secondary {
+                        self.rest_windows.push(crate::vm::rest_window::ActiveRestWindow {
+                            frame_generation: target_generation,
+                            slot: rest_slot_secondary,
+                            positional: Vec::new(),
+                            labeled,
+                        });
+                        self.stack.push(Value::nil());
+                    } else {
+                        let labeled_capture = self.capture_labeled_rest_pack_owned(labeled)?;
+                        self.stack.push(labeled_capture);
+                    }
                 }
                 crate::method::RestMode::Complete { .. } => {
                     self.stack.extend_from_slice(&arguments[positional_count..positional_count + fixed_labels]);
@@ -572,8 +638,18 @@ impl VM {
                         .copied()
                         .zip(arguments[positional_count + fixed_labels..].iter().copied())
                         .collect();
-                    let capture = self.capture_rest_pack_owned(arguments[fixed_pos..positional_count].to_vec(), labeled)?;
-                    self.stack.push(capture);
+                    if elide_primary {
+                        self.rest_windows.push(crate::vm::rest_window::ActiveRestWindow {
+                            frame_generation: target_generation,
+                            slot: rest_slot_primary,
+                            positional: arguments[fixed_pos..positional_count].to_vec(),
+                            labeled,
+                        });
+                        self.stack.push(Value::nil());
+                    } else {
+                        let capture = self.capture_rest_pack_owned(arguments[fixed_pos..positional_count].to_vec(), labeled)?;
+                        self.stack.push(capture);
+                    }
                 }
             }
             Ok(())
@@ -1522,6 +1598,11 @@ impl VM {
     /// own frame/stack buffers (ADR-0030 D7) — do not hardcode the main
     /// stack.
     pub(crate) fn unwind_to(&mut self, stack_len: usize, frames_len: usize) {
+        if let Some(min_gen) = self.frames.get(frames_len).map(|f| f.generation) {
+            while self.rest_windows.last().is_some_and(|w| w.frame_generation >= min_gen) {
+                self.rest_windows.pop();
+            }
+        }
         self.close_upvalues_from(stack_len);
         self.frames.truncate(frames_len);
         self.stack.truncate(stack_len);
@@ -1537,6 +1618,9 @@ impl VM {
         }
         let home = self.frames[token.frame_index];
         let return_value = self.surface_absence(return_value);
+        while self.rest_windows.last().is_some_and(|w| w.frame_generation >= home.generation) {
+            self.rest_windows.pop();
+        }
         self.close_upvalues_from(home.stack_offset);
         self.stack.truncate(home.stack_offset);
         self.frames.truncate(token.frame_index);
@@ -5615,6 +5699,124 @@ impl VM {
                         self.stack.push(value);
                     }
                 }
+                Bytecode::TryGetTupleLabel(label_const) => {
+                    let receiver = self.pop()?;
+                    let label = callable
+                        .chunk
+                        .constants
+                        .get(label_const as usize)
+                        .and_then(|value| value.as_symbol().ok())
+                        .ok_or_else(|| crate::error::RuntimeError::Internal("TryGetTupleLabel constant must be Symbol".into()))?;
+                    if receiver.as_obj().and_then(|id| self.heap.as_metadata_tuple(id)).is_some() {
+                        self.stack.push(Value::nil());
+                        self.stack.push(Value::bool(false));
+                    } else {
+                        let tuple = crate::primitive::expect_tuple_view(self, &receiver)?;
+                        if let Some(slot_idx) = tuple.find_label_offset(label) {
+                            let value = tuple
+                                .load_slot_checked(slot_idx)
+                                .map_err(|_| crate::error::RuntimeError::Internal("TryGetTupleLabel slot out of range".into()))?;
+                            self.stack.push(value);
+                            self.stack.push(Value::bool(true));
+                        } else {
+                            self.stack.push(Value::nil());
+                            self.stack.push(Value::bool(false));
+                        }
+                    }
+                }
+                Bytecode::RestWindowCount(slot) => {
+                    let frame_gen = self.frames.last().expect("active frame").generation;
+                    let window = self
+                        .rest_windows
+                        .iter()
+                        .rev()
+                        .find(|w| w.frame_generation == frame_gen && w.slot == slot)
+                        .ok_or_else(|| crate::error::RuntimeError::Internal("missing ActiveRestWindow for RestWindowCount".into()))?;
+                    let len = window.total_len() as i64;
+                    crate::vm_counter!(self, tuple.virtual_rest_elisions);
+                    self.stack.push(Value::int(len));
+                }
+                Bytecode::RestWindowPositionalCount(slot) => {
+                    let frame_gen = self.frames.last().expect("active frame").generation;
+                    let window = self
+                        .rest_windows
+                        .iter()
+                        .rev()
+                        .find(|w| w.frame_generation == frame_gen && w.slot == slot)
+                        .ok_or_else(|| crate::error::RuntimeError::Internal("missing ActiveRestWindow for RestWindowPositionalCount".into()))?;
+                    let len = window.positional_len() as i64;
+                    crate::vm_counter!(self, tuple.virtual_rest_elisions);
+                    self.stack.push(Value::int(len));
+                }
+                Bytecode::RestWindowLabeledCount(slot) => {
+                    let frame_gen = self.frames.last().expect("active frame").generation;
+                    let window = self
+                        .rest_windows
+                        .iter()
+                        .rev()
+                        .find(|w| w.frame_generation == frame_gen && w.slot == slot)
+                        .ok_or_else(|| crate::error::RuntimeError::Internal("missing ActiveRestWindow for RestWindowLabeledCount".into()))?;
+                    let len = window.labeled_len() as i64;
+                    crate::vm_counter!(self, tuple.virtual_rest_elisions);
+                    self.stack.push(Value::int(len));
+                }
+                Bytecode::RestWindowAt(slot) => {
+                    let key = self.pop()?;
+                    let frame_gen = self.frames.last().expect("active frame").generation;
+                    let window = self
+                        .rest_windows
+                        .iter()
+                        .rev()
+                        .find(|w| w.frame_generation == frame_gen && w.slot == slot)
+                        .ok_or_else(|| crate::error::RuntimeError::Internal("missing ActiveRestWindow for RestWindowAt".into()))?;
+                    let found = window.get_at(&self.heap, key)?;
+                    crate::vm_counter!(self, tuple.virtual_rest_elisions);
+                    let value = found.ok_or_else(|| crate::primitive::tuple::tuple_lookup_error(self, "IndexError", "Tuple index out of range"))?;
+                    self.stack.push(value);
+                }
+                Bytecode::RestWindowLookup(slot) => {
+                    let key = self.pop()?;
+                    let Ok(label) = key.as_symbol() else {
+                        return Err(RuntimeError::Type {
+                            expected: "Symbol",
+                            found: key.type_name(),
+                        }
+                        .into());
+                    };
+                    let frame_gen = self.frames.last().expect("active frame").generation;
+                    let window = self
+                        .rest_windows
+                        .iter()
+                        .rev()
+                        .find(|w| w.frame_generation == frame_gen && w.slot == slot)
+                        .ok_or_else(|| crate::error::RuntimeError::Internal("missing ActiveRestWindow for RestWindowLookup".into()))?;
+                    let found = window.lookup_label(label);
+                    crate::vm_counter!(self, tuple.virtual_rest_elisions);
+                    let value = found.ok_or_else(|| crate::primitive::tuple::tuple_lookup_error(self, "KeyError", "Tuple label not found"))?;
+                    self.stack.push(value);
+                }
+                Bytecode::ReflectTupleCount => {
+                    let receiver = self.pop()?;
+                    crate::vm_counter!(self, tuple.reflect_tuple_counts);
+                    let count = crate::primitive::tuple::tuple_raw_size_kernel(self, receiver).ok_or_else(|| RuntimeError::Type {
+                        expected: "Tuple",
+                        found: receiver.type_name(),
+                    })?;
+                    self.stack.push(count);
+                }
+                Bytecode::ReflectTupleLookup => {
+                    let key = self.pop()?;
+                    let receiver = self.pop()?;
+                    crate::vm_counter!(self, tuple.reflect_tuple_lookups);
+                    let value = if key.as_symbol().is_ok() {
+                        crate::primitive::tuple::tuple_symbol_lookup(self, receiver, key)?
+                            .ok_or_else(|| crate::primitive::tuple::tuple_lookup_error(self, "KeyError", "Tuple label not found"))?
+                    } else {
+                        crate::primitive::tuple::tuple_integer_lookup(self, receiver, key)?
+                            .ok_or_else(|| crate::primitive::tuple::tuple_lookup_error(self, "IndexError", "Tuple index out of range"))?
+                    };
+                    self.stack.push(value);
+                }
                 Bytecode::GetDataProductSlot(logical_index) => {
                     crate::vm_counter!(self, product.get_data_product_slot);
                     crate::vm_counter!(self, product.data_classify);
@@ -6133,6 +6335,9 @@ impl VM {
                     let return_value = self.stack.pop().unwrap_or(Value::nil());
                     let return_value = self.surface_absence(return_value);
                     let popped = self.frames.pop().unwrap();
+                    while self.rest_windows.last().is_some_and(|w| w.frame_generation == popped.generation) {
+                        self.rest_windows.pop();
+                    }
                     self.prune_bilateral_dispatch_world_owner();
                     // Close any upvalues that still alias this frame's window so
                     // escaping closures survive the frame's disappearance

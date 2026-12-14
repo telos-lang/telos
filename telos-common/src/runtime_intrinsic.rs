@@ -61,6 +61,7 @@ pub enum RuntimeIntrinsicOperation {
     ArrayRawAt,
     VectorRawAt,
     SliceRawAt,
+    TupleAt,
 }
 
 /// Representation-independent stack contract of a runtime intrinsic operation.
@@ -290,6 +291,7 @@ impl RuntimeIntrinsicOperation {
             "ArrayRawAt" => Some(Self::ArrayRawAt),
             "VectorRawAt" => Some(Self::VectorRawAt),
             "SliceRawAt" => Some(Self::SliceRawAt),
+            "TupleAt" => Some(Self::TupleAt),
             _ => None,
         }
     }
@@ -345,6 +347,7 @@ impl RuntimeIntrinsicOperation {
             Self::ArrayRawAt => "ArrayRawAt",
             Self::VectorRawAt => "VectorRawAt",
             Self::SliceRawAt => "SliceRawAt",
+            Self::TupleAt => "TupleAt",
         }
     }
 
@@ -374,7 +377,8 @@ impl RuntimeIntrinsicOperation {
             | Self::ArrayRawAt
             | Self::VectorRawAt
             | Self::SliceRawAt
-            | Self::TupleLabelAt => RuntimeIntrinsicOperationDescriptor { operands: 2, result_count: 1 },
+            | Self::TupleLabelAt
+            | Self::TupleAt => RuntimeIntrinsicOperationDescriptor { operands: 2, result_count: 1 },
             Self::FloatIsFinite
             | Self::FloatIsNaN
             | Self::FloatIsInfinite
@@ -603,7 +607,8 @@ impl RuntimeIntrinsicOperation {
             }),
             (Op::VectorRawAt, Shape::VectorObjectImmediateInt, Cov::FastShapeOnly)
             | (Op::SliceRawAt, Shape::SliceObjectImmediateInt, Cov::FastShapeOnly)
-            | (Op::TupleLabelAt, Shape::TupleValueImmediateInt, Cov::FastShapeOnly) => Some(RuntimeIntrinsicExecutionLaneContract {
+            | (Op::TupleLabelAt, Shape::TupleValueImmediateInt, Cov::FastShapeOnly)
+            | (Op::TupleAt, Shape::TupleValueImmediateInt, Cov::FastShapeOnly) => Some(RuntimeIntrinsicExecutionLaneContract {
                 totality: Totality::TotalOnFastShape,
                 may_allocate: false,
                 may_raise: true,

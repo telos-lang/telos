@@ -170,6 +170,8 @@ pub(crate) struct Compiler<'vm> {
     /// compiles; `break`/`continue` resolve to the top frame, and a
     /// `break`/`continue` with this stack empty is a compile error (C-ITER-7).
     loop_contexts: Vec<LoopContext>,
+    /// Rest parameter names for the immediately following `compile_block*` call.
+    pending_rest_param_names: Vec<String>,
     /// Non-zero while compiling a sacred call's **deopt-fallback** copy of its
     /// arms (`inliner.rs`), which suppresses inlining inside that copy.
     ///
@@ -277,6 +279,7 @@ impl<'vm> Compiler<'vm> {
             current_class: None,
             is_static_context: false,
             loop_contexts: Vec::new(),
+            pending_rest_param_names: Vec::new(),
             deopt_fallback_depth: 0,
             in_constructor: false,
             scratch_counter: 0,
@@ -601,6 +604,13 @@ impl<'vm> Compiler<'vm> {
         let planner = product_opt::ProductPlanner::new(self.lowering(), self.product_optimization_mode);
         func_state.product_plan = planner.plan_statements(&statements);
 
+        let pending_rest = std::mem::take(&mut self.pending_rest_param_names);
+        let elided_rest_names = if pending_rest.is_empty() {
+            std::collections::HashSet::new()
+        } else {
+            product_opt::collect_elided_rest_params(&statements, &pending_rest)
+        };
+
         self.functions.push(func_state);
         self.begin_scope();
 
@@ -629,10 +639,18 @@ impl<'vm> Compiler<'vm> {
             }
         }
 
-        for param_sym in param_symbols {
+        for (param_name, param_sym) in param_names.iter().zip(param_symbols.iter().copied()) {
             // L-6: every implicit binding (parameters, block parameters) is
             // immutable. To vary a parameter, declare a local from it.
             self.add_local(param_sym, false)?;
+            if elided_rest_names.contains(param_name) {
+                let slot = (self.functions.last().expect("active function").locals.len() - 1) as u16;
+                self.functions
+                    .last_mut()
+                    .expect("active function")
+                    .elided_rest_slots
+                    .insert(param_sym, slot);
+            }
         }
 
         let len = statements.len();

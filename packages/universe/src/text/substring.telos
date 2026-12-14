@@ -61,7 +61,7 @@ class Substring {
   /// Finds a string needle and returns its relative byte offset, or -1.
   indexOf(_ needle: String) -> Int {
     match needle.findIn(self, 0) {
-      Option::Some(bounds) => bounds.rawAt(0)
+      Option::Some(bounds) => bounds[0]
       _ => -1
     }
   }
@@ -199,7 +199,7 @@ class Substring {
       if pLen == 0 { return true }
       let opt = prefix.findIn(self, 0)
       if opt.isSome {
-        return opt.unwrap.rawAt(0) == 0
+        return opt.unwrap[0] == 0
       }
       return false
     }
@@ -209,13 +209,13 @@ class Substring {
       if pLen == 0 { return true }
       let opt = prefix.findIn(self, 0)
       if opt.isSome {
-        return opt.unwrap.rawAt(0) == 0
+        return opt.unwrap[0] == 0
       }
       return false
     }
     let opt = prefix.findIn(self, 0)
     if opt.isSome {
-      return opt.unwrap.rawAt(0) == 0
+      return opt.unwrap[0] == 0
     }
     return false
   }
@@ -235,7 +235,7 @@ class Substring {
       let fromOffset = byteCount - sLen
       let opt = suffix.findIn(self, fromOffset)
       if opt.isSome {
-        return opt.unwrap.rawAt(1) == byteCount
+        return opt.unwrap[1] == byteCount
       }
       return false
     }
@@ -246,7 +246,7 @@ class Substring {
       let fromOffset = byteCount - sLen
       let opt = suffix.findIn(self, fromOffset)
       if opt.isSome {
-        return opt.unwrap.rawAt(1) == byteCount
+        return opt.unwrap[1] == byteCount
       }
       return false
     }
@@ -257,7 +257,7 @@ class Substring {
   find(_ pattern: Dynamic) -> Option<StringIndex> {
     let opt = pattern.findIn(self, 0)
     if opt.isSome {
-      return Some(StringIndex.from(opt.unwrap.rawAt(0)))
+      return Some(StringIndex.from(opt.unwrap[0]))
     }
     return None
   }
@@ -288,8 +288,8 @@ class Substring {
     let opt = pattern.findIn(self, 0)
     if opt.isSome {
       let pair = opt.unwrap
-      let s = pair.rawAt(0)
-      let e = pair.rawAt(1)
+      let s = pair[0]
+      let e = pair[1]
       return Some(s..e)
     }
     return None
@@ -424,8 +424,8 @@ class Substring {
     let opt = pattern.findIn(self, 0)
     if opt.isSome {
       let pair = opt.unwrap
-      let s = pair.rawAt(0)
-      let e = pair.rawAt(1)
+      let s = pair[0]
+      let e = pair[1]
       return slice(0, s).toString + replacement + slice(e, byteCount).toString
     }
     return toString
@@ -440,8 +440,8 @@ class Substring {
       let opt = pattern.findIn(self, cursor)
       if opt.isSome {
         let pair = opt.unwrap
-        let s = pair.rawAt(0)
-        let e = pair.rawAt(1)
+        let s = pair[0]
+        let e = pair[1]
         if s == e {
           if cursor < total {
             out = out + slice(cursor, cursor + 1).toString + replacement
@@ -472,8 +472,8 @@ class Substring {
     let opt = separator.findIn(self, 0)
     if opt.isSome {
       let pair = opt.unwrap
-      let s = pair.rawAt(0)
-      let e = pair.rawAt(1)
+      let s = pair[0]
+      let e = pair[1]
       let left = self.slice(0, s)
       let right = self.slice(e, self.byteCount)
       return Some((left, right))
@@ -836,8 +836,8 @@ class SplitIter {
     let opt = _pattern.findIn(_source, _cursor)
     if opt.isSome {
       let pair = opt.unwrap
-      let mStart = pair.rawAt(0)
-      let mEnd = pair.rawAt(1)
+      let mStart = pair[0]
+      let mEnd = pair[1]
       if mStart == mEnd {
         let chunk = _source.slice(_cursor, mStart)
         if _cursor < total {

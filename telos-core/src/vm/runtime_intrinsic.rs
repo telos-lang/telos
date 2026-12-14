@@ -81,6 +81,7 @@ pub enum RuntimeIntrinsicExecutor {
     ArrayRawAt,
     VectorRawAt,
     SliceRawAt,
+    TupleAt,
 }
 
 impl RuntimeIntrinsicExecutor {
@@ -143,6 +144,7 @@ impl RuntimeIntrinsicExecutor {
             Self::ArrayRawAt => RuntimeIntrinsicOperation::ArrayRawAt,
             Self::VectorRawAt => RuntimeIntrinsicOperation::VectorRawAt,
             Self::SliceRawAt => RuntimeIntrinsicOperation::SliceRawAt,
+            Self::TupleAt => RuntimeIntrinsicOperation::TupleAt,
         }
     }
 
@@ -190,7 +192,7 @@ impl RuntimeIntrinsicExecutor {
             Self::VectorLength => RuntimeIntrinsicFastShape::VectorObject,
             Self::SliceLength => RuntimeIntrinsicFastShape::SliceObject,
             Self::TupleSize | Self::TuplePositionalSize | Self::TupleLabeledSize => RuntimeIntrinsicFastShape::TupleValue,
-            Self::TupleLabelAt => RuntimeIntrinsicFastShape::TupleValueImmediateInt,
+            Self::TupleLabelAt | Self::TupleAt => RuntimeIntrinsicFastShape::TupleValueImmediateInt,
             Self::BytesSize => RuntimeIntrinsicFastShape::BytesObject,
             Self::BytesRawAt => RuntimeIntrinsicFastShape::BytesObjectImmediateInt,
             Self::ListRawAt => RuntimeIntrinsicFastShape::ListObjectImmediateInt,
@@ -895,6 +897,9 @@ pub(crate) fn resolve_runtime_intrinsic(proof: &ExecutableRuntimeIntrinsicProof)
         }
         (RuntimeIntrinsicOperation::SliceRawAt, RuntimeIntrinsicFastShape::SliceObjectImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => {
             RuntimeIntrinsicExecutor::SliceRawAt
+        }
+        (RuntimeIntrinsicOperation::TupleAt, RuntimeIntrinsicFastShape::TupleValueImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::TupleAt
         }
         _ => {
             return Err(RuntimeError::Internal(format!(
@@ -1832,6 +1837,15 @@ impl VM {
                 };
                 match crate::primitive::tuple::tuple_raw_label_at_immediate_kernel(self, receiver, index)? {
                     Some(symbol) => Some(symbol),
+                    None => return Ok(RuntimeIntrinsicOutcome::Miss),
+                }
+            }
+            RuntimeIntrinsicExecutor::TupleAt => {
+                let Some(index) = argument.and_then(Value::as_int) else {
+                    return Ok(RuntimeIntrinsicOutcome::Miss);
+                };
+                match crate::primitive::tuple::tuple_at_immediate_kernel(self, receiver, index)? {
+                    Some(value) => Some(value),
                     None => return Ok(RuntimeIntrinsicOutcome::Miss),
                 }
             }

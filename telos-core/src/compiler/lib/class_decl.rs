@@ -1193,6 +1193,11 @@ impl<'vm> Compiler<'vm> {
                     let attribute_target = attribute_callable_by_member[member_index].as_ref();
                     let kind = match super::member_body_statements(method_def.body) {
                         Some(stmts) => {
+                            self.pending_rest_param_names = if rest.is_some() {
+                                method_def.params.iter().filter(|p| p.is_rest()).map(|p| p.name.clone()).collect()
+                            } else {
+                                Vec::new()
+                            };
                             MethodKind::Closure(self.compile_block(stmts, selector_sym, ClosureParameters::fixed(param_names), true, false, None)?)
                         }
                         None if method_def.implementation == ImplementationKind::Telos && self.has_attribute_provider(attribute_target) => {

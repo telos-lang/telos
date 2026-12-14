@@ -88,6 +88,10 @@ pub(crate) struct FunctionState {
     /// Scrutinee locals and semantic owner of materialized match arms in this activation.
     pub(super) case_witness_scopes: Vec<CaseWitnessScope>,
     pub(super) product_plan: super::product_opt::ProductFunctionPlan,
+    /// Rest parameter locals whose only uses are `size`, `positionalSize`,
+    /// `labeledSize`, `[IntLiteral]`, or `[SymbolLiteral]`, eligible for
+    /// `ActiveRestWindow` elision (`161..=165`).
+    pub(super) elided_rest_slots: std::collections::HashMap<Symbol, u16>,
     /// Deferred cold fallback stubs for guarded `TryRuntimeIntrinsic` sites,
     /// flushed after the terminal `Return` before callable finalization (`opt.bytecode.scratch-free-hot-lowering`).
     pub(super) deferred_runtime_intrinsic_fallbacks: Vec<DeferredRuntimeIntrinsicFallback>,
@@ -194,6 +198,7 @@ impl FunctionState {
             active_virtual_products: std::collections::BTreeMap::new(),
             case_witness_scopes: Vec::new(),
             product_plan: super::product_opt::ProductFunctionPlan::default(),
+            elided_rest_slots: std::collections::HashMap::new(),
             deferred_runtime_intrinsic_fallbacks: Vec::new(),
         }
     }

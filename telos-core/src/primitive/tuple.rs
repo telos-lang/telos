@@ -61,7 +61,7 @@ pub(crate) fn expect_index(value: &Value) -> PhResult<usize> {
 /// # Errors
 ///
 /// Returns [`RuntimeError::Type`] if `args[0]` is not a `List`.
-#[telos_native_macros::primitive(Tuple, "rawFromList(_)" , side = class, visibility = internal)]
+#[telos_native_macros::primitive(Tuple, "fromList(_)", side = class)]
 pub fn tuple_from_list_internal(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let list_id: ObjRef = expect_list(vm, &args[0])?;
     let elements = vm.heap.list(list_id).elements().to_vec();
@@ -97,29 +97,39 @@ pub(crate) fn tuple_raw_labeled_size_kernel(vm: &VM, receiver: Value) -> Option<
     vm.tuple_view_value(receiver).map(|v| Value::int(v.labeled_len() as i64))
 }
 
-pub(crate) fn tuple_raw_label_at_immediate_kernel(vm: &VM, receiver: Value, index: i64) -> PhResult<Option<Value>> {
-    use super::index::{NormalizedIndex, normalize_immediate_element_index};
+pub(crate) fn tuple_raw_label_at_immediate_kernel(vm: &mut VM, receiver: Value, index: i64) -> PhResult<Option<Value>> {
     if receiver.as_obj().and_then(|id| vm.heap.as_metadata_tuple(id)).is_some() {
-        return Err(RuntimeError::Internal("Tuple rawLabelAt index is out of range".to_string()).into());
+        return Err(tuple_lookup_error(vm, "IndexError", "Tuple label index out of range").into());
     }
     let Some(tuple) = vm.tuple_view_value(receiver) else {
         return Ok(None);
     };
     let len = tuple.labels().len();
-    match normalize_immediate_element_index(index, len) {
-        NormalizedIndex::Valid(idx) => {
-            let label = tuple
-                .labels()
-                .get(idx)
-                .copied()
-                .ok_or_else(|| RuntimeError::Internal("Tuple rawLabelAt index is out of range".to_string()))?;
-            Ok(Some(Value::symbol(label)))
-        }
-        NormalizedIndex::OutOfRange => Err(RuntimeError::Internal("Tuple rawLabelAt index is out of range".to_string()).into()),
-    }
+    let Some(idx) = (index >= 0).then_some(index as usize).filter(|&i| i < len) else {
+        return Err(tuple_lookup_error(vm, "IndexError", "Tuple label index out of range").into());
+    };
+    let label = tuple
+        .labels()
+        .get(idx)
+        .copied()
+        .ok_or_else(|| tuple_lookup_error(vm, "IndexError", "Tuple label index out of range"))?;
+    Ok(Some(Value::symbol(label)))
 }
 
-#[telos_native_macros::primitive(Tuple, "rawSize", params = [], returns = Int, types = "() -> Int", visibility = internal, effects = pure, runtime_intrinsic = TupleSize)]
+pub(crate) fn tuple_at_immediate_kernel(vm: &mut VM, receiver: Value, index: i64) -> PhResult<Option<Value>> {
+    let Some(tuple_or_meta) = receiver
+        .as_obj()
+        .filter(|&id| vm.heap.as_metadata_tuple(id).is_some() || vm.tuple_view_value(receiver).is_some())
+    else {
+        return Ok(None);
+    };
+    let _ = tuple_or_meta;
+    let value = tuple_integer_lookup(vm, receiver, Value::int(index))?
+        .ok_or_else(|| tuple_lookup_error(vm, "IndexError", "Tuple index out of range"))?;
+    Ok(Some(value))
+}
+
+#[telos_native_macros::primitive(Tuple, "size", params = [], returns = Int, types = "() -> Int", effects = pure, runtime_intrinsic = TupleSize)]
 pub fn tuple_raw_size(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     tuple_raw_size_kernel(vm, *receiver).ok_or_else(|| {
         RuntimeError::Type {
@@ -814,7 +824,7 @@ pub(crate) fn is_checked_tuple_lookup_native_method(vm: &VM, method: ObjRef, ope
     }
 }
 
-fn tuple_lookup_error(vm: &mut VM, class_name: &str, rendered: &str) -> RuntimeError {
+pub(crate) fn tuple_lookup_error(vm: &mut VM, class_name: &str, rendered: &str) -> RuntimeError {
     let rendered = rendered.to_string();
     let class_name = vm.interner.intern(class_name);
     let binding = vm
@@ -843,7 +853,8 @@ fn tuple_lookup_error(vm: &mut VM, class_name: &str, rendered: &str) -> RuntimeE
 #[telos_native_macros::primitive(
     Tuple, "[_]", arm = "Int",
     types = "(Int) -> Self::Element",
-    effects = pure
+    effects = pure,
+    runtime_intrinsic = TupleAt
 )]
 pub fn tuple_subscript_int(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     tuple_integer_lookup(vm, *receiver, args[0])?.ok_or_else(|| tuple_lookup_error(vm, "IndexError", "Tuple index out of range").into())
@@ -991,12 +1002,7 @@ pub fn tuple_subscript_range(vm: &mut VM, receiver: &Value, args: &[Value]) -> P
     .map_err(|error| crate::product::runtime_error(vm, "Tuple slice", error).into())
 }
 
-#[telos_native_macros::primitive(Tuple, "rawAt(_)", visibility = internal)]
-pub fn tuple_raw_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    tuple_integer_lookup(vm, *receiver, args[0])?.ok_or_else(|| RuntimeError::Internal("Tuple rawAt index is out of range".into()).into())
-}
-
-#[telos_native_macros::primitive(Tuple, "rawPositionalSize", params = [], returns = Int, types = "() -> Int", visibility = internal, effects = pure, runtime_intrinsic = TuplePositionalSize)]
+#[telos_native_macros::primitive(Tuple, "positionalSize", params = [], returns = Int, types = "() -> Int", effects = pure, runtime_intrinsic = TuplePositionalSize)]
 pub fn tuple_raw_positional_size(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     tuple_raw_positional_size_kernel(vm, *receiver).ok_or_else(|| {
         RuntimeError::Type {
@@ -1007,7 +1013,18 @@ pub fn tuple_raw_positional_size(vm: &mut VM, receiver: &Value, _args: &[Value])
     })
 }
 
-#[telos_native_macros::primitive(Tuple, "rawLabelAt(_)", params = [Int], returns = Symbol, types = "(Int) -> Symbol", visibility = internal, effects = pure, runtime_intrinsic = TupleLabelAt)]
+#[telos_native_macros::primitive(Tuple, "labeledSize", params = [], returns = Int, types = "() -> Int", effects = pure, runtime_intrinsic = TupleLabeledSize)]
+pub fn tuple_labeled_size(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    tuple_raw_labeled_size_kernel(vm, *receiver).ok_or_else(|| {
+        RuntimeError::Type {
+            expected: "Tuple",
+            found: receiver.type_name(),
+        }
+        .into()
+    })
+}
+
+#[telos_native_macros::primitive(Tuple, "labelAt(_)", params = [Int], returns = Symbol, types = "(Int) -> Symbol", effects = pure, runtime_intrinsic = TupleLabelAt)]
 pub fn tuple_raw_label_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     use num_traits::ToPrimitive;
     let len = if let Some(id) = receiver.as_obj().filter(|id| vm.heap.as_metadata_tuple(*id).is_some()) {
@@ -1042,7 +1059,7 @@ pub fn tuple_raw_label_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRe
     Ok(Value::symbol(label))
 }
 
-#[telos_native_macros::primitive(Tuple, "rawPositionals", visibility = internal)]
+#[telos_native_macros::primitive(Tuple, "positionals")]
 pub fn tuple_raw_positionals(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     if receiver.as_obj().and_then(|id| vm.heap.as_metadata_tuple(id)).is_some() {
         return Ok(*receiver);
@@ -1052,7 +1069,7 @@ pub fn tuple_raw_positionals(vm: &mut VM, receiver: &Value, _args: &[Value]) -> 
         .map_err(|error| crate::product::runtime_error(vm, "Tuple positionals", error).into())
 }
 
-#[telos_native_macros::primitive(Tuple, "rawLabeled", visibility = internal)]
+#[telos_native_macros::primitive(Tuple, "labeled")]
 pub fn tuple_raw_labeled(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     if receiver.as_obj().and_then(|id| vm.heap.as_metadata_tuple(id)).is_some() {
         return Ok(Value::unit());
@@ -1060,45 +1077,6 @@ pub fn tuple_raw_labeled(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhRe
     let lab_len = expect_tuple_view(vm, receiver)?.labeled_len() as u32;
     crate::product::finish_tuple_slice(vm, *receiver, 0, 0, 0, lab_len)
         .map_err(|error| crate::product::runtime_error(vm, "Tuple labeled", error).into())
-}
-
-/// Signature: `Tuple::slice_(_,_)` — rebuild a canonical half-open total-order slice.
-///
-/// `Range#sliceBounds_` owns bound interpretation. This primitive receives only
-/// canonical coordinates and reconstructs through `finish_tuple` so a zero-length
-/// result is the canonical `Unit` value. Values selected from the labeled suffix retain
-/// their labels and encounter order.
-///
-/// # Errors
-///
-/// Returns [`RuntimeError::Type`] when the receiver is not a `Tuple`, either bound is
-/// malformed, or the bounds do not satisfy `0 <= start <= end <= tuple size`.
-#[telos_native_macros::primitive(Tuple, "rawSlice(_,_)" , visibility = internal)]
-pub fn tuple_raw_slice(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    let tuple = expect_tuple_view(vm, receiver)?;
-    let start = expect_index(&args[0])?;
-    let end = expect_index(&args[1])?;
-    if start > end || end > tuple.len() {
-        return Err(RuntimeError::Type {
-            expected: "slice bounds satisfying 0 <= start <= end <= tuple size",
-            found: "invalid slice bounds",
-        }
-        .into());
-    }
-
-    let positional_len = tuple.positional_len();
-    let values = tuple.values();
-    let labels = tuple.labels().to_vec();
-    let mut positionals = Vec::with_capacity(end.saturating_sub(start).min(positional_len.saturating_sub(start)));
-    let mut labeled = Vec::with_capacity(end.saturating_sub(positional_len).min(labels.len()));
-    for index in start..end {
-        if index < positional_len {
-            positionals.push(values[index]);
-        } else {
-            labeled.push((labels[index - positional_len], values[index]));
-        }
-    }
-    finish_tuple(vm, positionals, labeled).map_err(|error| crate::product::runtime_error(vm, "Tuple label", error).into())
 }
 
 #[cfg(test)]

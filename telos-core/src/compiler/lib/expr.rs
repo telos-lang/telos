@@ -1894,6 +1894,22 @@ impl<'vm> Compiler<'vm> {
             }
             Expr::GetProperty(get_prop) => {
                 if get_prop.property_range.is_some()
+                    && let Some(prop_name @ ("size" | "positionalSize" | "labeledSize")) = get_prop.property.name()
+                    && let Expr::Var { value: var_name, .. } = get_prop.object.as_ref()
+                {
+                    let var_sym = self.vm.interner.intern(var_name);
+                    if let Some(&slot) = self.functions.last().and_then(|f| f.elided_rest_slots.get(&var_sym)) {
+                        let op = match prop_name {
+                            "size" => Bytecode::RestWindowCount(slot),
+                            "positionalSize" => Bytecode::RestWindowPositionalCount(slot),
+                            "labeledSize" => Bytecode::RestWindowLabeledCount(slot),
+                            _ => unreachable!(),
+                        };
+                        self.emit(op, get_prop.range);
+                        return Ok(());
+                    }
+                }
+                if get_prop.property_range.is_some()
                     && let Some(AssociatedLoweringSpec::GetTupleSlot { labeled, index, owner }) = self.lowering().and_then(|lowering| {
                         lowering
                             .associated
@@ -2061,6 +2077,22 @@ impl<'vm> Compiler<'vm> {
             }
             Expr::Index(ix) => {
                 let ix = *ix;
+                if ix.args.len() == 1
+                    && let Expr::Var { value: var_name, .. } = ix.object.as_ref()
+                {
+                    let var_sym = self.vm.interner.intern(var_name);
+                    if let Some(&slot) = self.functions.last().and_then(|f| f.elided_rest_slots.get(&var_sym))
+                        && let Some(op_kind) = super::product_opt::rest_window_index_kind(&ix.args[0])
+                    {
+                        self.compile_pack_item(ix.args.into_iter().next().unwrap())?;
+                        let op = match op_kind {
+                            super::product_opt::RestWindowIndexKind::Int => Bytecode::RestWindowAt(slot),
+                            super::product_opt::RestWindowIndexKind::Symbol => Bytecode::RestWindowLookup(slot),
+                        };
+                        self.emit(op, ix.range);
+                        return Ok(());
+                    }
+                }
                 if let Some(spec) = self.resolved_invocation_spec(ix.range, None) {
                     for arg in ix.args {
                         self.compile_pack_item(arg)?;

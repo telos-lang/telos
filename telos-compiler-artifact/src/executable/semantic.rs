@@ -1073,6 +1073,7 @@ tagged!(PortableRuntimeIntrinsicOperationV1 {
     45 => TuplePositionalSize,
     46 => TupleLabeledSize,
     47 => TupleLabelAt,
+    48 => TupleAt,
 });
 
 tagged!(PortableRuntimeIntrinsicFastShapeV1 {

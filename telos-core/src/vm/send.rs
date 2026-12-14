@@ -3673,7 +3673,7 @@ impl VM {
             )
             && self.heap.method(method).attribute_chain.is_none()
         {
-            self.reshape_rest_method_arguments(receiver_idx, view.positional_count(), view.labels(), rest)?;
+            self.reshape_rest_method_arguments(receiver_idx, view.positional_count(), view.labels(), rest, None)?;
             layout = None;
         }
         let arity = self.stack.len() - receiver_idx - 1;

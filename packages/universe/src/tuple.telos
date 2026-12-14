@@ -6,12 +6,7 @@
 from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
 from universe.collection.range import Range
 from universe.diagnostic.argument import IndexError, KeyError
-from universe.diagnostic.error import MessageNotUnderstood
 from universe.diagnostic.iteration import ZipLengthMismatchError
-from .diagnostic.type_error import TypeCheckSite, TypeError
-from universe.message import Message
-from universe.reflect.type_descriptor import TypeDescriptor
-from universe.selector import Selector, SelectorBase, SelectorKind
 
 export intrinsic type data TypePack
 
@@ -41,91 +36,45 @@ impl<***Es> Tuple<***Es> {
 
   intrinsic type Labeled: Type
 
-  intrinsic type Entries: Type
-
   intrinsic type Element: Type
 
   intrinsic type At<I: Int>: Type
 
   intrinsic type Map<F: Type -> Type>: Type
 
-  /// Builds a tuple whose exact arity and labels come from runtime list contents.
+  /// Builds a tuple whose exact arity comes from runtime list contents.
   ///
-  /// @param value Runtime elements and labels for the tuple.
+  /// @param value Runtime elements for the tuple.
   /// @returns A tuple with a runtime-derived shape.
-  internal native Self.rawFromList(_ value: List<Dynamic>) -> Dynamic
-
-  /// Returns the tuple's runtime element count.
-  ///
-  /// @returns The tuple size.
-  internal native rawSize -> Int
-
-  /// Reads an element at a nonnegative runtime index.
-  ///
-  /// @param index Zero-based element position.
-  /// @returns The element at that position.
-  internal native rawAt(_ index: Int) -> Tuple<***Es>::Element
-
-  /// Returns the number of positional elements.
-  ///
-  /// @returns The positional element count.
-  internal native rawPositionalSize -> Int
-
-  /// Returns a label by its position among labeled elements.
-  ///
-  /// @param index Zero-based labeled-element position.
-  /// @returns The label at that position.
-  internal native rawLabelAt(_ index: Int) -> Symbol
-
-  /// Returns the tuple's positional elements as a tuple.
-  ///
-  /// @returns A tuple containing positional elements in order.
-  internal native rawPositionals -> Tuple<***Es>::Positionals
-
-  /// Returns the tuple's labeled elements as a tuple.
-  ///
-  /// @returns A tuple containing labeled elements in order.
-  internal native rawLabeled -> Tuple<***Es>::Labeled
-
-  /// Slice bounds determine the result Tuple shape at runtime.
-  ///
-  /// @param start Inclusive starting index.
-  /// @param end Exclusive ending index.
-  /// @returns A tuple containing the selected elements.
-  internal native rawSlice(_ start: Int, _ end: Int) -> Dynamic
+  native Self.fromList(_ value: List<Dynamic>) -> Dynamic
 
   /// Returns the number of elements in this tuple.
   ///
   /// @returns The tuple size.
-  size -> Int = self.rawSize
+  native size -> Int
 
   /// Number of entries addressable in the positional lane.
-  positionalSize -> Int = self.rawPositionalSize
+  native positionalSize -> Int
 
   /// Number of insertion-ordered labels accepted by labelAt.
-  labeledSize -> Int = self.rawSize - self.rawPositionalSize
+  native labeledSize -> Int
 
   /// Returns the positional elements as a tuple.
   ///
   /// @returns The positional elements in order.
-  positionals -> Tuple<***Es>::Positionals = self.rawPositionals
+  native positionals -> Tuple<***Es>::Positionals
 
   /// Returns the labeled elements as a tuple.
   ///
   /// @returns The labeled elements in order.
-  labeled -> Tuple<***Es>::Labeled = self.rawLabeled
+  native labeled -> Tuple<***Es>::Labeled
 
   /// Returns the label at insertion-ordered position `index`.
   ///
   /// @param index Zero-based labeled-element position.
   /// @returns The label at that position.
   /// @raises IndexError — When the labeled-element position is out of range.
-  labelAt(_ index: Int) -> Symbol {
-    if index < 0 or index >= self.labeledSize {
-      throw IndexError("Tuple label index out of range")
-    }
-    return self.rawLabelAt(index)
-  }
+  native labelAt(_ index: Int) -> Symbol
 
   /// Returns the first element, or `None` for an empty tuple.
   ///
@@ -141,11 +90,11 @@ impl<***Es> Tuple<***Es> {
   toString -> String {
     let mut s = "("
     let mut i = 0
-    while i < self.rawSize {
+    while i < self.size {
       if i > 0 {
         s = s + ", "
       }
-      s = s + self.rawAtChecked(i).toString
+      s = s + self[i].toString
       i = i + 1
     }
     return s + ")"
@@ -156,52 +105,6 @@ impl<***Es> Tuple<***Es> {
   /// @param i Zero-based index, or a negative index relative to the tuple's end.
   /// @returns The element when the index is in range, otherwise `None`.
   native at(_ i: Int) -> Option<Tuple<***Es>::Element>
-
-  /// Finds the position for a labeled element.
-  ///
-  /// @param sym Label to find.
-  /// @returns Its element index, or `None` when absent.
-  private findLabel(_ sym: Symbol) -> Option<Int> {
-    let mut num_labeled = self.labeledSize
-    let mut i = 0
-    while i < num_labeled {
-      if self.rawLabelAt(i) == sym {
-        return Some(self.rawPositionalSize + i)
-      }
-      i = i + 1
-    }
-    return None
-  }
-
-  /// Reads an element at an index already known to be in range.
-  ///
-  /// @param index Valid zero-based element position.
-  /// @returns The element at that position.
-  private rawAtChecked(_ index: Int) -> Tuple<***Es>::Element
-    = rawAt(index)
-
-  /// Looks up a positional or labeled element without raising on a miss.
-  ///
-  /// @param key Integer index or symbol label.
-  /// @returns The element when found, otherwise `None`.
-  private access(_ key: Int | Symbol) -> Option<Tuple<***Es>::Element> {
-    if key is Symbol {
-      return self.findLabel(key).match(
-        some: |idx| { Some(self.rawAt(idx)) },
-        none: || { None }
-      )
-    }
-
-    let mut len = size
-    let mut i = key
-    if i < 0 { i = len + i }
-
-    if i >= 0 and i < len {
-      return Some(self.rawAt(i))
-    }
-
-    None
-  }
 
   /// Looks up a labeled element without raising on a miss.
   ///
@@ -225,90 +128,6 @@ impl<***Es> Tuple<***Es> {
   /// @raises SliceError — When a Range bound is not an integer coordinate.
   native [_ range: Range] -> (*: Self::Positionals::Element, **: Self::Labeled::Element)
 
-  /// Retrieves an element, returning `default` when the key is absent.
-  ///
-  /// @param key Integer index or symbol label.
-  /// @param default Value to use when no element matches.
-  /// @returns The matching element or the default value.
-  [_ key: Dynamic, default: Dynamic] -> Dynamic {
-    if key is Symbol {
-      return self.findLabel(key).match(
-        some: |idx| { self.rawAtChecked(idx) },
-        none: || { default }
-      )
-    }
-    let mut len = self.size
-    let mut i = key
-    if i < 0 { i = len + i }
-    if i >= 0 and i < len {
-      return self.rawAtChecked(i)
-    }
-    return default
-  }
-
-  /// Retrieves an element, computing a fallback only when the key is absent.
-  ///
-  /// @param key Integer index or symbol label.
-  /// @param orElse Callback that receives the missing key.
-  /// @returns The matching element or the callback result.
-  get(_ key: Dynamic, orElse: (Dynamic) -> Dynamic) -> Dynamic {
-    if key is Symbol {
-      return self.findLabel(key).match(
-        some: |idx| { self.rawAtChecked(idx) },
-        none: || { orElse.call(key) }
-      )
-    }
-    let mut len = self.size
-    let mut i = key
-    if i < 0 { i = len + i }
-    if i >= 0 and i < len {
-      return self.rawAtChecked(i)
-    }
-    return orElse.call(key)
-  }
-
-  /// Resolves a zero-argument message as a labeled element lookup.
-  ///
-  /// @param message Message to resolve against tuple labels.
-  /// @returns The element for the matching label.
-  /// @raises MessageNotUnderstood — When the message has arguments or its label is absent.
-  /// @raises TypeError — When the element does not satisfy `R`.
-  doesNotUnderstand<TSel <: Selector, A <: (***: Any), R>(
-    _ message: Message<TSel, A, R>
-  ) -> R {
-    match message.selector.kind {
-      SelectorKind::Getter => {
-        match message.selector.base {
-          SelectorBase::Named(label) => {
-            match self.findLabel(label) {
-              Option::Some(i) => {
-                let value: Any = self.rawAtChecked(i)
-                if value is R {
-                  return value
-                } else {
-                  throw TypeError(
-                    expected: message.expects,
-                    actual: TypeDescriptor(of: value),
-                    site: TypeCheckSite.Result(message.selector)
-                  )
-                }
-              }
-              Option::None => {
-                throw MessageNotUnderstood("Tuple does not understand " + message.selector.toString)
-              }
-            }
-          }
-          SelectorBase::Subscript => {
-            throw MessageNotUnderstood("Tuple does not understand " + message.selector.toString)
-          }
-        }
-      }
-      _ => {
-        throw MessageNotUnderstood("Tuple does not understand " + message.selector.toString)
-      }
-    }
-  }
-
   /// Returns an iterator over the elements in positional order.
   ///
   /// @returns A cursor that visits each tuple element once.
@@ -316,7 +135,7 @@ impl<***Es> Tuple<***Es> {
     TupleIter<Tuple<***Es>, Tuple<***Es>::Element>.call(
       self,
       self.size,
-      |source, index| source.rawAt(index)
+      |source, index| source[index]
     )
 
   /// Returns a view for strict zipping the iterables stored in this tuple.
@@ -327,15 +146,15 @@ impl<***Es> Tuple<***Es> {
   /// Compares tuples by labels and corresponding element equality.
   ==(_ other: Any) -> Bool {
     if Tuple.hasInstance(other) {
-      let mut same = self.size == other.size and self.rawPositionalSize == other.rawPositionalSize
+      let mut same = self.size == other.size and self.positionalSize == other.positionalSize
       let mut i = 0
-      while same and i < self.size - self.rawPositionalSize {
-        same = self.rawLabelAt(i) == other.rawLabelAt(i)
+      while same and i < self.labeledSize {
+        same = self.labelAt(i) == other.labelAt(i)
         i = i + 1
       }
       i = 0
       while same and i < self.size {
-        same = self.rawAtChecked(i) == other.rawAtChecked(i)
+        same = self[i] == other[i]
         i = i + 1
       }
       return same
@@ -350,15 +169,15 @@ impl<***Es> Tuple<***Es> {
 
   /// Computes an order-sensitive hash from labels and element hashes.
   hash -> Int {
-    let mut acc = 17 + self.rawPositionalSize
+    let mut acc = 17 + self.positionalSize
     let mut i = 0
     while i < self.size {
-      acc = (acc * 31 + self.rawAtChecked(i).hash) % 999999937
+      acc = (acc * 31 + self[i].hash) % 999999937
       i = i + 1
     }
     i = 0
-    while i < self.size - self.rawPositionalSize {
-      acc = (acc * 31 + self.rawLabelAt(i).hash) % 999999937
+    while i < self.labeledSize {
+      acc = (acc * 31 + self.labelAt(i).hash) % 999999937
       i = i + 1
     }
     return acc
@@ -416,7 +235,7 @@ impl<***Es> CanonicalIterate for Tuple<***Es> {
     TupleIter<Tuple<***Es>, Tuple<***Es>::Element>.call(
       self,
       self.size,
-      |source, index| source.rawAt(index)
+      |source, index| source[index]
     )
 }
 
@@ -473,7 +292,7 @@ export class TupleZipIter {
       items.rawPush(step.unwrap)
       i = i + 1
     }
-    return Some(Tuple.rawFromList(items))
+    return Some(Tuple.fromList(items))
   }
 }
 

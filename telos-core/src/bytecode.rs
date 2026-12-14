@@ -163,6 +163,14 @@ pub const BYTECODE_NAMES: [&str; Bytecode::VARIANTS] = [
     "TryRuntimeIntrinsic",
     "RuntimeIntrinsic",
     "GetTupleSlot",
+    "TryGetTupleLabel",
+    "RestWindowCount",
+    "RestWindowPositionalCount",
+    "RestWindowLabeledCount",
+    "RestWindowAt",
+    "RestWindowLookup",
+    "ReflectTupleCount",
+    "ReflectTupleLookup",
 ];
 
 /// Compiler-owned runtime operation on reified type-form denotations.
@@ -984,6 +992,22 @@ pub enum Bytecode {
         labeled: bool,
         index: u32,
     },
+    /// Look up a labeled Tuple slot by symbol constant, pushing `(value_or_nil, found_bool)`.
+    TryGetTupleLabel(u16),
+    /// Read total element count of an elided virtual rest window (`161`).
+    RestWindowCount(u16),
+    /// Read positional element count of an elided virtual rest window (`162`).
+    RestWindowPositionalCount(u16),
+    /// Read labeled element count of an elided virtual rest window (`163`).
+    RestWindowLabeledCount(u16),
+    /// Read element at popped Int index from an elided virtual rest window (`164`).
+    RestWindowAt(u16),
+    /// Read element at popped Symbol label from an elided virtual rest window (`165`).
+    RestWindowLookup(u16),
+    /// Read total element count of a runtime Tuple/MetadataTuple/Unit value (`166`).
+    ReflectTupleCount,
+    /// Read element at popped key (Int or Symbol) from a runtime Tuple/MetadataTuple (`167`).
+    ReflectTupleLookup,
 
     /// Invokes a conditional inherent method with runtime override preservation.
     /// `invocation` indexes the chunk's `executable_semantics.conditional_invocations`
@@ -1064,7 +1088,7 @@ const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);
 impl Bytecode {
     /// Number of distinct opcodes — the length of [`BYTECODE_NAMES`] and of the
     /// histogram in `opcode_stats`.
-    pub const VARIANTS: usize = 159;
+    pub const VARIANTS: usize = 167;
 
     /// This opcode's dense index in `0..VARIANTS`, for array-indexed bookkeeping.
     ///
@@ -1234,6 +1258,14 @@ impl Bytecode {
             Bytecode::TryRuntimeIntrinsic { .. } => 156,
             Bytecode::RuntimeIntrinsic { .. } => 157,
             Bytecode::GetTupleSlot { .. } => 158,
+            Bytecode::TryGetTupleLabel(..) => 159,
+            Bytecode::RestWindowCount(..) => 160,
+            Bytecode::RestWindowPositionalCount(..) => 161,
+            Bytecode::RestWindowLabeledCount(..) => 162,
+            Bytecode::RestWindowAt(..) => 163,
+            Bytecode::RestWindowLookup(..) => 164,
+            Bytecode::ReflectTupleCount => 165,
+            Bytecode::ReflectTupleLookup => 166,
         }
     }
 
@@ -1400,6 +1432,14 @@ impl Bytecode {
             | Bytecode::ConstructData { .. }
             | Bytecode::GetDataComponent(..)
             | Bytecode::GetTupleSlot { .. }
+            | Bytecode::TryGetTupleLabel(..)
+            | Bytecode::RestWindowCount(..)
+            | Bytecode::RestWindowPositionalCount(..)
+            | Bytecode::RestWindowLabeledCount(..)
+            | Bytecode::RestWindowAt(..)
+            | Bytecode::RestWindowLookup(..)
+            | Bytecode::ReflectTupleCount
+            | Bytecode::ReflectTupleLookup
             | Bytecode::GetDataProductSlot(..)
             | Bytecode::InvokeConditional { .. }
             | Bytecode::MakeConditionalFamily { .. }

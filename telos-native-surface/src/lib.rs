@@ -378,6 +378,9 @@ pub const fn runtime_intrinsic_shape_spec(
             Some((TUPLEVALUE, Dom::Variable))
         }
         (Op::TupleLabelAt, UniverseKey::Tuple, NativeDispatch::Instance) if key.arm.is_empty() => Some((TUPLEVALUEIMMEDIATEINT, Dom::Variable)),
+        (Op::TupleAt, UniverseKey::Tuple, NativeDispatch::Instance) if str_eq(key.selector, "[_]") && str_eq(key.arm, "Int") => {
+            Some((TUPLEVALUEIMMEDIATEINT, Dom::Variable))
+        }
         (Op::BytesSize, UniverseKey::Bytes, NativeDispatch::Instance) if key.arm.is_empty() => Some((BYTESOBJECT, Dom::Variable)),
         (Op::BytesRawAt, UniverseKey::Bytes, NativeDispatch::Instance) if key.arm.is_empty() => Some((BYTESOBJECTIMMEDIATEINT, Dom::Variable)),
         (Op::ListRawAt, UniverseKey::List, NativeDispatch::Instance) if key.arm.is_empty() => Some((LISTOBJECTIMMEDIATEINT, Dom::Variable)),
@@ -615,6 +618,7 @@ pub fn validate_runtime_intrinsic_expectations(records: &[NativeSurfaceRecord]) 
                     failures.push(format!("runtime_intrinsic {:?} has unexpected return type {:?}", operation, record.returns()));
                 }
             }
+            Op::TupleAt => {}
             Op::TupleLabelAt => {
                 if !matches!(record.returns(), TypeExprSpec::Universe(UniverseKey::Symbol)) {
                     failures.push(format!("runtime_intrinsic {:?} requires Symbol return type", operation));

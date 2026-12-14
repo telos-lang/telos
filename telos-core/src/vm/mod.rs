@@ -28,6 +28,7 @@ pub(crate) mod intrinsic_test_probe;
 pub(crate) mod message;
 mod output;
 pub mod proxy;
+pub(crate) mod rest_window;
 #[cfg(feature = "runtime-counters")]
 pub mod runtime_counters;
 pub(crate) mod runtime_intrinsic;
@@ -619,6 +620,8 @@ pub struct VM {
     pub(crate) metadata_element_cache: HashMap<(u64, u32), Value>,
     /// Bounded cache mapping dynamic pack call shapes to interned selector symbols (`P09`).
     pub(crate) dynamic_selector_cache: HashMap<DynamicSelectorKey, Symbol>,
+    /// Active virtual rest-parameter windows keyed by `CallFrame::generation` (`P08`).
+    pub(crate) rest_windows: Vec<rest_window::ActiveRestWindow>,
     /// Product optimization mode seam (LANG005.C1.P2).
     pub product_optimization_mode: crate::compiler::lib::product_opt::ProductOptimizationMode,
     /// Optional cooperative execution budget / cancellation control installed by an embedder.
