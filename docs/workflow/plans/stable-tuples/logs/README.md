@@ -93,3 +93,9 @@ G2a6 V57 / G2b partial: local imported application execution and five malformed 
 [G4 W3.8 dependent endpoint getters](2026-12-12-g4-w38-dependent-endpoint-getters.md) — exact runtime carriers and published Universe artifact, 13/13 strict, 3/3 GC stress.
 
 [G4 W3.9 independent endpoint obligation](2026-12-12-g4-w39-endpoint-obligation-census.md) — seven hostile container mutations, five independent replay mutations, 15/15 strict after canonical ownership scoping.
+
+[G4c / handoff G6: RangeSlice qualification](2026-12-13-g4c-range-slice-qualification.md) — V68/V44, exact endpoint producer, semantic replay and source-free execution; 23/23 combined strict G4 debug tests.
+
+[G5c / handoff G7: projection prefix qualification](2026-12-13-g5c-projection-prefix-qualification.md) — semantic digest repair and exact source-free shadow rejection; 2/2 strict G5 debug tests; follow-up calculus 5/5, registry 1/1, expression composition 44/44, round-trip 24/25, documented baseline lint/legacy-wire blockers, and 1/1 rebuilt canonical applicable/conditional source-denied prefix regression (2026-12-14).
+
+[G4c / G5c: decoder compatibility, V17 wire reconciliation, and stack-safe semantic qualification](2026-12-14-g45c-compatibility-stack-qualification.md) — V43/Symbol/Range decoder rejection tests, `StaticTupleLaneRowsV1` pre-V58 schema gating (`telos-compiler-artifact` 100% passing including 25/25 `round_trip_test` and 56/56 `executable_image_codec_test`), 2 MiB bounded-stack Horner semantic regression fixed (`expression.rs` + `occurrence.rs`), pre-T10 `type_member_closure.rs` expectation updated, and broad semantic/core baseline failures classified (`D` / strict-artifact environmental).
