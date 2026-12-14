@@ -3673,6 +3673,15 @@ impl VM {
             )
             && self.heap.method(method).attribute_chain.is_none()
         {
+            if self.product_optimization_mode == crate::compiler::lib::product_opt::ProductOptimizationMode::Enabled
+                && conditional.is_none()
+                && trait_dispatch.is_none()
+                && call_environment.is_none()
+                && let Some(result) = self.try_elide_virtual_rest_count(method, receiver_idx, view.positional_count(), view.labels(), rest)
+            {
+                result?;
+                return Ok(CallOutcome::Returned(self.stack.last().copied().unwrap_or_else(Value::nil)));
+            }
             self.reshape_rest_method_arguments(receiver_idx, view.positional_count(), view.labels(), rest)?;
             layout = None;
         }

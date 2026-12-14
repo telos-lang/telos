@@ -354,6 +354,7 @@ pub const fn runtime_intrinsic_shape_spec(
     const VECTOROBJECT: &[Shape] = &[Shape::VectorObject];
     const SLICEOBJECT: &[Shape] = &[Shape::SliceObject];
     const TUPLEVALUE: &[Shape] = &[Shape::TupleValue];
+    const TUPLEVALUEIMMEDIATEINT: &[Shape] = &[Shape::TupleValueImmediateInt];
     const BYTESOBJECT: &[Shape] = &[Shape::BytesObject];
     const BYTESOBJECTIMMEDIATEINT: &[Shape] = &[Shape::BytesObjectImmediateInt];
     const LISTOBJECTIMMEDIATEINT: &[Shape] = &[Shape::ListObjectImmediateInt];
@@ -373,7 +374,10 @@ pub const fn runtime_intrinsic_shape_spec(
         (Op::ArrayLength, UniverseKey::Array, NativeDispatch::Instance) if key.arm.is_empty() => Some((ARRAYOBJECT, Dom::Variable)),
         (Op::VectorLength, UniverseKey::Vector, NativeDispatch::Instance) if key.arm.is_empty() => Some((VECTOROBJECT, Dom::Variable)),
         (Op::SliceLength, UniverseKey::Slice, NativeDispatch::Instance) if key.arm.is_empty() => Some((SLICEOBJECT, Dom::Variable)),
-        (Op::TupleSize, UniverseKey::Tuple, NativeDispatch::Instance) if key.arm.is_empty() => Some((TUPLEVALUE, Dom::Variable)),
+        (Op::TupleSize | Op::TuplePositionalSize | Op::TupleLabeledSize, UniverseKey::Tuple, NativeDispatch::Instance) if key.arm.is_empty() => {
+            Some((TUPLEVALUE, Dom::Variable))
+        }
+        (Op::TupleLabelAt, UniverseKey::Tuple, NativeDispatch::Instance) if key.arm.is_empty() => Some((TUPLEVALUEIMMEDIATEINT, Dom::Variable)),
         (Op::BytesSize, UniverseKey::Bytes, NativeDispatch::Instance) if key.arm.is_empty() => Some((BYTESOBJECT, Dom::Variable)),
         (Op::BytesRawAt, UniverseKey::Bytes, NativeDispatch::Instance) if key.arm.is_empty() => Some((BYTESOBJECTIMMEDIATEINT, Dom::Variable)),
         (Op::ListRawAt, UniverseKey::List, NativeDispatch::Instance) if key.arm.is_empty() => Some((LISTOBJECTIMMEDIATEINT, Dom::Variable)),
@@ -551,6 +555,8 @@ pub fn validate_runtime_intrinsic_expectations(records: &[NativeSurfaceRecord]) 
             | Op::VectorLength
             | Op::SliceLength
             | Op::TupleSize
+            | Op::TuplePositionalSize
+            | Op::TupleLabeledSize
             | Op::BytesSize
             | Op::CharCodePoint
             | Op::CharUtf8Length
@@ -607,6 +613,11 @@ pub fn validate_runtime_intrinsic_expectations(records: &[NativeSurfaceRecord]) 
             Op::BytesRawAt | Op::ListRawAt | Op::ArrayRawAt | Op::VectorRawAt | Op::SliceRawAt => {
                 if !matches!(record.returns(), TypeExprSpec::Unknown | TypeExprSpec::Universe(UniverseKey::Int)) {
                     failures.push(format!("runtime_intrinsic {:?} has unexpected return type {:?}", operation, record.returns()));
+                }
+            }
+            Op::TupleLabelAt => {
+                if !matches!(record.returns(), TypeExprSpec::Universe(UniverseKey::Symbol)) {
+                    failures.push(format!("runtime_intrinsic {:?} requires Symbol return type", operation));
                 }
             }
         }

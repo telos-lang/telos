@@ -648,7 +648,10 @@ impl<'a> StaticSemanticFingerprinter<'a> {
             let data = self.values.get(current).map_err(|error| error.to_string())?;
             match data {
                 StaticValueData::Tuple(id) => {
-                    for child in self.values.get_tuple(*id).map_err(|error| error.to_string())? {
+                    for child in self.values.tuple_positionals(*id).map_err(|error| error.to_string())? {
+                        work.push((*child, false));
+                    }
+                    for child in self.values.tuple_labeled_values(*id).map_err(|error| error.to_string())? {
                         work.push((*child, false));
                     }
                 }
@@ -732,10 +735,20 @@ impl<'a> StaticSemanticFingerprinter<'a> {
             }
             StaticValueData::Tuple(id) => {
                 hash.write_u8(9);
-                let children = self.values.get_tuple(id).map_err(|error| error.to_string())?.to_vec();
-                hash.write_u32(children.len() as u32);
-                for child in children {
+                let positionals = self.values.tuple_positionals(id).map_err(|error| error.to_string())?.to_vec();
+                let labels = self.values.tuple_labels(id).map_err(|error| error.to_string())?.to_vec();
+                let labeled_values = self.values.tuple_labeled_values(id).map_err(|error| error.to_string())?.to_vec();
+                hash.write_u32(positionals.len() as u32);
+                for child in positionals {
                     hash.write_fingerprint(self.value(child)?);
+                }
+                if !labels.is_empty() {
+                    hash.write_u32(labels.len() as u32);
+                    for (label, child) in labels.into_iter().zip(labeled_values) {
+                        let spelling = self.values.get_symbol(label).ok_or_else(|| "unknown Tuple label".to_string())?;
+                        hash.write_bytes(spelling.as_bytes());
+                        hash.write_fingerprint(self.value(child)?);
+                    }
                 }
             }
             StaticValueData::Sequence(id) => {

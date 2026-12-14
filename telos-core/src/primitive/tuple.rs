@@ -75,7 +75,48 @@ pub fn tuple_from_list_internal(vm: &mut VM, _receiver: &Value, args: &[Value]) 
 /// Returns [`RuntimeError::Type`] if the receiver is not a `Tuple`.
 #[inline]
 pub(crate) fn tuple_raw_size_kernel(vm: &VM, receiver: Value) -> Option<Value> {
+    if let Some(meta) = receiver.as_obj().and_then(|id| vm.heap.as_metadata_tuple(id)) {
+        return Some(Value::int(meta.len as i64));
+    }
     vm.tuple_view_value(receiver).map(|v| v.len()).map(|len| Value::int(len as i64))
+}
+
+#[inline]
+pub(crate) fn tuple_raw_positional_size_kernel(vm: &VM, receiver: Value) -> Option<Value> {
+    if let Some(meta) = receiver.as_obj().and_then(|id| vm.heap.as_metadata_tuple(id)) {
+        return Some(Value::int(meta.len as i64));
+    }
+    vm.tuple_view_value(receiver).map(|v| Value::int(v.positional_len() as i64))
+}
+
+#[inline]
+pub(crate) fn tuple_raw_labeled_size_kernel(vm: &VM, receiver: Value) -> Option<Value> {
+    if receiver.as_obj().and_then(|id| vm.heap.as_metadata_tuple(id)).is_some() {
+        return Some(Value::int(0));
+    }
+    vm.tuple_view_value(receiver).map(|v| Value::int(v.labeled_len() as i64))
+}
+
+pub(crate) fn tuple_raw_label_at_immediate_kernel(vm: &VM, receiver: Value, index: i64) -> PhResult<Option<Value>> {
+    use super::index::{NormalizedIndex, normalize_immediate_element_index};
+    if receiver.as_obj().and_then(|id| vm.heap.as_metadata_tuple(id)).is_some() {
+        return Err(RuntimeError::Internal("Tuple rawLabelAt index is out of range".to_string()).into());
+    }
+    let Some(tuple) = vm.tuple_view_value(receiver) else {
+        return Ok(None);
+    };
+    let len = tuple.labels().len();
+    match normalize_immediate_element_index(index, len) {
+        NormalizedIndex::Valid(idx) => {
+            let label = tuple
+                .labels()
+                .get(idx)
+                .copied()
+                .ok_or_else(|| RuntimeError::Internal("Tuple rawLabelAt index is out of range".to_string()))?;
+            Ok(Some(Value::symbol(label)))
+        }
+        NormalizedIndex::OutOfRange => Err(RuntimeError::Internal("Tuple rawLabelAt index is out of range".to_string()).into()),
+    }
 }
 
 #[telos_native_macros::primitive(Tuple, "rawSize", params = [], returns = Int, types = "() -> Int", visibility = internal, effects = pure, runtime_intrinsic = TupleSize)]
@@ -95,11 +136,16 @@ pub fn tuple_raw_size(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResul
 /// representations and inconsistent carrier storage are errors, not misses.
 /// The source-typed native path must not inherit the Float compatibility
 /// accepted by the general sequence-index helper.
-pub(crate) fn tuple_integer_lookup(vm: &VM, receiver: Value, key: Value) -> PhResult<Option<Value>> {
+pub(crate) fn tuple_integer_lookup(vm: &mut VM, receiver: Value, key: Value) -> PhResult<Option<Value>> {
     use super::index::{NormalizedIndex, normalize_immediate_element_index};
     use num_traits::ToPrimitive;
 
-    let tuple = expect_tuple_view(vm, &receiver)?;
+    let meta_info = receiver.as_obj().and_then(|id| vm.heap.as_metadata_tuple(id).cloned());
+    let total_len = if let Some(ref meta) = meta_info {
+        meta.len as usize
+    } else {
+        expect_tuple_view(vm, &receiver)?.len()
+    };
     let index = if let Some(index) = key.as_int() {
         index
     } else if let Some(index) = key.as_obj().and_then(|id| vm.heap.as_large_int(id)) {
@@ -115,17 +161,34 @@ pub(crate) fn tuple_integer_lookup(vm: &VM, receiver: Value, key: Value) -> PhRe
         .into());
     };
 
-    match normalize_immediate_element_index(index, tuple.len()) {
+    match normalize_immediate_element_index(index, total_len) {
         NormalizedIndex::OutOfRange => Ok(None),
-        NormalizedIndex::Valid(index) => tuple
-            .get(index)
-            .map(Some)
-            .ok_or_else(|| RuntimeError::Internal("Tuple carrier is inconsistent with its visible shape".into()).into()),
+        NormalizedIndex::Valid(index) => {
+            if let Some(meta) = meta_info {
+                let abs_index = meta
+                    .start
+                    .checked_add(index as u32)
+                    .ok_or_else(|| RuntimeError::Internal("MetadataTuple index overflow".into()))?;
+                crate::typing::descriptor_materialize::materialize_metadata_tuple_element(vm, meta.sequence_id, abs_index).map(Some)
+            } else {
+                expect_tuple_view(vm, &receiver)?
+                    .get(index)
+                    .map(Some)
+                    .ok_or_else(|| RuntimeError::Internal("Tuple carrier is inconsistent with its visible shape".into()).into())
+            }
+        }
     }
 }
 
 /// Strict Symbol-only lookup over the Tuple's labeled lane.
 pub(crate) fn tuple_symbol_lookup(vm: &VM, receiver: Value, key: Value) -> PhResult<Option<Value>> {
+    if receiver.as_obj().and_then(|id| vm.heap.as_metadata_tuple(id)).is_some() {
+        let _ = key.as_symbol().map_err(|_| RuntimeError::Type {
+            expected: "Symbol",
+            found: key.type_name(),
+        })?;
+        return Ok(None);
+    }
     let tuple = expect_tuple_view(vm, &receiver)?;
     let label = key.as_symbol().map_err(|_| RuntimeError::Type {
         expected: "Symbol",
@@ -858,7 +921,12 @@ fn normalize_range_slice_value(vm: &VM, value: Value, size: usize, inclusive: bo
     effects = pure
 )]
 pub fn tuple_subscript_range(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    let size = expect_tuple_view(vm, receiver)?.len();
+    let meta_info = receiver.as_obj().and_then(|id| vm.heap.as_metadata_tuple(id).cloned());
+    let size = if let Some(ref meta) = meta_info {
+        meta.len as usize
+    } else {
+        expect_tuple_view(vm, receiver)?.len()
+    };
     let Some(range) = args[0].as_obj().and_then(|id| vm.heap.as_range(id)).copied() else {
         return Err(RuntimeError::Type {
             expected: "Range",
@@ -889,20 +957,31 @@ pub fn tuple_subscript_range(vm: &mut VM, receiver: &Value, args: &[Value]) -> P
         return Ok(*receiver);
     }
 
+    if let Some(meta) = meta_info {
+        let new_start = meta
+            .start
+            .checked_add(start as u32)
+            .ok_or_else(|| RuntimeError::Internal("MetadataTuple slice offset overflow".into()))?;
+        return Ok(Value::obj(
+            vm.heap.alloc_metadata_tuple(meta.sequence_id, new_start, (end - start) as u32),
+        ));
+    }
+
     let tuple = expect_tuple_view(vm, receiver)?;
     let positional_len = tuple.positional_len();
     let pos_start = start.min(positional_len);
     let pos_end = end.min(positional_len);
     let lab_start = start.saturating_sub(positional_len);
     let lab_end = end.saturating_sub(positional_len);
-    let values = tuple.values();
-    let labels = tuple.labels();
-    let positionals = values[pos_start..pos_end].to_vec();
-    let mut labeled = Vec::with_capacity(lab_end - lab_start);
-    for offset in lab_start..lab_end {
-        labeled.push((labels[offset], values[positional_len + offset]));
-    }
-    finish_tuple(vm, positionals, labeled).map_err(|error| crate::product::runtime_error(vm, "Tuple label", error).into())
+    crate::product::finish_tuple_slice(
+        vm,
+        *receiver,
+        pos_start as u32,
+        (pos_end - pos_start) as u32,
+        lab_start as u32,
+        (lab_end - lab_start) as u32,
+    )
+    .map_err(|error| crate::product::runtime_error(vm, "Tuple slice", error).into())
 }
 
 #[telos_native_macros::primitive(Tuple, "rawAt(_)", visibility = internal)]
@@ -910,13 +989,18 @@ pub fn tuple_raw_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<V
     tuple_integer_lookup(vm, *receiver, args[0])?.ok_or_else(|| RuntimeError::Internal("Tuple rawAt index is out of range".into()).into())
 }
 
-#[telos_native_macros::primitive(Tuple, "rawPositionalSize", visibility = internal)]
+#[telos_native_macros::primitive(Tuple, "rawPositionalSize", params = [], returns = Int, types = "() -> Int", visibility = internal, effects = pure, runtime_intrinsic = TuplePositionalSize)]
 pub fn tuple_raw_positional_size(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let len = expect_tuple_view(vm, receiver)?.positional_len();
-    Ok(Value::int(len as i64))
+    tuple_raw_positional_size_kernel(vm, *receiver).ok_or_else(|| {
+        RuntimeError::Type {
+            expected: "Tuple",
+            found: receiver.type_name(),
+        }
+        .into()
+    })
 }
 
-#[telos_native_macros::primitive(Tuple, "rawLabelAt(_)", visibility = internal)]
+#[telos_native_macros::primitive(Tuple, "rawLabelAt(_)", params = [Int], returns = Symbol, types = "(Int) -> Symbol", visibility = internal, effects = pure, runtime_intrinsic = TupleLabelAt)]
 pub fn tuple_raw_label_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let tuple = expect_tuple_view(vm, receiver)?;
     let len = tuple.labels().len();
@@ -935,12 +1019,19 @@ pub fn tuple_raw_label_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRe
 
 #[telos_native_macros::primitive(Tuple, "rawPositionals", visibility = internal)]
 pub fn tuple_raw_positionals(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    if let Some(id) = receiver.as_obj().filter(|id| vm.heap.as_metadata_tuple(*id).is_some()) {
+        let values = crate::typing::descriptor_materialize::materialize_metadata_tuple_all(vm, id)?;
+        return finish_tuple(vm, values, Vec::new()).map_err(|error| crate::product::runtime_error(vm, "Tuple label", error).into());
+    }
     let values = expect_tuple_view(vm, receiver)?.positionals();
     finish_tuple(vm, values, Vec::new()).map_err(|error| crate::product::runtime_error(vm, "Tuple label", error).into())
 }
 
 #[telos_native_macros::primitive(Tuple, "rawLabeled", visibility = internal)]
 pub fn tuple_raw_labeled(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    if receiver.as_obj().and_then(|id| vm.heap.as_metadata_tuple(id)).is_some() {
+        return Ok(Value::unit());
+    }
     let entries = expect_tuple_view(vm, receiver)?.labeled_entries();
     finish_tuple(vm, Vec::new(), entries).map_err(|error| crate::product::runtime_error(vm, "Tuple label", error).into())
 }
@@ -1004,16 +1095,16 @@ mod tests {
             (-4, None),
             (3, None),
         ] {
-            assert_eq!(tuple_integer_lookup(&vm, tuple, Value::int(key)).unwrap(), expected.map(Value::int));
+            assert_eq!(tuple_integer_lookup(&mut vm, tuple, Value::int(key)).unwrap(), expected.map(Value::int));
         }
         for index in [BigInt::from(1u8) << 100usize, -(BigInt::from(1u8) << 100usize)] {
             let key = Value::obj(vm.heap.alloc(Object::LargeInt(index)));
-            assert_eq!(tuple_integer_lookup(&vm, tuple, key).unwrap(), None);
+            assert_eq!(tuple_integer_lookup(&mut vm, tuple, key).unwrap(), None);
         }
-        assert!(tuple_integer_lookup(&vm, tuple, Value::float(1.0)).is_err());
-        assert!(tuple_integer_lookup(&vm, tuple, Value::symbol(label)).is_err());
-        assert_eq!(tuple_integer_lookup(&vm, Value::unit(), Value::int(-1)).unwrap(), None);
-        assert!(tuple_integer_lookup(&vm, Value::int(0), Value::int(0)).is_err());
+        assert!(tuple_integer_lookup(&mut vm, tuple, Value::float(1.0)).is_err());
+        assert!(tuple_integer_lookup(&mut vm, tuple, Value::symbol(label)).is_err());
+        assert_eq!(tuple_integer_lookup(&mut vm, Value::unit(), Value::int(-1)).unwrap(), None);
+        assert!(tuple_integer_lookup(&mut vm, Value::int(0), Value::int(0)).is_err());
     }
 
     #[test]
@@ -1176,5 +1267,80 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn stable_tuple_g7_tuple_slice_root_view_gc_exactness_and_parity() {
+        let mut vm = VM::new();
+        let ready = vm.interner.intern("ready");
+        let hidden = vm.interner.intern("hidden");
+        let name = vm.interner.intern("name");
+        let name_str = vm.alloc_string_value("telos".into());
+        let tuple = crate::product::finish_tuple(
+            &mut vm,
+            vec![Value::int(10), Value::int(20)],
+            vec![(hidden, Value::int(99)), (ready, Value::bool(true)), (name, name_str)],
+        )
+        .unwrap();
+        let root_id = tuple.as_obj().unwrap();
+        assert!(vm.heap.as_tuple(root_id).is_some(), "root must be compact TupleObject");
+
+        let make_range = |vm: &mut VM, lower: Option<Value>, upper: Option<Value>, upper_inclusive: bool| {
+            Value::obj(vm.heap.alloc(Object::Range(crate::heap::RangeObject::new(lower, upper, upper_inclusive))))
+        };
+        // Cross-lane slice [1, 4) -> (20, hidden: 99, ready: true)
+        let r14 = make_range(&mut vm, Some(Value::int(1)), Some(Value::int(4)), false);
+        let slice1 = tuple_subscript_range(&mut vm, &tuple, &[r14]).unwrap();
+        let slice1_id = slice1.as_obj().unwrap();
+        assert!(vm.heap.as_tuple_slice(slice1_id).is_some(), "slice must be TupleSliceObject");
+        assert_eq!(slice1.class(&vm), vm.universe.classes.tuple_class);
+
+        // Nested slice [1, 3) on slice1 -> (hidden: 99, ready: true)
+        // Must compose directly to root_id (no slice-of-slice chain)!
+        let r13 = make_range(&mut vm, Some(Value::int(1)), Some(Value::int(3)), false);
+        let slice2 = tuple_subscript_range(&mut vm, &slice1, &[r13]).unwrap();
+        let slice2_id = slice2.as_obj().unwrap();
+        let slice2_obj = vm.heap.as_tuple_slice(slice2_id).expect("nested slice must be TupleSliceObject");
+        assert_eq!(slice2_obj.root(), root_id, "nested slice must point directly to ultimate root");
+        assert_eq!(slice2_obj.positional_start(), 2);
+        assert_eq!(slice2_obj.positional_len(), 0);
+        assert_eq!(slice2_obj.labeled_start(), 0);
+        assert_eq!(slice2_obj.labeled_len(), 2);
+
+        // Hidden label `name` must NOT be visible on slice2.
+        let view2 = expect_tuple_view(&vm, &slice2).unwrap();
+        assert_eq!(view2.positional_len(), 0);
+        assert_eq!(view2.labeled_len(), 2);
+        assert_eq!(view2.labels(), &[hidden, ready]);
+        assert_eq!(view2.get_label(name), None);
+        assert_eq!(view2.get_label(ready), Some(Value::bool(true)));
+
+        // Structural exactness / equality parity with dense Tuple (hidden: 99, ready: true).
+        let dense_eq = crate::product::finish_tuple(&mut vm, vec![], vec![(hidden, Value::int(99)), (ready, Value::bool(true))]).unwrap();
+        assert!(vm.semantic_same(slice2, dense_eq).unwrap(), "slice must be semantically equal to dense tuple");
+        assert!(vm.semantic_same(dense_eq, slice2).unwrap());
+        assert!(!vm.semantic_same(slice2, tuple).unwrap());
+
+        // Lazy runtime type reconstruction must match visible shape, not root.
+        let slice2_ty = crate::typing::reify::runtime_type_of_value(&mut vm, slice2);
+        let dense_ty = crate::typing::reify::runtime_type_of_value(&mut vm, dense_eq);
+        assert!(
+            crate::typing::inspect::equivalent(&vm.runtime_typing_context, &vm.typing_registry, slice2_ty, dense_ty),
+            "slice runtime type must match visible dense tuple shape"
+        );
+
+        // Malformed slice offsets fail cleanly at finish_tuple_slice and tuple_view.
+        assert!(crate::product::finish_tuple_slice(&mut vm, tuple, 2, 1, 0, 0).is_err());
+        assert!(crate::product::finish_tuple_slice(&mut vm, tuple, 0, 0, 3, 1).is_err());
+        assert!(crate::product::finish_tuple_slice(&mut vm, Value::int(1), 0, 1, 0, 0).is_err());
+
+        // GC stress: keep only slice2 rooted (drop root tuple and slice1); root_id must survive!
+        vm.push_root_for_test(slice2);
+        vm.force_gc();
+        let popped = vm.pop_root_for_test().unwrap();
+        assert_eq!(popped, slice2);
+        let view_after_gc = expect_tuple_view(&vm, &popped).unwrap();
+        assert_eq!(view_after_gc.get_label(ready), Some(Value::bool(true)));
+        assert_eq!(view_after_gc.get_label(hidden), Some(Value::int(99)));
     }
 }

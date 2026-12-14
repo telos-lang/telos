@@ -1344,7 +1344,7 @@ impl VM {
                 self.stack.push(descriptor);
                 generics.push(descriptor);
             }
-            crate::product::finish_pack_value(self, generics, Vec::new())
+            crate::product::finish_tuple_value(self, generics, Vec::new())
         })();
         self.truncate_native_roots(roots);
         result

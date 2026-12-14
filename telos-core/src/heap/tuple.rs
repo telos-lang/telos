@@ -40,3 +40,64 @@ impl TupleObject {
         &self.storage
     }
 }
+
+/// An immutable O(1) root-relative view over an existing [`TupleObject`].
+///
+/// Shares the `Tuple` language class and value semantics while keeping
+/// [`TupleObject`] compact for dense roots. Nested slices always compose
+/// directly against the ultimate root `TupleObject`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TupleSliceObject {
+    root: super::ObjRef,
+    positional_start: u32,
+    positional_len: u32,
+    labeled_start: u32,
+    labeled_len: u32,
+}
+
+impl TupleSliceObject {
+    pub(crate) fn new(root: super::ObjRef, positional_start: u32, positional_len: u32, labeled_start: u32, labeled_len: u32) -> Self {
+        Self {
+            root,
+            positional_start,
+            positional_len,
+            labeled_start,
+            labeled_len,
+        }
+    }
+
+    pub fn root(&self) -> super::ObjRef {
+        self.root
+    }
+
+    pub fn positional_start(&self) -> u32 {
+        self.positional_start
+    }
+
+    pub fn positional_len(&self) -> u32 {
+        self.positional_len
+    }
+
+    pub fn labeled_start(&self) -> u32 {
+        self.labeled_start
+    }
+
+    pub fn labeled_len(&self) -> u32 {
+        self.labeled_len
+    }
+
+    pub fn total_len(&self) -> u32 {
+        self.positional_len + self.labeled_len
+    }
+}
+
+/// An immutable lazy `Tuple` backed by a committed metadata descriptor sequence.
+///
+/// Shares the `Tuple` language class and value semantics while deferring
+/// `TypeDescriptor` element materialization until an individual coordinate is read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MetadataTupleObject {
+    pub sequence_id: u32,
+    pub start: u32,
+    pub len: u32,
+}

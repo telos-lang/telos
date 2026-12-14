@@ -10,7 +10,6 @@ from universe.diagnostic.error import MessageNotUnderstood
 from universe.diagnostic.iteration import ZipLengthMismatchError
 from .diagnostic.type_error import TypeCheckSite, TypeError
 from universe.message import Message
-from universe.pack import Pack
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector, SelectorBase, SelectorKind
 
@@ -274,7 +273,7 @@ impl<***Es> Tuple<***Es> {
   /// @returns The element for the matching label.
   /// @raises MessageNotUnderstood — When the message has arguments or its label is absent.
   /// @raises TypeError — When the element does not satisfy `R`.
-  doesNotUnderstand<TSel <: Selector, A <: Pack<***: Any>, R>(
+  doesNotUnderstand<TSel <: Selector, A <: (***: Any), R>(
     _ message: Message<TSel, A, R>
   ) -> R {
     match message.selector.kind {

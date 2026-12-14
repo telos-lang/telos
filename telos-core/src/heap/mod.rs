@@ -113,7 +113,7 @@ pub use slice::{SliceError, SliceObject};
 pub(crate) use storage_cell::{CellAccess, NativeStorageCell, StorageCellObject, StorageLocator};
 pub use string::StringObject;
 pub use trace::{trace_frame, trace_object};
-pub use tuple::TupleObject;
+pub use tuple::{MetadataTupleObject, TupleObject, TupleSliceObject};
 pub use typing::{TypingObject, TypingPayload};
 pub use upvalue::Upvalue;
 pub use vector::VectorObject;
@@ -661,6 +661,29 @@ impl Heap {
         self.insert(Object::Tuple(TupleObject::new(descriptor, storage)))
     }
 
+    /// Allocates an O(1) [`Object::TupleSlice`] over an existing root [`TupleObject`].
+    pub(crate) fn alloc_tuple_slice(
+        &mut self,
+        root: ObjRef,
+        positional_start: u32,
+        positional_len: u32,
+        labeled_start: u32,
+        labeled_len: u32,
+    ) -> ObjRef {
+        self.insert(Object::TupleSlice(TupleSliceObject::new(
+            root,
+            positional_start,
+            positional_len,
+            labeled_start,
+            labeled_len,
+        )))
+    }
+
+    /// Allocates a lazy [`Object::MetadataTuple`] over a committed metadata sequence.
+    pub(crate) fn alloc_metadata_tuple(&mut self, sequence_id: u32, start: u32, len: u32) -> ObjRef {
+        self.insert(Object::MetadataTuple(MetadataTupleObject { sequence_id, start, len }))
+    }
+
     /// Allocates a positive-arity [`Object::Record`].
     pub(crate) fn alloc_record_nonempty(
         &mut self,
@@ -801,7 +824,7 @@ impl Heap {
             Some(Object::Bijection(_)) => "Bijection",
             Some(Object::PersistentHashNode(_)) => "PersistentHashNode",
             Some(Object::Bytes(_)) => "Bytes",
-            Some(Object::Tuple(_)) => "Tuple",
+            Some(Object::Tuple(_)) | Some(Object::TupleSlice(_)) | Some(Object::MetadataTuple(_)) => "Tuple",
             Some(Object::Record(_)) => "Record",
             Some(Object::Pack(_)) => "Pack",
             Some(Object::Range(_)) => "Range",

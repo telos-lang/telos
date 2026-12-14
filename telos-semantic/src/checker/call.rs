@@ -6905,7 +6905,7 @@ fn apply_resolved_callable_unnormalized_inner(
         }];
         refined = target.clone();
         if let Some(row) = observation {
-            if row.requires_executable_result()
+            if (row.requires_executable_result() || ctx.phase != crate::checker::context::EvaluationPhase::Runtime)
                 && let Some((_, result)) = row.recipe_types()
             {
                 refined.signature.return_type = refined.signature.return_type.map_type(|_| result);

@@ -2218,7 +2218,7 @@ fn typing_context_for(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResul
             }
             let ctx = alloc_context_with_capabilities(vm, profile, caps)?;
             return alloc_variant(vm, "TypingKnown", Some(ctx));
-        } else if let Some(tuple_id) = arg.as_obj().and_then(|obj| vm.heap.as_tuple(obj).map(|_| obj)) {
+        } else if let Some(tuple_id) = arg.as_obj().and_then(|obj| vm.heap.is_tuple_like(obj).then_some(obj)) {
             let values = vm
                 .tuple_view(tuple_id)
                 .ok_or_else(|| RuntimeError::Internal("Tuple descriptor is unavailable".to_string()))?
@@ -2517,7 +2517,7 @@ fn typing_context_record_of(vm: &mut VM, receiver: &Value, args: &[Value]) -> Ph
     })?;
 
     let mut fields = Vec::new();
-    if let Some(tuple_id) = fields_arg.as_obj().filter(|id| vm.heap.as_tuple(*id).is_some()) {
+    if let Some(tuple_id) = fields_arg.as_obj().filter(|id| vm.heap.is_tuple_like(*id)) {
         let items = vm
             .tuple_view(tuple_id)
             .ok_or_else(|| RuntimeError::Internal("Tuple descriptor is unavailable".to_string()))?

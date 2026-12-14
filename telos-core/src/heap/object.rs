@@ -22,7 +22,9 @@ use crate::heap::RangeObject;
 use crate::heap::RecordObject;
 use crate::heap::SliceObject;
 use crate::heap::StringObject;
+use crate::heap::MetadataTupleObject;
 use crate::heap::TupleObject;
+use crate::heap::TupleSliceObject;
 use crate::heap::Upvalue;
 use crate::interner::Symbol;
 use crate::method::MethodObject;
@@ -170,6 +172,10 @@ pub enum Object {
     /// collection-protocol law 4) — the opposite corner of the mutability
     /// axis from [`Object::List`]/[`Object::MutMap`]/[`Object::MutSet`].
     Tuple(TupleObject),
+    /// An immutable O(1) root-relative slice view over a [`TupleObject`].
+    TupleSlice(TupleSliceObject),
+    /// An immutable lazy `Tuple` over a committed metadata descriptor sequence.
+    MetadataTuple(MetadataTupleObject),
     /// A native immutable labeled product. Boxed to preserve arena slot size.
     Record(Box<RecordObject>),
     /// A native immutable first-class Pack object (root or slice). Boxed to preserve arena slot size.

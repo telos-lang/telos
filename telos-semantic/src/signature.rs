@@ -94,10 +94,8 @@ impl ParameterContract {
                         RestMode::Complete => (AnonymousTupleRemainder::Unconstrained, AnonymousTupleRemainder::Unconstrained),
                         RestMode::None => unreachable!(),
                     };
-                    match store.open_pack(Box::default(), pos_rem, lab_rem) {
-                        Ok(ty) => DeclaredTypeFact::known(TypeTerm::Canonical(ty), DeclaredTypeBasis::DeclarationSemantics),
-                        Err(_) => DeclaredTypeFact::unknown(UnknownReason::SuppressedByInvalidCause),
-                    }
+                    let ty = store.open_tuple(Box::default(), pos_rem, lab_rem);
+                    DeclaredTypeFact::known(TypeTerm::Canonical(ty), DeclaredTypeBasis::DeclarationSemantics)
                 }
                 RestValueContract::Element(fact) => {
                     let Some(elem_ty) = fact.canonical_type() else {
@@ -113,10 +111,8 @@ impl ParameterContract {
                         RestMode::Complete => (AnonymousTupleRemainder::Typed(elem_ty), AnonymousTupleRemainder::Typed(elem_ty)),
                         RestMode::None => unreachable!(),
                     };
-                    match store.open_pack(Box::default(), pos_rem, lab_rem) {
-                        Ok(ty) => DeclaredTypeFact::known(TypeTerm::Canonical(ty), DeclaredTypeBasis::DeclarationSemantics),
-                        Err(_) => DeclaredTypeFact::unknown(UnknownReason::SuppressedByInvalidCause),
-                    }
+                    let ty = store.open_tuple(Box::default(), pos_rem, lab_rem);
+                    DeclaredTypeFact::known(TypeTerm::Canonical(ty), DeclaredTypeBasis::DeclarationSemantics)
                 }
                 RestValueContract::Lane(lane_id) if store.is_whole_pack_lane(*lane_id) => {
                     DeclaredTypeFact::known(TypeTerm::Canonical(*lane_id), DeclaredTypeBasis::DeclarationSemantics)
@@ -126,7 +122,7 @@ impl ParameterContract {
                         let Ok(empty_labeled) = store.labeled_type_pack(Box::default()) else {
                             return DeclaredTypeFact::unknown(UnknownReason::SuppressedByInvalidCause);
                         };
-                        match store.pack_from_packs(*lane_id, empty_labeled) {
+                        match store.tuple_from_packs(*lane_id, empty_labeled) {
                             Ok(ty) => DeclaredTypeFact::known(TypeTerm::Canonical(ty), DeclaredTypeBasis::DeclarationSemantics),
                             Err(_) => DeclaredTypeFact::unknown(UnknownReason::SuppressedByInvalidCause),
                         }
@@ -135,7 +131,7 @@ impl ParameterContract {
                         let Ok(empty_pos) = store.type_pack(Box::default()) else {
                             return DeclaredTypeFact::unknown(UnknownReason::SuppressedByInvalidCause);
                         };
-                        match store.pack_from_packs(empty_pos, *lane_id) {
+                        match store.tuple_from_packs(empty_pos, *lane_id) {
                             Ok(ty) => DeclaredTypeFact::known(TypeTerm::Canonical(ty), DeclaredTypeBasis::DeclarationSemantics),
                             Err(_) => DeclaredTypeFact::unknown(UnknownReason::SuppressedByInvalidCause),
                         }
@@ -147,7 +143,7 @@ impl ParameterContract {
                         let Ok(lab) = store.project_labeled(*lane_id) else {
                             return DeclaredTypeFact::unknown(UnknownReason::SuppressedByInvalidCause);
                         };
-                        match store.pack_from_packs(pos, lab) {
+                        match store.tuple_from_packs(pos, lab) {
                             Ok(ty) => DeclaredTypeFact::known(TypeTerm::Canonical(ty), DeclaredTypeBasis::DeclarationSemantics),
                             Err(_) => DeclaredTypeFact::unknown(UnknownReason::SuppressedByInvalidCause),
                         }

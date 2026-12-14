@@ -986,6 +986,15 @@ enum Work<'a> {
     PopOperationalStatement,
     PushUnit,
     FinishTuple(usize),
+    FinishStaticTupleSlice {
+        has_lower: bool,
+        has_upper: bool,
+        inclusive: bool,
+    },
+    FinishStaticTupleLookup {
+        operation: crate::core_surface::tuple_calls::CanonicalTupleCallOperation,
+        option_result: Option<TypeId>,
+    },
     FinishOperationalSequence(crate::types::id::TypeId, usize),
     FinishOperationalConstruction(crate::static_definition::OperationalTarget, crate::types::id::TypeId, usize),
     FinishOperationalMemberProjection(Box<str>),
@@ -2207,12 +2216,18 @@ impl<'a> StaticEvaluator<'a> {
                 let data = self.values.get(value).map_err(Stop::from)?.clone();
                 match (admission, data) {
                     (TupleExpansionAdmission::Tuple, StaticValueData::Tuple(tuple_id)) => {
-                        let tuple = self.values.get_tuple_data(tuple_id).map_err(Stop::from)?.clone();
                         if include_pos {
-                            accumulator.positionals.extend(tuple.positionals.iter().copied().map(StaticEvalTerm::Value));
+                            accumulator.positionals.extend(
+                                self.values
+                                    .tuple_positionals(tuple_id)
+                                    .map_err(Stop::from)?
+                                    .iter()
+                                    .copied()
+                                    .map(StaticEvalTerm::Value),
+                            );
                         }
                         if include_lab {
-                            for (symbol, value) in tuple.labels.iter().copied().zip(tuple.labeled_values.iter().copied()) {
+                            for (symbol, value) in self.values.tuple_labeled(tuple_id).map_err(Stop::from)? {
                                 let spelling = self
                                     .values
                                     .get_symbol(symbol)
@@ -2267,10 +2282,11 @@ impl<'a> StaticEvaluator<'a> {
                         Ok(())
                     }
                     (TupleExpansionAdmission::Iteration { .. }, StaticValueData::Tuple(tuple_id)) if include_pos && !include_lab => {
-                        let tuple = self.values.get_tuple_data(tuple_id).map_err(Stop::from)?;
+                        let pos = self.values.tuple_positionals(tuple_id).map_err(Stop::from)?;
+                        let lab = self.values.tuple_labeled_values(tuple_id).map_err(Stop::from)?;
                         accumulator
                             .positionals
-                            .extend(tuple.positionals.iter().chain(tuple.labeled_values.iter()).copied().map(StaticEvalTerm::Value));
+                            .extend(pos.iter().chain(lab.iter()).copied().map(StaticEvalTerm::Value));
                         Ok(())
                     }
                     (TupleExpansionAdmission::Iteration { .. }, StaticValueData::Pack(pack_id)) if include_pos && !include_lab => {
@@ -2467,6 +2483,87 @@ impl<'a> StaticEvaluator<'a> {
 
     pub(crate) fn intern_tuple_static_values(&mut self, elements: Vec<StaticValueRef>) -> Result<StaticValueRef, Stop> {
         self.intern_tuple_static_lanes(elements, Vec::new())
+    }
+
+    fn evaluate_static_tuple_call(
+        &self,
+        receiver: &'a Expr,
+        arg: &'a Expr,
+        obs: &crate::core_surface::tuple_calls::TupleAtSourceObservation,
+        work: &mut Vec<Work<'a>>,
+    ) -> Result<bool, Stop> {
+        use crate::core_surface::tuple_calls::CanonicalTupleCallOperation as Op;
+        let op = obs.contract().operation();
+        match op {
+            Op::RangeSlice => {
+                let Expr::Range(range_expr) = arg else {
+                    return Ok(false);
+                };
+                work.push(Work::FinishStaticTupleSlice {
+                    has_lower: range_expr.lower.is_some(),
+                    has_upper: range_expr.upper.is_some(),
+                    inclusive: range_expr.upper_inclusive,
+                });
+                if let Some(upper) = &range_expr.upper {
+                    work.push(Work::Evaluate(upper));
+                }
+                if let Some(lower) = &range_expr.lower {
+                    work.push(Work::Evaluate(lower));
+                }
+                work.push(Work::Evaluate(receiver));
+                Ok(true)
+            }
+            Op::RaisingIntegerLookup | Op::RaisingSymbolLookup | Op::SafeIntegerLookup | Op::SafeSymbolLookup => {
+                let option_result = match op {
+                    Op::SafeIntegerLookup | Op::SafeSymbolLookup => obs.result().and_then(|o| match o {
+                        crate::types::tuple_calculus::Observation::Resolved(r) => Some(r.result()),
+                        _ => None,
+                    }),
+                    _ => None,
+                };
+                work.push(Work::FinishStaticTupleLookup {
+                    operation: op,
+                    option_result,
+                });
+                work.push(Work::Evaluate(arg));
+                work.push(Work::Evaluate(receiver));
+                Ok(true)
+            }
+        }
+    }
+
+    fn build_static_tuple_option_result(&mut self, result_type: TypeId, payload: Option<StaticValueRef>) -> Result<StaticValueRef, Stop> {
+        let (_, enums) = self.semantic_tables.ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        let Some((option_decl, _)) = types.applied_nominal_parts(result_type) else {
+            return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+        };
+        let enum_info = enums
+            .enum_info(&option_decl)
+            .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        let target_name = if payload.is_some() { "Some" } else { "None" };
+        let variant = enum_info
+            .variants
+            .iter()
+            .find(|v| v.selector.name() == Some(target_name))
+            .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?
+            .clone();
+        let fields = match payload {
+            Some(value) => {
+                let vinfo = enums
+                    .variant_info(&variant)
+                    .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                let field_id = vinfo
+                    .fields
+                    .first()
+                    .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?
+                    .id
+                    .clone();
+                vec![(field_id, value)]
+            }
+            None => Vec::new(),
+        };
+        self.intern_variant_static_value(&variant, result_type, fields)
     }
 
     pub(crate) fn intern_tuple_static_lanes(
@@ -2746,17 +2843,16 @@ impl<'a> StaticEvaluator<'a> {
                                         }
                                     }
                                     StaticValueData::Tuple(tuple_id) => {
-                                        let tuple = self.values.get_tuple_data(tuple_id).map_err(Stop::from)?.clone();
                                         if include_pos {
                                             if !labels.is_empty() {
                                                 return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
                                             }
-                                            for v in tuple.positionals.iter().copied() {
+                                            for v in self.values.tuple_positionals(tuple_id).map_err(Stop::from)?.iter().copied() {
                                                 positionals.push(StaticEvalTerm::Value(v));
                                             }
                                         }
                                         if include_lab {
-                                            for (symbol, value) in tuple.labels.iter().copied().zip(tuple.labeled_values.iter().copied()) {
+                                            for (symbol, value) in self.values.tuple_labeled(tuple_id).map_err(Stop::from)? {
                                                 let name = self
                                                     .values
                                                     .get_symbol(symbol)
@@ -3985,7 +4081,7 @@ impl<'a> StaticEvaluator<'a> {
                                 },
                             }
                         }
-                        Expr::Index(_) => {
+                        Expr::Index(index) => {
                             let id = self.expression_id(expression.range())?;
                             let analysis = self
                                 .find_expression_analysis(id)
@@ -4012,7 +4108,15 @@ impl<'a> StaticEvaluator<'a> {
                                     };
                                     stack.push(value);
                                 }
-                                _ => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+                                _ => {
+                                    if let (Some(obs), [telos_ast::ast::PackItem::Positional { expr: arg, .. }]) =
+                                        (analysis.tuple_at_source_observation.clone(), index.args.as_slice())
+                                        && self.evaluate_static_tuple_call(&index.object, arg, &obs, &mut work)?
+                                    {
+                                        continue;
+                                    }
+                                    return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                                }
                             }
                         }
                         Expr::TypeForm(annotation) => {
@@ -4221,6 +4325,13 @@ impl<'a> StaticEvaluator<'a> {
                         Expr::MethodCall(call) => {
                             let id = self.expression_id(expression.range())?;
                             let Some(construction) = self.body.static_constructions().get(&id) else {
+                                if let Some(analysis) = self.find_expression_analysis(id)
+                                    && let (Some(obs), [telos_ast::ast::PackItem::Positional { expr: arg, .. }]) =
+                                        (analysis.tuple_at_source_observation.clone(), call.args.as_slice())
+                                    && self.evaluate_static_tuple_call(&call.object, arg, &obs, &mut work)?
+                                {
+                                    continue;
+                                }
                                 if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
                                     eprintln!(
                                         "static method-shaped construction has no checked construction: id={id:?} range={:?} call={call:?}",
@@ -5094,6 +5205,111 @@ impl<'a> StaticEvaluator<'a> {
                     };
                     let elements = stack.split_off(start);
                     stack.push(self.values.intern_tuple(elements).map_err(Stop::from)?);
+                }
+                Work::FinishStaticTupleSlice {
+                    has_lower,
+                    has_upper,
+                    inclusive,
+                } => {
+                    if inclusive && !has_upper {
+                        return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                    }
+                    let upper = if has_upper {
+                        Some(stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?)
+                    } else {
+                        None
+                    };
+                    let lower = if has_lower {
+                        Some(stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?)
+                    } else {
+                        None
+                    };
+                    let receiver = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    let (pos_len, lab_len) = match *self.values.get(receiver).map_err(Stop::from)? {
+                        StaticValueData::Unit => (0usize, 0usize),
+                        StaticValueData::Tuple(id) => {
+                            let data = self.values.get_tuple_data(id).map_err(Stop::from)?;
+                            (data.positional_len as usize, data.labeled_len as usize)
+                        }
+                        _ => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+                    };
+                    let size = pos_len + lab_len;
+                    let start = match lower {
+                        Some(val) => static_range_bound_coord(&self.values, val, size, false)?,
+                        None => 0,
+                    };
+                    let end = match upper {
+                        Some(val) => static_range_bound_coord(&self.values, val, size, inclusive)?,
+                        None => size,
+                    };
+                    let end = end.max(start);
+                    let pos_start = start.min(pos_len) as u32;
+                    let pos_end = end.min(pos_len) as u32;
+                    let lab_start = start.saturating_sub(pos_len) as u32;
+                    let lab_end = end.saturating_sub(pos_len) as u32;
+                    let sliced = self
+                        .values
+                        .intern_tuple_slice(receiver, pos_start, pos_end - pos_start, lab_start, lab_end - lab_start)
+                        .map_err(Stop::from)?;
+                    stack.push(sliced);
+                }
+                Work::FinishStaticTupleLookup { operation, option_result } => {
+                    use crate::core_surface::tuple_calls::CanonicalTupleCallOperation as Op;
+                    let key = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    let receiver = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    let found = match (operation, self.values.get(receiver).map_err(Stop::from)?.clone()) {
+                        (Op::RaisingIntegerLookup | Op::SafeIntegerLookup, StaticValueData::Unit) => None,
+                        (Op::RaisingIntegerLookup | Op::SafeIntegerLookup, StaticValueData::Tuple(id)) => {
+                            let StaticValueData::Int(idx) = self.values.get(key).map_err(Stop::from)? else {
+                                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                            };
+                            let data = self.values.get_tuple_data(id).map_err(Stop::from)?;
+                            let size = data.arity();
+                            let idx_bi = idx.to_bigint();
+                            let resolved = if idx_bi.sign() == num_bigint::Sign::Minus {
+                                let adjusted = num_bigint::BigInt::from(size) + &idx_bi;
+                                if adjusted.sign() == num_bigint::Sign::Minus {
+                                    None
+                                } else {
+                                    usize::try_from(&adjusted).ok().filter(|&i| i < size)
+                                }
+                            } else {
+                                usize::try_from(&idx_bi).ok().filter(|&i| i < size)
+                            };
+                            match resolved {
+                                Some(i) => Some(self.values.tuple_value_at(id, i).map_err(Stop::from)?),
+                                None => None,
+                            }
+                        }
+                        (Op::RaisingSymbolLookup | Op::SafeSymbolLookup, StaticValueData::Unit) => None,
+                        (Op::RaisingSymbolLookup | Op::SafeSymbolLookup, StaticValueData::Tuple(id)) => {
+                            let StaticValueData::Symbol(sym) = self.values.get(key).map_err(Stop::from)? else {
+                                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                            };
+                            let key_spelling = self
+                                .values
+                                .get_symbol(*sym)
+                                .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?
+                                .to_owned();
+                            let labeled = self.values.tuple_labeled(id).map_err(Stop::from)?;
+                            labeled.into_iter().find_map(|(label, val)| {
+                                (self.values.get_symbol(label) == Some(key_spelling.as_str())).then_some(val)
+                            })
+                        }
+                        _ => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+                    };
+                    match operation {
+                        Op::RaisingIntegerLookup | Op::RaisingSymbolLookup => {
+                            let value = found.ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                            stack.push(value);
+                        }
+                        Op::SafeIntegerLookup | Op::SafeSymbolLookup => {
+                            let result_type = option_result.ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                            let option_val = self.build_static_tuple_option_result(result_type, found)?;
+                            stack.push(option_val);
+                        }
+                        Op::RangeSlice => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+                    }
                 }
                 Work::TupleNext(tuple, construction, index, accumulator) => {
                     if index == tuple.entries.len() {
@@ -7080,6 +7296,12 @@ impl<'a> StaticEvaluator<'a> {
             // for a checked operator call. Let the intrinsic evaluator reject
             // the site unless its exact operation row authorized execution.
             return Ok(false);
+        }
+        if let (Some(obs), Some(Operand::Expression(receiver)), [arg]) =
+            (analysis.tuple_at_source_observation.as_ref(), object.as_ref(), arguments.as_slice())
+            && self.evaluate_static_tuple_call(receiver, arg, obs, work)?
+        {
+            return Ok(true);
         }
         if let Some(application) = body.family_applications().get(&id)
             && application.kind == crate::checker::associated::FamilyApplicationKind::Behavioral
@@ -10428,6 +10650,42 @@ fn decide_const_native_type_relation(
             subtype(right, left)
         }
         _ => Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+    }
+}
+
+fn static_range_bound_coord(store: &StaticValueStore, value: StaticValueRef, size: usize, inclusive: bool) -> Result<usize, Stop> {
+    use num_bigint::{BigInt, Sign};
+    let data = store.get(value).map_err(Stop::from)?;
+    let bigint = match data {
+        StaticValueData::Int(int) => int.to_bigint(),
+        StaticValueData::Float(f) => {
+            let f = f.to_f64();
+            if !f.is_finite() || f.fract() != 0.0 {
+                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+            }
+            format!("{f:.0}")
+                .parse::<BigInt>()
+                .map_err(|_| Stop::invalid(StaticEvalError::UnsupportedExpression))?
+        }
+        _ => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+    };
+    let size_bi = BigInt::from(size);
+    let extra = BigInt::from(u8::from(inclusive));
+    let adjusted = if bigint.sign() == Sign::Minus {
+        let neg_size = -&size_bi;
+        if bigint < neg_size {
+            return Ok(0);
+        }
+        &size_bi + &bigint + &extra
+    } else {
+        &bigint + &extra
+    };
+    if adjusted >= size_bi {
+        Ok(size)
+    } else if adjusted.sign() == Sign::Minus {
+        Ok(0)
+    } else {
+        Ok(usize::try_from(&adjusted).unwrap_or(size))
     }
 }
 

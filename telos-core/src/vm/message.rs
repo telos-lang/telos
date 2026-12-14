@@ -48,7 +48,7 @@ impl VM {
     }
 
     fn reify_message_rooted(&mut self, selector: Symbol, args: &[Value], contract: Option<&DataConstructionLoweringSpec>) -> Result<Value, RuntimeError> {
-        self.reify_message_parts(selector, args, Value::empty_pack(), contract)
+        self.reify_message_parts(selector, args, Value::unit(), contract)
     }
 
     /// Reifies fixed route arguments while retaining the initiating caller contract.
@@ -167,7 +167,7 @@ impl VM {
                 None => positionals.push(argument),
             }
         }
-        crate::product::finish_pack(self, positionals, labeled).map_err(|error| crate::product::runtime_error(self, "Message arguments", error))
+        crate::product::finish_tuple(self, positionals, labeled).map_err(|error| crate::product::runtime_error(self, "Message arguments", error))
     }
 
     /// Returns the exact `(TSel, A, R)` runtime type arguments of a typed
@@ -314,8 +314,8 @@ impl VM {
                 found: message.type_name(),
             })?;
         let view = self
-            .pack_view_value(pack)
-            .ok_or_else(|| RuntimeError::Internal("Message.typeArguments is not a Pack".into()))?;
+            .product_seq_view(pack)
+            .ok_or_else(|| RuntimeError::Internal("Message.typeArguments is not a Tuple or Pack".into()))?;
         if view.labeled_len() != 0 {
             return Err(RuntimeError::Internal("Message.typeArguments has labeled values".into()));
         }
@@ -360,8 +360,8 @@ impl VM {
         let setter_value = matches!(kind, crate::method::SignatureKind::Setter | crate::method::SignatureKind::SubscriptSet(_));
 
         let view = self
-            .pack_view_value(arguments)
-            .ok_or_else(|| RuntimeError::Internal("Message.arguments is not a structural Pack".into()))?;
+            .product_seq_view(arguments)
+            .ok_or_else(|| RuntimeError::Internal("Message.arguments is not a structural Tuple or Pack".into()))?;
         let expected_positionals = structural_positionals + usize::from(setter_value);
         if view.positional_len() != expected_positionals || view.labeled_len() != labels.len() {
             return Err(RuntimeError::Internal(format!(

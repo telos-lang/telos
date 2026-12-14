@@ -535,7 +535,7 @@ pub(crate) fn expect_bijection(vm: &VM, value: &Value) -> PhResult<ObjRef> {
 /// Returns [`RuntimeError::Type`] if `value` is not a `Tuple`.
 pub(crate) fn expect_tuple(vm: &VM, value: &Value) -> PhResult<ObjRef> {
     if let Some(id) = value.as_obj() {
-        if vm.heap.as_tuple(id).is_some() {
+        if vm.heap.is_tuple_like(id) {
             return Ok(id);
         }
     }

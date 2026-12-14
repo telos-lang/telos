@@ -434,6 +434,284 @@ fn reify_runtime_plan(vm: &mut VM, plan: &RuntimePlan) -> Outcome<Value> {
     result
 }
 
+/// Committed immutable metadata plan sequences backing lazy `MetadataTupleObject`s.
+#[derive(Clone)]
+pub(crate) enum MetadataSequencePlans {
+    Descriptors(std::sync::Arc<[DescriptorPlan]>),
+    Runtime(std::sync::Arc<[RuntimePlan]>),
+}
+
+impl MetadataSequencePlans {
+    pub(crate) fn len(&self) -> usize {
+        match self {
+            Self::Descriptors(plans) => plans.len(),
+            Self::Runtime(plans) => plans.len(),
+        }
+    }
+}
+
+/// Materializes one element of a committed [`MetadataSequencePlans`] on demand,
+/// incrementing `VM::metadata_element_reifications`.
+pub(crate) fn materialize_metadata_tuple_element(vm: &mut VM, sequence_id: u32, index: u32) -> crate::error::PhResult<Value> {
+    enum SelectedPlan {
+        Descriptor(DescriptorPlan),
+        Runtime(RuntimePlan),
+    }
+    let selected = {
+        let seq = vm
+            .metadata_sequences
+            .get(sequence_id as usize)
+            .ok_or_else(|| RuntimeError::Internal("missing metadata descriptor sequence".into()))?;
+        match seq {
+            MetadataSequencePlans::Descriptors(plans) => plans
+                .get(index as usize)
+                .cloned()
+                .map(SelectedPlan::Descriptor)
+                .ok_or_else(|| RuntimeError::Internal("metadata descriptor sequence index out of bounds".into()))?,
+            MetadataSequencePlans::Runtime(plans) => plans
+                .get(index as usize)
+                .cloned()
+                .map(SelectedPlan::Runtime)
+                .ok_or_else(|| RuntimeError::Internal("metadata descriptor sequence index out of bounds".into()))?,
+        }
+    };
+    vm.metadata_element_reifications = vm.metadata_element_reifications.saturating_add(1);
+    let outcome = match selected {
+        SelectedPlan::Descriptor(plan) => reify_descriptor_plan(vm, &plan),
+        SelectedPlan::Runtime(plan) => reify_runtime_plan(vm, &plan),
+    };
+    outcome.map_err(|err| RuntimeError::Message(format!("metadata descriptor element materialization failed: {err:?}")).into())
+}
+
+/// Materializes all visible elements of a `MetadataTupleObject` into a rooted `Vec<Value>`.
+pub(crate) fn materialize_metadata_tuple_all(vm: &mut VM, id: crate::heap::ObjRef) -> crate::error::PhResult<Vec<Value>> {
+    let Some(meta) = vm.heap.as_metadata_tuple(id).cloned() else {
+        return Err(RuntimeError::Internal("expected MetadataTupleObject".into()).into());
+    };
+    let mut out = Vec::with_capacity(meta.len as usize);
+    let rooted = vm.stack.len();
+    for offset in 0..meta.len {
+        let val = match materialize_metadata_tuple_element(vm, meta.sequence_id, meta.start + offset) {
+            Ok(val) => val,
+            Err(err) => {
+                vm.stack.truncate(rooted);
+                return Err(err);
+            }
+        };
+        vm.stack.push(val);
+        out.push(val);
+    }
+    vm.stack.truncate(rooted);
+    Ok(out)
+}
+
+fn validate_descriptor_plan(
+    vm: &VM,
+    bundle: &SemanticMetadataBundle,
+    plan: &DescriptorPlan,
+    in_progress: &mut HashSet<StableDeclarationRef>,
+) -> Result<(), ()> {
+    match plan {
+        DescriptorPlan::Top | DescriptorPlan::Bottom | DescriptorPlan::BinderParameter { .. } => Ok(()),
+        DescriptorPlan::Parameter { owner, .. } => validate_constructor(vm, bundle, owner, in_progress),
+        DescriptorPlan::Applied { head, arguments } | DescriptorPlan::Existential { head, arguments } => {
+            validate_constructor(vm, bundle, head, in_progress)?;
+            for arg in arguments {
+                validate_descriptor_plan(vm, bundle, arg, in_progress)?;
+            }
+            Ok(())
+        }
+        DescriptorPlan::Variant { sum, selector } => {
+            if Selector::try_decode_exact(selector).is_err() {
+                return Err(());
+            }
+            validate_descriptor_plan(vm, bundle, sum, in_progress)
+        }
+        DescriptorPlan::Tuple(shape) => {
+            for (_, ty) in &shape.elements {
+                validate_descriptor_plan(vm, bundle, ty, in_progress)?;
+            }
+            for tail in [&shape.positional_tail, &shape.labeled_tail] {
+                if let TupleTailPlan::Typed(ty) = tail {
+                    validate_descriptor_plan(vm, bundle, ty, in_progress)?;
+                }
+            }
+            Ok(())
+        }
+        DescriptorPlan::Record { fields, .. } => {
+            for field in fields {
+                validate_descriptor_plan(vm, bundle, &field.ty, in_progress)?;
+            }
+            Ok(())
+        }
+        DescriptorPlan::Callable(callable) => {
+            for param in &callable.parameters {
+                match param {
+                    ParameterPlan::Positional(ty) | ParameterPlan::Labeled { ty, .. } => {
+                        validate_descriptor_plan(vm, bundle, ty, in_progress)?;
+                    }
+                    ParameterPlan::Rest { contract, .. } => match contract {
+                        RestContractPlan::Unconstrained => {}
+                        RestContractPlan::Element(ty) | RestContractPlan::Lane(ty) => validate_descriptor_plan(vm, bundle, ty, in_progress)?,
+                    },
+                }
+            }
+            validate_descriptor_plan(vm, bundle, &callable.result, in_progress)
+        }
+        DescriptorPlan::Union(members) | DescriptorPlan::Intersection(members) => {
+            for member in members {
+                validate_descriptor_plan(vm, bundle, member, in_progress)?;
+            }
+            Ok(())
+        }
+        DescriptorPlan::Meta(inner) => validate_descriptor_plan(vm, bundle, inner, in_progress),
+        DescriptorPlan::Singleton(value) => validate_static_value_plan(vm, bundle, value, in_progress),
+    }
+}
+
+fn validate_static_value_plan(
+    vm: &VM,
+    bundle: &SemanticMetadataBundle,
+    plan: &StaticValuePlan,
+    in_progress: &mut HashSet<StableDeclarationRef>,
+) -> Result<(), ()> {
+    match plan {
+        StaticValuePlan::Bool(_)
+        | StaticValuePlan::Int(_)
+        | StaticValuePlan::FloatBits(_)
+        | StaticValuePlan::String(_)
+        | StaticValuePlan::Symbol(_)
+        | StaticValuePlan::Char(_)
+        | StaticValuePlan::Unit => Ok(()),
+        StaticValuePlan::Tuple(items) => items.iter().try_for_each(|v| validate_static_value_plan(vm, bundle, v, in_progress)),
+        StaticValuePlan::LabeledTuple { positionals, labeled } | StaticValuePlan::Pack { positionals, labeled } => {
+            positionals.iter().try_for_each(|v| validate_static_value_plan(vm, bundle, v, in_progress))?;
+            labeled.iter().try_for_each(|(_, v)| validate_static_value_plan(vm, bundle, v, in_progress))
+        }
+        StaticValuePlan::Sequence { elements, .. } => {
+            elements.iter().try_for_each(|v| validate_static_value_plan(vm, bundle, v, in_progress))
+        }
+        StaticValuePlan::Record(fields) => fields.iter().try_for_each(|(_, v)| validate_static_value_plan(vm, bundle, v, in_progress)),
+        StaticValuePlan::Variant { .. } | StaticValuePlan::SelectorPattern(_) => Err(()),
+    }
+}
+
+fn validate_constructor(
+    vm: &VM,
+    bundle: &SemanticMetadataBundle,
+    declaration: &StableDeclarationRef,
+    in_progress: &mut HashSet<StableDeclarationRef>,
+) -> Result<(), ()> {
+    if !in_progress.insert(declaration.clone()) {
+        return Err(());
+    }
+    let declaration_bundle = vm
+        .typing_registry
+        .lookup_declaration_metadata(declaration)
+        .and_then(|metadata| vm.typing_registry.get_pool(metadata.pool).cloned());
+    let active_bundle = declaration_bundle.as_ref().map(|loaded| &*loaded.bundle).unwrap_or(bundle);
+    let plan = match plan_constructor(active_bundle, declaration) {
+        Ok(plan) => plan,
+        Err(_) => {
+            in_progress.remove(declaration);
+            return Err(());
+        }
+    };
+    let Some(module_id) = vm.typing_registry.runtime_module_identity(&plan.declaration.module) else {
+        in_progress.remove(declaration);
+        return Err(());
+    };
+    let Some(obj_id) = vm.module_registry.get(module_id).map(|m| m.object) else {
+        in_progress.remove(declaration);
+        return Err(());
+    };
+    let Some(crate::heap::Object::Module(module)) = vm.heap.try_get(obj_id) else {
+        in_progress.remove(declaration);
+        return Err(());
+    };
+    if vm.typing_registry.declaration_identity(&module.id, &plan.name).is_none() {
+        in_progress.remove(declaration);
+        return Err(());
+    }
+    for param in &plan.parameters {
+        for bound in &param.bounds {
+            match bound {
+                BoundPlan::Subtype(ty) => {
+                    if validate_descriptor_plan(vm, active_bundle, ty, in_progress).is_err() {
+                        in_progress.remove(declaration);
+                        return Err(());
+                    }
+                }
+                BoundPlan::Conforms { head, arguments } => {
+                    if validate_constructor(vm, active_bundle, head, in_progress).is_err() {
+                        in_progress.remove(declaration);
+                        return Err(());
+                    }
+                    for arg in arguments {
+                        if validate_descriptor_plan(vm, active_bundle, arg, in_progress).is_err() {
+                            in_progress.remove(declaration);
+                            return Err(());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    in_progress.remove(declaration);
+    Ok(())
+}
+
+fn validate_runtime_plan(
+    vm: &VM,
+    bundle: &SemanticMetadataBundle,
+    plan: &RuntimePlan,
+    in_progress: &mut HashSet<StableDeclarationRef>,
+) -> Result<(), ()> {
+    match plan {
+        RuntimePlan::Descriptor(descriptor) => validate_descriptor_plan(vm, bundle, descriptor, in_progress),
+        RuntimePlan::Generated(_) | RuntimePlan::SurfaceOf(_) => Ok(()),
+        RuntimePlan::MetaSurface { .. } | RuntimePlan::RuntimeSurface(_) => Err(()),
+        RuntimePlan::Applied { head, arguments, .. } => {
+            validate_constructor(vm, bundle, head, in_progress)?;
+            arguments.iter().try_for_each(|a| validate_runtime_plan(vm, bundle, a, in_progress))
+        }
+        RuntimePlan::Variant { sum, selector } => {
+            if Selector::try_decode_exact(selector).is_err() {
+                return Err(());
+            }
+            validate_runtime_plan(vm, bundle, sum, in_progress)
+        }
+        RuntimePlan::Tuple(shape) => {
+            for (_, ty) in &shape.elements {
+                validate_runtime_plan(vm, bundle, ty, in_progress)?;
+            }
+            for tail in [&shape.positional_tail, &shape.labeled_tail] {
+                if let TupleTailPlan::Typed(ty) = tail {
+                    validate_runtime_plan(vm, bundle, ty, in_progress)?;
+                }
+            }
+            Ok(())
+        }
+        RuntimePlan::Union(members) | RuntimePlan::Intersection(members) => {
+            members.iter().try_for_each(|m| validate_runtime_plan(vm, bundle, m, in_progress))
+        }
+        RuntimePlan::Record { fields, .. } => fields.iter().try_for_each(|(_, ty, _)| validate_runtime_plan(vm, bundle, ty, in_progress)),
+        RuntimePlan::Callable { parameters, result } => {
+            for param in parameters {
+                match param {
+                    ParameterPlan::Positional(ty) | ParameterPlan::Labeled { ty, .. } => validate_runtime_plan(vm, bundle, ty, in_progress)?,
+                    ParameterPlan::Rest { contract, .. } => match contract {
+                        RestContractPlan::Unconstrained => {}
+                        RestContractPlan::Element(ty) | RestContractPlan::Lane(ty) => validate_runtime_plan(vm, bundle, ty, in_progress)?,
+                    },
+                }
+            }
+            validate_runtime_plan(vm, bundle, result, in_progress)
+        }
+        RuntimePlan::Meta(inner) => validate_runtime_plan(vm, bundle, inner, in_progress),
+    }
+}
+
 /// Materializes one exact durable static value from an installed metadata pool.
 pub(crate) fn materialize_runtime_static_value(vm: &mut VM, value: crate::typing::environment::RuntimeStaticValueRef) -> Outcome<Value> {
     let loaded = vm.typing_registry.get_pool(value.pool).cloned().ok_or(MaterializeError::MissingMetadata)?;
@@ -457,8 +735,9 @@ pub(crate) fn reify_top_descriptor(vm: &mut VM) -> Outcome<Value> {
 
 const MAX_RUNTIME_DESCRIPTOR_DEPTH: usize = 128;
 
-use super::descriptor_plan::{PackShapePlan, PackTailPlan, plan_pack_tail};
+use super::descriptor_plan::{TupleShapePlan, TupleTailPlan, plan_pack_tail};
 
+#[derive(Clone)]
 enum RuntimePlan {
     Descriptor(DescriptorPlan),
     Generated(ClassId),
@@ -477,8 +756,7 @@ enum RuntimePlan {
         sum: Box<RuntimePlan>,
         selector: Box<str>,
     },
-    Tuple(Vec<RuntimePlan>),
-    Pack(PackShapePlan<RuntimePlan>),
+    Tuple(TupleShapePlan<RuntimePlan>),
     Union(Vec<RuntimePlan>),
     Intersection(Vec<RuntimePlan>),
     Record {
@@ -594,26 +872,25 @@ fn runtime_plan_with_binder(
                     .collect::<Outcome<Vec<_>>>()
                     .map(RuntimePlan::Intersection),
                 RuntimeOverlayTypeNode::Tuple(elements) => {
-                    if elements.iter().any(|element| element.label.is_some()) {
-                        return Err(MaterializeError::UnsupportedRuntimeType(
-                            "labeled runtime tuple descriptors are not represented by TypeDescriptor.Tuple".into(),
-                        ));
-                    }
-                    elements
+                    let elements = elements
                         .iter()
-                        .map(|element| runtime_plan_with_binder(vm, element.ty, binder_owner, next))
-                        .collect::<Outcome<Vec<_>>>()
-                        .map(RuntimePlan::Tuple)
+                        .map(|element| Ok((element.label.clone(), runtime_plan_with_binder(vm, element.ty, binder_owner, next)?)))
+                        .collect::<Outcome<Vec<_>>>()?;
+                    Ok(RuntimePlan::Tuple(TupleShapePlan {
+                        elements,
+                        positional_tail: TupleTailPlan::Closed,
+                        labeled_tail: TupleTailPlan::Closed,
+                    }))
                 }
                 RuntimeOverlayTypeNode::Pack(elements) => {
                     let elements = elements
                         .iter()
                         .map(|entry| Ok((entry.label.clone(), runtime_plan_with_binder(vm, entry.ty, binder_owner, next)?)))
                         .collect::<Outcome<Vec<_>>>()?;
-                    Ok(RuntimePlan::Pack(PackShapePlan {
+                    Ok(RuntimePlan::Tuple(TupleShapePlan {
                         elements,
-                        positional_tail: PackTailPlan::Closed,
-                        labeled_tail: PackTailPlan::Closed,
+                        positional_tail: TupleTailPlan::Closed,
+                        labeled_tail: TupleTailPlan::Closed,
                     }))
                 }
                 RuntimeOverlayTypeNode::OpenPack {
@@ -622,18 +899,18 @@ fn runtime_plan_with_binder(
                     labeled_remainder,
                 } => {
                     use crate::typing::overlay::RuntimePackRemainder;
-                    let tail = |remainder| -> Outcome<PackTailPlan<RuntimePlan>> {
+                    let tail = |remainder| -> Outcome<TupleTailPlan<RuntimePlan>> {
                         Ok(match remainder {
-                            RuntimePackRemainder::None => PackTailPlan::Closed,
-                            RuntimePackRemainder::Unconstrained => PackTailPlan::Unconstrained,
-                            RuntimePackRemainder::Typed(ty) => PackTailPlan::Typed(Box::new(runtime_plan_with_binder(vm, ty, binder_owner, next)?)),
+                            RuntimePackRemainder::None => TupleTailPlan::Closed,
+                            RuntimePackRemainder::Unconstrained => TupleTailPlan::Unconstrained,
+                            RuntimePackRemainder::Typed(ty) => TupleTailPlan::Typed(Box::new(runtime_plan_with_binder(vm, ty, binder_owner, next)?)),
                         })
                     };
                     let elements = elements
                         .iter()
                         .map(|entry| Ok((entry.label.clone(), runtime_plan_with_binder(vm, entry.ty, binder_owner, next)?)))
                         .collect::<Outcome<Vec<_>>>()?;
-                    Ok(RuntimePlan::Pack(PackShapePlan {
+                    Ok(RuntimePlan::Tuple(TupleShapePlan {
                         elements,
                         positional_tail: tail(positional_remainder)?,
                         labeled_tail: tail(labeled_remainder)?,
@@ -686,7 +963,11 @@ fn runtime_plan_with_binder(
                 )),
                 RuntimeOverlayTypeNode::Special(name) => match name.as_ref() {
                     "Never" => Ok(RuntimePlan::Descriptor(DescriptorPlan::Bottom)),
-                    "Unit" => Ok(RuntimePlan::Descriptor(DescriptorPlan::Tuple(Vec::new()))),
+                    "Unit" => Ok(RuntimePlan::Descriptor(DescriptorPlan::Tuple(TupleShapePlan {
+                        elements: Vec::new(),
+                        positional_tail: TupleTailPlan::Closed,
+                        labeled_tail: TupleTailPlan::Closed,
+                    }))),
                     "Any" => Ok(RuntimePlan::Descriptor(DescriptorPlan::Top)),
                     _ => Err(MaterializeError::UnsupportedRuntimeType(
                         format!("runtime special type `{name}` has no canonical TypeDescriptor case").into(),
@@ -703,9 +984,29 @@ fn runtime_plan_with_binder(
                 RuntimeOverlayTypeNode::SurfaceSelf(_) => Err(MaterializeError::UnsupportedRuntimeType(
                     "recursive surface self reference has no canonical TypeDescriptor case".into(),
                 )),
-                RuntimeOverlayTypeNode::OpenTuple { .. } => Err(MaterializeError::UnsupportedRuntimeType(
-                    "open runtime tuple descriptors have no canonical TypeDescriptor case".into(),
-                )),
+                RuntimeOverlayTypeNode::OpenTuple {
+                    elements,
+                    positional_remainder,
+                    labeled_remainder,
+                } => {
+                    use crate::typing::overlay::RuntimePackRemainder;
+                    let tail = |remainder| -> Outcome<TupleTailPlan<RuntimePlan>> {
+                        Ok(match remainder {
+                            RuntimePackRemainder::None => TupleTailPlan::Closed,
+                            RuntimePackRemainder::Unconstrained => TupleTailPlan::Unconstrained,
+                            RuntimePackRemainder::Typed(ty) => TupleTailPlan::Typed(Box::new(runtime_plan_with_binder(vm, ty, binder_owner, next)?)),
+                        })
+                    };
+                    let elements = elements
+                        .iter()
+                        .map(|entry| Ok((entry.label.clone(), runtime_plan_with_binder(vm, entry.ty, binder_owner, next)?)))
+                        .collect::<Outcome<Vec<_>>>()?;
+                    Ok(RuntimePlan::Tuple(TupleShapePlan {
+                        elements,
+                        positional_tail: tail(positional_remainder)?,
+                        labeled_tail: tail(labeled_remainder)?,
+                    }))
+                }
                 RuntimeOverlayTypeNode::AnonymousRecord { .. } => Err(MaterializeError::UnsupportedRuntimeType(
                     "open runtime record descriptors have no canonical TypeDescriptor case".into(),
                 )),
@@ -830,15 +1131,34 @@ fn plan_runtime_base_node_with_binder(
                 TypeNode::Tuple(elements) => {
                     let mut plans = Vec::with_capacity(elements.len());
                     for element in elements.iter() {
-                        if element.label.is_some() {
-                            return Err(ReifyBlock::Unsupported(UnsupportedForm::LabeledTupleElement).into());
-                        }
                         if element.presence != StructuralMemberPresenceRef::Required {
                             return Err(ReifyBlock::Unsupported(UnsupportedForm::OptionalTupleElement).into());
                         }
-                        plans.push(plan_runtime_base_node_with_binder(vm, pool, element.ty, binder_owner, next)?);
+                        plans.push((element.label.clone(), plan_runtime_base_node_with_binder(vm, pool, element.ty, binder_owner, next)?));
                     }
-                    Ok(RuntimePlan::Tuple(plans))
+                    Ok(RuntimePlan::Tuple(TupleShapePlan {
+                        elements: plans,
+                        positional_tail: TupleTailPlan::Closed,
+                        labeled_tail: TupleTailPlan::Closed,
+                    }))
+                }
+                TypeNode::OpenTuple(open) => {
+                    let mut elements = Vec::with_capacity(open.elements.len());
+                    for entry in &open.elements {
+                        if entry.presence != StructuralMemberPresenceRef::Required {
+                            return Err(ReifyBlock::Unsupported(UnsupportedForm::OptionalTupleElement).into());
+                        }
+                        elements.push((entry.label.clone(), plan_runtime_base_node_with_binder(vm, pool, entry.ty, binder_owner, next)?));
+                    }
+                    Ok(RuntimePlan::Tuple(TupleShapePlan {
+                        elements,
+                        positional_tail: plan_pack_tail(open.positional_remainder, |id| {
+                            plan_runtime_base_node_with_binder(vm, pool, id, binder_owner, next)
+                        })?,
+                        labeled_tail: plan_pack_tail(open.labeled_remainder, |id| {
+                            plan_runtime_base_node_with_binder(vm, pool, id, binder_owner, next)
+                        })?,
+                    }))
                 }
                 TypeNode::Pack(pack) => {
                     let mut elements = Vec::with_capacity(pack.elements.len());
@@ -848,7 +1168,7 @@ fn plan_runtime_base_node_with_binder(
                         }
                         elements.push((entry.label.clone(), plan_runtime_base_node_with_binder(vm, pool, entry.ty, binder_owner, next)?));
                     }
-                    Ok(RuntimePlan::Pack(PackShapePlan {
+                    Ok(RuntimePlan::Tuple(TupleShapePlan {
                         elements,
                         positional_tail: plan_pack_tail(pack.positional_remainder, |id| {
                             plan_runtime_base_node_with_binder(vm, pool, id, binder_owner, next)
@@ -1096,7 +1416,7 @@ fn plan_specialized_callable_signature(
                                 RestContractPlan::Lane(plan_rest_lane_type_node_with_binder(target_bundle, node, Some(&binder_owner))?)
                             }
                             other => match runtime_plan_to_descriptor(vm_plan_helper(vm, other, Some(&binder_owner))?) {
-                                Ok(DescriptorPlan::Pack(pack)) => RestContractPlan::Lane(DescriptorPlan::Pack(pack)),
+                                Ok(DescriptorPlan::Tuple(tuple)) => RestContractPlan::Lane(DescriptorPlan::Tuple(tuple)),
                                 _ => RestContractPlan::Lane(plan_rest_lane_type_node_with_binder(bundle, *node, Some(&binder_owner))?),
                             },
                         }
@@ -1133,6 +1453,25 @@ fn vm_plan_helper(vm: &VM, handle: RuntimeTypeRef, binder_owner: Option<&telos_t
     runtime_plan_with_binder(vm, handle, binder_owner, 0)
 }
 
+fn runtime_shape_to_descriptor(shape: TupleShapePlan<RuntimePlan>) -> Outcome<TupleShapePlan<DescriptorPlan>> {
+    let tail = |t: TupleTailPlan<RuntimePlan>| -> Outcome<TupleTailPlan<DescriptorPlan>> {
+        Ok(match t {
+            TupleTailPlan::Closed => TupleTailPlan::Closed,
+            TupleTailPlan::Unconstrained => TupleTailPlan::Unconstrained,
+            TupleTailPlan::Typed(inner) => TupleTailPlan::Typed(Box::new(runtime_plan_to_descriptor(*inner)?)),
+        })
+    };
+    Ok(TupleShapePlan {
+        elements: shape
+            .elements
+            .into_iter()
+            .map(|(label, ty)| Ok((label, runtime_plan_to_descriptor(ty)?)))
+            .collect::<Outcome<Vec<_>>>()?,
+        positional_tail: tail(shape.positional_tail)?,
+        labeled_tail: tail(shape.labeled_tail)?,
+    })
+}
+
 fn runtime_plan_to_descriptor(plan: RuntimePlan) -> Outcome<DescriptorPlan> {
     match plan {
         RuntimePlan::Descriptor(d) => Ok(d),
@@ -1148,26 +1487,7 @@ fn runtime_plan_to_descriptor(plan: RuntimePlan) -> Outcome<DescriptorPlan> {
             sum: Box::new(runtime_plan_to_descriptor(*sum)?),
             selector,
         }),
-        RuntimePlan::Tuple(items) => Ok(DescriptorPlan::Tuple(
-            items.into_iter().map(runtime_plan_to_descriptor).collect::<Outcome<Vec<_>>>()?,
-        )),
-        RuntimePlan::Pack(pack) => Ok(DescriptorPlan::Pack(crate::typing::descriptor_plan::PackShapePlan {
-            elements: pack
-                .elements
-                .into_iter()
-                .map(|(label, ty)| Ok((label, runtime_plan_to_descriptor(ty)?)))
-                .collect::<Outcome<Vec<_>>>()?,
-            positional_tail: match pack.positional_tail {
-                PackTailPlan::Closed => PackTailPlan::Closed,
-                PackTailPlan::Unconstrained => PackTailPlan::Unconstrained,
-                PackTailPlan::Typed(inner) => PackTailPlan::Typed(Box::new(runtime_plan_to_descriptor(*inner)?)),
-            },
-            labeled_tail: match pack.labeled_tail {
-                PackTailPlan::Closed => PackTailPlan::Closed,
-                PackTailPlan::Unconstrained => PackTailPlan::Unconstrained,
-                PackTailPlan::Typed(inner) => PackTailPlan::Typed(Box::new(runtime_plan_to_descriptor(*inner)?)),
-            },
-        })),
+        RuntimePlan::Tuple(shape) => Ok(DescriptorPlan::Tuple(runtime_shape_to_descriptor(shape)?)),
         RuntimePlan::Union(items) => Ok(DescriptorPlan::Union(
             items.into_iter().map(runtime_plan_to_descriptor).collect::<Outcome<Vec<_>>>()?,
         )),
@@ -1254,50 +1574,97 @@ impl Materializer<'_> {
     }
 
     fn pack(&mut self, values: Vec<Value>) -> Outcome<Value> {
-        let pack = positional_pack(self.vm, values)
-            .map_err(|error| MaterializeError::Runtime(RuntimeError::Message(format!("pack construction failed: {error:?}"))))?;
-        Ok(self.root(pack))
+        let tuple = crate::product::finish_tuple(self.vm, values, Vec::new())
+            .map_err(|error| MaterializeError::Runtime(RuntimeError::Message(format!("tuple construction failed: {error:?}"))))?;
+        Ok(self.root(tuple))
     }
 
     fn descriptors(&mut self, plans: &[DescriptorPlan]) -> Outcome<Value> {
-        let values = plans.iter().map(|plan| self.descriptor(plan)).collect::<Outcome<Vec<_>>>()?;
-        self.pack(values)
+        if plans.is_empty() {
+            return Ok(Value::unit());
+        }
+        let mut in_progress = self.in_progress.clone();
+        for plan in plans {
+            if validate_descriptor_plan(self.vm, self.bundle, plan, &mut in_progress).is_err() {
+                let values = plans.iter().map(|plan| self.descriptor(plan)).collect::<Outcome<Vec<_>>>()?;
+                return self.pack(values);
+            }
+        }
+        let Ok(len) = u32::try_from(plans.len()) else {
+            return Err(MaterializeError::Runtime(RuntimeError::Message("metadata sequence exceeds u32".into())));
+        };
+        let sequence_id = u32::try_from(self.vm.metadata_sequences.len())
+            .map_err(|_| MaterializeError::Runtime(RuntimeError::Message("metadata sequence registry overflow".into())))?;
+        self.vm
+            .metadata_sequences
+            .push(MetadataSequencePlans::Descriptors(std::sync::Arc::from(plans)));
+        let value = Value::obj(self.vm.heap.alloc_metadata_tuple(sequence_id, 0, len));
+        Ok(self.root(value))
     }
 
     fn runtime_descriptors(&mut self, plans: &[RuntimePlan]) -> Outcome<Value> {
-        let values = plans.iter().map(|plan| self.runtime_descriptor(plan)).collect::<Outcome<Vec<_>>>()?;
-        self.pack(values)
+        if plans.is_empty() {
+            return Ok(Value::unit());
+        }
+        let mut in_progress = self.in_progress.clone();
+        for plan in plans {
+            if validate_runtime_plan(self.vm, self.bundle, plan, &mut in_progress).is_err() {
+                let values = plans.iter().map(|plan| self.runtime_descriptor(plan)).collect::<Outcome<Vec<_>>>()?;
+                return self.pack(values);
+            }
+        }
+        let Ok(len) = u32::try_from(plans.len()) else {
+            return Err(MaterializeError::Runtime(RuntimeError::Message("metadata sequence exceeds u32".into())));
+        };
+        let sequence_id = u32::try_from(self.vm.metadata_sequences.len())
+            .map_err(|_| MaterializeError::Runtime(RuntimeError::Message("metadata sequence registry overflow".into())))?;
+        self.vm
+            .metadata_sequences
+            .push(MetadataSequencePlans::Runtime(plans.to_vec().into()));
+        let value = Value::obj(self.vm.heap.alloc_metadata_tuple(sequence_id, 0, len));
+        Ok(self.root(value))
     }
 
-    /// Materialize the same source algebra for portable and overlay packs.
-    fn pack_shape<T>(&mut self, shape: &PackShapePlan<T>, build: fn(&mut Self, &T) -> Outcome<Value>) -> Outcome<Value> {
+    /// Materialize the same source algebra for portable and overlay tuples/packs.
+    fn shape_descriptor<T>(
+        &mut self,
+        elem_owner_name: &str,
+        tail_owner_name: &str,
+        shape_owner_name: &str,
+        shape: &TupleShapePlan<T>,
+        build: fn(&mut Self, &T) -> Outcome<Value>,
+    ) -> Outcome<Value> {
         let mut elements = Vec::with_capacity(shape.elements.len());
         for (label, ty) in &shape.elements {
             let ty = build(self, ty)?;
             let entry = match label {
                 Some(label) => {
                     let label = Value::symbol(self.vm.get_or_intern(label));
-                    self.variant(descriptor_owner("PackElementDescriptor"), "Labeled", vec![label, ty])?
+                    self.variant(descriptor_owner(elem_owner_name), "Labeled", vec![label, ty])?
                 }
-                None => self.variant(descriptor_owner("PackElementDescriptor"), "Positional", vec![ty])?,
+                None => self.variant(descriptor_owner(elem_owner_name), "Positional", vec![ty])?,
             };
             elements.push(entry);
         }
         let elements = self.pack(elements)?;
-        let mut tail = |tail: &PackTailPlan<T>| -> Outcome<Value> {
+        let mut tail = |tail: &TupleTailPlan<T>| -> Outcome<Value> {
             let (case, payload) = match tail {
-                PackTailPlan::Closed => ("Closed", vec![]),
-                PackTailPlan::Unconstrained => ("Unconstrained", vec![]),
-                PackTailPlan::Typed(ty) => ("Typed", vec![build(self, ty)?]),
+                TupleTailPlan::Closed => ("Closed", vec![]),
+                TupleTailPlan::Unconstrained => ("Unconstrained", vec![]),
+                TupleTailPlan::Typed(ty) => ("Typed", vec![build(self, ty)?]),
             };
-            self.variant(descriptor_owner("PackTailDescriptor"), case, payload)
+            self.variant(descriptor_owner(tail_owner_name), case, payload)
         };
         let positional = tail(&shape.positional_tail)?;
         let labeled = tail(&shape.labeled_tail)?;
         self.data(
-            "PackShapeDescriptor",
+            shape_owner_name,
             vec![("elements", elements), ("positionalTail", positional), ("labeledTail", labeled)],
         )
+    }
+
+    fn tuple_shape<T>(&mut self, shape: &TupleShapePlan<T>, build: fn(&mut Self, &T) -> Outcome<Value>) -> Outcome<Value> {
+        self.shape_descriptor("TupleElementDescriptor", "TupleTailDescriptor", "TupleShapeDescriptor", shape, build)
     }
 
     fn runtime_descriptor(&mut self, plan: &RuntimePlan) -> Outcome<Value> {
@@ -1342,13 +1709,9 @@ impl Materializer<'_> {
                 let selector = self.root(selector);
                 self.variant(owner, "Variant", vec![sum, selector])
             }
-            RuntimePlan::Tuple(elements) => {
-                let elements = self.runtime_descriptors(elements)?;
-                self.variant(owner, "Tuple", vec![elements])
-            }
-            RuntimePlan::Pack(shape) => {
-                let shape = self.pack_shape(shape, Self::runtime_descriptor)?;
-                self.variant(owner, "Pack", vec![shape])
+            RuntimePlan::Tuple(shape) => {
+                let shape = self.tuple_shape(shape, Self::runtime_descriptor)?;
+                self.variant(owner, "Tuple", vec![shape])
             }
             RuntimePlan::Union(members) => {
                 let members = self.runtime_descriptors(members)?;
@@ -1601,13 +1964,9 @@ impl Materializer<'_> {
                 let selector = self.root(selector);
                 self.variant(owner, "Variant", vec![sum, selector])
             }
-            DescriptorPlan::Tuple(elements) => {
-                let elements = self.descriptors(elements)?;
-                self.variant(owner, "Tuple", vec![elements])
-            }
-            DescriptorPlan::Pack(shape) => {
-                let shape = self.pack_shape(shape, Self::descriptor)?;
-                self.variant(owner, "Pack", vec![shape])
+            DescriptorPlan::Tuple(shape) => {
+                let shape = self.tuple_shape(shape, Self::descriptor)?;
+                self.variant(owner, "Tuple", vec![shape])
             }
             DescriptorPlan::Union(members) => {
                 let members = self.descriptors(members)?;

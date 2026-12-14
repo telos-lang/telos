@@ -9,9 +9,9 @@ from universe.diagnostic.argument import IndexError
 /// Heterogeneous pack of elements.
 export intrinsic data Pack<***Es>(***Es)
 
-export type PositionalPack<T: Type> = Pack<*: T>
-export type LabeledPack<T: Type> = Pack<**: T>
-export type CompletePack<T: Type> = Pack<***: T>
+export type PositionalPack<T: Type> = (*: T)
+export type LabeledPack<T: Type> = (**: T)
+export type CompletePack<T: Type> = (***: T)
 
 export data PositionalPackView<T> {
   Empty

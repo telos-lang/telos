@@ -264,3 +264,27 @@ class Probe {
         obs.observed_result()
     );
 }
+
+#[test]
+fn stable_tuple_g6_static_tuple_slicing_and_indexing() {
+    let fixture = Fixture::new(
+        r#"
+const BASE: (Int, Int, ready: Bool, name: String) = (10, 20, ready: true, name: "telos")
+const SLICE: (Int, ready: Bool) = BASE[1..3]
+const WHOLE: (Int, Int, ready: Bool, name: String) = BASE[0..]
+const EMPTY: Unit = BASE[2..1]
+const POS0: Int = BASE[0]
+const NEG1: String = BASE[-1]
+const READY: Bool = BASE[#ready]
+const AT1: Option<Int> = BASE.at(1)
+const AT_MISS: Option<Never> = BASE.at(99)
+const GET_READY: Option<Bool> = BASE.get(#ready)
+const GET_MISS: Option<Never> = BASE.get(#missing)
+"#,
+    );
+    assert!(
+        !fixture.analysis.snapshot.has_errors(),
+        "unexpected diagnostics for static Tuple slicing and indexing: {:#?}",
+        fixture.analysis.snapshot.diagnostics
+    );
+}

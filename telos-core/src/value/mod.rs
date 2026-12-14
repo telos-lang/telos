@@ -180,7 +180,7 @@ impl Value {
                 Object::OrderedSet(_) => vm.universe.classes.ordered_set_class,
                 Object::Bag(_) => vm.universe.classes.bag_class,
                 Object::Bijection(_) => vm.universe.classes.bijection_class,
-                Object::Tuple(_) => vm.universe.classes.tuple_class,
+                Object::Tuple(_) | Object::TupleSlice(_) | Object::MetadataTuple(_) => vm.universe.classes.tuple_class,
                 Object::Record(_) => vm.universe.classes.record_class,
                 Object::Pack(_) => vm.universe.classes.pack_class,
                 Object::Range(_) => vm.universe.classes.range_class,
@@ -283,6 +283,8 @@ impl Value {
                 | Object::Bag(_)
                 | Object::Bijection(_)
                 | Object::Tuple(_)
+                | Object::TupleSlice(_)
+                | Object::MetadataTuple(_)
                 | Object::Record(_)
                 | Object::Pack(_)
                 | Object::Range(_)

@@ -52,7 +52,7 @@ impl ReflectionCache {
     }
 
     fn pack_value(vm: &mut VM, values: Vec<Value>) -> Value {
-        crate::product::finish_pack(vm, values, Vec::new()).expect("reflection pack storage construction")
+        finish_tuple(vm, values, Vec::new()).expect("reflection tuple storage construction")
     }
 
     /// Resolves a canonical source variant to its VM-local ADT identity.

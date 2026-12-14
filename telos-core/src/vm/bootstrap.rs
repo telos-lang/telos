@@ -149,6 +149,9 @@ impl VM {
                 interception_state: Default::default(),
                 product_shapes: crate::product::ProductShapeRegistry::new(),
                 anonymous_product_descriptors: crate::product::RuntimeAnonymousProductDescriptorRegistry::new(),
+                metadata_sequences: Vec::new(),
+                metadata_element_reifications: 0,
+                virtual_rest_elisions: 0,
                 execution_control: None,
 
                 #[cfg(feature = "fiber-pool")]

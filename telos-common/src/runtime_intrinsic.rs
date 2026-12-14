@@ -52,6 +52,9 @@ pub enum RuntimeIntrinsicOperation {
     VectorLength,
     SliceLength,
     TupleSize,
+    TuplePositionalSize,
+    TupleLabeledSize,
+    TupleLabelAt,
     BytesSize,
     BytesRawAt,
     ListRawAt,
@@ -88,6 +91,7 @@ pub enum RuntimeIntrinsicFastShape {
     VectorObject,
     SliceObject,
     TupleValue,
+    TupleValueImmediateInt,
     BytesObject,
     BytesObjectImmediateInt,
     ListObjectImmediateInt,
@@ -120,7 +124,8 @@ impl RuntimeIntrinsicFastShape {
             | Self::ListObjectImmediateInt
             | Self::ArrayObjectImmediateInt
             | Self::VectorObjectImmediateInt
-            | Self::SliceObjectImmediateInt => 2,
+            | Self::SliceObjectImmediateInt
+            | Self::TupleValueImmediateInt => 2,
         }
     }
 }
@@ -276,6 +281,9 @@ impl RuntimeIntrinsicOperation {
             "VectorLength" => Some(Self::VectorLength),
             "SliceLength" => Some(Self::SliceLength),
             "TupleSize" => Some(Self::TupleSize),
+            "TuplePositionalSize" => Some(Self::TuplePositionalSize),
+            "TupleLabeledSize" => Some(Self::TupleLabeledSize),
+            "TupleLabelAt" => Some(Self::TupleLabelAt),
             "BytesSize" => Some(Self::BytesSize),
             "BytesRawAt" => Some(Self::BytesRawAt),
             "ListRawAt" => Some(Self::ListRawAt),
@@ -328,6 +336,9 @@ impl RuntimeIntrinsicOperation {
             Self::VectorLength => "VectorLength",
             Self::SliceLength => "SliceLength",
             Self::TupleSize => "TupleSize",
+            Self::TuplePositionalSize => "TuplePositionalSize",
+            Self::TupleLabeledSize => "TupleLabeledSize",
+            Self::TupleLabelAt => "TupleLabelAt",
             Self::BytesSize => "BytesSize",
             Self::BytesRawAt => "BytesRawAt",
             Self::ListRawAt => "ListRawAt",
@@ -362,7 +373,8 @@ impl RuntimeIntrinsicOperation {
             | Self::ListRawAt
             | Self::ArrayRawAt
             | Self::VectorRawAt
-            | Self::SliceRawAt => RuntimeIntrinsicOperationDescriptor { operands: 2, result_count: 1 },
+            | Self::SliceRawAt
+            | Self::TupleLabelAt => RuntimeIntrinsicOperationDescriptor { operands: 2, result_count: 1 },
             Self::FloatIsFinite
             | Self::FloatIsNaN
             | Self::FloatIsInfinite
@@ -389,6 +401,8 @@ impl RuntimeIntrinsicOperation {
             | Self::VectorLength
             | Self::SliceLength
             | Self::TupleSize
+            | Self::TuplePositionalSize
+            | Self::TupleLabeledSize
             | Self::BytesSize => RuntimeIntrinsicOperationDescriptor { operands: 1, result_count: 1 },
         }
     }
@@ -556,7 +570,7 @@ impl RuntimeIntrinsicOperation {
             | (Op::ArrayLength, Shape::ArrayObject, Cov::FastShapeOnly)
             | (Op::VectorLength, Shape::VectorObject, Cov::FastShapeOnly)
             | (Op::SliceLength, Shape::SliceObject, Cov::FastShapeOnly)
-            | (Op::TupleSize, Shape::TupleValue, Cov::FastShapeOnly)
+            | (Op::TupleSize | Op::TuplePositionalSize | Op::TupleLabeledSize, Shape::TupleValue, Cov::FastShapeOnly)
             | (Op::BytesSize, Shape::BytesObject, Cov::FastShapeOnly)
             | (Op::BytesRawAt, Shape::BytesObjectImmediateInt, Cov::FastShapeOnly)
             | (Op::ListRawAt, Shape::ListObjectImmediateInt, Cov::FastShapeOnly)
@@ -578,6 +592,8 @@ impl RuntimeIntrinsicOperation {
                         | Op::VectorLength
                         | Op::SliceLength
                         | Op::TupleSize
+                        | Op::TuplePositionalSize
+                        | Op::TupleLabeledSize
                         | Op::ListRawAt
                         | Op::ArrayRawAt
                 ),
@@ -585,7 +601,9 @@ impl RuntimeIntrinsicOperation {
                 supports_input_quickening: true,
                 supports_micro_run: false,
             }),
-            (Op::VectorRawAt, Shape::VectorObjectImmediateInt, Cov::FastShapeOnly) | (Op::SliceRawAt, Shape::SliceObjectImmediateInt, Cov::FastShapeOnly) => {
+            (Op::VectorRawAt, Shape::VectorObjectImmediateInt, Cov::FastShapeOnly)
+            | (Op::SliceRawAt, Shape::SliceObjectImmediateInt, Cov::FastShapeOnly)
+            | (Op::TupleLabelAt, Shape::TupleValueImmediateInt, Cov::FastShapeOnly) => {
                 Some(RuntimeIntrinsicExecutionLaneContract {
                     totality: Totality::TotalOnFastShape,
                     may_allocate: false,

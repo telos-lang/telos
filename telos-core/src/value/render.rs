@@ -120,12 +120,15 @@ impl Value {
                 Object::Bag(bag) => format!("Bag(size={}, distinct={})", bag.total_count(), bag.distinct_count()),
                 Object::Bijection(b) => format!("Bijection(size={})", b.len()),
                 Object::PersistentHashNode(_) => "<persistent hash node>".to_string(),
-                Object::Tuple(_) => {
+                Object::Tuple(_) | Object::TupleSlice(_) => {
                     let parts: Vec<String> = vm
                         .tuple_view(id)
                         .map(|tuple| tuple.values().into_iter().map(|v| v.to_string(vm)).collect())
                         .unwrap_or_default();
                     format!("({})", parts.join(", "))
+                }
+                Object::MetadataTuple(meta) => {
+                    format!("(<metadata-tuple len={}>)", meta.len)
                 }
                 Object::Pack(_) => {
                     if let Some(pack) = vm.pack_view(id) {
@@ -279,7 +282,7 @@ impl Value {
                 Object::Bag(_) => "<bag>".to_string(),
                 Object::Bijection(_) => "<bijection>".to_string(),
                 Object::PersistentHashNode(_) => "<persistent hash node>".to_string(),
-                Object::Tuple(_) => "<tuple>".to_string(),
+                Object::Tuple(_) | Object::TupleSlice(_) | Object::MetadataTuple(_) => "<tuple>".to_string(),
                 Object::Record(_) => "<record>".to_string(),
                 Object::Pack(_) => "<pack>".to_string(),
                 Object::Range(_) => "<range>".to_string(),

@@ -418,6 +418,10 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                 }
             }
         }
+        Object::TupleSlice(slice) => {
+            push(slice.root());
+        }
+        Object::MetadataTuple(_) => {}
         Object::Record(record) => {
             if let Some(layout) = layouts.get(record.storage().layout_id()) {
                 for &offset in layout.value_slot_offsets() {

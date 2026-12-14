@@ -7,11 +7,15 @@ use crate::value::Value;
 use crate::vm::VM;
 use telos_semantic::field_key::FieldKey;
 
-/// Read-only view over a materialized Tuple and its shared metadata.
+/// Read-only view over a materialized Tuple (dense root or O(1) root-relative slice).
 pub struct TupleView<'a> {
     object: Option<&'a crate::heap::TupleObject>,
     shape: Option<&'a super::TupleProductShape>,
     layout: Option<&'a super::ProductLayout>,
+    pos_start: usize,
+    pos_len: usize,
+    lab_start: usize,
+    lab_len: usize,
 }
 
 impl<'a> TupleView<'a> {
@@ -20,15 +24,19 @@ impl<'a> TupleView<'a> {
             object: None,
             shape: None,
             layout: None,
+            pos_start: 0,
+            pos_len: 0,
+            lab_start: 0,
+            lab_len: 0,
         }
     }
 
-    fn load(&self, index: usize) -> Option<Value> {
-        self.object?.storage().load_component(self.layout?, index as u32).ok()
+    fn load(&self, root_index: usize) -> Option<Value> {
+        self.object?.storage().load_component(self.layout?, root_index as u32).ok()
     }
 
     pub fn len(&self) -> usize {
-        self.shape.map_or(0, |shape| shape.total_len() as usize)
+        self.pos_len + self.lab_len
     }
 
     pub fn is_empty(&self) -> bool {
@@ -36,15 +44,23 @@ impl<'a> TupleView<'a> {
     }
 
     pub fn positional_len(&self) -> usize {
-        self.shape.map_or(0, |shape| shape.positional_len as usize)
+        self.pos_len
     }
 
     pub fn labeled_len(&self) -> usize {
-        self.shape.map_or(0, |shape| shape.labels.len())
+        self.lab_len
     }
 
     pub fn get(&self, index: usize) -> Option<Value> {
-        (index < self.len()).then(|| self.load(index)).flatten()
+        if index < self.pos_len {
+            return self.load(self.pos_start + index);
+        }
+        let lab_offset = index - self.pos_len;
+        if lab_offset < self.lab_len {
+            let root_pos_len = self.shape?.positional_len as usize;
+            return self.load(root_pos_len + self.lab_start + lab_offset);
+        }
+        None
     }
 
     pub fn values(&self) -> Vec<Value> {
@@ -52,23 +68,25 @@ impl<'a> TupleView<'a> {
     }
 
     pub fn positionals(&self) -> Vec<Value> {
-        (0..self.positional_len()).filter_map(|index| self.get(index)).collect()
+        (0..self.pos_len).filter_map(|index| self.get(index)).collect()
     }
 
     pub fn labeled_values(&self) -> Vec<Value> {
-        (self.positional_len()..self.len()).filter_map(|index| self.get(index)).collect()
+        (self.pos_len..self.len()).filter_map(|index| self.get(index)).collect()
     }
 
     pub fn labels(&self) -> &[Symbol] {
-        self.shape.map_or(&[], |shape| shape.labels.as_ref())
+        let Some(shape) = self.shape else {
+            return &[];
+        };
+        shape.labels.get(self.lab_start..self.lab_start + self.lab_len).unwrap_or(&[])
     }
 
     pub fn get_label(&self, label: Symbol) -> Option<Value> {
-        self.shape?
-            .labels
+        self.labels()
             .iter()
             .position(|candidate| *candidate == label)
-            .and_then(|index| self.get(self.positional_len() + index))
+            .and_then(|offset| self.get(self.pos_len + offset))
     }
 
     pub fn labeled_entries(&self) -> Vec<(Symbol, Value)> {
@@ -166,15 +184,42 @@ fn product_metadata(vm: &VM, descriptor_id: super::RuntimeAnonymousProductDescri
 
 impl VM {
     pub fn tuple_view(&self, id: ObjRef) -> Option<TupleView<'_>> {
-        let object = self.heap.as_tuple(id)?;
-        let (shape_id, layout) = product_metadata(self, object.descriptor())?;
+        if let Some(object) = self.heap.as_tuple(id) {
+            let (shape_id, layout) = product_metadata(self, object.descriptor())?;
+            let Some(ProductShape::Tuple(shape)) = self.product_shapes.get(shape_id) else {
+                return None;
+            };
+            return Some(TupleView {
+                object: Some(object),
+                shape: Some(shape),
+                layout: Some(layout),
+                pos_start: 0,
+                pos_len: shape.positional_len as usize,
+                lab_start: 0,
+                lab_len: shape.labels.len(),
+            });
+        }
+        let slice = self.heap.as_tuple_slice(id)?;
+        let root_obj = self.heap.as_tuple(slice.root())?;
+        let (shape_id, layout) = product_metadata(self, root_obj.descriptor())?;
         let Some(ProductShape::Tuple(shape)) = self.product_shapes.get(shape_id) else {
             return None;
         };
+        let pos_start = slice.positional_start() as usize;
+        let pos_len = slice.positional_len() as usize;
+        let lab_start = slice.labeled_start() as usize;
+        let lab_len = slice.labeled_len() as usize;
+        if pos_start.checked_add(pos_len)? > shape.positional_len as usize || lab_start.checked_add(lab_len)? > shape.labels.len() {
+            return None;
+        }
         Some(TupleView {
-            object: Some(object),
+            object: Some(root_obj),
             shape: Some(shape),
             layout: Some(layout),
+            pos_start,
+            pos_len,
+            lab_start,
+            lab_len,
         })
     }
 
@@ -261,6 +306,85 @@ impl VM {
             return Some(PackView::empty());
         }
         self.pack_view(value.as_obj()?)
+    }
+
+    /// Unified read-only view over either a canonical Tuple/Unit or a legacy Pack/EmptyPack.
+    pub fn product_seq_view(&self, value: Value) -> Option<ProductSeqView<'_>> {
+        if value.is_unit() || value.is_empty_pack() {
+            return Some(ProductSeqView::Tuple(TupleView::empty()));
+        }
+        if let Some(view) = self.tuple_view_value(value) {
+            return Some(ProductSeqView::Tuple(view));
+        }
+        self.pack_view_value(value).map(ProductSeqView::Pack)
+    }
+}
+
+/// Unified read-only view over a Tuple/Unit or legacy Pack/EmptyPack.
+pub enum ProductSeqView<'a> {
+    Tuple(TupleView<'a>),
+    Pack(PackView<'a>),
+}
+
+impl<'a> ProductSeqView<'a> {
+    pub fn len(&self) -> usize {
+        self.positional_len() + self.labeled_len()
+    }
+
+    pub fn positional_len(&self) -> usize {
+        match self {
+            Self::Tuple(t) => t.positional_len(),
+            Self::Pack(p) => p.positional_len(),
+        }
+    }
+
+    pub fn labeled_len(&self) -> usize {
+        match self {
+            Self::Tuple(t) => t.labeled_len(),
+            Self::Pack(p) => p.labeled_len(),
+        }
+    }
+
+    pub fn get_positional(&self, index: usize) -> Option<Value> {
+        match self {
+            Self::Tuple(t) => (index < t.positional_len()).then(|| t.get(index)).flatten(),
+            Self::Pack(p) => p.get_positional(index),
+        }
+    }
+
+    pub fn get_label(&self, index: usize) -> Option<Symbol> {
+        match self {
+            Self::Tuple(t) => t.labels().get(index).copied(),
+            Self::Pack(p) => p.get_label(index),
+        }
+    }
+
+    pub fn get_labeled_value(&self, index: usize) -> Option<Value> {
+        match self {
+            Self::Tuple(t) => (index < t.labeled_len()).then(|| t.get(t.positional_len() + index)).flatten(),
+            Self::Pack(p) => p.get_labeled_value(index),
+        }
+    }
+
+    pub fn get_by_label(&self, label: Symbol) -> Option<Value> {
+        match self {
+            Self::Tuple(t) => t.get_label(label),
+            Self::Pack(p) => p.get_by_label(label),
+        }
+    }
+
+    pub fn positionals(&self) -> Vec<Value> {
+        match self {
+            Self::Tuple(t) => t.positionals(),
+            Self::Pack(p) => p.positionals(),
+        }
+    }
+
+    pub fn labeled_entries(&self) -> Vec<(Symbol, Value)> {
+        match self {
+            Self::Tuple(t) => t.labeled_entries(),
+            Self::Pack(p) => p.labeled_entries(),
+        }
     }
 }
 

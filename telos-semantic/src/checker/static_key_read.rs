@@ -378,7 +378,7 @@ pub(crate) fn observe_tuple_at_key(
         | crate::core_surface::tuple_calls::CanonicalTupleCallOperation::RaisingSymbolLookup => &ctx.core_ids.symbol,
         crate::core_surface::tuple_calls::CanonicalTupleCallOperation::RangeSlice => &ctx.core_ids.range,
     };
-    if ctx.current_body_owner.is_none() && ctx.current_callable.is_none()
+    if (ctx.current_body_owner.is_none() && ctx.current_callable.is_none() && ctx.current_static_body_owner.is_none())
         || !typed
             .knowledge
             .ty()

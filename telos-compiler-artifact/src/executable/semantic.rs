@@ -1070,6 +1070,9 @@ tagged!(PortableRuntimeIntrinsicOperationV1 {
     42 => ArrayRawAt,
     43 => VectorRawAt,
     44 => SliceRawAt,
+    45 => TuplePositionalSize,
+    46 => TupleLabeledSize,
+    47 => TupleLabelAt,
 });
 
 tagged!(PortableRuntimeIntrinsicFastShapeV1 {
@@ -1094,6 +1097,7 @@ tagged!(PortableRuntimeIntrinsicFastShapeV1 {
     18 => ArrayObjectImmediateInt,
     19 => VectorObjectImmediateInt,
     20 => SliceObjectImmediateInt,
+    21 => TupleValueImmediateInt,
 });
 
 tagged!(PortableRuntimeRepresentationGuaranteeBasisV1 {

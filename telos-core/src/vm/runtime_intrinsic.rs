@@ -72,6 +72,9 @@ pub enum RuntimeIntrinsicExecutor {
     VectorLength,
     SliceLength,
     TupleSize,
+    TuplePositionalSize,
+    TupleLabeledSize,
+    TupleLabelAt,
     BytesSize,
     BytesRawAt,
     ListRawAt,
@@ -131,6 +134,9 @@ impl RuntimeIntrinsicExecutor {
             Self::VectorLength => RuntimeIntrinsicOperation::VectorLength,
             Self::SliceLength => RuntimeIntrinsicOperation::SliceLength,
             Self::TupleSize => RuntimeIntrinsicOperation::TupleSize,
+            Self::TuplePositionalSize => RuntimeIntrinsicOperation::TuplePositionalSize,
+            Self::TupleLabeledSize => RuntimeIntrinsicOperation::TupleLabeledSize,
+            Self::TupleLabelAt => RuntimeIntrinsicOperation::TupleLabelAt,
             Self::BytesSize => RuntimeIntrinsicOperation::BytesSize,
             Self::BytesRawAt => RuntimeIntrinsicOperation::BytesRawAt,
             Self::ListRawAt => RuntimeIntrinsicOperation::ListRawAt,
@@ -183,7 +189,8 @@ impl RuntimeIntrinsicExecutor {
             Self::ArrayLength => RuntimeIntrinsicFastShape::ArrayObject,
             Self::VectorLength => RuntimeIntrinsicFastShape::VectorObject,
             Self::SliceLength => RuntimeIntrinsicFastShape::SliceObject,
-            Self::TupleSize => RuntimeIntrinsicFastShape::TupleValue,
+            Self::TupleSize | Self::TuplePositionalSize | Self::TupleLabeledSize => RuntimeIntrinsicFastShape::TupleValue,
+            Self::TupleLabelAt => RuntimeIntrinsicFastShape::TupleValueImmediateInt,
             Self::BytesSize => RuntimeIntrinsicFastShape::BytesObject,
             Self::BytesRawAt => RuntimeIntrinsicFastShape::BytesObjectImmediateInt,
             Self::ListRawAt => RuntimeIntrinsicFastShape::ListObjectImmediateInt,
@@ -861,6 +868,15 @@ pub(crate) fn resolve_runtime_intrinsic(proof: &ExecutableRuntimeIntrinsicProof)
         }
         (RuntimeIntrinsicOperation::TupleSize, RuntimeIntrinsicFastShape::TupleValue, RuntimeIntrinsicCoverage::FastShapeOnly) => {
             RuntimeIntrinsicExecutor::TupleSize
+        }
+        (RuntimeIntrinsicOperation::TuplePositionalSize, RuntimeIntrinsicFastShape::TupleValue, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::TuplePositionalSize
+        }
+        (RuntimeIntrinsicOperation::TupleLabeledSize, RuntimeIntrinsicFastShape::TupleValue, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::TupleLabeledSize
+        }
+        (RuntimeIntrinsicOperation::TupleLabelAt, RuntimeIntrinsicFastShape::TupleValueImmediateInt, RuntimeIntrinsicCoverage::FastShapeOnly) => {
+            RuntimeIntrinsicExecutor::TupleLabelAt
         }
         (RuntimeIntrinsicOperation::BytesSize, RuntimeIntrinsicFastShape::BytesObject, RuntimeIntrinsicCoverage::FastShapeOnly) => {
             RuntimeIntrinsicExecutor::BytesSize
@@ -1808,6 +1824,17 @@ impl VM {
             RuntimeIntrinsicExecutor::VectorLength => crate::primitive::vector::vector_raw_length_kernel(self, receiver),
             RuntimeIntrinsicExecutor::SliceLength => crate::primitive::slice::slice_raw_length_kernel(self, receiver),
             RuntimeIntrinsicExecutor::TupleSize => crate::primitive::tuple::tuple_raw_size_kernel(self, receiver),
+            RuntimeIntrinsicExecutor::TuplePositionalSize => crate::primitive::tuple::tuple_raw_positional_size_kernel(self, receiver),
+            RuntimeIntrinsicExecutor::TupleLabeledSize => crate::primitive::tuple::tuple_raw_labeled_size_kernel(self, receiver),
+            RuntimeIntrinsicExecutor::TupleLabelAt => {
+                let Some(index) = argument.and_then(Value::as_int) else {
+                    return Ok(RuntimeIntrinsicOutcome::Miss);
+                };
+                match crate::primitive::tuple::tuple_raw_label_at_immediate_kernel(self, receiver, index)? {
+                    Some(symbol) => Some(symbol),
+                    None => return Ok(RuntimeIntrinsicOutcome::Miss),
+                }
+            }
             RuntimeIntrinsicExecutor::BytesSize => crate::primitive::bytes::bytes_raw_size_kernel(self, receiver),
             RuntimeIntrinsicExecutor::BytesRawAt => {
                 let Some(index) = argument.and_then(Value::as_int) else {

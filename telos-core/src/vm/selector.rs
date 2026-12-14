@@ -76,7 +76,7 @@ impl VM {
             self.stack.push(value);
             slots.push(value);
         }
-        let pack = crate::product::finish_pack(self, slots, Vec::new()).map_err(|error| crate::product::runtime_error(self, "Selector slots", error))?;
+        let pack = crate::product::finish_tuple(self, slots, Vec::new()).map_err(|error| crate::product::runtime_error(self, "Selector slots", error))?;
         self.stack.push(pack);
         self.construct_registered_data_named(
             &telos_semantic::core_surface::universe_declaration(UniverseKey::Selector),
@@ -142,7 +142,7 @@ impl VM {
             "SubscriptSet" => SelectorKind::SubscriptSet,
             _ => return None,
         };
-        let pack = self.pack_view_value(slots_value)?;
+        let pack = self.product_seq_view(slots_value)?;
         let mut slots = Vec::with_capacity(pack.len());
         for slot in pack.positionals() {
             let (slot_name, payload) = self.variant_name_and_payload(slot)?;

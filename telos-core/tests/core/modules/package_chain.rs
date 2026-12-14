@@ -5250,3 +5250,172 @@ System.print(Probe.read((7, ready: true)))
         "unexpected error: {err:?}"
     );
 }
+
+#[test]
+fn stable_tuple_g6_rest_capture_materializes_tuple_and_unit() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(
+        &scratch.path().join("packages"),
+        "g6_rest_capture",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
+from universe.reflect.type_descriptor import TypeDescriptor
+
+class Probe {
+  Self.pos(*xs: Int) -> (*: Int) { xs }
+  Self.lab(**kw: String) -> (**: String) { kw }
+  Self.all(***all: Any) -> (***: Any) { all }
+}
+
+let p0 = Probe.pos()
+let p2 = Probe.pos(10, 20)
+let l0 = Probe.lab()
+let l1 = Probe.lab(name: "telos")
+let a0 = Probe.all()
+let a2 = Probe.all(7, ready: true)
+
+let ok = (
+  p0 == () and
+  l0 == () and
+  a0 == () and
+  p2 == (10, 20) and
+  p2[0] == 10 and
+  p2[1] == 20 and
+  l1[#name] == "telos" and
+  a2[0] == 7 and
+  a2[#ready] == true and
+  TypeDescriptor(of: p2) == TypeDescriptor.reflect<(Int, Int)>() and
+  TypeDescriptor(of: l1) == TypeDescriptor.reflect<(name: String)>() and
+  TypeDescriptor(of: a2) == TypeDescriptor.reflect<(Int, ready: Bool)>() and
+  TypeDescriptor(of: p0) == TypeDescriptor.reflect<Unit>()
+)
+
+if not ok {
+  1 / 0
+}
+"#,
+            ),
+        ],
+    );
+    let built = build_full_package_telosc(&project, &universe, &[], &limits).expect("build G6 rest capture package");
+    std::fs::remove_dir_all(project.join("src")).unwrap();
+    load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits).expect("G6 rest capture source-free execution");
+}
+
+#[test]
+fn stable_tuple_g7_tuple_fusion_lazy_metadata_and_virtual_rest_counters() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = full_universe(&limits, scratch.path());
+
+    // Part A: descriptorCount only -> 0 element reifications (P10) + RestConsumer.count -> virtual rest elision (P08)
+    let proj_count = package(
+        &scratch.path().join("packages"),
+        "g7_fusion_count",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
+from universe.reflect.type_descriptor import TypeDescriptor
+
+fn scalar(_ value: Int, _ text: String) -> Int = (value, text)[0]
+
+fn guaranteed(_ value: (Int, *: String, ready: Bool)) -> String | Bool {
+  return value[1]
+}
+
+fn nestedSize(_ value: (Int, String, name: Symbol, ready: Bool)) -> Int {
+  return value[1..3][1..].size
+}
+
+class RestConsumer {
+  count(_ fixed: Int, ***tail: Any) -> Int = tail.size
+}
+
+fn descriptorCount(_ value: TypeDescriptor) -> Int {
+  match value {
+    TypeDescriptor::Applied(head, arguments) => arguments.size
+    _ => 0
+  }
+}
+
+let ok = (
+  scalar(42, "unused") == 42 and
+  guaranteed((1, ready: true)) == true and
+  guaranteed((2, "a", ready: false)) == "a" and
+  nestedSize((1, "a", name: #n, ready: true)) == 1 and
+  RestConsumer().count(1, "a", name: #n) == 2 and
+  descriptorCount(TypeDescriptor.reflect<Map<String, Int>>()) == 2
+)
+
+if not ok {
+  1 / 0
+}
+"#,
+            ),
+        ],
+    );
+    let built_count = build_full_package_telosc(&proj_count, &universe, &[], &limits).expect("build G7 fusion count");
+    std::fs::remove_dir_all(proj_count.join("src")).unwrap();
+    let loaded_count = load_package_telosc_from_bytes(&built_count.bytes, &universe, &[], &limits).expect("load G7 fusion count");
+    let mut vm_count = universe.new_vm().expect("source-free Universe VM");
+    loaded_count.install_into(&mut vm_count).expect("run G7 fusion count");
+    assert_eq!(
+        vm_count.metadata_element_reifications, 0,
+        "P10: descriptorCount must reify zero metadata elements"
+    );
+    assert!(
+        vm_count.virtual_rest_elisions >= 1,
+        "P08: RestConsumer.count must elide rest tuple materialization"
+    );
+
+    // Part B: descriptorLast -> exactly 1 element reification (P11)
+    let proj_last = package(
+        &scratch.path().join("packages"),
+        "g7_fusion_last",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
+from universe.reflect.type_descriptor import TypeDescriptor
+
+fn descriptorLast(_ value: TypeDescriptor) -> Option<TypeDescriptor> {
+  match value {
+    TypeDescriptor::Applied(head, arguments) => arguments.at(-1)
+    _ => None
+  }
+}
+
+let last = descriptorLast(TypeDescriptor.reflect<Map<String, Int>>())
+let ok = match last {
+  Some(value) => value == TypeDescriptor.reflect<Int>()
+  None => false
+}
+
+if not ok {
+  1 / 0
+}
+"#,
+            ),
+        ],
+    );
+    let built_last = build_full_package_telosc(&proj_last, &universe, &[], &limits).expect("build G7 fusion last");
+    std::fs::remove_dir_all(proj_last.join("src")).unwrap();
+    let loaded_last = load_package_telosc_from_bytes(&built_last.bytes, &universe, &[], &limits).expect("load G7 fusion last");
+    let mut vm_last = universe.new_vm().expect("source-free Universe VM");
+    loaded_last.install_into(&mut vm_last).expect("run G7 fusion last");
+    assert_eq!(
+        vm_last.metadata_element_reifications, 1,
+        "P11: descriptorLast must reify only the single selected metadata element"
+    );
+}

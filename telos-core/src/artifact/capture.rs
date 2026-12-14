@@ -1008,7 +1008,7 @@ impl ExecutableImageCapture {
             Object::Class(_) => ConstantObjectSnapshot::Class,
             Object::Module(value) => ConstantObjectSnapshot::Module(value.id.clone()),
             Object::SelectorPattern(value) => ConstantObjectSnapshot::SelectorPattern(value.pattern.clone()),
-            Object::Tuple(_) | Object::Record(_) | Object::Pack(_) => ConstantObjectSnapshot::Product,
+            Object::Tuple(_) | Object::TupleSlice(_) | Object::MetadataTuple(_) | Object::Record(_) | Object::Pack(_) => ConstantObjectSnapshot::Product,
             Object::Method(value) => ConstantObjectSnapshot::Method(MethodCaptureSnapshot {
                 kind: value.kind,
                 inherited_alias_target: value.inherited_alias.as_ref().map(|alias| alias.target),
@@ -2533,7 +2533,7 @@ fn object_kind(object: &Object) -> &'static str {
         Object::Bag(_) => "bag",
         Object::Bijection(_) => "bijection",
         Object::Bytes(_) => "bytes",
-        Object::Tuple(_) => "tuple",
+        Object::Tuple(_) | Object::TupleSlice(_) | Object::MetadataTuple(_) => "tuple",
         Object::Record(_) => "record",
         Object::Pack(_) => "pack",
         Object::Range(_) => "range",

@@ -74,9 +74,8 @@ pub enum DescriptorPlan {
         /// Canonical encoded exact selector identifying the case.
         selector: Box<str>,
     },
-    /// `TypeDescriptor.Tuple`; `Unit` is the empty tuple.
-    Tuple(Vec<DescriptorPlan>),
-    Pack(PackShapePlan<DescriptorPlan>),
+    /// `TypeDescriptor.Tuple`; `Unit` is the empty closed tuple.
+    Tuple(TupleShapePlan<DescriptorPlan>),
     /// `TypeDescriptor.Record`.
     Record {
         /// Fields in published order.
@@ -145,16 +144,16 @@ pub enum StaticValuePlan {
     SelectorPattern(Box<str>),
 }
 
-/// Fixed ordered entries and independent lane tails of a Pack.
+/// Fixed ordered entries and independent lane tails of a Tuple or Pack.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct PackShapePlan<T> {
+pub struct TupleShapePlan<T> {
     pub elements: Vec<(Option<Box<str>>, T)>,
-    pub positional_tail: PackTailPlan<T>,
-    pub labeled_tail: PackTailPlan<T>,
+    pub positional_tail: TupleTailPlan<T>,
+    pub labeled_tail: TupleTailPlan<T>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum PackTailPlan<T> {
+pub enum TupleTailPlan<T> {
     Closed,
     Unconstrained,
     Typed(Box<T>),
@@ -163,12 +162,12 @@ pub enum PackTailPlan<T> {
 pub(crate) fn plan_pack_tail<T, E>(
     tail: telos_type_meta::type_node::AnonymousTupleRemainderRef,
     plan: impl FnOnce(TypeNodeId) -> Result<T, E>,
-) -> Result<PackTailPlan<T>, E> {
+) -> Result<TupleTailPlan<T>, E> {
     use telos_type_meta::type_node::AnonymousTupleRemainderRef::*;
     Ok(match tail {
-        None => PackTailPlan::Closed,
-        Unconstrained => PackTailPlan::Unconstrained,
-        Typed(node) => PackTailPlan::Typed(Box::new(plan(node)?)),
+        None => TupleTailPlan::Closed,
+        Unconstrained => TupleTailPlan::Unconstrained,
+        Typed(node) => TupleTailPlan::Typed(Box::new(plan(node)?)),
     })
 }
 
@@ -517,7 +516,11 @@ impl Planner<'_> {
         match self.form(id)? {
             TypeNode::Never => Ok(DescriptorPlan::Bottom),
             TypeNode::Any => Ok(DescriptorPlan::Top),
-            TypeNode::Unit => Ok(DescriptorPlan::Tuple(Vec::new())),
+            TypeNode::Unit => Ok(DescriptorPlan::Tuple(TupleShapePlan {
+                elements: Vec::new(),
+                positional_tail: TupleTailPlan::Closed,
+                labeled_tail: TupleTailPlan::Closed,
+            })),
             TypeNode::ConstInt(value) => Ok(DescriptorPlan::Singleton(StaticValuePlan::Int(value.clone()))),
             TypeNode::Exact(value) => Ok(DescriptorPlan::Singleton(self.static_value(*value, next)?)),
             TypeNode::Nominal { declaration } => Ok(self.nominal_head(declaration, Vec::new())),
@@ -549,6 +552,20 @@ impl Planner<'_> {
                 selector: variant.selector.clone(),
             }),
             TypeNode::Tuple(elements) => self.tuple(elements, next),
+            TypeNode::OpenTuple(open) => {
+                let mut elements = Vec::with_capacity(open.elements.len());
+                for entry in &open.elements {
+                    if entry.presence != StructuralMemberPresenceRef::Required {
+                        return Err(ReifyBlock::Unsupported(UnsupportedForm::OptionalTupleElement));
+                    }
+                    elements.push((entry.label.clone(), self.node(entry.ty, next)?));
+                }
+                Ok(DescriptorPlan::Tuple(TupleShapePlan {
+                    elements,
+                    positional_tail: plan_pack_tail(open.positional_remainder, |id| self.node(id, next))?,
+                    labeled_tail: plan_pack_tail(open.labeled_remainder, |id| self.node(id, next))?,
+                }))
+            }
             TypeNode::Pack(pack) => {
                 let mut elements = Vec::with_capacity(pack.elements.len());
                 for entry in &pack.elements {
@@ -557,7 +574,7 @@ impl Planner<'_> {
                     }
                     elements.push((entry.label.clone(), self.node(entry.ty, next)?));
                 }
-                Ok(DescriptorPlan::Pack(PackShapePlan {
+                Ok(DescriptorPlan::Tuple(TupleShapePlan {
                     elements,
                     positional_tail: plan_pack_tail(pack.positional_remainder, |id| self.node(id, next))?,
                     labeled_tail: plan_pack_tail(pack.labeled_remainder, |id| self.node(id, next))?,
@@ -618,16 +635,16 @@ impl Planner<'_> {
                 .map(|element| Ok((Some(element.label.clone()), self.node(element.element, next)?)))
                 .collect::<Result<Vec<_>, ReifyBlock>>()?,
             TypeNode::CompleteTypePack { positionals, labeled } => {
-                let DescriptorPlan::Pack(mut pos) = self.rest_lane(*positionals, next)? else {
+                let DescriptorPlan::Tuple(mut pos) = self.rest_lane(*positionals, next)? else {
                     return Err(ReifyBlock::Unsupported(UnsupportedForm::RestParameterLane));
                 };
-                let DescriptorPlan::Pack(lab) = self.rest_lane(*labeled, next)? else {
+                let DescriptorPlan::Tuple(lab) = self.rest_lane(*labeled, next)? else {
                     return Err(ReifyBlock::Unsupported(UnsupportedForm::RestParameterLane));
                 };
-                if pos.positional_tail != PackTailPlan::Closed
-                    || pos.labeled_tail != PackTailPlan::Closed
-                    || lab.positional_tail != PackTailPlan::Closed
-                    || lab.labeled_tail != PackTailPlan::Closed
+                if pos.positional_tail != TupleTailPlan::Closed
+                    || pos.labeled_tail != TupleTailPlan::Closed
+                    || lab.positional_tail != TupleTailPlan::Closed
+                    || lab.labeled_tail != TupleTailPlan::Closed
                     || pos.elements.iter().any(|(label, _)| label.is_some())
                     || lab.elements.iter().any(|(label, _)| label.is_none())
                 {
@@ -638,10 +655,10 @@ impl Planner<'_> {
             }
             _ => return self.node(id, depth),
         };
-        Ok(DescriptorPlan::Pack(PackShapePlan {
+        Ok(DescriptorPlan::Tuple(TupleShapePlan {
             elements,
-            positional_tail: PackTailPlan::Closed,
-            labeled_tail: PackTailPlan::Closed,
+            positional_tail: TupleTailPlan::Closed,
+            labeled_tail: TupleTailPlan::Closed,
         }))
     }
 
@@ -732,15 +749,16 @@ impl Planner<'_> {
     fn tuple(&self, elements: &[TupleElementRef], depth: usize) -> Result<DescriptorPlan, ReifyBlock> {
         let mut plans = Vec::with_capacity(elements.len());
         for element in elements {
-            if element.label.is_some() {
-                return Err(ReifyBlock::Unsupported(UnsupportedForm::LabeledTupleElement));
-            }
             if element.presence != StructuralMemberPresenceRef::Required {
                 return Err(ReifyBlock::Unsupported(UnsupportedForm::OptionalTupleElement));
             }
-            plans.push(self.node(element.ty, depth)?);
+            plans.push((element.label.clone(), self.node(element.ty, depth)?));
         }
-        Ok(DescriptorPlan::Tuple(plans))
+        Ok(DescriptorPlan::Tuple(TupleShapePlan {
+            elements: plans,
+            positional_tail: TupleTailPlan::Closed,
+            labeled_tail: TupleTailPlan::Closed,
+        }))
     }
 
     fn record_fields(&self, fields: &[RecordFieldRef], depth: usize) -> Result<Vec<RecordFieldPlan>, ReifyBlock> {
@@ -1381,7 +1399,14 @@ mod tests {
         let bundle = fixture.bundle();
         assert_eq!(plan_type_node(&bundle, any), Ok(DescriptorPlan::Top));
         assert_eq!(plan_type_node(&bundle, never), Ok(DescriptorPlan::Bottom));
-        assert_eq!(plan_type_node(&bundle, unit), Ok(DescriptorPlan::Tuple(Vec::new())));
+        assert_eq!(
+            plan_type_node(&bundle, unit),
+            Ok(DescriptorPlan::Tuple(TupleShapePlan {
+                elements: Vec::new(),
+                positional_tail: TupleTailPlan::Closed,
+                labeled_tail: TupleTailPlan::Closed,
+            }))
+        );
         assert_eq!(
             plan_type_node(&bundle, three),
             Ok(DescriptorPlan::Singleton(StaticValuePlan::Int(StaticInt::Small(3))))
@@ -1562,11 +1587,19 @@ mod tests {
         let bundle = fixture.bundle();
         assert_eq!(
             plan_type_node(&bundle, plain),
-            Ok(DescriptorPlan::Tuple(vec![applied(&int, vec![]), applied(&int, vec![])]))
+            Ok(DescriptorPlan::Tuple(TupleShapePlan {
+                elements: vec![(None, applied(&int, vec![])), (None, applied(&int, vec![]))],
+                positional_tail: TupleTailPlan::Closed,
+                labeled_tail: TupleTailPlan::Closed,
+            }))
         );
         assert_eq!(
             plan_type_node(&bundle, labeled),
-            Err(ReifyBlock::Unsupported(UnsupportedForm::LabeledTupleElement))
+            Ok(DescriptorPlan::Tuple(TupleShapePlan {
+                elements: vec![(Some("x".into()), applied(&int, vec![]))],
+                positional_tail: TupleTailPlan::Closed,
+                labeled_tail: TupleTailPlan::Closed,
+            }))
         );
         assert_eq!(
             plan_type_node(&bundle, optional),
@@ -1592,10 +1625,10 @@ mod tests {
         let ty = applied(&int, vec![]);
         assert_eq!(
             plan_type_node(&bundle, pack),
-            Ok(DescriptorPlan::Pack(PackShapePlan {
+            Ok(DescriptorPlan::Tuple(TupleShapePlan {
                 elements: vec![(None, ty.clone()), (Some("named".into()), ty.clone())],
-                positional_tail: PackTailPlan::Typed(Box::new(ty)),
-                labeled_tail: PackTailPlan::Unconstrained,
+                positional_tail: TupleTailPlan::Typed(Box::new(ty)),
+                labeled_tail: TupleTailPlan::Unconstrained,
             }))
         );
     }

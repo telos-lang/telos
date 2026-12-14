@@ -555,7 +555,7 @@ fn check_structural_product<T: Clone>(
     let (actual_pos, actual_lab_raw) = match kind {
         ProductKind::Tuple => {
             let Some(view) = vm.tuple_view_value(value) else {
-                return if value.as_obj().is_some_and(|id| vm.heap.as_tuple(id).is_some()) {
+                return if value.as_obj().is_some_and(|id| vm.heap.is_tuple_like(id)) {
                     ReflectedMembership::Unavailable
                 } else {
                     ReflectedMembership::NotMember

@@ -485,9 +485,10 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
                     },
                     ::telos_native_meta::GenericConstraintSpec::Subtype {
                         lower: &::telos_native_meta::TypeExprSpec::Parameter("A"),
-                        upper: &::telos_native_meta::TypeExprSpec::OpenCompletePack(&::telos_native_meta::TypeExprSpec::Universe(
-                            ::telos_native_meta::UniverseKey::Any,
-                        )),
+                        upper: &::telos_native_meta::TypeExprSpec::OpenTuple {
+                            positional_rest: Some(&::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)),
+                            labeled_rest: Some(&::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)),
+                        },
                     },
                 ],
             },
@@ -16842,23 +16843,23 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             anchor: NativeAnchorPolicy::Required,
             signature_mode: NativeSignatureMode::Exact,
             params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[::telos_native_meta::TypeExprSpec::Unknown],
+                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Int)],
                 labeled: &[],
                 rest: None,
             },
-            returns: &::telos_native_meta::TypeExprSpec::Unknown,
+            returns: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Symbol),
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[],
                 params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[::telos_native_meta::TypeExprSpec::Unknown],
+                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Int)],
                     labeled: &[],
                     rest: None,
                 },
-                return_type: &::telos_native_meta::TypeExprSpec::Unknown,
+                return_type: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Symbol),
                 constraints: &[],
             },
             raises: ::telos_native_meta::RaisesSpec::Unknown,
-            effects: ::telos_native_meta::EffectSpec::Unknown,
+            effects: ::telos_native_meta::EffectSpec::Pure,
             flow: ::telos_native_meta::ReturnFlowSpec::Value,
             termination: TerminationSpec::Unknown,
             since: None,
@@ -16870,14 +16871,14 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
                 replacement: None,
             },
             intrinsic: None,
-            runtime_intrinsic: None,
+            runtime_intrinsic: Some(::telos_native_meta::RuntimeIntrinsicOperation::TupleLabelAt),
             trust: NativeTrust::Ordinary,
             docs: None,
             conceptual: None,
         },
         kind: NativeMemberKind::Method,
         abi: PrimitiveAbi::Value,
-        return_shape: NativeReturnShape::Unknown,
+        return_shape: NativeReturnShape::Instance("Symbol"),
     },
     NativeSurfaceRecord {
         surface: PrimitiveSurfaceSpec {
@@ -16946,7 +16947,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
                 labeled: &[],
                 rest: None,
             },
-            returns: &::telos_native_meta::TypeExprSpec::Unknown,
+            returns: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Int),
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[],
                 params: &::telos_native_meta::ParameterTupleSpec {
@@ -16954,11 +16955,11 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
                     labeled: &[],
                     rest: None,
                 },
-                return_type: &::telos_native_meta::TypeExprSpec::Unknown,
+                return_type: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Int),
                 constraints: &[],
             },
             raises: ::telos_native_meta::RaisesSpec::Unknown,
-            effects: ::telos_native_meta::EffectSpec::Unknown,
+            effects: ::telos_native_meta::EffectSpec::Pure,
             flow: ::telos_native_meta::ReturnFlowSpec::Value,
             termination: TerminationSpec::Unknown,
             since: None,
@@ -16970,14 +16971,14 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
                 replacement: None,
             },
             intrinsic: None,
-            runtime_intrinsic: None,
+            runtime_intrinsic: Some(::telos_native_meta::RuntimeIntrinsicOperation::TuplePositionalSize),
             trust: NativeTrust::Ordinary,
             docs: None,
             conceptual: None,
         },
         kind: NativeMemberKind::Getter,
         abi: PrimitiveAbi::Value,
-        return_shape: NativeReturnShape::Unknown,
+        return_shape: NativeReturnShape::Instance("Int"),
     },
     NativeSurfaceRecord {
         surface: PrimitiveSurfaceSpec {
@@ -25193,9 +25194,10 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
                     },
                     ::telos_native_meta::GenericConstraintSpec::Subtype {
                         lower: &::telos_native_meta::TypeExprSpec::Parameter("A"),
-                        upper: &::telos_native_meta::TypeExprSpec::OpenCompletePack(&::telos_native_meta::TypeExprSpec::Universe(
-                            ::telos_native_meta::UniverseKey::Any,
-                        )),
+                        upper: &::telos_native_meta::TypeExprSpec::OpenTuple {
+                            positional_rest: Some(&::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)),
+                            labeled_rest: Some(&::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)),
+                        },
                     },
                 ],
             },

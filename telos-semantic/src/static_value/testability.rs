@@ -188,7 +188,15 @@ impl<'a> StaticTestability<'a> {
             | StaticValueData::String(_)
             | StaticValueData::Symbol(_)
             | StaticValueData::SelectorPattern(_) => Ok(true),
-            StaticValueData::Tuple(id) => children_ok(self, &mut values.get_tuple(*id).map_err(TestabilityError::Store)?.iter().copied()),
+            StaticValueData::Tuple(id) => children_ok(
+                self,
+                &mut values
+                    .tuple_positionals(*id)
+                    .map_err(TestabilityError::Store)?
+                    .iter()
+                    .copied()
+                    .chain(values.tuple_labeled_values(*id).map_err(TestabilityError::Store)?.iter().copied()),
+            ),
             StaticValueData::Sequence(id) => children_ok(self, &mut values.get_sequence(*id).map_err(TestabilityError::Store)?.elements().iter().copied()),
             StaticValueData::Record(id) => children_ok(
                 self,

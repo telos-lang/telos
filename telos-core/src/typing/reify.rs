@@ -29,8 +29,64 @@ pub fn runtime_type_of_value(vm: &mut crate::vm::VM, value: Value) -> RuntimeTyp
     {
         return exact;
     }
+    if let Some(id) = value.as_obj()
+        && vm.heap.is_tuple_like(id)
+    {
+        if let Some(exact) = reconstruct_tuple_runtime_type(vm, id) {
+            vm.retain_value_runtime_type(value, exact);
+            return exact;
+        }
+    }
     let class = value.class(vm);
     crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, class)
+}
+
+fn reconstruct_tuple_runtime_type(vm: &mut crate::vm::VM, id: ObjRef) -> Option<RuntimeTypeRef> {
+    if let Some(meta) = vm.heap.as_metadata_tuple(id).cloned() {
+        let decl = crate::primitive::route_reflection::universe_declaration(&["reflect", "type_descriptor"], "TypeDescriptor");
+        let stable_decl = telos_semantic::metadata::stable_identity::to_stable_declaration(&decl);
+        let elem_ty = vm.typing_registry.lookup_declaration_metadata(&stable_decl).and_then(|decl_meta| {
+            let loaded = vm.typing_registry.get_pool(decl_meta.pool)?;
+            let record = loaded.bundle.declarations.get(decl_meta.record.0 as usize)?;
+            Some(RuntimeTypeRef::Base {
+                pool: decl_meta.pool,
+                node: record.form,
+            })
+        })?;
+        let elements = (0..meta.len)
+            .map(|_| crate::typing::overlay::RuntimeTupleElement { label: None, ty: elem_ty })
+            .collect::<Box<[_]>>();
+        return Some(
+            vm.runtime_typing_context
+                .overlay
+                .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Tuple(elements)),
+        );
+    }
+    let entries: Vec<(Option<Box<str>>, Value)> = {
+        let view = vm.tuple_view(id)?;
+        let pos_len = view.positional_len();
+        let mut items = Vec::with_capacity(view.len());
+        for i in 0..pos_len {
+            items.push((None, view.get(i)?));
+        }
+        for (idx, label) in view.labels().iter().enumerate() {
+            let name: Box<str> = vm.resolve_symbol(*label).into();
+            items.push((Some(name), view.get(pos_len + idx)?));
+        }
+        items
+    };
+    let elements = entries
+        .into_iter()
+        .map(|(label, elem)| crate::typing::overlay::RuntimeTupleElement {
+            label,
+            ty: runtime_type_of_value(vm, elem),
+        })
+        .collect::<Box<[_]>>();
+    Some(
+        vm.runtime_typing_context
+            .overlay
+            .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Tuple(elements)),
+    )
 }
 
 impl crate::vm::VM {

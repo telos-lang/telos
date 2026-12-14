@@ -605,6 +605,12 @@ pub struct VM {
     pub product_shapes: crate::product::ProductShapeRegistry,
     /// Anonymous product descriptor registry (LANG005.C1.P3).
     pub anonymous_product_descriptors: crate::product::RuntimeAnonymousProductDescriptorRegistry,
+    /// Committed immutable descriptor plan sequences backing lazy `MetadataTupleObject`s.
+    pub(crate) metadata_sequences: Vec<crate::typing::descriptor_materialize::MetadataSequencePlans>,
+    /// Counter of individual `MetadataTupleObject` element materializations (P10/P11).
+    pub metadata_element_reifications: u64,
+    /// Counter of rest-capture invocations satisfied without materializing a `Tuple` (P08).
+    pub virtual_rest_elisions: u64,
     /// Product optimization mode seam (LANG005.C1.P2).
     pub product_optimization_mode: crate::compiler::lib::product_opt::ProductOptimizationMode,
     /// Optional cooperative execution budget / cancellation control installed by an embedder.

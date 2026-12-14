@@ -3880,18 +3880,19 @@ mod tests {
         let StaticValueData::Tuple(tuple) = adapter.value_store.get(imported).unwrap() else {
             panic!("expected Tuple");
         };
-        let tuple = adapter.value_store.get_tuple_data(*tuple).unwrap();
-        assert_eq!(tuple.positionals.len(), 2);
-        assert_eq!(tuple.labeled_values.len(), 2);
+        let pos = adapter.value_store.tuple_positionals(*tuple).unwrap();
+        let labels = adapter.value_store.tuple_labels(*tuple).unwrap();
+        let lab_vals = adapter.value_store.tuple_labeled_values(*tuple).unwrap();
+        assert_eq!(pos.len(), 2);
+        assert_eq!(lab_vals.len(), 2);
         assert_eq!(
-            tuple
-                .labels
+            labels
                 .iter()
                 .map(|label| adapter.value_store.get_symbol(*label).unwrap())
                 .collect::<Vec<_>>(),
             vec!["x", "y"]
         );
-        for (value, expected) in tuple.positionals.iter().chain(tuple.labeled_values.iter()).zip(1..=4) {
+        for (value, expected) in pos.iter().chain(lab_vals.iter()).zip(1..=4) {
             assert_eq!(adapter.value_store.get(*value).unwrap(), &StaticValueData::Int(StaticInt::Small(expected)));
         }
     }

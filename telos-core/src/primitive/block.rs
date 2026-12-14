@@ -160,7 +160,7 @@ pub fn block_call_with_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -
     } else if let Some(view) = vm.pack_view_value(packed) {
         (view.positionals(), view.labeled_entries())
     } else if let Some(id) = packed.as_obj() {
-        if matches!(vm.heap.get(id), Object::Tuple(_)) {
+        if matches!(vm.heap.get(id), Object::Tuple(_) | Object::TupleSlice(_)) {
             let tuple = vm
                 .tuple_view(id)
                 .ok_or_else(|| RuntimeError::Internal("Tuple descriptor is unavailable".into()))?;

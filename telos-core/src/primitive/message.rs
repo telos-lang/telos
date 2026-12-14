@@ -46,8 +46,8 @@ fn message_parts(vm: &mut VM, receiver: &Value) -> PhResult<MessageParts> {
         .ok_or_else(|| RuntimeError::Internal("Message.selector is not a Selector".into()))?;
     let arguments = vm.message_component(*receiver, MESSAGE_ARGUMENTS_COMPONENT).ok_or_else(not_message)?;
     let pack = vm
-        .pack_view_value(arguments)
-        .ok_or_else(|| RuntimeError::Internal("Message.arguments is not a pack".into()))?;
+        .product_seq_view(arguments)
+        .ok_or_else(|| RuntimeError::Internal("Message.arguments is not a tuple or pack".into()))?;
 
     let labels = pack.labeled_entries();
     let mut positionals = pack.positionals().into_iter();
@@ -314,7 +314,7 @@ pub fn message_raw_shape_agrees(vm: &mut VM, _receiver: &Value, args: &[Value]) 
     let Some(selector) = vm.decode_selector_value(*selector) else {
         return Ok(Value::bool(false));
     };
-    let Some(pack) = vm.pack_view_value(*arguments) else {
+    let Some(pack) = vm.product_seq_view(*arguments) else {
         return Ok(Value::bool(false));
     };
     let mut expected_positionals = selector.slots.iter().filter(|slot| matches!(slot, SelectorSlot::Positional)).count();

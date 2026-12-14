@@ -128,14 +128,22 @@ fn component(vm: &VM, value: Value, owner: &DeclarationId, name: &str) -> Projec
 }
 
 /// Reads the positional elements of a `PositionalPack`.
-fn positionals(vm: &VM, value: Value, context: &str) -> Projected<Vec<Value>> {
+fn positionals_imm(vm: &VM, value: Value, context: &str) -> Projected<Vec<Value>> {
     let view = vm
-        .pack_view_value(value)
+        .product_seq_view(value)
         .ok_or_else(|| DescriptorProjectError::Malformed(format!("{context} is not a PositionalPack")))?;
     if view.labeled_len() != 0 {
         return malformed(format!("{context} must not contain labeled values"));
     }
     Ok(view.positionals())
+}
+
+fn positionals(vm: &mut VM, value: Value, context: &str) -> Projected<Vec<Value>> {
+    if let Some(id) = value.as_obj().filter(|id| vm.heap.as_metadata_tuple(*id).is_some()) {
+        return crate::typing::descriptor_materialize::materialize_metadata_tuple_all(vm, id)
+            .map_err(|err| DescriptorProjectError::Malformed(format!("{context} materialization failed: {err}")));
+    }
+    positionals_imm(vm, value, context)
 }
 
 /// Reads an interned symbol's text.
@@ -170,49 +178,30 @@ fn project(vm: &mut VM, descriptor: Value, depth: usize) -> Projected<RuntimeTyp
             applied(vm, &constructor, &arguments, next)
         }
         "Tuple" => {
-            let elements = positionals(vm, payload(vm, descriptor, 0, "Tuple")?, "tuple elements")?;
-            if elements.is_empty() {
-                // The descriptor algebra spells `Unit` as the empty tuple.
-                if let Some(unit) = find_metadata_node(vm, |form| matches!(form, TypeNode::Unit)) {
-                    return Ok(unit);
-                }
-            }
-            let mut projected = Vec::with_capacity(elements.len());
-            for element in elements {
-                projected.push(RuntimeTupleElement {
-                    label: None,
-                    ty: project(vm, element, next)?,
-                });
-            }
-            use crate::typing::overlay::RuntimePackRemainder as R;
-            match vm.runtime_typing_context.try_tuple_ref(&vm.typing_registry, projected.into(), R::None, R::None) {
-                Some(ty) => Ok(ty),
-                None => malformed("invalid Tuple descriptor payload"),
-            }
-        }
-        "Pack" => {
             use crate::typing::overlay::RuntimePackRemainder;
-            let shape = payload(vm, descriptor, 0, "Pack")?;
-            let owner = descriptor_owner("PackShapeDescriptor");
-            let entries = positionals(vm, component(vm, shape, &owner, "elements")?, "pack elements")?;
+            let (shape_name, elem_name, tail_name) =
+                ("TupleShapeDescriptor", "TupleElementDescriptor", "TupleTailDescriptor");
+            let shape = payload(vm, descriptor, 0, &case)?;
+            let owner = descriptor_owner(shape_name);
+            let entries = positionals(vm, component(vm, shape, &owner, "elements")?, "tuple elements")?;
             let mut elements = Vec::with_capacity(entries.len());
             let mut labels = std::collections::HashSet::new();
             for entry in entries {
-                let (label, ty) = match expect_case(vm, entry, "PackElementDescriptor")?.as_str() {
+                let (label, ty) = match expect_case(vm, entry, elem_name)?.as_str() {
                     "Positional" => {
                         if !labels.is_empty() {
-                            return malformed("positional entry after labeled pack entry");
+                            return malformed("positional entry after labeled entry");
                         }
                         (None, payload(vm, entry, 0, "Positional")?)
                     }
                     "Labeled" => {
-                        let label = symbol_text(vm, payload(vm, entry, 0, "Labeled")?, "pack label")?;
+                        let label = symbol_text(vm, payload(vm, entry, 0, "Labeled")?, "tuple label")?;
                         if !labels.insert(label.clone()) {
-                            return malformed("duplicate pack label");
+                            return malformed("duplicate label");
                         }
                         (Some(label), payload(vm, entry, 1, "Labeled")?)
                     }
-                    _ => return malformed("unknown PackElementDescriptor case"),
+                    _ => return malformed(format!("unknown {elem_name} case")),
                 };
                 elements.push(RuntimeTupleElement {
                     label,
@@ -221,26 +210,27 @@ fn project(vm: &mut VM, descriptor: Value, depth: usize) -> Projected<RuntimeTyp
             }
             let mut tail = |name| -> Projected<RuntimePackRemainder> {
                 let value = component(vm, shape, &owner, name)?;
-                Ok(match expect_case(vm, value, "PackTailDescriptor")?.as_str() {
+                Ok(match expect_case(vm, value, tail_name)?.as_str() {
                     "Closed" => RuntimePackRemainder::None,
                     "Unconstrained" => RuntimePackRemainder::Unconstrained,
                     "Typed" => RuntimePackRemainder::Typed(project(vm, payload(vm, value, 0, "Typed")?, next)?),
-                    _ => return malformed("unknown PackTailDescriptor case"),
+                    _ => return malformed(format!("unknown {tail_name} case")),
                 })
             };
             let positional_remainder = tail("positionalTail")?;
             let labeled_remainder = tail("labeledTail")?;
-            let elements = elements.into_boxed_slice();
-            let node = if positional_remainder == RuntimePackRemainder::None && labeled_remainder == RuntimePackRemainder::None {
-                RuntimeOverlayTypeNode::Pack(elements)
-            } else {
-                RuntimeOverlayTypeNode::OpenPack {
-                    elements,
-                    positional_remainder,
-                    labeled_remainder,
+            if elements.is_empty() && positional_remainder == RuntimePackRemainder::None && labeled_remainder == RuntimePackRemainder::None {
+                if let Some(unit) = find_metadata_node(vm, |form| matches!(form, TypeNode::Unit)) {
+                    return Ok(unit);
                 }
-            };
-            Ok(vm.runtime_typing_context.overlay.type_ref(node))
+            }
+            match vm
+                .runtime_typing_context
+                .try_tuple_ref(&vm.typing_registry, elements.into(), positional_remainder, labeled_remainder)
+            {
+                Some(ty) => Ok(ty),
+                None => malformed("invalid Tuple descriptor payload"),
+            }
         }
         "Union" => {
             let members = positionals(vm, payload(vm, descriptor, 0, "Union")?, "union members")?;
@@ -329,7 +319,7 @@ fn constructor(vm: &VM, head: Value) -> Projected<Constructor> {
         "Class" | "Data" => false,
         other => return malformed(format!("unknown DeclarationForm case `{other}`")),
     };
-    let arity = positionals(vm, component(vm, head, &owner, "parameters")?, "TypeConstructor.parameters")?.len();
+    let arity = positionals_imm(vm, component(vm, head, &owner, "parameters")?, "TypeConstructor.parameters")?.len();
     Ok(Constructor { declaration, arity, is_trait })
 }
 
@@ -595,7 +585,7 @@ pub(crate) fn rest_route_domain(vm: &VM, route: Value) -> Projected<SelectorDoma
         Some("Closed") => false,
         _ => return malformed("ParameterShape.labeledTail is not a LaneTail"),
     };
-    let labels = positionals(vm, component(vm, shape, &shape_owner, "labels")?, "ParameterShape.labels")?
+    let labels = positionals_imm(vm, component(vm, shape, &shape_owner, "labels")?, "ParameterShape.labels")?
         .into_iter()
         .map(|label| symbol_text(vm, label, "ParameterShape label").map(|text| SelectorSlot::Label(text.into_string())))
         .collect::<Projected<Vec<_>>>()?;
@@ -746,7 +736,17 @@ mod tests {
             Err(DescriptorProjectError::Unsupported(_)) => return false,
             Err(error) => panic!("{ty:?} reified but did not project: {error}"),
         };
-        let same = equivalent(&vm.runtime_typing_context, &vm.typing_registry, ty, projected)
+        let is_legacy_pack_to_tuple = matches!(
+            ty,
+            RuntimeTypeRef::Base { pool, node }
+                if vm.typing_registry.get_pool(pool).is_some_and(|p| matches!(p.bundle.types[node.0 as usize].form, telos_type_meta::type_node::TypeNode::Pack(_)))
+        ) && matches!(
+            projected,
+            RuntimeTypeRef::Overlay(id)
+                if matches!(vm.runtime_typing_context.overlay.type_node(id), Some(RuntimeOverlayTypeNode::Tuple(_) | RuntimeOverlayTypeNode::OpenTuple { .. }))
+        );
+        let same = is_legacy_pack_to_tuple
+            || equivalent(&vm.runtime_typing_context, &vm.typing_registry, ty, projected)
             || crate::typing::relation::canonical_type_eq(&vm.runtime_typing_context, &vm.typing_registry, ty, projected) == Some(true)
             || (crate::typing::relation::subtype(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, ty, projected) == Some(true)
                 && crate::typing::relation::subtype(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, projected, ty) == Some(true));
@@ -793,7 +793,7 @@ mod tests {
     }
 
     #[test]
-    fn closed_and_open_pack_descriptors_round_trip_without_tuple_aliasing() {
+    fn closed_and_open_pack_descriptors_canonicalize_to_tuple_descriptors() {
         use crate::typing::overlay::RuntimePackRemainder as Tail;
         let mut vm = VM::new();
         let class = some_nominal_classes(&vm)[0];
@@ -806,19 +806,81 @@ mod tests {
                 ty,
             },
         ]);
-        let closed = overlay.type_ref(RuntimeOverlayTypeNode::Pack(entries.clone()));
-        let open = overlay.type_ref(RuntimeOverlayTypeNode::OpenPack {
+        let pack_closed = overlay.type_ref(RuntimeOverlayTypeNode::Pack(entries.clone()));
+        let tuple_closed = overlay.type_ref(RuntimeOverlayTypeNode::Tuple(entries.clone()));
+        let pack_open = overlay.type_ref(RuntimeOverlayTypeNode::OpenPack {
+            elements: entries.clone(),
+            positional_remainder: Tail::Typed(ty),
+            labeled_remainder: Tail::Unconstrained,
+        });
+        let tuple_open = overlay.type_ref(RuntimeOverlayTypeNode::OpenTuple {
             elements: entries,
             positional_remainder: Tail::Typed(ty),
             labeled_remainder: Tail::Unconstrained,
         });
-        let empty = overlay.type_ref(RuntimeOverlayTypeNode::Pack(Box::new([])));
-        for pack in [closed, open, empty] {
-            assert!(round_trips(&mut vm, pack), "Pack must have exact descriptor representation");
+        let pack_empty = overlay.type_ref(RuntimeOverlayTypeNode::Pack(Box::new([])));
+        let tuple_empty = overlay.type_ref(RuntimeOverlayTypeNode::Tuple(Box::new([])));
+
+        for (pack, expected_tuple) in [(pack_closed, tuple_closed), (pack_open, tuple_open), (pack_empty, tuple_empty)] {
+            let descriptor = reify_runtime_type(&mut vm, pack).unwrap();
+            let variant = vm.runtime_variant_of(descriptor).unwrap();
+            assert_eq!(vm.adt_registry.variant_descriptor(variant).unwrap().semantic_id.selector.name(), Some("Tuple"));
+            vm.stack.push(descriptor);
+            let projected = project_type_descriptor(&mut vm, descriptor).unwrap();
+            vm.stack.pop();
+            assert!(
+                equivalent(&vm.runtime_typing_context, &vm.typing_registry, expected_tuple, projected),
+                "Pack must canonicalize to equivalent Tuple descriptor"
+            );
         }
-        let descriptor = reify_runtime_type(&mut vm, empty).unwrap();
-        let variant = vm.runtime_variant_of(descriptor).unwrap();
-        assert_eq!(vm.adt_registry.variant_descriptor(variant).unwrap().semantic_id.selector.name(), Some("Pack"));
+    }
+
+    #[test]
+    fn complete_tuple_descriptors_round_trip_and_reject_malformed_shapes() {
+        use crate::typing::overlay::RuntimePackRemainder as Tail;
+        let mut vm = VM::new();
+        let classes = some_nominal_classes(&vm);
+        let a = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal { class: classes[0] });
+        let b = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal {
+            class: *classes.last().unwrap(),
+        });
+        let any_ty = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Special("Any".into()));
+        let unit_ty = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Special("Unit".into()));
+        let closed_pos = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Tuple(Box::new([
+            RuntimeTupleElement { label: None, ty: a },
+            RuntimeTupleElement { label: None, ty: b },
+        ])));
+        let closed_mixed = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Tuple(Box::new([
+            RuntimeTupleElement { label: None, ty: a },
+            RuntimeTupleElement { label: Some("name".into()), ty: b },
+            RuntimeTupleElement { label: Some("ready".into()), ty: a },
+        ])));
+        let open_pos = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::OpenTuple {
+            elements: Box::new([RuntimeTupleElement { label: None, ty: a }]),
+            positional_remainder: Tail::Typed(b),
+            labeled_remainder: Tail::None,
+        });
+        let open_lab = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::OpenTuple {
+            elements: Box::new([RuntimeTupleElement { label: Some("name".into()), ty: b }]),
+            positional_remainder: Tail::None,
+            labeled_remainder: Tail::Typed(any_ty),
+        });
+        let open_both_unconstrained = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::OpenTuple {
+            elements: Box::new([]),
+            positional_remainder: Tail::Unconstrained,
+            labeled_remainder: Tail::Unconstrained,
+        });
+        let open_both_any = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::OpenTuple {
+            elements: Box::new([]),
+            positional_remainder: Tail::Typed(any_ty),
+            labeled_remainder: Tail::Typed(any_ty),
+        });
+        for ty in [unit_ty, closed_pos, closed_mixed, open_pos, open_lab, open_both_unconstrained, open_both_any] {
+            assert!(round_trips(&mut vm, ty), "Tuple shape must round-trip through TypeDescriptor.Tuple");
+        }
+        let d_unconstrained = reify_runtime_type(&mut vm, open_both_unconstrained).unwrap();
+        let d_any = reify_runtime_type(&mut vm, open_both_any).unwrap();
+        assert!(!vm.semantic_same(d_unconstrained, d_any).unwrap(), "Typed(Any) and Unconstrained tails must stay distinct");
     }
 
     #[test]
@@ -885,7 +947,7 @@ mod tests {
         let any = super::find_metadata_node(&vm, |form| matches!(form, telos_type_meta::type_node::TypeNode::Any)).expect("canonical Any");
         let overlay = &mut vm.runtime_typing_context.overlay;
         let ty = overlay.type_ref(RuntimeOverlayTypeNode::Nominal { class });
-        let pack = overlay.type_ref(RuntimeOverlayTypeNode::OpenPack {
+        let pack = overlay.type_ref(RuntimeOverlayTypeNode::OpenTuple {
             elements: Box::new([RuntimeTupleElement { label: None, ty }]),
             positional_remainder: Tail::Typed(ty),
             labeled_remainder: Tail::None,

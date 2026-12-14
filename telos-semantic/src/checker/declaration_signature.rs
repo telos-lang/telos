@@ -1096,24 +1096,22 @@ pub(crate) fn semantic_signature_for_syntax_with_owner(
 
 fn is_bounded_by_pack_top(ctx: &mut CheckingContext<'_>, site: &TypeFormationSite, operand_ty: crate::types::id::TypeId, mode: RestMode) -> bool {
     let any_ty = ctx.store.nominal_type(ctx.core_ids.any.clone());
-    let pack_top = match mode {
-        RestMode::Positional => ctx.store.open_pack(
-            Box::new([]),
+    let (pos_rem, lab_rem) = match mode {
+        RestMode::Positional => (
             crate::types::store::AnonymousTupleRemainder::Typed(any_ty),
             crate::types::store::AnonymousTupleRemainder::None,
         ),
-        RestMode::Labeled => ctx.store.open_pack(
-            Box::new([]),
+        RestMode::Labeled => (
             crate::types::store::AnonymousTupleRemainder::None,
             crate::types::store::AnonymousTupleRemainder::Typed(any_ty),
         ),
-        RestMode::Complete | RestMode::None => ctx.store.open_pack(
-            Box::new([]),
+        RestMode::Complete | RestMode::None => (
             crate::types::store::AnonymousTupleRemainder::Typed(any_ty),
             crate::types::store::AnonymousTupleRemainder::Typed(any_ty),
         ),
     };
-    let Ok(pack_top) = pack_top else {
+    let tuple_top = ctx.store.open_tuple(Box::new([]), pos_rem, lab_rem);
+    let Ok(pack_top) = ctx.store.open_pack(Box::new([]), pos_rem, lab_rem) else {
         return false;
     };
     let constraints = site.generic_evidence.as_ref().map(|env| env.constraints()).unwrap_or(&[]);
@@ -1124,8 +1122,11 @@ fn is_bounded_by_pack_top(ctx: &mut CheckingContext<'_>, site: &TypeFormationSit
             continue;
         }
         if ctx
-            .check_knowledge_against_type(&TypeKnowledge::established(ty, EvidenceOrigin::DeclarationSemantics), pack_top)
+            .check_knowledge_against_type(&TypeKnowledge::established(ty, EvidenceOrigin::DeclarationSemantics), tuple_top)
             .is_proven()
+            || ctx
+                .check_knowledge_against_type(&TypeKnowledge::established(ty, EvidenceOrigin::DeclarationSemantics), pack_top)
+                .is_proven()
         {
             return true;
         }

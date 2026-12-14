@@ -5,7 +5,7 @@
 //! origins are retained on each reflected route descriptor.
 
 from universe.message import Message
-from universe.pack import Pack, PositionalPack
+from universe.pack import PositionalPack
 from universe.reflect.structural import Presence
 from universe.selector import Selector
 from .attribute import AttributeApplicationDescriptor
@@ -296,7 +296,7 @@ primitive class DynamicMethod is Object {
   native attributes<T>() -> PositionalPack<T>
 
   /// Checked erased invocation of this exact method implementation.
-  native invoke<TSel <: Selector, A <: Pack<***: Any>, R>(
+  native invoke<TSel <: Selector, A <: (***: Any), R>(
     _ message: Message<TSel, A, R>,
     on receiver: Any,
   ) -> R

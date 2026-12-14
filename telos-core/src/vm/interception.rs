@@ -2003,7 +2003,7 @@ impl VM {
             self.stack.push(descriptor);
             generics.push(descriptor);
         }
-        crate::product::finish_pack_value(self, generics, Vec::new())
+        crate::product::finish_tuple_value(self, generics, Vec::new())
     }
 
     pub(crate) fn interception_message(&mut self, receiver: Value) -> PhResult<Value> {

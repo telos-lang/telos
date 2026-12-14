@@ -71,15 +71,15 @@ impl VM {
     /// rest-binding boundary.
     pub fn capture_rest_pack_owned(&mut self, positionals: Vec<Value>, labeled: Vec<(Symbol, Value)>) -> PhResult<Value> {
         if positionals.is_empty() && labeled.is_empty() {
-            return Ok(Value::empty_pack());
+            return Ok(Value::unit());
         }
-        crate::product::finish_pack(self, positionals, labeled).map_err(|error| crate::product::runtime_error(self, "Pack label", error).into())
+        crate::product::finish_tuple(self, positionals, labeled).map_err(|error| crate::product::runtime_error(self, "Tuple label", error).into())
     }
 
-    /// Captures a positional rest Pack from already-evaluated positional arguments.
+    /// Captures a positional rest Tuple from already-evaluated positional arguments.
     pub fn capture_positional_rest_pack(&mut self, positionals: &[Value]) -> PhResult<Value> {
         if positionals.is_empty() {
-            return Ok(Value::empty_pack());
+            return Ok(Value::unit());
         }
         self.capture_positional_rest_pack_owned(positionals.to_vec())
     }
@@ -87,15 +87,15 @@ impl VM {
     /// Captures an owned positional staging buffer without copying it again.
     pub fn capture_positional_rest_pack_owned(&mut self, positionals: Vec<Value>) -> PhResult<Value> {
         if positionals.is_empty() {
-            return Ok(Value::empty_pack());
+            return Ok(Value::unit());
         }
-        crate::product::finish_pack(self, positionals, Vec::new()).map_err(|error| crate::product::runtime_error(self, "Pack label", error).into())
+        crate::product::finish_tuple(self, positionals, Vec::new()).map_err(|error| crate::product::runtime_error(self, "Tuple label", error).into())
     }
 
-    /// Captures a labeled rest Pack from already-evaluated labeled argument entries.
+    /// Captures a labeled rest Tuple from already-evaluated labeled argument entries.
     pub fn capture_labeled_rest_pack(&mut self, labeled: &[(Symbol, Value)]) -> PhResult<Value> {
         if labeled.is_empty() {
-            return Ok(Value::empty_pack());
+            return Ok(Value::unit());
         }
         self.capture_labeled_rest_pack_owned(labeled.to_vec())
     }
@@ -103,9 +103,9 @@ impl VM {
     /// Captures an owned labeled staging buffer without copying it again.
     pub fn capture_labeled_rest_pack_owned(&mut self, labeled: Vec<(Symbol, Value)>) -> PhResult<Value> {
         if labeled.is_empty() {
-            return Ok(Value::empty_pack());
+            return Ok(Value::unit());
         }
-        crate::product::finish_pack(self, Vec::new(), labeled).map_err(|error| crate::product::runtime_error(self, "Pack label", error).into())
+        crate::product::finish_tuple(self, Vec::new(), labeled).map_err(|error| crate::product::runtime_error(self, "Tuple label", error).into())
     }
 
     /// Returns Unit/EmptyPack/Tuple/Pack positional-lane values without invoking ordinary
@@ -121,7 +121,7 @@ impl VM {
             }
             Some(pos)
         } else if let Some(id) = value.as_obj() {
-            if matches!(self.heap.get(id), Object::Tuple(_)) {
+            if matches!(self.heap.get(id), Object::Tuple(_) | Object::TupleSlice(_)) {
                 Some(self.tuple_view(id)?.positionals())
             } else {
                 None
@@ -280,7 +280,7 @@ impl VM {
             Ok(entries)
         } else if let Some(id) = source.as_obj() {
             match self.heap.get(id) {
-                Object::Tuple(_) => self
+                Object::Tuple(_) | Object::TupleSlice(_) => self
                     .tuple_view(id)
                     .map(|tuple| tuple.labeled_entries())
                     .ok_or_else(|| RuntimeError::Internal("Tuple descriptor is unavailable".into())),
@@ -339,7 +339,7 @@ impl VM {
             return Err(RuntimeError::InvalidStarStarOperand { found: source.type_name() });
         };
         match self.heap.get(id) {
-            Object::Tuple(_) => self
+            Object::Tuple(_) | Object::TupleSlice(_) => self
                 .tuple_view(id)
                 .map(|tuple| {
                     tuple
@@ -496,6 +496,11 @@ impl VM {
                 send_site,
             );
         }
+        if self.product_optimization_mode == crate::compiler::lib::product_opt::ProductOptimizationMode::Enabled
+            && let Some(result) = self.try_elide_virtual_rest_count(method, receiver_idx, positional_count, labels, &layout)
+        {
+            return result;
+        }
         self.reshape_rest_method_arguments(receiver_idx, positional_count, labels, &layout)?;
         let local_arity = self.stack.len() - receiver_idx - 1;
         self.call_method_with_selector_as_and_environments_at_site(
@@ -510,6 +515,68 @@ impl VM {
             conformance_environment,
             send_site,
         )
+    }
+
+    pub(super) fn try_elide_virtual_rest_count(
+        &mut self,
+        method: crate::heap::ObjRef,
+        receiver_idx: usize,
+        positional_count: usize,
+        labels: &[Symbol],
+        layout: &crate::method::RestLayout,
+    ) -> Option<VmDriveResult<()>> {
+        if !layout.accepts(positional_count, labels) {
+            return None;
+        }
+        let crate::method::MethodKind::Closure(closure_id) = self.heap.method(method).kind else {
+            return None;
+        };
+        let fixed_pos = layout.fixed_positionals() as usize;
+        let fixed_labels = layout.fixed_labels().len();
+        let rest_slot = match layout.mode() {
+            crate::method::RestMode::Positional { .. }
+            | crate::method::RestMode::Complete { .. }
+            | crate::method::RestMode::Split { .. } => 1 + fixed_pos,
+            crate::method::RestMode::Labeled { .. } => 1 + fixed_pos + fixed_labels,
+        };
+        let chunk = &self.heap.closure(closure_id).callable.chunk;
+        let (slot, sel_idx) = match chunk.code.as_slice() {
+            [Bytecode::InvokeLocal(slot, 0, sel_idx), Bytecode::Return] => (*slot as usize, *sel_idx),
+            [
+                load,
+                Bytecode::Invoke(0, sel_idx) | Bytecode::InvokeSpecialized(0, sel_idx, _),
+                Bytecode::Return,
+            ] => {
+                let slot = match *load {
+                    Bytecode::GetLocal(slot) | Bytecode::GetLocalChecked(slot, _) => slot as usize,
+                    _ => return None,
+                };
+                (slot, *sel_idx)
+            }
+            _ => return None,
+        };
+        if slot != rest_slot {
+            return None;
+        }
+        let sym = chunk.constants.get(sel_idx as usize).and_then(|v| v.symbol_value())?;
+        let sel_name = self.resolve_symbol(sym);
+        let (res_pos, res_lab) = match layout.mode() {
+            crate::method::RestMode::Positional { .. } => (positional_count - fixed_pos, 0usize),
+            crate::method::RestMode::Labeled { .. } => (0usize, labels.len() - fixed_labels),
+            crate::method::RestMode::Complete { .. } | crate::method::RestMode::Split { .. } => {
+                (positional_count - fixed_pos, labels.len() - fixed_labels)
+            }
+        };
+        let count = match sel_name {
+            "size" => res_pos + res_lab,
+            "positionalSize" => res_pos,
+            "labeledSize" => res_lab,
+            _ => return None,
+        };
+        self.stack.truncate(receiver_idx);
+        self.stack.push(Value::int(count as i64));
+        self.virtual_rest_elisions = self.virtual_rest_elisions.saturating_add(1);
+        Some(Ok(()))
     }
 
     pub(super) fn reshape_rest_method_arguments(
@@ -6411,7 +6478,7 @@ impl VM {
                         } else if let Some(view) = self.pack_view_value(operand) {
                             view.labeled_entries()
                         } else if let Some(id) = operand.as_obj() {
-                            if matches!(self.heap.get(id), Object::Tuple(_)) {
+                            if matches!(self.heap.get(id), Object::Tuple(_) | Object::TupleSlice(_)) {
                                 self.snapshot_labeled_lane(operand)?
                             } else {
                                 return Err(RuntimeError::InvalidStarStarStarOperand { found: operand.type_name() }.into());
@@ -6434,7 +6501,7 @@ impl VM {
                                 self.heap.pack_builder_mut(builder).push_positional(value);
                             }
                         } else if let Some(id) = operand.as_obj()
-                            && matches!(self.heap.get(id), Object::Tuple(_))
+                            && matches!(self.heap.get(id), Object::Tuple(_) | Object::TupleSlice(_))
                         {
                             let values = self
                                 .tuple_view(id)
@@ -7278,7 +7345,7 @@ impl VM {
                     let elements = {
                         let tuple = candidates
                             .as_obj()
-                            .filter(|id| matches!(self.heap.get(*id), Object::Tuple(_)))
+                            .filter(|id| matches!(self.heap.get(*id), Object::Tuple(_) | Object::TupleSlice(_)))
                             .and_then(|id| self.tuple_view(id))
                             .ok_or_else(|| RuntimeError::Type {
                                 expected: "Tuple of classes",

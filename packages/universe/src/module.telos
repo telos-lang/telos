@@ -12,7 +12,7 @@ from .reflect.export_table import ExportTable
 from .attribute import PublishedRegistration
 from .message import Message
 from .selector import Selector
-from .pack import Pack, PositionalPack
+from .pack import PositionalPack
 from .package import Package
 
 /// Reflected runtime module object.
@@ -27,7 +27,7 @@ export primitive base class Module is Object {
   native doesNotUnderstand<TSel, A, R>(
     _ message: Message<TSel, A, R>
   ) -> R
-    where TSel <: Selector, A <: Pack<***: Any>
+    where TSel <: Selector, A <: (***: Any)
 
   /// The unqualified logical name of this module.
   native name -> Symbol

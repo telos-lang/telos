@@ -3038,40 +3038,63 @@ impl TypeStore {
     /// Project a concrete proper Pack value contract, retaining open remainders.
     /// Abstract operands must be authenticated separately by retained evidence.
     pub fn project_proper_rest_pack(&mut self, ty: TypeId, mode: RestMode) -> Option<Result<TypeId, PackFormationError>> {
-        let TypeData::Pack(pack) = self.get(ty).clone() else {
-            return None;
-        };
-        let (pos, lab) = match mode {
-            RestMode::Positional => (true, false),
-            RestMode::Labeled => (false, true),
-            RestMode::Complete => return Some(Ok(ty)),
-            RestMode::None => return None,
-        };
-        Some(
-            self.open_pack(
-                pack.elements
-                    .iter()
-                    .filter(|element| if element.label.is_none() { pos } else { lab })
-                    .cloned()
-                    .collect(),
-                if pos { pack.positional_remainder } else { AnonymousTupleRemainder::None },
-                if lab { pack.labeled_remainder } else { AnonymousTupleRemainder::None },
-            ),
-        )
+        match self.get(ty).clone() {
+            TypeData::Tuple(tuple) => {
+                let (pos, lab) = match mode {
+                    RestMode::Positional => (true, false),
+                    RestMode::Labeled => (false, true),
+                    RestMode::Complete => return Some(Ok(ty)),
+                    RestMode::None => return None,
+                };
+                Some(Ok(self.open_tuple(
+                    tuple
+                        .elements
+                        .iter()
+                        .filter(|element| if element.label.is_none() { pos } else { lab })
+                        .cloned()
+                        .collect(),
+                    if pos { tuple.positional_remainder } else { AnonymousTupleRemainder::None },
+                    if lab { tuple.labeled_remainder } else { AnonymousTupleRemainder::None },
+                )))
+            }
+            TypeData::Pack(pack) => {
+                let (pos, lab) = match mode {
+                    RestMode::Positional => (true, false),
+                    RestMode::Labeled => (false, true),
+                    RestMode::Complete => return Some(Ok(ty)),
+                    RestMode::None => return None,
+                };
+                Some(
+                    self.open_pack(
+                        pack.elements
+                            .iter()
+                            .filter(|element| if element.label.is_none() { pos } else { lab })
+                            .cloned()
+                            .collect(),
+                        if pos { pack.positional_remainder } else { AnonymousTupleRemainder::None },
+                        if lab { pack.labeled_remainder } else { AnonymousTupleRemainder::None },
+                    ),
+                )
+            }
+            _ => None,
+        }
     }
 
-    /// Whether a rest lane contract holds a proper Pack-typed term rather than
+    /// Whether a rest lane contract holds a proper Tuple/Pack-typed term rather than
     /// a projected lane (see [`Self::is_abstract_whole_pack_operand`]).
     pub fn is_whole_pack_lane(&self, lane: TypeId) -> bool {
         self.kind_of(lane) == KindId::TYPE
     }
 
     /// Representation screening for structural whole-lane contracts. A
-    /// concrete operand must be a proper Pack, not merely any proper type.
-    /// Abstract operands still require their declaration-owned Pack bounds
+    /// concrete operand must be a proper Tuple or Pack, not merely any proper type.
+    /// Abstract operands still require their declaration-owned bounds
     /// and a proven relation at the eventual admission boundary.
     pub fn is_structural_rest_lane_operand(&self, ty: TypeId) -> bool {
-        matches!(self.get(ty), TypeData::Pack(_) | TypeData::PackFromPacks { .. }) || self.is_abstract_whole_pack_operand(ty)
+        matches!(
+            self.get(ty),
+            TypeData::Tuple(_) | TypeData::TupleFromPacks { .. } | TypeData::Pack(_) | TypeData::PackFromPacks { .. }
+        ) || self.is_abstract_whole_pack_operand(ty)
     }
 
     pub fn project_complete(&mut self, ty: TypeId) -> Result<TypeId, PackFormationError> {

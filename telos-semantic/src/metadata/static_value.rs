@@ -127,20 +127,24 @@ impl<'a> StaticValueTableExporter<'a> {
                 ));
             }
             StaticValueData::Tuple(id) => {
-                let tuple = self
+                let src_positionals = self
                     .store
-                    .get_tuple_data(*id)
+                    .tuple_positionals(*id)
                     .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
-                    .clone();
-                let mut positionals = Vec::with_capacity(tuple.positionals.len());
-                for value in tuple.positionals.iter().copied() {
+                    .to_vec();
+                let src_labeled = self
+                    .store
+                    .tuple_labeled(*id)
+                    .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?;
+                let mut positionals = Vec::with_capacity(src_positionals.len());
+                for value in src_positionals {
                     positionals.push(self.export_value(value, export_type)?);
                 }
-                if tuple.labels.is_empty() {
+                if src_labeled.is_empty() {
                     StaticValueNode::Tuple(positionals.into_boxed_slice())
                 } else {
-                    let mut labeled = Vec::with_capacity(tuple.labels.len());
-                    for (label, value) in tuple.labels.iter().copied().zip(tuple.labeled_values.iter().copied()) {
+                    let mut labeled = Vec::with_capacity(src_labeled.len());
+                    for (label, value) in src_labeled {
                         let spelling = self
                             .store
                             .get_symbol(label)

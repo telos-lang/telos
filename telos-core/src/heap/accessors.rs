@@ -699,6 +699,31 @@ impl Heap {
         }
     }
 
+    /// Returns the [`super::TupleSliceObject`] behind `id`, if it is an [`Object::TupleSlice`].
+    pub fn as_tuple_slice(&self, id: ObjRef) -> Option<&super::TupleSliceObject> {
+        match self.objects.get(id) {
+            Some(Object::TupleSlice(slice)) => Some(slice),
+            _ => None,
+        }
+    }
+
+    /// Returns the [`super::MetadataTupleObject`] behind `id`, if it is an [`Object::MetadataTuple`].
+    pub fn as_metadata_tuple(&self, id: ObjRef) -> Option<&super::MetadataTupleObject> {
+        match self.objects.get(id) {
+            Some(Object::MetadataTuple(meta)) => Some(meta),
+            _ => None,
+        }
+    }
+
+    /// Returns true when `id` refers to a dense root [`Object::Tuple`], an
+    /// immutable [`Object::TupleSlice`], or a lazy [`Object::MetadataTuple`].
+    pub fn is_tuple_like(&self, id: ObjRef) -> bool {
+        matches!(
+            self.objects.get(id),
+            Some(Object::Tuple(_) | Object::TupleSlice(_) | Object::MetadataTuple(_))
+        )
+    }
+
     /// Borrows the immutable [`RecordObject`] behind `id`.
     pub fn record(&self, id: ObjRef) -> &RecordObject {
         match self.get(id) {

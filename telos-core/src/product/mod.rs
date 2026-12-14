@@ -383,6 +383,59 @@ pub fn finish_pack_slice_value(vm: &mut VM, pack_val: Value, pos_offset: u32, po
     finish_pack_slice(vm, pack_val, pos_offset, pos_len, lab_offset, lab_len).map_err(|error| runtime_error(vm, "Pack slice", error).into())
 }
 
+/// Constructs an O(1) root-relative slice of an existing `Tuple` value.
+///
+/// Slicing a slice composes ranges and normalizes directly to the ultimate root
+/// [`TupleObject`]. Empty slices return `Value::unit()`, and full-range slices
+/// reuse the source value without allocating.
+pub(crate) fn finish_tuple_slice(
+    vm: &mut VM,
+    tuple_val: Value,
+    pos_offset: u32,
+    pos_len: u32,
+    lab_offset: u32,
+    lab_len: u32,
+) -> Result<Value, ProductBuildError> {
+    if pos_len == 0 && lab_len == 0 {
+        return Ok(Value::unit());
+    }
+    let Some(obj_ref) = tuple_val.as_obj() else {
+        return Err(ProductBuildError::InvalidSpec);
+    };
+    let (root_ref, base_pos_start, avail_pos, base_lab_start, avail_lab) = if let Some(slice) = vm.heap.as_tuple_slice(obj_ref) {
+        (
+            slice.root(),
+            slice.positional_start(),
+            slice.positional_len(),
+            slice.labeled_start(),
+            slice.labeled_len(),
+        )
+    } else {
+        let view = vm.tuple_view(obj_ref).ok_or(ProductBuildError::InvalidSpec)?;
+        (obj_ref, 0u32, view.positional_len() as u32, 0u32, view.labeled_len() as u32)
+    };
+
+    if pos_offset.checked_add(pos_len).ok_or(ProductBuildError::InvalidSpec)? > avail_pos
+        || lab_offset.checked_add(lab_len).ok_or(ProductBuildError::InvalidSpec)? > avail_lab
+    {
+        return Err(ProductBuildError::InvalidSpec);
+    }
+
+    if pos_offset == 0 && pos_len == avail_pos && lab_offset == 0 && lab_len == avail_lab {
+        return Ok(tuple_val);
+    }
+
+    let new_pos_start = base_pos_start.checked_add(pos_offset).ok_or(ProductBuildError::InvalidSpec)?;
+    let new_lab_start = base_lab_start.checked_add(lab_offset).ok_or(ProductBuildError::InvalidSpec)?;
+    Ok(Value::obj(vm.heap.alloc_tuple_slice(
+        root_ref,
+        new_pos_start,
+        pos_len,
+        new_lab_start,
+        lab_len,
+    )))
+}
+
 fn materialize_exact_type(vm: &mut VM, recipe: RuntimeTypeRecipe) -> Result<RuntimeTypeRef, ProductBuildError> {
     let env_id = vm.frames.last().map(|frame| frame.type_environment).unwrap_or(RuntimeTypeEnvironmentId::EMPTY);
     let env = vm

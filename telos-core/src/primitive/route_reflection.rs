@@ -249,7 +249,7 @@ pub(crate) fn positional_pack(vm: &mut VM, values: Vec<Value>) -> PhResult<Value
 }
 
 fn pack_positionals(vm: &VM, value: Value, expected: &'static str) -> PhResult<Vec<Value>> {
-    let view = vm.pack_view_value(value).ok_or_else(|| RuntimeError::Type {
+    let view = vm.product_seq_view(value).ok_or_else(|| RuntimeError::Type {
         expected,
         found: value.type_name(),
     })?;
@@ -2486,7 +2486,7 @@ fn structural_value_eq(vm: &VM, left: Value, right: Value) -> bool {
             structural_value_eq(vm, lv, rv)
         });
     }
-    if let (Some(left_pack), Some(right_pack)) = (vm.pack_view_value(left), vm.pack_view_value(right)) {
+    if let (Some(left_pack), Some(right_pack)) = (vm.product_seq_view(left), vm.product_seq_view(right)) {
         let lp = left_pack.positionals();
         let rp = right_pack.positionals();
         if lp.len() != rp.len() || left_pack.labeled_len() != right_pack.labeled_len() {
@@ -2862,17 +2862,20 @@ fn is_descriptor_subtype(vm: &mut VM, sub_desc: Value, sup_desc: Value, viewer: 
             Ok(true)
         }
         ("Tuple", "Tuple") => {
-            let sub_els = pack_positionals(vm, vm.case_payload_at(sub_desc, 0)?, "PositionalPack<TypeDescriptor>")?;
-            let sup_els = pack_positionals(vm, vm.case_payload_at(sup_desc, 0)?, "PositionalPack<TypeDescriptor>")?;
-            if sub_els.len() != sup_els.len() {
+            let Ok(sub_ty) = crate::typing::descriptor_project::project_type_descriptor(vm, sub_desc) else {
                 return Ok(false);
-            }
-            for (s, r) in sub_els.into_iter().zip(sup_els) {
-                if !is_descriptor_subtype(vm, s, r, viewer, depth + 1)? {
-                    return Ok(false);
-                }
-            }
-            Ok(true)
+            };
+            let Ok(sup_ty) = crate::typing::descriptor_project::project_type_descriptor(vm, sup_desc) else {
+                return Ok(false);
+            };
+            Ok(crate::typing::relation::subtype(
+                &vm.runtime_typing_context,
+                &vm.typing_registry,
+                &vm.heap,
+                sub_ty,
+                sup_ty,
+            )
+            .unwrap_or(false))
         }
         ("Meta", "Meta") => {
             let sub_inner = vm.case_payload_at(sub_desc, 0)?;
@@ -3296,7 +3299,7 @@ pub(crate) fn fixed_route_generics_in_environment(
 /// This is an exact-entry operation: selector validation, holder validation and
 /// typed-arm admission are checks only. No lookup or sibling-arm selection is
 /// performed after the DynamicMethod has been acquired.
-#[telos_native_macros::primitive(DynamicMethod, "invoke(_,on)", types = "<TSel, A, R>(Message<TSel, A, R>, on: Any) -> R where TSel <: Selector, A <: Pack<***: Any>", effects = [reflection])]
+#[telos_native_macros::primitive(DynamicMethod, "invoke(_,on)", types = "<TSel, A, R>(Message<TSel, A, R>, on: Any) -> R where TSel <: Selector, A <: (*: Any, **: Any)", effects = [reflection])]
 pub fn dynamic_method_invoke(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     if args.len() != 2 {
         return Err(RuntimeError::Arity {

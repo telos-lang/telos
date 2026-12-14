@@ -1156,27 +1156,65 @@ pub(crate) fn runtime_rest_capture_shape(
     match ty {
         RuntimeTypeRef::Base { pool, node } => {
             let loaded = registry.get_pool(pool)?;
-            let TypeNode::Pack(pack) = &loaded.bundle.types.get(node.0 as usize)?.form else {
-                return None;
-            };
-            if pack.elements.iter().any(|e| e.presence != StructuralMemberPresenceRef::Required) {
-                return None;
+            match &loaded.bundle.types.get(node.0 as usize)?.form {
+                TypeNode::Unit => Some(RestCaptureShape {
+                    positional_count: 0,
+                    labels: Default::default(),
+                    positional_open: false,
+                    labeled_open: false,
+                }),
+                TypeNode::Tuple(elements) => Some(RestCaptureShape {
+                    positional_count: elements.len(),
+                    labels: Default::default(),
+                    positional_open: false,
+                    labeled_open: false,
+                }),
+                TypeNode::OpenTuple(open) => {
+                    if open.elements.iter().any(|e| e.presence != StructuralMemberPresenceRef::Required) {
+                        return None;
+                    }
+                    Some(RestCaptureShape {
+                        positional_count: open.elements.iter().filter(|e| e.label.is_none()).count(),
+                        labels: open.elements.iter().filter_map(|e| e.label.as_ref().map(|label| label.to_string())).collect(),
+                        positional_open: open.positional_remainder != A::None,
+                        labeled_open: open.labeled_remainder != A::None,
+                    })
+                }
+                TypeNode::Pack(pack) => {
+                    if pack.elements.iter().any(|e| e.presence != StructuralMemberPresenceRef::Required) {
+                        return None;
+                    }
+                    Some(RestCaptureShape {
+                        positional_count: pack.elements.iter().filter(|e| e.label.is_none()).count(),
+                        labels: pack.elements.iter().filter_map(|e| e.label.as_ref().map(|label| label.to_string())).collect(),
+                        positional_open: pack.positional_remainder != A::None,
+                        labeled_open: pack.labeled_remainder != A::None,
+                    })
+                }
+                _ => None,
             }
-            Some(RestCaptureShape {
-                positional_count: pack.elements.iter().filter(|e| e.label.is_none()).count(),
-                labels: pack.elements.iter().filter_map(|e| e.label.as_ref().map(|label| label.to_string())).collect(),
-                positional_open: pack.positional_remainder != A::None,
-                labeled_open: pack.labeled_remainder != A::None,
-            })
         }
         RuntimeTypeRef::Overlay(id) => {
             let (elements, positional_open, labeled_open) = match context.overlay.type_node(id)? {
-                O::Pack(elements) => (elements, false, false),
-                O::OpenPack {
+                O::Tuple(elements) | O::Pack(elements) => (elements, false, false),
+                O::OpenTuple {
+                    elements,
+                    positional_remainder,
+                    labeled_remainder,
+                }
+                | O::OpenPack {
                     elements,
                     positional_remainder,
                     labeled_remainder,
                 } => (elements, *positional_remainder != R::None, *labeled_remainder != R::None),
+                O::Special(name) if &**name == "Unit" => {
+                    return Some(RestCaptureShape {
+                        positional_count: 0,
+                        labels: Default::default(),
+                        positional_open: false,
+                        labeled_open: false,
+                    });
+                }
                 _ => return None,
             };
             Some(RestCaptureShape {

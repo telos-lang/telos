@@ -200,17 +200,28 @@ impl VM {
                 (None, None) => {}
             }
 
-            let lhs_tuple = lhs.as_obj().filter(|id| self.heap.as_tuple(*id).is_some());
-            let rhs_tuple = rhs.as_obj().filter(|id| self.heap.as_tuple(*id).is_some());
+            let lhs_tuple = lhs.as_obj().filter(|id| self.heap.is_tuple_like(*id));
+            let rhs_tuple = rhs.as_obj().filter(|id| self.heap.is_tuple_like(*id));
             match (lhs_tuple, rhs_tuple) {
                 (Some(lhs_id), Some(rhs_id)) => {
-                    let Some(left) = self.tuple_view(lhs_id) else { return Ok(false) };
-                    let Some(right) = self.tuple_view(rhs_id) else { return Ok(false) };
-                    if left.positional_len() != right.positional_len() || left.labels() != right.labels() {
+                    let (lhs_pos, lhs_labels, lhs_vals) = if self.heap.as_metadata_tuple(lhs_id).is_some() {
+                        let vals = crate::typing::descriptor_materialize::materialize_metadata_tuple_all(self, lhs_id)?;
+                        (vals.len(), Vec::new(), vals)
+                    } else {
+                        let Some(left) = self.tuple_view(lhs_id) else { return Ok(false) };
+                        (left.positional_len(), left.labels().to_vec(), left.values())
+                    };
+                    let (rhs_pos, rhs_labels, rhs_vals) = if self.heap.as_metadata_tuple(rhs_id).is_some() {
+                        let vals = crate::typing::descriptor_materialize::materialize_metadata_tuple_all(self, rhs_id)?;
+                        (vals.len(), Vec::new(), vals)
+                    } else {
+                        let Some(right) = self.tuple_view(rhs_id) else { return Ok(false) };
+                        (right.positional_len(), right.labels().to_vec(), right.values())
+                    };
+                    if lhs_pos != rhs_pos || lhs_labels != rhs_labels {
                         return Ok(false);
                     }
-                    let pairs = left.values().into_iter().zip(right.values()).collect::<Vec<_>>();
-                    pending.extend(pairs.into_iter().rev().map(|(a, b)| Work::Compare(a, b)));
+                    pending.extend(lhs_vals.into_iter().zip(rhs_vals).rev().map(|(a, b)| Work::Compare(a, b)));
                     continue;
                 }
                 (Some(_), None) | (None, Some(_)) => return Ok(false),
