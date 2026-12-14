@@ -174,6 +174,10 @@ pub enum PerfPhase {
     UniverseArtifactExecutableDecode,
     #[serde(rename = "universe_artifact.executable.validate")]
     UniverseArtifactExecutableValidate,
+    #[serde(rename = "semantic.signature.baseline.traversal")]
+    SignatureBaselineTraversal,
+    #[serde(rename = "semantic.signature.bootstrap.request")]
+    SignatureBootstrapRequest,
     #[serde(rename = "semantic.signature.contract.request")]
     SignatureContractRequest,
     #[serde(rename = "semantic.signature.field.request")]

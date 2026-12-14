@@ -2,7 +2,7 @@
 
 use crate::diagnostic::ModuleDiagnostic;
 use crate::error::{InterfaceError, ModuleLoadError, ModuleResolutionError, ProjectError, SourceError};
-use crate::identity::{ImportSiteId, ModuleId, ModulePath, ProjectSourceIdentity, SourceId, SourceLocation, SyntheticProjectId, SyntheticProjectIdAllocator};
+use crate::identity::{ImportSiteId, ModuleId, ModulePath, ProjectIdentity, ProjectSourceIdentity, SourceId, SourceLocation, SyntheticProjectId, SyntheticProjectIdAllocator};
 use crate::interface::{InterfaceBuilder, UnlinkedModuleInterface};
 use crate::layout::PACKAGE_ROOT_FILE;
 use crate::linker::{LinkError, LinkedProgram, ModuleLinker};
@@ -2156,36 +2156,51 @@ impl WorkspaceModuleSession {
                 removed_sources_by_module.insert(old_module);
                 continue;
             }
-            let path = crate::source::canonicalize_path(&state.location.display_path);
-            let ownership = classify_entry_ownership(&path, &mut effective_universe)?;
-            let (module, project_id) = match ownership {
-                EntryOwnership::ProjectOwned { project } => {
-                    let project_ref = effective_universe.get_project(project).expect("loaded project is present");
-                    (
-                        crate::source::resolve_source_path(project_ref, &path)
-                            .map_err(WorkspaceModuleSessionError::from)?
-                            .id,
-                        Some(project),
-                    )
+            // A filesystem marker can arrive after the linker has populated
+            // provider-owned sources. Preserve that identity only when both
+            // the existing Universe owner and the provider's canonical source
+            // mapping agree; a URI-shaped display path alone is not authority.
+            let provider_owned = state.kind == ModuleKind::Package
+                && old_module.project == ProjectIdentity::Universe
+                && self
+                    .universe_source
+                    .as_ref()
+                    .and_then(|provider| provider.source_id(&old_module).ok())
+                    .is_some_and(|provider_source| provider_source == source_id);
+            let (module, project_id) = if provider_owned {
+                (old_module.clone(), None)
+            } else {
+                let path = crate::source::canonicalize_path(&state.location.display_path);
+                let ownership = classify_entry_ownership(&path, &mut effective_universe)?;
+                match ownership {
+                    EntryOwnership::ProjectOwned { project } => {
+                        let project_ref = effective_universe.get_project(project).expect("loaded project is present");
+                        (
+                            crate::source::resolve_source_path(project_ref, &path)
+                                .map_err(WorkspaceModuleSessionError::from)?
+                                .id,
+                            Some(project),
+                        )
+                    }
+                    EntryOwnership::StandalonePackageOwned { package_root } => {
+                        let project_id = effective_universe.load_standalone_package(&package_root, None)?;
+                        mutated_project_roots.insert(ProjectSourceIdentity::from_path(&package_root), project_id);
+                        let project_ref = effective_universe.get_project(project_id).expect("loaded package is present");
+                        (
+                            crate::source::resolve_source_path(project_ref, &path)
+                                .map_err(WorkspaceModuleSessionError::from)?
+                                .id,
+                            Some(project_id),
+                        )
+                    }
+                    EntryOwnership::StandaloneModule { file: _ } => {
+                        let synthetic = *mutated_standalone_projects
+                            .entry(state.location.source_id.clone())
+                            .or_insert_with(|| synthetic_ids.allocate());
+                        (ModuleId::synthetic(synthetic, ModulePath::root()), None)
+                    }
+                    EntryOwnership::Inline { synthetic } => (ModuleId::synthetic(synthetic, ModulePath::root()), None),
                 }
-                EntryOwnership::StandalonePackageOwned { package_root } => {
-                    let project_id = effective_universe.load_standalone_package(&package_root, None)?;
-                    mutated_project_roots.insert(ProjectSourceIdentity::from_path(&package_root), project_id);
-                    let project_ref = effective_universe.get_project(project_id).expect("loaded package is present");
-                    (
-                        crate::source::resolve_source_path(project_ref, &path)
-                            .map_err(WorkspaceModuleSessionError::from)?
-                            .id,
-                        Some(project_id),
-                    )
-                }
-                EntryOwnership::StandaloneModule { file: _ } => {
-                    let synthetic = *mutated_standalone_projects
-                        .entry(state.location.source_id.clone())
-                        .or_insert_with(|| synthetic_ids.allocate());
-                    (ModuleId::synthetic(synthetic, ModulePath::root()), None)
-                }
-                EntryOwnership::Inline { synthetic } => (ModuleId::synthetic(synthetic, ModulePath::root()), None),
             };
 
             if let Some(project_id) = project_id {

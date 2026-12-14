@@ -1453,6 +1453,51 @@ impl SemanticDb {
         Ok(())
     }
 
+    /// Reuse an effective signature's stored portable product fingerprint only
+    /// when the exact signature value, diagnostics, input and dependency
+    /// observations are current and still own the committed DB row.
+    pub(crate) fn retained_callable_signature_product_fingerprint(
+        &self,
+        key: &QueryKey,
+        input_fingerprint: InputFingerprint,
+        signature: &crate::signature::CallableSemanticSignature,
+        diagnostics: &[SemanticDiagnostic],
+    ) -> Option<ProductFingerprint> {
+        let QueryKey::CallableSignature(callable) = key else { return None };
+        let contract_key = QueryKey::CallableDeclarationContract(callable.clone());
+        if self.canonical_entry(key).is_some()
+            || signature.callable != *callable
+            || !self
+                .index
+                .dependencies_of(key)
+                .is_some_and(|edges| edges.len() == 1 && edges[0].dependency == contract_key && self.dependency_matches(&edges[0]))
+        {
+            return None;
+        }
+        let QueryState::Ready {
+            input_fingerprint: previous_input,
+            product_fingerprint,
+            ..
+        } = self.query_states.get(key)?
+        else {
+            return None;
+        };
+        if *previous_input != input_fingerprint || !self.is_reusable(key, input_fingerprint) {
+            return None;
+        }
+        let product = self.products.get(key)?;
+        let previous = product.as_callable_signature()?;
+        if previous.as_ref() != signature
+            || !product
+                .as_callable_signature_diagnostics()
+                .is_some_and(|previous_diagnostics| previous_diagnostics.as_ref() == diagnostics)
+            || !self.last_known_good.get(key).is_some_and(|good| Arc::ptr_eq(product, good))
+        {
+            return None;
+        }
+        Some(*product_fingerprint)
+    }
+
     /// Refresh the effective signature's declaration-owned source projection
     /// without executing a new semantic computation. Only the canonical
     /// contract composition path may use this: the retained signature must
@@ -1498,7 +1543,7 @@ impl SemanticDb {
         let Some(contract) = self.product(&contract_key).and_then(|product| product.as_callable_declaration_contract()) else {
             return false;
         };
-        if signature.declaration_contract() != **contract || previous.parameters.len() != signature.parameters.len() {
+        if !contract.matches_effective_signature(&signature) || previous.parameters.len() != signature.parameters.len() {
             return false;
         }
         // Most baseline signatures survive an unrelated body edit verbatim.

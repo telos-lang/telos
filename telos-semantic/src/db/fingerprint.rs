@@ -16,7 +16,7 @@ use crate::declaration_type::{DeclaredTypeFact, DeclaredTypeState};
 use crate::declarations::{DeclarationTypeInfo, GenericSupertypeTemplate, TypeDeclarationShell};
 use crate::diagnostic::{DiagnosticFix, SemanticDiagnostic, SemanticSourceSpan};
 use crate::identity::{CallableId, DeclarationId, DispatchSide, ModuleId};
-use crate::signature::{CallableSemanticSignature, FieldSemanticSignature, ReturnContractValidation};
+use crate::signature::{CallableDeclarationContract, CallableParameterSemantic, CallableSemanticSignature, FieldSemanticSignature, ReturnContractValidation};
 use crate::source::ParsedModuleUnit;
 use crate::surface::DeclarationSurface;
 use crate::type_alias::TypeAliasInfo;
@@ -45,6 +45,52 @@ pub(crate) fn finish_input(hasher: StableHasher) -> InputFingerprint {
 
 pub(crate) fn finish_product(hasher: StableHasher) -> ProductFingerprint {
     ProductFingerprint::from_fingerprint(crate::db::key::QueryFingerprint::new(hasher.finish128()))
+}
+
+/// Portable declaration identity precomputed by the immutable Universe
+/// baseline and carried into a session that still owns the same baseline
+/// signature table and frozen TypeStore prefix.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct BaselineCallableContractFingerprintProof {
+    callable: CallableId,
+    input: InputFingerprint,
+    product: ProductFingerprint,
+    signature_input: InputFingerprint,
+}
+
+impl BaselineCallableContractFingerprintProof {
+    pub(crate) fn callable(&self) -> &CallableId {
+        &self.callable
+    }
+
+    pub(crate) fn input(&self) -> InputFingerprint {
+        self.input
+    }
+
+    pub(crate) fn product(&self) -> ProductFingerprint {
+        self.product
+    }
+
+    pub(crate) fn signature_input(&self) -> InputFingerprint {
+        self.signature_input
+    }
+}
+
+/// Derives effective-signature query input from its callable identity and the
+/// exact current declaration-contract input and product fingerprints.
+pub(crate) fn callable_signature_input_fingerprint_from_contract(
+    callable: &CallableId,
+    contract_input_fingerprint: InputFingerprint,
+    contract_fingerprint: ProductFingerprint,
+) -> InputFingerprint {
+    let mut hasher = StableHasher::new();
+    "CallableSignatureFromContract/v2".hash(&mut hasher);
+    callable.hash(&mut hasher);
+    // The semantic product fingerprint deliberately excludes source ranges,
+    // while the declaration-contract input carries current source provenance.
+    contract_input_fingerprint.hash(&mut hasher);
+    contract_fingerprint.hash(&mut hasher);
+    InputFingerprint::from_fingerprint(crate::db::key::QueryFingerprint::new(hasher.finish128()))
 }
 
 fn hash_option_u64_sequence(is_some: bool, len: usize, values: impl IntoIterator<Item = u64>, hasher: &mut impl Hasher) {
@@ -856,10 +902,82 @@ fn hash_generic_signature_portable(signature: &GenericSignature, identity: &Port
     unordered(signature.constraints.iter().map(|constraint| identity.generic_constraint(constraint))).hash(hasher);
 }
 
+/// Borrowed declaration fields shared by owned contracts and effective signatures.
+/// Keeping one view here makes their portable declaration fingerprints use the
+/// same field order and source-sensitive policy without forming a contract.
+#[derive(Clone, Copy)]
+struct CallableDeclarationContractView<'a> {
+    callable: &'a crate::identity::CallableId,
+    owner: &'a crate::identity::DeclarationId,
+    side: &'a DispatchSide,
+    selector: &'a telos_common::selector::Selector,
+    generics: &'a Option<GenericSignature>,
+    parameters: &'a [CallableParameterSemantic],
+    declared_return: &'a DeclaredTypeFact,
+    source: &'a Option<SemanticSourceSpan>,
+    implementation: &'a telos_common::modifier::ImplementationKind,
+    native_id: &'a Option<telos_native_surface::NativeSurfaceId>,
+    effects: &'a telos_native_meta::EffectSpec,
+    raises: &'a telos_native_meta::RaisesSpec,
+    flow: &'a telos_native_meta::ReturnFlowSpec,
+    lifecycle: &'a telos_native_meta::NativeLifecycleSpec,
+    static_call_contract: &'a crate::signature::StaticCallContract,
+    is_final: &'a bool,
+    is_intrinsic: &'a bool,
+}
+
+impl<'a> From<&'a CallableDeclarationContract> for CallableDeclarationContractView<'a> {
+    fn from(contract: &'a CallableDeclarationContract) -> Self {
+        Self {
+            callable: &contract.callable,
+            owner: &contract.owner,
+            side: &contract.side,
+            selector: &contract.selector,
+            generics: &contract.generics,
+            parameters: &contract.parameters,
+            declared_return: &contract.declared_return,
+            source: &contract.source,
+            implementation: &contract.implementation,
+            native_id: &contract.native_id,
+            effects: &contract.effects,
+            raises: &contract.raises,
+            flow: &contract.flow,
+            lifecycle: &contract.lifecycle,
+            static_call_contract: &contract.static_call_contract,
+            is_final: &contract.is_final,
+            is_intrinsic: &contract.is_intrinsic,
+        }
+    }
+}
+
+impl<'a> From<&'a CallableSemanticSignature> for CallableDeclarationContractView<'a> {
+    fn from(signature: &'a CallableSemanticSignature) -> Self {
+        Self {
+            callable: &signature.callable,
+            owner: &signature.owner,
+            side: &signature.side,
+            selector: &signature.selector,
+            generics: &signature.generics,
+            parameters: &signature.parameters,
+            declared_return: &signature.declared_return,
+            source: &signature.source,
+            implementation: &signature.implementation,
+            native_id: &signature.native_id,
+            effects: &signature.effects,
+            raises: &signature.raises,
+            flow: &signature.flow,
+            lifecycle: &signature.lifecycle,
+            static_call_contract: &signature.static_call_contract,
+            is_final: &signature.is_final,
+            is_intrinsic: &signature.is_intrinsic,
+        }
+    }
+}
+
 /// Portable digest of a callable declaration contract, excluding body-derived
 /// return validation and inferred return.
 fn hash_callable_declaration_contract_portable(
-    contract: &crate::signature::CallableDeclarationContract,
+    contract: CallableDeclarationContractView<'_>,
     include_source: bool,
     identity: &PortableIdentity<'_>,
     hasher: &mut impl Hasher,
@@ -868,7 +986,7 @@ fn hash_callable_declaration_contract_portable(
     contract.owner.hash(hasher);
     contract.side.hash(hasher);
     contract.selector.hash(hasher);
-    match &contract.generics {
+    match contract.generics {
         Some(generics) => {
             1u8.hash(hasher);
             hash_generic_signature_portable(generics, identity, hasher);
@@ -876,7 +994,7 @@ fn hash_callable_declaration_contract_portable(
         None => 0u8.hash(hasher),
     }
     contract.parameters.len().hash(hasher);
-    for parameter in &contract.parameters {
+    for parameter in contract.parameters {
         parameter.id.hash(hasher);
         parameter.local_name.hash(hasher);
         parameter.external_label.hash(hasher);
@@ -884,7 +1002,7 @@ fn hash_callable_declaration_contract_portable(
         hash_declared_type_fact_portable(&parameter.declared_type, identity, hasher);
         hash_parameter_contract_portable(&parameter.contract, identity, hasher);
         if include_source {
-            match &parameter.source {
+            match parameter.source.as_ref() {
                 Some(source) => {
                     1u8.hash(hasher);
                     hash_source_span(source, hasher);
@@ -895,7 +1013,7 @@ fn hash_callable_declaration_contract_portable(
     }
     hash_declared_type_fact_portable(&contract.declared_return, identity, hasher);
     if include_source {
-        match &contract.source {
+        match contract.source.as_ref() {
             Some(source) => {
                 1u8.hash(hasher);
                 hash_callable_source_span(source, hasher);
@@ -2345,15 +2463,60 @@ pub fn callable_signature_product_fingerprint(signature: &CallableSemanticSignat
 /// Computes the source-sensitive input identity of a callable declaration contract.
 pub fn callable_declaration_contract_input_fingerprint(contract: &crate::signature::CallableDeclarationContract, store: &TypeStore) -> InputFingerprint {
     let mut hasher = StableHasher::new();
-    hash_callable_declaration_contract_portable(contract, true, &PortableIdentity::new(store), &mut hasher);
+    hash_callable_declaration_contract_portable(CallableDeclarationContractView::from(contract), true, &PortableIdentity::new(store), &mut hasher);
+    finish_input(hasher)
+}
+
+/// Computes the same source-sensitive declaration identity directly from an
+/// effective signature without materializing its owned declaration contract.
+pub(crate) fn callable_declaration_contract_input_fingerprint_from_signature(
+    signature: &CallableSemanticSignature,
+    store: &TypeStore,
+) -> InputFingerprint {
+    let mut hasher = StableHasher::new();
+    hash_callable_declaration_contract_portable(CallableDeclarationContractView::from(signature), true, &PortableIdentity::new(store), &mut hasher);
     finish_input(hasher)
 }
 
 /// Computes the semantic product fingerprint for a callable declaration contract.
 pub fn callable_declaration_contract_product_fingerprint(contract: &crate::signature::CallableDeclarationContract, store: &TypeStore) -> ProductFingerprint {
     let mut hasher = StableHasher::new();
-    hash_callable_declaration_contract_portable(contract, false, &PortableIdentity::new(store), &mut hasher);
+    hash_callable_declaration_contract_portable(CallableDeclarationContractView::from(contract), false, &PortableIdentity::new(store), &mut hasher);
     finish_product(hasher)
+}
+
+/// Computes the same semantic declaration identity directly from an effective
+/// signature without materializing its owned declaration contract.
+pub(crate) fn callable_declaration_contract_product_fingerprint_from_signature(
+    signature: &CallableSemanticSignature,
+    store: &TypeStore,
+) -> ProductFingerprint {
+    let mut hasher = StableHasher::new();
+    hash_callable_declaration_contract_portable(CallableDeclarationContractView::from(signature), false, &PortableIdentity::new(store), &mut hasher);
+    finish_product(hasher)
+}
+
+/// Precomputes both declaration identities for an immutable baseline-owned
+/// signature. One portable identity source shares its type-node memo across
+/// the source-sensitive input digest and range-free product digest.
+pub(crate) fn baseline_callable_contract_fingerprint_proof(
+    signature: &CallableSemanticSignature,
+    store: &TypeStore,
+) -> BaselineCallableContractFingerprintProof {
+    let view = CallableDeclarationContractView::from(signature);
+    let identity = PortableIdentity::new(store);
+    let mut input_hasher = StableHasher::new();
+    hash_callable_declaration_contract_portable(view, true, &identity, &mut input_hasher);
+    let mut product_hasher = StableHasher::new();
+    hash_callable_declaration_contract_portable(view, false, &identity, &mut product_hasher);
+    let input = finish_input(input_hasher);
+    let product = finish_product(product_hasher);
+    BaselineCallableContractFingerprintProof {
+        callable: signature.callable.clone(),
+        input,
+        product,
+        signature_input: callable_signature_input_fingerprint_from_contract(&signature.callable, input, product),
+    }
 }
 
 fn callable_definition_fingerprint_value(definition: &crate::impls::EffectiveCallableDefinition, store: &TypeStore) -> u64 {

@@ -533,3 +533,114 @@ fn scoped_native_dispatch_session_work_counts() {
     assert!(!products.is_empty());
     eprintln!("SIGNATURE_PRODUCTS={products:?}");
 }
+
+/// Count baseline traversal separately from all shared signature-provider work.
+#[cfg(feature = "perf-observability")]
+#[test]
+fn baseline_signature_work_census_on_body_edits() {
+    use telos_observability::{ObservabilityLevel, PerfCounter, PerfOutcome, PerfPhase, PerfRecorder, PerfRunMetadata};
+
+    for sibling_count in [0, 64] {
+        let siblings = (0..sibling_count)
+            .map(|i| format!("  method{i}(_ x: Int) -> Int {{\n    let y = x + {i}\n    y\n  }}\n"))
+            .collect::<String>();
+        let mut session = SemanticWorkspaceSession::new();
+        for (revision, expression) in ["a + 1", "a + 2", "a < 1", "a + 1"].into_iter().enumerate() {
+            let source = format!("class Leaf {{\n  sample(_ a: Int) -> Int {{\n    let hintValue = {expression}\n    a\n  }}\n{siblings}}}\n");
+            let recorder = PerfRecorder::new(PerfRunMetadata::new("baseline-signature-census", ObservabilityLevel::Detailed));
+            let installed = recorder.context().install_current_thread();
+            let update = session.update(request_input_with_source(module_id(), &source, revision as u64 + 1)).expect("body edit");
+            drop(installed);
+            assert!(!update.snapshot.has_errors(), "diagnostics: {:?}", update.snapshot.diagnostics);
+            let report = recorder.report();
+            let count = |counter: PerfCounter| report.counters.get(&counter).copied().unwrap_or(0);
+            let traversal = report.spans.iter().filter(|span| span.phase == PerfPhase::SignatureBaselineTraversal).collect::<Vec<_>>();
+            assert_eq!(traversal.len(), 1);
+            let traversal = traversal[0];
+            assert_eq!(traversal.outcome, PerfOutcome::Success);
+            let calls = report.spans.iter().filter(|span| {
+                span.phase == PerfPhase::SignatureBootstrapRequest && span.parent_id == Some(traversal.id)
+            }).collect::<Vec<_>>();
+            let body_requests = report
+                .spans
+                .iter()
+                .filter(|span| span.phase == PerfPhase::CallableBodyRequest)
+                .collect::<Vec<_>>();
+            let spans_by_id = report.spans.iter().map(|span| (span.id, span)).collect::<BTreeMap<_, _>>();
+            let mut checker_entries = BTreeMap::<String, usize>::new();
+            for checker in report.spans.iter().filter(|span| span.phase == PerfPhase::CallableBodyChecker) {
+                let mut parent_id = checker.parent_id;
+                while let Some(id) = parent_id {
+                    let Some(parent) = spans_by_id.get(&id) else { break };
+                    if parent.phase == PerfPhase::CallableBodyRequest {
+                        if let Some(callable) = parent.tags.get("callable_key") {
+                            *checker_entries.entry(callable.clone()).or_default() += 1;
+                        }
+                        break;
+                    }
+                    parent_id = parent.parent_id;
+                }
+            }
+            let provider_calls = count(PerfCounter::BaselineSignatureProviderCalls);
+            let visits = count(PerfCounter::BaselineSignatureVisits);
+            assert!(visits > 0);
+            assert_eq!(visits, provider_calls
+                + count(PerfCounter::BaselineSignatureCanonicalHits)
+                + count(PerfCounter::BaselineSignatureCanonicalFailures)
+                + count(PerfCounter::BaselineSignatureCurrentHits)
+                + count(PerfCounter::BaselineSignatureEnumDeferrals)
+                + count(PerfCounter::BaselineSignatureTrackedDeferrals));
+            assert_eq!(calls.len() as u64, provider_calls);
+            assert!(calls.iter().all(|span| span.outcome == PerfOutcome::Success));
+            assert_eq!(body_requests.len() as u64, count(PerfCounter::CallableBodyRequests));
+            assert_eq!(checker_entries.values().sum::<usize>() as u64, count(PerfCounter::CallableBodyProviderInvocations));
+            if revision > 0 {
+                assert_eq!(count(PerfCounter::CallableBodyRequests), 1, "a local body edit admits only its changed callable");
+                assert_eq!(count(PerfCounter::CallableBodyProviderInvocations), 1, "a local body edit enters one checker");
+            }
+            let owned_contract_projections = count(PerfCounter::BootstrapSignatureContractProjections);
+            let borrowed_signature_hashes = count(PerfCounter::BootstrapSignatureBorrowedContractInputHashes);
+            let baseline_proof_reuses = count(PerfCounter::BaselineSignatureFingerprintProofReuses);
+            assert_eq!(baseline_proof_reuses + borrowed_signature_hashes, provider_calls);
+            assert!(count(PerfCounter::BootstrapContractInputHashes) >= borrowed_signature_hashes);
+            assert!(owned_contract_projections <= provider_calls);
+            if revision > 0 {
+                assert_eq!(owned_contract_projections, 0, "unchanged warm revisions should hash borrowed declaration views");
+            }
+            let effective_signature_requests =
+                count(PerfCounter::EffectiveSignatureConstructions) + count(PerfCounter::EffectiveSignatureRetainedCandidates);
+            assert_eq!(
+                count(PerfCounter::EffectiveSignatureInputHashes) + count(PerfCounter::EffectiveSignatureInputFingerprintProofReuses),
+                effective_signature_requests,
+            );
+            assert_eq!(
+                count(PerfCounter::EffectiveSignatureProductHashes) + count(PerfCounter::EffectiveSignatureProductFingerprintProofReuses),
+                effective_signature_requests,
+            );
+            if revision == 0 {
+                assert!(count(PerfCounter::EffectiveSignatureConstructions) >= provider_calls);
+            } else {
+                assert_eq!(count(PerfCounter::EffectiveSignatureRetainedCandidates), provider_calls);
+                assert_eq!(count(PerfCounter::EffectiveSignatureConstructions), 0);
+            }
+            eprintln!("siblings={sibling_count} revision={} expression={expression:?} visits={visits} provider_calls={provider_calls} traversal_ms={:.3} bootstrap_ms={:.3} counters={:?}",
+                revision+1, traversal.duration_ns as f64/1e6, calls.iter().map(|span| span.duration_ns).sum::<u64>() as f64/1e6,
+                report.counters.iter().filter(|(counter, _)| {
+                    let name = format!("{counter:?}");
+                    name.starts_with("BaselineSignature") || name.starts_with("Bootstrap") || name.starts_with("EffectiveSignature") || name.starts_with("CallableBody")
+                }).collect::<BTreeMap<_,_>>());
+            if revision > 0 {
+                let session_replay = report
+                    .spans
+                    .iter()
+                    .filter(|span| span.phase == PerfPhase::CallableBodySessionDependencyReplay)
+                    .collect::<Vec<_>>();
+                eprintln!("warm callable body census: requests={} checker_entries={checker_entries:?} lifecycle={:?} session_replay_spans={} session_replay_ms={:.3}",
+                    body_requests.len(), body_requests.iter().map(|span| {
+                        (span.tags.get("callable_key").cloned().unwrap_or_default(), span.tags.get("lifecycle").cloned().unwrap_or_default())
+                    }).collect::<Vec<_>>(), session_replay.len(),
+                    session_replay.iter().map(|span| span.duration_ns).sum::<u64>() as f64 / 1e6);
+            }
+        }
+    }
+}

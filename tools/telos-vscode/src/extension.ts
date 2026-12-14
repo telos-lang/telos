@@ -21,6 +21,26 @@ import { AnalysisStatusBarController } from "./analysisStatus"
 let lspClient: LanguageClient | undefined
 let lspOutput: OutputChannel | undefined
 
+interface TestInlayHintTraceEvent {
+    kind: string
+    monoNs: string
+    uri?: string
+    version?: number
+    range?: { start: { line: number; character: number }; end: { line: number; character: number } }
+    hints?: { label: string; line: number; character: number }[]
+    error?: string
+}
+
+const testInlayHintTrace: TestInlayHintTraceEvent[] = []
+
+function recordTestInlayHintTrace(event: Omit<TestInlayHintTraceEvent, "monoNs">): void {
+    if (process.env.TELOS_TEST_LSP_TRACE !== "1") {
+        return
+    }
+
+    testInlayHintTrace.push({ ...event, monoNs: process.hrtime.bigint().toString() })
+}
+
 export interface LspClientLifecycleHandle {
     /** Optional for test doubles. Real LanguageClient instances start asynchronously. */
     start?(): Promise<void>
@@ -161,6 +181,40 @@ function startLspClient(context: ExtensionContext): LanguageClient {
         documentSelector: [{ scheme: "file", language: "telos" }],
         initializationOptions: readInitializationOptions(),
         outputChannel: lspOutput,
+        middleware: {
+            provideInlayHints: async (document, range, token, next) => {
+                if (process.env.TELOS_TEST_LSP_TRACE !== "1") {
+                    return next(document, range, token)
+                }
+
+                const request = {
+                    uri: document.uri.toString(),
+                    version: document.version,
+                    range: {
+                        start: { line: range.start.line, character: range.start.character },
+                        end: { line: range.end.line, character: range.end.character }
+                    }
+                }
+                recordTestInlayHintTrace({ kind: "inlay-provider-start", ...request })
+
+                try {
+                    const hints = await next(document, range, token)
+                    recordTestInlayHintTrace({
+                        kind: "inlay-provider-complete",
+                        ...request,
+                        hints: (hints ?? []).map(hint => ({
+                            label: typeof hint.label === "string" ? hint.label : hint.label.map(part => part.value).join(""),
+                            line: hint.position.line,
+                            character: hint.position.character
+                        }))
+                    })
+                    return hints
+                } catch (error) {
+                    recordTestInlayHintTrace({ kind: "inlay-provider-error", ...request, error: String(error) })
+                    throw error
+                }
+            }
+        },
         synchronize: {
             configurationSection: "telos",
             fileEvents: workspace.createFileSystemWatcher("**/*.telos")
@@ -267,6 +321,22 @@ export function activate(context: ExtensionContext) {
     }))
     // Read-only analysis observability for external editor tests and tooling.
     context.subscriptions.push(commands.registerCommand("telos.inspectAnalysisStatus", () => statusBarController?.getLastStatus()))
+    if (process.env.TELOS_TEST_LSP_TRACE === "1") {
+        context.subscriptions.push(workspace.onDidChangeTextDocument(event => {
+            if (event.document.languageId !== "telos") {
+                return
+            }
+            recordTestInlayHintTrace({
+                kind: "document-change",
+                uri: event.document.uri.toString(),
+                version: event.document.version
+            })
+        }))
+        context.subscriptions.push(commands.registerCommand("telos.inspectTestInlayHintTrace", () => [...testInlayHintTrace]))
+        context.subscriptions.push(commands.registerCommand("telos.resetTestInlayHintTrace", () => {
+            testInlayHintTrace.length = 0
+        }))
+    }
     context.subscriptions.push(commands.registerCommand(
         "telos.inspectExactSourcePublication",
         async (uri: Uri, text: string): Promise<boolean> => {
