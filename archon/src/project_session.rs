@@ -45,11 +45,7 @@ pub fn open_project_context_with_details(
         .map(Path::to_path_buf)
         .unwrap_or_else(|| root.root_dir.join(".telos").join("build").join("debug"));
 
-    Ok(ProjectContext {
-        graph,
-        toolchain,
-        output_dir,
-    })
+    Ok(ProjectContext { graph, toolchain, output_dir })
 }
 
 /// Run the same discovery, lockfile policy and resolver for resident checks.

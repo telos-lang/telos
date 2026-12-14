@@ -718,10 +718,7 @@ impl Heap {
     /// Returns true when `id` refers to a dense root [`Object::Tuple`], an
     /// immutable [`Object::TupleSlice`], or a lazy [`Object::MetadataTuple`].
     pub fn is_tuple_like(&self, id: ObjRef) -> bool {
-        matches!(
-            self.objects.get(id),
-            Some(Object::Tuple(_) | Object::TupleSlice(_) | Object::MetadataTuple(_))
-        )
+        matches!(self.objects.get(id), Some(Object::Tuple(_) | Object::TupleSlice(_) | Object::MetadataTuple(_)))
     }
 
     /// Borrows the immutable [`RecordObject`] behind `id`.

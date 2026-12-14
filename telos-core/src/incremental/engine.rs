@@ -516,7 +516,8 @@ impl IncrementalBuilder {
         let (source, modules, _) = self.scan_and_hash_sources::<()>(request, &state).ok()?;
         let producers = request.producer_fingerprints();
         let key = self.compute_build_key(request, &source, &modules, &producers);
-        if generation != key || manifest.artifact_digest != object
+        if generation != key
+            || manifest.artifact_digest != object
             || !exact_generation_matches(&manifest, request, key, &modules, &producers)
             || fs::read(state.object_path(&object)).ok()? != pinned
             || fs::read(request.projection?).ok()? != pinned

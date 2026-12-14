@@ -3886,10 +3886,7 @@ mod tests {
         assert_eq!(pos.len(), 2);
         assert_eq!(lab_vals.len(), 2);
         assert_eq!(
-            labels
-                .iter()
-                .map(|label| adapter.value_store.get_symbol(*label).unwrap())
-                .collect::<Vec<_>>(),
+            labels.iter().map(|label| adapter.value_store.get_symbol(*label).unwrap()).collect::<Vec<_>>(),
             vec!["x", "y"]
         );
         for (value, expected) in pos.iter().chain(lab_vals.iter()).zip(1..=4) {

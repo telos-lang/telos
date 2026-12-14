@@ -162,7 +162,9 @@ impl<'identity> TypeExportContext<'identity> {
         #[cfg(feature = "perf-observability")]
         if self.scan_registration {
             if let Some(previous) = self.sorted_roots.get(&key) {
-                if *previous != root { return Err(TypeArtifactError::DuplicateRootKey(key)); }
+                if *previous != root {
+                    return Err(TypeArtifactError::DuplicateRootKey(key));
+                }
             } else {
                 self.sorted_roots.insert(key, root);
             }
@@ -5436,31 +5438,57 @@ mod artifact_owner_catalog_regressions {
         let first = store.nominal_type(DeclarationId::new(ModuleId::universe_root(), "First".into()));
         let second = store.nominal_type(DeclarationId::new(ModuleId::universe_root(), "Second".into()));
         let owner = StableOwnerRef::Declaration(to_stable_declaration_with_context(
-            &DeclarationId::new(ModuleId::universe_root(), "Owner".into()), &StableIdentityContext::new(&projects),
+            &DeclarationId::new(ModuleId::universe_root(), "Owner".into()),
+            &StableIdentityContext::new(&projects),
         ));
-        let key = |ordinal| CanonicalTypeRootKey { family_tag: CanonicalRootFamilyTag::GenericSignature, owner: owner.clone(), product_subkey: ordinal };
+        let key = |ordinal| CanonicalTypeRootKey {
+            family_tag: CanonicalRootFamilyTag::GenericSignature,
+            owner: owner.clone(),
+            product_subkey: ordinal,
+        };
         let mut actual = TypeExportContext::new(&store, StableIdentityContext::new(&projects));
         let mut reference = TypeExportContext::new(&store, StableIdentityContext::new(&projects));
         let lineage = actual.expected_lineage();
         let foreign = TypeStoreLineageId(lineage.0.wrapping_add(1));
         let oracle = |ctx: &mut TypeExportContext<'_>, lineage, key: CanonicalTypeRootKey, root| {
             ctx.verify_lineage(lineage)?;
-            if ctx.closed { return Err(TypeArtifactError::GraphAlreadyClosed); }
+            if ctx.closed {
+                return Err(TypeArtifactError::GraphAlreadyClosed);
+            }
             if let Some(previous) = ctx.sorted_roots.get(&key) {
-                if *previous != root { return Err(TypeArtifactError::DuplicateRootKey(key)); }
-            } else { ctx.sorted_roots.insert(key, root); }
+                if *previous != root {
+                    return Err(TypeArtifactError::DuplicateRootKey(key));
+                }
+            } else {
+                ctx.sorted_roots.insert(key, root);
+            }
             Ok(())
         };
-        let stream = [(lineage, 2, first), (lineage, 1, second), (lineage, 2, first), (lineage, 2, second), (foreign, 3, first)];
+        let stream = [
+            (lineage, 2, first),
+            (lineage, 1, second),
+            (lineage, 2, first),
+            (lineage, 2, second),
+            (foreign, 3, first),
+        ];
         for (lineage, ordinal, ty) in stream {
-            assert_eq!(actual.register_type_root(lineage, key(ordinal), ty), oracle(&mut reference, lineage, key(ordinal), TypeGraphRoot::Type(ty)));
+            assert_eq!(
+                actual.register_type_root(lineage, key(ordinal), ty),
+                oracle(&mut reference, lineage, key(ordinal), TypeGraphRoot::Type(ty))
+            );
             assert_eq!(actual.sorted_roots, reference.sorted_roots);
         }
         actual.close_graph(&store, &limits).unwrap();
         reference.close_graph(&store, &limits).unwrap();
-        assert_eq!(actual.project_graph(&store, &limits).unwrap().encode().unwrap(), reference.project_graph(&store, &limits).unwrap().encode().unwrap());
+        assert_eq!(
+            actual.project_graph(&store, &limits).unwrap().encode().unwrap(),
+            reference.project_graph(&store, &limits).unwrap().encode().unwrap()
+        );
         for lineage in [foreign, actual.expected_lineage()] {
-            assert_eq!(actual.register_type_root(lineage, key(1), first), oracle(&mut reference, lineage, key(1), TypeGraphRoot::Type(first)));
+            assert_eq!(
+                actual.register_type_root(lineage, key(1), first),
+                oracle(&mut reference, lineage, key(1), TypeGraphRoot::Type(first))
+            );
         }
     }
 
@@ -5471,12 +5499,16 @@ mod artifact_owner_catalog_regressions {
         let store = TypeStore::new();
         let identity = StableIdentityContext::new(&projects);
         let owner = StableOwnerRef::Declaration(to_stable_declaration_with_context(
-            &DeclarationId::new(ModuleId::universe_root(), "Owner".into()), &identity,
+            &DeclarationId::new(ModuleId::universe_root(), "Owner".into()),
+            &identity,
         ));
-        let keys = (0..100_000).map(|ordinal| CanonicalTypeRootKey {
-            family_tag: CanonicalRootFamilyTag::GenericSignature,
-            owner: owner.clone(), product_subkey: ordinal,
-        }).collect::<Vec<_>>();
+        let keys = (0..100_000)
+            .map(|ordinal| CanonicalTypeRootKey {
+                family_tag: CanonicalRootFamilyTag::GenericSignature,
+                owner: owner.clone(),
+                product_subkey: ordinal,
+            })
+            .collect::<Vec<_>>();
         let mut old_times = Vec::new();
         let mut new_times = Vec::new();
         for pair in 0..5 {
@@ -5488,7 +5520,9 @@ mod artifact_owner_catalog_regressions {
                 let inputs = keys.clone();
                 let start = std::time::Instant::now();
                 if indexed {
-                    for key in inputs { new.register_root(lineage, key, root).unwrap(); }
+                    for key in inputs {
+                        new.register_root(lineage, key, root).unwrap();
+                    }
                     new_times.push(start.elapsed().as_secs_f64() * 1000.0);
                 } else {
                     for key in inputs {
@@ -5496,7 +5530,9 @@ mod artifact_owner_catalog_regressions {
                         assert!(!old.closed);
                         if let Some(previous) = old.sorted_roots.get(&key) {
                             assert_eq!(*previous, root);
-                        } else { old.sorted_roots.insert(key, root); }
+                        } else {
+                            old.sorted_roots.insert(key, root);
+                        }
                     }
                     old_times.push(start.elapsed().as_secs_f64() * 1000.0);
                 }
@@ -5505,7 +5541,7 @@ mod artifact_owner_catalog_regressions {
         }
         old_times.sort_by(f64::total_cmp);
         new_times.sort_by(f64::total_cmp);
-        println!("100000 roots: old_ms={:.3} entry_ms={:.3} five-pair median",old_times[2],new_times[2]);
+        println!("100000 roots: old_ms={:.3} entry_ms={:.3} five-pair median", old_times[2], new_times[2]);
     }
 
     #[test]

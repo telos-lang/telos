@@ -588,9 +588,7 @@ fn validate_static_value_plan(
             positionals.iter().try_for_each(|v| validate_static_value_plan(vm, bundle, v, in_progress))?;
             labeled.iter().try_for_each(|(_, v)| validate_static_value_plan(vm, bundle, v, in_progress))
         }
-        StaticValuePlan::Sequence { elements, .. } => {
-            elements.iter().try_for_each(|v| validate_static_value_plan(vm, bundle, v, in_progress))
-        }
+        StaticValuePlan::Sequence { elements, .. } => elements.iter().try_for_each(|v| validate_static_value_plan(vm, bundle, v, in_progress)),
         StaticValuePlan::Record(fields) => fields.iter().try_for_each(|(_, v)| validate_static_value_plan(vm, bundle, v, in_progress)),
         StaticValuePlan::Variant { .. } | StaticValuePlan::SelectorPattern(_) => Err(()),
     }
@@ -661,12 +659,7 @@ fn validate_constructor(
     Ok(())
 }
 
-fn validate_runtime_plan(
-    vm: &VM,
-    bundle: &SemanticMetadataBundle,
-    plan: &RuntimePlan,
-    in_progress: &mut HashSet<StableDeclarationRef>,
-) -> Result<(), ()> {
+fn validate_runtime_plan(vm: &VM, bundle: &SemanticMetadataBundle, plan: &RuntimePlan, in_progress: &mut HashSet<StableDeclarationRef>) -> Result<(), ()> {
     match plan {
         RuntimePlan::Descriptor(descriptor) => validate_descriptor_plan(vm, bundle, descriptor, in_progress),
         RuntimePlan::Generated(_) | RuntimePlan::SurfaceOf(_) => Ok(()),
@@ -692,9 +685,7 @@ fn validate_runtime_plan(
             }
             Ok(())
         }
-        RuntimePlan::Union(members) | RuntimePlan::Intersection(members) => {
-            members.iter().try_for_each(|m| validate_runtime_plan(vm, bundle, m, in_progress))
-        }
+        RuntimePlan::Union(members) | RuntimePlan::Intersection(members) => members.iter().try_for_each(|m| validate_runtime_plan(vm, bundle, m, in_progress)),
         RuntimePlan::Record { fields, .. } => fields.iter().try_for_each(|(_, ty, _)| validate_runtime_plan(vm, bundle, ty, in_progress)),
         RuntimePlan::Callable { parameters, result } => {
             for param in parameters {
@@ -1134,7 +1125,10 @@ fn plan_runtime_base_node_with_binder(
                         if element.presence != StructuralMemberPresenceRef::Required {
                             return Err(ReifyBlock::Unsupported(UnsupportedForm::OptionalTupleElement).into());
                         }
-                        plans.push((element.label.clone(), plan_runtime_base_node_with_binder(vm, pool, element.ty, binder_owner, next)?));
+                        plans.push((
+                            element.label.clone(),
+                            plan_runtime_base_node_with_binder(vm, pool, element.ty, binder_owner, next)?,
+                        ));
                     }
                     Ok(RuntimePlan::Tuple(TupleShapePlan {
                         elements: plans,
@@ -1595,9 +1589,7 @@ impl Materializer<'_> {
         };
         let sequence_id = u32::try_from(self.vm.metadata_sequences.len())
             .map_err(|_| MaterializeError::Runtime(RuntimeError::Message("metadata sequence registry overflow".into())))?;
-        self.vm
-            .metadata_sequences
-            .push(MetadataSequencePlans::Descriptors(std::sync::Arc::from(plans)));
+        self.vm.metadata_sequences.push(MetadataSequencePlans::Descriptors(std::sync::Arc::from(plans)));
         let value = Value::obj(self.vm.heap.alloc_metadata_tuple(sequence_id, 0, len));
         Ok(self.root(value))
     }
@@ -1618,9 +1610,7 @@ impl Materializer<'_> {
         };
         let sequence_id = u32::try_from(self.vm.metadata_sequences.len())
             .map_err(|_| MaterializeError::Runtime(RuntimeError::Message("metadata sequence registry overflow".into())))?;
-        self.vm
-            .metadata_sequences
-            .push(MetadataSequencePlans::Runtime(plans.to_vec().into()));
+        self.vm.metadata_sequences.push(MetadataSequencePlans::Runtime(plans.to_vec().into()));
         let value = Value::obj(self.vm.heap.alloc_metadata_tuple(sequence_id, 0, len));
         Ok(self.root(value))
     }

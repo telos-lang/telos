@@ -4268,7 +4268,8 @@ pub(crate) fn publish_generated_callable_signatures<'a>(
 
         let query_start = Instant::now();
         let key = QueryKey::CallableSignature(signature.callable.clone());
-        let input_fingerprint = crate::db::fingerprint::callable_signature_input_fingerprint_from_contract(&signature.callable, contract_input, contract_product);
+        let input_fingerprint =
+            crate::db::fingerprint::callable_signature_input_fingerprint_from_contract(&signature.callable, contract_input, contract_product);
         let product_fingerprint = crate::db::fingerprint::callable_signature_product_fingerprint(signature, store);
         let has_contract_edge = db
             .index()
@@ -4607,9 +4608,7 @@ fn query_callable_effective_signature_with_input_proof(
     // authority. Exact contract and return-state equality avoids composition;
     // portable fingerprints and dependency validation below remain mandatory.
     let signature = match db.product(&key).and_then(|product| product.as_callable_signature()).filter(|previous| {
-        contract.matches_effective_signature(previous)
-            && previous.return_validation == return_validation
-            && previous.inferred_return == inferred_return
+        contract.matches_effective_signature(previous) && previous.return_validation == return_validation && previous.inferred_return == inferred_return
     }) {
         Some(previous) => {
             #[cfg(feature = "perf-observability")]
@@ -5261,7 +5260,8 @@ pub(crate) fn query_callable_signature_with_inputs_cached(
     let Some(contract_input_fingerprint) = db.query_state(&contract_key).and_then(QueryState::input_fingerprint) else {
         return QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(contract_key)));
     };
-    let input_fingerprint = crate::db::fingerprint::callable_signature_input_fingerprint_from_contract(&callable, contract_input_fingerprint, contract_fingerprint);
+    let input_fingerprint =
+        crate::db::fingerprint::callable_signature_input_fingerprint_from_contract(&callable, contract_input_fingerprint, contract_fingerprint);
     if db.is_reusable(&key, input_fingerprint) && validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|product| product.as_callable_signature()) {
             db.metrics().record_hit();
@@ -7949,17 +7949,26 @@ fn query_callable_body_with_requirement_inner(
             let reason = if retained_definition_observation != current_definition_observation {
                 "DefinitionChanged".to_string()
             } else {
-                db.reuse_failure_reason(&key, input_fingerprint).map_or_else(|| "Unexplained".to_string(), |reason| format!("{reason:?}"))
+                db.reuse_failure_reason(&key, input_fingerprint)
+                    .map_or_else(|| "Unexplained".to_string(), |reason| format!("{reason:?}"))
             };
             scope.span.tag("reason", reason);
             scope.span.tag("body_input", input_fingerprint.0.to_string());
             scope.span.tag("revision", format!("{:?}", db.revision()));
-            let stale = db.index().dependencies_of(&key).into_iter().flatten().filter(|edge| !db.dependency_matches(edge));
+            let stale = db
+                .index()
+                .dependencies_of(&key)
+                .into_iter()
+                .flatten()
+                .filter(|edge| !db.dependency_matches(edge));
             let mut count = 0;
             for edge in stale {
                 if count < 8 {
                     let current = db.dependency_fingerprint(&edge.dependency);
-                    scope.span.tag(format!("stale_{count}"), format!("{:?} {:?} -> {:?}", edge.dependency, edge.observed_fingerprint, current));
+                    scope.span.tag(
+                        format!("stale_{count}"),
+                        format!("{:?} {:?} -> {:?}", edge.dependency, edge.observed_fingerprint, current),
+                    );
                 }
                 count += 1;
             }

@@ -962,9 +962,7 @@ pub fn tuple_subscript_range(vm: &mut VM, receiver: &Value, args: &[Value]) -> P
             .start
             .checked_add(start as u32)
             .ok_or_else(|| RuntimeError::Internal("MetadataTuple slice offset overflow".into()))?;
-        return Ok(Value::obj(
-            vm.heap.alloc_metadata_tuple(meta.sequence_id, new_start, (end - start) as u32),
-        ));
+        return Ok(Value::obj(vm.heap.alloc_metadata_tuple(meta.sequence_id, new_start, (end - start) as u32)));
     }
 
     let tuple = expect_tuple_view(vm, receiver)?;

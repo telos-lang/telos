@@ -427,13 +427,7 @@ pub(crate) fn finish_tuple_slice(
 
     let new_pos_start = base_pos_start.checked_add(pos_offset).ok_or(ProductBuildError::InvalidSpec)?;
     let new_lab_start = base_lab_start.checked_add(lab_offset).ok_or(ProductBuildError::InvalidSpec)?;
-    Ok(Value::obj(vm.heap.alloc_tuple_slice(
-        root_ref,
-        new_pos_start,
-        pos_len,
-        new_lab_start,
-        lab_len,
-    )))
+    Ok(Value::obj(vm.heap.alloc_tuple_slice(root_ref, new_pos_start, pos_len, new_lab_start, lab_len)))
 }
 
 fn materialize_exact_type(vm: &mut VM, recipe: RuntimeTypeRecipe) -> Result<RuntimeTypeRef, ProductBuildError> {

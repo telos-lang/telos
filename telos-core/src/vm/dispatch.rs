@@ -534,9 +534,7 @@ impl VM {
         let fixed_pos = layout.fixed_positionals() as usize;
         let fixed_labels = layout.fixed_labels().len();
         let rest_slot = match layout.mode() {
-            crate::method::RestMode::Positional { .. }
-            | crate::method::RestMode::Complete { .. }
-            | crate::method::RestMode::Split { .. } => 1 + fixed_pos,
+            crate::method::RestMode::Positional { .. } | crate::method::RestMode::Complete { .. } | crate::method::RestMode::Split { .. } => 1 + fixed_pos,
             crate::method::RestMode::Labeled { .. } => 1 + fixed_pos + fixed_labels,
         };
         let chunk = &self.heap.closure(closure_id).callable.chunk;
@@ -563,9 +561,7 @@ impl VM {
         let (res_pos, res_lab) = match layout.mode() {
             crate::method::RestMode::Positional { .. } => (positional_count - fixed_pos, 0usize),
             crate::method::RestMode::Labeled { .. } => (0usize, labels.len() - fixed_labels),
-            crate::method::RestMode::Complete { .. } | crate::method::RestMode::Split { .. } => {
-                (positional_count - fixed_pos, labels.len() - fixed_labels)
-            }
+            crate::method::RestMode::Complete { .. } | crate::method::RestMode::Split { .. } => (positional_count - fixed_pos, labels.len() - fixed_labels),
         };
         let count = match sel_name {
             "size" => res_pos + res_lab,

@@ -2840,7 +2840,7 @@ fn export_callable_analysis_record(
     binding_source_authorities: &std::collections::BTreeMap<crate::identity::BindingId, CallableBindingSourceAuthority>,
     types: &TypeExportContext<'_>,
     store: &TypeStore,
-    data_semantics: Option<&crate::data_semantics::DataSemanticTable>,
+    data_semantics: &crate::data_semantics::DataSemanticTable,
     limits: &ValidationLimits,
 ) -> Result<CallableAnalysisRecordV1, ArtifactError> {
     if analysis.callable != *callable_id {
@@ -3490,7 +3490,7 @@ fn export_callable_analysis_record(
                             .get(*logical_index as usize)
                             .is_some_and(|field| matches!(field.key, crate::field_key::FieldKey::Symbol(_)) && field.ty == *value_type)
                 });
-                let nominal_valid = data_semantics.and_then(|table| table.data_info(&resolution.lookup_owner)).is_some_and(|info| {
+                let nominal_valid = data_semantics.data_info(&resolution.lookup_owner).is_some_and(|info| {
                     let mut proof_store = store.clone();
                     crate::data_semantics::materialize_data_product_shape(&mut proof_store, info, resolution.owner_form)
                         .ok()
@@ -5874,7 +5874,7 @@ fn export_semantic_world_base(
             &binding_source_authorities,
             types,
             &snapshot.store,
-            Some(&snapshot.data_semantics),
+            &snapshot.data_semantics,
             limits,
         )?);
     }
@@ -8477,7 +8477,7 @@ mod callable_analysis_status_tests {
             &binding_source_authorities,
             &types,
             &store,
-            None,
+            &DataSemanticTable::default(),
             &ValidationLimits::default(),
         )
         .unwrap();
@@ -8573,7 +8573,7 @@ mod callable_analysis_status_tests {
                 &binding_source_authorities,
                 &types,
                 &store,
-                None,
+                &DataSemanticTable::default(),
                 &ValidationLimits::default()
             )
             .is_err()
@@ -8664,7 +8664,7 @@ mod callable_analysis_status_tests {
             &std::collections::BTreeMap::new(),
             &types,
             &store,
-            None,
+            &DataSemanticTable::default(),
             &ValidationLimits::default(),
         );
         assert!(result.is_err(), "complete export must reject ready unresolved authority");
@@ -8747,7 +8747,8 @@ mod callable_analysis_status_tests {
         );
         crate::artifact::roots::register_callable_analysis_roots(&mut types, &source, &store).unwrap();
         types.close_graph(&store, &limits).unwrap();
-        let portable_record = export_callable_analysis_record(&callable, &source, &BTreeMap::new(), &types, &store, None, &limits).unwrap();
+        let portable_record =
+            export_callable_analysis_record(&callable, &source, &BTreeMap::new(), &types, &store, &DataSemanticTable::default(), &limits).unwrap();
         assert_eq!(portable_record.diagnostic_cause_count, 1);
         assert_eq!(portable_record.diagnostics[0].root_cause, Some(0));
         let record =
@@ -8785,7 +8786,16 @@ mod callable_analysis_status_tests {
         );
         crate::artifact::roots::register_callable_analysis_roots(&mut imported_types, imported, &imported_store).unwrap();
         imported_types.close_graph(&imported_store, &limits).unwrap();
-        let reexported = export_callable_analysis_record(&callable, imported, &BTreeMap::new(), &imported_types, &store, None, &limits).unwrap();
+        let reexported = export_callable_analysis_record(
+            &callable,
+            imported,
+            &BTreeMap::new(),
+            &imported_types,
+            &store,
+            &DataSemanticTable::default(),
+            &limits,
+        )
+        .unwrap();
         assert_eq!(
             portable_record, reexported,
             "complete portable authority must survive fresh-store and local-ID relocation"
@@ -8831,9 +8841,26 @@ mod callable_analysis_status_tests {
         );
         crate::artifact::roots::register_callable_analysis_roots(&mut types, &denoted, &store).unwrap();
         types.close_graph(&store, &ValidationLimits::default()).unwrap();
-        let empty_record = export_callable_analysis_record(&callable, &source, &BTreeMap::new(), &types, &store, None, &ValidationLimits::default()).unwrap();
-        let denoted_record =
-            export_callable_analysis_record(&callable, &denoted, &BTreeMap::new(), &types, &store, None, &ValidationLimits::default()).unwrap();
+        let empty_record = export_callable_analysis_record(
+            &callable,
+            &source,
+            &BTreeMap::new(),
+            &types,
+            &store,
+            &DataSemanticTable::default(),
+            &ValidationLimits::default(),
+        )
+        .unwrap();
+        let denoted_record = export_callable_analysis_record(
+            &callable,
+            &denoted,
+            &BTreeMap::new(),
+            &types,
+            &store,
+            &DataSemanticTable::default(),
+            &ValidationLimits::default(),
+        )
+        .unwrap();
 
         assert_ne!(
             empty_record, denoted_record,
@@ -8935,8 +8962,16 @@ mod callable_analysis_status_tests {
         crate::artifact::roots::register_callable_analysis_roots(&mut types, &source, &store).unwrap();
         types.close_graph(&store, &ValidationLimits::default()).unwrap();
         let record = telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
-            export_callable_analysis_record(&callable, &source, &BTreeMap::new(), &types, &store, None, &ValidationLimits::default())
-                .expect("checked family applications must have portable owner rows"),
+            export_callable_analysis_record(
+                &callable,
+                &source,
+                &BTreeMap::new(),
+                &types,
+                &store,
+                &DataSemanticTable::default(),
+                &ValidationLimits::default(),
+            )
+            .expect("checked family applications must have portable owner rows"),
             Vec::new(),
         );
         let graph = types.project_graph(&store, &ValidationLimits::default()).unwrap();
@@ -9117,8 +9152,16 @@ mod callable_analysis_status_tests {
         crate::artifact::roots::register_callable_analysis_roots(&mut types, &source, &store).unwrap();
         types.close_graph(&store, &ValidationLimits::default()).unwrap();
         let mut record = telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
-            export_callable_analysis_record(&callable, &source, &BTreeMap::new(), &types, &store, None, &ValidationLimits::default())
-                .expect("both executable and known-invalid expansion authority must be transported"),
+            export_callable_analysis_record(
+                &callable,
+                &source,
+                &BTreeMap::new(),
+                &types,
+                &store,
+                &DataSemanticTable::default(),
+                &ValidationLimits::default(),
+            )
+            .expect("both executable and known-invalid expansion authority must be transported"),
             Vec::new(),
         );
         let limits = ValidationLimits::default();
@@ -9302,11 +9345,29 @@ mod callable_analysis_status_tests {
         crate::artifact::roots::register_callable_analysis_roots(&mut types, &enriched, &store).unwrap();
         types.close_graph(&store, &ValidationLimits::default()).unwrap();
         let source_record = telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
-            export_callable_analysis_record(&callable, &source, &BTreeMap::new(), &types, &store, None, &ValidationLimits::default()).unwrap(),
+            export_callable_analysis_record(
+                &callable,
+                &source,
+                &BTreeMap::new(),
+                &types,
+                &store,
+                &DataSemanticTable::default(),
+                &ValidationLimits::default(),
+            )
+            .unwrap(),
             Vec::new(),
         );
         let enriched_record = telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(
-            export_callable_analysis_record(&callable, &enriched, &BTreeMap::new(), &types, &store, None, &ValidationLimits::default()).unwrap(),
+            export_callable_analysis_record(
+                &callable,
+                &enriched,
+                &BTreeMap::new(),
+                &types,
+                &store,
+                &DataSemanticTable::default(),
+                &ValidationLimits::default(),
+            )
+            .unwrap(),
             Vec::new(),
         );
 

@@ -371,10 +371,18 @@ impl StagedTeloscCompilerWire {
             .ok_or_else(|| ArtifactError::from(ValidationError::ReferentialIntegrity("artifact generation count overflow".into())))?;
         // Pending slots used to hold the entire wire inline. Charge the same
         // logical layout even when the immutable wire is shared across plans.
-        let mut pending = composition_budget.vector::<Option<Arc<Self>>>(artifact_count).map_err(ArtifactError::Allocation)?;
+        let mut pending = composition_budget
+            .vector::<Option<Arc<Self>>>(artifact_count)
+            .map_err(ArtifactError::Allocation)?;
         let saved = std::mem::size_of::<Option<Self>>() - std::mem::size_of::<Option<Arc<Self>>>();
-        composition_budget.reserve_bytes(saved.checked_mul(artifact_count).ok_or(telos_type_meta::allocation::AllocationError::Overflow)
-            .map_err(ArtifactError::Allocation)?).map_err(ArtifactError::Allocation)?;
+        composition_budget
+            .reserve_bytes(
+                saved
+                    .checked_mul(artifact_count)
+                    .ok_or(telos_type_meta::allocation::AllocationError::Overflow)
+                    .map_err(ArtifactError::Allocation)?,
+            )
+            .map_err(ArtifactError::Allocation)?;
         for artifact in artifacts {
             pending.push(Some(artifact));
         }

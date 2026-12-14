@@ -1573,12 +1573,17 @@ impl VM {
         let class_methods = self.heap.class(metaclass_id).methods.clone();
         let class_rest_methods = self.heap.class(metaclass_id).rest_methods.clone();
         let mut method_semantics = Vec::new();
-        let candidates = self.typing_registry.get_pool(metadata_pool_id)
+        let candidates = self
+            .typing_registry
+            .get_pool(metadata_pool_id)
             .and_then(|pool| pool.callable_candidates(metadata_bundle, declaration));
         let fallback_end = if candidates.is_none() { metadata_bundle.callables.len() } else { 0 };
         if metadata_pool_id.0 == 0 {
             crate::perf_counter!(telos_observability::PerfCounter::MetadataCallableBindRequests, 1);
-            crate::perf_counter!(telos_observability::PerfCounter::MetadataCallableCandidateVisits, candidates.as_ref().map_or(fallback_end, Vec::len));
+            crate::perf_counter!(
+                telos_observability::PerfCounter::MetadataCallableCandidateVisits,
+                candidates.as_ref().map_or(fallback_end, Vec::len)
+            );
         }
         let records = candidates.into_iter().flatten().chain(0..fallback_end);
         for record in records {

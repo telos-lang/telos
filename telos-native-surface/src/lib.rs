@@ -567,7 +567,7 @@ pub fn validate_runtime_intrinsic_expectations(records: &[NativeSurfaceRecord]) 
             }
             Op::StringByteAt => {
                 // The rich callable contract is validated against Universe.
-                if !matches!(record.returns(), TypeExprSpec::Applied { origin, arguments } if **origin == TypeExprSpec::Universe(UniverseKey::Option) && *arguments == &[TypeExprSpec::Universe(UniverseKey::Int)])
+                if !matches!(record.returns(), TypeExprSpec::Applied { origin, arguments } if **origin == TypeExprSpec::Universe(UniverseKey::Option) && *arguments == [TypeExprSpec::Universe(UniverseKey::Int)])
                 {
                     failures.push(format!("StringByteAt requires Option<Int> return type: {:?}", key));
                 }

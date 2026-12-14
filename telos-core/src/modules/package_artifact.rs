@@ -791,13 +791,22 @@ mod tests {
         let limits = ValidationLimits::default();
         // Pin the checked-in artifact rather than rebuild Universe for each arm.
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        let universe = crate::modules::canonical_artifact::load_universe_telosc(&root.join("artifacts/universe.telosc"), &limits).expect("admit pinned Universe");
+        let universe =
+            crate::modules::canonical_artifact::load_universe_telosc(&root.join("artifacts/universe.telosc"), &limits).expect("admit pinned Universe");
         let temp = tempfile::tempdir().unwrap();
         let pkg = temp.path().join("projection_sample");
         std::fs::create_dir_all(pkg.join("src")).unwrap();
-        std::fs::write(pkg.join("Archon.toml"), "[package]\nname = \"projection_sample\"\nnamespace = \"projection_sample\"\nversion = \"0.1.0\"\n\n[lib]\n").unwrap();
+        std::fs::write(
+            pkg.join("Archon.toml"),
+            "[package]\nname = \"projection_sample\"\nnamespace = \"projection_sample\"\nversion = \"0.1.0\"\n\n[lib]\n",
+        )
+        .unwrap();
         std::fs::write(pkg.join("src/.telos"), "expose .values\n").unwrap();
-        std::fs::write(pkg.join("src/values.telos"), "/// A sample value.\nclass Sample {\n  /// Reads the value.\n  Self.value() -> Int { 42 }\n}\nexport Sample\n").unwrap();
+        std::fs::write(
+            pkg.join("src/values.telos"),
+            "/// A sample value.\nclass Sample {\n  /// Reads the value.\n  Self.value() -> Int { 42 }\n}\nexport Sample\n",
+        )
+        .unwrap();
         let image = PackageCompilerImage::capture_from_universe(&pkg, &universe, &limits).expect("capture package");
         for documentation in [DocumentationRetentionV1::None, DocumentationRetentionV1::All] {
             let options = PackageBuildOptions { documentation };
@@ -827,7 +836,12 @@ mod tests {
             header.artifact_digest = ArtifactDigest::ZERO;
             let mut reference = TeloscContainerBuilder::new(header);
             for section in view.directory() {
-                reference.add_section(section.kind, section.schema_version, section.flags, view.require_section(section.kind).unwrap().to_vec());
+                reference.add_section(
+                    section.kind,
+                    section.schema_version,
+                    section.flags,
+                    view.require_section(section.kind).unwrap().to_vec(),
+                );
             }
             assert_eq!(reference.build().unwrap(), built.bytes);
             let public = build_package_telosc_with_options(&image, &limits, &options).unwrap();
@@ -853,13 +867,22 @@ mod tests {
         let run = |repeat: bool| {
             let start = Instant::now();
             let d = std::hint::black_box(CompilerSectionDigests::compute(module, semantic, query, metadata));
-            let h = if repeat { std::hint::black_box(CompilerSectionDigests::compute(module, semantic, query, metadata)) } else { std::hint::black_box(d) };
+            let h = if repeat {
+                std::hint::black_box(CompilerSectionDigests::compute(module, semantic, query, metadata))
+            } else {
+                std::hint::black_box(d)
+            };
             assert_eq!(d, h);
             (h, start.elapsed().as_secs_f64() * 1000.0)
         };
         let mut samples = Vec::new();
         for i in 0..7 {
-            let (a, b) = if i % 2 == 0 { (run(true), run(false)) } else { let b = run(false); (run(true), b) };
+            let (a, b) = if i % 2 == 0 {
+                (run(true), run(false))
+            } else {
+                let b = run(false);
+                (run(true), b)
+            };
             assert_eq!(a.0, b.0);
             samples.push((a.1, b.1));
         }

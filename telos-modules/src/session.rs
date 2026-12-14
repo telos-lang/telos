@@ -2,7 +2,9 @@
 
 use crate::diagnostic::ModuleDiagnostic;
 use crate::error::{InterfaceError, ModuleLoadError, ModuleResolutionError, ProjectError, SourceError};
-use crate::identity::{ImportSiteId, ModuleId, ModulePath, ProjectIdentity, ProjectSourceIdentity, SourceId, SourceLocation, SyntheticProjectId, SyntheticProjectIdAllocator};
+use crate::identity::{
+    ImportSiteId, ModuleId, ModulePath, ProjectIdentity, ProjectSourceIdentity, SourceId, SourceLocation, SyntheticProjectId, SyntheticProjectIdAllocator,
+};
 use crate::interface::{InterfaceBuilder, UnlinkedModuleInterface};
 use crate::layout::PACKAGE_ROOT_FILE;
 use crate::linker::{LinkError, LinkedProgram, ModuleLinker};
@@ -1218,7 +1220,8 @@ impl WorkspaceModuleSession {
         for (module, parsed) in sources {
             let location = parsed.source.as_ref().ok_or(WorkspaceModuleSessionError::InvalidResolvedBatch)?;
             let owner = graph.get_project(project).ok_or(WorkspaceModuleSessionError::InvalidResolvedBatch)?;
-            if module.project != crate::ProjectIdentity::Resolved(project) || &parsed.id != module
+            if module.project != crate::ProjectIdentity::Resolved(project)
+                || &parsed.id != module
                 || self.external.as_ref().is_none_or(|external| external.owns_project(module.project))
             {
                 return Err(WorkspaceModuleSessionError::InvalidResolvedBatch);
@@ -1232,7 +1235,9 @@ impl WorkspaceModuleSession {
                 }
             }
             let unit = crate::source::resolve_source_path(owner, &location.display_path)?;
-            if unit.id != *module || unit.kind != parsed.kind || unit.source.source_id != location.source_id
+            if unit.id != *module
+                || unit.kind != parsed.kind
+                || unit.source.source_id != location.source_id
                 || bindings.insert(location.source_id.clone(), module.clone()).is_some()
             {
                 return Err(WorkspaceModuleSessionError::InvalidResolvedBatch);
@@ -1747,7 +1752,9 @@ impl WorkspaceModuleSession {
                 }
                 let result = InterfaceBuilder::build(module.clone(), state.kind, &state.parsed.program);
                 retain = result.as_ref().is_ok_and(|next| {
-                    self.interfaces.get(module).is_some_and(|(prior, fp)| *fp == next.fingerprint() && same_link_inputs(prior, next))
+                    self.interfaces
+                        .get(module)
+                        .is_some_and(|(prior, fp)| *fp == next.fingerprint() && same_link_inputs(prior, next))
                 });
                 staged.insert(module.clone(), result);
                 if !retain {
@@ -1777,7 +1784,10 @@ impl WorkspaceModuleSession {
             }
             StagedRebuild::Retain(WorkspaceModuleUpdate {
                 linked: self.linked.clone().expect("retention requires an existing link"),
-                sources: target_sources_by_module.iter_states().map(|(id, state)| (id.clone(), state.parsed.clone())).collect(),
+                sources: target_sources_by_module
+                    .iter_states()
+                    .map(|(id, state)| (id.clone(), state.parsed.clone()))
+                    .collect(),
                 interfaces,
                 import_products: self.import_products.clone(),
                 diagnostics: self.diagnostics.clone(),
@@ -2339,7 +2349,9 @@ impl WorkspaceModuleSession {
                 added_modules.insert(module.clone());
             }
             stats.interfaces_built += 1;
-            let result = staged_interfaces.remove(module).unwrap_or_else(|| InterfaceBuilder::build(module.clone(), state.kind, &state.parsed.program));
+            let result = staged_interfaces
+                .remove(module)
+                .unwrap_or_else(|| InterfaceBuilder::build(module.clone(), state.kind, &state.parsed.program));
             match result {
                 Ok(interface) => {
                     let new_fp = interface.fingerprint();

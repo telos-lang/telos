@@ -603,22 +603,20 @@ impl RuntimeIntrinsicOperation {
             }),
             (Op::VectorRawAt, Shape::VectorObjectImmediateInt, Cov::FastShapeOnly)
             | (Op::SliceRawAt, Shape::SliceObjectImmediateInt, Cov::FastShapeOnly)
-            | (Op::TupleLabelAt, Shape::TupleValueImmediateInt, Cov::FastShapeOnly) => {
-                Some(RuntimeIntrinsicExecutionLaneContract {
-                    totality: Totality::TotalOnFastShape,
-                    may_allocate: false,
-                    may_raise: true,
-                    may_decline: false,
-                    requires_call_environment: false,
-                    requires_caller_authority: false,
-                    requires_native_context: false,
-                    may_reenter: false,
-                    ignores_owner_specialization: true,
-                    supports_branch_fusion: false,
-                    supports_input_quickening: true,
-                    supports_micro_run: false,
-                })
-            }
+            | (Op::TupleLabelAt, Shape::TupleValueImmediateInt, Cov::FastShapeOnly) => Some(RuntimeIntrinsicExecutionLaneContract {
+                totality: Totality::TotalOnFastShape,
+                may_allocate: false,
+                may_raise: true,
+                may_decline: false,
+                requires_call_environment: false,
+                requires_caller_authority: false,
+                requires_native_context: false,
+                may_reenter: false,
+                ignores_owner_specialization: true,
+                supports_branch_fusion: false,
+                supports_input_quickening: true,
+                supports_micro_run: false,
+            }),
             _ => None,
         }
     }

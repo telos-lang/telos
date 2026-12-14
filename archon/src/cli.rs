@@ -5310,8 +5310,7 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
                 let request = RootRequest { action, target };
                 // Experimental: actual executable emission diagnostics are
                 // not yet proven equivalent. Never change the default route.
-                if action == BuildAction::Check
-                    && std::env::var_os("TELOS_EXPERIMENTAL_COMPILER_ONLY_CHECK_DEPS").as_deref() == Some(std::ffi::OsStr::new("1"))
+                if action == BuildAction::Check && std::env::var_os("TELOS_EXPERIMENTAL_COMPILER_ONLY_CHECK_DEPS").as_deref() == Some(std::ffi::OsStr::new("1"))
                 {
                     builder.run_with_compiler_only_dependencies(&request)
                 } else {

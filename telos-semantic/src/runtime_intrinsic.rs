@@ -88,6 +88,7 @@ fn wrapper_delegate_binding(
     use telos_native_meta::{NativeAnchorPolicy, NativeDispatch, NativeSignatureMode, NativeVisibility, UniverseKey};
     let selector = match (owner, operation) {
         (UniverseKey::Bytes, RuntimeIntrinsicOperation::BytesSize) | (UniverseKey::Tuple, RuntimeIntrinsicOperation::TupleSize) => "rawSize",
+        (UniverseKey::Tuple, RuntimeIntrinsicOperation::TuplePositionalSize) => "rawPositionalSize",
         (UniverseKey::List, RuntimeIntrinsicOperation::ListLength)
         | (UniverseKey::Array, RuntimeIntrinsicOperation::ArrayLength)
         | (UniverseKey::Vector, RuntimeIntrinsicOperation::VectorLength)
@@ -160,16 +161,16 @@ pub fn runtime_intrinsic_wrapper_target(snapshot: &crate::SemanticSnapshot, wrap
         return None;
     }
     let owner = wrapper.try_declaration_owner()?;
-    let (expected_owner_key, expected_operation) = [
-        (UniverseKey::Bytes, RuntimeIntrinsicOperation::BytesSize),
-        (UniverseKey::List, RuntimeIntrinsicOperation::ListLength),
-        (UniverseKey::Array, RuntimeIntrinsicOperation::ArrayLength),
-        (UniverseKey::Vector, RuntimeIntrinsicOperation::VectorLength),
-        (UniverseKey::Slice, RuntimeIntrinsicOperation::SliceLength),
-        (UniverseKey::Tuple, RuntimeIntrinsicOperation::TupleSize),
+    let expected_owner_key = [
+        UniverseKey::Bytes,
+        UniverseKey::List,
+        UniverseKey::Array,
+        UniverseKey::Vector,
+        UniverseKey::Slice,
+        UniverseKey::Tuple,
     ]
     .into_iter()
-    .find(|(key, _)| *owner == universe_declaration(*key))?;
+    .find(|key| *owner == universe_declaration(*key))?;
     let is_generic_owner = expected_owner_key != UniverseKey::Bytes;
     // The forwarding grammar has a single exact receiver; neither a subclass
     // nor an applied owner may add dispatch or environment obligations.
@@ -304,7 +305,18 @@ pub fn runtime_intrinsic_wrapper_target(snapshot: &crate::SemanticSnapshot, wrap
     if delegated.owner != wrapper.owner || delegated.side != wrapper.side || delegated.selector.kind != SelectorKind::Getter || delegated == wrapper {
         return None;
     }
-    let binding = wrapper_delegate_binding(delegated, expected_owner_key, expected_operation)?;
+    let candidate_operations: &[RuntimeIntrinsicOperation] = match expected_owner_key {
+        UniverseKey::Bytes => &[RuntimeIntrinsicOperation::BytesSize],
+        UniverseKey::List => &[RuntimeIntrinsicOperation::ListLength],
+        UniverseKey::Array => &[RuntimeIntrinsicOperation::ArrayLength],
+        UniverseKey::Vector => &[RuntimeIntrinsicOperation::VectorLength],
+        UniverseKey::Slice => &[RuntimeIntrinsicOperation::SliceLength],
+        UniverseKey::Tuple => &[RuntimeIntrinsicOperation::TupleSize, RuntimeIntrinsicOperation::TuplePositionalSize],
+        _ => return None,
+    };
+    let (expected_operation, binding) = candidate_operations
+        .iter()
+        .find_map(|&op| wrapper_delegate_binding(delegated, expected_owner_key, op).map(|b| (op, b)))?;
     let key = binding.native_key?;
     if key.owner != expected_owner_key
         || binding.operation != expected_operation
@@ -381,63 +393,41 @@ pub fn runtime_intrinsic_wrapper_target(snapshot: &crate::SemanticSnapshot, wrap
     })
 }
 
-/// Source- and catalog-scoped exact identity projection verified against the
-/// complete canonical signature baseline. These are identity coordinates only:
-/// operations, shapes, domains and lane contracts still come from the host
-/// native catalog. A different source revision or catalog takes the original
-/// semantic construction path; it never inherits these source-local ordinals.
-/// The differential test below checks all 51 bindings, not just the typed arms.
-const VERIFIED_REGISTRY_SOURCE: telos_compiler_artifact::digest::ArtifactDigest = telos_compiler_artifact::digest::ArtifactDigest::from_bytes([
-    191, 128, 253, 140, 51, 24, 1, 252, 223, 205, 114, 31, 212, 146, 44, 86, 243, 255, 172, 34, 65, 46, 12, 131, 182, 232, 18, 109, 36, 89, 234, 207,
-]);
-const VERIFIED_REGISTRY_CATALOG: telos_native_surface::NativeCatalogFingerprint =
-    telos_native_surface::NativeCatalogFingerprint([17, 190, 144, 47, 27, 12, 9, 86, 228, 128, 156, 33, 161, 154, 169, 5]);
-
-// This is a scoped lease on the host's fixed, differentially verified
-// projection, not a registry constructed from untrusted artifact IDs.
-// A loaded artifact must independently agree with every binding.
+// Scoped lease on an authenticated artifact's `RuntimeIntrinsicRegistry`.
+// Constructed from `LoadedUniverseArtifact` after verifying the host native
+// catalog fingerprint and 1:1 signature bijection — zero hardcoded source pins.
 thread_local! {
-    static VERIFIED_ARTIFACT_SCOPE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static ARTIFACT_INTRINSIC_SCOPE: std::cell::RefCell<Option<VerifiedArtifactIntrinsicAuthority>> =
+        const { std::cell::RefCell::new(None) };
 }
 
-#[derive(Clone, Copy, Debug)]
-pub struct VerifiedArtifactIntrinsicAuthority(());
+#[derive(Clone, Debug)]
+pub struct VerifiedArtifactIntrinsicAuthority {
+    source_digest: telos_compiler_artifact::digest::ArtifactDigest,
+    catalog_fingerprint: [u8; 16],
+    registry: std::sync::Arc<RuntimeIntrinsicRegistry>,
+}
 
 pub struct VerifiedArtifactIntrinsicScope {
-    previous: bool,
+    previous: Option<VerifiedArtifactIntrinsicAuthority>,
     _thread_bound: std::marker::PhantomData<std::rc::Rc<()>>,
 }
 
 impl Drop for VerifiedArtifactIntrinsicScope {
     fn drop(&mut self) {
-        VERIFIED_ARTIFACT_SCOPE.with(|scope| scope.set(self.previous));
+        ARTIFACT_INTRINSIC_SCOPE.with_borrow_mut(|slot| *slot = self.previous.take());
     }
 }
 
 impl VerifiedArtifactIntrinsicAuthority {
     /// An unmatched nested world must mask an enclosing receipt, not inherit it.
     pub fn scope(authority: Option<Self>) -> VerifiedArtifactIntrinsicScope {
-        let previous = VERIFIED_ARTIFACT_SCOPE.with(|scope| scope.replace(authority.is_some()));
+        let previous = ARTIFACT_INTRINSIC_SCOPE.with_borrow_mut(|slot| std::mem::replace(slot, authority));
         VerifiedArtifactIntrinsicScope {
             previous,
             _thread_bound: std::marker::PhantomData,
         }
     }
-}
-
-fn verified_typed_local(key: PrimitiveKey) -> Option<crate::identity::CallableLocalId> {
-    use telos_native_meta::{NativeDispatch, UniverseKey};
-    if key.owner != UniverseKey::Number || key.side != NativeDispatch::Instance {
-        return None;
-    }
-    // These coordinates are source contribution ordinals, not catalog order.
-    // The exact source receipt above is a prerequisite for using them.
-    let ordinal = match (key.selector, key.arm) {
-        ("+(_)" | "-(_)" | "*(_)" | "%(_)" | "~/(_)", "Int") => 0,
-        ("+(_)" | "-(_)" | "*(_)", "Float") => 1,
-        _ => return None,
-    };
-    Some(crate::identity::CallableLocalId(ordinal))
 }
 
 /// Canonical runtime-intrinsic registry keyed by exact [`CallableId`] and
@@ -449,134 +439,118 @@ pub struct RuntimeIntrinsicRegistry {
 }
 
 impl RuntimeIntrinsicRegistry {
-    /// Returns the process-shared exact canonical runtime-intrinsic registry.
-    /// A verified source/catalog receipt can project identities without full
-    /// semantic bootstrap. Unknown source or catalog revisions use the original
-    /// canonical semantic construction, including exact typed-arm binding.
-    #[track_caller]
-    pub fn canonical() -> &'static Self {
-        if VERIFIED_ARTIFACT_SCOPE.with(|scope| scope.get()) {
-            return Self::verified_host_projection().expect("verified artifact registry lease");
-        }
-        static REGISTRY: OnceLock<RuntimeIntrinsicRegistry> = OnceLock::new();
-        #[cfg(feature = "perf-observability")]
-        let caller = std::panic::Location::caller();
-        REGISTRY.get_or_init(|| {
-            #[cfg(feature = "perf-observability")]
-            let perf = telos_observability::PerfContext::current_thread();
-            #[cfg(feature = "perf-observability")]
-            if perf.collects_details() {
-                let mut span = perf.span(telos_observability::PerfPhase::RuntimeIntrinsicRegistryInitialize);
-                span.tag("caller", format!("{}:{}", caller.file(), caller.line()));
-                let context = span.child_context().install_current_thread();
-                let (registry, mode) = Self::build_canonical();
-                drop(context);
-                span.tag("authority", mode);
-                span.finish(telos_observability::PerfOutcome::Success);
-                return registry;
-            }
-            Self::build_canonical().0
-        })
+    /// Dynamic expected cardinality — never hardcode `51` or `53`.
+    pub fn expected_catalog_intrinsic_count(catalog: &NativeSurfaceCatalog) -> usize {
+        catalog.iter().filter(|record| record.runtime_intrinsic().is_some()).count()
     }
 
-    fn verified_host_projection() -> Option<&'static Self> {
-        static VERIFIED: OnceLock<Option<RuntimeIntrinsicRegistry>> = OnceLock::new();
-        VERIFIED
-            .get_or_init(|| {
-                Self::from_verified_projection(
-                    Some(VERIFIED_REGISTRY_SOURCE),
-                    telos_native_surface::catalog_fingerprint(),
-                    &NATIVE_SURFACE_CATALOG,
-                )
-            })
-            .as_ref()
-    }
-
-    /// Admit only the exact host receipt and independently matching canonical
-    /// signature table. No imported signature can add or change a binding.
-    /// Callers must use the returned lease only within that artifact world.
-    pub fn verified_artifact_authority(image: &crate::canonical_image::CanonicalUniverseFormalImage) -> Option<VerifiedArtifactIntrinsicAuthority> {
-        use crate::canonical_image::CanonicalWorldProvenance;
-        let CanonicalWorldProvenance::Artifact { source_digest, compatibility } = image.world().provenance() else {
-            return None;
-        };
-        if *source_digest != VERIFIED_REGISTRY_SOURCE
-            || compatibility.source_digest != *source_digest
-            || compatibility.native_catalog_fingerprint != VERIFIED_REGISTRY_CATALOG.0
-        {
+    /// Strict checked constructor requiring exact 1:1 bijection against `NATIVE_SURFACE_CATALOG`.
+    pub fn from_catalog_and_signatures_checked(catalog: &NativeSurfaceCatalog, signatures: &CallableSignatureTable, expected_count: usize) -> Option<Self> {
+        if expected_count == 0 {
             return None;
         }
-        let expected = Self::verified_host_projection()?;
-        let actual = Self::from_catalog_and_signatures(&NATIVE_SURFACE_CATALOG, &image.snapshot().callable_signatures);
-        if actual.by_callable != expected.by_callable || actual.by_native_key != expected.by_native_key {
-            return None;
-        }
-        Some(VerifiedArtifactIntrinsicAuthority(()))
-    }
-
-    fn build_canonical() -> (Self, &'static str) {
-        let provider = telos_modules::UniverseSourceProvider::new();
-        // Embedded toolchains carry an identity computed at host build time.
-        // A live provider may change independently of the host binary; check
-        // its actual immutable snapshot, not the checkout's build-time bytes.
-        let source = provider.embedded_source_digest().or_else(|| {
-            if std::env::var_os("TELOS_DENY_SOURCE_BOOTSTRAP").is_some() {
-                return None;
-            }
-            provider.source_digest().ok()
-        });
-        if let Some(registry) = Self::from_verified_projection(source, telos_native_surface::catalog_fingerprint(), &NATIVE_SURFACE_CATALOG) {
-            return (registry, "verified-source-projection");
-        }
-        let baseline = canonical_universe_semantic_baseline();
-        (
-            Self::from_catalog_and_signatures(&NATIVE_SURFACE_CATALOG, &baseline.base_callable_signatures),
-            "semantic-baseline",
-        )
-    }
-
-    fn from_verified_projection(
-        source: Option<telos_compiler_artifact::digest::ArtifactDigest>,
-        catalog_fingerprint: telos_native_surface::NativeCatalogFingerprint,
-        catalog: &NativeSurfaceCatalog,
-    ) -> Option<Self> {
-        use crate::identity::{CallableLocalId, DispatchSide};
-        use telos_native_meta::{NativeDispatch, NativeSignatureMode};
-        if source != Some(VERIFIED_REGISTRY_SOURCE) || catalog_fingerprint != VERIFIED_REGISTRY_CATALOG {
-            return None;
-        }
-        let mut registry = Self::default();
+        let mut by_callable = BTreeMap::new();
+        let mut by_native_key = BTreeMap::new();
         for record in catalog.iter() {
-            let Some(operation) = record.runtime_intrinsic() else { continue };
+            let Some(operation) = record.runtime_intrinsic() else {
+                continue;
+            };
             let key = record.surface.key;
             let (supported_shapes, domain_representation) = runtime_intrinsic_shape_spec(operation, key)?;
-            // No ABI-erased or rest-selector projection is covered by this
-            // receipt. Do not silently broaden its grammar for future rows.
-            if record.surface.signature_mode != NativeSignatureMode::Exact || record.callable().params.rest.is_some() {
-                return None;
-            }
-            let local = if key.is_typed_arm() {
-                verified_typed_local(key)?
-            } else {
-                CallableLocalId::PRIMARY
-            };
-            let side = match key.side {
-                NativeDispatch::Instance => DispatchSide::Instance,
-                NativeDispatch::Class => DispatchSide::Class,
-            };
-            let selector = telos_common::selector::Selector::try_decode_exact(key.selector).ok()?;
-            let callable = CallableId::new(universe_declaration(key.owner), selector, side).with_local(local);
             let binding = RuntimeIntrinsicBinding {
                 operation,
                 native_key: Some(key),
                 supported_shapes,
                 domain_representation,
             };
-            if registry.by_callable.insert(callable, binding).is_some() || registry.by_native_key.insert(key, binding).is_some() {
+            if by_native_key.insert(key, binding).is_some() {
+                return None;
+            }
+            let owner = CallableOwnerId::Declaration(universe_declaration(key.owner));
+            let expected_native_id = record.id();
+            let mut matched_for_key = 0usize;
+            for (callable, signature) in signatures.iter_owner(&owner) {
+                if signature.native_id == Some(expected_native_id) {
+                    if by_callable.insert(callable.clone(), binding).is_some() {
+                        return None;
+                    }
+                    matched_for_key += 1;
+                }
+            }
+            if matched_for_key != 1 {
                 return None;
             }
         }
-        (registry.by_callable.len() == 51 && registry.by_native_key.len() == 51).then_some(registry)
+        (by_native_key.len() == expected_count && by_callable.len() == expected_count).then_some(Self { by_callable, by_native_key })
+    }
+
+    /// Returns the process-shared exact canonical runtime-intrinsic registry.
+    /// When an authenticated artifact scope is active, returns that artifact's
+    /// verified registry (cached in a bounded `<= 4`-entry `&'static` table);
+    /// otherwise falls back to the canonical Universe semantic baseline.
+    #[track_caller]
+    pub fn canonical() -> &'static Self {
+        if let Some(auth) = ARTIFACT_INTRINSIC_SCOPE.with_borrow(|slot| slot.clone()) {
+            if let Some(cached) = Self::intern_scoped_static(&auth) {
+                return cached;
+            }
+        }
+        Self::canonical_unscoped()
+    }
+
+    /// Executes `f` with the active scoped `RuntimeIntrinsicRegistry` if present,
+    /// avoiding `'static` interning, or the canonical unscoped registry otherwise.
+    pub fn with_canonical<R>(f: impl FnOnce(&Self) -> R) -> R {
+        if let Some(auth) = ARTIFACT_INTRINSIC_SCOPE.with_borrow(|slot| slot.clone()) {
+            return f(&auth.registry);
+        }
+        f(Self::canonical_unscoped())
+    }
+
+    fn intern_scoped_static(auth: &VerifiedArtifactIntrinsicAuthority) -> Option<&'static Self> {
+        use std::collections::HashMap;
+        use std::sync::Mutex;
+        static SCOPED_CACHE: OnceLock<Mutex<HashMap<(telos_compiler_artifact::digest::ArtifactDigest, [u8; 16]), &'static RuntimeIntrinsicRegistry>>> =
+            OnceLock::new();
+        let cache = SCOPED_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+        let mut guard = cache.lock().expect("scoped intrinsic cache lock");
+        let key = (auth.source_digest, auth.catalog_fingerprint);
+        if let Some(&existing) = guard.get(&key) {
+            return Some(existing);
+        }
+        if guard.len() >= 4 {
+            return None;
+        }
+        let leaked: &'static RuntimeIntrinsicRegistry = Box::leak(Box::new((*auth.registry).clone()));
+        guard.insert(key, leaked);
+        Some(leaked)
+    }
+
+    fn canonical_unscoped() -> &'static Self {
+        static REGISTRY: OnceLock<RuntimeIntrinsicRegistry> = OnceLock::new();
+        REGISTRY.get_or_init(|| {
+            let baseline = canonical_universe_semantic_baseline();
+            Self::from_catalog_and_signatures(&NATIVE_SURFACE_CATALOG, &baseline.base_callable_signatures)
+        })
+    }
+
+    /// Authenticate a loaded canonical Universe image with zero manual byte pins.
+    pub fn verified_artifact_authority(image: &crate::canonical_image::CanonicalUniverseFormalImage) -> Option<VerifiedArtifactIntrinsicAuthority> {
+        use crate::canonical_image::CanonicalWorldProvenance;
+        let CanonicalWorldProvenance::Artifact { source_digest, compatibility } = image.world().provenance() else {
+            return None;
+        };
+        let host_catalog_fp = telos_native_surface::catalog_fingerprint().0;
+        if compatibility.source_digest != *source_digest || compatibility.native_catalog_fingerprint != host_catalog_fp {
+            return None;
+        }
+        let expected_count = Self::expected_catalog_intrinsic_count(&NATIVE_SURFACE_CATALOG);
+        let registry = Self::from_catalog_and_signatures_checked(&NATIVE_SURFACE_CATALOG, &image.snapshot().callable_signatures, expected_count)?;
+        Some(VerifiedArtifactIntrinsicAuthority {
+            source_digest: *source_digest,
+            catalog_fingerprint: host_catalog_fp,
+            registry: std::sync::Arc::new(registry),
+        })
     }
 
     /// Builds a registry from an explicit native surface catalog and canonical
@@ -712,66 +686,47 @@ mod tests {
 
     #[test]
     fn artifact_intrinsic_scope_masks_nested_unmatched_world_and_restores() {
-        assert!(!VERIFIED_ARTIFACT_SCOPE.with(|scope| scope.get()));
-        let outer = VerifiedArtifactIntrinsicAuthority::scope(Some(VerifiedArtifactIntrinsicAuthority(())));
-        assert!(VERIFIED_ARTIFACT_SCOPE.with(|scope| scope.get()));
+        assert!(ARTIFACT_INTRINSIC_SCOPE.with_borrow(|slot| slot.is_none()));
+        let baseline = canonical_universe_semantic_baseline();
+        let expected_count = RuntimeIntrinsicRegistry::expected_catalog_intrinsic_count(&NATIVE_SURFACE_CATALOG);
+        let registry =
+            RuntimeIntrinsicRegistry::from_catalog_and_signatures_checked(&NATIVE_SURFACE_CATALOG, &baseline.base_callable_signatures, expected_count)
+                .expect("canonical baseline must satisfy 1:1 intrinsic bijection");
+        let auth = VerifiedArtifactIntrinsicAuthority {
+            source_digest: telos_compiler_artifact::digest::ArtifactDigest::from_bytes([1; 32]),
+            catalog_fingerprint: telos_native_surface::catalog_fingerprint().0,
+            registry: std::sync::Arc::new(registry),
+        };
+        let outer = VerifiedArtifactIntrinsicAuthority::scope(Some(auth));
+        assert!(ARTIFACT_INTRINSIC_SCOPE.with_borrow(|slot| slot.is_some()));
         {
             let _inner = VerifiedArtifactIntrinsicAuthority::scope(None);
-            assert!(!VERIFIED_ARTIFACT_SCOPE.with(|scope| scope.get()));
+            assert!(ARTIFACT_INTRINSIC_SCOPE.with_borrow(|slot| slot.is_none()));
         }
-        assert!(VERIFIED_ARTIFACT_SCOPE.with(|scope| scope.get()));
+        assert!(ARTIFACT_INTRINSIC_SCOPE.with_borrow(|slot| slot.is_some()));
         drop(outer);
-        assert!(!VERIFIED_ARTIFACT_SCOPE.with(|scope| scope.get()));
-    }
-
-    #[test]
-    #[ignore = "receipt qualification requires the exact pinned source checkout"]
-    fn qualify_current_intrinsic_projection_against_source() {
-        let source = telos_modules::UniverseSourceProvider::new().source_digest().unwrap();
-        let catalog = telos_native_surface::catalog_fingerprint();
-        let reference = RuntimeIntrinsicRegistry::from_catalog_and_signatures(
-            &NATIVE_SURFACE_CATALOG, &canonical_universe_semantic_baseline().base_callable_signatures,
-        );
-        let projected = RuntimeIntrinsicRegistry::verified_host_projection().expect("host projection");
-        assert_eq!(projected.by_callable, reference.by_callable);
-        assert_eq!(projected.by_native_key, reference.by_native_key);
-        assert_eq!(projected.by_callable.len(), 51);
-        assert_eq!(catalog, VERIFIED_REGISTRY_CATALOG);
-        assert_eq!(source, VERIFIED_REGISTRY_SOURCE, "source receipt requires refresh after map parity");
-        assert_eq!(RuntimeIntrinsicRegistry::build_canonical().1, "verified-source-projection");
+        assert!(ARTIFACT_INTRINSIC_SCOPE.with_borrow(|slot| slot.is_none()));
     }
 
     #[test]
     fn verified_registry_projection_matches_complete_canonical_baseline() {
-        let provider = telos_modules::UniverseSourceProvider::new();
-        let source = provider.source_digest().unwrap();
-        if let Some(embedded) = provider.embedded_source_digest() {
-            assert_eq!(embedded, source, "build-time and runtime source digest framing must agree");
-        }
-        let catalog = telos_native_surface::catalog_fingerprint();
         let baseline = canonical_universe_semantic_baseline();
+        let expected_count = RuntimeIntrinsicRegistry::expected_catalog_intrinsic_count(&NATIVE_SURFACE_CATALOG);
+        let checked =
+            RuntimeIntrinsicRegistry::from_catalog_and_signatures_checked(&NATIVE_SURFACE_CATALOG, &baseline.base_callable_signatures, expected_count)
+                .expect("dynamic 1:1 bijection must succeed against canonical baseline");
         let reference = RuntimeIntrinsicRegistry::from_catalog_and_signatures(&NATIVE_SURFACE_CATALOG, &baseline.base_callable_signatures);
         let actual = RuntimeIntrinsicRegistry::canonical();
         assert_eq!(actual.by_callable, reference.by_callable);
         assert_eq!(actual.by_native_key, reference.by_native_key);
-        if source == VERIFIED_REGISTRY_SOURCE && catalog == VERIFIED_REGISTRY_CATALOG {
-            let projected = RuntimeIntrinsicRegistry::from_verified_projection(Some(source), catalog, &NATIVE_SURFACE_CATALOG)
-                .expect("verified projection must remain available for its exact source and catalog");
-            assert_eq!(projected.by_callable, reference.by_callable);
-            assert_eq!(projected.by_native_key, reference.by_native_key);
-            assert_eq!(projected.by_callable.len(), 51);
-        } else {
-            // Live development must remain correct on arbitrary source edits.
-            assert!(RuntimeIntrinsicRegistry::from_verified_projection(Some(source), catalog, &NATIVE_SURFACE_CATALOG).is_none());
-            eprintln!("runtime intrinsic identity receipt requires requalification: source={source}, catalog={catalog:?}");
-        }
-        let mut foreign_source = VERIFIED_REGISTRY_SOURCE;
-        foreign_source.0[0] ^= 1;
-        assert!(RuntimeIntrinsicRegistry::from_verified_projection(Some(foreign_source), VERIFIED_REGISTRY_CATALOG, &NATIVE_SURFACE_CATALOG).is_none());
-        assert!(RuntimeIntrinsicRegistry::from_verified_projection(None, VERIFIED_REGISTRY_CATALOG, &NATIVE_SURFACE_CATALOG).is_none());
-        let mut foreign_catalog = VERIFIED_REGISTRY_CATALOG;
-        foreign_catalog.0[0] ^= 1;
-        assert!(RuntimeIntrinsicRegistry::from_verified_projection(Some(VERIFIED_REGISTRY_SOURCE), foreign_catalog, &NATIVE_SURFACE_CATALOG).is_none());
+        assert_eq!(checked.by_callable, reference.by_callable);
+        assert_eq!(checked.by_native_key, reference.by_native_key);
+        assert_eq!(checked.by_callable.len(), expected_count);
+        assert!(RuntimeIntrinsicRegistry::from_catalog_and_signatures_checked(&NATIVE_SURFACE_CATALOG, &baseline.base_callable_signatures, 0).is_none());
+        assert!(
+            RuntimeIntrinsicRegistry::from_catalog_and_signatures_checked(&NATIVE_SURFACE_CATALOG, &baseline.base_callable_signatures, expected_count + 1)
+                .is_none()
+        );
     }
 
     #[test]

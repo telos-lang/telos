@@ -1133,7 +1133,14 @@ impl SemanticDb {
         value: QueryValue,
         dependencies: impl IntoIterator<Item = DependencyEdge>,
     ) -> Result<(), PublishError> {
-        self.publish_ordered_ready(key, revision, input_fingerprint, product_fingerprint, value, dependency::normalize(dependencies.into_iter().collect()))
+        self.publish_ordered_ready(
+            key,
+            revision,
+            input_fingerprint,
+            product_fingerprint,
+            value,
+            dependency::normalize(dependencies.into_iter().collect()),
+        )
     }
 
     fn publish_ordered_ready(
@@ -1339,17 +1346,29 @@ impl SemanticDb {
     /// A recorder owns one dependent and sorts by dependency, then fingerprint.
     /// Check the whole shape before consulting live authority, just as the
     /// general validator does. A later conflict must win over a stale read.
-    fn checked_recorded_edges(&self, recorder: DependencyRecorder, revision: SemanticRevision) -> Result<(QueryKey, Vec<DependencyEdge>), LivePublicationError> {
+    fn checked_recorded_edges(
+        &self,
+        recorder: DependencyRecorder,
+        revision: SemanticRevision,
+    ) -> Result<(QueryKey, Vec<DependencyEdge>), LivePublicationError> {
         let (key, edges) = recorder.finish_ordered();
         self.validate_publication_target(&key, revision)?;
         for (index, edge) in edges.iter().enumerate() {
             if edge.dependency == key {
-                return Err(LivePublicationError::InvalidObservation { dependent: key, message: "provider observed itself".into() });
+                return Err(LivePublicationError::InvalidObservation {
+                    dependent: key,
+                    message: "provider observed itself".into(),
+                });
             }
             if index > 0 && edges[index - 1].dependency == edge.dependency {
                 return Err(LivePublicationError::InvalidObservation {
                     dependent: key,
-                    message: format!("conflicting observations for {:?}: {:?} and {:?}", edge.dependency, edges[index - 1].observed_fingerprint, edge.observed_fingerprint),
+                    message: format!(
+                        "conflicting observations for {:?}: {:?} and {:?}",
+                        edge.dependency,
+                        edges[index - 1].observed_fingerprint,
+                        edge.observed_fingerprint
+                    ),
                 });
             }
         }
@@ -1429,7 +1448,14 @@ impl SemanticDb {
         product: SemanticProduct,
         dependencies: impl IntoIterator<Item = DependencyEdge>,
     ) -> Result<(), PublishError> {
-        self.publish_ordered_product_ready(key, revision, input_fingerprint, product_fingerprint, product, dependency::normalize(dependencies.into_iter().collect()))
+        self.publish_ordered_product_ready(
+            key,
+            revision,
+            input_fingerprint,
+            product_fingerprint,
+            product,
+            dependency::normalize(dependencies.into_iter().collect()),
+        )
     }
 
     fn publish_ordered_product_ready(
@@ -1961,7 +1987,15 @@ mod transaction_tests {
         let b = QueryKey::PublicExport(module, "b".into());
         let mut db = SemanticDb::new();
         let revision = db.begin_revision();
-        db.publish_ready(a.clone(), revision, InputFingerprint::ZERO, ProductFingerprint::new(1), super::QueryValue::from_bytes([]), []).unwrap();
+        db.publish_ready(
+            a.clone(),
+            revision,
+            InputFingerprint::ZERO,
+            ProductFingerprint::new(1),
+            super::QueryValue::from_bytes([]),
+            [],
+        )
+        .unwrap();
         for reads in [
             vec![],
             vec![(&a, 1), (&a, 1)],

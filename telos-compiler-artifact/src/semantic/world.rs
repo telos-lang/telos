@@ -3713,7 +3713,10 @@ impl StructuralValidationAuthority<'_> {
             Self::V2(contracts) => contracts.declaration_shells.iter().any(|row| local(&row.declaration)),
             // StableDeclarationRef orders by module, whose first key is
             // project. Project membership is therefore a contiguous range.
-            Self::V2Ordered(contracts) => contracts.declaration_shells.binary_search_by(|row| row.declaration.module.project.cmp(project)).is_ok(),
+            Self::V2Ordered(contracts) => contracts
+                .declaration_shells
+                .binary_search_by(|row| row.declaration.module.project.cmp(project))
+                .is_ok(),
         };
         !published
     }
@@ -3748,27 +3751,28 @@ impl StructuralValidationAuthority<'_> {
                         .map(|index| &contracts.declaration_shells[index]),
                     _ => contracts.declaration_shells.iter().find(|row| &row.declaration == owner),
                 };
-                shell.and_then(|row| row.generic_signature.as_ref())
-                .or_else(|| {
-                    contracts
-                        .generic_signatures
-                        .iter()
-                        .find(|signature| matches!(&signature.owner, ParameterOwnerV1::Declaration { owner: candidate } if candidate == owner))
-                })
-                .or_else(|| {
-                    contracts
-                        .data_contracts
-                        .iter()
-                        .find(|row| &row.owner == owner)
-                        .and_then(|row| row.generic_signature.as_ref())
-                })
-                .or_else(|| {
-                    contracts
-                        .enum_contracts
-                        .iter()
-                        .find(|row| &row.owner == owner)
-                        .and_then(|row| row.generic_signature.as_ref())
-                })
+                shell
+                    .and_then(|row| row.generic_signature.as_ref())
+                    .or_else(|| {
+                        contracts
+                            .generic_signatures
+                            .iter()
+                            .find(|signature| matches!(&signature.owner, ParameterOwnerV1::Declaration { owner: candidate } if candidate == owner))
+                    })
+                    .or_else(|| {
+                        contracts
+                            .data_contracts
+                            .iter()
+                            .find(|row| &row.owner == owner)
+                            .and_then(|row| row.generic_signature.as_ref())
+                    })
+                    .or_else(|| {
+                        contracts
+                            .enum_contracts
+                            .iter()
+                            .find(|row| &row.owner == owner)
+                            .and_then(|row| row.generic_signature.as_ref())
+                    })
             }
         }
     }
@@ -11681,9 +11685,19 @@ mod case_trait_dispatch_wire_tests {
         let container = crate::container::TeloscContainerView::parse(&bytes, &limits).unwrap();
         let world = SemanticWorldV4::decode(container.require_section(crate::section::SectionKind::SemanticWorld).unwrap(), &limits).unwrap();
         let indexed = SemanticWorldValidationView::from(&world);
-        let scan = SemanticWorldValidationView { scan_callable_signatures: true, scan_declaration_shells: true, ..indexed };
-        let signatures_only = SemanticWorldValidationView { scan_declaration_shells: true, ..indexed };
-        let shells_only = SemanticWorldValidationView { scan_callable_signatures: true, ..indexed };
+        let scan = SemanticWorldValidationView {
+            scan_callable_signatures: true,
+            scan_declaration_shells: true,
+            ..indexed
+        };
+        let signatures_only = SemanticWorldValidationView {
+            scan_declaration_shells: true,
+            ..indexed
+        };
+        let shells_only = SemanticWorldValidationView {
+            scan_callable_signatures: true,
+            ..indexed
+        };
         for row in &world.callable_signatures {
             assert_eq!(indexed.invocation_signature(&row.callable), scan.invocation_signature(&row.callable));
         }
@@ -11691,16 +11705,25 @@ mod case_trait_dispatch_wire_tests {
             let mut budget = AllocationBudget::new(remaining);
             let start = Instant::now();
             let result = view.validate_inner(&limits, &mut budget);
-            (result.map_err(|error| error.to_string()), budget.requested(), start.elapsed().as_secs_f64() * 1000.0)
+            (
+                result.map_err(|error| error.to_string()),
+                budget.requested(),
+                start.elapsed().as_secs_f64() * 1000.0,
+            )
         };
         let cap = limits.max_decoded_section_bytes as usize;
         let mut samples = Vec::new();
         for i in 0..5 {
-            let (a,b) = if i % 2 == 0 { (run(&scan, cap),run(&indexed,cap)) } else { let b = run(&indexed,cap); (run(&scan,cap),b) };
+            let (a, b) = if i % 2 == 0 {
+                (run(&scan, cap), run(&indexed, cap))
+            } else {
+                let b = run(&indexed, cap);
+                (run(&scan, cap), b)
+            };
             assert_eq!(a.0, b.0);
             assert!(b.0.is_ok(), "{:?}", b.0);
-            assert_eq!(a.1,b.1);
-            samples.push((a.2,b.2));
+            assert_eq!(a.1, b.1);
+            samples.push((a.2, b.2));
         }
         let (_, expected_charge, _) = run(&indexed, cap);
         let mut attribution = Vec::new();
@@ -11722,18 +11745,26 @@ mod case_trait_dispatch_wire_tests {
         let a = run(&scan, charge - 1);
         let b = run(&indexed, charge - 1);
         assert!(a.0.is_err());
-        assert_eq!((a.0,a.1),(b.0,b.1));
-        eprintln!("Universe signatures={} validation charge={} scan/indexed ms={samples:?}", world.callable_signatures.len(), charge);
+        assert_eq!((a.0, a.1), (b.0, b.1));
+        eprintln!(
+            "Universe signatures={} validation charge={} scan/indexed ms={samples:?}",
+            world.callable_signatures.len(),
+            charge
+        );
         // A malformed shell table must reject before ordered lookups, with
         // the same first failure and allocation ledger.
         let mut malformed = world.clone();
         malformed.structural_contracts.declaration_shells.swap(0, 1);
         let malformed_indexed = SemanticWorldValidationView::from(&malformed);
-        let malformed_scan = SemanticWorldValidationView { scan_callable_signatures: true, scan_declaration_shells: true, ..malformed_indexed };
+        let malformed_scan = SemanticWorldValidationView {
+            scan_callable_signatures: true,
+            scan_declaration_shells: true,
+            ..malformed_indexed
+        };
         let a = run(&malformed_scan, cap);
         let b = run(&malformed_indexed, cap);
         assert!(a.0.is_err());
-        assert_eq!((a.0,a.1),(b.0,b.1));
+        assert_eq!((a.0, a.1), (b.0, b.1));
         let structural = &world.structural_contracts;
         let old = StructuralValidationAuthority::V2(structural);
         let new = StructuralValidationAuthority::V2Ordered(structural);
@@ -11747,7 +11778,10 @@ mod case_trait_dispatch_wire_tests {
             assert_eq!(old.has_declaration(&absent), new.has_declaration(&absent));
             assert_eq!(old.declaration_generic_signature(&absent), new.declaration_generic_signature(&absent));
         }
-        let absent_project = StableProjectRef::Builtin { namespace: "absent-probe".into(), version: "0".into() };
+        let absent_project = StableProjectRef::Builtin {
+            namespace: "absent-probe".into(),
+            version: "0".into(),
+        };
         assert_eq!(old.is_upstream_project(&absent_project), new.is_upstream_project(&absent_project));
         let timed_shells = |authority: StructuralValidationAuthority<'_>| {
             let start = Instant::now();
@@ -11758,13 +11792,24 @@ mod case_trait_dispatch_wire_tests {
         };
         let mut shell_pairs = Vec::new();
         for i in 0..5 {
-            shell_pairs.push(if i % 2 == 0 { (timed_shells(old), timed_shells(new)) } else { let b = timed_shells(new); (timed_shells(old), b) });
+            shell_pairs.push(if i % 2 == 0 {
+                (timed_shells(old), timed_shells(new))
+            } else {
+                let b = timed_shells(new);
+                (timed_shells(old), b)
+            });
         }
         eprintln!("shell count={} scan/indexed ms={shell_pairs:?}", structural.declaration_shells.len());
         // Isolate signature lookup cost using actual canonical keys.
         for count in [64, 256, 1024, world.callable_signatures.len()] {
-            let indexed = SemanticWorldValidationView { callable_signatures: &world.callable_signatures[..count], ..indexed };
-            let scan = SemanticWorldValidationView { scan_callable_signatures: true, ..indexed };
+            let indexed = SemanticWorldValidationView {
+                callable_signatures: &world.callable_signatures[..count],
+                ..indexed
+            };
+            let scan = SemanticWorldValidationView {
+                scan_callable_signatures: true,
+                ..indexed
+            };
             let timed = |view: &SemanticWorldValidationView<'_>| {
                 let start = Instant::now();
                 for row in view.callable_signatures {
@@ -11774,7 +11819,12 @@ mod case_trait_dispatch_wire_tests {
             };
             let mut pairs = Vec::new();
             for i in 0..5 {
-                pairs.push(if i % 2 == 0 { (timed(&scan),timed(&indexed)) } else { let b = timed(&indexed); (timed(&scan),b) });
+                pairs.push(if i % 2 == 0 {
+                    (timed(&scan), timed(&indexed))
+                } else {
+                    let b = timed(&indexed);
+                    (timed(&scan), b)
+                });
             }
             eprintln!("signature count={count} scan/indexed ms={pairs:?}");
         }

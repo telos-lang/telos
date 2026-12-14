@@ -187,11 +187,7 @@ pub(crate) struct CheckClosure {
 }
 
 impl CheckClosure {
-    pub(crate) fn admit(
-        graph: &ResolvedPackageGraph,
-        universe: &LoadedUniverseArtifact,
-        limits: &ValidationLimits,
-    ) -> Result<Self, TeloscArtifactError> {
+    pub(crate) fn admit(graph: &ResolvedPackageGraph, universe: &LoadedUniverseArtifact, limits: &ValidationLimits) -> Result<Self, TeloscArtifactError> {
         let (admitted, root) = admit_and_register_root(graph, universe, limits)?;
         Ok(Self {
             artifacts: graph.dependency_artifacts.clone(),
@@ -203,19 +199,24 @@ impl CheckClosure {
     }
 
     pub(crate) fn matches(&self, graph: &ResolvedPackageGraph, universe: &LoadedUniverseArtifact) -> bool {
-        self.artifacts.iter().map(SharedDependencyArtifact::as_bytes)
+        self.artifacts
+            .iter()
+            .map(SharedDependencyArtifact::as_bytes)
             .eq(graph.dependency_artifacts.iter().map(SharedDependencyArtifact::as_bytes))
             && self.receipts_match(universe)
     }
 
     pub(crate) fn receipts_match(&self, universe: &LoadedUniverseArtifact) -> bool {
-        self.frameworks.iter().all(|&(kind, digest, present)| universe.testing_framework_authority.contains(kind, digest) == present)
+        self.frameworks
+            .iter()
+            .all(|&(kind, digest, present)| universe.testing_framework_authority.contains(kind, digest) == present)
     }
 
     pub(crate) fn sources_match(&self) -> bool {
-        self.revision.successful.as_ref().is_some_and(|old| {
-            self.root.discover(&self.base).is_ok_and(|current| old.same_inputs(&current))
-        })
+        self.revision
+            .successful
+            .as_ref()
+            .is_some_and(|old| self.root.discover(&self.base).is_ok_and(|current| old.same_inputs(&current)))
     }
 
     pub(crate) fn check(&mut self, universe: &LoadedUniverseArtifact, limits: &ValidationLimits) -> Result<CheckDisposition, TeloscArtifactError> {
@@ -262,8 +263,16 @@ impl CheckClosure {
         cancel: &telos_semantic::db::CancellationToken,
     ) -> Result<CheckDisposition, TeloscArtifactError> {
         PackageCompilerImage::check_resolved_root_with_seed(
-            self.root.clone(), Arc::clone(&self.base), Arc::new(universe.header().clone()), Arc::clone(universe.availability()), limits,
-            super::package_image::PackageSemanticSessionSeed::Retained { state: &mut self.revision, sources, cancel },
+            self.root.clone(),
+            Arc::clone(&self.base),
+            Arc::new(universe.header().clone()),
+            Arc::clone(universe.availability()),
+            limits,
+            super::package_image::PackageSemanticSessionSeed::Retained {
+                state: &mut self.revision,
+                sources,
+                cancel,
+            },
         )?;
         Ok(self.revision.disposition)
     }
@@ -359,7 +368,9 @@ pub(crate) fn build_compiler_package_telosc_from_resolved_graph(
 ) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
     let root = &graph.specs[graph.root];
     if super::testing_framework_authority::framework_for_package(&root.name, root.namespace.as_str()).is_some() {
-        return Err(TeloscArtifactError::CompilerOnlyUnsupported("testing framework requires full executable products"));
+        return Err(TeloscArtifactError::CompilerOnlyUnsupported(
+            "testing framework requires full executable products",
+        ));
     }
     let target_role = graph.test_target_role.clone();
     let (mut image, _prefix) = capture_resolved_graph(&graph, universe, limits)?;
@@ -400,10 +411,10 @@ pub(crate) fn build_compiler_package_telosc_from_resolved_graph(
 /// The initial product excludes all attribute/test publication sections,
 /// including semantic-only attributes, until executable obligations are proven.
 pub(crate) fn validate_compiler_only_sections(view: &TeloscContainerView<'_>) -> Result<(), TeloscArtifactError> {
-    if view.header().capabilities.contains(HeaderCapabilities::PORTABLE_EXECUTABLE)
-        || view.get_section(SectionKind::Executable).is_some()
-    {
-        return Err(TeloscArtifactError::Capability("compiler-only product unexpectedly contains executable products"));
+    if view.header().capabilities.contains(HeaderCapabilities::PORTABLE_EXECUTABLE) || view.get_section(SectionKind::Executable).is_some() {
+        return Err(TeloscArtifactError::Capability(
+            "compiler-only product unexpectedly contains executable products",
+        ));
     }
     if [
         SectionKind::Attributes,
@@ -816,8 +827,7 @@ fn attach_package_executable(
     let existing_test_entries = view.get_section(SectionKind::TestEntries);
     let rebound_test_entries = match (existing_test_entries, rebound_test_catalog_v2.as_ref()) {
         (Some(bytes), Some(catalog)) => {
-            let private =
-                telos_compiler_artifact::test_entries_v1::TestEntryAuthoritySectionV1::decode_with_allocation_budget(bytes, limits, budget)?;
+            let private = telos_compiler_artifact::test_entries_v1::TestEntryAuthoritySectionV1::decode_with_allocation_budget(bytes, limits, budget)?;
             Some(private.rebind_to_catalog(catalog, limits)?)
         }
         (None, _) => None,
@@ -1033,7 +1043,7 @@ impl AdmittedPackageSet {
 
     /// Installs and initializes every package in dependency order.
     fn install_into(&self, vm: &mut VM) -> crate::error::VmDriveResult<()> {
-        let _intrinsic_scope = telos_semantic::runtime_intrinsic::VerifiedArtifactIntrinsicAuthority::scope(vm.artifact_intrinsic_authority);
+        let _intrinsic_scope = telos_semantic::runtime_intrinsic::VerifiedArtifactIntrinsicAuthority::scope(vm.artifact_intrinsic_authority.clone());
         for package in &self.packages {
             install_package(&self.base, package, vm)?;
         }
@@ -1248,7 +1258,12 @@ fn admit_package_set_with_target(
         if Some(order_pos) == publishing_index {
             target_info = Some((identity.clone(), project, capabilities));
         }
-        claims.push(Claim { identity, project, scope, framework });
+        claims.push(Claim {
+            identity,
+            project,
+            scope,
+            framework,
+        });
         wires.push(wire);
     }
     for (identity, digest, project, _) in &resolver.claims {

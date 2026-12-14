@@ -127,7 +127,8 @@ impl Toolchain {
     ///
     /// Fails when the definition or Universe is unreadable, malformed, or invalid.
     pub fn load(directory: &Path) -> Result<Self, ToolchainError> {
-        crate::archon_perf_span_result!(telos_observability::PerfPhase::ArchonToolchainLoad, || Self::load_inner(directory).map(|(toolchain, _, _)| toolchain),)
+        crate::archon_perf_span_result!(telos_observability::PerfPhase::ArchonToolchainLoad, || Self::load_inner(directory)
+            .map(|(toolchain, _, _)| toolchain),)
     }
 
     pub(crate) fn load_inner(directory: &Path) -> Result<(Self, String, Vec<u8>), ToolchainError> {
@@ -137,7 +138,9 @@ impl Toolchain {
                 path: definition_path.clone(),
                 error: error.to_string(),
             })?;
-            toml::from_str(&text).map(|raw| (raw, text)).map_err(|error| ToolchainError::Invalid(error.message().to_owned()))
+            toml::from_str(&text)
+                .map(|raw| (raw, text))
+                .map_err(|error| ToolchainError::Invalid(error.message().to_owned()))
         },)?;
         if raw.id.is_empty() || raw.compatibility.is_empty() {
             return Err(ToolchainError::Invalid("`id` and `compatibility` must not be empty".into()));
@@ -181,22 +184,26 @@ impl Toolchain {
             .configure_testing_framework_receipts(&receipt_root)
             .map_err(|error| ToolchainError::Invalid(error.into()))?;
         let docsite = raw.docsite.map(|path| if path.is_absolute() { path } else { directory.join(path) });
-        Ok((Self {
-            directory: directory.to_path_buf(),
-            authority: ResolvedToolchainAuthority {
-                id: raw.id,
-                compatibility: raw.compatibility.clone(),
+        Ok((
+            Self {
+                directory: directory.to_path_buf(),
+                authority: ResolvedToolchainAuthority {
+                    id: raw.id,
+                    compatibility: raw.compatibility.clone(),
+                },
+                universe_authority: ResolvedUniverseArtifact {
+                    path: universe_path,
+                    digest,
+                    compatibility: raw.compatibility,
+                },
+                universe,
+                decodes: Default::default(),
+                limits,
+                docsite,
             },
-            universe_authority: ResolvedUniverseArtifact {
-                path: universe_path,
-                digest,
-                compatibility: raw.compatibility,
-            },
-            universe,
-            decodes: Default::default(),
-            limits,
-            docsite,
-        }, definition, input))
+            definition,
+            input,
+        ))
     }
 }
 

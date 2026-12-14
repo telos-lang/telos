@@ -2478,36 +2478,50 @@ pub fn callable_signature_product_fingerprint(signature: &CallableSemanticSignat
 /// Computes the source-sensitive input identity of a callable declaration contract.
 pub fn callable_declaration_contract_input_fingerprint(contract: &crate::signature::CallableDeclarationContract, store: &TypeStore) -> InputFingerprint {
     let mut hasher = StableHasher::new();
-    hash_callable_declaration_contract_portable(CallableDeclarationContractView::from(contract), true, &PortableIdentity::new(store), &mut hasher);
+    hash_callable_declaration_contract_portable(
+        CallableDeclarationContractView::from(contract),
+        true,
+        &PortableIdentity::new(store),
+        &mut hasher,
+    );
     finish_input(hasher)
 }
 
 /// Computes the same source-sensitive declaration identity directly from an
 /// effective signature without materializing its owned declaration contract.
-pub(crate) fn callable_declaration_contract_input_fingerprint_from_signature(
-    signature: &CallableSemanticSignature,
-    store: &TypeStore,
-) -> InputFingerprint {
+pub(crate) fn callable_declaration_contract_input_fingerprint_from_signature(signature: &CallableSemanticSignature, store: &TypeStore) -> InputFingerprint {
     let mut hasher = StableHasher::new();
-    hash_callable_declaration_contract_portable(CallableDeclarationContractView::from(signature), true, &PortableIdentity::new(store), &mut hasher);
+    hash_callable_declaration_contract_portable(
+        CallableDeclarationContractView::from(signature),
+        true,
+        &PortableIdentity::new(store),
+        &mut hasher,
+    );
     finish_input(hasher)
 }
 
 /// Computes the semantic product fingerprint for a callable declaration contract.
 pub fn callable_declaration_contract_product_fingerprint(contract: &crate::signature::CallableDeclarationContract, store: &TypeStore) -> ProductFingerprint {
     let mut hasher = StableHasher::new();
-    hash_callable_declaration_contract_portable(CallableDeclarationContractView::from(contract), false, &PortableIdentity::new(store), &mut hasher);
+    hash_callable_declaration_contract_portable(
+        CallableDeclarationContractView::from(contract),
+        false,
+        &PortableIdentity::new(store),
+        &mut hasher,
+    );
     finish_product(hasher)
 }
 
 /// Computes the same semantic declaration identity directly from an effective
 /// signature without materializing its owned declaration contract.
-pub(crate) fn callable_declaration_contract_product_fingerprint_from_signature(
-    signature: &CallableSemanticSignature,
-    store: &TypeStore,
-) -> ProductFingerprint {
+pub(crate) fn callable_declaration_contract_product_fingerprint_from_signature(signature: &CallableSemanticSignature, store: &TypeStore) -> ProductFingerprint {
     let mut hasher = StableHasher::new();
-    hash_callable_declaration_contract_portable(CallableDeclarationContractView::from(signature), false, &PortableIdentity::new(store), &mut hasher);
+    hash_callable_declaration_contract_portable(
+        CallableDeclarationContractView::from(signature),
+        false,
+        &PortableIdentity::new(store),
+        &mut hasher,
+    );
     finish_product(hasher)
 }
 

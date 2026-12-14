@@ -457,7 +457,8 @@ fn package_incremental_inputs(
 mod retained;
 
 fn eligible_check(request: &super::ResolvedBuildPlan) -> bool {
-    request.request.action == super::BuildAction::Check && request.outputs == OutputRequest::CheckOnly
+    request.request.action == super::BuildAction::Check
+        && request.outputs == OutputRequest::CheckOnly
         && !request.request.target.target.allows_dev_dependencies()
         && request.project(request.root).is_some_and(|root| {
             crate::modules::testing_framework_authority::framework_for_package(&root.package.name, root.package.namespace.as_str()).is_none()
@@ -476,7 +477,12 @@ pub struct RetainedPackageCheck<'a> {
 
 impl<'a> RetainedPackageCheck<'a> {
     pub fn new(universe: &'a LoadedUniverseArtifact, limits: ValidationLimits) -> Self {
-        Self { universe, limits, current: None, frozen: None }
+        Self {
+            universe,
+            limits,
+            current: None,
+            frozen: None,
+        }
     }
 
     pub fn check(&mut self, plan: &ValidatedBuildPlan) -> Result<super::CheckDisposition, PlanExecutionError> {
@@ -489,7 +495,8 @@ impl<'a> RetainedPackageCheck<'a> {
         // compares the complete bytes, including bytes outside section digests.
         let graph = realize_graph(plan, self.universe, &self.limits)?;
         if let Some((previous, closure)) = &mut self.current
-            && previous == request && closure.matches(&graph, self.universe)
+            && previous == request
+            && closure.matches(&graph, self.universe)
         {
             return Ok(closure.check(self.universe, &self.limits)?);
         }

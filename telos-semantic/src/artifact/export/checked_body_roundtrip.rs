@@ -923,7 +923,7 @@ fn source_send_facts_roundtrip_through_fresh_type_store() {
             &binding_authorities(&snapshot, source),
             &types,
             &snapshot.store,
-            Some(&snapshot.data_semantics),
+            &snapshot.data_semantics,
             &limits,
         )
         .unwrap();
@@ -1174,7 +1174,7 @@ pub(super) fn probe_package(
             let sidecar = SendFacts::capture(source, &types)?;
             let ordinals = CallableAnalysisOrdinalMap::new(callable, source, &identity)?;
             let bindings = binding_authorities(snapshot, source);
-            let base = export_callable_analysis_record(callable, source, &bindings, &types, &snapshot.store, Some(&snapshot.data_semantics), limits)?;
+            let base = export_callable_analysis_record(callable, source, &bindings, &types, &snapshot.store, &snapshot.data_semantics, limits)?;
             let mut record =
                 telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2::from_v1_with_observed_import_phases(base.clone(), phases.clone());
             record
@@ -1228,7 +1228,9 @@ pub(super) fn probe_package(
                 .bindings()
                 .filter_map(|(id, o)| bindings.get(&old_by_ordinal[&o]).map(|authority| (id, authority.clone())))
                 .collect();
-            let recovered_base = export_callable_analysis_record(callable, &recovered, &relocated_bindings, &relocated_types, &receiving, None, limits)?;
+            let relocated_data = relocate_probe_data_semantics(&snapshot.data_semantics, &recovered, &types, &relocation);
+            let recovered_base =
+                export_callable_analysis_record(callable, &recovered, &relocated_bindings, &relocated_types, &receiving, &relocated_data, limits)?;
             let base_equal = recovered_base == base;
             let recovered_ordinals = CallableAnalysisOrdinalMap::new(callable, &recovered, &identity)?;
             let mut recovered_record =
@@ -1305,4 +1307,98 @@ pub(super) fn probe_package(
             result
         );
     }
+}
+
+#[cfg(feature = "perf-observability")]
+fn relocate_probe_data_semantics(
+    source_table: &crate::data_semantics::DataSemanticTable,
+    recovered: &crate::checker::analysis::CallableAnalysis,
+    types: &TypeExportContext<'_>,
+    relocation: &crate::types::store::artifact::TypeRelocation,
+) -> crate::data_semantics::DataSemanticTable {
+    use crate::data_semantics::{DataConstructorParameterContribution, DataProductContribution};
+    use crate::declaration_type::{DeclaredTypeFact, DeclaredTypeState};
+    use crate::types::parameter::TypeTerm;
+
+    let relocate_ty = |ty: crate::types::id::TypeId| -> Option<crate::types::id::TypeId> {
+        let artifact = types.ty(ty).ok()?;
+        relocation.ty(artifact).ok()
+    };
+    let relocate_fact = |fact: &DeclaredTypeFact| -> DeclaredTypeFact {
+        let state = match &fact.state {
+            DeclaredTypeState::Known(TypeTerm::Canonical(ty)) => {
+                if let Some(relocated) = relocate_ty(*ty) {
+                    DeclaredTypeState::Known(TypeTerm::Canonical(relocated))
+                } else {
+                    fact.state.clone()
+                }
+            }
+            other => other.clone(),
+        };
+        DeclaredTypeFact { state, basis: fact.basis }
+    };
+
+    let mut relocated = crate::data_semantics::DataSemanticTable::default();
+    for resolution in recovered.associated_resolutions.values() {
+        if matches!(resolution.kind, crate::checker::associated::AssociatedResolutionKind::DataExpansionField { .. })
+            && let Some(info) = source_table.data_info(&resolution.lookup_owner)
+        {
+            let mut cloned = info.as_ref().clone();
+            if let Some(root) = relocate_ty(cloned.root_form) {
+                cloned.root_form = root;
+            }
+            if let Some(result) = relocate_ty(cloned.constructor.result_type_template) {
+                cloned.constructor.result_type_template = result;
+            }
+            cloned.components = cloned
+                .components
+                .iter()
+                .map(|c| {
+                    let mut c = c.clone();
+                    c.declared_type = relocate_fact(&c.declared_type);
+                    c
+                })
+                .collect();
+            cloned.shape_template.contributions = cloned
+                .shape_template
+                .contributions
+                .iter()
+                .map(|contrib| match contrib {
+                    DataProductContribution::Component(c) => {
+                        let mut c = c.clone();
+                        c.declared_type = relocate_fact(&c.declared_type);
+                        DataProductContribution::Component(c)
+                    }
+                    DataProductContribution::Expansion(e) => {
+                        let mut e = e.clone();
+                        e.operand = relocate_fact(&e.operand);
+                        DataProductContribution::Expansion(e)
+                    }
+                })
+                .collect();
+            if let Some(ct) = &mut cloned.constructor_template {
+                if let Some(result) = relocate_ty(ct.result_type_template) {
+                    ct.result_type_template = result;
+                }
+                ct.parameters = ct
+                    .parameters
+                    .iter()
+                    .map(|p| match p {
+                        DataConstructorParameterContribution::Parameter(param) => {
+                            let mut param = param.clone();
+                            param.declared_type = relocate_fact(&param.declared_type);
+                            DataConstructorParameterContribution::Parameter(param)
+                        }
+                        DataConstructorParameterContribution::Expansion(e) => {
+                            let mut e = e.clone();
+                            e.operand = relocate_fact(&e.operand);
+                            DataConstructorParameterContribution::Expansion(e)
+                        }
+                    })
+                    .collect();
+            }
+            relocated.insert_data(std::sync::Arc::new(cloned));
+        }
+    }
+    relocated
 }

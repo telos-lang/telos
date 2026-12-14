@@ -204,7 +204,9 @@ pub(crate) fn callable_ids_for_module_functions<'a>(
     let mut seen = BTreeMap::<CallableId, u32>::new();
     let module = module.clone();
     statements.iter().enumerate().filter_map(move |(index, statement)| {
-        let telos_ast::ast::Statement::Function(function) = statement else { return None };
+        let telos_ast::ast::Statement::Function(function) = statement else {
+            return None;
+        };
         let base = callable_id_for_function(module.clone(), function)?;
         let ordinal = seen.entry(base.clone()).or_insert(0);
         let id = base.with_local(crate::identity::CallableLocalId(*ordinal));

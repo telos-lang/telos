@@ -476,14 +476,31 @@ impl<'a> Builder<'a> {
     }
 
     fn library_order(&self, positions: &BTreeSet<usize>) -> Vec<usize> {
-        self.graph.resolved.normal_topo_order.iter().map(|id| id.index()).filter(|pos| positions.contains(pos)).collect()
+        self.graph
+            .resolved
+            .normal_topo_order
+            .iter()
+            .map(|id| id.index())
+            .filter(|pos| positions.contains(pos))
+            .collect()
     }
 
     fn library_plan(&self, position: usize, root_origin: &PackageOrigin) -> Result<ValidatedBuildPlan, BuildError> {
         let node = &self.graph.nodes[position];
         let target = crate::target::library_target(&node.manifest).expect("graph loading requires dependencies to declare a library");
-        let origin = if position == self.graph.root() { root_origin.clone() } else { package_origin(node) };
-        self.freeze_plan(position, BuildAction::Build, &target, self.artifact_path(position), origin, PackageProductDemand::Full)
+        let origin = if position == self.graph.root() {
+            root_origin.clone()
+        } else {
+            package_origin(node)
+        };
+        self.freeze_plan(
+            position,
+            BuildAction::Build,
+            &target,
+            self.artifact_path(position),
+            origin,
+            PackageProductDemand::Full,
+        )
     }
 
     fn build_libraries_recording(
@@ -519,7 +536,8 @@ impl<'a> Builder<'a> {
         {
             return self.run(request);
         }
-        let full_demand = positions.iter()
+        let full_demand = positions
+            .iter()
             .flat_map(|&position| self.graph.nodes[position].dependencies.iter().map(|(_, dependency)| *dependency))
             .collect::<BTreeSet<_>>();
         for position in self
@@ -545,19 +563,27 @@ impl<'a> Builder<'a> {
                 .join("compiler-only")
                 .join(full_destination.file_name().expect("package artifact filename"));
             let built = match self.freeze_with_demand(
-                position, BuildAction::Build, &target, destination, origin.clone(), PackageProductDemand::CompilerOnly,
+                position,
+                BuildAction::Build,
+                &target,
+                destination,
+                origin.clone(),
+                PackageProductDemand::CompilerOnly,
             ) {
                 Ok(built) => built,
                 Err(BuildError::Compile { error, .. })
                     if matches!(
                         error.as_ref(),
                         PlanExecutionError::Build(TeloscArtifactError::CompilerOnlyUnsupported(_))
-                            | PlanExecutionError::Incremental(telos_core::incremental::BuildError::Compilation(
-                                TeloscArtifactError::CompilerOnlyUnsupported(_)
-                            ))
+                            | PlanExecutionError::Incremental(telos_core::incremental::BuildError::Compilation(TeloscArtifactError::CompilerOnlyUnsupported(
+                                _
+                            )))
                     ) =>
                 {
-                    eprintln!("experimental compiler-only check: {}; using full freeze for {}", error, node.manifest.package.name);
+                    eprintln!(
+                        "experimental compiler-only check: {}; using full freeze for {}",
+                        error, node.manifest.package.name
+                    );
                     self.freeze(position, BuildAction::Build, &target, full_destination, origin)?
                 }
                 Err(error) => return Err(error),

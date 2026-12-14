@@ -82,7 +82,9 @@ impl LoadedSemanticMetadata {
         }
         let index = self.callable_index.get_or_init(|| {
             crate::perf_counter!(telos_observability::PerfCounter::MetadataCallableIndexBuildRows, self.bundle.callables.len());
-            Arc::new(crate::perf_span!(telos_observability::PerfPhase::MetadataCallableIndexBuild, || PoolCallableIndex::new(Arc::clone(&self.bundle))))
+            Arc::new(crate::perf_span!(telos_observability::PerfPhase::MetadataCallableIndexBuild, || {
+                PoolCallableIndex::new(Arc::clone(&self.bundle))
+            }))
         });
         // Public bundle replacement must not make previously indexed ordinals authoritative.
         Arc::ptr_eq(&index.bundle, &self.bundle).then(|| index.candidates(declaration))
@@ -120,7 +122,6 @@ pub fn load_metadata_bundle(pool_id: MetadataPoolId, bundle: Arc<SemanticMetadat
     Ok(LoadedSemanticMetadata::new(pool_id, bundle))
 }
 
-
 #[cfg(test)]
 mod optimization_tests {
     use super::*;
@@ -130,8 +131,10 @@ mod optimization_tests {
     fn optimization_pool_callable_index_matches_universe_scan() {
         let path = std::env::var_os("TELOS_TEST_FULL_TELOSC_PATH").expect("pinned Universe");
         let universe = crate::modules::canonical_artifact::load_universe_telosc(
-            std::path::Path::new(&path), &telos_compiler_artifact::limits::ValidationLimits::default()
-        ).unwrap();
+            std::path::Path::new(&path),
+            &telos_compiler_artifact::limits::ValidationLimits::default(),
+        )
+        .unwrap();
         let vm = universe.new_vm().unwrap();
         let loaded = vm.typing_registry.get_pool(MetadataPoolId(0)).unwrap();
         let bundle = &loaded.bundle;
@@ -144,12 +147,17 @@ mod optimization_tests {
         let mut selected = 0;
         for declaration in &bundle.declarations {
             let start = std::time::Instant::now();
-            let expected = bundle.callables.iter().enumerate().filter_map(|(ordinal, row)| {
-                (declaration.instance_callables.contains(&row.callable)
-                    || declaration.class_callables.contains(&row.callable)
-                    || matches!(&row.callable.owner, StableCallableOwnerRef::Declaration(owner) if owner == &declaration.declaration))
+            let expected = bundle
+                .callables
+                .iter()
+                .enumerate()
+                .filter_map(|(ordinal, row)| {
+                    (declaration.instance_callables.contains(&row.callable)
+                        || declaration.class_callables.contains(&row.callable)
+                        || matches!(&row.callable.owner, StableCallableOwnerRef::Declaration(owner) if owner == &declaration.declaration))
                     .then_some(ordinal)
-            }).collect::<Vec<_>>();
+                })
+                .collect::<Vec<_>>();
             scan_ns += start.elapsed().as_nanos();
             let start = std::time::Instant::now();
             let actual = index.candidates(declaration);
@@ -158,18 +166,46 @@ mod optimization_tests {
             visited += bundle.callables.len();
             selected += actual.len();
         }
-        println!("metadata ordinal scan visits={visited} selected={selected} scan_ms={:.3} build_ms={:.3} indexed_ms={:.3}", scan_ns as f64/1e6,build_ns as f64/1e6,indexed_ns as f64/1e6);
+        println!(
+            "metadata ordinal scan visits={visited} selected={selected} scan_ms={:.3} build_ms={:.3} indexed_ms={:.3}",
+            scan_ns as f64 / 1e6,
+            build_ns as f64 / 1e6,
+            indexed_ns as f64 / 1e6
+        );
 
         // Exercise the index in isolation with repeated identities, explicit
         // membership on both sides, and an inherent row outside both lists.
         // These are synthetic selection inputs, not admitted artifacts.
         let mut duplicate = bundle.as_ref().clone();
-        let mut declaration = duplicate.declarations.iter()
-            .find(|d| duplicate.callables.iter().any(|r| matches!(&r.callable.owner, StableCallableOwnerRef::Declaration(o) if o == &d.declaration)))
-            .unwrap().clone();
-        let inherent = duplicate.callables.iter().find(|r| matches!(&r.callable.owner, StableCallableOwnerRef::Declaration(o) if o == &declaration.declaration)).unwrap().clone();
-        let foreign = duplicate.callables.iter().find(|r| matches!(&r.callable.owner, StableCallableOwnerRef::Declaration(o) if o != &declaration.declaration)).unwrap().clone();
-        let unrelated = duplicate.callables.iter().find(|r| r.callable != foreign.callable && !matches!(&r.callable.owner, StableCallableOwnerRef::Declaration(o) if o == &declaration.declaration)).unwrap().clone();
+        let mut declaration = duplicate
+            .declarations
+            .iter()
+            .find(|d| {
+                duplicate
+                    .callables
+                    .iter()
+                    .any(|r| matches!(&r.callable.owner, StableCallableOwnerRef::Declaration(o) if o == &d.declaration))
+            })
+            .unwrap()
+            .clone();
+        let inherent = duplicate
+            .callables
+            .iter()
+            .find(|r| matches!(&r.callable.owner, StableCallableOwnerRef::Declaration(o) if o == &declaration.declaration))
+            .unwrap()
+            .clone();
+        let foreign = duplicate
+            .callables
+            .iter()
+            .find(|r| matches!(&r.callable.owner, StableCallableOwnerRef::Declaration(o) if o != &declaration.declaration))
+            .unwrap()
+            .clone();
+        let unrelated = duplicate
+            .callables
+            .iter()
+            .find(|r| r.callable != foreign.callable && !matches!(&r.callable.owner, StableCallableOwnerRef::Declaration(o) if o == &declaration.declaration))
+            .unwrap()
+            .clone();
         declaration.instance_callables = vec![foreign.callable.clone(), foreign.callable.clone()].into_boxed_slice();
         declaration.class_callables = vec![foreign.callable.clone()].into_boxed_slice();
         duplicate.callables = vec![inherent.clone(), foreign.clone(), unrelated, inherent, foreign].into_boxed_slice();
@@ -179,23 +215,33 @@ mod optimization_tests {
         assert_eq!(loaded.callable_candidates(&duplicate, &declaration), Some(vec![0, 1, 3, 4]));
         assert!(loaded.callable_candidates(bundle, &declaration).is_none());
         loaded.bundle = bundle.clone();
-        assert!(loaded.callable_candidates(bundle, &declaration).is_none(), "replaced authority must not use old ordinals");
+        assert!(
+            loaded.callable_candidates(bundle, &declaration).is_none(),
+            "replaced authority must not use old ordinals"
+        );
         let pending = LoadedSemanticMetadata::new(MetadataPoolId(1), duplicate.clone());
-        assert!(pending.callable_candidates(&duplicate, &declaration).is_none(), "unqualified pools retain scans");
+        assert!(
+            pending.callable_candidates(&duplicate, &declaration).is_none(),
+            "unqualified pools retain scans"
+        );
     }
 
     #[test]
     #[ignore = "requires pinned full Universe artifact"]
     fn optimization_universe_binding_identity_is_vm_local_and_gc_safe() {
-        use telos_modules::{DeclarationId, ModuleId, ModulePath, ModuleComponent, ResolvedProjectId};
+        use telos_modules::{DeclarationId, ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
         let path = std::env::var_os("TELOS_TEST_FULL_TELOSC_PATH").expect("pinned Universe");
         let universe = crate::modules::canonical_artifact::load_universe_telosc(
-            std::path::Path::new(&path), &telos_compiler_artifact::limits::ValidationLimits::default()
-        ).unwrap();
+            std::path::Path::new(&path),
+            &telos_compiler_artifact::limits::ValidationLimits::default(),
+        )
+        .unwrap();
         for _ in 0..2 {
             let mut vm = universe.new_vm().unwrap();
             for after_gc in [false, true] {
-                if after_gc { vm.force_gc(); }
+                if after_gc {
+                    vm.force_gc();
+                }
                 let mut hidden = 0;
                 for binding in telos_native_meta::UNIVERSE_BINDINGS {
                     let declaration = telos_semantic::core_surface::universe_declaration(binding.key);
@@ -208,10 +254,18 @@ mod optimization_tests {
                         vm.resolve_universe_declaration_class(&declaration)
                     };
                     assert_eq!(reference, resolved.filter(|id| *id != vm.universe.classes.none_class));
-                    let wrong_module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("optimization_wrong_module").unwrap()]));
-                    assert_eq!(vm.resolve_universe_declaration_class(&DeclarationId::new(wrong_module, declaration.name.clone())), None);
+                    let wrong_module = ModuleId::universe(ModulePath::from_components(vec![
+                        ModuleComponent::from_identifier("optimization_wrong_module").unwrap(),
+                    ]));
+                    assert_eq!(
+                        vm.resolve_universe_declaration_class(&DeclarationId::new(wrong_module, declaration.name.clone())),
+                        None
+                    );
                     let foreign = ModuleId::resolved(ResolvedProjectId::from_raw(1), declaration.module.path.clone());
-                    assert_eq!(vm.resolve_universe_declaration_class(&DeclarationId::new(foreign, declaration.name.clone())), None);
+                    assert_eq!(
+                        vm.resolve_universe_declaration_class(&DeclarationId::new(foreign, declaration.name.clone())),
+                        None
+                    );
                 }
                 assert!(hidden > 0, "exercise the hidden None class");
             }

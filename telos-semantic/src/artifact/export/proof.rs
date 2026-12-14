@@ -854,7 +854,7 @@ class Test {
             &authorities,
             &types,
             &snapshot.store,
-            Some(&snapshot.data_semantics),
+            &snapshot.data_semantics,
             &limits,
         )
         .unwrap();
@@ -981,7 +981,7 @@ class Eval { eval<T>(_ value: Expr<T>) -> Int { match value { Expr::Wrap(Inner::
             &authorities,
             &full_types,
             &snapshot.store,
-            Some(&snapshot.data_semantics),
+            &snapshot.data_semantics,
             &limits,
         )
         .unwrap();
@@ -1010,7 +1010,7 @@ class Eval { eval<T>(_ value: Expr<T>) -> Int { match value { Expr::Wrap(Inner::
             &authorities,
             &types,
             &snapshot.store,
-            Some(&snapshot.data_semantics),
+            &snapshot.data_semantics,
             &limits,
         )
         .unwrap();

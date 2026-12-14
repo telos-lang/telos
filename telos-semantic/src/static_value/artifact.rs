@@ -14,8 +14,9 @@ use crate::metadata::stable_identity::{
 };
 use crate::static_value::store::{
     FrozenStaticValuePrefix, StaticDataValue, StaticDataValueId, StaticFloat, StaticPackBacking, StaticPackBackingId, StaticPackData, StaticPackId,
-    StaticRecordField, StaticRecordId, StaticSequenceData, StaticSequenceFamily, StaticSequenceId, StaticStringId, StaticSymbolId,
-    StaticTupleBacking, StaticTupleBackingId, StaticTupleData, StaticTupleId, StaticValueData, StaticValueId, StaticValueRef, StaticValueStore, StaticValueStoreError, StaticValueStoreId, StaticVariantValue, StaticVariantValueId,
+    StaticRecordField, StaticRecordId, StaticSequenceData, StaticSequenceFamily, StaticSequenceId, StaticStringId, StaticSymbolId, StaticTupleBacking,
+    StaticTupleBackingId, StaticTupleData, StaticTupleId, StaticValueData, StaticValueId, StaticValueRef, StaticValueStore, StaticValueStoreError,
+    StaticValueStoreId, StaticVariantValue, StaticVariantValueId,
 };
 use crate::types::id::TypeId;
 use crate::types::store::artifact::{TypeExportContext, TypeRelocation};

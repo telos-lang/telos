@@ -224,7 +224,9 @@ mod tests {
     #[ignore = "requires a pinned full Universe"]
     fn portable_decode_replays_exact_charge_and_coalesces_waiters() {
         let limits = ValidationLimits::default();
-        let universe = crate::modules::canonical_artifact::load_universe_telosc(std::path::Path::new(&std::env::var_os("TELOS_TEST_FULL_TELOSC_PATH").unwrap()), &limits).unwrap();
+        let universe =
+            crate::modules::canonical_artifact::load_universe_telosc(std::path::Path::new(&std::env::var_os("TELOS_TEST_FULL_TELOSC_PATH").unwrap()), &limits)
+                .unwrap();
         let scratch = tempfile::tempdir().unwrap();
         let root = scratch.path();
         std::fs::create_dir(root.join("src")).unwrap();
@@ -328,7 +330,10 @@ mod tests {
         let saturated = ArtifactDecodeTransaction::default();
         let _saturated = saturated.enter();
         for i in 0..=MAX_ENTRIES {
-            let policy = ValidationLimits { max_artifact_bytes: limits.max_artifact_bytes + i as u64, ..limits };
+            let policy = ValidationLimits {
+                max_artifact_bytes: limits.max_artifact_bytes + i as u64,
+                ..limits
+            };
             let mut budget = AllocationBudget::new(charge);
             let (result, kind) = decode(&bytes, &policy, &mut budget);
             assert!(result.is_ok());
@@ -347,17 +352,22 @@ mod tests {
         shared.cache.lock().unwrap().pending.push(digest);
         std::thread::scope(|scope| {
             let producer = Producer(shared, digest);
-            let waiters = (0..4).map(|_| scope.spawn(|| {
-                let _guard = interrupted.enter();
-                let mut budget = AllocationBudget::new(charge);
-                let (result, kind) = decode(&bytes, &limits, &mut budget);
-                assert!(result.is_ok());
-                assert_eq!(budget.remaining(), 0);
-                kind
-            })).collect::<Vec<_>>();
-            let (cache, _) = shared.waiting.wait_timeout_while(
-                shared.cache.lock().unwrap(), std::time::Duration::from_secs(5), |cache| cache.waiters < 4,
-            ).unwrap();
+            let waiters = (0..4)
+                .map(|_| {
+                    scope.spawn(|| {
+                        let _guard = interrupted.enter();
+                        let mut budget = AllocationBudget::new(charge);
+                        let (result, kind) = decode(&bytes, &limits, &mut budget);
+                        assert!(result.is_ok());
+                        assert_eq!(budget.remaining(), 0);
+                        kind
+                    })
+                })
+                .collect::<Vec<_>>();
+            let (cache, _) = shared
+                .waiting
+                .wait_timeout_while(shared.cache.lock().unwrap(), std::time::Duration::from_secs(5), |cache| cache.waiters < 4)
+                .unwrap();
             assert_eq!(cache.waiters, 4);
             drop(cache);
             drop(producer);

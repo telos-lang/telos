@@ -2868,14 +2868,7 @@ fn is_descriptor_subtype(vm: &mut VM, sub_desc: Value, sup_desc: Value, viewer: 
             let Ok(sup_ty) = crate::typing::descriptor_project::project_type_descriptor(vm, sup_desc) else {
                 return Ok(false);
             };
-            Ok(crate::typing::relation::subtype(
-                &vm.runtime_typing_context,
-                &vm.typing_registry,
-                &vm.heap,
-                sub_ty,
-                sup_ty,
-            )
-            .unwrap_or(false))
+            Ok(crate::typing::relation::subtype(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, sub_ty, sup_ty).unwrap_or(false))
         }
         ("Meta", "Meta") => {
             let sub_inner = vm.case_payload_at(sub_desc, 0)?;

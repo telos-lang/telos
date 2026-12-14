@@ -764,9 +764,14 @@ fn editing_consumer_revalidates_bodyless_enum_requirements_from_their_owner() {
         }
         for (key, dependency) in [(&contract, &owner), (&signature, &contract), (&signature, &owner)] {
             let fingerprint = db.dependency_fingerprint(dependency).expect("current dependency");
-            assert!(db.index().dependencies_of(key).unwrap().iter().any(|edge| {
-                &edge.dependency == dependency && edge.observed_fingerprint == fingerprint
-            }), "missing edge from {key:?} to {dependency:?}");
+            assert!(
+                db.index()
+                    .dependencies_of(key)
+                    .unwrap()
+                    .iter()
+                    .any(|edge| { &edge.dependency == dependency && edge.observed_fingerprint == fingerprint }),
+                "missing edge from {key:?} to {dependency:?}"
+            );
         }
     }
 }

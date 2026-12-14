@@ -1462,8 +1462,17 @@ impl FieldSignatureTable {
             current = table.parent.as_deref();
         }
         tables.into_iter().rev().flat_map(move |table| {
-            let frozen = table.frozen.iter().flat_map(|entries| entries.iter()).filter(move |(id, _)| &id.owner.module == module);
-            let local = table.module_fields.get(module).into_iter().flatten().filter_map(move |id| table.by_id.get_key_value(id));
+            let frozen = table
+                .frozen
+                .iter()
+                .flat_map(|entries| entries.iter())
+                .filter(move |(id, _)| &id.owner.module == module);
+            let local = table
+                .module_fields
+                .get(module)
+                .into_iter()
+                .flatten()
+                .filter_map(move |id| table.by_id.get_key_value(id));
             frozen.chain(local)
         })
     }

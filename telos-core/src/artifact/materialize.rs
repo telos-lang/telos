@@ -100,7 +100,7 @@ pub(crate) fn bootstrap_vm_with_output(
         .executable()
         .ok_or_else(|| VmBootstrapError::Invariant("Universe artifact has no validated executable image".into()))?;
     let authority = telos_semantic::RuntimeIntrinsicRegistry::verified_artifact_authority(&artifact.formal_image);
-    let _intrinsic_scope = telos_semantic::runtime_intrinsic::VerifiedArtifactIntrinsicAuthority::scope(authority);
+    let _intrinsic_scope = telos_semantic::runtime_intrinsic::VerifiedArtifactIntrinsicAuthority::scope(authority.clone());
     let mut vm = VM::new_kernel_with_output(output);
     vm.artifact_intrinsic_authority = authority;
     vm.materialize_universe_artifact_topology(&artifact.formal_image)

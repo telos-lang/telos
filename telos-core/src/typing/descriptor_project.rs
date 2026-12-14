@@ -179,8 +179,7 @@ fn project(vm: &mut VM, descriptor: Value, depth: usize) -> Projected<RuntimeTyp
         }
         "Tuple" => {
             use crate::typing::overlay::RuntimePackRemainder;
-            let (shape_name, elem_name, tail_name) =
-                ("TupleShapeDescriptor", "TupleElementDescriptor", "TupleTailDescriptor");
+            let (shape_name, elem_name, tail_name) = ("TupleShapeDescriptor", "TupleElementDescriptor", "TupleTailDescriptor");
             let shape = payload(vm, descriptor, 0, &case)?;
             let owner = descriptor_owner(shape_name);
             let entries = positionals(vm, component(vm, shape, &owner, "elements")?, "tuple elements")?;
@@ -840,7 +839,10 @@ mod tests {
         use crate::typing::overlay::RuntimePackRemainder as Tail;
         let mut vm = VM::new();
         let classes = some_nominal_classes(&vm);
-        let a = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal { class: classes[0] });
+        let a = vm
+            .runtime_typing_context
+            .overlay
+            .type_ref(RuntimeOverlayTypeNode::Nominal { class: classes[0] });
         let b = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal {
             class: *classes.last().unwrap(),
         });
@@ -852,8 +854,14 @@ mod tests {
         ])));
         let closed_mixed = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Tuple(Box::new([
             RuntimeTupleElement { label: None, ty: a },
-            RuntimeTupleElement { label: Some("name".into()), ty: b },
-            RuntimeTupleElement { label: Some("ready".into()), ty: a },
+            RuntimeTupleElement {
+                label: Some("name".into()),
+                ty: b,
+            },
+            RuntimeTupleElement {
+                label: Some("ready".into()),
+                ty: a,
+            },
         ])));
         let open_pos = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::OpenTuple {
             elements: Box::new([RuntimeTupleElement { label: None, ty: a }]),
@@ -861,7 +869,10 @@ mod tests {
             labeled_remainder: Tail::None,
         });
         let open_lab = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::OpenTuple {
-            elements: Box::new([RuntimeTupleElement { label: Some("name".into()), ty: b }]),
+            elements: Box::new([RuntimeTupleElement {
+                label: Some("name".into()),
+                ty: b,
+            }]),
             positional_remainder: Tail::None,
             labeled_remainder: Tail::Typed(any_ty),
         });
@@ -880,7 +891,10 @@ mod tests {
         }
         let d_unconstrained = reify_runtime_type(&mut vm, open_both_unconstrained).unwrap();
         let d_any = reify_runtime_type(&mut vm, open_both_any).unwrap();
-        assert!(!vm.semantic_same(d_unconstrained, d_any).unwrap(), "Typed(Any) and Unconstrained tails must stay distinct");
+        assert!(
+            !vm.semantic_same(d_unconstrained, d_any).unwrap(),
+            "Typed(Any) and Unconstrained tails must stay distinct"
+        );
     }
 
     #[test]

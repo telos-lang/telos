@@ -39,8 +39,7 @@ pub struct CanonicalUniverseSemanticBaseline {
     pub(crate) base_hierarchy: MapTypeHierarchy,
     pub(crate) base_dispatch: SurfaceDispatchResolver,
     pub(crate) base_callable_signatures: CallableSignatureTable,
-    pub(crate) base_callable_contract_fingerprints:
-        Arc<BTreeMap<CallableId, crate::db::fingerprint::BaselineCallableContractFingerprintProof>>,
+    pub(crate) base_callable_contract_fingerprints: Arc<BTreeMap<CallableId, crate::db::fingerprint::BaselineCallableContractFingerprintProof>>,
     pub(crate) base_data_semantics: DataSemanticTable,
     pub(crate) base_data_products: Vec<Arc<DataDeclarationProduct>>,
     pub(crate) base_enum_semantics: EnumSemanticTable,

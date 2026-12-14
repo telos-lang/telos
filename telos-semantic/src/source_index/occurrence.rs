@@ -74,8 +74,20 @@ impl OccurrenceIndex {
     /// Builds deterministic source-order occurrence and target indexes.
     pub fn new(mut occurrences: Vec<SemanticOccurrence>, exact_targets: BTreeMap<SourceSiteId, SemanticTargetId>) -> Self {
         occurrences.sort_by(|left, right| {
-            (left.range.start, left.range.len(), occurrence_kind_priority(left.kind), occurrence_role_priority(left.role), &left.site)
-                .cmp(&(right.range.start, right.range.len(), occurrence_kind_priority(right.kind), occurrence_role_priority(right.role), &right.site))
+            (
+                left.range.start,
+                left.range.len(),
+                occurrence_kind_priority(left.kind),
+                occurrence_role_priority(left.role),
+                &left.site,
+            )
+                .cmp(&(
+                    right.range.start,
+                    right.range.len(),
+                    occurrence_kind_priority(right.kind),
+                    occurrence_role_priority(right.role),
+                    &right.site,
+                ))
         });
         let intervals = RangeIndex::new(
             occurrences

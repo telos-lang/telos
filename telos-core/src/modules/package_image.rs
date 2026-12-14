@@ -125,15 +125,7 @@ fn discover_package_sources(
     Ok(crate::perf_span_result!(
         telos_observability::PerfPhase::SourceDiscovery,
         || {
-            super::compile::discover_reachable_dependencies(
-                &mut module_resolver,
-                projects,
-                BTreeMap::new(),
-                BTreeMap::new(),
-                BTreeMap::new(),
-                pending,
-                None,
-            )
+            super::compile::discover_reachable_dependencies(&mut module_resolver, projects, BTreeMap::new(), BTreeMap::new(), BTreeMap::new(), pending, None)
         },
         |_| telos_observability::PerfOutcome::OtherFailure,
     )?)
@@ -150,9 +142,10 @@ impl super::compile::DiscoveredProgramClosure {
     fn same_graph(&self, current: &Self) -> bool {
         self.resolved == current.resolved
             && self.sources.len() == current.sources.len()
-            && current.sources.iter().all(|(id, unit)| {
-                self.sources.get(id).is_some_and(|prior| unit.kind == prior.kind && unit.source == prior.source)
-            })
+            && current
+                .sources
+                .iter()
+                .all(|(id, unit)| self.sources.get(id).is_some_and(|prior| unit.kind == prior.kind && unit.source == prior.source))
     }
 
     pub(super) fn same_inputs(&self, current: &Self) -> bool {
@@ -412,9 +405,11 @@ impl PackageCompilerImage {
                     state.disposition = CheckDisposition::Exact;
                     return Ok((None, capture_stats));
                 }
-                let new_session = || base.semantic_session(telos_semantic::identity::WorkspaceId::from_raw(1))
-                    .map(|session| session.with_product_request(product_request))
-                    .map_err(|error| PackageCompilerImageError::SemanticImage(error.to_string()));
+                let new_session = || {
+                    base.semantic_session(telos_semantic::identity::WorkspaceId::from_raw(1))
+                        .map(|session| session.with_product_request(product_request))
+                        .map_err(|error| PackageCompilerImageError::SemanticImage(error.to_string()))
+                };
                 let working = state.working.take().filter(|_| same_graph);
                 let resumed = working.is_some();
                 let mut session = match working {
@@ -423,13 +418,18 @@ impl PackageCompilerImage {
                 };
                 // Ordinary discovery remains the oracle. Any disagreement about
                 // ownership, imports or interfaces takes the ordinary cold path.
-                let candidate = session.module_session_mut().apply_resolved_package_sources(&projects, project, &discovered.sources);
+                let candidate = session
+                    .module_session_mut()
+                    .apply_resolved_package_sources(&projects, project, &discovered.sources);
                 if let Ok(update) = candidate
                     && update.blocked_modules.is_empty()
                     && update.diagnostics.values().all(Vec::is_empty)
                     && session.module_session().resolved_imports() == &discovered.resolved
                     && update.interfaces.len() == discovered.interfaces.len()
-                    && discovered.interfaces.iter().all(|(id, interface)| update.interfaces.get(id).is_some_and(|row| row.as_ref() == interface))
+                    && discovered
+                        .interfaces
+                        .iter()
+                        .all(|(id, interface)| update.interfaces.get(id).is_some_and(|row| row.as_ref() == interface))
                 {
                     module_update = Some(update);
                     state.disposition = if resumed { CheckDisposition::Updated } else { CheckDisposition::Initialized };
@@ -514,14 +514,21 @@ impl PackageCompilerImage {
                     let snapshot = crate::perf_span_result!(
                         telos_observability::PerfPhase::SemanticUpdate,
                         || semantic_session.update_executable_module_workspace(
-                            update, Arc::clone(&semantic),
+                            update,
+                            Arc::clone(&semantic),
                             super::compile::semantic_attribute_execution_mode(crate::compiler::attributes::CompileMode::Debug),
                             cancel,
                         ),
                         |_| telos_observability::PerfOutcome::SemanticError,
-                    )?.snapshot;
+                    )?
+                    .snapshot;
                     let executable = super::compile::finalize_analyzed_link_with_availability(
-                        &linker, &semantic, &snapshot, &discovered.sources, &runtime_modules, Some(&availability),
+                        &linker,
+                        &semantic,
+                        &snapshot,
+                        &discovered.sources,
+                        &runtime_modules,
+                        Some(&availability),
                     )?;
                     return Ok::<_, ProgramCompileError>((executable, snapshot));
                 }

@@ -403,8 +403,12 @@ fn experimental_compiler_only_check_preserves_full_dependency_generations() {
             let report = PerfReport::from_json_str(&std::fs::read_to_string(report_path).unwrap()).unwrap();
             let count = report.spans.iter().filter(|span| span.phase == PerfPhase::PackageVmCreate).count();
             println!("{label}: report {:.3} ms, VM creates {count}", report.elapsed_ns as f64 / 1e6);
-            if label == "full-cold-check" { assert_eq!(count, 1); }
-            if label == "compiler-cold-check" || label == "compiler-warm-check" { assert_eq!(count, 0, "{label}: {}", String::from_utf8_lossy(&output.stderr)); }
+            if label == "full-cold-check" {
+                assert_eq!(count, 1);
+            }
+            if label == "compiler-cold-check" || label == "compiler-warm-check" {
+                assert_eq!(count, 0, "{label}: {}", String::from_utf8_lossy(&output.stderr));
+            }
         }
         output
     };
@@ -426,10 +430,13 @@ fn experimental_compiler_only_check_preserves_full_dependency_generations() {
     assert!(view.get_section(SectionKind::Executable).is_some());
     let current = candidate.path().join("util/.telos/current");
     let snapshot = || -> std::collections::BTreeMap<OsString, Vec<u8>> {
-        std::fs::read_dir(&current).unwrap().map(|entry| {
-            let entry = entry.unwrap();
-            (entry.file_name(), std::fs::read(entry.path()).unwrap())
-        }).collect()
+        std::fs::read_dir(&current)
+            .unwrap()
+            .map(|entry| {
+                let entry = entry.unwrap();
+                (entry.file_name(), std::fs::read(entry.path()).unwrap())
+            })
+            .collect()
     };
     let before = snapshot();
     assert_eq!(before.len(), 2);
@@ -1800,7 +1807,12 @@ fn standalone_check_revalidates_before_skipping_dependency_freezes() {
     let replacement = UTIL_KEY.replace("_n = n", "_n = n + 3");
     assert_eq!(metadata.len(), replacement.len() as u64);
     std::fs::write(&leaf_path, replacement).unwrap();
-    std::fs::File::options().write(true).open(&leaf_path).unwrap().set_modified(metadata.modified().unwrap()).unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&leaf_path)
+        .unwrap()
+        .set_modified(metadata.modified().unwrap())
+        .unwrap();
     let changed = std::fs::metadata(&leaf_path).unwrap();
     assert_eq!(metadata.modified().unwrap(), changed.modified().unwrap());
     #[cfg(unix)]
@@ -1984,8 +1996,15 @@ fn standalone_check_rechecks_framework_receipt_presence() {
         .artifact_digest;
     // The fixture owns a disposable toolchain. Toggle only its receipt file.
     let universe = std::fs::read(universe_path()).unwrap();
-    let scope = TeloscContainerView::parse(&universe, &ValidationLimits::default()).unwrap().header().artifact_digest;
-    let receipt = directory.join(".telos/testing-framework-receipts-v1").join(scope.to_string()).join("testkit").join(digest.to_string());
+    let scope = TeloscContainerView::parse(&universe, &ValidationLimits::default())
+        .unwrap()
+        .header()
+        .artifact_digest;
+    let receipt = directory
+        .join(".telos/testing-framework-receipts-v1")
+        .join(scope.to_string())
+        .join("testkit")
+        .join(digest.to_string());
     std::fs::create_dir_all(receipt.parent().unwrap()).unwrap();
     std::fs::write(&receipt, []).unwrap();
     assert_eq!(owner.check(None).unwrap(), Initialized);

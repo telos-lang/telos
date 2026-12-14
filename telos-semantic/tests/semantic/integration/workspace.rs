@@ -126,9 +126,14 @@ fn package_marker_reclassification_publishes_canonical_universe_import() {
         1,
         "semantic publication must see one canonical provider source"
     );
-    assert!(session.module_session().diagnostics().values().flatten().all(|diagnostic| {
-        !matches!(diagnostic.kind, telos_modules::ModuleDiagnosticKind::ExposeOutsidePackage)
-    }));
+    assert!(
+        session
+            .module_session()
+            .diagnostics()
+            .values()
+            .flatten()
+            .all(|diagnostic| { !matches!(diagnostic.kind, telos_modules::ModuleDiagnosticKind::ExposeOutsidePackage) })
+    );
 }
 
 #[test]

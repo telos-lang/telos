@@ -662,14 +662,7 @@ impl Heap {
     }
 
     /// Allocates an O(1) [`Object::TupleSlice`] over an existing root [`TupleObject`].
-    pub(crate) fn alloc_tuple_slice(
-        &mut self,
-        root: ObjRef,
-        positional_start: u32,
-        positional_len: u32,
-        labeled_start: u32,
-        labeled_len: u32,
-    ) -> ObjRef {
+    pub(crate) fn alloc_tuple_slice(&mut self, root: ObjRef, positional_start: u32, positional_len: u32, labeled_start: u32, labeled_len: u32) -> ObjRef {
         self.insert(Object::TupleSlice(TupleSliceObject::new(
             root,
             positional_start,

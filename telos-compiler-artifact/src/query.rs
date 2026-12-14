@@ -1239,7 +1239,11 @@ impl<'a> PortableStructuralIndexV4<'a> {
             associated: None,
             members: None,
         };
-        let modules = world.module_execution_authority.import_phase_products.iter().map(|row| &row.module)
+        let modules = world
+            .module_execution_authority
+            .import_phase_products
+            .iter()
+            .map(|row| &row.module)
             .chain(world.module_static_bindings.iter().map(|row| &row.module))
             .chain(world.structural_contracts.declaration_shells.iter().map(|row| &row.declaration.module))
             .chain(world.structural_contracts.type_aliases.iter().map(|row| &row.declaration.module))
@@ -1264,14 +1268,38 @@ impl<'a> PortableStructuralIndexV4<'a> {
             index.modules[..count].sort_unstable();
             index.module_count = Some(count);
         }
-        index.signatures = index.add_family(world.callable_signatures.len(), |i| { let row = &world.callable_signatures[i]; &row.callable });
-        index.definitions = index.add_family(world.callable_definitions.len(), |i| { let row = &world.callable_definitions[i]; &row.callable });
-        index.shells = index.add_family(world.structural_contracts.declaration_shells.len(), |i| { let row = &world.structural_contracts.declaration_shells[i]; &row.declaration });
-        index.aliases = index.add_family(world.structural_contracts.type_aliases.len(), |i| { let row = &world.structural_contracts.type_aliases[i]; &row.declaration });
-        index.data = index.add_family(world.structural_contracts.data_contracts.len(), |i| { let row = &world.structural_contracts.data_contracts[i]; &row.owner });
-        index.enums = index.add_family(world.structural_contracts.enum_contracts.len(), |i| { let row = &world.structural_contracts.enum_contracts[i]; &row.owner });
-        index.associated = index.add_family(world.associated_surfaces.len(), |i| { let row = &world.associated_surfaces[i]; &row.owner });
-        index.members = index.add_family(world.type_member_declarations.len(), |i| { let row = &world.type_member_declarations[i]; type_member_index_key(row) });
+        index.signatures = index.add_family(world.callable_signatures.len(), |i| {
+            let row = &world.callable_signatures[i];
+            &row.callable
+        });
+        index.definitions = index.add_family(world.callable_definitions.len(), |i| {
+            let row = &world.callable_definitions[i];
+            &row.callable
+        });
+        index.shells = index.add_family(world.structural_contracts.declaration_shells.len(), |i| {
+            let row = &world.structural_contracts.declaration_shells[i];
+            &row.declaration
+        });
+        index.aliases = index.add_family(world.structural_contracts.type_aliases.len(), |i| {
+            let row = &world.structural_contracts.type_aliases[i];
+            &row.declaration
+        });
+        index.data = index.add_family(world.structural_contracts.data_contracts.len(), |i| {
+            let row = &world.structural_contracts.data_contracts[i];
+            &row.owner
+        });
+        index.enums = index.add_family(world.structural_contracts.enum_contracts.len(), |i| {
+            let row = &world.structural_contracts.enum_contracts[i];
+            &row.owner
+        });
+        index.associated = index.add_family(world.associated_surfaces.len(), |i| {
+            let row = &world.associated_surfaces[i];
+            &row.owner
+        });
+        index.members = index.add_family(world.type_member_declarations.len(), |i| {
+            let row = &world.type_member_declarations[i];
+            type_member_index_key(row)
+        });
         index
     }
 
@@ -1294,10 +1322,15 @@ impl<'a> PortableStructuralIndexV4<'a> {
         let Some(count) = self.module_count else {
             return dependency_owner_module_is_local_v4(owner, world);
         };
-        self.modules[..count].binary_search_by(|candidate| {
-            let candidate = candidate.expect("initialized module index");
-            candidate.project.cmp(owner.project()).then_with(|| candidate.path.as_ref().cmp(owner.module_path()))
-        }).is_ok()
+        self.modules[..count]
+            .binary_search_by(|candidate| {
+                let candidate = candidate.expect("initialized module index");
+                candidate
+                    .project
+                    .cmp(owner.project())
+                    .then_with(|| candidate.path.as_ref().cmp(owner.module_path()))
+            })
+            .is_ok()
     }
 
     fn rows(&self, family: &Option<std::ops::Range<usize>>) -> Option<&[u32]> {
@@ -1330,11 +1363,15 @@ fn structural_owner_rows<K: Ord>(
             if key(row as usize) != owner {
                 break;
             }
-            if visit(row as usize) { return (first, true); }
+            if visit(row as usize) {
+                return (first, true);
+            }
         }
     } else {
         for row in 0..count {
-            if visit(row) { return (first, true); }
+            if visit(row) {
+                return (first, true);
+            }
         }
     }
     (first, false)
@@ -1354,7 +1391,16 @@ fn indexed_structural_dependency_fingerprint_v4(
 ) -> Result<Option<u64>, ArtifactError> {
     use PortableQueryKindV1 as K;
     use PortableQueryProductFamilyV1 as F;
-    if !matches!(key.kind, K::DeclarationShell | K::DataDeclaration | K::EnumDeclaration | K::AssociatedSurface | K::TypeMemberDeclaration | K::CallableDefinition | K::CallableDeclarationContract) {
+    if !matches!(
+        key.kind,
+        K::DeclarationShell
+            | K::DataDeclaration
+            | K::EnumDeclaration
+            | K::AssociatedSurface
+            | K::TypeMemberDeclaration
+            | K::CallableDefinition
+            | K::CallableDeclarationContract
+    ) {
         return Ok(None);
     }
     if !index.is_local(&key.owner, world) {
@@ -1391,7 +1437,13 @@ fn indexed_structural_dependency_fingerprint_v4(
             let owner = callable_owner(&key.owner)?;
             let rows = &world.callable_definitions;
             let row = unique_structural_row(
-                structural_owner_rows(index.rows(&index.definitions), rows.len(), owner, |i| &rows[i].callable, |i| callable_definition_row_matches_owner(&rows[i], owner)),
+                structural_owner_rows(
+                    index.rows(&index.definitions),
+                    rows.len(),
+                    owner,
+                    |i| &rows[i].callable,
+                    |i| callable_definition_row_matches_owner(&rows[i], owner),
+                ),
                 "callable-definition dependency evidence has no semantic product row",
                 "callable-definition dependency evidence semantic owner is ambiguous",
             )?;
@@ -1401,7 +1453,13 @@ fn indexed_structural_dependency_fingerprint_v4(
             let owner = type_member_owner(&key.owner)?;
             let rows = &world.type_member_declarations;
             let row = unique_structural_row(
-                structural_owner_rows(index.rows(&index.members), rows.len(), (&owner.owner, owner.selector.as_ref()), |i| type_member_index_key(&rows[i]), |_| true),
+                structural_owner_rows(
+                    index.rows(&index.members),
+                    rows.len(),
+                    (&owner.owner, owner.selector.as_ref()),
+                    |i| type_member_index_key(&rows[i]),
+                    |_| true,
+                ),
                 "type-member dependency evidence has no semantic product row",
                 "type-member dependency evidence semantic owner is ambiguous",
             )?;
@@ -1412,16 +1470,37 @@ fn indexed_structural_dependency_fingerprint_v4(
             let family = product_family_for_structural_query(key.kind)?;
             let row = match key.kind {
                 K::DataDeclaration => unique_structural_row(
-                    structural_owner_rows(index.rows(&index.data), world.structural_contracts.data_contracts.len(), owner, |i| &world.structural_contracts.data_contracts[i].owner, |_| true),
-                    "data dependency evidence has no structural product row", "data dependency evidence structural owner is ambiguous",
+                    structural_owner_rows(
+                        index.rows(&index.data),
+                        world.structural_contracts.data_contracts.len(),
+                        owner,
+                        |i| &world.structural_contracts.data_contracts[i].owner,
+                        |_| true,
+                    ),
+                    "data dependency evidence has no structural product row",
+                    "data dependency evidence structural owner is ambiguous",
                 )?,
                 K::EnumDeclaration => unique_structural_row(
-                    structural_owner_rows(index.rows(&index.enums), world.structural_contracts.enum_contracts.len(), owner, |i| &world.structural_contracts.enum_contracts[i].owner, |_| true),
-                    "enum dependency evidence has no structural product row", "enum dependency evidence structural owner is ambiguous",
+                    structural_owner_rows(
+                        index.rows(&index.enums),
+                        world.structural_contracts.enum_contracts.len(),
+                        owner,
+                        |i| &world.structural_contracts.enum_contracts[i].owner,
+                        |_| true,
+                    ),
+                    "enum dependency evidence has no structural product row",
+                    "enum dependency evidence structural owner is ambiguous",
                 )?,
                 K::AssociatedSurface => unique_structural_row(
-                    structural_owner_rows(index.rows(&index.associated), world.associated_surfaces.len(), owner, |i| &world.associated_surfaces[i].owner, |_| true),
-                    "associated-surface dependency evidence has no semantic product row", "associated-surface dependency evidence owner is ambiguous",
+                    structural_owner_rows(
+                        index.rows(&index.associated),
+                        world.associated_surfaces.len(),
+                        owner,
+                        |i| &world.associated_surfaces[i].owner,
+                        |_| true,
+                    ),
+                    "associated-surface dependency evidence has no semantic product row",
+                    "associated-surface dependency evidence owner is ambiguous",
                 )?,
                 _ => unreachable!("guarded structural kind"),
             };
@@ -1744,8 +1823,7 @@ impl QueryImageV4 {
                 if let Some(expected) = (match &index {
                     Some(index) => indexed_structural_dependency_fingerprint_v4(&evidence.key, world, index),
                     None => portable_structural_dependency_product_fingerprint_v4(&evidence.key, world),
-                })?
-                    && evidence.product_fingerprint != expected
+                })? && evidence.product_fingerprint != expected
                 {
                     return Err(ValidationError::ReferentialIntegrity(format!(
                         "query dependency {:?} portable product fingerprint does not match its semantic product",

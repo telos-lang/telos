@@ -3947,7 +3947,9 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
         let mut occurrences_by_binding = None;
         // Filter the attachment stream before peeking, preserving the original callable order.
         // A module with only one nonempty attachment does not amortize index construction.
-        let mut attachments = snapshot.callable_analyses.keys()
+        let mut attachments = snapshot
+            .callable_analyses
+            .keys()
             .filter(|callable| callable.owner.module() == module)
             .filter_map(|callable| snapshot.source_index().formal_attachment(callable))
             .filter(|attachment| scan_control || !attachment.formal_bindings.is_empty())
@@ -3986,11 +3988,15 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
                 #[cfg(feature = "perf-observability")]
                 let mut writes = 0;
                 for occurrence in module_index.occurrences.all() {
-                    let Some(SemanticTargetId::Binding(site)) = module_index.occurrences.target_for(&occurrence.site) else { continue };
+                    let Some(SemanticTargetId::Binding(site)) = module_index.occurrences.target_for(&occurrence.site) else {
+                        continue;
+                    };
                     if let Some(binding) = binding_by_site.get(site) {
                         bindings.insert(occurrence.range, *binding);
                         #[cfg(feature = "perf-observability")]
-                        { writes += 1; }
+                        {
+                            writes += 1;
+                        }
                     }
                 }
                 crate::perf_counter!(telos_observability::PerfCounter::LoweringBindingOccurrenceWrites, writes);
@@ -12280,21 +12286,27 @@ mod tests {
         use telos_semantic::identity::{BindingId, SemanticTargetId, SourceOwner, SourceSiteId, SourceSiteLocalId};
         use telos_semantic::source_index::{OccurrenceIndex, OccurrenceKind, OccurrenceRole, SemanticOccurrence};
         let owner = SourceOwner::Module(ModuleId::universe_root());
-        let site = |n| SourceSiteId { owner: owner.clone(), local: SourceSiteLocalId(n) };
+        let site = |n| SourceSiteId {
+            owner: owner.clone(),
+            local: SourceSiteLocalId(n),
+        };
         let first = site(90);
         let second = site(91);
         let missing = site(92);
-        let rows = (0..4096).map(|n| SemanticOccurrence {
-            site: site(n),
-            range: ((n as usize % 32)..(n as usize % 32 + 1)).into(),
-            kind: OccurrenceKind::Binding,
-            role: OccurrenceRole::Read,
-            owner: owner.clone(),
-            hint: None,
-        }).collect();
-        let targets = (0..4096).filter(|n| n % 7 != 0).map(|n| {
-            (site(n), SemanticTargetId::Binding(if n % 2 == 0 { first.clone() } else { second.clone() }))
-        }).collect();
+        let rows = (0..4096)
+            .map(|n| SemanticOccurrence {
+                site: site(n),
+                range: ((n as usize % 32)..(n as usize % 32 + 1)).into(),
+                kind: OccurrenceKind::Binding,
+                role: OccurrenceRole::Read,
+                owner: owner.clone(),
+                hint: None,
+            })
+            .collect();
+        let targets = (0..4096)
+            .filter(|n| n % 7 != 0)
+            .map(|n| (site(n), SemanticTargetId::Binding(if n % 2 == 0 { first.clone() } else { second.clone() })))
+            .collect();
         let occurrences = OccurrenceIndex::new(rows, targets);
         let mut scan_ns = 0;
         let mut empty_scan_ns = 0;
@@ -12307,23 +12319,41 @@ mod tests {
                 0 => BTreeMap::new(),
                 1 => BTreeMap::from([(&first, BindingId(n)), (&missing, BindingId(100))]),
                 2 => BTreeMap::from([(&second, BindingId(n))]),
-                _ => BTreeMap::from([(&first, BindingId(n)), (&second, BindingId(n+1))]),
+                _ => BTreeMap::from([(&first, BindingId(n)), (&second, BindingId(n + 1))]),
             };
             let start = std::time::Instant::now();
-            let expected = occurrences.all().iter().enumerate().filter_map(|(ordinal, occurrence)| {
-                let SemanticTargetId::Binding(target) = occurrences.target_for(&occurrence.site)? else { return None; };
-                Some((ordinal, occurrence.range, *bindings.get(target)?))
-            }).collect::<Vec<_>>();
+            let expected = occurrences
+                .all()
+                .iter()
+                .enumerate()
+                .filter_map(|(ordinal, occurrence)| {
+                    let SemanticTargetId::Binding(target) = occurrences.target_for(&occurrence.site)? else {
+                        return None;
+                    };
+                    Some((ordinal, occurrence.range, *bindings.get(target)?))
+                })
+                .collect::<Vec<_>>();
             let elapsed = start.elapsed().as_nanos();
             scan_ns += elapsed;
-            if bindings.is_empty() { empty_scan_ns += elapsed; }
+            if bindings.is_empty() {
+                empty_scan_ns += elapsed;
+            }
             let start = std::time::Instant::now();
-            let actual = if bindings.is_empty() { Vec::new() } else { ordered_binding_occurrences(&index, &bindings) };
+            let actual = if bindings.is_empty() {
+                Vec::new()
+            } else {
+                ordered_binding_occurrences(&index, &bindings)
+            };
             indexed_ns += start.elapsed().as_nanos();
             assert_eq!(actual, expected);
         }
-        println!("binding join scan_ms={:.3} empty_scan_ms={:.3} nonempty_scan_ms={:.3} indexed_ms={:.3} (including construction)",
-            scan_ns as f64/1e6, empty_scan_ns as f64/1e6, (scan_ns-empty_scan_ns) as f64/1e6, indexed_ns as f64/1e6);
+        println!(
+            "binding join scan_ms={:.3} empty_scan_ms={:.3} nonempty_scan_ms={:.3} indexed_ms={:.3} (including construction)",
+            scan_ns as f64 / 1e6,
+            empty_scan_ns as f64 / 1e6,
+            (scan_ns - empty_scan_ns) as f64 / 1e6,
+            indexed_ns as f64 / 1e6
+        );
     }
 
     #[test]

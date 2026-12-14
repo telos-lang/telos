@@ -132,10 +132,7 @@ impl<'a> StaticValueTableExporter<'a> {
                     .tuple_positionals(*id)
                     .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
                     .to_vec();
-                let src_labeled = self
-                    .store
-                    .tuple_labeled(*id)
-                    .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?;
+                let src_labeled = self.store.tuple_labeled(*id).map_err(|e| MetadataExportError::StaticValue(e.to_string()))?;
                 let mut positionals = Vec::with_capacity(src_positionals.len());
                 for value in src_positionals {
                     positionals.push(self.export_value(value, export_type)?);

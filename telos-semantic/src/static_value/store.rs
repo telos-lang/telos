@@ -3110,7 +3110,10 @@ mod persistent_root_tests {
         assert_eq!(empty, store.intern_unit(), "empty slice must canonicalize to Unit");
         let sub = store.intern_tuple_slice(root, 1, 2, 0, 1).unwrap();
         let direct = store.intern_tuple_lanes(vec![b, c], vec![(ready, t_true)]).unwrap();
-        assert!(store.semantic_eq(sub, direct).unwrap(), "slice and direct tuple with equal visible elements must be semantically equal");
+        assert!(
+            store.semantic_eq(sub, direct).unwrap(),
+            "slice and direct tuple with equal visible elements must be semantically equal"
+        );
         assert_eq!(
             store.semantic_hash(sub).unwrap(),
             store.semantic_hash(direct).unwrap(),

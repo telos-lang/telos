@@ -2284,9 +2284,7 @@ impl<'a> StaticEvaluator<'a> {
                     (TupleExpansionAdmission::Iteration { .. }, StaticValueData::Tuple(tuple_id)) if include_pos && !include_lab => {
                         let pos = self.values.tuple_positionals(tuple_id).map_err(Stop::from)?;
                         let lab = self.values.tuple_labeled_values(tuple_id).map_err(Stop::from)?;
-                        accumulator
-                            .positionals
-                            .extend(pos.iter().chain(lab.iter()).copied().map(StaticEvalTerm::Value));
+                        accumulator.positionals.extend(pos.iter().chain(lab.iter()).copied().map(StaticEvalTerm::Value));
                         Ok(())
                     }
                     (TupleExpansionAdmission::Iteration { .. }, StaticValueData::Pack(pack_id)) if include_pos && !include_lab => {
@@ -2521,10 +2519,7 @@ impl<'a> StaticEvaluator<'a> {
                     }),
                     _ => None,
                 };
-                work.push(Work::FinishStaticTupleLookup {
-                    operation: op,
-                    option_result,
-                });
+                work.push(Work::FinishStaticTupleLookup { operation: op, option_result });
                 work.push(Work::Evaluate(arg));
                 work.push(Work::Evaluate(receiver));
                 Ok(true)
@@ -5292,9 +5287,9 @@ impl<'a> StaticEvaluator<'a> {
                                 .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?
                                 .to_owned();
                             let labeled = self.values.tuple_labeled(id).map_err(Stop::from)?;
-                            labeled.into_iter().find_map(|(label, val)| {
-                                (self.values.get_symbol(label) == Some(key_spelling.as_str())).then_some(val)
-                            })
+                            labeled
+                                .into_iter()
+                                .find_map(|(label, val)| (self.values.get_symbol(label) == Some(key_spelling.as_str())).then_some(val))
                         }
                         _ => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
                     };
@@ -7297,8 +7292,7 @@ impl<'a> StaticEvaluator<'a> {
             // the site unless its exact operation row authorized execution.
             return Ok(false);
         }
-        if let (Some(obs), Some(Operand::Expression(receiver)), [arg]) =
-            (analysis.tuple_at_source_observation.as_ref(), object.as_ref(), arguments.as_slice())
+        if let (Some(obs), Some(Operand::Expression(receiver)), [arg]) = (analysis.tuple_at_source_observation.as_ref(), object.as_ref(), arguments.as_slice())
             && self.evaluate_static_tuple_call(receiver, arg, obs, work)?
         {
             return Ok(true);

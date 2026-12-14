@@ -62,15 +62,17 @@ fn virtual_universe_module_keeps_identity_when_package_marker_arrives_second() {
     assert!(session.interfaces().contains_key(&canonical));
     assert!(session.linked_modules().contains_key(&canonical));
     assert!(!session.blocked_modules().contains(&canonical));
-    assert!(session.diagnostics().values().flatten().all(|diagnostic| {
-        !format!("{diagnostic:?}").contains("ExposeOutsidePackage")
-    }));
+    assert!(
+        session
+            .diagnostics()
+            .values()
+            .flatten()
+            .all(|diagnostic| { !format!("{diagnostic:?}").contains("ExposeOutsidePackage") })
+    );
 
     fs::remove_file(&package_marker).unwrap();
     session
-        .apply_batch([WorkspaceSourceBatchMutation::RemoveSourceAt {
-            source: marker_source.clone(),
-        }])
+        .apply_batch([WorkspaceSourceBatchMutation::RemoveSourceAt { source: marker_source.clone() }])
         .expect("package marker removal");
     assert_eq!(session.module_for_source(&universe_source), Some(&canonical));
     assert_eq!(
@@ -149,9 +151,13 @@ fn virtual_universe_module_keeps_identity_for_marker_first_and_combined_batches(
         assert_eq!(uri_rows[0].1.kind, telos_modules::ModuleKind::Package);
         assert!(session.linked_modules().contains_key(&module));
         assert!(!session.blocked_modules().contains(&module));
-        assert!(session.diagnostics().values().flatten().all(|diagnostic| {
-            !format!("{diagnostic:?}").contains("ExposeOutsidePackage")
-        }));
+        assert!(
+            session
+                .diagnostics()
+                .values()
+                .flatten()
+                .all(|diagnostic| { !format!("{diagnostic:?}").contains("ExposeOutsidePackage") })
+        );
     }
 }
 
@@ -204,11 +210,9 @@ fn provider_source_override_keeps_canonical_identity_during_reclassification() {
     let diagnostic = ModuleId::universe(ModulePath::from_components(vec![
         telos_modules::ModuleComponent::from_identifier("diagnostic").unwrap(),
     ]));
-    let provider = telos_modules::UniverseSourceProvider::with_test_source_override(
-        diagnostic.clone(),
-        Arc::from("class ArgumentError {}\nexport ArgumentError\n"),
-    )
-    .unwrap();
+    let provider =
+        telos_modules::UniverseSourceProvider::with_test_source_override(diagnostic.clone(), Arc::from("class ArgumentError {}\nexport ArgumentError\n"))
+            .unwrap();
     let mut session = WorkspaceModuleSession::with_universe_source_provider(provider);
     session
         .apply_batch([
@@ -340,15 +344,27 @@ fn runtime_cycle_retains_semantic_source_but_blocks_runtime_link_row() {
 
     assert!(session.source(&any).is_some(), "the cycle participant remains in the source set");
     assert!(session.interfaces().contains_key(&any), "the source interface remains available");
-    assert!(!session.linked_modules().contains_key(&any), "a runtime-cycle participant has no linked runtime row");
+    assert!(
+        !session.linked_modules().contains_key(&any),
+        "a runtime-cycle participant has no linked runtime row"
+    );
     assert!(update.blocked_modules.contains(&any));
-    assert!(update.diagnostics.values().flatten().any(|diagnostic| matches!(
-        &diagnostic.kind,
-        telos_modules::ModuleDiagnosticKind::RuntimeCycle { .. }
-    )));
+    assert!(
+        update
+            .diagnostics
+            .values()
+            .flatten()
+            .any(|diagnostic| matches!(&diagnostic.kind, telos_modules::ModuleDiagnosticKind::RuntimeCycle { .. }))
+    );
     let independent_module = session.module_for_source(&SourceId(independent_file.to_string_lossy().into())).unwrap();
-    assert!(session.interfaces().contains_key(independent_module), "an independent interface remains available");
-    assert!(session.linked_modules().contains_key(independent_module), "an independent runtime row remains executable");
+    assert!(
+        session.interfaces().contains_key(independent_module),
+        "an independent interface remains available"
+    );
+    assert!(
+        session.linked_modules().contains_key(independent_module),
+        "an independent runtime row remains executable"
+    );
 }
 
 #[test]

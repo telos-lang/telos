@@ -8612,7 +8612,8 @@ mod tests {
             assert_ne!(changed, *id);
         }
         {
-            let context = CheckingContext::new_with_scoped_native_dispatch(&mut store, &hierarchy, &resolver, &resolver, declarations, module.clone(), Some(&mut cache));
+            let context =
+                CheckingContext::new_with_scoped_native_dispatch(&mut store, &hierarchy, &resolver, &resolver, declarations, module.clone(), Some(&mut cache));
             assert!(std::sync::Arc::ptr_eq(context.dispatch.surfaces(), &initial));
             for (id, data) in &binders {
                 assert_eq!(context.store.find_type_parameter_id(&data.owner, data.index), Some(*id));
@@ -8710,12 +8711,25 @@ mod tests {
                 let mut shared = || {
                     let start = Instant::now();
                     for _ in 0..count {
-                        let context = CheckingContext::new_with_scoped_native_dispatch(&mut shared_store, &hierarchy, &resolver, &resolver, declarations, module.clone(), Some(&mut cache));
+                        let context = CheckingContext::new_with_scoped_native_dispatch(
+                            &mut shared_store,
+                            &hierarchy,
+                            &resolver,
+                            &resolver,
+                            declarations,
+                            module.clone(),
+                            Some(&mut cache),
+                        );
                         std::hint::black_box(context.dispatch.surfaces());
                     }
                     start.elapsed()
                 };
-                let (a, b) = if trial % 2 == 0 { (fresh(), shared()) } else { let b = shared(); (fresh(), b) };
+                let (a, b) = if trial % 2 == 0 {
+                    (fresh(), shared())
+                } else {
+                    let b = shared();
+                    (fresh(), b)
+                };
                 samples.push((a.as_secs_f64() * 1000.0, b.as_secs_f64() * 1000.0));
             }
             eprintln!("contexts={count} fresh/scoped milliseconds: {samples:?}");

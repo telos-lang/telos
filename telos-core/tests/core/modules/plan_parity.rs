@@ -590,7 +590,8 @@ fn retained_package_check_revalidates_bytes_and_recovers_after_failure() {
         let fresh = check_package(&plan, &fixture.universe, &fixture.limits);
         #[cfg(feature = "perf-observability")]
         let recorder = telos_observability::PerfRecorder::new(telos_observability::PerfRunMetadata::new(
-            "retained-check", telos_observability::ObservabilityLevel::Detailed,
+            "retained-check",
+            telos_observability::ObservabilityLevel::Detailed,
         ));
         let start = std::time::Instant::now();
         let retained = {
@@ -607,13 +608,20 @@ fn retained_package_check_revalidates_bytes_and_recovers_after_failure() {
             let count = |phase| report.spans.iter().filter(|s| s.phase == phase).count();
             eprintln!(
                 "{disposition:?}: {elapsed:?}, admissions={}, decodes={}, generations={}, updates={}, providers={}",
-                count(ArtifactAdmissionSet), count(ArtifactAdmissionDecode), count(ArtifactAdmissionSemanticGeneration),
-                count(SemanticUpdate), count(CallableBodyChecker),
+                count(ArtifactAdmissionSet),
+                count(ArtifactAdmissionDecode),
+                count(ArtifactAdmissionSemanticGeneration),
+                count(SemanticUpdate),
+                count(CallableBodyChecker),
             );
             if matches!(disposition, CheckDisposition::Exact | CheckDisposition::Updated) {
                 for phase in [
-                    ArtifactAdmissionSet, ArtifactAdmissionDecode, ArtifactAdmissionSemanticGeneration, PackageExecutableValidate,
-                    UniverseArtifactExecutableValidate, UniverseArtifactSemanticImport,
+                    ArtifactAdmissionSet,
+                    ArtifactAdmissionDecode,
+                    ArtifactAdmissionSemanticGeneration,
+                    PackageExecutableValidate,
+                    UniverseArtifactExecutableValidate,
+                    UniverseArtifactSemanticImport,
                 ] {
                     assert_eq!(count(phase), 0, "retained request repeated {phase:?}");
                 }
@@ -676,11 +684,7 @@ fn retained_body_edit_checks_only_the_changed_provider() {
         (3, CheckDisposition::Updated),
         (1, CheckDisposition::Updated),
     ] {
-        std::fs::write(
-            src.join("main.telos"),
-            format!("class Main {{ edited() -> Int {{ {value} }} }}\nexport Main\n"),
-        )
-        .unwrap();
+        std::fs::write(src.join("main.telos"), format!("class Main {{ edited() -> Int {{ {value} }} }}\nexport Main\n")).unwrap();
         check_package(&plan, &fixture.universe, &fixture.limits).expect("cold check");
         let recorder = PerfRecorder::new(PerfRunMetadata::new("independent-sibling", ObservabilityLevel::Detailed));
         let actual = {

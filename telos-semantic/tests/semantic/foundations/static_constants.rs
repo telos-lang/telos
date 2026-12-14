@@ -1324,13 +1324,11 @@ const key: Symbol = Outer<>
                     Selector::method("build", []).unwrap(),
                     DispatchSide::Class,
                 );
-                assert!(
-                    warm.snapshot.callable_analyses.get(&build).unwrap().expressions.values().any(|expr| {
-                        expr.knowledge.ty().is_some_and(|ty| {
+                assert!(warm.snapshot.callable_analyses.get(&build).unwrap().expressions.values().any(|expr| {
+                    expr.knowledge.ty().is_some_and(|ty| {
                 matches!(warm.snapshot.store.get(ty), TypeData::Tuple(tuple) if tuple.elements.iter().any(|entry| entry.label.as_deref() == Some(expected)))
             })
-                    })
-                );
+                }));
             }
             let cold = SemanticWorkspaceSession::new()
                 .update(single_module_input(module.clone(), &source, 1))
@@ -1470,13 +1468,11 @@ const key: Symbol = Outer<>
             );
             if demand {
                 let build = CallableId::new(decl("Probe"), Selector::method("build", []).unwrap(), DispatchSide::Class);
-                assert!(
-                    warm.snapshot.callable_analyses.get(&build).unwrap().expressions.values().any(|expr| {
-                        expr.knowledge.ty().is_some_and(|ty| {
+                assert!(warm.snapshot.callable_analyses.get(&build).unwrap().expressions.values().any(|expr| {
+                    expr.knowledge.ty().is_some_and(|ty| {
                     matches!(warm.snapshot.store.get(ty), TypeData::Tuple(tuple) if tuple.elements.iter().any(|entry| entry.label.as_deref() == Some(expected)))
                 })
-                    })
-                );
+                }));
             }
             let cold = SemanticWorkspaceSession::new()
                 .update(single_module_input(module.clone(), &source, 1))
@@ -1567,13 +1563,11 @@ const key: Symbol = Outer<>
             );
             if demand {
                 let build = CallableId::new(decl("Probe"), Selector::method("build", []).unwrap(), DispatchSide::Class);
-                assert!(
-                    warm.snapshot.callable_analyses.get(&build).unwrap().expressions.values().any(|expr| {
-                        expr.knowledge.ty().is_some_and(|ty| {
+                assert!(warm.snapshot.callable_analyses.get(&build).unwrap().expressions.values().any(|expr| {
+                    expr.knowledge.ty().is_some_and(|ty| {
                     matches!(warm.snapshot.store.get(ty), TypeData::Tuple(tuple) if tuple.elements.iter().any(|entry| entry.label.as_deref() == Some(expected)))
                 })
-                    })
-                );
+                }));
             }
             let cold = SemanticWorkspaceSession::new()
                 .update(single_module_input(module.clone(), &source, 1))
@@ -1602,7 +1596,8 @@ fn inferred_receiver_exposes_a_late_static_producer_before_publication() {
     let later = StaticConstantId::new(module.clone(), "zValue");
     let mut session = SemanticWorkspaceSession::new();
     for (revision, expected) in [(1, 17), (2, 23), (3, 17)] {
-        let source = format!(r#"
+        let source = format!(
+            r#"
 const zValue = {expected}
 const data Receiver()
 impl Receiver {{
@@ -1610,11 +1605,17 @@ impl Receiver {{
 }}
 const receiver = Receiver()
 const answer = receiver.result
-"#);
-        let update = session.update(single_module_input(module.clone(), &source, revision)).expect("settle late producer");
+"#
+        );
+        let update = session
+            .update(single_module_input(module.clone(), &source, revision))
+            .expect("settle late producer");
         assert!(!update.snapshot.has_errors(), "{:?}", update.snapshot.diagnostics);
         let value = update.snapshot.static_constant(&answer).unwrap().value().unwrap();
-        assert_eq!(update.snapshot.static_values().get(value).unwrap(), &StaticValueData::Int(StaticInt::Small(expected)));
+        assert_eq!(
+            update.snapshot.static_values().get(value).unwrap(),
+            &StaticValueData::Int(StaticInt::Small(expected))
+        );
         let edges = session.db().index().dependencies_of(&QueryKey::StaticConstant(answer.clone())).unwrap();
         assert!(edges.iter().any(|edge| edge.dependency == QueryKey::StaticConstant(later.clone())));
     }

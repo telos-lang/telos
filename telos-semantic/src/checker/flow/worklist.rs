@@ -421,20 +421,26 @@ mod tests {
             })
             .expect("diamond converges");
 
-        let GraphSolveResult::Converged(outputs) = outputs else { panic!("expected a complete solution") };
+        let GraphSolveResult::Converged(outputs) = outputs else {
+            panic!("expected a complete solution")
+        };
         assert!(!outputs.is_empty());
         assert_eq!(solver.evaluations, graph.node_count());
 
         let mut limited = CfgWorklistSolver::new();
-        let terminal = limited.solve_graph_with_transfers(&mut ctx, &graph, &attachment, &entry, 0, |_, _, _| unreachable!()).unwrap();
+        let terminal = limited
+            .solve_graph_with_transfers(&mut ctx, &graph, &attachment, &entry, 0, |_, _, _| unreachable!())
+            .unwrap();
         assert!(matches!(terminal, GraphSolveResult::Exhausted { steps: 0 }));
         assert_eq!(limited.evaluations, 0);
 
         let mut cancelled = CfgWorklistSolver::new();
-        let result = cancelled.solve_graph_with_transfers(&mut ctx, &graph, &attachment, &entry, 32, |ctx, _, _| {
-            ctx.control.cancellation.cancel();
-            Vec::new()
-        }).unwrap();
+        let result = cancelled
+            .solve_graph_with_transfers(&mut ctx, &graph, &attachment, &entry, 32, |ctx, _, _| {
+                ctx.control.cancellation.cancel();
+                Vec::new()
+            })
+            .unwrap();
         assert!(matches!(result, GraphSolveResult::Cancelled));
     }
 }

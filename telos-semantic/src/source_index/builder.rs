@@ -2647,23 +2647,26 @@ pub(crate) fn statement_range(statement: &Statement) -> SourceRange {
     }
 }
 
-
 #[cfg(test)]
 mod optimization_tests {
     use super::*;
     use std::cell::Cell;
 
-    struct CountingResolver { calls: Cell<usize> }
+    struct CountingResolver {
+        calls: Cell<usize>,
+    }
     impl TypeResolver for CountingResolver {
         fn resolve_type_name(&self, module: &ModuleId, root: &str, members: &[String]) -> Option<DeclarationId> {
-            self.calls.set(self.calls.get()+1);
+            self.calls.set(self.calls.get() + 1);
             members.is_empty().then(|| DeclarationId::new(module.clone(), root.into()))
         }
     }
 
     #[test]
     fn optimization_source_type_targets_single_walk_matches_three() {
-        let source = (0..128).map(|n| format!("class C{n} {{ run(_ input: Input) -> Output {{ input }} }}\n")).collect::<String>();
+        let source = (0..128)
+            .map(|n| format!("class C{n} {{ run(_ input: Input) -> Output {{ input }} }}\n"))
+            .collect::<String>();
         let parsed = telos_ast::parser::parse(&source, 0);
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
         let module = ModuleId::universe_root();
@@ -2674,16 +2677,19 @@ mod optimization_tests {
             resolve_type_member_projection_targets(&module, &parsed.program, &resolver),
             resolve_type_parameter_source_targets(&module, &parsed.program, &resolver),
         );
-        let old_ms = start.elapsed().as_secs_f64()*1000.0;
+        let old_ms = start.elapsed().as_secs_f64() * 1000.0;
         let old_calls = resolver.calls.replace(0);
         let start = std::time::Instant::now();
         let actual = collect_source_type_targets(&module, &parsed.program, &resolver);
-        let new_ms = start.elapsed().as_secs_f64()*1000.0;
+        let new_ms = start.elapsed().as_secs_f64() * 1000.0;
         assert_eq!(actual.targets, expected.0);
         assert_eq!(actual.type_member_targets, expected.1);
         assert_eq!(actual.type_parameter_sources, expected.2);
         assert!(!actual.targets.is_empty());
-        assert_eq!(old_calls, resolver.calls.get()*3);
-        println!("source collector calls {old_calls} -> {}; three walks {old_ms:.3} ms, one {new_ms:.3} ms",resolver.calls.get());
+        assert_eq!(old_calls, resolver.calls.get() * 3);
+        println!(
+            "source collector calls {old_calls} -> {}; three walks {old_ms:.3} ms, one {new_ms:.3} ms",
+            resolver.calls.get()
+        );
     }
 }
