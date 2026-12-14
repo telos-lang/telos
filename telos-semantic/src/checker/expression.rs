@@ -89,18 +89,7 @@ pub(crate) fn analyze_expression_with_publication_for_argument(
     ctx.sequence_publication.expression_dependencies.insert(expr_id, dependencies);
     ctx.push_expression_owner(expr_id);
     let mut typed = if missing_inference_owner {
-        let incident = ctx.publish_analysis_incident("inference expectation has no active query-local owner");
-        let cause = ctx
-            .emit_diagnostic(SemanticDiagnostic::error_in(
-                ctx.current_module.clone(),
-                DiagnosticCode::AnalysisInternalFailure,
-                "inference expectation has no active owner",
-                expr.range(),
-            ))
-            .expect("internal-failure diagnostic has a cause");
-        let mut typed = TypedExpression::unknown(UnknownReason::InferenceBlocked).with_status(AnalysisStatus::InternalFailure(incident));
-        typed.invalidate(cause);
-        typed
+        missing_inference_owner_expr(ctx, expr.range())
     } else {
         analyze_expression_inner(ctx, expr, effective_expected)
     };
@@ -119,8 +108,26 @@ pub(crate) fn analyze_expression_with_publication_for_argument(
     typed
 }
 
+#[cold]
+#[inline(never)]
+fn missing_inference_owner_expr(ctx: &mut CheckingContext<'_>, range: SourceRange) -> TypedExpression {
+    let incident = ctx.publish_analysis_incident("inference expectation has no active query-local owner");
+    let cause = ctx
+        .emit_diagnostic(SemanticDiagnostic::error_in(
+            ctx.current_module.clone(),
+            DiagnosticCode::AnalysisInternalFailure,
+            "inference expectation has no active owner",
+            range,
+        ))
+        .expect("internal-failure diagnostic has a cause");
+    let mut typed = TypedExpression::unknown(UnknownReason::InferenceBlocked).with_status(AnalysisStatus::InternalFailure(incident));
+    typed.invalidate(cause);
+    typed
+}
+
 // Publication and explanation temporaries are needed after child analysis.
 // Keep them out of each live recursive descent frame.
+#[inline(never)]
 fn finish_expression_analysis(
     ctx: &mut CheckingContext<'_>,
     expr_id: crate::identity::ExpressionId,
@@ -8624,6 +8631,17 @@ fn synthesize_binding_binary_expr(ctx: &mut CheckingContext<'_>, binary: &Binary
     // otherwise they occupy every recursive binary frame, including addition.
     let left_typed = analyze_expression(ctx, &binary.left, &ExpectedType::None);
     let right_typed = analyze_expression(ctx, &binary.right, &ExpectedType::None);
+    finish_binding_binary_expr(ctx, binary, left_typed, right_typed, expected)
+}
+
+#[inline(never)]
+fn finish_binding_binary_expr(
+    ctx: &mut CheckingContext<'_>,
+    binary: &BinaryExpr,
+    left_typed: TypedExpression,
+    right_typed: TypedExpression,
+    expected: &ExpectedType,
+) -> TypedExpression {
     if let Some(realized) = super::algebraic_realization::realize_scalar_basis_product(ctx, binary, &left_typed, &right_typed, expected) {
         return realized;
     }
@@ -8689,6 +8707,17 @@ fn synthesize_ordinary_binary_expr(ctx: &mut CheckingContext<'_>, binary: &Binar
     // normal independent operand synthesis.
     let right_expected = contextual_equality_operand_expectation(ctx, &binary.op, &left_typed, &binary.right);
     let right_typed = analyze_binary_operand(ctx, &binary.right, &right_expected, &binary.op);
+    finish_ordinary_binary_expr(ctx, binary, left_typed, right_typed, expected)
+}
+
+#[inline(never)]
+fn finish_ordinary_binary_expr(
+    ctx: &mut CheckingContext<'_>,
+    binary: &BinaryExpr,
+    left_typed: TypedExpression,
+    right_typed: TypedExpression,
+    expected: &ExpectedType,
+) -> TypedExpression {
     if let Some((selection, result)) = case_trait_requirement(ctx, &left_typed, &right_typed, &binary.op) {
         let mut typed = TypedExpression::established(result, EvidenceOrigin::CallableSignature, binary.range);
         crate::checker::composition::propagate_required_dependencies(&mut typed, &[left_typed, right_typed]);

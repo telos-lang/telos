@@ -553,7 +553,17 @@ impl OccurrenceBuilder<'_> {
         }
     }
 
-    fn expr(&mut self, expr: &Expr, role: OccurrenceRole) {
+    fn expr(&mut self, mut expr: &Expr, mut role: OccurrenceRole) {
+        while let Expr::Binary(binary) = expr {
+            self.expr(&binary.left, OccurrenceRole::Read);
+            expr = &binary.right;
+            role = OccurrenceRole::Read;
+        }
+        self.expr_non_binary(expr, role);
+    }
+
+    #[inline(never)]
+    fn expr_non_binary(&mut self, expr: &Expr, role: OccurrenceRole) {
         match expr {
             Expr::Var { value, range } => {
                 self.record(

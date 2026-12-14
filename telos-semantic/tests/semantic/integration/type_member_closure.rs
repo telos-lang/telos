@@ -1432,8 +1432,14 @@ data Generic<T>(_ value: T)
     ));
     let t = store.parameter_form(t);
     let receiver = store.tuple(Box::new([TupleTypeElement::unlabeled(t)]));
+    let Observation::Resolved(fixed_generic) = lookup(&mut store, receiver, LookupKey::Integer(&BigInt::from(0)), &mut control).unwrap() else {
+        panic!("T10: fixed generic element (T,) at 0 must resolve");
+    };
+    assert_eq!(fixed_generic.payload, t);
+    assert_eq!(fixed_generic.presence, Presence::Guaranteed);
+    let open_tail = store.open_tuple(Box::new([]), Tail::Typed(t), Tail::None);
     assert_eq!(
-        lookup(&mut store, receiver, LookupKey::Integer(&BigInt::from(0)), &mut control).unwrap(),
+        lookup(&mut store, open_tail, LookupKey::Integer(&BigInt::from(0)), &mut control).unwrap(),
         Observation::Symbolic
     );
 }
