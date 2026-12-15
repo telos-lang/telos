@@ -3490,3 +3490,54 @@ vector, dependency edges and input fingerprint do not yet carry the
 unresolved inventory or a complete inherited discovery observation.
 Subsequent work must authenticate that frontier without treating raw
 source presence as completed proof authority.
+
+
+## REL-GAP-05 — global database discovery frontier
+
+Continuation baseline `2f9bcc686` plus shared worktree changes,
+2026-12-15. Global proof input identity and dependency capture consume
+one prepared discovery inventory. This retains unresolved exact and
+inherited applications, exact substitutions, target-wide membership,
+inspected trait surfaces, and relevant witness plans. The existing
+session-local discovery roots now participate in global proof
+invalidation, including nested publication and suspension. Partition
+fingerprints include declared impl parameter inventories. Portable
+artifact policy is unchanged.
+
+New witnesses:
+- `db::query::generic_conformance_query_tests::global_discovery_observes_unresolved_exact_head_and_retires_negative_proof`
+- `semantic::incremental::derived_conformance::global_conformance_observes_third_module_inheritance_and_surface_changes`
+
+The database witness demonstrates an empty exact bucket, emergence
+of an unresolved candidate without a witness plan, invalidation of
+published negative authority, blocked proof publication, and recovery
+of definitive absence after removal. The source-level witness changes
+only a third-module implementation or its child-trait implication:
+negative, positive, negative, positive, negative. It verifies exact
+and target-wide partition observations, inspected child surface
+observations, root currency and recomputation, and consumer diagnostics.
+The direct parent bucket stays unchanged throughout.
+
+### Executable qualification
+
+- Fresh debug library/integration build passed (1m 19s).
+- Both focused new witnesses passed independently.
+- Cumulative unit selection: 169/169 passed (1.07s).
+- Cumulative integration selection: 187/187 passed (66.90s).
+  Includes prior witnesses plus caller-control, body-edit reuse and
+  inherited discovery/witness-plan invalidation coverage.
+- Qualification ran against the shared worktree, not an isolated
+  checkout of the selectively staged commit. Full-suite, strict
+  Rustdoc and perf-feature qualification were not repeated.
+
+Receipts:
+- /tmp/telos-neg-db-frontier-build.jsonl
+- /tmp/telos-neg-db-frontier-telos_semantic-focused.log
+- /tmp/telos-neg-db-frontier-semantic-focused.log
+- /tmp/telos-neg-db-frontier-unit.log
+- /tmp/telos-neg-db-frontier-integration.log
+
+Qualified scope: typed preflight discovery identity and selected
+session-local membership/surface invalidation. This does not certify
+all nested normalization or lexical implication observations, fully
+metered discovery, or cross-engine completed proof identity.

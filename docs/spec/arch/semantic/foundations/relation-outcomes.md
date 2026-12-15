@@ -1083,6 +1083,41 @@ to reconcile this distinction across normalization and proof contexts.
 
 See the [qualification receipt](../qualification.md#rel-gap-05--raw-exact-witness-discovery-authority).
 
+### 11.15 Global database discovery-frontier authority (NEG-DISCOVERY continuation)
+
+Context-independent generic conformance queries prepare a typed discovery
+inventory before computing input identity or recording dependencies. The
+inventory includes admitted exact candidates, unresolved exact applications,
+and, when no exact candidate is admitted, the target-wide inherited
+inventory. The fallback records inspected supertrait surfaces, including
+surfaces inspected for candidates whose parent arguments are undecided.
+Missing surfaces are represented as unavailable input, not fabricated
+negative products.
+
+Input identity includes the exact substitutions, unresolved applications,
+partition membership fingerprints, inspected surface fingerprints, and
+relevant witness-plan fingerprints. The partition fingerprint includes the
+source impl parameter inventory, so a change in binding completeness is
+observable even when the head identity is unchanged. Dependency capture
+consumes that same prepared inventory and checks observed fingerprints.
+The global root and nested proof publication paths observe the existing
+ConformanceDiscovery roots for both populated and empty partitions. The
+session refreshes these roots before settling generic conformance, enabling
+third-module membership changes to invalidate negative results without
+relying on a changed trait-owner or target-owner catalog. Inspected child
+trait-surface changes can independently invalidate inherited results.
+
+This is a conservative preflight frontier reconstructed from the current
+semantic view, not a unified proof-session trace. Discovery and proof
+execution still perform separate traversals; the preflight does not yet
+charge the proof's resource allowance. Unavailable surfaces have no
+synthetic dependency product. Full observation of nested normalization,
+lexical implication and classifier reads remains separate work. The
+existing artifact policy still excludes these session-local discovery
+roots and open-world global proof products from portable publication.
+
+See the [qualification receipt](../qualification.md#rel-gap-05--global-database-discovery-frontier).
+
 ## 12. Invariants and outstanding enforcement gaps
 
 | Contract | Current enforcement |
@@ -1120,7 +1155,7 @@ The following limitations are deliberately not promoted to guarantees:
   publication/record/existential corrections, collected-candidate uniqueness,
   route-order and inference projection, proof guard conjunctions, and
   derived associated-projection candidate selection and a scoped static
-  predicate and scoped discovery corrections implemented (sections 11.7–11.14). Broader
+  predicate and scoped discovery corrections implemented (sections 11.7–11.15). Broader
   discovery, exact-only projection authority and independent consumer
   audit remain open; executable qualification is recorded in the ledger.
 

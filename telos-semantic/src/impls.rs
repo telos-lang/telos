@@ -4263,7 +4263,7 @@ impl ConformanceIndex {
     /// Witness plans, trait contracts and lexical inputs are separate authority.
     pub(crate) fn discovery_fingerprint(&self, key: &ConformanceDiscoveryKey) -> ProductFingerprint {
         let mut hasher = StableHasher::new();
-        "conformance-discovery-v1".hash(&mut hasher);
+        "conformance-discovery-v2".hash(&mut hasher);
         key.hash(&mut hasher);
         let candidates = match key {
             ConformanceDiscoveryKey::Exact { trait_key, targets } => self.collect_exact_candidates(trait_key, targets.as_deref()),
@@ -4278,6 +4278,9 @@ impl ConformanceIndex {
             contribution.trait_ref.hash(&mut hasher);
             contribution.authorized.hash(&mut hasher);
             contribution.eligible.hash(&mut hasher);
+            // Binding completeness depends on the declared impl parameter
+            // inventory, including parameters absent from the head terms.
+            contribution.generic_signature.as_ref().map(|signature| &signature.parameters).hash(&mut hasher);
         }
         ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
     }

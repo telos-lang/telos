@@ -1191,6 +1191,104 @@ fn rejected_dispatch_observes_cross_module_antecedent_owner() {
     }
 }
 
+/// Global generic-call proof publication must observe the same inherited
+/// discovery authority as contextual dispatch, including an empty bucket.
+#[test]
+fn global_conformance_observes_third_module_inheritance_and_surface_changes() {
+    use telos_semantic::db::QueryKey;
+    use telos_semantic::generic_evidence::{GenericConformanceKey, GenericConformanceProof};
+    use telos_semantic::impls::{ConformanceDiscoveryKey, ConformanceTarget};
+    use telos_semantic::traits::TraitRef;
+    use telos_semantic::types::parameter::TypeTerm;
+
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join(".telos"), "").unwrap();
+    let subject = root.path().join("subject.telos");
+    let parent = root.path().join("parent.telos");
+    let child = root.path().join("child.telos");
+    let consumer = root.path().join("consumer.telos");
+    let subject_src = "class Subject {}
+export Subject
+";
+    let parent_src = "trait Parent {}
+export Parent
+";
+    let child_empty = "from .parent import Parent
+from .subject import Subject
+trait Child |= Parent {}
+export Child
+";
+    let child_present = format!("{child_empty}
+impl Child for Subject {{}}
+");
+    let child_unrelated = child_present.replace("Child |= Parent {}", "Child           {}");
+    let consumer_src = r#"
+from .subject import Subject
+from .parent import Parent
+class Caller {
+    Self.require<T>(_ value: T) -> Int where T |= Parent { 1 }
+    Self.run(_ value: Subject) -> Int { Caller.require(value) }
+}
+"#;
+    let mutation = |path: &std::path::Path, text: &str, revision| WorkspaceSourceBatchMutation::SetOverlay {
+        source: location(path),
+        text: Arc::from(text),
+        revision: SourceRevision(revision),
+        recovered_program: None,
+    };
+    let all = |child_src: &str, rev| [
+        mutation(&subject, subject_src, rev),
+        mutation(&parent, parent_src, rev),
+        mutation(&child, child_src, rev),
+        mutation(&consumer, consumer_src, rev),
+    ];
+    let mut session = SemanticWorkspaceSession::new();
+    let mut prior = None;
+    for (step, child_src) in [child_empty, child_present.as_str(), child_unrelated.as_str(), child_present.as_str(), child_empty].into_iter().enumerate() {
+        let rev = step as u64 + 1;
+        let update = session.apply_module_mutations(all(child_src, rev)).unwrap_or_else(|e| panic!("step {step}: {e:?}"));
+        let snapshot = &update.snapshot;
+        let subject_decl = DeclarationId::new(snapshot.module_for_display_path(&subject).unwrap().clone(), "Subject".into());
+        let parent_decl = DeclarationId::new(snapshot.module_for_display_path(&parent).unwrap().clone(), "Parent".into());
+        let child_decl = DeclarationId::new(snapshot.module_for_display_path(&child).unwrap().clone(), "Child".into());
+        let target = snapshot.declarations.form(&subject_decl).expect("subject type");
+        let key = QueryKey::GenericConformance(GenericConformanceKey::new(TypeTerm::Canonical(target), TraitRef::new(parent_decl.clone(), vec![])));
+        let product = session.db().product(&key).and_then(|product| product.as_generic_conformance())
+            .unwrap_or_else(|| panic!("global proof product at step {step}: {:?}", session.db().query_state(&key)));
+        let proven = matches!(step, 1 | 3);
+        if proven {
+            assert!(product.proof.is_proven(), "step {step}: {:?}", product.proof);
+        } else {
+            assert_eq!(product.proof, GenericConformanceProof::Missing, "step {step}");
+        }
+        assert!(session.db().is_current(&key), "current root at {step}");
+        let targets = Some(vec![ConformanceTarget::Declaration(subject_decl)]);
+        let exact = QueryKey::ConformanceDiscovery(ConformanceDiscoveryKey::Exact { trait_key: (parent_decl, 0), targets: targets.clone() });
+        let wide = QueryKey::ConformanceDiscovery(ConformanceDiscoveryKey::Target { targets });
+        let exact_fp = session.db().ready_product_fingerprint(&exact).expect("exact discovery root");
+        let wide_fp = session.db().ready_product_fingerprint(&wide).expect("wide discovery root");
+        let edges = session.db().index().dependencies_of(&key).unwrap();
+        for (root, fp) in [(&exact, exact_fp), (&wide, wide_fp)] {
+            assert!(edges.iter().any(|edge| &edge.dependency == root && edge.observed_fingerprint == fp), "root must consume {root:?} at {step}");
+        }
+        if (1..=3).contains(&step) {
+            assert!(edges.iter().any(|edge| edge.dependency == QueryKey::TraitSurface(child_decl.clone())), "inspected child surface at {step}");
+        }
+        let proof_rev = session.db().query_state(&key).and_then(|state| state.revision()).unwrap();
+        if let Some((previous_exact, previous_wide, previous_rev)) = prior {
+            assert_eq!(exact_fp, previous_exact, "direct parent bucket did not change");
+            if matches!(step, 1 | 4) {
+                assert_ne!(wide_fp, previous_wide, "membership changed");
+            } else {
+                assert_eq!(wide_fp, previous_wide, "only implication changed");
+            }
+            assert_ne!(proof_rev, previous_rev, "global proof recomputed at {step}");
+        }
+        assert_eq!(snapshot.has_errors(), !proven, "call diagnostics at {step}: {:?}", snapshot.diagnostics);
+        prior = Some((exact_fp, wide_fp, proof_rev));
+    }
+}
+
 /// An implied parent can emerge in a third module that owns a subtrait.
 /// Neither the requested parent trait owner nor receiver owner changes.
 #[test]

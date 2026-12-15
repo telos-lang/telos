@@ -982,12 +982,12 @@ pub(crate) fn instantiated_supertrait_closure_observed(
         if path.contains(&current.declaration) {
             return false;
         }
-        let Some(surface) = surfaces.get(&current.declaration) else {
-            return false;
-        };
         if let Some(reads) = reads.as_deref_mut() {
             reads.insert(current.declaration.clone());
         }
+        let Some(surface) = surfaces.get(&current.declaration) else {
+            return false;
+        };
         let parameters = surface.generic_signature.as_ref().map_or(&[][..], |signature| signature.parameters.as_ref());
         if parameters.len() != current.arguments.len() {
             return false;
