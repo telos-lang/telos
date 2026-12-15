@@ -1,0 +1,146 @@
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic)
+    Finished `test` profile [unoptimized] target(s) in 16.23s
+     Running tests/semantic.rs (target/debug/deps/semantic-72f7307cefbaa030)
+
+running 1 test
+
+thread 'semantic::foundations::expression_composition::stable_tuple_module_rest_pack_forwarding_specialization' (313638) panicked at telos-semantic/tests/semantic/foundations/expression_composition.rs:1418:5:
+{
+    ModuleId {
+        project: Universe,
+        path: <root>,
+    }: [
+        SemanticDiagnostic {
+            code: GenericInferenceConflict,
+            severity: Error,
+            message: "generic argument constraints conflict",
+            primary: SemanticSourceSpan {
+                module: ModuleId {
+                    project: Universe,
+                    path: <root>,
+                },
+                range: CopyRange {
+                    start: 170,
+                    end: 175,
+                },
+            },
+            primary_range: CopyRange {
+                start: 170,
+                end: 175,
+            },
+            labels: [],
+            notes: [],
+            helps: [],
+            guidance: [],
+            explanations: [
+                ExplanationRef {
+                    callable: CallableId {
+                        owner: Declaration(
+                            DeclarationId {
+                                module: ModuleId {
+                                    project: Universe,
+                                    path: <root>,
+                                },
+                                name: "Probe",
+                            },
+                        ),
+                        selector: Selector {
+                            base: Named(
+                                "replay",
+                            ),
+                            kind: Method,
+                            slots: [
+                                Positional,
+                            ],
+                        },
+                        side: Class,
+                        local: CallableLocalId(
+                            0,
+                        ),
+                    },
+                    explanation: ExplanationId(
+                        3,
+                    ),
+                },
+            ],
+            fixes: [],
+            root_cause: Some(
+                DiagnosticCauseId(
+                    0,
+                ),
+            ),
+        },
+        SemanticDiagnostic {
+            code: GenericInferenceConflict,
+            severity: Error,
+            message: "generic argument constraints conflict",
+            primary: SemanticSourceSpan {
+                module: ModuleId {
+                    project: Universe,
+                    path: <root>,
+                },
+                range: CopyRange {
+                    start: 319,
+                    end: 354,
+                },
+            },
+            primary_range: CopyRange {
+                start: 319,
+                end: 354,
+            },
+            labels: [],
+            notes: [],
+            helps: [],
+            guidance: [],
+            explanations: [
+                ExplanationRef {
+                    callable: CallableId {
+                        owner: Declaration(
+                            DeclarationId {
+                                module: ModuleId {
+                                    project: Universe,
+                                    path: <root>,
+                                },
+                                name: "Probe",
+                            },
+                        ),
+                        selector: Selector {
+                            base: Named(
+                                "mixed",
+                            ),
+                            kind: Method,
+                            slots: [
+                                Positional,
+                                Positional,
+                            ],
+                        },
+                        side: Class,
+                        local: CallableLocalId(
+                            0,
+                        ),
+                    },
+                    explanation: ExplanationId(
+                        20,
+                    ),
+                },
+            ],
+            fixes: [],
+            root_cause: Some(
+                DiagnosticCauseId(
+                    0,
+                ),
+            ),
+        },
+    ],
+}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test semantic::foundations::expression_composition::stable_tuple_module_rest_pack_forwarding_specialization ... FAILED
+
+failures:
+
+failures:
+    semantic::foundations::expression_composition::stable_tuple_module_rest_pack_forwarding_specialization
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2990 filtered out; finished in 1.62s
+
+error: test failed, to rerun pass `-p telos-semantic --test semantic`

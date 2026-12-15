@@ -1,0 +1,15 @@
+
+running 1 test
+
+thread 'modules_package_chain::stable_tuple_unqualified_static_key_calls_survive_source_free_package' (5433969) panicked at telos-core/tests/core/modules/package_chain_support.rs:41:48:
+canonical universe program: NativeContracts("native.signature_mismatch: Transformation::lowered(using) (source anchor does not match the unique required owner/side/selector ABI boundary)")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test modules_package_chain::stable_tuple_unqualified_static_key_calls_survive_source_free_package ... FAILED
+
+failures:
+
+failures:
+    modules_package_chain::stable_tuple_unqualified_static_key_calls_survive_source_free_package
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1517 filtered out; finished in 20.77s
+

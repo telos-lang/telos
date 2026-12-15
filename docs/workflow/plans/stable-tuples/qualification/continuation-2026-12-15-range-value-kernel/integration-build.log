@@ -1,0 +1,10 @@
+    Blocking waiting for file lock on build directory
+   Compiling telos-type-meta v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-type-meta)
+   Compiling telos-compiler-artifact v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-compiler-artifact)
+   Compiling telos-modules v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-modules)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic)
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-producer-fingerprint)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 3m 11s
+  Executable tests/core/mod.rs (target/debug/deps/core-ce8f5ba42a838fa7)
+  Executable tests/stable_tuples_corpus.rs (target/debug/deps/stable_tuples_corpus-6e1ab34f814d1985)

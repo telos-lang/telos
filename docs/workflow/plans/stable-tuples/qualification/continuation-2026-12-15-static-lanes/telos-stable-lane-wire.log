@@ -1,0 +1,22 @@
+    Blocking waiting for file lock on build directory
+   Compiling telos-compiler-artifact v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-compiler-artifact)
+    Finished `test` profile [unoptimized] target(s) in 1m 59s
+     Running tests/round_trip_test.rs (target/debug/deps/round_trip_test-89cec66a38b77862)
+
+running 1 test
+
+thread 'semantic_world_v4_validation_matches_projected_v3_for_shared_hostile_cases' (4636934) panicked at telos-compiler-artifact/tests/round_trip_test.rs:1110:5:
+assertion `left == right` failed: unexpected validation outcome for module static binding authority: V4=Err(LimitExceeded("module static-binding state is not owned by its module source binding: symbol=StaticConstantSymbolV1 { module: StableModuleRef { project: Builtin { namespace: \"universe\", version: \"0.1.0\" }, path: [\"core\"] }, name: \"value\" }, phase=Runtime, declaration_source=SpanV1 { start: 0, end: 8 }, authority=ModuleValue { module: StableModuleRef { project: Builtin { namespace: \"universe\", version: \"0.1.0\" }, path: [\"core\"] }, name: \"value\", import_binding: None }")), projected V3=Err(LimitExceeded("module static-binding state is not owned by its module source binding: symbol=StaticConstantSymbolV1 { module: StableModuleRef { project: Builtin { namespace: \"universe\", version: \"0.1.0\" }, path: [\"core\"] }, name: \"value\" }, phase=Runtime, declaration_source=SpanV1 { start: 0, end: 8 }, authority=ModuleValue { module: StableModuleRef { project: Builtin { namespace: \"universe\", version: \"0.1.0\" }, path: [\"core\"] }, name: \"value\", import_binding: None }"))
+  left: false
+ right: true
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test semantic_world_v4_validation_matches_projected_v3_for_shared_hostile_cases ... FAILED
+
+failures:
+
+failures:
+    semantic_world_v4_validation_matches_projected_v3_for_shared_hostile_cases
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 29 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p telos-compiler-artifact --test round_trip_test`

@@ -1,0 +1,17 @@
+
+running 1 test
+
+thread 'artifact::export::package_owned_identity_tests::v61_tuple_at_semantic_candidates_round_trip_and_reject_mutations' (4955106) panicked at telos-semantic/src/artifact/export.rs:10124:9:
+assertion failed: rows.iter().any(|row|
+        matches!(row.result, R::Resolved
+            { presence: P::Impossible, slot: None, .. }))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test artifact::export::package_owned_identity_tests::v61_tuple_at_semantic_candidates_round_trip_and_reject_mutations ... FAILED
+
+failures:
+
+failures:
+    artifact::export::package_owned_identity_tests::v61_tuple_at_semantic_candidates_round_trip_and_reject_mutations
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 872 filtered out; finished in 1.66s
+

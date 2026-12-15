@@ -1,0 +1,96 @@
+
+running 3 tests
+test stable_tuples_corpus_inventory_matches_canonical_38_migrated_fixtures ... ok
+test stable_tuples_g1_and_g3_differential_oracles_are_present ... ok
+Traceback (most recent call last):
+  synthetic#16:<root>.telos:10   in <main>
+      let invalid = duplicate(#name)
+  synthetic#16:<root>.telos:7   in duplicate(_)
+× duplicate argument label `name`
+   ╭─[synthetic#16:<root>.telos:7:22]
+ 7 │   return (name: "A", [key]: "B")
+   ·                      ──────────
+   ·                      ╰── duplicate argument label `name`
+   ╰────
+Traceback (most recent call last):
+  synthetic#17:<root>.telos:10   in <main>
+      let invalid = duplicate(#name)
+  synthetic#17:<root>.telos:7   in duplicate(_)
+× duplicate argument label `name`
+   ╭─[synthetic#17:<root>.telos:7:22]
+ 7 │   return (name: "A", [key]: "B")
+   ·                      ──────────
+   ·                      ╰── duplicate argument label `name`
+   ╰────
+Traceback (most recent call last):
+  synthetic#18:<root>.telos:7   in <main>
+      let invalid = duplicate((name: "B"))
+  synthetic#18:<root>.telos:4   in duplicate(_)
+× duplicate argument label `name`
+   ╭─[synthetic#18:<root>.telos:4:22]
+ 4 │   return (name: "A", **fields)
+   ·                      ────────
+   ·                      ╰── duplicate argument label `name`
+   ╰────
+Traceback (most recent call last):
+  synthetic#19:<root>.telos:7   in <main>
+      let invalid = duplicate((name: "B"))
+  synthetic#19:<root>.telos:4   in duplicate(_)
+× duplicate argument label `name`
+   ╭─[synthetic#19:<root>.telos:4:22]
+ 4 │   return (name: "A", **fields)
+   ·                      ────────
+   ·                      ╰── duplicate argument label `name`
+   ╰────
+Traceback (most recent call last):
+  synthetic#22:<root>.telos:45   in <main>
+× internal error (this is a Telos bug, please report): compiler-projected and receiver-derived runtime bindings conflict
+   ╭─[synthetic#22:<root>.telos:45:37]
+45 │ let capturedHash = captured.hash == ("a", ready: true, name: #n).hash
+   ·                                     ─────────────────────────────────
+   ·                                     ╰── internal error (this is a Telos bug, please report): compiler-projected and receiver-derived runtime bindings conflict
+   ╰────
+Traceback (most recent call last):
+  synthetic#23:<root>.telos:45   in <main>
+× internal error (this is a Telos bug, please report): compiler-projected and receiver-derived runtime bindings conflict
+   ╭─[synthetic#23:<root>.telos:45:37]
+45 │ let capturedHash = captured.hash == ("a", ready: true, name: #n).hash
+   ·                                     ─────────────────────────────────
+   ·                                     ╰── internal error (this is a Telos bug, please report): compiler-projected and receiver-derived runtime bindings conflict
+   ╰────
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4442402) panicked at telos-core/tests/stable_tuples_corpus.rs:114:5:
+[tuple-extreme-coordinates.telos] (Disabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 4,
+        namespace: Type,
+        status: Fail,
+        message: None,
+        detail: "expected type `Option<Never>` (TypeId TypeId(6012)), got `Option<Int | String | Symbol>` (TypeId TypeId(6010))",
+        directive_range: CopyRange {
+            start: 554,
+            end: 580,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 6,
+        namespace: Type,
+        status: Fail,
+        message: None,
+        detail: "expected type `Option<Never>` (TypeId TypeId(6012)), got `Option<Int | String | Symbol>` (TypeId TypeId(6010))",
+        directive_range: CopyRange {
+            start: 625,
+            end: 651,
+        },
+    },
+]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test stable_tuples_corpus_passes_in_both_product_optimization_modes ... FAILED
+
+failures:
+
+failures:
+    stable_tuples_corpus_passes_in_both_product_optimization_modes
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.40s
+

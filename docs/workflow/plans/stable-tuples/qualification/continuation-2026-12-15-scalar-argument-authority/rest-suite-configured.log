@@ -1,0 +1,1737 @@
+
+running 26 tests
+test semantic::capabilities::rest_contracts::rest_argument_analysis_preserves_source_order ... ok
+test semantic::capabilities::rest_contracts::override_checking_rejects_element_vs_lane_mismatch ... ok
+
+thread 'semantic::capabilities::rest_contracts::rest_complete_capture_preserves_both_lanes' (4889049) panicked at telos-semantic/tests/semantic/support/fixture.rs:400:9:
+unexpected semantic errors: [
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 25,
+                end: 29,
+            },
+        },
+        primary_range: CopyRange {
+            start: 25,
+            end: 29,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: None,
+    },
+]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test semantic::capabilities::rest_contracts::rest_complete_capture_preserves_both_lanes ... FAILED
+
+thread 'semantic::capabilities::rest_contracts::rest_capture_local_is_proper_pack_not_element_type' (4889048) panicked at telos-semantic/tests/semantic/capabilities/rest_contracts.rs:23:9:
+local_xs must be a Pack, not an Int
+test semantic::capabilities::rest_contracts::rest_capture_local_is_proper_pack_not_element_type ... FAILED
+test semantic::capabilities::rest_contracts::rest_concrete_lane_override_is_contravariant ... ok
+test semantic::capabilities::rest_contracts::rest_concrete_lane_rejects_arity_mismatch ... ok
+test semantic::capabilities::rest_contracts::rest_concrete_lane_uses_pointwise_value_conformance ... ok
+
+thread 'semantic::capabilities::rest_contracts::rest_empty_lane_infers_empty_typepack' (4889176) panicked at telos-semantic/tests/semantic/support/fixture.rs:400:9:
+unexpected semantic errors: [
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 26,
+                end: 30,
+            },
+        },
+        primary_range: CopyRange {
+            start: 26,
+            end: 30,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: None,
+    },
+]
+test semantic::capabilities::rest_contracts::rest_empty_lane_infers_empty_typepack ... FAILED
+
+thread 'semantic::capabilities::rest_contracts::rest_empty_pack_and_message_like_contracts' (4889485) panicked at telos-semantic/tests/semantic/support/fixture.rs:400:9:
+unexpected semantic errors: [
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 30,
+                end: 34,
+            },
+        },
+        primary_range: CopyRange {
+            start: 30,
+            end: 34,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: None,
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `M`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 92,
+                end: 93,
+            },
+        },
+        primary_range: CopyRange {
+            start: 92,
+            end: 93,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                1,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `M`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 102,
+                end: 103,
+            },
+        },
+        primary_range: CopyRange {
+            start: 102,
+            end: 103,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                2,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 119,
+                end: 123,
+            },
+        },
+        primary_range: CopyRange {
+            start: 119,
+            end: 123,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                0,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `M`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 148,
+                end: 149,
+            },
+        },
+        primary_range: CopyRange {
+            start: 148,
+            end: 149,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                0,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: TypeMismatch,
+        severity: Error,
+        message: "static definition body has kind a non-type value, expected Type",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 178,
+                end: 202,
+            },
+        },
+        primary_range: CopyRange {
+            start: 178,
+            end: 202,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                1,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 182,
+                end: 186,
+            },
+        },
+        primary_range: CopyRange {
+            start: 182,
+            end: 186,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: None,
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 182,
+                end: 186,
+            },
+        },
+        primary_range: CopyRange {
+            start: 182,
+            end: 186,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                0,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 240,
+                end: 244,
+            },
+        },
+        primary_range: CopyRange {
+            start: 240,
+            end: 244,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                0,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 251,
+                end: 255,
+            },
+        },
+        primary_range: CopyRange {
+            start: 251,
+            end: 255,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                1,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 325,
+                end: 329,
+            },
+        },
+        primary_range: CopyRange {
+            start: 325,
+            end: 329,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                2,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 325,
+                end: 329,
+            },
+        },
+        primary_range: CopyRange {
+            start: 325,
+            end: 329,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                0,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 336,
+                end: 340,
+            },
+        },
+        primary_range: CopyRange {
+            start: 336,
+            end: 340,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                3,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 336,
+                end: 340,
+            },
+        },
+        primary_range: CopyRange {
+            start: 336,
+            end: 340,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                1,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 370,
+                end: 374,
+            },
+        },
+        primary_range: CopyRange {
+            start: 370,
+            end: 374,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                0,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 434,
+                end: 438,
+            },
+        },
+        primary_range: CopyRange {
+            start: 434,
+            end: 438,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                4,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 434,
+                end: 438,
+            },
+        },
+        primary_range: CopyRange {
+            start: 434,
+            end: 438,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                0,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 461,
+                end: 465,
+            },
+        },
+        primary_range: CopyRange {
+            start: 461,
+            end: 465,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                0,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 533,
+                end: 537,
+            },
+        },
+        primary_range: CopyRange {
+            start: 533,
+            end: 537,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                5,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 533,
+                end: 537,
+            },
+        },
+        primary_range: CopyRange {
+            start: 533,
+            end: 537,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                0,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 563,
+                end: 567,
+            },
+        },
+        primary_range: CopyRange {
+            start: 563,
+            end: 567,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                0,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 637,
+                end: 641,
+            },
+        },
+        primary_range: CopyRange {
+            start: 637,
+            end: 641,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                6,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 637,
+                end: 641,
+            },
+        },
+        primary_range: CopyRange {
+            start: 637,
+            end: 641,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                0,
+            ),
+        ),
+    },
+]
+test semantic::capabilities::rest_contracts::rest_empty_pack_and_message_like_contracts ... FAILED
+
+thread 'semantic::capabilities::rest_contracts::rest_explicit_positional_lane_infers_whole_typepack' (4889562) panicked at telos-semantic/tests/semantic/support/fixture.rs:400:9:
+unexpected semantic errors: [
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 26,
+                end: 30,
+            },
+        },
+        primary_range: CopyRange {
+            start: 26,
+            end: 30,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: None,
+    },
+]
+test semantic::capabilities::rest_contracts::rest_explicit_positional_lane_infers_whole_typepack ... FAILED
+test semantic::capabilities::rest_contracts::rest_contract_change_invalidates_dependent_calls ... ok
+test semantic::capabilities::rest_contracts::rest_generic_lane_override_is_alpha_equivalent ... ok
+
+thread 'semantic::capabilities::rest_contracts::rest_labeled_lane_preserves_labels_and_order' (4889640) panicked at telos-semantic/tests/semantic/support/fixture.rs:400:9:
+unexpected semantic errors: [
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 26,
+                end: 30,
+            },
+        },
+        primary_range: CopyRange {
+            start: 26,
+            end: 30,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: None,
+    },
+]
+test semantic::capabilities::rest_contracts::rest_labeled_lane_preserves_labels_and_order ... FAILED
+
+thread 'semantic::capabilities::rest_contracts::rest_lane_capture_local_is_pack_from_inferred_lane' (4889707) panicked at telos-semantic/tests/semantic/capabilities/rest_contracts.rs:383:5:
+assertion failed: matches!(f.analysis.snapshot.store.get(ty), TypeData::PackFromPacks { .. })
+test semantic::capabilities::rest_contracts::rest_lane_capture_local_is_pack_from_inferred_lane ... FAILED
+test semantic::capabilities::rest_contracts::rest_lane_inference_does_not_partition_pack_concat ... ok
+test semantic::capabilities::rest_contracts::rest_mixed_generic_concrete_lane_uses_pointwise_conformance ... ok
+
+thread 'semantic::capabilities::rest_contracts::rest_pack_of_expansion_remains_proper_pack_element_contract' (4889816) panicked at telos-semantic/tests/semantic/capabilities/rest_contracts.rs:403:5:
+assertion failed: !f.diagnostics(DiagnosticCode::ArgumentMismatch).is_empty() ||
+    !f.diagnostics(DiagnosticCode::GenericInferenceUnderconstrained).is_empty()
+test semantic::capabilities::rest_contracts::rest_pack_of_expansion_remains_proper_pack_element_contract ... FAILED
+test semantic::capabilities::rest_contracts::rest_plain_annotation_remains_element_contract ... ok
+test semantic::capabilities::rest_contracts::rest_typepack_element_contract_rejects_non_type_kind ... ok
+test semantic::capabilities::rest_contracts::rest_typepack_name_is_not_implicitly_expanded ... ok
+
+thread 'semantic::capabilities::rest_contracts::rest_whole_pack_declaration_inference_and_forwarding' (4890073) panicked at telos-semantic/tests/semantic/support/fixture.rs:400:9:
+unexpected semantic errors: [
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `P`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 35,
+                end: 36,
+            },
+        },
+        primary_range: CopyRange {
+            start: 35,
+            end: 36,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                1,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `P`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 41,
+                end: 42,
+            },
+        },
+        primary_range: CopyRange {
+            start: 41,
+            end: 42,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                2,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 54,
+                end: 58,
+            },
+        },
+        primary_range: CopyRange {
+            start: 54,
+            end: 58,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                0,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `P`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 114,
+                end: 115,
+            },
+        },
+        primary_range: CopyRange {
+            start: 114,
+            end: 115,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                1,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `P`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 114,
+                end: 115,
+            },
+        },
+        primary_range: CopyRange {
+            start: 114,
+            end: 115,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                4,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `P`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 120,
+                end: 121,
+            },
+        },
+        primary_range: CopyRange {
+            start: 120,
+            end: 121,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                2,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `P`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 120,
+                end: 121,
+            },
+        },
+        primary_range: CopyRange {
+            start: 120,
+            end: 121,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                5,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 133,
+                end: 137,
+            },
+        },
+        primary_range: CopyRange {
+            start: 133,
+            end: 137,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                3,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 133,
+                end: 137,
+            },
+        },
+        primary_range: CopyRange {
+            start: 133,
+            end: 137,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                0,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: ApplicationTooManyArguments,
+        severity: Error,
+        message: "method takes 0 type argument(s), but 1 were supplied",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 270,
+                end: 287,
+            },
+        },
+        primary_range: CopyRange {
+            start: 270,
+            end: 287,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                0,
+            ),
+        ),
+    },
+]
+test semantic::capabilities::rest_contracts::rest_whole_pack_declaration_inference_and_forwarding ... FAILED
+
+thread 'semantic::capabilities::rest_contracts::rest_whole_pack_fixed_and_open_receivers' (4890080) panicked at telos-semantic/tests/semantic/support/fixture.rs:400:9:
+unexpected semantic errors: [
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 23,
+                end: 27,
+            },
+        },
+        primary_range: CopyRange {
+            start: 23,
+            end: 27,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: None,
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `P`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 62,
+                end: 63,
+            },
+        },
+        primary_range: CopyRange {
+            start: 62,
+            end: 63,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                0,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `P`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 68,
+                end: 69,
+            },
+        },
+        primary_range: CopyRange {
+            start: 68,
+            end: 69,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                1,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 124,
+                end: 128,
+            },
+        },
+        primary_range: CopyRange {
+            start: 124,
+            end: 128,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                0,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 154,
+                end: 158,
+            },
+        },
+        primary_range: CopyRange {
+            start: 154,
+            end: 158,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                0,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 208,
+                end: 212,
+            },
+        },
+        primary_range: CopyRange {
+            start: 208,
+            end: 212,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                1,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 208,
+                end: 212,
+            },
+        },
+        primary_range: CopyRange {
+            start: 208,
+            end: 212,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                0,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 235,
+                end: 239,
+            },
+        },
+        primary_range: CopyRange {
+            start: 235,
+            end: 239,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                0,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 298,
+                end: 302,
+            },
+        },
+        primary_range: CopyRange {
+            start: 298,
+            end: 302,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                2,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 298,
+                end: 302,
+            },
+        },
+        primary_range: CopyRange {
+            start: 298,
+            end: 302,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                0,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 325,
+                end: 329,
+            },
+        },
+        primary_range: CopyRange {
+            start: 325,
+            end: 329,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                0,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `P`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 386,
+                end: 387,
+            },
+        },
+        primary_range: CopyRange {
+            start: 386,
+            end: 387,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                1,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `P`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 386,
+                end: 387,
+            },
+        },
+        primary_range: CopyRange {
+            start: 386,
+            end: 387,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                4,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 392,
+                end: 396,
+            },
+        },
+        primary_range: CopyRange {
+            start: 392,
+            end: 396,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                2,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 392,
+                end: 396,
+            },
+        },
+        primary_range: CopyRange {
+            start: 392,
+            end: 396,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                5,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 418,
+                end: 422,
+            },
+        },
+        primary_range: CopyRange {
+            start: 418,
+            end: 422,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                3,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 418,
+                end: 422,
+            },
+        },
+        primary_range: CopyRange {
+            start: 418,
+            end: 422,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                0,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 445,
+                end: 449,
+            },
+        },
+        primary_range: CopyRange {
+            start: 445,
+            end: 449,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                0,
+            ),
+        ),
+    },
+]
+test semantic::capabilities::rest_contracts::rest_whole_pack_fixed_and_open_receivers ... FAILED
+
+thread 'semantic::capabilities::rest_contracts::rest_whole_pack_inference_does_not_create_typepack_subtyping' (4890081) panicked at telos-semantic/tests/semantic/support/fixture.rs:400:9:
+unexpected semantic errors: [
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 67,
+                end: 71,
+            },
+        },
+        primary_range: CopyRange {
+            start: 67,
+            end: 71,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: None,
+    },
+]
+test semantic::capabilities::rest_contracts::rest_whole_pack_inference_does_not_create_typepack_subtyping ... FAILED
+test semantic::capabilities::rest_contracts::stable_tuple_actual_scalar_arguments_are_distinct_from_formal_rest_contract ... ok
+test semantic::capabilities::rest_contracts::stable_tuple_closed_complete_expansion_checks_fixed_and_rest_slots_once ... ok
+test semantic::capabilities::rest_contracts::rest_whole_pack_rejects_missing_or_invalid_bound_and_mismatches ... ok
+
+failures:
+
+failures:
+    semantic::capabilities::rest_contracts::rest_capture_local_is_proper_pack_not_element_type
+    semantic::capabilities::rest_contracts::rest_complete_capture_preserves_both_lanes
+    semantic::capabilities::rest_contracts::rest_empty_lane_infers_empty_typepack
+    semantic::capabilities::rest_contracts::rest_empty_pack_and_message_like_contracts
+    semantic::capabilities::rest_contracts::rest_explicit_positional_lane_infers_whole_typepack
+    semantic::capabilities::rest_contracts::rest_labeled_lane_preserves_labels_and_order
+    semantic::capabilities::rest_contracts::rest_lane_capture_local_is_pack_from_inferred_lane
+    semantic::capabilities::rest_contracts::rest_pack_of_expansion_remains_proper_pack_element_contract
+    semantic::capabilities::rest_contracts::rest_whole_pack_declaration_inference_and_forwarding
+    semantic::capabilities::rest_contracts::rest_whole_pack_fixed_and_open_receivers
+    semantic::capabilities::rest_contracts::rest_whole_pack_inference_does_not_create_typepack_subtyping
+
+test result: FAILED. 15 passed; 11 failed; 0 ignored; 0 measured; 2948 filtered out; finished in 13.85s
+

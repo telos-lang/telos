@@ -1,0 +1,45 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-producer-fingerprint)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 29.66s
+     Running unittests src/lib.rs (target/debug/deps/telos_core-6f7bb476cf206c7e)
+
+running 24 tests
+test modules::canonical_artifact::stable_tuple_g5_rebuilt_prefix_artifact::source_denied_child ... ok
+test primitive::tuple::tests::stable_tuple_g4c_runtime_slice_preserves_labels_and_bounds ... ok
+test primitive::tuple::tests::stable_tuple_g4_strict_integer_lookup_kernel ... ok
+test primitive::tuple::tests::stable_tuple_g4c_slice_bound_normalization_matches_reference ... ok
+test compiler::lib::scope::send_site_attachment_tests::stable_tuple_actual_scalar_candidates_attach_only_to_matching_ordinary_sends ... ok
+test product::tests::stable_tuple_empty_slice_checks_source_and_lane_bounds_before_unit ... ok
+test product::tests::stable_tuple_descriptor_type_preserves_checked_components_and_visible_slice ... ok
+test artifact::semantic::type_recipe_canonicalization_tests::stable_tuple_open_executable_recipe_projection_and_source_free_materialization ... ok
+test typing::environment::tests::stable_tuple_g4_concat_recipe_preserves_open_lanes ... ok
+test typing::environment::tests::stable_tuple_recipe_normalizes_bottom_tails_across_base_overlay_scoped ... ok
+test typing::membership::tests::stable_tuple_forged_overlay_topology_cannot_grant_membership ... ok
+test artifact::semantic::type_recipe_canonicalization_tests::stable_tuple_attributes_v2_reflection_root_survives_source_free_relocation ... ok
+test typing::membership::tests::stable_tuple_g4_native_lookup_constructs_exact_option ... ok
+test typing::membership::tests::stable_tuple_g4_native_lookup_instantiates_checked_template ... ok
+test typing::environment::tests::stable_tuple_source_free_metadata_load_and_instantiation ... ok
+test typing::membership::tests::stable_tuple_ordered_membership_base_and_overlay ... ok
+test typing::overlay::tests::stable_tuple_overlay_checked_and_transactional_formation ... ok
+test typing::relation::tests::stable_tuple_runtime_conversion_preserves_open_lanes_and_admission ... ok
+test typing::membership::tests::stable_tuple_g4_checked_native_result_rejects_inconsistent_operands_and_recipes ... ok
+production runtime relation: 325 cases x 4; membership: 1278 cases x 2
+test typing::membership::tests::stable_tuple_production_runtime_matches_independent_oracle ... ok
+test primitive::tuple::tests::stable_tuple_g7_tuple_slice_root_view_gc_exactness_and_parity ... ok
+building applicable canonical prefix
+test modules::semantic_lowering::tests::stable_tuple_actual_scalar_recipes_project_only_from_matching_producers ... ok
+test artifact::validate::tests::stable_tuple_scalar_operand_flow_authenticates_rest_selector_and_recipe ... ok
+
+thread 'modules::canonical_artifact::stable_tuple_g5_rebuilt_prefix_artifact::rebuilt_canonical_getter_prefix_rejects_stale_projection' (5114464) panicked at telos-core/src/modules/canonical_artifact.rs:2814:75:
+publish changed executable prefix: GeneratedExecutableValidation(ExecutableValidationFailure(InvalidInstruction { prototype: 2638, instruction: 81, operand: "Tuple at native result authority", detail: "mandatory Tuple at result sequence disagrees with checked producers" }))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test modules::canonical_artifact::stable_tuple_g5_rebuilt_prefix_artifact::rebuilt_canonical_getter_prefix_rejects_stale_projection ... FAILED
+
+failures:
+
+failures:
+    modules::canonical_artifact::stable_tuple_g5_rebuilt_prefix_artifact::rebuilt_canonical_getter_prefix_rejects_stale_projection
+
+test result: FAILED. 23 passed; 1 failed; 0 ignored; 0 measured; 730 filtered out; finished in 38.38s
+
+error: test failed, to rerun pass `-p telos-core --lib`

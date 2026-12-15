@@ -1,0 +1,119 @@
+    Blocking waiting for file lock on build directory
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-producer-fingerprint)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core)
+error[E0308]: mismatched types
+    --> telos-core/src/vm/proxy.rs:2322:28
+     |
+2322 |             vm.heap.method(captured.arm).signature.rest.as_ref().unwrap().mode(),
+     |                     ------ ^^^^^^^^^^^^ expected `ObjRef`, found `Option<ObjRef>`
+     |                     |
+     |                     arguments to this method are incorrect
+     |
+     = note: expected struct `heap::ObjRef`
+                  found enum `std::option::Option<heap::ObjRef>`
+note: method defined here
+    --> telos-core/src/heap/accessors.rs:133:12
+     |
+ 133 |     pub fn method(&self, id: ObjRef) -> &MethodObject {
+     |            ^^^^^^        ----------
+help: consider using `Option::expect` to unwrap the `std::option::Option<heap::ObjRef>` value, panicking if the value is an `Option::None`
+     |
+2322 |             vm.heap.method(captured.arm.expect("REASON")).signature.rest.as_ref().unwrap().mode(),
+     |                                        +++++++++++++++++
+
+error[E0308]: mismatched types
+    --> telos-core/src/vm/proxy.rs:2337:39
+     |
+2337 |         let original = vm.heap.method(captured.arm);
+     |                                ------ ^^^^^^^^^^^^ expected `ObjRef`, found `Option<ObjRef>`
+     |                                |
+     |                                arguments to this method are incorrect
+     |
+     = note: expected struct `heap::ObjRef`
+                  found enum `std::option::Option<heap::ObjRef>`
+note: method defined here
+    --> telos-core/src/heap/accessors.rs:133:12
+     |
+ 133 |     pub fn method(&self, id: ObjRef) -> &MethodObject {
+     |            ^^^^^^        ----------
+help: consider using `Option::expect` to unwrap the `std::option::Option<heap::ObjRef>` value, panicking if the value is an `Option::None`
+     |
+2337 |         let original = vm.heap.method(captured.arm.expect("REASON"));
+     |                                                   +++++++++++++++++
+
+error[E0308]: mismatched types
+    --> telos-core/src/vm/proxy.rs:2340:64
+     |
+2340 |         let callable = vm.typing_registry.method_semantics.get(captured.arm).unwrap();
+     |                                                            --- ^^^^^^^^^^^^ expected `ObjRef`, found `Option<ObjRef>`
+     |                                                            |
+     |                                                            arguments to this method are incorrect
+     |
+     = note: expected struct `heap::ObjRef`
+                  found enum `std::option::Option<heap::ObjRef>`
+note: method defined here
+    --> telos-core/src/typing/side_table.rs:55:12
+     |
+  55 |     pub fn get(&self, method: ObjRef) -> Option<RuntimeCallableRef> {
+     |            ^^^        --------------
+help: consider using `Option::expect` to unwrap the `std::option::Option<heap::ObjRef>` value, panicking if the value is an `Option::None`
+     |
+2340 |         let callable = vm.typing_registry.method_semantics.get(captured.arm.expect("REASON")).unwrap();
+     |                                                                            +++++++++++++++++
+
+error[E0308]: mismatched types
+    --> telos-core/src/vm/proxy.rs:2355:68
+     |
+2355 |         vm.install_method_binding(target_class, original_selector, captured.arm).unwrap();
+     |            ----------------------                                  ^^^^^^^^^^^^ expected `ObjRef`, found `Option<ObjRef>`
+     |            |
+     |            arguments to this method are incorrect
+     |
+     = note: expected struct `heap::ObjRef`
+                  found enum `std::option::Option<heap::ObjRef>`
+note: method defined here
+    --> telos-core/src/vm/dispatch.rs:1233:12
+     |
+1233 |     pub fn install_method_binding(&mut self, target_class: crate::heap::ClassId, selector: Symbol, method: ObjRef) -> PhResult<()> {
+     |            ^^^^^^^^^^^^^^^^^^^^^^                                                                  --------------
+help: consider using `Option::expect` to unwrap the `std::option::Option<heap::ObjRef>` value, panicking if the value is an `Option::None`
+     |
+2355 |         vm.install_method_binding(target_class, original_selector, captured.arm.expect("REASON")).unwrap();
+     |                                                                                +++++++++++++++++
+
+error[E0308]: mismatched types
+    --> telos-core/src/vm/proxy.rs:2378:93
+     |
+2378 |         assert_eq!(vm.dispatch_world.local_rest_method(target_class, base).unwrap().head(), captured.arm);
+     |                                                                                             ^^^^^^^^^^^^ expected `ObjRef`, found `Option<ObjRef>`
+     |
+     = note: expected struct `heap::ObjRef`
+                  found enum `std::option::Option<heap::ObjRef>`
+help: consider using `Option::expect` to unwrap the `std::option::Option<heap::ObjRef>` value, panicking if the value is an `Option::None`
+     |
+2378 |         assert_eq!(vm.dispatch_world.local_rest_method(target_class, base).unwrap().head(), captured.arm.expect("REASON"));
+     |                                                                                                         +++++++++++++++++
+
+error[E0308]: mismatched types
+    --> telos-core/src/vm/proxy.rs:2380:81
+     |
+2380 |             vm.validate_continuation_dependencies(target_class, wider_selector, captured.arm).is_ok(),
+     |                ----------------------------------                               ^^^^^^^^^^^^ expected `ObjRef`, found `Option<ObjRef>`
+     |                |
+     |                arguments to this method are incorrect
+     |
+     = note: expected struct `heap::ObjRef`
+                  found enum `std::option::Option<heap::ObjRef>`
+note: method defined here
+    --> telos-core/src/vm/interception.rs:2380:19
+     |
+2380 |     pub(crate) fn validate_continuation_dependencies(&mut self, class: ClassId, selector: Symbol, method: ObjRef) -> PhResult<()> {
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^                                              --------------
+help: consider using `Option::expect` to unwrap the `std::option::Option<heap::ObjRef>` value, panicking if the value is an `Option::None`
+     |
+2380 |             vm.validate_continuation_dependencies(target_class, wider_selector, captured.arm.expect("REASON")).is_ok(),
+     |                                                                                             +++++++++++++++++
+
+For more information about this error, try `rustc --explain E0308`.
+error: could not compile `telos-core` (lib test) due to 6 previous errors

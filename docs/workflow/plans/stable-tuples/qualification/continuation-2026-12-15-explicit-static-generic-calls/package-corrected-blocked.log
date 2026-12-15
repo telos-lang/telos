@@ -1,0 +1,16 @@
+   Compiling telos-native-meta v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-native-meta)
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-producer-fingerprint)
+   Compiling telos-native-surface v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-native-surface)
+   Compiling telos-modules v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-modules)
+   Compiling telos-native-decl v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-native-decl)
+   Compiling telos-native-macros v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-native-macros)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core)
+error[E0599]: no method named `begin_argument_lowering` found for mutable reference `&mut VM` in the current scope
+   --> telos-core/src/primitive/interception.rs:124:8
+    |
+124 |     vm.begin_argument_lowering(receiver, mapper, args.receiver_index())
+    |        ^^^^^^^^^^^^^^^^^^^^^^^ method not found in `&mut VM`
+
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `telos-core` (lib) due to 1 previous error

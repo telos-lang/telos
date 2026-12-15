@@ -1,0 +1,5 @@
+
+running 26 tests
+
+thread 'semantic::capabilities::rest_contracts::rest_complete_capture_preserves_both_lanes' (4886422) has overflowed its stack
+fatal runtime error: stack overflow, aborting

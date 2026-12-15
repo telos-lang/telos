@@ -1,0 +1,13 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-producer-fingerprint)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 29.14s
+     Running unittests src/lib.rs (target/debug/deps/telos_core-6f7bb476cf206c7e)
+
+running 4 tests
+test primitive::tuple::tests::stable_tuple_g4c_slice_bound_normalization_matches_reference ... ok
+test primitive::tuple::tests::stable_tuple_g4_strict_integer_lookup_kernel ... ok
+test primitive::tuple::tests::stable_tuple_g4c_runtime_slice_preserves_labels_and_bounds ... ok
+test primitive::tuple::tests::stable_tuple_g7_tuple_slice_root_view_gc_exactness_and_parity ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 742 filtered out; finished in 2.92s
+

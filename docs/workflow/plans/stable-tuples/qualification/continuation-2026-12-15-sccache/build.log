@@ -1,0 +1,95 @@
+   Compiling proc-macro2 v1.0.95
+   Compiling unicode-ident v1.0.18
+   Compiling serde_core v1.0.228
+   Compiling serde v1.0.228
+   Compiling thiserror v2.0.12
+   Compiling autocfg v1.5.0
+   Compiling zmij v1.0.23
+   Compiling shlex v1.3.0
+   Compiling num-traits v0.2.19
+   Compiling serde_json v1.0.150
+   Compiling cc v1.2.32
+   Compiling cfg-if v1.0.4
+   Compiling constant_time_eq v0.4.2
+   Compiling arrayvec v0.7.8
+   Compiling quote v1.0.40
+   Compiling libc v0.2.174
+   Compiling syn v2.0.104
+   Compiling hashbrown v0.15.4
+   Compiling equivalent v1.0.2
+   Compiling version_check v0.9.5
+   Compiling num-integer v0.1.46
+   Compiling indexmap v2.10.0
+   Compiling blake3 v1.8.7
+   Compiling toml_write v0.1.2
+   Compiling itoa v1.0.18
+   Compiling memchr v2.7.5
+   Compiling winnow v0.7.15
+   Compiling utf8parse v0.2.2
+   Compiling anstyle-parse v0.2.7
+   Compiling num-bigint v0.4.8
+   Compiling colorchoice v1.0.4
+   Compiling anstyle v1.0.11
+   Compiling thiserror-impl v2.0.12
+   Compiling serde_derive v1.0.228
+   Compiling telos-type-meta-derive v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-type-meta-derive)
+   Compiling is_terminal_polyfill v1.70.1
+   Compiling anstyle-query v1.1.3
+   Compiling anstream v0.6.19
+   Compiling heck v0.5.0
+   Compiling strsim v0.11.1
+   Compiling typenum v1.20.1
+   Compiling clap_lex v0.7.5
+   Compiling bitflags v2.9.1
+   Compiling bitmaps v2.1.0
+   Compiling clap_builder v4.5.42
+   Compiling clap_derive v4.5.41
+   Compiling im v15.1.0
+   Compiling rand_core v0.6.4
+   Compiling getrandom v0.3.3
+   Compiling rustix v1.0.8
+   Compiling telos-common v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-common)
+   Compiling once_cell v1.21.4
+   Compiling linkme-impl v0.3.37
+   Compiling telos-native-meta v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-native-meta)
+   Compiling rand_xoshiro v0.6.0
+   Compiling telos-ast v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-ast)
+   Compiling sized-chunks v0.6.5
+   Compiling errno v0.3.13
+   Compiling slotmap v1.1.1
+   Compiling semver v1.0.28
+   Compiling syn v3.0.3
+   Compiling toml_datetime v0.6.11
+   Compiling serde_spanned v0.6.9
+   Compiling telos-type-meta v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-type-meta)
+   Compiling toml_edit v0.22.27
+   Compiling toml v0.8.23
+   Compiling telos-compiler-artifact v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-compiler-artifact)
+   Compiling telos-modules v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-modules)
+   Compiling clap v4.5.42
+   Compiling unicode-width v0.2.1
+   Compiling linkme v0.3.37
+   Compiling telos-diagnostics v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-diagnostics)
+   Compiling telos-doc v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-doc)
+   Compiling telos-native-surface v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-native-surface)
+   Compiling telos-native-decl v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-native-decl)
+   Compiling tracing-core v0.1.34
+   Compiling telos-type-syntax v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-type-syntax)
+   Compiling tracing-attributes v0.1.30
+   Compiling fastrand v2.4.1
+   Compiling log v0.4.27
+   Compiling jiff-core v0.1.1
+   Compiling pin-project-lite v0.2.16
+   Compiling jiff-tzdb v0.1.8
+   Compiling mio v1.0.4
+   Compiling tempfile v3.23.0
+   Compiling jiff v0.2.37
+   Compiling telos-native-macros v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-native-macros)
+   Compiling tracing v0.1.41
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic)
+   Compiling fs2 v0.4.3
+   Compiling ryu v1.0.23
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-producer-fingerprint)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 2m 26s
+  Executable tests/stable_tuples_corpus.rs (target/debug/deps/stable_tuples_corpus-6e1ab34f814d1985)

@@ -1,0 +1,6 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-producer-fingerprint)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 1m 20s
+  Executable unittests src/lib.rs (target/debug/deps/telos_core-6f7bb476cf206c7e)
+  Executable tests/stable_tuples_corpus.rs (target/debug/deps/stable_tuples_corpus-6e1ab34f814d1985)

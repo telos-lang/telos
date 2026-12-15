@@ -1,0 +1,370 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-producer-fingerprint)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 57.06s
+     Running tests/stable_tuples_corpus.rs (target/debug/deps/stable_tuples_corpus-6e1ab34f814d1985)
+
+running 3 tests
+test stable_tuples_corpus_inventory_matches_canonical_38_migrated_fixtures ... ok
+test stable_tuples_g1_and_g3_differential_oracles_are_present ... ok
+CORPUS PASS negative/closed-target-extra-label.telos (Disabled)
+CORPUS PASS negative/duplicate-fixed-label.telos (Disabled)
+CORPUS PASS negative/float-index.telos (Disabled)
+CORPUS PASS negative/immutable-ordinal.telos (Disabled)
+CORPUS PASS negative/impossible-integer-lookup.telos (Disabled)
+CORPUS PASS negative/impossible-symbol-lookup.telos (Disabled)
+CORPUS PASS negative/incompatible-tail-payload.telos (Disabled)
+CORPUS PASS negative/missing-required-label.telos (Disabled)
+CORPUS PASS negative/positional-projection-of-open-tail.telos (Disabled)
+CORPUS PASS negative/reordered-label-subtyping.telos (Disabled)
+CORPUS PASS negative/reordered-union-projection.telos (Disabled)
+CORPUS PASS negative/unknown-computed-label-prefix.telos (Disabled)
+CORPUS PASS negative/unknown-expansion-prefix.telos (Disabled)
+CORPUS PASS negative/unstable-ordinal.telos (Disabled)
+CORPUS PASS optimization/tuple-fusion.telos (Disabled)
+CORPUS PASS optimization/tuple-fusion.telos (Enabled)
+Traceback (most recent call last):
+  synthetic#16:<root>.telos:10   in <main>
+      let invalid = duplicate(#name)
+  synthetic#16:<root>.telos:7   in duplicate(_)
+× duplicate argument label `name`
+   ╭─[synthetic#16:<root>.telos:7:22]
+ 7 │   return (name: "A", [key]: "B")
+   ·                      ──────────
+   ·                      ╰── duplicate argument label `name`
+   ╰────
+CORPUS PASS runtime-failures/duplicate-computed-label.telos (Disabled)
+Traceback (most recent call last):
+  synthetic#17:<root>.telos:10   in <main>
+      let invalid = duplicate(#name)
+  synthetic#17:<root>.telos:7   in duplicate(_)
+× duplicate argument label `name`
+   ╭─[synthetic#17:<root>.telos:7:22]
+ 7 │   return (name: "A", [key]: "B")
+   ·                      ──────────
+   ·                      ╰── duplicate argument label `name`
+   ╰────
+CORPUS PASS runtime-failures/duplicate-computed-label.telos (Enabled)
+Traceback (most recent call last):
+  synthetic#18:<root>.telos:7   in <main>
+      let invalid = duplicate((name: "B"))
+  synthetic#18:<root>.telos:4   in duplicate(_)
+× duplicate argument label `name`
+   ╭─[synthetic#18:<root>.telos:4:22]
+ 4 │   return (name: "A", **fields)
+   ·                      ────────
+   ·                      ╰── duplicate argument label `name`
+   ╰────
+CORPUS PASS runtime-failures/duplicate-expansion-label.telos (Disabled)
+Traceback (most recent call last):
+  synthetic#19:<root>.telos:7   in <main>
+      let invalid = duplicate((name: "B"))
+  synthetic#19:<root>.telos:4   in duplicate(_)
+× duplicate argument label `name`
+   ╭─[synthetic#19:<root>.telos:4:22]
+ 4 │   return (name: "A", **fields)
+   ·                      ────────
+   ·                      ╰── duplicate argument label `name`
+   ╰────
+CORPUS PASS runtime-failures/duplicate-expansion-label.telos (Enabled)
+CORPUS PASS tuple-construction.telos (Disabled)
+CORPUS PASS tuple-construction.telos (Enabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4718386) panicked at telos-core/tests/stable_tuples_corpus.rs:248:9:
+[tuple-escape-and-forwarding.telos] (Disabled) runtime expectations failed: [
+    "site 2 (CopyRange { start: 1004, end: 1017 }): matched 0/1 occurrences (runtime type mismatch: expected (String, ready: Bool, name: Symbol), got (String, ready: True, name: Symbol))",
+]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+CORPUS FAIL tuple-escape-and-forwarding.telos (Disabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4718386) panicked at telos-core/tests/stable_tuples_corpus.rs:248:9:
+[tuple-escape-and-forwarding.telos] (Enabled) runtime expectations failed: [
+    "site 2 (CopyRange { start: 1004, end: 1017 }): matched 0/1 occurrences (runtime type mismatch: expected (String, ready: Bool, name: Symbol), got (String, ready: True, name: Symbol))",
+]
+CORPUS FAIL tuple-escape-and-forwarding.telos (Enabled)
+CORPUS PASS tuple-evaluation-order.telos (Disabled)
+CORPUS PASS tuple-evaluation-order.telos (Enabled)
+CORPUS PASS tuple-extreme-coordinates.telos (Disabled)
+CORPUS PASS tuple-extreme-coordinates.telos (Enabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4718386) panicked at telos-core/tests/stable_tuples_corpus.rs:211:13:
+[tuple-key-authority.telos] (Disabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#28:<root>: Error const.body-not-static: `const bounds` does not reduce statically: static expression form is not supported by this evaluator slice at CopyRange { start: 1135, end: 1139 }
+
+synthetic#28:<root>: Error type.call.argument_mismatch: argument at position 1 does not match expected parameter type `reader` at CopyRange { start: 1821, end: 1831 }
+
+synthetic#28:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2545, end: 2553 }
+
+synthetic#28:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2633, end: 2641 }
+
+synthetic#28:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2721, end: 2729 }
+
+))
+CORPUS FAIL tuple-key-authority.telos (Disabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4718386) panicked at telos-core/tests/stable_tuples_corpus.rs:211:13:
+[tuple-key-authority.telos] (Enabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#29:<root>: Error const.body-not-static: `const bounds` does not reduce statically: static expression form is not supported by this evaluator slice at CopyRange { start: 1135, end: 1139 }
+
+synthetic#29:<root>: Error type.call.argument_mismatch: argument at position 1 does not match expected parameter type `reader` at CopyRange { start: 1821, end: 1831 }
+
+synthetic#29:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2545, end: 2553 }
+
+synthetic#29:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2633, end: 2641 }
+
+synthetic#29:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2721, end: 2729 }
+
+))
+CORPUS FAIL tuple-key-authority.telos (Enabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4718386) panicked at telos-core/tests/stable_tuples_corpus.rs:114:5:
+[tuple-lookup.telos] (Disabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 47,
+        namespace: Type,
+        status: Fail,
+        message: None,
+        detail: "expected type `Bool | Int | String | Symbol` (TypeId TypeId(851)), got `Tuple::Element` (TypeId TypeId(4937))",
+        directive_range: CopyRange {
+            start: 3436,
+            end: 3477,
+        },
+    },
+]
+CORPUS FAIL tuple-lookup.telos (Disabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4718386) panicked at telos-core/tests/stable_tuples_corpus.rs:114:5:
+[tuple-lookup.telos] (Enabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 47,
+        namespace: Type,
+        status: Fail,
+        message: None,
+        detail: "expected type `Bool | Int | String | Symbol` (TypeId TypeId(851)), got `Tuple::Element` (TypeId TypeId(4937))",
+        directive_range: CopyRange {
+            start: 3436,
+            end: 3477,
+        },
+    },
+]
+CORPUS FAIL tuple-lookup.telos (Enabled)
+Traceback (most recent call last):
+  synthetic#32:<root>.telos:84   in <main>
+      let nestedNone = nestedLookup((Option<Int>::None,))
+  synthetic#32:<root>.telos:79   in nestedLookup(_)
+× internal error (this is a Telos bug, please report): compiler-projected and receiver-derived runtime bindings conflict
+   ╭─[synthetic#32:<root>.telos:79:16]
+79 │   let result = value.at(0)
+   ·                ───────────
+   ·                ╰── internal error (this is a Telos bug, please report): compiler-projected and receiver-derived runtime bindings conflict
+   ╰────
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4718386) panicked at telos-core/tests/stable_tuples_corpus.rs:237:9:
+[tuple-option-results.telos] (Disabled) VM execution failed: Guest(ModuleInitialization(ModuleInitializationError { id: ModuleId { project: Synthetic(SyntheticProjectId(32)), path: <root> }, display_name: "synthetic#32:<root>", source: Some("// Stable Tuples — safe lookup result compatibility after erasure.\n// Target contracts: specs 11, 13, 24, 25.\n// Test actual runtime membership through Any, not just static assignability.\n// No assumption about exact runtime variant TypeDescriptor spelling.\n\ntype Open = (Int, *: String, ready: Bool)\n\nfn intOption(_ value: Any) -> Bool = value is Option<Int>\nfn boolOption(_ value: Any) -> Bool = value is Option<Bool>\nfn mixedOption(_ value: Any) -> Bool = value is Option<String | Bool>\nfn bottomOption(_ value: Any) -> Bool = value is Option<Never>\n\nfn observe(_ value: Open) -> ((Option<Int>, Option<Bool>, Option<String | Bool>, Option<Bool>, Option<Never>), (Bool, Bool, Bool, Bool, Bool)) {\n  /// @expect.type Option<Int>\n  let first = value.at(0)\n\n  /// @expect.type Option<Bool>\n  let last = value.at(-1)\n\n  /// @expect.type Option<String | Bool>\n  let maybe = value.at(2)\n\n  /// @expect.type Option<Bool>\n  let label = value.get(#ready)\n\n  /// @expect.type Option<Never>\n  let missing = value.get(#missing)\n\n  return ((first, last, maybe, label, missing), (intOption(first), boolOption(last), mixedOption(maybe), boolOption(label), bottomOption(missing)))\n}\n\n/// @expect ((Some(1), Some(true), None, Some(true), None), (true, true, true, true, true))\nlet absent = observe((1, ready: true))\n\n/// @expect ((Some(2), Some(false), Some(false), Some(false), None), (true, true, true, true, true))\nlet presentLabel = observe((2, \"a\", ready: false))\n\n/// @expect ((Some(3), Some(true), Some(\"b\"), Some(true), None), (true, true, true, true, true))\nlet presentTail = observe((3, \"a\", \"b\", ready: true))\n\nfn genericHead<***Es>(_ value: Tuple<***Es>) -> Option<Tuple<***Es>::At<0>> {\n  return value.at(0)\n}\n\n/// @expect Some(9)\n/// @expect.type Option<Int>\nlet head = genericHead((9, ready: true))\n\n/// @expect true\nlet headAdmits = intOption(head)\n\n/// @expect None\n/// @expect.type Option<Never>\nlet empty = genericHead(())\n\n/// @expect true\nlet emptyAdmits = bottomOption(empty)\n\n// Both alternatives are inhabited and contribute distinct successful payloads.\ntype TwoPayloads = (Int,) | (String,)\nfn joinedOption(_ value: Any) -> Bool = value is Option<Int | String>\nfn joinedLookup(_ value: TwoPayloads) -> (Option<Int | String>, Bool) {\n  /// @expect.type Option<Int | String>\n  /// @expect.tuple.lookup.presence Guaranteed\n  /// @expect.tuple.lookup.slot Positional(0)\n  let result = value.at(0)\n  return (result, joinedOption(result))\n}\n\n/// @expect (Some(42), true)\nlet joinedInt = joinedLookup((42,))\n\n/// @expect (Some(\"a\"), true)\nlet joinedString = joinedLookup((\"a\",))\n\nfn nestedOption(_ value: Any) -> Bool = value is Option<Option<Int>>\nfn nestedLookup(_ value: (Option<Int>,)) -> (Option<Option<Int>>, Bool) {\n  /// @expect.type Option<Option<Int>>\n  let result = value.at(0)\n  return (result, nestedOption(result))\n}\n\n/// @expect (Some(None), true)\nlet nestedNone = nestedLookup((Option<Int>::None,))\n"), failure: Initializer { cause: Runtime(Internal("compiler-projected and receiver-derived runtime bindings conflict")) }, chain: [ModuleId { project: Synthetic(SyntheticProjectId(32)), path: <root> }] }))
+CORPUS FAIL tuple-option-results.telos (Disabled)
+Traceback (most recent call last):
+  synthetic#33:<root>.telos:84   in <main>
+      let nestedNone = nestedLookup((Option<Int>::None,))
+  synthetic#33:<root>.telos:79   in nestedLookup(_)
+× internal error (this is a Telos bug, please report): compiler-projected and receiver-derived runtime bindings conflict
+   ╭─[synthetic#33:<root>.telos:79:16]
+79 │   let result = value.at(0)
+   ·                ───────────
+   ·                ╰── internal error (this is a Telos bug, please report): compiler-projected and receiver-derived runtime bindings conflict
+   ╰────
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4718386) panicked at telos-core/tests/stable_tuples_corpus.rs:237:9:
+[tuple-option-results.telos] (Enabled) VM execution failed: Guest(ModuleInitialization(ModuleInitializationError { id: ModuleId { project: Synthetic(SyntheticProjectId(33)), path: <root> }, display_name: "synthetic#33:<root>", source: Some("// Stable Tuples — safe lookup result compatibility after erasure.\n// Target contracts: specs 11, 13, 24, 25.\n// Test actual runtime membership through Any, not just static assignability.\n// No assumption about exact runtime variant TypeDescriptor spelling.\n\ntype Open = (Int, *: String, ready: Bool)\n\nfn intOption(_ value: Any) -> Bool = value is Option<Int>\nfn boolOption(_ value: Any) -> Bool = value is Option<Bool>\nfn mixedOption(_ value: Any) -> Bool = value is Option<String | Bool>\nfn bottomOption(_ value: Any) -> Bool = value is Option<Never>\n\nfn observe(_ value: Open) -> ((Option<Int>, Option<Bool>, Option<String | Bool>, Option<Bool>, Option<Never>), (Bool, Bool, Bool, Bool, Bool)) {\n  /// @expect.type Option<Int>\n  let first = value.at(0)\n\n  /// @expect.type Option<Bool>\n  let last = value.at(-1)\n\n  /// @expect.type Option<String | Bool>\n  let maybe = value.at(2)\n\n  /// @expect.type Option<Bool>\n  let label = value.get(#ready)\n\n  /// @expect.type Option<Never>\n  let missing = value.get(#missing)\n\n  return ((first, last, maybe, label, missing), (intOption(first), boolOption(last), mixedOption(maybe), boolOption(label), bottomOption(missing)))\n}\n\n/// @expect ((Some(1), Some(true), None, Some(true), None), (true, true, true, true, true))\nlet absent = observe((1, ready: true))\n\n/// @expect ((Some(2), Some(false), Some(false), Some(false), None), (true, true, true, true, true))\nlet presentLabel = observe((2, \"a\", ready: false))\n\n/// @expect ((Some(3), Some(true), Some(\"b\"), Some(true), None), (true, true, true, true, true))\nlet presentTail = observe((3, \"a\", \"b\", ready: true))\n\nfn genericHead<***Es>(_ value: Tuple<***Es>) -> Option<Tuple<***Es>::At<0>> {\n  return value.at(0)\n}\n\n/// @expect Some(9)\n/// @expect.type Option<Int>\nlet head = genericHead((9, ready: true))\n\n/// @expect true\nlet headAdmits = intOption(head)\n\n/// @expect None\n/// @expect.type Option<Never>\nlet empty = genericHead(())\n\n/// @expect true\nlet emptyAdmits = bottomOption(empty)\n\n// Both alternatives are inhabited and contribute distinct successful payloads.\ntype TwoPayloads = (Int,) | (String,)\nfn joinedOption(_ value: Any) -> Bool = value is Option<Int | String>\nfn joinedLookup(_ value: TwoPayloads) -> (Option<Int | String>, Bool) {\n  /// @expect.type Option<Int | String>\n  /// @expect.tuple.lookup.presence Guaranteed\n  /// @expect.tuple.lookup.slot Positional(0)\n  let result = value.at(0)\n  return (result, joinedOption(result))\n}\n\n/// @expect (Some(42), true)\nlet joinedInt = joinedLookup((42,))\n\n/// @expect (Some(\"a\"), true)\nlet joinedString = joinedLookup((\"a\",))\n\nfn nestedOption(_ value: Any) -> Bool = value is Option<Option<Int>>\nfn nestedLookup(_ value: (Option<Int>,)) -> (Option<Option<Int>>, Bool) {\n  /// @expect.type Option<Option<Int>>\n  let result = value.at(0)\n  return (result, nestedOption(result))\n}\n\n/// @expect (Some(None), true)\nlet nestedNone = nestedLookup((Option<Int>::None,))\n"), failure: Initializer { cause: Runtime(Internal("compiler-projected and receiver-derived runtime bindings conflict")) }, chain: [ModuleId { project: Synthetic(SyntheticProjectId(33)), path: <root> }] }))
+CORPUS FAIL tuple-option-results.telos (Enabled)
+CORPUS PASS tuple-reflection-sequences.telos (Disabled)
+CORPUS PASS tuple-reflection-sequences.telos (Enabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4718386) panicked at telos-core/tests/stable_tuples_corpus.rs:114:5:
+[tuple-rest-capture.telos] (Disabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 18,
+        namespace: Type,
+        status: Blocked,
+        message: None,
+        detail: "actual expression type is Dynamic",
+        directive_range: CopyRange {
+            start: 1815,
+            end: 1838,
+        },
+    },
+]
+CORPUS FAIL tuple-rest-capture.telos (Disabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4718386) panicked at telos-core/tests/stable_tuples_corpus.rs:114:5:
+[tuple-rest-capture.telos] (Enabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 18,
+        namespace: Type,
+        status: Blocked,
+        message: None,
+        detail: "actual expression type is Dynamic",
+        directive_range: CopyRange {
+            start: 1815,
+            end: 1838,
+        },
+    },
+]
+CORPUS FAIL tuple-rest-capture.telos (Enabled)
+CORPUS PASS tuple-runtime-errors.telos (Disabled)
+CORPUS PASS tuple-runtime-errors.telos (Enabled)
+CORPUS PASS tuple-slicing.telos (Disabled)
+CORPUS PASS tuple-slicing.telos (Enabled)
+CORPUS PASS tuple-static-construction-keys.telos (Disabled)
+CORPUS PASS tuple-static-construction-keys.telos (Enabled)
+CORPUS PASS tuple-static-evaluation.telos (Disabled)
+CORPUS PASS tuple-static-evaluation.telos (Enabled)
+CORPUS PASS tuple-structural-projection.telos (Disabled)
+CORPUS PASS tuple-structural-projection.telos (Enabled)
+CORPUS PASS tuple-subtyping.telos (Disabled)
+CORPUS PASS tuple-subtyping.telos (Enabled)
+CORPUS PASS tuple-type-members-and-generics.telos (Disabled)
+CORPUS PASS tuple-type-members-and-generics.telos (Enabled)
+CORPUS PASS tuple-type-reflection.telos (Disabled)
+CORPUS PASS tuple-type-reflection.telos (Enabled)
+CORPUS PASS tuple-union-receivers.telos (Disabled)
+CORPUS PASS tuple-union-receivers.telos (Enabled)
+CORPUS PASS tuple-unit-and-bottom.telos (Disabled)
+CORPUS PASS tuple-unit-and-bottom.telos (Enabled)
+CORPUS PASS tuple-value-identity.telos (Disabled)
+CORPUS PASS tuple-value-identity.telos (Enabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4718386) panicked at telos-core/tests/stable_tuples_corpus.rs:211:13:
+[tuple-variadic-lanes.telos] (Disabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#60:<root>: Error name.unresolved: unresolved name `positional` at CopyRange { start: 697, end: 707 }
+
+synthetic#60:<root>: Error name.unresolved: unresolved name `labeled` at CopyRange { start: 865, end: 872 }
+
+synthetic#60:<root>: Error type.generic.inference_conflict: generic argument constraints conflict at CopyRange { start: 1420, end: 1425 }
+
+))
+CORPUS FAIL tuple-variadic-lanes.telos (Disabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4718386) panicked at telos-core/tests/stable_tuples_corpus.rs:211:13:
+[tuple-variadic-lanes.telos] (Enabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#61:<root>: Error name.unresolved: unresolved name `positional` at CopyRange { start: 697, end: 707 }
+
+synthetic#61:<root>: Error name.unresolved: unresolved name `labeled` at CopyRange { start: 865, end: 872 }
+
+synthetic#61:<root>: Error type.generic.inference_conflict: generic argument constraints conflict at CopyRange { start: 1420, end: 1425 }
+
+))
+CORPUS FAIL tuple-variadic-lanes.telos (Enabled)
+CORPUS SUMMARY: 50 passed, 12 failed
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4718386) panicked at telos-core/tests/stable_tuples_corpus.rs:466:5:
+corpus failures:
+tuple-escape-and-forwarding.telos (Disabled): [tuple-escape-and-forwarding.telos] (Disabled) runtime expectations failed: [
+    "site 2 (CopyRange { start: 1004, end: 1017 }): matched 0/1 occurrences (runtime type mismatch: expected (String, ready: Bool, name: Symbol), got (String, ready: True, name: Symbol))",
+]
+tuple-escape-and-forwarding.telos (Enabled): [tuple-escape-and-forwarding.telos] (Enabled) runtime expectations failed: [
+    "site 2 (CopyRange { start: 1004, end: 1017 }): matched 0/1 occurrences (runtime type mismatch: expected (String, ready: Bool, name: Symbol), got (String, ready: True, name: Symbol))",
+]
+tuple-key-authority.telos (Disabled): [tuple-key-authority.telos] (Disabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#28:<root>: Error const.body-not-static: `const bounds` does not reduce statically: static expression form is not supported by this evaluator slice at CopyRange { start: 1135, end: 1139 }
+
+synthetic#28:<root>: Error type.call.argument_mismatch: argument at position 1 does not match expected parameter type `reader` at CopyRange { start: 1821, end: 1831 }
+
+synthetic#28:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2545, end: 2553 }
+
+synthetic#28:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2633, end: 2641 }
+
+synthetic#28:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2721, end: 2729 }
+
+))
+tuple-key-authority.telos (Enabled): [tuple-key-authority.telos] (Enabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#29:<root>: Error const.body-not-static: `const bounds` does not reduce statically: static expression form is not supported by this evaluator slice at CopyRange { start: 1135, end: 1139 }
+
+synthetic#29:<root>: Error type.call.argument_mismatch: argument at position 1 does not match expected parameter type `reader` at CopyRange { start: 1821, end: 1831 }
+
+synthetic#29:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2545, end: 2553 }
+
+synthetic#29:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2633, end: 2641 }
+
+synthetic#29:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2721, end: 2729 }
+
+))
+tuple-lookup.telos (Disabled): [tuple-lookup.telos] (Disabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 47,
+        namespace: Type,
+        status: Fail,
+        message: None,
+        detail: "expected type `Bool | Int | String | Symbol` (TypeId TypeId(851)), got `Tuple::Element` (TypeId TypeId(4937))",
+        directive_range: CopyRange {
+            start: 3436,
+            end: 3477,
+        },
+    },
+]
+tuple-lookup.telos (Enabled): [tuple-lookup.telos] (Enabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 47,
+        namespace: Type,
+        status: Fail,
+        message: None,
+        detail: "expected type `Bool | Int | String | Symbol` (TypeId TypeId(851)), got `Tuple::Element` (TypeId TypeId(4937))",
+        directive_range: CopyRange {
+            start: 3436,
+            end: 3477,
+        },
+    },
+]
+tuple-option-results.telos (Disabled): [tuple-option-results.telos] (Disabled) VM execution failed: Guest(ModuleInitialization(ModuleInitializationError { id: ModuleId { project: Synthetic(SyntheticProjectId(32)), path: <root> }, display_name: "synthetic#32:<root>", source: Some("// Stable Tuples — safe lookup result compatibility after erasure.\n// Target contracts: specs 11, 13, 24, 25.\n// Test actual runtime membership through Any, not just static assignability.\n// No assumption about exact runtime variant TypeDescriptor spelling.\n\ntype Open = (Int, *: String, ready: Bool)\n\nfn intOption(_ value: Any) -> Bool = value is Option<Int>\nfn boolOption(_ value: Any) -> Bool = value is Option<Bool>\nfn mixedOption(_ value: Any) -> Bool = value is Option<String | Bool>\nfn bottomOption(_ value: Any) -> Bool = value is Option<Never>\n\nfn observe(_ value: Open) -> ((Option<Int>, Option<Bool>, Option<String | Bool>, Option<Bool>, Option<Never>), (Bool, Bool, Bool, Bool, Bool)) {\n  /// @expect.type Option<Int>\n  let first = value.at(0)\n\n  /// @expect.type Option<Bool>\n  let last = value.at(-1)\n\n  /// @expect.type Option<String | Bool>\n  let maybe = value.at(2)\n\n  /// @expect.type Option<Bool>\n  let label = value.get(#ready)\n\n  /// @expect.type Option<Never>\n  let missing = value.get(#missing)\n\n  return ((first, last, maybe, label, missing), (intOption(first), boolOption(last), mixedOption(maybe), boolOption(label), bottomOption(missing)))\n}\n\n/// @expect ((Some(1), Some(true), None, Some(true), None), (true, true, true, true, true))\nlet absent = observe((1, ready: true))\n\n/// @expect ((Some(2), Some(false), Some(false), Some(false), None), (true, true, true, true, true))\nlet presentLabel = observe((2, \"a\", ready: false))\n\n/// @expect ((Some(3), Some(true), Some(\"b\"), Some(true), None), (true, true, true, true, true))\nlet presentTail = observe((3, \"a\", \"b\", ready: true))\n\nfn genericHead<***Es>(_ value: Tuple<***Es>) -> Option<Tuple<***Es>::At<0>> {\n  return value.at(0)\n}\n\n/// @expect Some(9)\n/// @expect.type Option<Int>\nlet head = genericHead((9, ready: true))\n\n/// @expect true\nlet headAdmits = intOption(head)\n\n/// @expect None\n/// @expect.type Option<Never>\nlet empty = genericHead(())\n\n/// @expect true\nlet emptyAdmits = bottomOption(empty)\n\n// Both alternatives are inhabited and contribute distinct successful payloads.\ntype TwoPayloads = (Int,) | (String,)\nfn joinedOption(_ value: Any) -> Bool = value is Option<Int | String>\nfn joinedLookup(_ value: TwoPayloads) -> (Option<Int | String>, Bool) {\n  /// @expect.type Option<Int | String>\n  /// @expect.tuple.lookup.presence Guaranteed\n  /// @expect.tuple.lookup.slot Positional(0)\n  let result = value.at(0)\n  return (result, joinedOption(result))\n}\n\n/// @expect (Some(42), true)\nlet joinedInt = joinedLookup((42,))\n\n/// @expect (Some(\"a\"), true)\nlet joinedString = joinedLookup((\"a\",))\n\nfn nestedOption(_ value: Any) -> Bool = value is Option<Option<Int>>\nfn nestedLookup(_ value: (Option<Int>,)) -> (Option<Option<Int>>, Bool) {\n  /// @expect.type Option<Option<Int>>\n  let result = value.at(0)\n  return (result, nestedOption(result))\n}\n\n/// @expect (Some(None), true)\nlet nestedNone = nestedLookup((Option<Int>::None,))\n"), failure: Initializer { cause: Runtime(Internal("compiler-projected and receiver-derived runtime bindings conflict")) }, chain: [ModuleId { project: Synthetic(SyntheticProjectId(32)), path: <root> }] }))
+tuple-option-results.telos (Enabled): [tuple-option-results.telos] (Enabled) VM execution failed: Guest(ModuleInitialization(ModuleInitializationError { id: ModuleId { project: Synthetic(SyntheticProjectId(33)), path: <root> }, display_name: "synthetic#33:<root>", source: Some("// Stable Tuples — safe lookup result compatibility after erasure.\n// Target contracts: specs 11, 13, 24, 25.\n// Test actual runtime membership through Any, not just static assignability.\n// No assumption about exact runtime variant TypeDescriptor spelling.\n\ntype Open = (Int, *: String, ready: Bool)\n\nfn intOption(_ value: Any) -> Bool = value is Option<Int>\nfn boolOption(_ value: Any) -> Bool = value is Option<Bool>\nfn mixedOption(_ value: Any) -> Bool = value is Option<String | Bool>\nfn bottomOption(_ value: Any) -> Bool = value is Option<Never>\n\nfn observe(_ value: Open) -> ((Option<Int>, Option<Bool>, Option<String | Bool>, Option<Bool>, Option<Never>), (Bool, Bool, Bool, Bool, Bool)) {\n  /// @expect.type Option<Int>\n  let first = value.at(0)\n\n  /// @expect.type Option<Bool>\n  let last = value.at(-1)\n\n  /// @expect.type Option<String | Bool>\n  let maybe = value.at(2)\n\n  /// @expect.type Option<Bool>\n  let label = value.get(#ready)\n\n  /// @expect.type Option<Never>\n  let missing = value.get(#missing)\n\n  return ((first, last, maybe, label, missing), (intOption(first), boolOption(last), mixedOption(maybe), boolOption(label), bottomOption(missing)))\n}\n\n/// @expect ((Some(1), Some(true), None, Some(true), None), (true, true, true, true, true))\nlet absent = observe((1, ready: true))\n\n/// @expect ((Some(2), Some(false), Some(false), Some(false), None), (true, true, true, true, true))\nlet presentLabel = observe((2, \"a\", ready: false))\n\n/// @expect ((Some(3), Some(true), Some(\"b\"), Some(true), None), (true, true, true, true, true))\nlet presentTail = observe((3, \"a\", \"b\", ready: true))\n\nfn genericHead<***Es>(_ value: Tuple<***Es>) -> Option<Tuple<***Es>::At<0>> {\n  return value.at(0)\n}\n\n/// @expect Some(9)\n/// @expect.type Option<Int>\nlet head = genericHead((9, ready: true))\n\n/// @expect true\nlet headAdmits = intOption(head)\n\n/// @expect None\n/// @expect.type Option<Never>\nlet empty = genericHead(())\n\n/// @expect true\nlet emptyAdmits = bottomOption(empty)\n\n// Both alternatives are inhabited and contribute distinct successful payloads.\ntype TwoPayloads = (Int,) | (String,)\nfn joinedOption(_ value: Any) -> Bool = value is Option<Int | String>\nfn joinedLookup(_ value: TwoPayloads) -> (Option<Int | String>, Bool) {\n  /// @expect.type Option<Int | String>\n  /// @expect.tuple.lookup.presence Guaranteed\n  /// @expect.tuple.lookup.slot Positional(0)\n  let result = value.at(0)\n  return (result, joinedOption(result))\n}\n\n/// @expect (Some(42), true)\nlet joinedInt = joinedLookup((42,))\n\n/// @expect (Some(\"a\"), true)\nlet joinedString = joinedLookup((\"a\",))\n\nfn nestedOption(_ value: Any) -> Bool = value is Option<Option<Int>>\nfn nestedLookup(_ value: (Option<Int>,)) -> (Option<Option<Int>>, Bool) {\n  /// @expect.type Option<Option<Int>>\n  let result = value.at(0)\n  return (result, nestedOption(result))\n}\n\n/// @expect (Some(None), true)\nlet nestedNone = nestedLookup((Option<Int>::None,))\n"), failure: Initializer { cause: Runtime(Internal("compiler-projected and receiver-derived runtime bindings conflict")) }, chain: [ModuleId { project: Synthetic(SyntheticProjectId(33)), path: <root> }] }))
+tuple-rest-capture.telos (Disabled): [tuple-rest-capture.telos] (Disabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 18,
+        namespace: Type,
+        status: Blocked,
+        message: None,
+        detail: "actual expression type is Dynamic",
+        directive_range: CopyRange {
+            start: 1815,
+            end: 1838,
+        },
+    },
+]
+tuple-rest-capture.telos (Enabled): [tuple-rest-capture.telos] (Enabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 18,
+        namespace: Type,
+        status: Blocked,
+        message: None,
+        detail: "actual expression type is Dynamic",
+        directive_range: CopyRange {
+            start: 1815,
+            end: 1838,
+        },
+    },
+]
+tuple-variadic-lanes.telos (Disabled): [tuple-variadic-lanes.telos] (Disabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#60:<root>: Error name.unresolved: unresolved name `positional` at CopyRange { start: 697, end: 707 }
+
+synthetic#60:<root>: Error name.unresolved: unresolved name `labeled` at CopyRange { start: 865, end: 872 }
+
+synthetic#60:<root>: Error type.generic.inference_conflict: generic argument constraints conflict at CopyRange { start: 1420, end: 1425 }
+
+))
+tuple-variadic-lanes.telos (Enabled): [tuple-variadic-lanes.telos] (Enabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#61:<root>: Error name.unresolved: unresolved name `positional` at CopyRange { start: 697, end: 707 }
+
+synthetic#61:<root>: Error name.unresolved: unresolved name `labeled` at CopyRange { start: 865, end: 872 }
+
+synthetic#61:<root>: Error type.generic.inference_conflict: generic argument constraints conflict at CopyRange { start: 1420, end: 1425 }
+
+))
+test stable_tuples_corpus_passes_in_both_product_optimization_modes ... FAILED
+
+failures:
+
+failures:
+    stable_tuples_corpus_passes_in_both_product_optimization_modes
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 50.40s
+
+error: test failed, to rerun pass `-p telos-core --test stable-tuples-corpus`

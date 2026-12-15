@@ -1,0 +1,704 @@
+
+running 3 tests
+test stable_tuples_corpus_inventory_matches_canonical_38_migrated_fixtures ... ok
+test stable_tuples_g1_and_g3_differential_oracles_are_present ... ok
+CORPUS PASS negative/closed-target-extra-label.telos (Disabled)
+CORPUS PASS negative/duplicate-fixed-label.telos (Disabled)
+CORPUS PASS negative/float-index.telos (Disabled)
+CORPUS PASS negative/immutable-ordinal.telos (Disabled)
+CORPUS PASS negative/impossible-integer-lookup.telos (Disabled)
+CORPUS PASS negative/impossible-symbol-lookup.telos (Disabled)
+CORPUS PASS negative/incompatible-tail-payload.telos (Disabled)
+CORPUS PASS negative/missing-required-label.telos (Disabled)
+CORPUS PASS negative/positional-projection-of-open-tail.telos (Disabled)
+CORPUS PASS negative/reordered-label-subtyping.telos (Disabled)
+CORPUS PASS negative/reordered-union-projection.telos (Disabled)
+CORPUS PASS negative/unknown-computed-label-prefix.telos (Disabled)
+CORPUS PASS negative/unknown-expansion-prefix.telos (Disabled)
+CORPUS PASS negative/unstable-ordinal.telos (Disabled)
+CORPUS PASS optimization/tuple-fusion.telos (Disabled)
+CORPUS PASS optimization/tuple-fusion.telos (Enabled)
+Traceback (most recent call last):
+  synthetic#16:<root>.telos:10   in <main>
+      let invalid = duplicate(#name)
+  synthetic#16:<root>.telos:7   in duplicate(_)
+× duplicate argument label `name`
+   ╭─[synthetic#16:<root>.telos:7:22]
+ 7 │   return (name: "A", [key]: "B")
+   ·                      ──────────
+   ·                      ╰── duplicate argument label `name`
+   ╰────
+CORPUS PASS runtime-failures/duplicate-computed-label.telos (Disabled)
+Traceback (most recent call last):
+  synthetic#17:<root>.telos:10   in <main>
+      let invalid = duplicate(#name)
+  synthetic#17:<root>.telos:7   in duplicate(_)
+× duplicate argument label `name`
+   ╭─[synthetic#17:<root>.telos:7:22]
+ 7 │   return (name: "A", [key]: "B")
+   ·                      ──────────
+   ·                      ╰── duplicate argument label `name`
+   ╰────
+CORPUS PASS runtime-failures/duplicate-computed-label.telos (Enabled)
+Traceback (most recent call last):
+  synthetic#18:<root>.telos:7   in <main>
+      let invalid = duplicate((name: "B"))
+  synthetic#18:<root>.telos:4   in duplicate(_)
+× duplicate argument label `name`
+   ╭─[synthetic#18:<root>.telos:4:22]
+ 4 │   return (name: "A", **fields)
+   ·                      ────────
+   ·                      ╰── duplicate argument label `name`
+   ╰────
+CORPUS PASS runtime-failures/duplicate-expansion-label.telos (Disabled)
+Traceback (most recent call last):
+  synthetic#19:<root>.telos:7   in <main>
+      let invalid = duplicate((name: "B"))
+  synthetic#19:<root>.telos:4   in duplicate(_)
+× duplicate argument label `name`
+   ╭─[synthetic#19:<root>.telos:4:22]
+ 4 │   return (name: "A", **fields)
+   ·                      ────────
+   ·                      ╰── duplicate argument label `name`
+   ╰────
+CORPUS PASS runtime-failures/duplicate-expansion-label.telos (Enabled)
+CORPUS PASS tuple-construction.telos (Disabled)
+CORPUS PASS tuple-construction.telos (Enabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4649806) panicked at telos-core/tests/stable_tuples_corpus.rs:248:9:
+[tuple-escape-and-forwarding.telos] (Disabled) runtime expectations failed: [
+    "site 2 (CopyRange { start: 1004, end: 1017 }): matched 0/1 occurrences (runtime type mismatch: expected (String, ready: Bool, name: Symbol), got (String, ready: True, name: Symbol))",
+]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+CORPUS FAIL tuple-escape-and-forwarding.telos (Disabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4649806) panicked at telos-core/tests/stable_tuples_corpus.rs:248:9:
+[tuple-escape-and-forwarding.telos] (Enabled) runtime expectations failed: [
+    "site 2 (CopyRange { start: 1004, end: 1017 }): matched 0/1 occurrences (runtime type mismatch: expected (String, ready: Bool, name: Symbol), got (String, ready: True, name: Symbol))",
+]
+CORPUS FAIL tuple-escape-and-forwarding.telos (Enabled)
+CORPUS PASS tuple-evaluation-order.telos (Disabled)
+CORPUS PASS tuple-evaluation-order.telos (Enabled)
+CORPUS PASS tuple-extreme-coordinates.telos (Disabled)
+CORPUS PASS tuple-extreme-coordinates.telos (Enabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4649806) panicked at telos-core/tests/stable_tuples_corpus.rs:211:13:
+[tuple-key-authority.telos] (Disabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#28:<root>: Error const.body-not-static: `const bounds` does not reduce statically: static expression form is not supported by this evaluator slice at CopyRange { start: 1135, end: 1139 }
+
+synthetic#28:<root>: Error type.call.argument_mismatch: argument at position 1 does not match expected parameter type `reader` at CopyRange { start: 1821, end: 1831 }
+
+synthetic#28:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2545, end: 2553 }
+
+synthetic#28:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2633, end: 2641 }
+
+synthetic#28:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2721, end: 2729 }
+
+))
+CORPUS FAIL tuple-key-authority.telos (Disabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4649806) panicked at telos-core/tests/stable_tuples_corpus.rs:211:13:
+[tuple-key-authority.telos] (Enabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#29:<root>: Error const.body-not-static: `const bounds` does not reduce statically: static expression form is not supported by this evaluator slice at CopyRange { start: 1135, end: 1139 }
+
+synthetic#29:<root>: Error type.call.argument_mismatch: argument at position 1 does not match expected parameter type `reader` at CopyRange { start: 1821, end: 1831 }
+
+synthetic#29:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2545, end: 2553 }
+
+synthetic#29:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2633, end: 2641 }
+
+synthetic#29:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2721, end: 2729 }
+
+))
+CORPUS FAIL tuple-key-authority.telos (Enabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4649806) panicked at telos-core/tests/stable_tuples_corpus.rs:114:5:
+[tuple-lookup.telos] (Disabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 47,
+        namespace: Type,
+        status: Fail,
+        message: None,
+        detail: "expected type `Bool | Int | String | Symbol` (TypeId TypeId(851)), got `Tuple::Element` (TypeId TypeId(4937))",
+        directive_range: CopyRange {
+            start: 3436,
+            end: 3477,
+        },
+    },
+]
+CORPUS FAIL tuple-lookup.telos (Disabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4649806) panicked at telos-core/tests/stable_tuples_corpus.rs:114:5:
+[tuple-lookup.telos] (Enabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 47,
+        namespace: Type,
+        status: Fail,
+        message: None,
+        detail: "expected type `Bool | Int | String | Symbol` (TypeId TypeId(851)), got `Tuple::Element` (TypeId TypeId(4937))",
+        directive_range: CopyRange {
+            start: 3436,
+            end: 3477,
+        },
+    },
+]
+CORPUS FAIL tuple-lookup.telos (Enabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4649806) panicked at telos-core/tests/stable_tuples_corpus.rs:211:13:
+[tuple-option-results.telos] (Disabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#32:<root>: Error type.return.mismatch: returned value is not assignable to method's declared return type at CopyRange { start: 2408, end: 2445 }
+
+))
+CORPUS FAIL tuple-option-results.telos (Disabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4649806) panicked at telos-core/tests/stable_tuples_corpus.rs:211:13:
+[tuple-option-results.telos] (Enabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#33:<root>: Error type.return.mismatch: returned value is not assignable to method's declared return type at CopyRange { start: 2408, end: 2445 }
+
+))
+CORPUS FAIL tuple-option-results.telos (Enabled)
+CORPUS PASS tuple-reflection-sequences.telos (Disabled)
+CORPUS PASS tuple-reflection-sequences.telos (Enabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4649806) panicked at telos-core/tests/stable_tuples_corpus.rs:114:5:
+[tuple-rest-capture.telos] (Disabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 18,
+        namespace: Type,
+        status: Blocked,
+        message: None,
+        detail: "actual expression type is Dynamic",
+        directive_range: CopyRange {
+            start: 1815,
+            end: 1838,
+        },
+    },
+]
+CORPUS FAIL tuple-rest-capture.telos (Disabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4649806) panicked at telos-core/tests/stable_tuples_corpus.rs:114:5:
+[tuple-rest-capture.telos] (Enabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 18,
+        namespace: Type,
+        status: Blocked,
+        message: None,
+        detail: "actual expression type is Dynamic",
+        directive_range: CopyRange {
+            start: 1815,
+            end: 1838,
+        },
+    },
+]
+CORPUS FAIL tuple-rest-capture.telos (Enabled)
+CORPUS PASS tuple-runtime-errors.telos (Disabled)
+CORPUS PASS tuple-runtime-errors.telos (Enabled)
+CORPUS PASS tuple-slicing.telos (Disabled)
+CORPUS PASS tuple-slicing.telos (Enabled)
+CORPUS PASS tuple-static-construction-keys.telos (Disabled)
+CORPUS PASS tuple-static-construction-keys.telos (Enabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4649806) panicked at telos-core/tests/stable_tuples_corpus.rs:114:5:
+[tuple-static-evaluation.telos] (Disabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 1,
+        namespace: ValueStatic,
+        status: Fail,
+        message: None,
+        detail: "static value mismatch: expected `Tuple([TuplePatternElement { label: None, pattern: Int(3) }, TuplePatternElement { label: None, pattern: String(\"static\") }, TuplePatternElement { label: Some(\"name\"), pattern: Symbol(\"key\") }])`, got `Tuple(StaticTupleId(0))`",
+        directive_range: CopyRange {
+            start: 380,
+            end: 426,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 5,
+        namespace: ValueStatic,
+        status: Fail,
+        message: None,
+        detail: "static value mismatch: expected `Tuple([TuplePatternElement { label: None, pattern: String(\"static\") }, TuplePatternElement { label: Some(\"name\"), pattern: Symbol(\"key\") }])`, got `Tuple(StaticTupleId(2147483648))`",
+        directive_range: CopyRange {
+            start: 612,
+            end: 655,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 7,
+        namespace: ValueStatic,
+        status: Blocked,
+        message: None,
+        detail: "static constant `staticMissing` has no evaluated static value",
+        directive_range: CopyRange {
+            start: 729,
+            end: 754,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 9,
+        namespace: ValueStatic,
+        status: Fail,
+        message: None,
+        detail: "static value mismatch: expected `Tuple([TuplePatternElement { label: None, pattern: Int(3) }, TuplePatternElement { label: None, pattern: String(\"static\") }, TuplePatternElement { label: Some(\"name\"), pattern: Symbol(\"key\") }, TuplePatternElement { label: Some(\"ready\"), pattern: Bool(true) }])`, got `Tuple(StaticTupleId(1))`",
+        directive_range: CopyRange {
+            start: 860,
+            end: 919,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 15,
+        namespace: ValueStatic,
+        status: Fail,
+        message: None,
+        detail: "static value mismatch: expected `Tuple([TuplePatternElement { label: None, pattern: String(\"static\") }, TuplePatternElement { label: Some(\"name\"), pattern: Symbol(\"key\") }])`, got `Tuple(StaticTupleId(2147483648))`",
+        directive_range: CopyRange {
+            start: 1244,
+            end: 1287,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 17,
+        namespace: ValueStatic,
+        status: Fail,
+        message: None,
+        detail: "static value mismatch: expected `Tuple([TuplePatternElement { label: None, pattern: Int(3) }, TuplePatternElement { label: None, pattern: String(\"static\") }])`, got `Tuple(StaticTupleId(2147483650))`",
+        directive_range: CopyRange {
+            start: 1365,
+            end: 1399,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 19,
+        namespace: ValueStatic,
+        status: Fail,
+        message: None,
+        detail: "static value mismatch: expected `Tuple([TuplePatternElement { label: Some(\"name\"), pattern: Symbol(\"key\") }])`, got `Tuple(StaticTupleId(2147483649))`",
+        directive_range: CopyRange {
+            start: 1487,
+            end: 1520,
+        },
+    },
+]
+CORPUS FAIL tuple-static-evaluation.telos (Disabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4649806) panicked at telos-core/tests/stable_tuples_corpus.rs:114:5:
+[tuple-static-evaluation.telos] (Enabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 1,
+        namespace: ValueStatic,
+        status: Fail,
+        message: None,
+        detail: "static value mismatch: expected `Tuple([TuplePatternElement { label: None, pattern: Int(3) }, TuplePatternElement { label: None, pattern: String(\"static\") }, TuplePatternElement { label: Some(\"name\"), pattern: Symbol(\"key\") }])`, got `Tuple(StaticTupleId(0))`",
+        directive_range: CopyRange {
+            start: 380,
+            end: 426,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 5,
+        namespace: ValueStatic,
+        status: Fail,
+        message: None,
+        detail: "static value mismatch: expected `Tuple([TuplePatternElement { label: None, pattern: String(\"static\") }, TuplePatternElement { label: Some(\"name\"), pattern: Symbol(\"key\") }])`, got `Tuple(StaticTupleId(2147483648))`",
+        directive_range: CopyRange {
+            start: 612,
+            end: 655,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 7,
+        namespace: ValueStatic,
+        status: Blocked,
+        message: None,
+        detail: "static constant `staticMissing` has no evaluated static value",
+        directive_range: CopyRange {
+            start: 729,
+            end: 754,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 9,
+        namespace: ValueStatic,
+        status: Fail,
+        message: None,
+        detail: "static value mismatch: expected `Tuple([TuplePatternElement { label: None, pattern: Int(3) }, TuplePatternElement { label: None, pattern: String(\"static\") }, TuplePatternElement { label: Some(\"name\"), pattern: Symbol(\"key\") }, TuplePatternElement { label: Some(\"ready\"), pattern: Bool(true) }])`, got `Tuple(StaticTupleId(1))`",
+        directive_range: CopyRange {
+            start: 860,
+            end: 919,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 15,
+        namespace: ValueStatic,
+        status: Fail,
+        message: None,
+        detail: "static value mismatch: expected `Tuple([TuplePatternElement { label: None, pattern: String(\"static\") }, TuplePatternElement { label: Some(\"name\"), pattern: Symbol(\"key\") }])`, got `Tuple(StaticTupleId(2147483648))`",
+        directive_range: CopyRange {
+            start: 1244,
+            end: 1287,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 17,
+        namespace: ValueStatic,
+        status: Fail,
+        message: None,
+        detail: "static value mismatch: expected `Tuple([TuplePatternElement { label: None, pattern: Int(3) }, TuplePatternElement { label: None, pattern: String(\"static\") }])`, got `Tuple(StaticTupleId(2147483650))`",
+        directive_range: CopyRange {
+            start: 1365,
+            end: 1399,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 19,
+        namespace: ValueStatic,
+        status: Fail,
+        message: None,
+        detail: "static value mismatch: expected `Tuple([TuplePatternElement { label: Some(\"name\"), pattern: Symbol(\"key\") }])`, got `Tuple(StaticTupleId(2147483649))`",
+        directive_range: CopyRange {
+            start: 1487,
+            end: 1520,
+        },
+    },
+]
+CORPUS FAIL tuple-static-evaluation.telos (Enabled)
+CORPUS PASS tuple-structural-projection.telos (Disabled)
+CORPUS PASS tuple-structural-projection.telos (Enabled)
+CORPUS PASS tuple-subtyping.telos (Disabled)
+CORPUS PASS tuple-subtyping.telos (Enabled)
+CORPUS PASS tuple-type-members-and-generics.telos (Disabled)
+CORPUS PASS tuple-type-members-and-generics.telos (Enabled)
+CORPUS PASS tuple-type-reflection.telos (Disabled)
+CORPUS PASS tuple-type-reflection.telos (Enabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4649806) panicked at telos-core/tests/stable_tuples_corpus.rs:211:13:
+[tuple-union-receivers.telos] (Disabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#54:<root>: Error type.return.mismatch: returned value is not assignable to method's declared return type at CopyRange { start: 1290, end: 1301 }
+
+synthetic#54:<root>: Error type.return.mismatch: returned value is not assignable to method's declared return type at CopyRange { start: 1789, end: 1801 }
+
+))
+CORPUS FAIL tuple-union-receivers.telos (Disabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4649806) panicked at telos-core/tests/stable_tuples_corpus.rs:211:13:
+[tuple-union-receivers.telos] (Enabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#55:<root>: Error type.return.mismatch: returned value is not assignable to method's declared return type at CopyRange { start: 1290, end: 1301 }
+
+synthetic#55:<root>: Error type.return.mismatch: returned value is not assignable to method's declared return type at CopyRange { start: 1789, end: 1801 }
+
+))
+CORPUS FAIL tuple-union-receivers.telos (Enabled)
+CORPUS PASS tuple-unit-and-bottom.telos (Disabled)
+CORPUS PASS tuple-unit-and-bottom.telos (Enabled)
+CORPUS PASS tuple-value-identity.telos (Disabled)
+CORPUS PASS tuple-value-identity.telos (Enabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4649806) panicked at telos-core/tests/stable_tuples_corpus.rs:211:13:
+[tuple-variadic-lanes.telos] (Disabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#60:<root>: Error name.unresolved: unresolved name `positional` at CopyRange { start: 697, end: 707 }
+
+synthetic#60:<root>: Error name.unresolved: unresolved name `labeled` at CopyRange { start: 865, end: 872 }
+
+synthetic#60:<root>: Error type.generic.inference_conflict: generic argument constraints conflict at CopyRange { start: 1420, end: 1425 }
+
+))
+CORPUS FAIL tuple-variadic-lanes.telos (Disabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4649806) panicked at telos-core/tests/stable_tuples_corpus.rs:211:13:
+[tuple-variadic-lanes.telos] (Enabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#61:<root>: Error name.unresolved: unresolved name `positional` at CopyRange { start: 697, end: 707 }
+
+synthetic#61:<root>: Error name.unresolved: unresolved name `labeled` at CopyRange { start: 865, end: 872 }
+
+synthetic#61:<root>: Error type.generic.inference_conflict: generic argument constraints conflict at CopyRange { start: 1420, end: 1425 }
+
+))
+CORPUS FAIL tuple-variadic-lanes.telos (Enabled)
+CORPUS SUMMARY: 46 passed, 16 failed
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4649806) panicked at telos-core/tests/stable_tuples_corpus.rs:466:5:
+corpus failures:
+tuple-escape-and-forwarding.telos (Disabled): [tuple-escape-and-forwarding.telos] (Disabled) runtime expectations failed: [
+    "site 2 (CopyRange { start: 1004, end: 1017 }): matched 0/1 occurrences (runtime type mismatch: expected (String, ready: Bool, name: Symbol), got (String, ready: True, name: Symbol))",
+]
+tuple-escape-and-forwarding.telos (Enabled): [tuple-escape-and-forwarding.telos] (Enabled) runtime expectations failed: [
+    "site 2 (CopyRange { start: 1004, end: 1017 }): matched 0/1 occurrences (runtime type mismatch: expected (String, ready: Bool, name: Symbol), got (String, ready: True, name: Symbol))",
+]
+tuple-key-authority.telos (Disabled): [tuple-key-authority.telos] (Disabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#28:<root>: Error const.body-not-static: `const bounds` does not reduce statically: static expression form is not supported by this evaluator slice at CopyRange { start: 1135, end: 1139 }
+
+synthetic#28:<root>: Error type.call.argument_mismatch: argument at position 1 does not match expected parameter type `reader` at CopyRange { start: 1821, end: 1831 }
+
+synthetic#28:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2545, end: 2553 }
+
+synthetic#28:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2633, end: 2641 }
+
+synthetic#28:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2721, end: 2729 }
+
+))
+tuple-key-authority.telos (Enabled): [tuple-key-authority.telos] (Enabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#29:<root>: Error const.body-not-static: `const bounds` does not reduce statically: static expression form is not supported by this evaluator slice at CopyRange { start: 1135, end: 1139 }
+
+synthetic#29:<root>: Error type.call.argument_mismatch: argument at position 1 does not match expected parameter type `reader` at CopyRange { start: 1821, end: 1831 }
+
+synthetic#29:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2545, end: 2553 }
+
+synthetic#29:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2633, end: 2641 }
+
+synthetic#29:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2721, end: 2729 }
+
+))
+tuple-lookup.telos (Disabled): [tuple-lookup.telos] (Disabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 47,
+        namespace: Type,
+        status: Fail,
+        message: None,
+        detail: "expected type `Bool | Int | String | Symbol` (TypeId TypeId(851)), got `Tuple::Element` (TypeId TypeId(4937))",
+        directive_range: CopyRange {
+            start: 3436,
+            end: 3477,
+        },
+    },
+]
+tuple-lookup.telos (Enabled): [tuple-lookup.telos] (Enabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 47,
+        namespace: Type,
+        status: Fail,
+        message: None,
+        detail: "expected type `Bool | Int | String | Symbol` (TypeId TypeId(851)), got `Tuple::Element` (TypeId TypeId(4937))",
+        directive_range: CopyRange {
+            start: 3436,
+            end: 3477,
+        },
+    },
+]
+tuple-option-results.telos (Disabled): [tuple-option-results.telos] (Disabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#32:<root>: Error type.return.mismatch: returned value is not assignable to method's declared return type at CopyRange { start: 2408, end: 2445 }
+
+))
+tuple-option-results.telos (Enabled): [tuple-option-results.telos] (Enabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#33:<root>: Error type.return.mismatch: returned value is not assignable to method's declared return type at CopyRange { start: 2408, end: 2445 }
+
+))
+tuple-rest-capture.telos (Disabled): [tuple-rest-capture.telos] (Disabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 18,
+        namespace: Type,
+        status: Blocked,
+        message: None,
+        detail: "actual expression type is Dynamic",
+        directive_range: CopyRange {
+            start: 1815,
+            end: 1838,
+        },
+    },
+]
+tuple-rest-capture.telos (Enabled): [tuple-rest-capture.telos] (Enabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 18,
+        namespace: Type,
+        status: Blocked,
+        message: None,
+        detail: "actual expression type is Dynamic",
+        directive_range: CopyRange {
+            start: 1815,
+            end: 1838,
+        },
+    },
+]
+tuple-static-evaluation.telos (Disabled): [tuple-static-evaluation.telos] (Disabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 1,
+        namespace: ValueStatic,
+        status: Fail,
+        message: None,
+        detail: "static value mismatch: expected `Tuple([TuplePatternElement { label: None, pattern: Int(3) }, TuplePatternElement { label: None, pattern: String(\"static\") }, TuplePatternElement { label: Some(\"name\"), pattern: Symbol(\"key\") }])`, got `Tuple(StaticTupleId(0))`",
+        directive_range: CopyRange {
+            start: 380,
+            end: 426,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 5,
+        namespace: ValueStatic,
+        status: Fail,
+        message: None,
+        detail: "static value mismatch: expected `Tuple([TuplePatternElement { label: None, pattern: String(\"static\") }, TuplePatternElement { label: Some(\"name\"), pattern: Symbol(\"key\") }])`, got `Tuple(StaticTupleId(2147483648))`",
+        directive_range: CopyRange {
+            start: 612,
+            end: 655,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 7,
+        namespace: ValueStatic,
+        status: Blocked,
+        message: None,
+        detail: "static constant `staticMissing` has no evaluated static value",
+        directive_range: CopyRange {
+            start: 729,
+            end: 754,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 9,
+        namespace: ValueStatic,
+        status: Fail,
+        message: None,
+        detail: "static value mismatch: expected `Tuple([TuplePatternElement { label: None, pattern: Int(3) }, TuplePatternElement { label: None, pattern: String(\"static\") }, TuplePatternElement { label: Some(\"name\"), pattern: Symbol(\"key\") }, TuplePatternElement { label: Some(\"ready\"), pattern: Bool(true) }])`, got `Tuple(StaticTupleId(1))`",
+        directive_range: CopyRange {
+            start: 860,
+            end: 919,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 15,
+        namespace: ValueStatic,
+        status: Fail,
+        message: None,
+        detail: "static value mismatch: expected `Tuple([TuplePatternElement { label: None, pattern: String(\"static\") }, TuplePatternElement { label: Some(\"name\"), pattern: Symbol(\"key\") }])`, got `Tuple(StaticTupleId(2147483648))`",
+        directive_range: CopyRange {
+            start: 1244,
+            end: 1287,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 17,
+        namespace: ValueStatic,
+        status: Fail,
+        message: None,
+        detail: "static value mismatch: expected `Tuple([TuplePatternElement { label: None, pattern: Int(3) }, TuplePatternElement { label: None, pattern: String(\"static\") }])`, got `Tuple(StaticTupleId(2147483650))`",
+        directive_range: CopyRange {
+            start: 1365,
+            end: 1399,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 19,
+        namespace: ValueStatic,
+        status: Fail,
+        message: None,
+        detail: "static value mismatch: expected `Tuple([TuplePatternElement { label: Some(\"name\"), pattern: Symbol(\"key\") }])`, got `Tuple(StaticTupleId(2147483649))`",
+        directive_range: CopyRange {
+            start: 1487,
+            end: 1520,
+        },
+    },
+]
+tuple-static-evaluation.telos (Enabled): [tuple-static-evaluation.telos] (Enabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 1,
+        namespace: ValueStatic,
+        status: Fail,
+        message: None,
+        detail: "static value mismatch: expected `Tuple([TuplePatternElement { label: None, pattern: Int(3) }, TuplePatternElement { label: None, pattern: String(\"static\") }, TuplePatternElement { label: Some(\"name\"), pattern: Symbol(\"key\") }])`, got `Tuple(StaticTupleId(0))`",
+        directive_range: CopyRange {
+            start: 380,
+            end: 426,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 5,
+        namespace: ValueStatic,
+        status: Fail,
+        message: None,
+        detail: "static value mismatch: expected `Tuple([TuplePatternElement { label: None, pattern: String(\"static\") }, TuplePatternElement { label: Some(\"name\"), pattern: Symbol(\"key\") }])`, got `Tuple(StaticTupleId(2147483648))`",
+        directive_range: CopyRange {
+            start: 612,
+            end: 655,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 7,
+        namespace: ValueStatic,
+        status: Blocked,
+        message: None,
+        detail: "static constant `staticMissing` has no evaluated static value",
+        directive_range: CopyRange {
+            start: 729,
+            end: 754,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 9,
+        namespace: ValueStatic,
+        status: Fail,
+        message: None,
+        detail: "static value mismatch: expected `Tuple([TuplePatternElement { label: None, pattern: Int(3) }, TuplePatternElement { label: None, pattern: String(\"static\") }, TuplePatternElement { label: Some(\"name\"), pattern: Symbol(\"key\") }, TuplePatternElement { label: Some(\"ready\"), pattern: Bool(true) }])`, got `Tuple(StaticTupleId(1))`",
+        directive_range: CopyRange {
+            start: 860,
+            end: 919,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 15,
+        namespace: ValueStatic,
+        status: Fail,
+        message: None,
+        detail: "static value mismatch: expected `Tuple([TuplePatternElement { label: None, pattern: String(\"static\") }, TuplePatternElement { label: Some(\"name\"), pattern: Symbol(\"key\") }])`, got `Tuple(StaticTupleId(2147483648))`",
+        directive_range: CopyRange {
+            start: 1244,
+            end: 1287,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 17,
+        namespace: ValueStatic,
+        status: Fail,
+        message: None,
+        detail: "static value mismatch: expected `Tuple([TuplePatternElement { label: None, pattern: Int(3) }, TuplePatternElement { label: None, pattern: String(\"static\") }])`, got `Tuple(StaticTupleId(2147483650))`",
+        directive_range: CopyRange {
+            start: 1365,
+            end: 1399,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 19,
+        namespace: ValueStatic,
+        status: Fail,
+        message: None,
+        detail: "static value mismatch: expected `Tuple([TuplePatternElement { label: Some(\"name\"), pattern: Symbol(\"key\") }])`, got `Tuple(StaticTupleId(2147483649))`",
+        directive_range: CopyRange {
+            start: 1487,
+            end: 1520,
+        },
+    },
+]
+tuple-union-receivers.telos (Disabled): [tuple-union-receivers.telos] (Disabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#54:<root>: Error type.return.mismatch: returned value is not assignable to method's declared return type at CopyRange { start: 1290, end: 1301 }
+
+synthetic#54:<root>: Error type.return.mismatch: returned value is not assignable to method's declared return type at CopyRange { start: 1789, end: 1801 }
+
+))
+tuple-union-receivers.telos (Enabled): [tuple-union-receivers.telos] (Enabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#55:<root>: Error type.return.mismatch: returned value is not assignable to method's declared return type at CopyRange { start: 1290, end: 1301 }
+
+synthetic#55:<root>: Error type.return.mismatch: returned value is not assignable to method's declared return type at CopyRange { start: 1789, end: 1801 }
+
+))
+tuple-variadic-lanes.telos (Disabled): [tuple-variadic-lanes.telos] (Disabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#60:<root>: Error name.unresolved: unresolved name `positional` at CopyRange { start: 697, end: 707 }
+
+synthetic#60:<root>: Error name.unresolved: unresolved name `labeled` at CopyRange { start: 865, end: 872 }
+
+synthetic#60:<root>: Error type.generic.inference_conflict: generic argument constraints conflict at CopyRange { start: 1420, end: 1425 }
+
+))
+tuple-variadic-lanes.telos (Enabled): [tuple-variadic-lanes.telos] (Enabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#61:<root>: Error name.unresolved: unresolved name `positional` at CopyRange { start: 697, end: 707 }
+
+synthetic#61:<root>: Error name.unresolved: unresolved name `labeled` at CopyRange { start: 865, end: 872 }
+
+synthetic#61:<root>: Error type.generic.inference_conflict: generic argument constraints conflict at CopyRange { start: 1420, end: 1425 }
+
+))
+test stable_tuples_corpus_passes_in_both_product_optimization_modes ... FAILED
+
+failures:
+
+failures:
+    stable_tuples_corpus_passes_in_both_product_optimization_modes
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 42.45s
+

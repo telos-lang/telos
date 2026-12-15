@@ -1,0 +1,41 @@
+
+running 12 tests
+test compiler::lib::expr::finalized_runtime_read_tests::applied_type_value_without_runtime_recipe_fails_closed ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::checked_module_pack_send_preserves_physical_argument_lanes ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::finalized_declaration_reference_fails_closed_without_appending_a_read ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::generic_and_cross_module_functions_execute_through_resolved_invocation_lane ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::local_module_rest_send_preserves_physical_argument_lanes ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::module_behavior_holder_and_projection_methods_dispatch_dynamically ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::module_functions_execute_with_hidden_receiver_and_module_expression ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::bilateral_int_operators_emit_try_runtime_intrinsic ... FAILED
+test compiler::lib::expr::finalized_runtime_read_tests::resolved_generic_identity_checks_the_callee_return_boundary ... FAILED
+test compiler::lib::expr::finalized_runtime_read_tests::runtime_intrinsic_structural_deferred_multiply ... FAILED
+test compiler::lib::expr::finalized_runtime_read_tests::static_constant_compound_descriptors_materialize_lazily_on_first_read_and_cache ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::self_inside_module_function_or_nested_block_is_rejected_by_compiler ... ok
+
+failures:
+
+---- compiler::lib::expr::finalized_runtime_read_tests::bilateral_int_operators_emit_try_runtime_intrinsic stdout ----
+
+thread 'compiler::lib::expr::finalized_runtime_read_tests::bilateral_int_operators_emit_try_runtime_intrinsic' (373651) panicked at telos-core/src/vm/bootstrap.rs:205:127:
+canonical Universe compiler product failed: canonical Universe semantic analysis failed: semantic update blocked: UnknownType(InferenceBlocked)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- compiler::lib::expr::finalized_runtime_read_tests::resolved_generic_identity_checks_the_callee_return_boundary stdout ----
+
+thread 'compiler::lib::expr::finalized_runtime_read_tests::resolved_generic_identity_checks_the_callee_return_boundary' (373687) panicked at telos-core/src/vm/bootstrap.rs:205:127:
+canonical Universe compiler product failed: canonical Universe semantic analysis failed: semantic update blocked: UnknownType(InferenceBlocked)
+
+---- compiler::lib::expr::finalized_runtime_read_tests::runtime_intrinsic_structural_deferred_multiply stdout ----
+
+thread 'compiler::lib::expr::finalized_runtime_read_tests::runtime_intrinsic_structural_deferred_multiply' (374021) panicked at telos-core/src/vm/bootstrap.rs:205:127:
+canonical Universe compiler product failed: canonical Universe semantic analysis failed: semantic update blocked: UnknownType(InferenceBlocked)
+
+
+failures:
+    compiler::lib::expr::finalized_runtime_read_tests::bilateral_int_operators_emit_try_runtime_intrinsic
+    compiler::lib::expr::finalized_runtime_read_tests::resolved_generic_identity_checks_the_callee_return_boundary
+    compiler::lib::expr::finalized_runtime_read_tests::runtime_intrinsic_structural_deferred_multiply
+
+test result: FAILED. 9 passed; 3 failed; 0 ignored; 0 measured; 746 filtered out; finished in 6.63s
+

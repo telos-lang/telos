@@ -1,0 +1,15 @@
+
+running 1 test
+
+thread 'modules_stable_tuple_qualification::stable_tuple_static_range_constants_survive_source_denied_roundtrip' (204421) panicked at telos-core/tests/core/modules/stable_tuple_qualification.rs:23:52:
+load TELOS_TEST_FULL_TELOSC_PATH Universe artifact: Staging(Artifact(Validation(NativeCatalogFingerprintMismatch { found: [85, 63, 198, 22, 51, 101, 114, 28, 72, 158, 30, 233, 187, 152, 179, 140], expected: [126, 221, 243, 37, 6, 165, 122, 40, 74, 181, 240, 141, 233, 137, 214, 103] })))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test modules_stable_tuple_qualification::stable_tuple_static_range_constants_survive_source_denied_roundtrip ... FAILED
+
+failures:
+
+failures:
+    modules_stable_tuple_qualification::stable_tuple_static_range_constants_survive_source_denied_roundtrip
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1519 filtered out; finished in 0.30s
+

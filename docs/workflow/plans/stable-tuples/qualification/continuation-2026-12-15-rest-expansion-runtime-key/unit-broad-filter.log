@@ -1,0 +1,17 @@
+
+running 3 tests
+test heap::pack_builder::tests::complete_tuple_source_is_transferred_once_and_revoked_on_writes ... ok
+
+thread 'typing::descriptor_project::tests::complete_tuple_descriptors_round_trip_and_reject_malformed_shapes' (4779153) panicked at telos-core/src/modules/canonical_universe.rs:289:9:
+Canonical universe program source bootstrap attempted while denied by TELOS_DENY_SOURCE_BOOTSTRAP
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test vm::dispatch::tests::complete_tuple_expansion_preserves_checked_residual_view_and_rejects_mismatch ... ok
+test typing::descriptor_project::tests::complete_tuple_descriptors_round_trip_and_reject_malformed_shapes ... FAILED
+
+failures:
+
+failures:
+    typing::descriptor_project::tests::complete_tuple_descriptors_round_trip_and_reject_malformed_shapes
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 746 filtered out; finished in 0.04s
+

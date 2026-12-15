@@ -1,0 +1,1182 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-producer-fingerprint)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic)
+warning: unused import: `SymbolLiteralKind`
+  --> telos-semantic/src/checker/expression.rs:42:28
+   |
+42 |     Statement, SymbolExpr, SymbolLiteralKind, TupleLiteralEntry, TypeAnnotation, TypeAnnotationExpr, UnaryExpr, UnaryOp, UnqualifiedCallExpr,
+   |                            ^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `QueryValue`
+ --> telos-semantic/src/db/query.rs:8:50
+  |
+8 | use crate::db::state::{QueryOutcome, QueryState, QueryValue};
+  |                                                  ^^^^^^^^^^
+
+warning: unused variable: `id`
+    --> telos-semantic/src/artifact/export.rs:2635:14
+     |
+2635 |         for (id, expression) in &analysis.expressions {
+     |              ^^ help: if this is intentional, prefix it with an underscore: `_id`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `member`
+    --> telos-semantic/src/session.rs:7998:18
+     |
+7998 |             for (member, identity) in class_def
+     |                  ^^^^^^ help: if this is intentional, prefix it with an underscore: `_member`
+
+warning: unused variable: `module`
+     --> telos-semantic/src/session.rs:12685:14
+      |
+12685 |         for (module, shard) in &self.semantic_structure_shards {
+      |              ^^^^^^ help: if this is intentional, prefix it with an underscore: `_module`
+
+warning: function `validate_relocated_conformance_evidence_fingerprint` is never used
+    --> telos-semantic/src/artifact/import.rs:2442:4
+     |
+2442 | fn validate_relocated_conformance_evidence_fingerprint(
+     |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `import_callable_resolution_authority` is never used
+    --> telos-semantic/src/artifact/import.rs:5918:15
+     |
+5918 | pub(super) fn import_callable_resolution_authority(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `has_record_row_parameters` is never used
+    --> telos-semantic/src/checker/call.rs:2498:8
+     |
+2489 | impl<'a> GenericApplicationDomains<'a> {
+     | -------------------------------------- method in this implementation
+...
+2498 |     fn has_record_row_parameters(&self, ctx: &CheckingContext<'_>) -> bool {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `project_tuple_elements` is never used
+  --> telos-semantic/src/checker/composition.rs:92:15
+   |
+92 | pub(crate) fn project_tuple_elements(store: &TypeStore, knowledge: &TypeKnowledge) -> Result<Vec<TypeKnowledge>, TypeKnowledge> {
+   |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_syntax` is never used
+   --> telos-semantic/src/checker/declaration_signature.rs:998:15
+    |
+998 | pub(crate) fn semantic_signature_for_syntax(
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_syntax_with_resolver` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1015:15
+     |
+1015 | pub(crate) fn semantic_signature_for_syntax_with_resolver(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_impl_member_syntax` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1032:15
+     |
+1032 | pub(crate) fn semantic_signature_for_impl_member_syntax(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_syntax_with_owner` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1084:15
+     |
+1084 | pub(crate) fn semantic_signature_for_syntax_with_owner(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_member` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1749:15
+     |
+1749 | pub(crate) fn semantic_signature_for_member(ctx: &mut CheckingContext<'_>, owner: &DeclarationId, member: &ClassMember) -> Option<Callable...
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: enum `GraphSolveResult` is never used
+  --> telos-semantic/src/checker/flow/worklist.rs:42:17
+   |
+42 | pub(crate) enum GraphSolveResult<'solver> {
+   |                 ^^^^^^^^^^^^^^^^
+
+warning: methods `enqueue`, `pop_dirty`, `update_edge_state`, and `solve_graph_with_transfers` are never used
+   --> telos-semantic/src/checker/flow/worklist.rs:66:19
+    |
+ 61 | impl CfgWorklistSolver {
+    | ---------------------- methods in this implementation
+...
+ 66 |     pub(crate) fn enqueue(&mut self, node: FlowNodeId) {
+    |                   ^^^^^^^
+...
+ 72 |     pub(crate) fn pop_dirty(&mut self) -> Option<FlowNodeId> {
+    |                   ^^^^^^^^^
+...
+ 81 |     pub(crate) fn update_edge_state(&mut self, edge_id: FlowEdgeId, target: FlowNodeId, next_state: FlowState) -> bool {
+    |                   ^^^^^^^^^^^^^^^^^
+...
+102 |     pub(crate) fn solve_graph_with_transfers<'ast>(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `conformance_evidence_identity_uncached` is never used
+    --> telos-semantic/src/conformance_identity.rs:2296:15
+     |
+2296 | pub(crate) fn conformance_evidence_identity_uncached(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `is_tuple_at_identity` is never used
+   --> telos-semantic/src/core_surface/tuple_calls.rs:909:15
+    |
+909 | pub(crate) fn is_tuple_at_identity(selected: &CallableId) -> bool {
+    |               ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `is_tuple_get_identity` is never used
+   --> telos-semantic/src/core_surface/tuple_calls.rs:913:15
+    |
+913 | pub(crate) fn is_tuple_get_identity(selected: &CallableId) -> bool {
+    |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `validate_observations_for_acquisition` is never used
+    --> telos-semantic/src/db/mod.rs:1224:19
+     |
+ 174 | impl SemanticDb {
+     | --------------- method in this implementation
+...
+1224 |     pub(crate) fn validate_observations_for_acquisition(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `find_analysis_for_owner` is never used
+   --> telos-semantic/src/expectations.rs:643:4
+    |
+643 | fn find_analysis_for_owner<'a>(
+    |    ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `conformance_evidence_fingerprint_uncached` is never used
+    --> telos-semantic/src/impls.rs:2884:15
+     |
+2884 | pub(crate) fn conformance_evidence_fingerprint_uncached(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `source_enum_signature_dependencies_ready` is never used
+     --> telos-semantic/src/session.rs:17536:4
+      |
+17536 | fn source_enum_signature_dependencies_ready(
+      |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: methods `intern_tuple_residual_node` and `intern_tuple_static_values` are never used
+    --> telos-semantic/src/static_eval/machine.rs:2508:19
+     |
+1193 | impl<'a> StaticEvaluator<'a> {
+     | ---------------------------- methods in this implementation
+...
+2508 |     pub(crate) fn intern_tuple_residual_node(&mut self, elements: Box<[StaticEvalTerm]>, result_type: TypeId) -> Result<StaticResidualRef,...
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+2534 |     pub(crate) fn intern_tuple_static_values(&mut self, elements: Vec<StaticValueRef>) -> Result<StaticValueRef, Stop> {
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: associated function `from_budgeted_entries` is never used
+  --> telos-semantic/src/types/substitution.rs:54:19
+   |
+40 | impl TypeSubstitution {
+   | --------------------- associated function in this implementation
+...
+54 |     pub(crate) fn from_budgeted_entries(entries: Vec<(TypeParameterId, TypeId)>, allocations: &mut AllocationBudget) -> Result<Self, Analysi...
+   |                   ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `scoped_type_known_kind` is never used
+   --> telos-semantic/src/types/type_member.rs:794:4
+    |
+794 | fn scoped_type_known_kind(store: &mut TypeStore, scoped: crate::types::id::ScopedTypeId) -> Option<KindId> {
+    |    ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `scoped_subject_intrinsic_owner_and_kind` is never used
+   --> telos-semantic/src/types/type_member.rs:835:4
+    |
+835 | fn scoped_subject_intrinsic_owner_and_kind(
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `resolve_scoped_intrinsic_projection_operation` is never used
+   --> telos-semantic/src/types/type_member.rs:892:15
+    |
+892 | pub(crate) fn resolve_scoped_intrinsic_projection_operation(
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core)
+warning: unused import: `DOMAIN_SOURCE`
+  --> telos-core/src/modules/universe_artifact_store.rs:45:55
+   |
+45 | use telos_compiler_artifact::digest::{ArtifactDigest, DOMAIN_SOURCE};
+   |                                                       ^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `ModuleComponent`, `ModuleId`, and `ModulePath`
+  --> telos-core/src/modules/universe_artifact_store.rs:48:21
+   |
+48 | use telos_modules::{ModuleComponent, ModuleId, ModulePath, UniverseSourceProvider};
+   |                     ^^^^^^^^^^^^^^^  ^^^^^^^^  ^^^^^^^^^^
+
+warning: unused import: `ResolvedDependencyArtifact`
+  --> telos-core/src/toolchain/execute.rs:84:95
+   |
+84 |     use crate::incremental::{BuildRequest, CompiledArtifact, Disposition, IncrementalBuilder, ResolvedDependencyArtifact};
+   |                                                                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `ArtifactDigest` and `ArtifactHasher`
+  --> telos-core/src/toolchain/execute.rs:85:43
+   |
+85 |     use telos_compiler_artifact::digest::{ArtifactDigest, ArtifactHasher};
+   |                                           ^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^
+
+warning: `telos-semantic` (lib) generated 28 warnings (run `cargo fix --lib -p telos-semantic` to apply 5 suggestions)
+warning: unreachable pattern
+    --> telos-core/src/compiler/lib/class_decl.rs:1458:17
+     |
+1417 | ...   ClassMember::Initializer(_) => unreachable!("source initializers are expanded into paired method projections before codegen"),
+     |       --------------------------- matches all the relevant values
+...
+1458 | ...   ClassMember::Initializer(_) => unreachable!("source initializers are lowered into ordinary methods"),
+     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^ no value can reach this
+     |
+     = note: `#[warn(unreachable_patterns)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `native_route_arms` is never read
+   --> telos-core/src/compiler/lib/class_decl.rs:478:58
+    |
+478 |         let mut native_route_arms: Vec<NativeRouteArm> = Vec::new();
+    |                                                          ^^^^^^^^^^ this value is reassigned later and never used
+...
+523 |             native_route_arms = self.collect_native_route_arms(&class_declaration);
+    |             ----------------- `native_route_arms` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: type `WrapperBodyEvidence` is more private than the item `AuthenticatedWrapperAuthority::<'a>::verify`
+   --> telos-core/src/artifact/validate.rs:335:5
+    |
+335 | /     pub(crate) fn verify(
+336 | |         &self,
+337 | |         claim: &telos_compiler_artifact::executable::wrapper::PortableRuntimeIntrinsicWrapperCertificateV1,
+338 | |     ) -> Option<&'a wrapper::WrapperBodyEvidence> {
+    | |_________________________________________________^ method `AuthenticatedWrapperAuthority::<'a>::verify` is reachable at visibility `pub(crate)`
+    |
+note: but type `WrapperBodyEvidence` is only usable at visibility `pub(in crate::artifact::validate)`
+   --> telos-core/src/artifact/validate/wrapper.rs:16:1
+    |
+ 16 | pub(super) struct WrapperBodyEvidence {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: `#[warn(private_interfaces)]` on by default
+
+warning: type `AdmittedPackageSet` is more private than the item `LoadedPackageArtifact::reuse_dependency_prefix`
+    --> telos-core/src/modules/package_executable.rs:1909:5
+     |
+1909 | /     pub(crate) fn reuse_dependency_prefix(
+1910 | |         &self,
+1911 | |         universe: &LoadedUniverseArtifact,
+1912 | |         dependencies: &[&[u8]],
+1913 | |         limits: &ValidationLimits,
+1914 | |     ) -> Result<Option<(AdmittedPackageSet, ProjectUniverse)>, TeloscArtifactError> {
+     | |___________________________________________________________________________________^ method `LoadedPackageArtifact::reuse_dependency_prefix` is reachable at visibility `pub(crate)`
+     |
+note: but type `AdmittedPackageSet` is only usable at visibility `pub(self)`
+    --> telos-core/src/modules/package_executable.rs:1018:1
+     |
+1018 | struct AdmittedPackageSet {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: type `RuntimePlan` is more private than the item `MetadataSequenceBacking::Runtime::0`
+   --> telos-core/src/typing/descriptor_materialize.rs:476:13
+    |
+476 |     Runtime(std::sync::Arc<[RuntimePlan]>),
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ field `MetadataSequenceBacking::Runtime::0` is reachable at visibility `pub(crate)`
+    |
+note: but type `RuntimePlan` is only usable at visibility `pub(self)`
+   --> telos-core/src/typing/descriptor_materialize.rs:803:1
+    |
+803 | enum RuntimePlan {
+    | ^^^^^^^^^^^^^^^^
+
+warning: field `root` is never read
+  --> telos-core/src/artifact/validate/tuple_flow.rs:27:16
+   |
+26 | pub(super) struct TupleBody<'a> {
+   |                   --------- field in this struct
+27 |     pub(super) root: usize,
+   |                ^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `compile_product_label` is never used
+    --> telos-core/src/compiler/lib/expr.rs:4321:8
+     |
+3590 | impl<'vm> Compiler<'vm> {
+     | ----------------------- method in this implementation
+...
+4321 |     fn compile_product_label(
+     |        ^^^^^^^^^^^^^^^^^^^^^
+
+warning: field `captures_source_self` is never read
+  --> telos-core/src/compiler/lib/state.rs:82:16
+   |
+46 | pub(crate) struct FunctionState {
+   |                   ------------- field in this struct
+...
+82 |     pub(super) captures_source_self: bool,
+   |                ^^^^^^^^^^^^^^^^^^^^
+
+warning: fields `positional_len` and `labels` are never read
+    --> telos-core/src/modules/semantic_lowering.rs:8186:9
+     |
+8184 |     Tuple {
+     |     ----- fields in this variant
+8185 |         range: SourceRange,
+8186 |         positional_len: u32,
+     |         ^^^^^^^^^^^^^^
+8187 |         labels: Vec<Box<str>>,
+     |         ^^^^^^
+     |
+     = note: `AnonymousProductSource` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: function `alloc_view` is never used
+   --> telos-core/src/primitive/route_reflection.rs:155:15
+    |
+155 | pub(crate) fn alloc_view(vm: &mut VM, class: ClassId, elements: Vec<Value>) -> Value {
+    |               ^^^^^^^^^^
+
+warning: function `instantiate_route_arm_contract` is never used
+    --> telos-core/src/primitive/route_reflection.rs:3208:15
+     |
+3208 | pub(crate) fn instantiate_route_arm_contract(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `tuple_at_with_payload` is never used
+   --> telos-core/src/primitive/tuple.rs:214:15
+    |
+214 | pub(crate) fn tuple_at_with_payload(vm: &mut VM, receiver: Value, key: Value, payload_type: crate::typing::RuntimeTypeRef) -> PhResult<Valu...
+    |               ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `finish_tuple_from_spec` is never used
+   --> telos-core/src/product/mod.rs:452:15
+    |
+452 | pub(crate) fn finish_tuple_from_spec(
+    |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `merge_checked` is never used
+   --> telos-core/src/typing/conformance_environment.rs:105:19
+    |
+100 | impl RuntimeConformanceEnvironment {
+    | ---------------------------------- method in this implementation
+...
+105 |     pub(crate) fn merge_checked(&self, supplement: &Self) -> Option<Self> {
+    |                   ^^^^^^^^^^^^^
+
+warning: method `reflected_callable_signature` is never used
+    --> telos-core/src/typing/descriptor_materialize.rs:2142:8
+     |
+1625 | impl Materializer<'_> {
+     | --------------------- method in this implementation
+...
+2142 |     fn reflected_callable_signature(&mut self, callable: &CallableSignaturePlan) -> Outcome<Value> {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: methods `merge_checked`, `merge_checked_with`, and `with_value_binding_checked` are never used
+   --> telos-core/src/typing/environment.rs:123:19
+    |
+ 74 | impl RuntimeTypeEnvironment {
+    | --------------------------- methods in this implementation
+...
+123 |     pub(crate) fn merge_checked(&self, supplement: &Self) -> Option<Self> {
+    |                   ^^^^^^^^^^^^^
+...
+130 |     pub(crate) fn merge_checked_with(&self, supplement: &Self, types_equivalent: impl FnMut(RuntimeTypeRef, RuntimeTypeRef) -> bool) -> Opt...
+    |                   ^^^^^^^^^^^^^^^^^^
+...
+228 |     pub(crate) fn with_value_binding_checked(&self, parameter: StableTypeParameterRef, value: RuntimeStaticValueRef) -> Option<Self> {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `callable_specialization` is never used
+   --> telos-core/src/typing/registry.rs:286:19
+    |
+143 | impl RuntimeTypingRegistry {
+    | -------------------------- method in this implementation
+...
+286 |     pub(crate) fn callable_specialization(&self, key: &RuntimeCallableSpecializationKey) -> Option<RuntimeTypeEnvironmentId> {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: methods `module` and `impl_id` are never used
+    --> telos-core/src/typing/relation.rs:1636:19
+     |
+1485 | impl<'a> RuntimeTypes<'a> {
+     | ------------------------- methods in this implementation
+...
+1636 |     pub(crate) fn module(&self, module: &StableModuleRef) -> Option<ModuleId> {
+     |                   ^^^^^^
+...
+1665 |     pub(crate) fn impl_id(&self, implementation: &StableImplRef) -> Option<ImplId> {
+     |                   ^^^^^^^
+
+warning: method `option_case` is never used
+  --> telos-core/src/value/option.rs:86:19
+   |
+21 | impl Value {
+   | ---------- method in this implementation
+...
+86 |     pub(crate) fn option_case(self) -> OptionCase {
+   |                   ^^^^^^^^^^^
+
+warning: methods `activate_rest_method`, `activate_rest_method_with_environment`, `activate_rest_method_as`, `activate_rest_method_as_with_environment`, and `activate_rest_world_binding_as` are never used
+   --> telos-core/src/vm/dispatch.rs:665:19
+    |
+ 51 | impl VM {
+    | ------- methods in this implementation
+...
+665 |     pub(crate) fn activate_rest_method(
+    |                   ^^^^^^^^^^^^^^^^^^^^
+...
+689 |     pub(crate) fn activate_rest_method_with_environment(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+717 |     pub(crate) fn activate_rest_method_as(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^
+...
+743 |     pub(crate) fn activate_rest_method_as_with_environment(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+831 |     pub(crate) fn activate_rest_world_binding_as(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `TempRootGuard` is never constructed
+   --> telos-core/src/vm/gc.rs:362:19
+    |
+362 | pub(crate) struct TempRootGuard<'vm> {
+    |                   ^^^^^^^^^^^^^
+
+warning: associated items `new`, `vm`, and `push` are never used
+   --> telos-core/src/vm/gc.rs:369:19
+    |
+367 | impl<'vm> TempRootGuard<'vm> {
+    | ---------------------------- associated items in this implementation
+368 |     #[inline]
+369 |     pub(crate) fn new(vm: &'vm mut VM) -> Self {
+    |                   ^^^
+...
+375 |     pub(crate) fn vm(&mut self) -> &mut VM {
+    |                   ^^
+...
+380 |     pub(crate) fn push(&mut self, value: crate::value::Value) {
+    |                   ^^^^
+
+warning: method `proxy_creator_authority` is never used
+   --> telos-core/src/vm/proxy.rs:209:19
+    |
+193 | impl VM {
+    | ------- method in this implementation
+...
+209 |     pub(crate) fn proxy_creator_authority(&self) -> (Option<ClassId>, RuntimeAccessOrigin) {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `reconstruct` is never used
+   --> telos-core/src/vm/runtime_intrinsic.rs:270:19
+    |
+234 | impl IntrinsicProducerPlan {
+    | -------------------------- method in this implementation
+...
+270 |     pub(crate) fn reconstruct(self, stack: &mut Vec<Value>, stack_offset: usize, constants: &[Value]) -> Result<(), RuntimeError> {
+    |                   ^^^^^^^^^^^
+
+warning: method `execute_runtime_intrinsic` is never used
+    --> telos-core/src/vm/runtime_intrinsic.rs:1308:19
+     |
+ 925 | impl VM {
+     | ------- method in this implementation
+...
+1308 |     pub(crate) fn execute_runtime_intrinsic(&mut self, chunk: &Chunk, site: u16, operands: u8) -> PhResult<()> {
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `selector_declaration_registered` is never used
+  --> telos-core/src/vm/selector.rs:37:19
+   |
+35 | impl VM {
+   | ------- method in this implementation
+36 |     /// Whether the active Universe has registered the `Selector` data declaration.
+37 |     pub(crate) fn selector_declaration_registered(&self) -> bool {
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: methods `activate_family_with_kind_and_recipe` and `invoke_captured_method_with_selector` are never used
+    --> telos-core/src/vm/send.rs:3174:19
+     |
+  58 | impl VM {
+     | ------- methods in this implementation
+...
+3174 |     pub(crate) fn activate_family_with_kind_and_recipe(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+4180 |     pub(crate) fn invoke_captured_method_with_selector(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `__telos_drive_tuple_subscript_int__arm_int` should have a snake case name
+   --> telos-core/src/primitive/tuple.rs:859:8
+    |
+859 | pub fn tuple_subscript_int(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    |        ^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `__telos_drive_tuple_subscript_int_arm_int`
+    |
+    = note: `#[warn(non_snake_case)]` (part of `#[warn(nonstandard_style)]`) on by default
+
+warning: function `__telos_drive_tuple_subscript_symbol__arm_symbol` should have a snake case name
+   --> telos-core/src/primitive/tuple.rs:868:8
+    |
+868 | pub fn tuple_subscript_symbol(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    |        ^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `__telos_drive_tuple_subscript_symbol_arm_symbol`
+
+warning: function `__telos_drive_tuple_subscript_range__arm_range` should have a snake case name
+   --> telos-core/src/primitive/tuple.rs:943:8
+    |
+943 | pub fn tuple_subscript_range(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    |        ^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `__telos_drive_tuple_subscript_range_arm_range`
+
+warning: `telos-core` (lib) generated 34 warnings (run `cargo fix --lib -p telos-core` to apply 4 suggestions)
+warning: fields `p`, `l`, `pt`, and `lt` are never read
+  --> /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core/../telos-semantic/tests/support/stable_tuple_oracle.rs:8:9
+   |
+ 6 | pub struct Shape {
+   |            ----- fields in this struct
+ 7 |     #[serde(default)]
+ 8 |     pub p: Vec<String>,
+   |         ^
+ 9 |     #[serde(default)]
+10 |     pub l: Vec<(String, String)>,
+   |         ^
+11 |     pub pt: Option<String>,
+   |         ^^
+12 |     pub lt: Option<String>,
+   |         ^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `values` is never read
+  --> /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core/../telos-semantic/tests/support/stable_tuple_oracle.rs:18:9
+   |
+16 | pub struct Corpus {
+   |            ------ field in this struct
+17 |     pub shapes: Vec<Shape>,
+18 |     pub values: Vec<Vec<(Option<String>, String)>>,
+   |         ^^^^^^
+
+warning: function `label` is never used
+  --> /Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core/../telos-semantic/tests/support/stable_tuple_oracle.rs:29:8
+   |
+29 | pub fn label(text: &str) -> &str {
+   |        ^^^^^
+
+warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `telos-core` (test "stable-tuples-corpus") generated 4 warnings
+    Finished `test` profile [unoptimized] target(s) in 27.08s
+     Running tests/stable_tuples_corpus.rs (target/debug/deps/stable_tuples_corpus-68a3ddca869eb109)
+
+running 3 tests
+test stable_tuples_corpus_inventory_matches_canonical_38_migrated_fixtures ... ok
+test stable_tuples_g1_and_g3_differential_oracles_are_present ... ok
+CORPUS PASS negative/closed-target-extra-label.telos (Disabled)
+CORPUS PASS negative/duplicate-fixed-label.telos (Disabled)
+CORPUS PASS negative/float-index.telos (Disabled)
+CORPUS PASS negative/immutable-ordinal.telos (Disabled)
+CORPUS PASS negative/impossible-integer-lookup.telos (Disabled)
+CORPUS PASS negative/impossible-symbol-lookup.telos (Disabled)
+CORPUS PASS negative/incompatible-tail-payload.telos (Disabled)
+CORPUS PASS negative/missing-required-label.telos (Disabled)
+CORPUS PASS negative/positional-projection-of-open-tail.telos (Disabled)
+CORPUS PASS negative/reordered-label-subtyping.telos (Disabled)
+CORPUS PASS negative/reordered-union-projection.telos (Disabled)
+CORPUS PASS negative/unknown-computed-label-prefix.telos (Disabled)
+CORPUS PASS negative/unknown-expansion-prefix.telos (Disabled)
+CORPUS PASS negative/unstable-ordinal.telos (Disabled)
+CORPUS PASS optimization/tuple-fusion.telos (Disabled)
+CORPUS PASS optimization/tuple-fusion.telos (Enabled)
+Traceback (most recent call last):
+  synthetic#16:<root>.telos:10   in <main>
+      let invalid = duplicate(#name)
+  synthetic#16:<root>.telos:7   in duplicate(_)
+× duplicate argument label `name`
+   ╭─[synthetic#16:<root>.telos:7:22]
+ 7 │   return (name: "A", [key]: "B")
+   ·                      ──────────
+   ·                      ╰── duplicate argument label `name`
+   ╰────
+CORPUS PASS runtime-failures/duplicate-computed-label.telos (Disabled)
+Traceback (most recent call last):
+  synthetic#17:<root>.telos:10   in <main>
+      let invalid = duplicate(#name)
+  synthetic#17:<root>.telos:7   in duplicate(_)
+× duplicate argument label `name`
+   ╭─[synthetic#17:<root>.telos:7:22]
+ 7 │   return (name: "A", [key]: "B")
+   ·                      ──────────
+   ·                      ╰── duplicate argument label `name`
+   ╰────
+CORPUS PASS runtime-failures/duplicate-computed-label.telos (Enabled)
+Traceback (most recent call last):
+  synthetic#18:<root>.telos:7   in <main>
+      let invalid = duplicate((name: "B"))
+  synthetic#18:<root>.telos:4   in duplicate(_)
+× duplicate argument label `name`
+   ╭─[synthetic#18:<root>.telos:4:22]
+ 4 │   return (name: "A", **fields)
+   ·                      ────────
+   ·                      ╰── duplicate argument label `name`
+   ╰────
+CORPUS PASS runtime-failures/duplicate-expansion-label.telos (Disabled)
+Traceback (most recent call last):
+  synthetic#19:<root>.telos:7   in <main>
+      let invalid = duplicate((name: "B"))
+  synthetic#19:<root>.telos:4   in duplicate(_)
+× duplicate argument label `name`
+   ╭─[synthetic#19:<root>.telos:4:22]
+ 4 │   return (name: "A", **fields)
+   ·                      ────────
+   ·                      ╰── duplicate argument label `name`
+   ╰────
+CORPUS PASS runtime-failures/duplicate-expansion-label.telos (Enabled)
+CORPUS PASS tuple-construction.telos (Disabled)
+CORPUS PASS tuple-construction.telos (Enabled)
+Traceback (most recent call last):
+  synthetic#22:<root>.telos:45   in <main>
+× internal error (this is a Telos bug, please report): compiler-projected and receiver-derived runtime bindings conflict
+   ╭─[synthetic#22:<root>.telos:45:37]
+45 │ let capturedHash = captured.hash == ("a", ready: true, name: #n).hash
+   ·                                     ─────────────────────────────────
+   ·                                     ╰── internal error (this is a Telos bug, please report): compiler-projected and receiver-derived runtime bindings conflict
+   ╰────
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4476293) panicked at telos-core/tests/stable_tuples_corpus.rs:237:9:
+[tuple-escape-and-forwarding.telos] (Disabled) VM execution failed: Guest(ModuleInitialization(ModuleInitializationError { id: ModuleId { project: Synthetic(SyntheticProjectId(22)), path: <root> }, display_name: "synthetic#22:<root>", source: Some("// Stable Tuples — escaping views, residual captures and forwarding.\n// Target contracts: specs 15–18, 24.\n// Semantic parity fixture, not a proof of allocation elimination.\n\nfn makeView(_ value: (Int, String, name: Symbol)) -> (String, name: Symbol) {\n  return value[1..]\n}\n\nfn escapeView() -> (String, name: Symbol) {\n  return makeView((1, \"text\", name: #key))\n}\n\n/// @expect (\"text\", name: #key)\n/// @expect.type (String, name: Symbol)\n/// @expect.type.runtime (String, name: Symbol)\nlet escaped = escapeView()\n\n/// @expect #key\n/// @expect.type Symbol\nlet escapedLabel = escaped.name\n\nclass Forwarder {\n  capture(_ head: Int, ***rest: Any) -> (***: Any) {\n    return rest\n  }\n\n  replay(***rest: Any) -> (***: Any) {\n    return self.capture(0, ***rest)\n  }\n}\n\nfn escapedRest() -> (***: Any) {\n  return Forwarder().replay(\"a\", ready: true, name: #n)\n}\n\n/// @expect (\"a\", ready: true, name: #n)\n/// @expect.type (***: Any)\n/// @expect.type.runtime (String, ready: Bool, name: Symbol)\nlet captured = escapedRest()\n\n/// @expect true\nlet capturedEqual = captured == (\"a\", ready: true, name: #n)\n\n/// @expect true\nlet capturedHash = captured.hash == (\"a\", ready: true, name: #n).hash\n\n// A forwarded residual capture remains observable after a nested call.\n// The optimization harness must additionally prove no overwrite of the\n// original virtual backing, including overlapping outgoing windows.\nclass ReplayCapture {\n  consume(_ head: Int, ***rest: Any) -> (***: Any) = rest\n\n  twice(***rest: Any) -> ((***: Any), (***: Any)) {\n    let forwarded = self.consume(0, ***rest)\n    let again = self.consume(1, ***rest)\n    return (forwarded, again)\n  }\n}\n\n/// @expect ((\"a\", ready: true, name: #n), (\"a\", ready: true, name: #n))\nlet repeatedForward = ReplayCapture().twice(\"a\", ready: true, name: #n)\n"), failure: Initializer { cause: Runtime(Internal("compiler-projected and receiver-derived runtime bindings conflict")) }, chain: [ModuleId { project: Synthetic(SyntheticProjectId(22)), path: <root> }] }))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+CORPUS FAIL tuple-escape-and-forwarding.telos (Disabled)
+Traceback (most recent call last):
+  synthetic#23:<root>.telos:45   in <main>
+× internal error (this is a Telos bug, please report): compiler-projected and receiver-derived runtime bindings conflict
+   ╭─[synthetic#23:<root>.telos:45:37]
+45 │ let capturedHash = captured.hash == ("a", ready: true, name: #n).hash
+   ·                                     ─────────────────────────────────
+   ·                                     ╰── internal error (this is a Telos bug, please report): compiler-projected and receiver-derived runtime bindings conflict
+   ╰────
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4476293) panicked at telos-core/tests/stable_tuples_corpus.rs:237:9:
+[tuple-escape-and-forwarding.telos] (Enabled) VM execution failed: Guest(ModuleInitialization(ModuleInitializationError { id: ModuleId { project: Synthetic(SyntheticProjectId(23)), path: <root> }, display_name: "synthetic#23:<root>", source: Some("// Stable Tuples — escaping views, residual captures and forwarding.\n// Target contracts: specs 15–18, 24.\n// Semantic parity fixture, not a proof of allocation elimination.\n\nfn makeView(_ value: (Int, String, name: Symbol)) -> (String, name: Symbol) {\n  return value[1..]\n}\n\nfn escapeView() -> (String, name: Symbol) {\n  return makeView((1, \"text\", name: #key))\n}\n\n/// @expect (\"text\", name: #key)\n/// @expect.type (String, name: Symbol)\n/// @expect.type.runtime (String, name: Symbol)\nlet escaped = escapeView()\n\n/// @expect #key\n/// @expect.type Symbol\nlet escapedLabel = escaped.name\n\nclass Forwarder {\n  capture(_ head: Int, ***rest: Any) -> (***: Any) {\n    return rest\n  }\n\n  replay(***rest: Any) -> (***: Any) {\n    return self.capture(0, ***rest)\n  }\n}\n\nfn escapedRest() -> (***: Any) {\n  return Forwarder().replay(\"a\", ready: true, name: #n)\n}\n\n/// @expect (\"a\", ready: true, name: #n)\n/// @expect.type (***: Any)\n/// @expect.type.runtime (String, ready: Bool, name: Symbol)\nlet captured = escapedRest()\n\n/// @expect true\nlet capturedEqual = captured == (\"a\", ready: true, name: #n)\n\n/// @expect true\nlet capturedHash = captured.hash == (\"a\", ready: true, name: #n).hash\n\n// A forwarded residual capture remains observable after a nested call.\n// The optimization harness must additionally prove no overwrite of the\n// original virtual backing, including overlapping outgoing windows.\nclass ReplayCapture {\n  consume(_ head: Int, ***rest: Any) -> (***: Any) = rest\n\n  twice(***rest: Any) -> ((***: Any), (***: Any)) {\n    let forwarded = self.consume(0, ***rest)\n    let again = self.consume(1, ***rest)\n    return (forwarded, again)\n  }\n}\n\n/// @expect ((\"a\", ready: true, name: #n), (\"a\", ready: true, name: #n))\nlet repeatedForward = ReplayCapture().twice(\"a\", ready: true, name: #n)\n"), failure: Initializer { cause: Runtime(Internal("compiler-projected and receiver-derived runtime bindings conflict")) }, chain: [ModuleId { project: Synthetic(SyntheticProjectId(23)), path: <root> }] }))
+CORPUS FAIL tuple-escape-and-forwarding.telos (Enabled)
+CORPUS PASS tuple-evaluation-order.telos (Disabled)
+CORPUS PASS tuple-evaluation-order.telos (Enabled)
+CORPUS PASS tuple-extreme-coordinates.telos (Disabled)
+CORPUS PASS tuple-extreme-coordinates.telos (Enabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4476293) panicked at telos-core/tests/stable_tuples_corpus.rs:211:13:
+[tuple-key-authority.telos] (Disabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#28:<root>: Error const.body-not-static: `const bounds` does not reduce statically: static expression form is not supported by this evaluator slice at CopyRange { start: 1135, end: 1139 }
+
+synthetic#28:<root>: Error type.call.argument_mismatch: argument at position 1 does not match expected parameter type `reader` at CopyRange { start: 1821, end: 1831 }
+
+synthetic#28:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2545, end: 2553 }
+
+synthetic#28:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2633, end: 2641 }
+
+synthetic#28:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2721, end: 2729 }
+
+))
+CORPUS FAIL tuple-key-authority.telos (Disabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4476293) panicked at telos-core/tests/stable_tuples_corpus.rs:211:13:
+[tuple-key-authority.telos] (Enabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#29:<root>: Error const.body-not-static: `const bounds` does not reduce statically: static expression form is not supported by this evaluator slice at CopyRange { start: 1135, end: 1139 }
+
+synthetic#29:<root>: Error type.call.argument_mismatch: argument at position 1 does not match expected parameter type `reader` at CopyRange { start: 1821, end: 1831 }
+
+synthetic#29:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2545, end: 2553 }
+
+synthetic#29:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2633, end: 2641 }
+
+synthetic#29:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2721, end: 2729 }
+
+))
+CORPUS FAIL tuple-key-authority.telos (Enabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4476293) panicked at telos-core/tests/stable_tuples_corpus.rs:114:5:
+[tuple-lookup.telos] (Disabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 47,
+        namespace: Type,
+        status: Fail,
+        message: None,
+        detail: "expected type `Bool | Int | String | Symbol` (TypeId TypeId(851)), got `Tuple::Element` (TypeId TypeId(4937))",
+        directive_range: CopyRange {
+            start: 3436,
+            end: 3477,
+        },
+    },
+]
+CORPUS FAIL tuple-lookup.telos (Disabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4476293) panicked at telos-core/tests/stable_tuples_corpus.rs:114:5:
+[tuple-lookup.telos] (Enabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 47,
+        namespace: Type,
+        status: Fail,
+        message: None,
+        detail: "expected type `Bool | Int | String | Symbol` (TypeId TypeId(851)), got `Tuple::Element` (TypeId TypeId(4937))",
+        directive_range: CopyRange {
+            start: 3436,
+            end: 3477,
+        },
+    },
+]
+CORPUS FAIL tuple-lookup.telos (Enabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4476293) panicked at telos-core/tests/stable_tuples_corpus.rs:211:13:
+[tuple-option-results.telos] (Disabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#32:<root>: Error type.return.mismatch: returned value is not assignable to method's declared return type at CopyRange { start: 2408, end: 2445 }
+
+))
+CORPUS FAIL tuple-option-results.telos (Disabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4476293) panicked at telos-core/tests/stable_tuples_corpus.rs:211:13:
+[tuple-option-results.telos] (Enabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#33:<root>: Error type.return.mismatch: returned value is not assignable to method's declared return type at CopyRange { start: 2408, end: 2445 }
+
+))
+CORPUS FAIL tuple-option-results.telos (Enabled)
+CORPUS PASS tuple-reflection-sequences.telos (Disabled)
+CORPUS PASS tuple-reflection-sequences.telos (Enabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4476293) panicked at telos-core/tests/stable_tuples_corpus.rs:114:5:
+[tuple-rest-capture.telos] (Disabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 18,
+        namespace: Type,
+        status: Blocked,
+        message: None,
+        detail: "actual expression type is Dynamic",
+        directive_range: CopyRange {
+            start: 1815,
+            end: 1838,
+        },
+    },
+]
+CORPUS FAIL tuple-rest-capture.telos (Disabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4476293) panicked at telos-core/tests/stable_tuples_corpus.rs:114:5:
+[tuple-rest-capture.telos] (Enabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 18,
+        namespace: Type,
+        status: Blocked,
+        message: None,
+        detail: "actual expression type is Dynamic",
+        directive_range: CopyRange {
+            start: 1815,
+            end: 1838,
+        },
+    },
+]
+CORPUS FAIL tuple-rest-capture.telos (Enabled)
+CORPUS PASS tuple-runtime-errors.telos (Disabled)
+CORPUS PASS tuple-runtime-errors.telos (Enabled)
+CORPUS PASS tuple-slicing.telos (Disabled)
+CORPUS PASS tuple-slicing.telos (Enabled)
+CORPUS PASS tuple-static-construction-keys.telos (Disabled)
+CORPUS PASS tuple-static-construction-keys.telos (Enabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4476293) panicked at telos-core/tests/stable_tuples_corpus.rs:211:13:
+[tuple-static-evaluation.telos] (Disabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#44:<root>: Error static.callee-not-const: `const staticPositionals` does not reduce statically: static call reaches `positionals`: a cross-package static call requires a declared `const` callee at CopyRange { start: 1426, end: 1449 }
+
+synthetic#44:<root>: Error static.callee-not-const: `const staticLabeled` does not reduce statically: static call reaches `labeled`: a cross-package static call requires a declared `const` callee at CopyRange { start: 1543, end: 1562 }
+
+))
+CORPUS FAIL tuple-static-evaluation.telos (Disabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4476293) panicked at telos-core/tests/stable_tuples_corpus.rs:211:13:
+[tuple-static-evaluation.telos] (Enabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#45:<root>: Error static.callee-not-const: `const staticPositionals` does not reduce statically: static call reaches `positionals`: a cross-package static call requires a declared `const` callee at CopyRange { start: 1426, end: 1449 }
+
+synthetic#45:<root>: Error static.callee-not-const: `const staticLabeled` does not reduce statically: static call reaches `labeled`: a cross-package static call requires a declared `const` callee at CopyRange { start: 1543, end: 1562 }
+
+))
+CORPUS FAIL tuple-static-evaluation.telos (Enabled)
+CORPUS PASS tuple-structural-projection.telos (Disabled)
+CORPUS PASS tuple-structural-projection.telos (Enabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4476293) panicked at telos-core/tests/stable_tuples_corpus.rs:248:9:
+[tuple-subtyping.telos] (Disabled) runtime expectations failed: [
+    "site 9 (CopyRange { start: 1205, end: 1232 }): matched 0/1 occurrences (runtime type mismatch: expected Base { pool: MetadataPoolId(2), node: TypeNodeId(2) }, got Overlay(RuntimeOverlayTypeId(331)))",
+]
+CORPUS FAIL tuple-subtyping.telos (Disabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4476293) panicked at telos-core/tests/stable_tuples_corpus.rs:248:9:
+[tuple-subtyping.telos] (Enabled) runtime expectations failed: [
+    "site 9 (CopyRange { start: 1205, end: 1232 }): matched 0/1 occurrences (runtime type mismatch: expected Base { pool: MetadataPoolId(2), node: TypeNodeId(2) }, got Overlay(RuntimeOverlayTypeId(331)))",
+]
+CORPUS FAIL tuple-subtyping.telos (Enabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4476293) panicked at telos-core/tests/stable_tuples_corpus.rs:114:5:
+[tuple-type-members-and-generics.telos] (Disabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 4,
+        namespace: Type,
+        status: Blocked,
+        message: None,
+        detail: "intrinsic structural type member has no matching source declaration and evaluator",
+        directive_range: CopyRange {
+            start: 821,
+            end: 861,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 5,
+        namespace: Type,
+        status: Blocked,
+        message: None,
+        detail: "intrinsic structural type member has no matching source declaration and evaluator",
+        directive_range: CopyRange {
+            start: 988,
+            end: 1029,
+        },
+    },
+]
+CORPUS FAIL tuple-type-members-and-generics.telos (Disabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4476293) panicked at telos-core/tests/stable_tuples_corpus.rs:114:5:
+[tuple-type-members-and-generics.telos] (Enabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 4,
+        namespace: Type,
+        status: Blocked,
+        message: None,
+        detail: "intrinsic structural type member has no matching source declaration and evaluator",
+        directive_range: CopyRange {
+            start: 821,
+            end: 861,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 5,
+        namespace: Type,
+        status: Blocked,
+        message: None,
+        detail: "intrinsic structural type member has no matching source declaration and evaluator",
+        directive_range: CopyRange {
+            start: 988,
+            end: 1029,
+        },
+    },
+]
+CORPUS FAIL tuple-type-members-and-generics.telos (Enabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4476293) panicked at telos-core/tests/stable_tuples_corpus.rs:248:9:
+[tuple-type-reflection.telos] (Disabled) runtime expectations failed: [
+    "site 8 (CopyRange { start: 2164, end: 2178 }): matched 0/1 occurrences (runtime type mismatch: expected Base { pool: MetadataPoolId(2), node: TypeNodeId(0) }, got Overlay(RuntimeOverlayTypeId(328)))",
+]
+CORPUS FAIL tuple-type-reflection.telos (Disabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4476293) panicked at telos-core/tests/stable_tuples_corpus.rs:248:9:
+[tuple-type-reflection.telos] (Enabled) runtime expectations failed: [
+    "site 8 (CopyRange { start: 2164, end: 2178 }): matched 0/1 occurrences (runtime type mismatch: expected Base { pool: MetadataPoolId(2), node: TypeNodeId(0) }, got Overlay(RuntimeOverlayTypeId(328)))",
+]
+CORPUS FAIL tuple-type-reflection.telos (Enabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4476293) panicked at telos-core/tests/stable_tuples_corpus.rs:211:13:
+[tuple-union-receivers.telos] (Disabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#54:<root>: Error type.return.mismatch: returned value is not assignable to method's declared return type at CopyRange { start: 1290, end: 1301 }
+
+synthetic#54:<root>: Error type.return.mismatch: returned value is not assignable to method's declared return type at CopyRange { start: 1789, end: 1801 }
+
+))
+CORPUS FAIL tuple-union-receivers.telos (Disabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4476293) panicked at telos-core/tests/stable_tuples_corpus.rs:211:13:
+[tuple-union-receivers.telos] (Enabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#55:<root>: Error type.return.mismatch: returned value is not assignable to method's declared return type at CopyRange { start: 1290, end: 1301 }
+
+synthetic#55:<root>: Error type.return.mismatch: returned value is not assignable to method's declared return type at CopyRange { start: 1789, end: 1801 }
+
+))
+CORPUS FAIL tuple-union-receivers.telos (Enabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4476293) panicked at telos-core/tests/stable_tuples_corpus.rs:248:9:
+[tuple-unit-and-bottom.telos] (Disabled) runtime expectations failed: [
+    "site 0 (CopyRange { start: 416, end: 418 }): matched 0/1 occurrences (runtime type mismatch: expected Base { pool: MetadataPoolId(2), node: TypeNodeId(0) }, got Overlay(RuntimeOverlayTypeId(328)))",
+    "site 7 (CopyRange { start: 1307, end: 1326 }): matched 0/1 occurrences (runtime type mismatch: expected Base { pool: MetadataPoolId(2), node: TypeNodeId(0) }, got Overlay(RuntimeOverlayTypeId(328)))",
+    "site 8 (CopyRange { start: 1407, end: 1423 }): matched 0/1 occurrences (runtime type mismatch: expected Base { pool: MetadataPoolId(2), node: TypeNodeId(0) }, got Overlay(RuntimeOverlayTypeId(328)))",
+    "site 9 (CopyRange { start: 1504, end: 1513 }): matched 0/1 occurrences (runtime type mismatch: expected Base { pool: MetadataPoolId(2), node: TypeNodeId(0) }, got Overlay(RuntimeOverlayTypeId(328)))",
+]
+CORPUS FAIL tuple-unit-and-bottom.telos (Disabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4476293) panicked at telos-core/tests/stable_tuples_corpus.rs:248:9:
+[tuple-unit-and-bottom.telos] (Enabled) runtime expectations failed: [
+    "site 0 (CopyRange { start: 416, end: 418 }): matched 0/1 occurrences (runtime type mismatch: expected Base { pool: MetadataPoolId(2), node: TypeNodeId(0) }, got Overlay(RuntimeOverlayTypeId(328)))",
+    "site 7 (CopyRange { start: 1307, end: 1326 }): matched 0/1 occurrences (runtime type mismatch: expected Base { pool: MetadataPoolId(2), node: TypeNodeId(0) }, got Overlay(RuntimeOverlayTypeId(328)))",
+    "site 8 (CopyRange { start: 1407, end: 1423 }): matched 0/1 occurrences (runtime type mismatch: expected Base { pool: MetadataPoolId(2), node: TypeNodeId(0) }, got Overlay(RuntimeOverlayTypeId(328)))",
+    "site 9 (CopyRange { start: 1504, end: 1513 }): matched 0/1 occurrences (runtime type mismatch: expected Base { pool: MetadataPoolId(2), node: TypeNodeId(0) }, got Overlay(RuntimeOverlayTypeId(328)))",
+]
+CORPUS FAIL tuple-unit-and-bottom.telos (Enabled)
+Traceback (most recent call last):
+  synthetic#58:<root>.telos:46   in <main>
+× internal error (this is a Telos bug, please report): compiler-projected and receiver-derived runtime bindings conflict
+   ╭─[synthetic#58:<root>.telos:46:17]
+46 │ let viewEqual = view == rebuilt
+   ·                 ───────────────
+   ·                 ╰── internal error (this is a Telos bug, please report): compiler-projected and receiver-derived runtime bindings conflict
+   ╰────
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4476293) panicked at telos-core/tests/stable_tuples_corpus.rs:237:9:
+[tuple-value-identity.telos] (Disabled) VM execution failed: Guest(ModuleInitialization(ModuleInitializationError { id: ModuleId { project: Synthetic(SyntheticProjectId(58)), path: <root> }, display_name: "synthetic#58:<root>", source: Some("// Stable Tuples — value topology, equality and runtime type identity.\n// Target contracts: specs 01, 02, 10, 14, 15, 24.\n// Status: target positive conformance fixture; not yet compiler-qualified.\n// TelosDoc expectations observe independently checked initializers.\n// Compare visible logical contents independently of backing and checked bounds.\n\n/// @expect (42, \"Telos\", name: #altun, ready: true)\n/// @expect.type (Int, String, name: Symbol, ready: Bool)\n/// @expect.type.runtime (Int, String, name: Symbol, ready: Bool)\nlet t = (42, \"Telos\", name: #altun, ready: true)\n\n/// @expect (4, 2, 2)\n/// @expect.type (Int, Int, Int)\nlet sizes = (t.size, t.positionalSize, t.labeledSize)\n\n/// @expect (42, \"Telos\")\n/// @expect.type (Int, String)\nlet positionals = t.positionals\n\n/// @expect (name: #altun, ready: true)\n/// @expect.type (name: Symbol, ready: Bool)\n/// @expect.type.runtime (name: Symbol, ready: Bool)\nlet labeled = t.labeled\n\n/// @expect (#name, #ready)\n/// @expect.type (Symbol, Symbol)\nlet labels = (t.labelAt(0), t.labelAt(1))\n\ntype Open = (Int, *: String, ready: Bool)\n\nfn widen(_ value: Open) -> Open = value\n\n/// @expect (7, \"tail\", ready: true)\n/// @expect.type (Int, *: String, ready: Bool)\n/// @expect.type.runtime (Int, String, ready: Bool)\nlet widened = widen((7, \"tail\", ready: true))\n\n// Equality and hashing are independent of root/view representation.\n\nlet root = (0, 7, name: \"A\", ready: true)\nlet view = root[1..]\nlet rebuilt = (7, name: \"A\", ready: true)\n\n/// @expect true\n/// @expect.type Bool\nlet viewEqual = view == rebuilt\n\n/// @expect true\n/// @expect.type Bool\nlet viewHashEqual = view.hash == rebuilt.hash\n\n// Labels, lane topology, and labeled encounter order affect equality.\n\nlet ordered = (a: 1, b: 2)\nlet reordered = (b: 2, a: 1)\n\n/// @expect false\n/// @expect.type Bool\nlet orderEqual = ordered == reordered\n\n/// @expect false\n/// @expect.type Bool\nlet labelEqual = (a: 1) == (b: 1)\n\n/// @expect false\n/// @expect.type Bool\nlet laneEqual = (1,) == (a: 1)\n\n// Unequal values may have equal hashes; do not require hash inequality.\n\n/// @expect true\n/// @expect.type Bool\nlet independentHashEqual = ordered.hash == (a: 1, b: 2).hash\n"), failure: Initializer { cause: Runtime(Internal("compiler-projected and receiver-derived runtime bindings conflict")) }, chain: [ModuleId { project: Synthetic(SyntheticProjectId(58)), path: <root> }] }))
+CORPUS FAIL tuple-value-identity.telos (Disabled)
+Traceback (most recent call last):
+  synthetic#59:<root>.telos:46   in <main>
+× internal error (this is a Telos bug, please report): compiler-projected and receiver-derived runtime bindings conflict
+   ╭─[synthetic#59:<root>.telos:46:17]
+46 │ let viewEqual = view == rebuilt
+   ·                 ───────────────
+   ·                 ╰── internal error (this is a Telos bug, please report): compiler-projected and receiver-derived runtime bindings conflict
+   ╰────
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4476293) panicked at telos-core/tests/stable_tuples_corpus.rs:237:9:
+[tuple-value-identity.telos] (Enabled) VM execution failed: Guest(ModuleInitialization(ModuleInitializationError { id: ModuleId { project: Synthetic(SyntheticProjectId(59)), path: <root> }, display_name: "synthetic#59:<root>", source: Some("// Stable Tuples — value topology, equality and runtime type identity.\n// Target contracts: specs 01, 02, 10, 14, 15, 24.\n// Status: target positive conformance fixture; not yet compiler-qualified.\n// TelosDoc expectations observe independently checked initializers.\n// Compare visible logical contents independently of backing and checked bounds.\n\n/// @expect (42, \"Telos\", name: #altun, ready: true)\n/// @expect.type (Int, String, name: Symbol, ready: Bool)\n/// @expect.type.runtime (Int, String, name: Symbol, ready: Bool)\nlet t = (42, \"Telos\", name: #altun, ready: true)\n\n/// @expect (4, 2, 2)\n/// @expect.type (Int, Int, Int)\nlet sizes = (t.size, t.positionalSize, t.labeledSize)\n\n/// @expect (42, \"Telos\")\n/// @expect.type (Int, String)\nlet positionals = t.positionals\n\n/// @expect (name: #altun, ready: true)\n/// @expect.type (name: Symbol, ready: Bool)\n/// @expect.type.runtime (name: Symbol, ready: Bool)\nlet labeled = t.labeled\n\n/// @expect (#name, #ready)\n/// @expect.type (Symbol, Symbol)\nlet labels = (t.labelAt(0), t.labelAt(1))\n\ntype Open = (Int, *: String, ready: Bool)\n\nfn widen(_ value: Open) -> Open = value\n\n/// @expect (7, \"tail\", ready: true)\n/// @expect.type (Int, *: String, ready: Bool)\n/// @expect.type.runtime (Int, String, ready: Bool)\nlet widened = widen((7, \"tail\", ready: true))\n\n// Equality and hashing are independent of root/view representation.\n\nlet root = (0, 7, name: \"A\", ready: true)\nlet view = root[1..]\nlet rebuilt = (7, name: \"A\", ready: true)\n\n/// @expect true\n/// @expect.type Bool\nlet viewEqual = view == rebuilt\n\n/// @expect true\n/// @expect.type Bool\nlet viewHashEqual = view.hash == rebuilt.hash\n\n// Labels, lane topology, and labeled encounter order affect equality.\n\nlet ordered = (a: 1, b: 2)\nlet reordered = (b: 2, a: 1)\n\n/// @expect false\n/// @expect.type Bool\nlet orderEqual = ordered == reordered\n\n/// @expect false\n/// @expect.type Bool\nlet labelEqual = (a: 1) == (b: 1)\n\n/// @expect false\n/// @expect.type Bool\nlet laneEqual = (1,) == (a: 1)\n\n// Unequal values may have equal hashes; do not require hash inequality.\n\n/// @expect true\n/// @expect.type Bool\nlet independentHashEqual = ordered.hash == (a: 1, b: 2).hash\n"), failure: Initializer { cause: Runtime(Internal("compiler-projected and receiver-derived runtime bindings conflict")) }, chain: [ModuleId { project: Synthetic(SyntheticProjectId(59)), path: <root> }] }))
+CORPUS FAIL tuple-value-identity.telos (Enabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4476293) panicked at telos-core/tests/stable_tuples_corpus.rs:211:13:
+[tuple-variadic-lanes.telos] (Disabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#60:<root>: Error name.unresolved: unresolved name `positional` at CopyRange { start: 697, end: 707 }
+
+synthetic#60:<root>: Error name.unresolved: unresolved name `labeled` at CopyRange { start: 865, end: 872 }
+
+synthetic#60:<root>: Error type.generic.inference_conflict: generic argument constraints conflict at CopyRange { start: 1420, end: 1425 }
+
+))
+CORPUS FAIL tuple-variadic-lanes.telos (Disabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4476293) panicked at telos-core/tests/stable_tuples_corpus.rs:211:13:
+[tuple-variadic-lanes.telos] (Enabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#61:<root>: Error name.unresolved: unresolved name `positional` at CopyRange { start: 697, end: 707 }
+
+synthetic#61:<root>: Error name.unresolved: unresolved name `labeled` at CopyRange { start: 865, end: 872 }
+
+synthetic#61:<root>: Error type.generic.inference_conflict: generic argument constraints conflict at CopyRange { start: 1420, end: 1425 }
+
+))
+CORPUS FAIL tuple-variadic-lanes.telos (Enabled)
+CORPUS SUMMARY: 36 passed, 26 failed
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (4476293) panicked at telos-core/tests/stable_tuples_corpus.rs:464:5:
+corpus failures:
+tuple-escape-and-forwarding.telos (Disabled): [tuple-escape-and-forwarding.telos] (Disabled) VM execution failed: Guest(ModuleInitialization(ModuleInitializationError { id: ModuleId { project: Synthetic(SyntheticProjectId(22)), path: <root> }, display_name: "synthetic#22:<root>", source: Some("// Stable Tuples — escaping views, residual captures and forwarding.\n// Target contracts: specs 15–18, 24.\n// Semantic parity fixture, not a proof of allocation elimination.\n\nfn makeView(_ value: (Int, String, name: Symbol)) -> (String, name: Symbol) {\n  return value[1..]\n}\n\nfn escapeView() -> (String, name: Symbol) {\n  return makeView((1, \"text\", name: #key))\n}\n\n/// @expect (\"text\", name: #key)\n/// @expect.type (String, name: Symbol)\n/// @expect.type.runtime (String, name: Symbol)\nlet escaped = escapeView()\n\n/// @expect #key\n/// @expect.type Symbol\nlet escapedLabel = escaped.name\n\nclass Forwarder {\n  capture(_ head: Int, ***rest: Any) -> (***: Any) {\n    return rest\n  }\n\n  replay(***rest: Any) -> (***: Any) {\n    return self.capture(0, ***rest)\n  }\n}\n\nfn escapedRest() -> (***: Any) {\n  return Forwarder().replay(\"a\", ready: true, name: #n)\n}\n\n/// @expect (\"a\", ready: true, name: #n)\n/// @expect.type (***: Any)\n/// @expect.type.runtime (String, ready: Bool, name: Symbol)\nlet captured = escapedRest()\n\n/// @expect true\nlet capturedEqual = captured == (\"a\", ready: true, name: #n)\n\n/// @expect true\nlet capturedHash = captured.hash == (\"a\", ready: true, name: #n).hash\n\n// A forwarded residual capture remains observable after a nested call.\n// The optimization harness must additionally prove no overwrite of the\n// original virtual backing, including overlapping outgoing windows.\nclass ReplayCapture {\n  consume(_ head: Int, ***rest: Any) -> (***: Any) = rest\n\n  twice(***rest: Any) -> ((***: Any), (***: Any)) {\n    let forwarded = self.consume(0, ***rest)\n    let again = self.consume(1, ***rest)\n    return (forwarded, again)\n  }\n}\n\n/// @expect ((\"a\", ready: true, name: #n), (\"a\", ready: true, name: #n))\nlet repeatedForward = ReplayCapture().twice(\"a\", ready: true, name: #n)\n"), failure: Initializer { cause: Runtime(Internal("compiler-projected and receiver-derived runtime bindings conflict")) }, chain: [ModuleId { project: Synthetic(SyntheticProjectId(22)), path: <root> }] }))
+tuple-escape-and-forwarding.telos (Enabled): [tuple-escape-and-forwarding.telos] (Enabled) VM execution failed: Guest(ModuleInitialization(ModuleInitializationError { id: ModuleId { project: Synthetic(SyntheticProjectId(23)), path: <root> }, display_name: "synthetic#23:<root>", source: Some("// Stable Tuples — escaping views, residual captures and forwarding.\n// Target contracts: specs 15–18, 24.\n// Semantic parity fixture, not a proof of allocation elimination.\n\nfn makeView(_ value: (Int, String, name: Symbol)) -> (String, name: Symbol) {\n  return value[1..]\n}\n\nfn escapeView() -> (String, name: Symbol) {\n  return makeView((1, \"text\", name: #key))\n}\n\n/// @expect (\"text\", name: #key)\n/// @expect.type (String, name: Symbol)\n/// @expect.type.runtime (String, name: Symbol)\nlet escaped = escapeView()\n\n/// @expect #key\n/// @expect.type Symbol\nlet escapedLabel = escaped.name\n\nclass Forwarder {\n  capture(_ head: Int, ***rest: Any) -> (***: Any) {\n    return rest\n  }\n\n  replay(***rest: Any) -> (***: Any) {\n    return self.capture(0, ***rest)\n  }\n}\n\nfn escapedRest() -> (***: Any) {\n  return Forwarder().replay(\"a\", ready: true, name: #n)\n}\n\n/// @expect (\"a\", ready: true, name: #n)\n/// @expect.type (***: Any)\n/// @expect.type.runtime (String, ready: Bool, name: Symbol)\nlet captured = escapedRest()\n\n/// @expect true\nlet capturedEqual = captured == (\"a\", ready: true, name: #n)\n\n/// @expect true\nlet capturedHash = captured.hash == (\"a\", ready: true, name: #n).hash\n\n// A forwarded residual capture remains observable after a nested call.\n// The optimization harness must additionally prove no overwrite of the\n// original virtual backing, including overlapping outgoing windows.\nclass ReplayCapture {\n  consume(_ head: Int, ***rest: Any) -> (***: Any) = rest\n\n  twice(***rest: Any) -> ((***: Any), (***: Any)) {\n    let forwarded = self.consume(0, ***rest)\n    let again = self.consume(1, ***rest)\n    return (forwarded, again)\n  }\n}\n\n/// @expect ((\"a\", ready: true, name: #n), (\"a\", ready: true, name: #n))\nlet repeatedForward = ReplayCapture().twice(\"a\", ready: true, name: #n)\n"), failure: Initializer { cause: Runtime(Internal("compiler-projected and receiver-derived runtime bindings conflict")) }, chain: [ModuleId { project: Synthetic(SyntheticProjectId(23)), path: <root> }] }))
+tuple-key-authority.telos (Disabled): [tuple-key-authority.telos] (Disabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#28:<root>: Error const.body-not-static: `const bounds` does not reduce statically: static expression form is not supported by this evaluator slice at CopyRange { start: 1135, end: 1139 }
+
+synthetic#28:<root>: Error type.call.argument_mismatch: argument at position 1 does not match expected parameter type `reader` at CopyRange { start: 1821, end: 1831 }
+
+synthetic#28:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2545, end: 2553 }
+
+synthetic#28:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2633, end: 2641 }
+
+synthetic#28:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2721, end: 2729 }
+
+))
+tuple-key-authority.telos (Enabled): [tuple-key-authority.telos] (Enabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#29:<root>: Error const.body-not-static: `const bounds` does not reduce statically: static expression form is not supported by this evaluator slice at CopyRange { start: 1135, end: 1139 }
+
+synthetic#29:<root>: Error type.call.argument_mismatch: argument at position 1 does not match expected parameter type `reader` at CopyRange { start: 1821, end: 1831 }
+
+synthetic#29:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2545, end: 2553 }
+
+synthetic#29:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2633, end: 2641 }
+
+synthetic#29:<root>: Error type.annotation.unresolved: unresolved type `staticAt` at CopyRange { start: 2721, end: 2729 }
+
+))
+tuple-lookup.telos (Disabled): [tuple-lookup.telos] (Disabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 47,
+        namespace: Type,
+        status: Fail,
+        message: None,
+        detail: "expected type `Bool | Int | String | Symbol` (TypeId TypeId(851)), got `Tuple::Element` (TypeId TypeId(4937))",
+        directive_range: CopyRange {
+            start: 3436,
+            end: 3477,
+        },
+    },
+]
+tuple-lookup.telos (Enabled): [tuple-lookup.telos] (Enabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 47,
+        namespace: Type,
+        status: Fail,
+        message: None,
+        detail: "expected type `Bool | Int | String | Symbol` (TypeId TypeId(851)), got `Tuple::Element` (TypeId TypeId(4937))",
+        directive_range: CopyRange {
+            start: 3436,
+            end: 3477,
+        },
+    },
+]
+tuple-option-results.telos (Disabled): [tuple-option-results.telos] (Disabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#32:<root>: Error type.return.mismatch: returned value is not assignable to method's declared return type at CopyRange { start: 2408, end: 2445 }
+
+))
+tuple-option-results.telos (Enabled): [tuple-option-results.telos] (Enabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#33:<root>: Error type.return.mismatch: returned value is not assignable to method's declared return type at CopyRange { start: 2408, end: 2445 }
+
+))
+tuple-rest-capture.telos (Disabled): [tuple-rest-capture.telos] (Disabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 18,
+        namespace: Type,
+        status: Blocked,
+        message: None,
+        detail: "actual expression type is Dynamic",
+        directive_range: CopyRange {
+            start: 1815,
+            end: 1838,
+        },
+    },
+]
+tuple-rest-capture.telos (Enabled): [tuple-rest-capture.telos] (Enabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 18,
+        namespace: Type,
+        status: Blocked,
+        message: None,
+        detail: "actual expression type is Dynamic",
+        directive_range: CopyRange {
+            start: 1815,
+            end: 1838,
+        },
+    },
+]
+tuple-static-evaluation.telos (Disabled): [tuple-static-evaluation.telos] (Disabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#44:<root>: Error static.callee-not-const: `const staticPositionals` does not reduce statically: static call reaches `positionals`: a cross-package static call requires a declared `const` callee at CopyRange { start: 1426, end: 1449 }
+
+synthetic#44:<root>: Error static.callee-not-const: `const staticLabeled` does not reduce statically: static call reaches `labeled`: a cross-package static call requires a declared `const` callee at CopyRange { start: 1543, end: 1562 }
+
+))
+tuple-static-evaluation.telos (Enabled): [tuple-static-evaluation.telos] (Enabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#45:<root>: Error static.callee-not-const: `const staticPositionals` does not reduce statically: static call reaches `positionals`: a cross-package static call requires a declared `const` callee at CopyRange { start: 1426, end: 1449 }
+
+synthetic#45:<root>: Error static.callee-not-const: `const staticLabeled` does not reduce statically: static call reaches `labeled`: a cross-package static call requires a declared `const` callee at CopyRange { start: 1543, end: 1562 }
+
+))
+tuple-subtyping.telos (Disabled): [tuple-subtyping.telos] (Disabled) runtime expectations failed: [
+    "site 9 (CopyRange { start: 1205, end: 1232 }): matched 0/1 occurrences (runtime type mismatch: expected Base { pool: MetadataPoolId(2), node: TypeNodeId(2) }, got Overlay(RuntimeOverlayTypeId(331)))",
+]
+tuple-subtyping.telos (Enabled): [tuple-subtyping.telos] (Enabled) runtime expectations failed: [
+    "site 9 (CopyRange { start: 1205, end: 1232 }): matched 0/1 occurrences (runtime type mismatch: expected Base { pool: MetadataPoolId(2), node: TypeNodeId(2) }, got Overlay(RuntimeOverlayTypeId(331)))",
+]
+tuple-type-members-and-generics.telos (Disabled): [tuple-type-members-and-generics.telos] (Disabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 4,
+        namespace: Type,
+        status: Blocked,
+        message: None,
+        detail: "intrinsic structural type member has no matching source declaration and evaluator",
+        directive_range: CopyRange {
+            start: 821,
+            end: 861,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 5,
+        namespace: Type,
+        status: Blocked,
+        message: None,
+        detail: "intrinsic structural type member has no matching source declaration and evaluator",
+        directive_range: CopyRange {
+            start: 988,
+            end: 1029,
+        },
+    },
+]
+tuple-type-members-and-generics.telos (Enabled): [tuple-type-members-and-generics.telos] (Enabled) semantic expectations failed: [
+    ExpectationResult {
+        expectation_id: 4,
+        namespace: Type,
+        status: Blocked,
+        message: None,
+        detail: "intrinsic structural type member has no matching source declaration and evaluator",
+        directive_range: CopyRange {
+            start: 821,
+            end: 861,
+        },
+    },
+    ExpectationResult {
+        expectation_id: 5,
+        namespace: Type,
+        status: Blocked,
+        message: None,
+        detail: "intrinsic structural type member has no matching source declaration and evaluator",
+        directive_range: CopyRange {
+            start: 988,
+            end: 1029,
+        },
+    },
+]
+tuple-type-reflection.telos (Disabled): [tuple-type-reflection.telos] (Disabled) runtime expectations failed: [
+    "site 8 (CopyRange { start: 2164, end: 2178 }): matched 0/1 occurrences (runtime type mismatch: expected Base { pool: MetadataPoolId(2), node: TypeNodeId(0) }, got Overlay(RuntimeOverlayTypeId(328)))",
+]
+tuple-type-reflection.telos (Enabled): [tuple-type-reflection.telos] (Enabled) runtime expectations failed: [
+    "site 8 (CopyRange { start: 2164, end: 2178 }): matched 0/1 occurrences (runtime type mismatch: expected Base { pool: MetadataPoolId(2), node: TypeNodeId(0) }, got Overlay(RuntimeOverlayTypeId(328)))",
+]
+tuple-union-receivers.telos (Disabled): [tuple-union-receivers.telos] (Disabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#54:<root>: Error type.return.mismatch: returned value is not assignable to method's declared return type at CopyRange { start: 1290, end: 1301 }
+
+synthetic#54:<root>: Error type.return.mismatch: returned value is not assignable to method's declared return type at CopyRange { start: 1789, end: 1801 }
+
+))
+tuple-union-receivers.telos (Enabled): [tuple-union-receivers.telos] (Enabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#55:<root>: Error type.return.mismatch: returned value is not assignable to method's declared return type at CopyRange { start: 1290, end: 1301 }
+
+synthetic#55:<root>: Error type.return.mismatch: returned value is not assignable to method's declared return type at CopyRange { start: 1789, end: 1801 }
+
+))
+tuple-unit-and-bottom.telos (Disabled): [tuple-unit-and-bottom.telos] (Disabled) runtime expectations failed: [
+    "site 0 (CopyRange { start: 416, end: 418 }): matched 0/1 occurrences (runtime type mismatch: expected Base { pool: MetadataPoolId(2), node: TypeNodeId(0) }, got Overlay(RuntimeOverlayTypeId(328)))",
+    "site 7 (CopyRange { start: 1307, end: 1326 }): matched 0/1 occurrences (runtime type mismatch: expected Base { pool: MetadataPoolId(2), node: TypeNodeId(0) }, got Overlay(RuntimeOverlayTypeId(328)))",
+    "site 8 (CopyRange { start: 1407, end: 1423 }): matched 0/1 occurrences (runtime type mismatch: expected Base { pool: MetadataPoolId(2), node: TypeNodeId(0) }, got Overlay(RuntimeOverlayTypeId(328)))",
+    "site 9 (CopyRange { start: 1504, end: 1513 }): matched 0/1 occurrences (runtime type mismatch: expected Base { pool: MetadataPoolId(2), node: TypeNodeId(0) }, got Overlay(RuntimeOverlayTypeId(328)))",
+]
+tuple-unit-and-bottom.telos (Enabled): [tuple-unit-and-bottom.telos] (Enabled) runtime expectations failed: [
+    "site 0 (CopyRange { start: 416, end: 418 }): matched 0/1 occurrences (runtime type mismatch: expected Base { pool: MetadataPoolId(2), node: TypeNodeId(0) }, got Overlay(RuntimeOverlayTypeId(328)))",
+    "site 7 (CopyRange { start: 1307, end: 1326 }): matched 0/1 occurrences (runtime type mismatch: expected Base { pool: MetadataPoolId(2), node: TypeNodeId(0) }, got Overlay(RuntimeOverlayTypeId(328)))",
+    "site 8 (CopyRange { start: 1407, end: 1423 }): matched 0/1 occurrences (runtime type mismatch: expected Base { pool: MetadataPoolId(2), node: TypeNodeId(0) }, got Overlay(RuntimeOverlayTypeId(328)))",
+    "site 9 (CopyRange { start: 1504, end: 1513 }): matched 0/1 occurrences (runtime type mismatch: expected Base { pool: MetadataPoolId(2), node: TypeNodeId(0) }, got Overlay(RuntimeOverlayTypeId(328)))",
+]
+tuple-value-identity.telos (Disabled): [tuple-value-identity.telos] (Disabled) VM execution failed: Guest(ModuleInitialization(ModuleInitializationError { id: ModuleId { project: Synthetic(SyntheticProjectId(58)), path: <root> }, display_name: "synthetic#58:<root>", source: Some("// Stable Tuples — value topology, equality and runtime type identity.\n// Target contracts: specs 01, 02, 10, 14, 15, 24.\n// Status: target positive conformance fixture; not yet compiler-qualified.\n// TelosDoc expectations observe independently checked initializers.\n// Compare visible logical contents independently of backing and checked bounds.\n\n/// @expect (42, \"Telos\", name: #altun, ready: true)\n/// @expect.type (Int, String, name: Symbol, ready: Bool)\n/// @expect.type.runtime (Int, String, name: Symbol, ready: Bool)\nlet t = (42, \"Telos\", name: #altun, ready: true)\n\n/// @expect (4, 2, 2)\n/// @expect.type (Int, Int, Int)\nlet sizes = (t.size, t.positionalSize, t.labeledSize)\n\n/// @expect (42, \"Telos\")\n/// @expect.type (Int, String)\nlet positionals = t.positionals\n\n/// @expect (name: #altun, ready: true)\n/// @expect.type (name: Symbol, ready: Bool)\n/// @expect.type.runtime (name: Symbol, ready: Bool)\nlet labeled = t.labeled\n\n/// @expect (#name, #ready)\n/// @expect.type (Symbol, Symbol)\nlet labels = (t.labelAt(0), t.labelAt(1))\n\ntype Open = (Int, *: String, ready: Bool)\n\nfn widen(_ value: Open) -> Open = value\n\n/// @expect (7, \"tail\", ready: true)\n/// @expect.type (Int, *: String, ready: Bool)\n/// @expect.type.runtime (Int, String, ready: Bool)\nlet widened = widen((7, \"tail\", ready: true))\n\n// Equality and hashing are independent of root/view representation.\n\nlet root = (0, 7, name: \"A\", ready: true)\nlet view = root[1..]\nlet rebuilt = (7, name: \"A\", ready: true)\n\n/// @expect true\n/// @expect.type Bool\nlet viewEqual = view == rebuilt\n\n/// @expect true\n/// @expect.type Bool\nlet viewHashEqual = view.hash == rebuilt.hash\n\n// Labels, lane topology, and labeled encounter order affect equality.\n\nlet ordered = (a: 1, b: 2)\nlet reordered = (b: 2, a: 1)\n\n/// @expect false\n/// @expect.type Bool\nlet orderEqual = ordered == reordered\n\n/// @expect false\n/// @expect.type Bool\nlet labelEqual = (a: 1) == (b: 1)\n\n/// @expect false\n/// @expect.type Bool\nlet laneEqual = (1,) == (a: 1)\n\n// Unequal values may have equal hashes; do not require hash inequality.\n\n/// @expect true\n/// @expect.type Bool\nlet independentHashEqual = ordered.hash == (a: 1, b: 2).hash\n"), failure: Initializer { cause: Runtime(Internal("compiler-projected and receiver-derived runtime bindings conflict")) }, chain: [ModuleId { project: Synthetic(SyntheticProjectId(58)), path: <root> }] }))
+tuple-value-identity.telos (Enabled): [tuple-value-identity.telos] (Enabled) VM execution failed: Guest(ModuleInitialization(ModuleInitializationError { id: ModuleId { project: Synthetic(SyntheticProjectId(59)), path: <root> }, display_name: "synthetic#59:<root>", source: Some("// Stable Tuples — value topology, equality and runtime type identity.\n// Target contracts: specs 01, 02, 10, 14, 15, 24.\n// Status: target positive conformance fixture; not yet compiler-qualified.\n// TelosDoc expectations observe independently checked initializers.\n// Compare visible logical contents independently of backing and checked bounds.\n\n/// @expect (42, \"Telos\", name: #altun, ready: true)\n/// @expect.type (Int, String, name: Symbol, ready: Bool)\n/// @expect.type.runtime (Int, String, name: Symbol, ready: Bool)\nlet t = (42, \"Telos\", name: #altun, ready: true)\n\n/// @expect (4, 2, 2)\n/// @expect.type (Int, Int, Int)\nlet sizes = (t.size, t.positionalSize, t.labeledSize)\n\n/// @expect (42, \"Telos\")\n/// @expect.type (Int, String)\nlet positionals = t.positionals\n\n/// @expect (name: #altun, ready: true)\n/// @expect.type (name: Symbol, ready: Bool)\n/// @expect.type.runtime (name: Symbol, ready: Bool)\nlet labeled = t.labeled\n\n/// @expect (#name, #ready)\n/// @expect.type (Symbol, Symbol)\nlet labels = (t.labelAt(0), t.labelAt(1))\n\ntype Open = (Int, *: String, ready: Bool)\n\nfn widen(_ value: Open) -> Open = value\n\n/// @expect (7, \"tail\", ready: true)\n/// @expect.type (Int, *: String, ready: Bool)\n/// @expect.type.runtime (Int, String, ready: Bool)\nlet widened = widen((7, \"tail\", ready: true))\n\n// Equality and hashing are independent of root/view representation.\n\nlet root = (0, 7, name: \"A\", ready: true)\nlet view = root[1..]\nlet rebuilt = (7, name: \"A\", ready: true)\n\n/// @expect true\n/// @expect.type Bool\nlet viewEqual = view == rebuilt\n\n/// @expect true\n/// @expect.type Bool\nlet viewHashEqual = view.hash == rebuilt.hash\n\n// Labels, lane topology, and labeled encounter order affect equality.\n\nlet ordered = (a: 1, b: 2)\nlet reordered = (b: 2, a: 1)\n\n/// @expect false\n/// @expect.type Bool\nlet orderEqual = ordered == reordered\n\n/// @expect false\n/// @expect.type Bool\nlet labelEqual = (a: 1) == (b: 1)\n\n/// @expect false\n/// @expect.type Bool\nlet laneEqual = (1,) == (a: 1)\n\n// Unequal values may have equal hashes; do not require hash inequality.\n\n/// @expect true\n/// @expect.type Bool\nlet independentHashEqual = ordered.hash == (a: 1, b: 2).hash\n"), failure: Initializer { cause: Runtime(Internal("compiler-projected and receiver-derived runtime bindings conflict")) }, chain: [ModuleId { project: Synthetic(SyntheticProjectId(59)), path: <root> }] }))
+tuple-variadic-lanes.telos (Disabled): [tuple-variadic-lanes.telos] (Disabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#60:<root>: Error name.unresolved: unresolved name `positional` at CopyRange { start: 697, end: 707 }
+
+synthetic#60:<root>: Error name.unresolved: unresolved name `labeled` at CopyRange { start: 865, end: 872 }
+
+synthetic#60:<root>: Error type.generic.inference_conflict: generic argument constraints conflict at CopyRange { start: 1420, end: 1425 }
+
+))
+tuple-variadic-lanes.telos (Enabled): [tuple-variadic-lanes.telos] (Enabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#61:<root>: Error name.unresolved: unresolved name `positional` at CopyRange { start: 697, end: 707 }
+
+synthetic#61:<root>: Error name.unresolved: unresolved name `labeled` at CopyRange { start: 865, end: 872 }
+
+synthetic#61:<root>: Error type.generic.inference_conflict: generic argument constraints conflict at CopyRange { start: 1420, end: 1425 }
+
+))
+test stable_tuples_corpus_passes_in_both_product_optimization_modes ... FAILED
+
+failures:
+
+failures:
+    stable_tuples_corpus_passes_in_both_product_optimization_modes
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 41.35s
+
+error: test failed, to rerun pass `-p telos-core --test stable-tuples-corpus`

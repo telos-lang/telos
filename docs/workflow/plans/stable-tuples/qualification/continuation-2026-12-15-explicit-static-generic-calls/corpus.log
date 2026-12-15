@@ -1,0 +1,182 @@
+
+running 1 test
+CORPUS PASS negative/closed-target-extra-label.telos (Disabled)
+CORPUS PASS negative/duplicate-fixed-label.telos (Disabled)
+CORPUS PASS negative/float-index.telos (Disabled)
+CORPUS PASS negative/immutable-ordinal.telos (Disabled)
+CORPUS PASS negative/impossible-integer-lookup.telos (Disabled)
+CORPUS PASS negative/impossible-symbol-lookup.telos (Disabled)
+CORPUS PASS negative/incompatible-tail-payload.telos (Disabled)
+CORPUS PASS negative/missing-required-label.telos (Disabled)
+CORPUS PASS negative/positional-projection-of-open-tail.telos (Disabled)
+CORPUS PASS negative/reordered-label-subtyping.telos (Disabled)
+CORPUS PASS negative/reordered-union-projection.telos (Disabled)
+CORPUS PASS negative/unknown-computed-label-prefix.telos (Disabled)
+CORPUS PASS negative/unknown-expansion-prefix.telos (Disabled)
+CORPUS PASS negative/unstable-ordinal.telos (Disabled)
+CORPUS PASS optimization/tuple-fusion.telos (Disabled)
+CORPUS PASS optimization/tuple-fusion.telos (Enabled)
+Traceback (most recent call last):
+  synthetic#16:<root>.telos:10   in <main>
+      let invalid = duplicate(#name)
+  synthetic#16:<root>.telos:7   in duplicate(_)
+× duplicate argument label `name`
+   ╭─[synthetic#16:<root>.telos:7:22]
+ 7 │   return (name: "A", [key]: "B")
+   ·                      ──────────
+   ·                      ╰── duplicate argument label `name`
+   ╰────
+CORPUS PASS runtime-failures/duplicate-computed-label.telos (Disabled)
+Traceback (most recent call last):
+  synthetic#17:<root>.telos:10   in <main>
+      let invalid = duplicate(#name)
+  synthetic#17:<root>.telos:7   in duplicate(_)
+× duplicate argument label `name`
+   ╭─[synthetic#17:<root>.telos:7:22]
+ 7 │   return (name: "A", [key]: "B")
+   ·                      ──────────
+   ·                      ╰── duplicate argument label `name`
+   ╰────
+CORPUS PASS runtime-failures/duplicate-computed-label.telos (Enabled)
+Traceback (most recent call last):
+  synthetic#18:<root>.telos:7   in <main>
+      let invalid = duplicate((name: "B"))
+  synthetic#18:<root>.telos:4   in duplicate(_)
+× duplicate argument label `name`
+   ╭─[synthetic#18:<root>.telos:4:22]
+ 4 │   return (name: "A", **fields)
+   ·                      ────────
+   ·                      ╰── duplicate argument label `name`
+   ╰────
+CORPUS PASS runtime-failures/duplicate-expansion-label.telos (Disabled)
+Traceback (most recent call last):
+  synthetic#19:<root>.telos:7   in <main>
+      let invalid = duplicate((name: "B"))
+  synthetic#19:<root>.telos:4   in duplicate(_)
+× duplicate argument label `name`
+   ╭─[synthetic#19:<root>.telos:4:22]
+ 4 │   return (name: "A", **fields)
+   ·                      ────────
+   ·                      ╰── duplicate argument label `name`
+   ╰────
+CORPUS PASS runtime-failures/duplicate-expansion-label.telos (Enabled)
+CORPUS PASS tuple-construction.telos (Disabled)
+CORPUS PASS tuple-construction.telos (Enabled)
+CORPUS PASS tuple-escape-and-forwarding.telos (Disabled)
+CORPUS PASS tuple-escape-and-forwarding.telos (Enabled)
+CORPUS PASS tuple-evaluation-order.telos (Disabled)
+CORPUS PASS tuple-evaluation-order.telos (Enabled)
+CORPUS PASS tuple-extreme-coordinates.telos (Disabled)
+CORPUS PASS tuple-extreme-coordinates.telos (Enabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (5357899) panicked at telos-core/tests/stable_tuples_corpus.rs:211:13:
+[tuple-key-authority.telos] (Disabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#28:<root>: Error const.body-not-static: `const bounds` does not reduce statically: static expression form is not supported by this evaluator slice at CopyRange { start: 1135, end: 1139 }
+
+synthetic#28:<root>: Error type.call.argument_mismatch: argument at position 1 does not match expected parameter type `reader` at CopyRange { start: 1821, end: 1831 }
+
+))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+CORPUS FAIL tuple-key-authority.telos (Disabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (5357899) panicked at telos-core/tests/stable_tuples_corpus.rs:211:13:
+[tuple-key-authority.telos] (Enabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#29:<root>: Error const.body-not-static: `const bounds` does not reduce statically: static expression form is not supported by this evaluator slice at CopyRange { start: 1135, end: 1139 }
+
+synthetic#29:<root>: Error type.call.argument_mismatch: argument at position 1 does not match expected parameter type `reader` at CopyRange { start: 1821, end: 1831 }
+
+))
+CORPUS FAIL tuple-key-authority.telos (Enabled)
+CORPUS PASS tuple-lookup.telos (Disabled)
+CORPUS PASS tuple-lookup.telos (Enabled)
+CORPUS PASS tuple-option-results.telos (Disabled)
+CORPUS PASS tuple-option-results.telos (Enabled)
+CORPUS PASS tuple-reflection-sequences.telos (Disabled)
+CORPUS PASS tuple-reflection-sequences.telos (Enabled)
+CORPUS PASS tuple-rest-capture.telos (Disabled)
+CORPUS PASS tuple-rest-capture.telos (Enabled)
+CORPUS PASS tuple-runtime-errors.telos (Disabled)
+CORPUS PASS tuple-runtime-errors.telos (Enabled)
+CORPUS PASS tuple-slicing.telos (Disabled)
+CORPUS PASS tuple-slicing.telos (Enabled)
+CORPUS PASS tuple-static-construction-keys.telos (Disabled)
+CORPUS PASS tuple-static-construction-keys.telos (Enabled)
+CORPUS PASS tuple-static-evaluation.telos (Disabled)
+CORPUS PASS tuple-static-evaluation.telos (Enabled)
+CORPUS PASS tuple-structural-projection.telos (Disabled)
+CORPUS PASS tuple-structural-projection.telos (Enabled)
+CORPUS PASS tuple-subtyping.telos (Disabled)
+CORPUS PASS tuple-subtyping.telos (Enabled)
+CORPUS PASS tuple-type-members-and-generics.telos (Disabled)
+CORPUS PASS tuple-type-members-and-generics.telos (Enabled)
+CORPUS PASS tuple-type-reflection.telos (Disabled)
+CORPUS PASS tuple-type-reflection.telos (Enabled)
+CORPUS PASS tuple-union-receivers.telos (Disabled)
+CORPUS PASS tuple-union-receivers.telos (Enabled)
+CORPUS PASS tuple-unit-and-bottom.telos (Disabled)
+CORPUS PASS tuple-unit-and-bottom.telos (Enabled)
+CORPUS PASS tuple-value-identity.telos (Disabled)
+CORPUS PASS tuple-value-identity.telos (Enabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (5357899) panicked at telos-core/tests/stable_tuples_corpus.rs:211:13:
+[tuple-variadic-lanes.telos] (Disabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#60:<root>: Error name.unresolved: unresolved name `positional` at CopyRange { start: 697, end: 707 }
+
+synthetic#60:<root>: Error name.unresolved: unresolved name `labeled` at CopyRange { start: 865, end: 872 }
+
+synthetic#60:<root>: Error type.generic.inference_conflict: generic argument constraints conflict at CopyRange { start: 1420, end: 1425 }
+
+))
+CORPUS FAIL tuple-variadic-lanes.telos (Disabled)
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (5357899) panicked at telos-core/tests/stable_tuples_corpus.rs:211:13:
+[tuple-variadic-lanes.telos] (Enabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#61:<root>: Error name.unresolved: unresolved name `positional` at CopyRange { start: 697, end: 707 }
+
+synthetic#61:<root>: Error name.unresolved: unresolved name `labeled` at CopyRange { start: 865, end: 872 }
+
+synthetic#61:<root>: Error type.generic.inference_conflict: generic argument constraints conflict at CopyRange { start: 1420, end: 1425 }
+
+))
+CORPUS FAIL tuple-variadic-lanes.telos (Enabled)
+CORPUS SUMMARY: 58 passed, 4 failed
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (5357899) panicked at telos-core/tests/stable_tuples_corpus.rs:483:5:
+corpus failures:
+tuple-key-authority.telos (Disabled): [tuple-key-authority.telos] (Disabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#28:<root>: Error const.body-not-static: `const bounds` does not reduce statically: static expression form is not supported by this evaluator slice at CopyRange { start: 1135, end: 1139 }
+
+synthetic#28:<root>: Error type.call.argument_mismatch: argument at position 1 does not match expected parameter type `reader` at CopyRange { start: 1821, end: 1831 }
+
+))
+tuple-key-authority.telos (Enabled): [tuple-key-authority.telos] (Enabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#29:<root>: Error const.body-not-static: `const bounds` does not reduce statically: static expression form is not supported by this evaluator slice at CopyRange { start: 1135, end: 1139 }
+
+synthetic#29:<root>: Error type.call.argument_mismatch: argument at position 1 does not match expected parameter type `reader` at CopyRange { start: 1821, end: 1831 }
+
+))
+tuple-variadic-lanes.telos (Disabled): [tuple-variadic-lanes.telos] (Disabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#60:<root>: Error name.unresolved: unresolved name `positional` at CopyRange { start: 697, end: 707 }
+
+synthetic#60:<root>: Error name.unresolved: unresolved name `labeled` at CopyRange { start: 865, end: 872 }
+
+synthetic#60:<root>: Error type.generic.inference_conflict: generic argument constraints conflict at CopyRange { start: 1420, end: 1425 }
+
+))
+tuple-variadic-lanes.telos (Enabled): [tuple-variadic-lanes.telos] (Enabled) compilation with expectation options failed: Semantic(ProgramSemanticDiagnostics(
+synthetic#61:<root>: Error name.unresolved: unresolved name `positional` at CopyRange { start: 697, end: 707 }
+
+synthetic#61:<root>: Error name.unresolved: unresolved name `labeled` at CopyRange { start: 865, end: 872 }
+
+synthetic#61:<root>: Error type.generic.inference_conflict: generic argument constraints conflict at CopyRange { start: 1420, end: 1425 }
+
+))
+test stable_tuples_corpus_passes_in_both_product_optimization_modes ... FAILED
+
+failures:
+
+failures:
+    stable_tuples_corpus_passes_in_both_product_optimization_modes
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 55.41s
+

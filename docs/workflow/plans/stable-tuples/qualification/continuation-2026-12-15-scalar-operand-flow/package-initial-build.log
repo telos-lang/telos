@@ -1,0 +1,11 @@
+    Blocking waiting for file lock on build directory
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-producer-fingerprint)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core)
+error[E0599]: no method named `contains_key` found for struct `Arc<CallableIndexedTable<CallableSemanticSignature>>` in the current scope
+    --> telos-core/src/artifact/validate.rs:1186:42
+     |
+1186 |         || !snapshot.callable_signatures.contains_key(&shape.target)
+     |                                          ^^^^^^^^^^^^ method not found in `Arc<CallableIndexedTable<CallableSemanticSignature>>`
+
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `telos-core` (lib) due to 1 previous error

@@ -1,0 +1,51 @@
+
+running 46 tests
+test semantic::foundations::expression_composition::assumed_list_element_weakens_aggregate ... ok
+test semantic::foundations::expression_composition::assumed_expansion_weakens_aggregate ... ok
+test semantic::foundations::expression_composition::assumed_map_value_weakens_map_evidence ... ok
+test semantic::foundations::expression_composition::concrete_record_annotation_proves_open_extension_disjointness ... ok
+test semantic::foundations::expression_composition::duplicate_record_literal_field_has_explicit_diagnostic ... ok
+test semantic::foundations::expression_composition::duplicate_record_literal_field_from_expansion_has_explicit_diagnostic ... ok
+test semantic::foundations::expression_composition::exact_expansions_contribute_to_aggregate_shapes ... ok
+test semantic::foundations::expression_composition::dynamic_element_sequence_literal_publishes_any_without_erasure ... ok
+test semantic::foundations::expression_composition::expected_record_field_guides_nested_empty_collection ... ok
+test semantic::foundations::expression_composition::for_loop_preserves_iterable_unknown_reason ... ok
+test semantic::foundations::expression_composition::explicit_map_literal_requires_the_canonical_universe_head ... ok
+test semantic::foundations::expression_composition::incompatible_open_record_expansions_have_explicit_diagnostic ... ok
+test semantic::foundations::expression_composition::invalid_initializer_expression_contains_its_own_cause ... ok
+test semantic::foundations::expression_composition::invalid_known_dependency_remains_analyzable_with_causal_state ... ok
+test semantic::foundations::expression_composition::list_unknown_element_does_not_disappear ... ok
+test semantic::foundations::expression_composition::map_expansion_does_not_fabricate_record_row ... ok
+test semantic::foundations::expression_composition::map_literal_specialization_uses_entry_and_context_evidence_without_defaulting_empty_maps ... ok
+test semantic::foundations::expression_composition::map_unknown_key_and_value_do_not_disappear ... ok
+test semantic::foundations::expression_composition::open_record_expansion_preserves_tail_and_allows_disjoint_extension ... ok
+test semantic::foundations::expression_composition::open_record_extension_requires_proven_tail_absence ... ok
+test semantic::foundations::expression_composition::record_initializer_for_canonical_map_annotation_suggests_explicit_map_head ... ok
+test semantic::foundations::expression_composition::record_literal_computed_keys_project_literals_and_type_dynamic_tails ... ok
+test semantic::foundations::expression_composition::record_literal_rejects_computed_keys_outside_field_key ... ok
+test semantic::foundations::expression_composition::stable_tuple_exact_symbol_labels_distinguish_selector_slots ... ok
+test semantic::foundations::expression_composition::stable_tuple_contextual_tail_expectation_requires_proven_coordinate ... ok
+test semantic::foundations::expression_composition::stable_tuple_g4_concat_publication ... ok
+test semantic::foundations::expression_composition::stable_tuple_fixed_generic_structural_projections ... ok
+test semantic::foundations::expression_composition::stable_tuple_g4_dependent_key_source_observation ... ok
+test semantic::foundations::expression_composition::stable_tuple_g4_generic_literal_publication ... ok
+test semantic::foundations::expression_composition::stable_tuple_g4_open_receiver_owner_specialization ... ok
+test semantic::foundations::expression_composition::stable_tuple_g4_source_lookup_observation ... ok
+test semantic::foundations::expression_composition::stable_tuple_g4_source_lookup_observation_revoked_on_invalid_context ... ok
+test semantic::foundations::expression_composition::stable_tuple_g4_static_int_parameter_publication ... ok
+test semantic::foundations::expression_composition::stable_tuple_g4_variadic_literal_publication ... ok
+test semantic::foundations::expression_composition::stable_tuple_invalid_and_duplicate_keys_never_publish_positional_shape ... ok
+test semantic::foundations::expression_composition::stable_tuple_module_rest_extensions_preserve_independent_lanes ... ok
+test semantic::foundations::expression_composition::stable_tuple_module_rest_pack_forwarding_specialization ... ok
+test semantic::foundations::expression_composition::stable_tuple_raising_int_refines_concrete_tuple ... ok
+test semantic::foundations::expression_composition::stable_tuple_runtime_symbol_key_and_expansion_preserve_prefix_bounds ... ok
+test semantic::foundations::expression_composition::stable_tuple_unknown_fixed_payload_preserves_later_contextual_coordinate ... ok
+test semantic::foundations::expression_composition::stable_tuple_static_symbol_constant_keys_are_exact_and_shadowing_stays_runtime ... ok
+test semantic::foundations::expression_composition::stable_tuple_unordered_expansions_cannot_forge_ordered_prefixes ... ok
+test semantic::foundations::expression_composition::tuple_pattern_preserves_causal_invalidity_without_suppressing_known_components ... ok
+test semantic::foundations::expression_composition::tuple_and_record_members_preserve_unknown_and_assumed_state ... ok
+test semantic::foundations::expression_composition::tuple_pattern_preserves_unknown_source_reason ... ok
+test semantic::foundations::expression_composition::unknown_expansions_do_not_disappear ... ok
+
+test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 2945 filtered out; finished in 27.01s
+
