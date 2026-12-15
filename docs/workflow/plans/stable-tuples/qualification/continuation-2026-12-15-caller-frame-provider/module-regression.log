@@ -1,0 +1,18 @@
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic)
+    Finished `test` profile [unoptimized] target(s) in 53.74s
+     Running tests/semantic.rs (target/debug/deps/semantic-72f7307cefbaa030)
+
+running 10 tests
+test semantic::incremental::module_functions::checked_complete_pack_forwarding_selects_canonical_import_provider ... ok
+test semantic::incremental::module_functions::f5_alias_retarget_changes_only_the_public_route_consumers ... ok
+test semantic::incremental::module_functions::f7_range_only_route_changes_refresh_provenance_without_recomputing_consumers ... ok
+test semantic::incremental::module_functions::f1_external_missing_route_records_exact_public_export_and_transition_missing_to_present ... ok
+test semantic::incremental::module_functions::f6_whole_module_removal_purges_owned_route_products_before_readdition ... ok
+test semantic::incremental::module_functions::f3_public_export_deltas_are_selector_exact_and_keep_internal_routes ... ok
+test semantic::incremental::module_functions::f2_body_and_signature_edits_use_callable_products_and_preserve_exact_routes ... ok
+test semantic::incremental::module_functions::module_function_body_validation_preserves_declared_contract ... ok
+test semantic::incremental::module_functions::f4_selector_rename_removal_collision_and_readdition_retire_exact_callables ... ok
+test semantic::incremental::module_functions::f8_consumer_churn_retires_unobserved_routes_but_keeps_live_main_negatives ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 2982 filtered out; finished in 11.33s
+
