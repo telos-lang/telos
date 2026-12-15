@@ -157,6 +157,39 @@ pub(super) fn scalar_parameter_source_matches(
         && expr.knowledge.ty() == binding.declared_type()
 }
 
+fn canonical_pack_lane_getter(signature: &CallableSemanticSignature, callable: &CallableId, name: &str) -> bool {
+    use telos_native_meta::{UniverseKey, NativeDispatch, NativeSignatureMode};
+    signature.callable == *callable && signature.owner == telos_semantic::core_surface::universe_declaration(UniverseKey::Tuple)
+        && signature.selector.encode() == name && callable.side == telos_semantic::identity::DispatchSide::Instance
+        && signature.parameters.is_empty() && signature.implementation == telos_common::modifier::ImplementationKind::Native
+        && telos_native_surface::NATIVE_SURFACES.iter().any(|row| row.owner() == UniverseKey::Tuple
+            && row.side() == NativeDispatch::Instance && row.selector() == name && row.surface.key.arm.is_empty()
+            && row.surface.signature_mode == NativeSignatureMode::Exact && signature.native_id == Some(row.id()))
+}
+
+fn exact_pack_literal(image: &ExecutableImageV1, prototype: &PortablePrototypeV1, ip: usize,
+    literal: &telos_semantic::caller_contract::CheckedPackLiteral) -> bool {
+    use telos_semantic::caller_contract::CheckedPackLiteral as L;
+    match prototype.code.get(ip) {
+        Some(Op::True {}) => *literal == L::Bool(true),
+        Some(Op::False {}) => *literal == L::Bool(false),
+        Some(Op::Constant { operand0 }) => {
+            let Some(constant) = local_constant_index(prototype, *operand0).and_then(|index| image.constants.get(index)) else { return false; };
+            match (literal, constant) {
+                (L::Bool(expected), ConstantRecipeV1::Boolean { value }) => expected == value,
+                (L::Int(expected), ConstantRecipeV1::Integer { bits }) => expected.as_ref() == (*bits as i64).to_string(),
+                (L::Int(expected), ConstantRecipeV1::BigInteger { negative, magnitude }) => expected.as_ref()
+                    == num_bigint::BigInt::from_bytes_le(if *negative { num_bigint::Sign::Minus } else { num_bigint::Sign::Plus }, magnitude).to_string(),
+                (L::Float(expected), ConstantRecipeV1::Float { bits }) => expected == bits,
+                (L::Char(expected), ConstantRecipeV1::Character { scalar }) => expected == scalar,
+                (L::String(expected), ConstantRecipeV1::String { text }) | (L::Symbol(expected), ConstantRecipeV1::Symbol { text }) => expected.as_ref() == text,
+                _ => false,
+            }
+        }
+        _ => false,
+    }
+}
+
 impl TupleFlows {
     pub(super) fn collect(image: &ExecutableImageV1, snapshot: &telos_semantic::SemanticSnapshot) -> Result<Self, ExecutableValidationError> {
         let roles = classify_prototype_activation_roles(image)?;
@@ -349,6 +382,116 @@ impl TupleFlow {
             return false;
         }
         scalar_parameter_source_matches(body.analysis, body.signature, expr)
+    }
+
+    /// A checked pack receiver must be the exact lexical module or a
+    /// canonical finalized module read, preserved through scratch locals.
+    pub(super) fn proves_checked_pack_receiver(
+        &self,
+        image: &ExecutableImageV1,
+        prototype: &PortablePrototypeV1,
+        body: &TupleBody<'_>,
+        ip: usize,
+        target: &CallableId,
+    ) -> bool {
+        let Some(producer) = self.producer(ip, 1) else { return false; };
+        let Some(source) = image.source_maps.get(prototype.source.0 as usize) else { return false; };
+        if source.module != to_stable_module(body.callable.module()) { return false; }
+        match prototype.code.get(producer) {
+            Some(Op::GetGlobal { operand0 }) => target.module() == body.callable.module()
+                && local_symbol(prototype, image, *operand0) == Some("__module__"),
+            Some(Op::GetLinked { operand0 }) => image.modules.iter()
+                .find(|module| module.identity == source.module)
+                .and_then(|module| module.linked_reads.get(*operand0 as usize))
+                .is_some_and(|read| matches!(read, PortableLinkedReadV1::Module { module }
+                    if *module == to_stable_module(target.module()))),
+            _ => false,
+        }
+    }
+
+    /// V74 pack producers. Bare V73 contributions still admit immutable
+    /// entry reads, but a broad literal type is not exact source authority.
+    pub(super) fn proves_checked_pack_producer(
+        &self,
+        image: &ExecutableImageV1,
+        prototype: &PortablePrototypeV1,
+        snapshot: &telos_semantic::SemanticSnapshot,
+        body: &TupleBody<'_>,
+        ip: usize,
+        depth: usize,
+        contribution: &telos_semantic::caller_contract::CheckedPackContribution,
+    ) -> bool {
+        use telos_semantic::caller_contract::{CheckedPackProducerProof as P, CheckedPackProjectionKind as K};
+        let Some(mut producer) = self.producer(ip, depth) else { return false; };
+        if self.expression(producer) != Some(contribution.producer) { return false; }
+        let mut root = contribution.producer;
+        match &contribution.proof {
+            Some(P::Literal(literal)) => {
+                let Some(expr) = body.analysis.expressions.get(&root) else { return false; };
+                return scalar_literal_type(image, prototype, producer, &snapshot.store, expr)
+                    && exact_pack_literal(image, prototype, producer, literal);
+            }
+            Some(P::Projection { root: leaf, steps }) => {
+                if steps.is_empty() || steps.len() > telos_semantic::caller_contract::MAX_CHECKED_PACK_PROJECTION_DEPTH { return false; }
+                for (index, step) in steps.iter().enumerate().rev() {
+                    if self.expression(producer) != Some(step.expression) { return false; }
+                    let inner = if index == 0 { *leaf } else { steps[index - 1].expression };
+                    let Some(outer) = body.analysis.expressions.get(&step.expression) else { return false; };
+                    let Some(receiver) = body.analysis.expressions.get(&inner) else { return false; };
+                    let Some(callable) = outer.callable.as_ref() else { return false; };
+                    let Some(signature) = snapshot.callable_signatures.get(callable) else { return false; };
+                    let (arity, selector) = match prototype.code.get(producer) {
+                        Some(Op::Invoke { operand0, operand1 } | Op::InvokeSpecialized { operand0, operand1, .. }) =>
+                            (*operand0, local_symbol(prototype, image, *operand1)),
+                        _ => return false,
+                    };
+                    let receiver_depth = match step.kind {
+                        K::Positionals | K::Labeled => {
+                            let name = if step.kind == K::Positionals { "positionals" } else { "labeled" };
+                            if arity != 0 || selector != Some(name) || !canonical_pack_lane_getter(signature, callable, name) { return false; }
+                            let (Some(input), Some(output)) = (receiver.knowledge.ty().and_then(|ty| snapshot.store.tuple_shape(ty)),
+                                outer.knowledge.ty().and_then(|ty| snapshot.store.tuple_shape(ty))) else { return false; };
+                            if !input.is_closed() || !output.is_closed() { return false; }
+                            let matches = if step.kind == K::Positionals {
+                                input.positional_fixed == output.positional_fixed && output.labeled_fixed.is_empty()
+                            } else {
+                                input.labeled_fixed == output.labeled_fixed && output.positional_fixed.is_empty()
+                            };
+                            if !matches { return false; }
+                            0
+                        }
+                        K::RangeSlice => {
+                            // The package validation pipeline has already
+                            // authenticated the mandatory slice descriptor,
+                            // native arm, endpoint values, and key producer.
+                            let Some(observation) = outer.tuple_at_source_observation.as_ref() else { return false; };
+                            if arity != 1 || selector != Some("[_]") || !observation.requires_executable_result()
+                                || observation.contract().operation() != telos_semantic::core_surface::tuple_calls::CanonicalTupleCallOperation::RangeSlice
+                                || observation.contract().callable() != callable
+                                || observation.receiver_expression() != inner
+                                || !self.proves(producer, 0, observation.key_expression())
+                            { return false; }
+                            let Ok(ordinals) = telos_semantic::artifact::export::callable_analysis_identity_ordinals(&body.callable, body.analysis) else { return false; };
+                            let Some(ordinal) = ordinals.expression(step.expression) else { return false; };
+                            if !prototype.send_sites.iter().any(|site| site.instruction as usize == producer
+                                && site.tuple_at.as_ref().is_some_and(|at| at.expression == ordinal
+                                    && at.operation == telos_compiler_artifact::executable::prototype::PortableTupleOperationV1::RangeSlice))
+                            { return false; }
+                            1
+                        }
+                    };
+                    let Some(next) = self.producer(producer, receiver_depth) else { return false; };
+                    if self.expression(next) != Some(inner) { return false; }
+                    producer = next;
+                }
+                root = *leaf;
+            }
+            None => {}
+        }
+        let Some(expr) = body.analysis.expressions.get(&root) else { return false; };
+        self.expression(producer) == Some(root)
+            && matches!(prototype.code.get(producer), Some(Op::GetLocal { .. } | Op::GetLocalChecked { .. } | Op::GetUpvalue { .. } | Op::GetUpvalueChecked { .. }))
+            && scalar_parameter_source_matches(body.analysis, body.signature, expr)
     }
 
     fn analyze_activation(
@@ -567,6 +710,15 @@ impl TupleFlow {
                             )
                         })
                 }
+                Op::GetLinked { operand0 } => expr.binding_read.is_some_and(|binding| {
+                    let Some(telos_semantic::checker::analysis::CallableBindingOrigin::ModuleValue { symbol, .. }) =
+                        analysis.binding_origins.get(&binding) else { return false; };
+                    let Ok(owner) = prototype_module(image, index) else { return false; };
+                    image.modules.iter().find(|module| &module.identity == owner)
+                        .and_then(|module| module.linked_reads.get(*operand0 as usize))
+                        .is_some_and(|read| matches!(read, PortableLinkedReadV1::StaticConstant { module, name }
+                            if *module == to_stable_module(&symbol.module) && name == symbol.name.as_ref()))
+                }),
                 Op::Constant { .. } | Op::LoadStaticConstant { .. } | Op::LoadTypeParameterClass { .. } => true,
                 _ => false,
             });
@@ -721,6 +873,11 @@ impl TupleFlow {
                     Some(Exact(Origin::Produced(ip)))
                 }
                 Op::Dup {} => state.values.last().cloned(),
+                // These origins are not expression authority by themselves;
+                // the checked-pack receiver verifier checks the exact target.
+                Op::GetGlobal { operand0 } if prototype.has_checked_pack_call_environments()
+                    && local_symbol(prototype, image, operand0) == Some("__module__") => Some(Exact(Origin::Produced(ip))),
+                Op::GetLinked { .. } if prototype.has_checked_pack_call_environments() => Some(Exact(Origin::Produced(ip))),
                 Op::Invoke { .. } | Op::InvokeSpecialized { .. } | Op::Constant { .. } => Some(Exact(Origin::Produced(ip))),
                 _ if expression(ip).is_some() => Some(Exact(Origin::Produced(ip))),
                 _ => None,

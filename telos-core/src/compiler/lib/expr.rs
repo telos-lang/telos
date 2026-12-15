@@ -15,6 +15,11 @@ use super::error::{CompilerError, checked_product_slot};
 use super::scope::BareNameResolution;
 use super::{Compiler, UnitKind, checked_product_count, checked_send_arity};
 
+enum PackReceiver {
+    Expression(Expr),
+    CanonicalModule(telos_modules::ModuleId),
+}
+
 #[derive(Clone, Copy)]
 enum PositionalExpansionTarget {
     ArgumentPack { builder_slot: u16 },
@@ -90,6 +95,63 @@ impl<'vm> Compiler<'vm> {
             telos_common::selector::SelectorBase::Named(base) => Some(base.to_string()),
             _ => None,
         }
+    }
+
+    /// The checker selects the source callable, including the canonical
+    /// provider behind any import alias. Expanded calls do not use the
+    /// detached scalar invocation ABI.
+    fn is_resolved_module_rest(spec: &ResolvedInvocationSpec) -> bool {
+        use crate::modules::semantic_lowering::{ExecutableInvocationTarget, ExecutableRestMode};
+        matches!(&spec.target, ExecutableInvocationTarget::Behavioral { callable, rest_mode, .. }
+            if *rest_mode != ExecutableRestMode::None && callable.is_module_function())
+    }
+
+    fn compile_resolved_module_pack_send(
+        &mut self,
+        spec: ResolvedInvocationSpec,
+        args: Vec<PackItem>,
+        range: SourceRange,
+    ) -> Result<(), CompilerError> {
+        use crate::modules::semantic_lowering::{ExecutableInvocationTarget, ExecutableRestMode};
+        let ExecutableInvocationTarget::Behavioral { callable, rest_mode: ExecutableRestMode::Complete, .. } = spec.target else {
+            return Err(CompilerError::Message("checked module pack call is outside the complete-rest profile".into()));
+        };
+        if spec.arity != 0 || !callable.is_module_function() {
+            return Err(CompilerError::Message("checked module pack call is outside the complete-rest profile".into()));
+        }
+        let telos_common::selector::SelectorBase::Named(base) = &callable.selector.base else {
+            return Err(CompilerError::Message("checked module pack call lacks a named selector".into()));
+        };
+        let environment = spec.call_environment_recipe
+            .filter(|recipe| recipe.bindings.len() == 1 && recipe.conformance_slots.is_empty())
+            .ok_or_else(|| CompilerError::Message("checked complete-rest pack call lacks its single generic environment".into()))?;
+        self.compile_dynamic_method_send_with_environment(
+            PackReceiver::CanonicalModule(callable.module().clone()), base.to_string(), args,
+            PackSendKind::Method, PackAccess::Ordinary, range, Some(environment),
+        )
+    }
+
+    /// Consume a finalized module read. Kernel embedding tests can instead
+    /// seed an existing materialized module read; neither path invents slots.
+    fn emit_checked_pack_module_receiver(&mut self, provider: &telos_modules::ModuleId, range: SourceRange) -> Result<(), CompilerError> {
+        if provider == &self.vm.heap.module(self.module).id {
+            return self.compile_expr(Expr::CurrentModule { range });
+        }
+        let target = telos_modules::LinkedReadSpec::Module(provider.clone());
+        let index = if let Some(binding) = self.finalized_linked_read(&target) {
+            Some(binding.0 as usize)
+        } else if self.linked_bindings.as_ref().is_some_and(crate::modules::CompileBindings::is_finalized) {
+            None
+        } else {
+            self.vm.module_registry.get(provider).and_then(|record| {
+                self.vm.heap.module(self.module).linked_reads.iter().position(|read|
+                    matches!(read, crate::modules::RuntimeLinkedRead::Module(object) if *object == record.object))
+            })
+        };
+        let slot = index.and_then(|index| u16::try_from(index).ok())
+            .ok_or_else(|| CompilerError::Message(format!("checked pack call has no canonical module read for {provider}")))?;
+        self.emit(Bytecode::GetLinked(slot), range);
+        Ok(())
     }
 
     fn compile_local_module_scalar_rest_send(
@@ -420,13 +482,13 @@ impl<'vm> Compiler<'vm> {
         access: PackAccess,
         range: SourceRange,
     ) -> Result<(), CompilerError> {
-        self.compile_dynamic_method_send_with_environment(receiver, base, items, kind, access, range, None)
+        self.compile_dynamic_method_send_with_environment(PackReceiver::Expression(receiver), base, items, kind, access, range, None)
     }
 
     #[allow(clippy::too_many_arguments)]
     fn compile_dynamic_method_send_with_environment(
         &mut self,
-        receiver: Expr,
+        receiver: PackReceiver,
         base: String,
         items: Vec<PackItem>,
         kind: PackSendKind,
@@ -435,7 +497,10 @@ impl<'vm> Compiler<'vm> {
         environment: Option<std::sync::Arc<crate::typing::RuntimeCallEnvironmentRecipe>>,
     ) -> Result<(), CompilerError> {
         let receiver_slot = self.reserve_pack_scratch("$pack_receiver", range)?;
-        self.compile_invocation_receiver(receiver, self.is_class_side_invocation(range, None))?;
+        match receiver {
+            PackReceiver::Expression(receiver) => self.compile_invocation_receiver(receiver, self.is_class_side_invocation(range, None))?,
+            PackReceiver::CanonicalModule(provider) => self.emit_checked_pack_module_receiver(&provider, range)?,
+        }
         self.emit(Bytecode::SetLocal(receiver_slot), range);
         self.emit(Bytecode::Pop, range);
         let builder_slot = self.reserve_pack_scratch("$pack_builder", range)?;
@@ -915,16 +980,22 @@ impl<'vm> Compiler<'vm> {
     /// [`Self::compile_sacred_call_want`]). Every other expression shape
     /// ignores `want_value` — it still pushes its one value as normal.
     pub(crate) fn compile_expr_want(&mut self, expr: Expr, want_value: bool) -> Result<(), CompilerError> {
+        let range = expr.range();
         if let Some(spec) = self
             .lowering()
-            .and_then(|lowering| lowering.contextual_realizations.get(&expr.range()).cloned())
+            .and_then(|lowering| lowering.contextual_realizations.get(&range).cloned())
         {
-            return self.compile_contextual_realization(expr, spec);
+            self.compile_contextual_realization(expr, spec)?;
+        } else {
+            self.compile_expr_want_inner(expr, want_value)?;
+            if want_value {
+                self.emit_existential_pack_if_present(range)?;
+            }
         }
-        let range = expr.range();
-        self.compile_expr_want_inner(expr, want_value)?;
-        if want_value {
-            self.emit_existential_pack_if_present(range)?;
+        if self.observe_expectations
+            && let Some(&site_id) = self.observation_sites_by_range.get(&range)
+        {
+            self.emit(Bytecode::ObserveSite(site_id), range);
         }
         Ok(())
     }
@@ -1321,26 +1392,11 @@ impl<'vm> Compiler<'vm> {
                         }
                         None => {}
                     }
+                    if Self::needs_dynamic_pack(&call.args) && Self::is_resolved_module_rest(&spec) {
+                        return self.compile_resolved_module_pack_send(spec, call.args, call.range);
+                    }
                     if let Some(base) = self.local_module_rest_base(&spec) {
-                        if !Self::needs_dynamic_pack(&call.args) {
-                            return self.compile_local_module_scalar_rest_send(&base, call.args, call.range);
-                        }
-                        // Initial checked pack profile: a complete rest lane,
-                        // no fixed formals, one generic binding, no conformance
-                        // obligations. Other resolved pack shapes fail closed.
-                        use crate::modules::semantic_lowering::{ExecutableInvocationTarget, ExecutableRestMode};
-                        if !matches!(&spec.target, ExecutableInvocationTarget::Behavioral { rest_mode: ExecutableRestMode::Complete, .. })
-                            || spec.arity != 0
-                        {
-                            return Err(CompilerError::Message("checked module pack call is outside the complete-rest profile".into()));
-                        }
-                        let environment = spec.call_environment_recipe
-                            .filter(|recipe| recipe.bindings.len() == 1 && recipe.conformance_slots.is_empty())
-                            .ok_or_else(|| CompilerError::Message("checked complete-rest pack call lacks its single generic environment".into()))?;
-                        return self.compile_dynamic_method_send_with_environment(
-                            Expr::CurrentModule { range: call.range }, base, call.args,
-                            PackSendKind::Method, PackAccess::Ordinary, call.range, Some(environment),
-                        );
+                        return self.compile_local_module_scalar_rest_send(&base, call.args, call.range);
                     }
                     for arg in &call.args {
                         self.compile_pack_item(arg.clone())?;
@@ -1648,6 +1704,9 @@ impl<'vm> Compiler<'vm> {
                             return Err(CompilerError::Message("Record intrinsic requires record-construction syntax".into()));
                         }
                         None => {}
+                    }
+                    if Self::needs_dynamic_pack(&method_call.args) && Self::is_resolved_module_rest(&spec) {
+                        return self.compile_resolved_module_pack_send(spec, method_call.args, method_call.range);
                     }
                     for arg in &method_call.args {
                         self.compile_pack_item(arg.clone())?;
@@ -3034,6 +3093,7 @@ impl<'vm> Compiler<'vm> {
                             | telos_semantic::materialization::MaterializationDescriptor::Tuple(_)
                             | telos_semantic::materialization::MaterializationDescriptor::Record(_)
                             | telos_semantic::materialization::MaterializationDescriptor::Pack { .. }
+                            | telos_semantic::materialization::MaterializationDescriptor::Range(_)
                             | telos_semantic::materialization::MaterializationDescriptor::NullaryVariant(_)
                             | telos_semantic::materialization::MaterializationDescriptor::Variant { .. } => {
                                 return self.emit_static_constant_read(&spec, range);
@@ -5292,6 +5352,8 @@ let empty = gather(***emptyInput)
                 },
             );
         }
+        vm.typing_registry.register_module_identity(module.clone(),
+            telos_semantic::metadata::stable_identity::to_stable_module_with_context(&module, &stable_ctx));
         let object = vm.create_module_with_id(module, ModuleKind::Module, "rest", "<test>");
         let module_sym = vm.interner.intern("__module__");
         vm.define_global(object, module_sym, Value::obj(object)).expect("module receiver");
@@ -5341,6 +5403,250 @@ let empty = gather(***emptyInput)
             let value = read_global(&vm, name);
             assert_eq!(crate::typing::reify::runtime_type_of_value(&mut vm, value), expected);
         }
+    }
+
+    /// Exercise a single inner Template call from multiple concrete caller
+    /// frames. Unlike the closed-recipe kernel fixture, the binder and all
+    /// type roots here come from source checking and metadata export.
+    #[test]
+    fn checked_module_pack_substitutes_active_caller_frame() {
+        run_checked_pack_frame_witness(false, false);
+    }
+
+    #[test]
+    fn checked_module_pack_uses_canonical_provider_receiver() {
+        run_checked_pack_frame_witness(true, false);
+    }
+
+    #[test]
+    fn checked_module_pack_rejects_substituted_provider_receiver() {
+        run_checked_pack_frame_witness(true, true);
+    }
+
+    fn run_checked_pack_frame_witness(cross_module: bool, substitute_receiver: bool) {
+        use crate::bytecode::Bytecode;
+        use crate::value::Value;
+        use crate::method::MethodKind;
+        use crate::modules::semantic_lowering::build_module_lowering_semantics_with_runtime_types_and_calls;
+        use crate::typing::{RuntimeCallEnvironmentRecipe, RuntimeTypeRecipe, RuntimeTypeRef};
+        use telos_native_meta::UniverseKey;
+        use telos_semantic::artifact::projection::ArtifactProjectionScope;
+        use telos_semantic::metadata::{MetadataExporter, stable_identity::to_stable_callable_with_context};
+        use telos_semantic::types::{id::KindId, store::TypeData};
+        use telos_type_meta::fingerprint::Fingerprint128;
+        use telos_type_meta::header::MetadataProfile;
+        use telos_type_meta::type_node::TypeNode;
+
+        let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("pack_frame_test").unwrap()]));
+        let provider = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("pack_frame_provider").unwrap()]));
+        let provider_source = "export fn complete<***Es>(***values: ***Es) -> Tuple<***Es> { values }";
+        let source: Arc<str> = if cross_module {
+            Arc::from(r#"
+import .pack_frame_provider as api
+from .pack_frame_provider import complete() as collect
+fn replay<***Es>(_ value: Tuple<***Es>) -> Tuple<***Es> { return api.complete(***value) }
+fn replayImported<***Es>(_ value: Tuple<***Es>) -> Tuple<***Es> { return collect(***value) }
+let first = replay((1, named: 3))
+let second = replayImported((true, false, flag: true))
+let empty = replayImported(())
+"#)
+        } else {
+            Arc::from(r#"
+fn complete<***Es>(***values: ***Es) -> Tuple<***Es> { values }
+fn replay<***Es>(_ value: Tuple<***Es>) -> Tuple<***Es> { return complete(***value) }
+let first = replay((1, named: 3))
+let second = replay((true, false, flag: true))
+let empty = replay(())
+"#)
+        };
+        let projects = Arc::new(ProjectUniverse::new());
+        let request = telos_semantic::request::SemanticProductRequest::canonical_compiler_image();
+        let parsed = Arc::new(telos_ast::parse_source(&source, 0).unwrap());
+        let (snapshot, executable) = if cross_module {
+            use telos_semantic::workspace::SemanticWorkspaceInput;
+            use telos_semantic::source::ParsedModuleUnit;
+            let provider_parsed = Arc::new(telos_ast::parse_source(provider_source, 0).unwrap());
+            let interfaces = BTreeMap::from([
+                (module.clone(), InterfaceBuilder::build(module.clone(), ModuleKind::Module, &parsed).unwrap()),
+                (provider.clone(), InterfaceBuilder::build(provider.clone(), ModuleKind::Module, &provider_parsed).unwrap()),
+            ]);
+            let linker = ModuleLinker::new(projects.clone(), interfaces.clone());
+            let semantic = Arc::new(linker.link_semantic(module.clone(),
+                &BTreeMap::from([((module.clone(), ".pack_frame_provider".to_owned()), provider.clone())])).unwrap());
+            let sources = BTreeMap::from([
+                (module.clone(), Arc::new(ParsedModuleUnit::new(module.clone(), ModuleKind::Module, None, source.clone(), parsed))),
+                (provider.clone(), Arc::new(ParsedModuleUnit::new(provider.clone(), ModuleKind::Module, None, Arc::from(provider_source), provider_parsed))),
+            ]);
+            let input = SemanticWorkspaceInput::new(semantic.to_unfinalized_program(), sources, 1)
+                .with_interfaces(interfaces.into_iter().map(|(id, interface)| (id, Arc::new(interface))).collect())
+                .with_semantic_linked(semantic.clone());
+            let snapshot = telos_semantic::workspace::try_analyze_workspace_with_request(input, request).unwrap().snapshot;
+            assert!(!snapshot.has_errors(), "{:#?}", snapshot.diagnostics);
+            // Kernel test finalization only for these two modules. Canonical
+            // Universe availability and package execution are separate gates.
+            let requirements = snapshot.generated_runtime_requirements.iter().filter(|r|
+                r.importer == module && r.dependency == provider).cloned().collect::<Vec<_>>();
+            assert_eq!(requirements.iter().filter(|r| r.read_target == Some(telos_modules::LinkedReadSpec::Module(provider.clone()))
+                && r.provenance.producer == telos_modules::RuntimeRequirementProducer::CompilerGeneratedRead).count(), 2);
+            let executable = linker.finalize_executable_with_requirements((*semantic).clone(), &snapshot.import_phase_products, &requirements).unwrap();
+            assert!(executable.runtime_reads_for(&module).any(|(target, _)| target == &telos_modules::LinkedReadSpec::Module(provider.clone())));
+            (snapshot, Some(executable))
+        } else {
+            (telos_semantic::workspace::try_analyze_single_module_with_request(module.clone(), source.clone(), parsed, request).unwrap().snapshot, None)
+        };
+        assert!(!snapshot.has_errors(), "{:#?}", snapshot.diagnostics);
+        let identity = telos_semantic::metadata::stable_identity::StableIdentityContext::new(&projects);
+        let mut exporter = MetadataExporter::new(
+            &snapshot.store, Some(&snapshot.declarations), Some(&snapshot.callable_signatures), None, MetadataProfile::RuntimePublic,
+        ).with_identity_context(identity).with_package_projection(
+            ArtifactProjectionScope::new([module.clone(), provider.clone()]), Fingerprint128::ZERO,
+        );
+        // Export each selected specialization, plus the result and Tuple
+        // construction roots needed by ordinary semantic lowering.
+        let mut roots = Vec::new();
+        let mut calls = Vec::new();
+        let mut types = std::collections::BTreeMap::new();
+        for (owner, analysis) in snapshot.executable_analyses().filter(|(owner, _)| owner.module() == &module) {
+            for expression in analysis.expressions.values() {
+                if let Some(ty) = expression.knowledge.ty().filter(|ty| MetadataExporter::is_type_form_exportable(&snapshot.store, *ty)) {
+                    types.insert(expression.range, ty);
+                }
+                let Some(spec) = expression.call_specialization.as_ref() else { continue; };
+                if !spec.callable.is_module_function() || (spec.callable.module() != &module && spec.callable.module() != &provider) { continue; }
+                let [(parameter, argument)] = spec.bindings.as_ref() else { panic!("one pack binder"); };
+                assert!(spec.conformances.is_empty());
+                let ty = argument.as_type_id().expect("kinded pack term");
+                assert_eq!(snapshot.store.kind_of(ty), KindId::COMPLETE_TYPE_PACK);
+                let binding = exporter.export_type_parameter(*parameter).unwrap();
+                let template = telos_semantic::checker::associated::contains_type_parameter_through_projections(&snapshot.store, ty);
+                let key = format!("call-{}", expression.range.start);
+                if expression.checked_pack_arguments.is_some() {
+                    assert!(template);
+                    let TypeData::Parameter(caller_parameter) = snapshot.store.get(ty) else { panic!("caller pack binder was lost"); };
+                    assert_ne!(*caller_parameter, *parameter);
+                    assert_eq!(exporter.export_type_parameter(*caller_parameter).unwrap().owner,
+                        telos_type_meta::generic::StableTypeParameterOwnerRef::Callable(to_stable_callable_with_context(owner, &identity)));
+                } else {
+                    assert!(!template);
+                }
+                roots.push((key.clone(), ty));
+                calls.push((expression.range, to_stable_callable_with_context(&spec.callable, &identity), binding, key, template));
+            }
+        }
+        assert_eq!(calls.len(), if cross_module { 5 } else { 4 });
+        assert_eq!(calls.iter().filter(|(_, _, _, _, template)| *template).count(), if cross_module { 2 } else { 1 });
+        for (range, ty) in &types { roots.push((format!("expr-{}-{}", range.start, range.end), *ty)); }
+        let refs = roots.iter().map(|(key, ty)| (&module, key.as_str(), *ty)).collect::<Vec<_>>();
+        let bundle = Arc::new(exporter.build_bundle(&refs).expect("checked metadata"));
+        let root = |key: &str| bundle.runtime_roots.iter().find(|root| root.local_key.0.as_ref() == key).unwrap().form;
+        let mut vm = VM::new_kernel();
+        vm.pending_metadata_project_universe = Some(projects.clone());
+        crate::native::install::install_registered_primitives(&mut vm).expect("kernel primitives");
+        for (key, class) in [(UniverseKey::Int, vm.universe.classes.int_class), (UniverseKey::Bool, vm.universe.classes.bool_class)] {
+            let decl = telos_semantic::metadata::stable_identity::to_stable_declaration(&telos_semantic::core_surface::universe_declaration(key));
+            vm.typing_registry.register_nominal_binding(decl, class);
+        }
+        let pool = vm.install_semantic_metadata_bundle(bundle.clone()).expect("source-derived pack metadata");
+        let mut recipes = std::collections::BTreeMap::new();
+        for (range, callable, parameter, key, template) in calls {
+            let node = root(&key);
+            let ty = RuntimeTypeRef::Base { pool, node };
+            if template {
+                let TypeNode::Parameter(caller_parameter) = &bundle.types[node.0 as usize].form else { panic!("missing portable caller binder"); };
+                let record = bundle.parameters.iter().find(|p| &p.id == caller_parameter).unwrap();
+                assert_eq!(record.mode, telos_type_meta::generic::GenericParameterModeRef::CompletePack);
+                assert!(matches!(bundle.kinds[record.kind.0 as usize].node,
+                    telos_type_meta::kind::KindNode::PackRepr { lane: telos_type_meta::kind::PackLaneRef::Complete, .. }));
+            }
+            recipes.insert(range, Arc::new(RuntimeCallEnvironmentRecipe {
+                callable, bindings: Box::new([(parameter, if template { RuntimeTypeRecipe::Template(ty) } else { RuntimeTypeRecipe::Closed(ty) })]),
+                conformance_slots: Box::new([]),
+            }));
+        }
+        let type_roots = types.keys().map(|range| (*range, RuntimeTypeRef::Base { pool, node: root(&format!("expr-{}-{}", range.start, range.end)) })).collect();
+        let lowering = build_module_lowering_semantics_with_runtime_types_and_calls(&module, &snapshot, &projects, &type_roots, &recipes).expect("checked lowering");
+        let replay = snapshot.callable_signatures.iter().find(|(id, _)| id.module() == &module && id.selector.encode() == "replay(_)").unwrap().0.clone();
+        vm.typing_registry.register_module_identity(module.clone(),
+            telos_semantic::metadata::stable_identity::to_stable_module_with_context(&module, &identity));
+        let object = vm.create_module_with_id(module.clone(), ModuleKind::Module, "pack_frame_test", "<pack-frame>");
+        let module_sym = vm.interner.intern("__module__");
+        vm.define_global(object, module_sym, Value::obj(object)).unwrap();
+        vm.heap.module_mut(object).lowering = Some(Arc::new(lowering));
+        let bindings = if let Some(executable) = &executable {
+            vm.typing_registry.register_module_identity(provider.clone(),
+                telos_semantic::metadata::stable_identity::to_stable_module_with_context(&provider, &identity));
+            let provider_obj = vm.create_module_with_id(provider.clone(), ModuleKind::Module, "pack_frame_provider", "<pack-provider>");
+            vm.define_global(provider_obj, module_sym, Value::obj(provider_obj)).unwrap();
+            let provider_lowering = build_module_lowering_semantics_with_runtime_types_and_calls(
+                &provider, &snapshot, &projects, &BTreeMap::new(), &BTreeMap::new()).unwrap();
+            vm.heap.module_mut(provider_obj).lowering = Some(Arc::new(provider_lowering));
+            let provider_bindings = CompileBindings::from_executable_linked_program(executable, &provider).unwrap();
+            let provider_link = &executable.modules[&provider];
+            vm.materialize_linked_authority_for_module(&provider, &provider_link.linked_reads, &provider_link.interface).unwrap();
+            let provider_closure = vm.compile_closure_as_with_bindings(provider_obj, provider_source, UnitKind::File, Some(provider_bindings)).unwrap();
+            vm.run_in_module(provider_obj, provider_closure).unwrap();
+            let consumer_link = &executable.modules[&module];
+            vm.materialize_linked_authority_for_module(&module, &consumer_link.linked_reads, &consumer_link.interface).unwrap();
+            Some(CompileBindings::from_executable_linked_program(executable, &module).unwrap())
+        } else { None };
+        let closure = vm.compile_closure_as_with_bindings(object, &source, UnitKind::File, bindings.clone())
+            .expect("compile checked nested forwarding");
+        if substitute_receiver {
+            // The kernel fixture has no source-installed Error layout. Supply
+            // the slots required by the fiber-floor error capture path so the
+            // test observes the actual checked-send rejection.
+            let error_class = vm.universe.classes.error_class;
+            vm.heap.class_mut(error_class).field_count = 4;
+            let slot = bindings.as_ref().unwrap().runtime_binding(&telos_modules::LinkedReadSpec::Module(provider.clone())).unwrap().0 as usize;
+            vm.heap.module_mut(object).linked_reads[slot] = crate::modules::RuntimeLinkedRead::Module(object);
+            let error = vm.run_in_module(object, closure).expect_err("foreign receiver substitution must fail");
+            assert!(format!("{error:?}").contains("invalid module receiver or binder authority"), "{error:?}");
+            return;
+        }
+        vm.run_in_module(object, closure).expect("execute three different caller frames");
+        let method = vm.detached_method_objects[&replay];
+        let MethodKind::Closure(body) = vm.heap.method(method).kind else { panic!("replay closure"); };
+        let chunk = &vm.heap.closure(body).callable.chunk;
+        let inner = chunk.code.iter().enumerate().filter_map(|(ip, op)| {
+            matches!(op, Bytecode::InvokePack { .. }).then(|| chunk.resolved_call_environment_at(ip)).flatten()
+        }).collect::<Vec<_>>();
+        assert_eq!(inner.len(), 1, "all three frames share one checked inner instruction");
+        assert!(matches!(inner[0].bindings[0].1, RuntimeTypeRecipe::Template(_)));
+        if cross_module {
+            let imported = snapshot.callable_signatures.iter().find(|(id, _)| id.module() == &module && id.selector.encode() == "replayImported(_)").unwrap().0;
+            let MethodKind::Closure(imported_body) = vm.heap.method(vm.detached_method_objects[imported]).kind else { panic!("imported closure"); };
+            let imported_chunk = &vm.heap.closure(imported_body).callable.chunk;
+            let imported_inner = imported_chunk.code.iter().enumerate().find_map(|(ip, op)|
+                matches!(op, Bytecode::InvokePack { .. }).then(|| imported_chunk.resolved_call_environment_at(ip)).flatten()).unwrap();
+            assert_eq!(inner[0].callable, imported_inner.callable);
+            assert!(matches!(imported_inner.bindings[0].1, RuntimeTypeRecipe::Template(_)));
+            let slot = bindings.as_ref().unwrap().runtime_binding(&telos_modules::LinkedReadSpec::Module(provider.clone())).unwrap().0 as u16;
+            assert!(chunk.code.contains(&Bytecode::GetLinked(slot)));
+            assert!(imported_chunk.code.contains(&Bytecode::GetLinked(slot)));
+        }
+
+        for (name, expected_positionals, label, expected_values) in [
+            ("first", 1, "named", vec![Value::int(1), Value::int(3)]),
+            ("second", 2, "flag", vec![Value::bool(true), Value::bool(false), Value::bool(true)]),
+        ] {
+            let sym = vm.interner.find(name).unwrap();
+            let slot = vm.heap.module(object).slot_of(sym).unwrap();
+            let value = vm.heap.module(object).globals[slot];
+            let view = vm.tuple_view_value(value).expect("captured Tuple");
+            assert_eq!(view.positional_len(), expected_positionals);
+            assert_eq!(view.labeled_len(), 1);
+            assert_eq!(vm.resolve_symbol(view.labels()[0]), label);
+            assert_eq!(view.values(), expected_values.as_slice());
+            let actual = crate::typing::reify::runtime_type_of_value(&mut vm, value);
+            let call = recipes.keys().find(|range| source[range.start..range.end].starts_with(
+                if name == "first" { "replay((1" } else if cross_module { "replayImported((true" } else { "replay((true" })).unwrap();
+            let expected = type_roots[call];
+            assert!(crate::typing::identity::equivalent(&vm.runtime_typing_context, &vm.typing_registry, actual, expected));
+        }
+        let empty = vm.interner.find("empty").unwrap();
+        assert!(vm.heap.module(object).globals[vm.heap.module(object).slot_of(empty).unwrap()].is_unit());
+        vm.force_gc();
+        assert!(vm.heap.module(object).globals[vm.heap.module(object).slot_of(empty).unwrap()].is_unit());
     }
 
     #[test]

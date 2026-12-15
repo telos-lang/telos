@@ -129,6 +129,8 @@ pub enum ControlPhase {
         /// Trace correlation id of the proceed selection, when tracing.
         proceed_id: Option<String>,
     },
+    /// Typed argument mapper traversal; owns all partial results and witnesses.
+    ArgumentLowering(Box<super::argument_lowering::ArgumentLoweringState>),
     /// Lazy initializer evaluation for `LayoutSlot.getOrInit(receiver, initializer)`.
     AttributeLayoutSlotInit { slot: Value, receiver: Value },
     /// Validates both result contracts before returning to the forwarding mediator.
@@ -242,6 +244,7 @@ impl ControlPhase {
                     }
                 }
             }
+            ControlPhase::ArgumentLowering(state) => state.trace_roots(push),
             ControlPhase::AttributeLayoutSlotInit { slot, receiver } => {
                 if let Some(obj) = slot.as_obj() {
                     push(obj);
@@ -962,6 +965,24 @@ impl VM {
                     Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
                         continue;
                     }
+                },
+                ControlPhase::ArgumentLowering(_) => match transfer {
+                    Transfer::Returned(value) => {
+                        let id = control.id;
+                        self.control_stack.records.push(control);
+                        match self.advance_argument_lowering(id, Some(value)) {
+                            Ok(crate::method::CallOutcome::Returned(product)) => {
+                                return self.complete_control_activation(destination, checked_return, product, base_frames);
+                            }
+                            Ok(_) => return Ok(ControlStepOutcome::Continued),
+                            Err(crate::error::VmDriveError::Guest(error)) => {
+                                transfer = Transfer::Raise(error);
+                                continue;
+                            }
+                            Err(error) => return Err(error),
+                        }
+                    }
+                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => continue,
                 },
                 ControlPhase::InterceptionProceed { call, token, proceed_id } => {
                     // The activation ends on every exit, so its token leaves

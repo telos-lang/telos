@@ -76,9 +76,27 @@ impl VM {
         kind: UnitKind,
         bindings: Option<CompileBindings>,
     ) -> PhResult<ObjRef> {
+        self.compile_ast_as_with_bindings_observed(module, source_id, program, kind, bindings, false)
+    }
+
+    pub(crate) fn compile_ast_as_with_bindings_observed(
+        &mut self,
+        module: ObjRef,
+        source_id: u32,
+        program: Program,
+        kind: UnitKind,
+        bindings: Option<CompileBindings>,
+        observe_expectations: bool,
+    ) -> PhResult<ObjRef> {
         self.unit_kind = kind;
         let bindings = self.attach_prelude_bindings(module, bindings.unwrap_or_default())?;
-        let compiler = Compiler::new_with_bindings_and_mode(self, module, source_id, kind, Some(bindings), self.product_optimization_mode);
+        let observation_sites = observe_expectations
+            .then(|| self.expectation_observer.as_ref().map(|observer| observer.site_ranges()))
+            .flatten();
+        let mut compiler = Compiler::new_with_bindings_and_mode(self, module, source_id, kind, Some(bindings), self.product_optimization_mode);
+        if let Some(sites) = observation_sites {
+            compiler.enable_observation_sites(sites);
+        }
         let closure = compiler.compile(program)?;
         Ok(closure)
     }
@@ -122,9 +140,20 @@ impl VM {
 
     /// Parses and compiles one already-linked module with its closed namespace.
     pub fn compile_closure_as_with_bindings(&mut self, module: ObjRef, source: &str, kind: UnitKind, bindings: Option<CompileBindings>) -> PhResult<ObjRef> {
+        self.compile_closure_as_with_bindings_observed(module, source, kind, bindings, false)
+    }
+
+    pub(crate) fn compile_closure_as_with_bindings_observed(
+        &mut self,
+        module: ObjRef,
+        source: &str,
+        kind: UnitKind,
+        bindings: Option<CompileBindings>,
+        observe_expectations: bool,
+    ) -> PhResult<ObjRef> {
         let source_id = self.heap.module_mut(module).push_source(Arc::new(source.to_string()));
         let program = parse_source(source, 0).map_err(|e| PhError::Compile(CompilerError::Parse(e)))?;
-        self.compile_ast_as_with_bindings(module, source_id, program, kind, bindings)
+        self.compile_ast_as_with_bindings_observed(module, source_id, program, kind, bindings, observe_expectations)
     }
 
     /// Installs runtime entries for symbolic `GetLinked` reads.

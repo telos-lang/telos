@@ -145,6 +145,14 @@ pub enum TupleAtSourceKey {
         upper: Option<TupleRangeEndpoint>,
         inclusive: bool,
     },
+    /// A single authenticated module-static read. Endpoint terms are
+    /// normalized coordinates, not independent endpoint producers.
+    RangeConstant {
+        id: crate::static_constant::StaticConstantId,
+        value: Box<telos_type_meta::range_value::StaticRange>,
+        lower_term: Option<TypeId>,
+        upper_term: Option<TypeId>,
+    },
     Dependent(TypeId),
     Runtime,
     /// Known static origin whose supported evaluation/term path is not yet integrated.
@@ -154,14 +162,21 @@ pub enum TupleAtSourceKey {
 impl TupleAtSourceKey {
     /// Converts an `ExactRange` key into its validated `IntegralRange` calculus input.
     pub fn integral_range(&self) -> Option<IntegralRange> {
-        let Self::ExactRange { lower, upper, inclusive } = self else {
-            return None;
-        };
-        IntegralRange::try_new(
-            lower.as_ref().map(|ep| ep.value.to_bigint()),
-            upper.as_ref().map(|ep| ep.value.to_bigint()),
-            *inclusive,
-        )
+        match self {
+            Self::ExactRange { lower, upper, inclusive } => IntegralRange::try_new(
+                lower.as_ref().map(|ep| ep.value.to_bigint()),
+                upper.as_ref().map(|ep| ep.value.to_bigint()),
+                *inclusive,
+            ),
+            Self::RangeConstant { value, .. } => {
+                let coordinate = |bound: Option<&telos_type_meta::range_value::StaticRangeBound>| match bound {
+                    None => Some(None),
+                    Some(bound) => bound.integral_coordinate().map(Some),
+                };
+                IntegralRange::try_new(coordinate(value.lower())?, coordinate(value.upper())?, value.upper_inclusive())
+            }
+            _ => None,
+        }
     }
 }
 
@@ -346,7 +361,7 @@ impl TupleOperationObservation {
                     })
                 })
             }
-            TupleAtSourceKey::ExactRange { .. } if self.contract.operation() == CanonicalTupleCallOperation::RangeSlice => {
+            (TupleAtSourceKey::ExactRange { .. } | TupleAtSourceKey::RangeConstant { .. }) if self.contract.operation() == CanonicalTupleCallOperation::RangeSlice => {
                 let Some(range) = self.key.integral_range() else {
                     return Err(crate::types::projection::ProjectionNormalizationResult::InternalFailure(
                         "Tuple RangeSlice candidate has invalid integral range".into(),
@@ -476,6 +491,18 @@ impl TupleOperationObservation {
                 None,
                 CanonicalTupleCallOperation::SafeSymbolLookup | CanonicalTupleCallOperation::RaisingSymbolLookup,
             ) => {}
+            (TupleAtSourceKey::RangeConstant { lower_term, upper_term, .. }, None, CanonicalTupleCallOperation::RangeSlice) => {
+                let range = key.integral_range()?;
+                let agrees = |term: Option<TypeId>, bound: Option<&BigInt>| match (term, bound) {
+                    (None, None) => true,
+                    (Some(term), Some(bound)) => store.try_get(term).is_some()
+                        && store.exact_int_value(term).is_some_and(|value| value.to_bigint() == *bound),
+                    _ => false,
+                };
+                if !agrees(*lower_term, range.lower.as_ref()) || !agrees(*upper_term, range.upper.as_ref()) {
+                    return None;
+                }
+            }
             (TupleAtSourceKey::ExactRange { lower, upper, inclusive }, None, CanonicalTupleCallOperation::RangeSlice) => {
                 if *inclusive && upper.is_none() {
                     return None;
@@ -528,10 +555,10 @@ impl TupleOperationObservation {
                 (Some(Observation::Uninhabited), None)
             }
             (
-                TupleAtSourceKey::Exact { .. } | TupleAtSourceKey::ExactSymbol { .. } | TupleAtSourceKey::ExactRange { .. },
+                TupleAtSourceKey::Exact { .. } | TupleAtSourceKey::ExactSymbol { .. } | TupleAtSourceKey::ExactRange { .. } | TupleAtSourceKey::RangeConstant { .. },
                 RelocatedTupleAtResult::Uninhabited,
             ) => (Some(Observation::Uninhabited), None),
-            (TupleAtSourceKey::ExactRange { .. }, RelocatedTupleAtResult::Slice { result })
+            (TupleAtSourceKey::ExactRange { .. } | TupleAtSourceKey::RangeConstant { .. }, RelocatedTupleAtResult::Slice { result })
                 if operation == CanonicalTupleCallOperation::RangeSlice && valid_result(result, result) =>
             {
                 let range = key.integral_range()?;
@@ -638,6 +665,7 @@ impl TupleOperationObservation {
                         ..
                     }
                     | TupleAtSourceKey::ExactRange { .. }
+                    | TupleAtSourceKey::RangeConstant { .. }
             ) || !(matches!(result, Some(Observation::Resolved(_))) || symbolic_result.is_some()))
         {
             return None;
@@ -1432,7 +1460,7 @@ pub fn validate_tuple_at_observation_prefix(
                         return Err(fail("mandatory symbolic Tuple result disagrees with prefix replay"));
                     }
                 }
-                if tuple_lookup_payload_is_broad(&store, candidate.contract().operation(), candidate.receiver(), payload)
+                if !tuple_lookup_requires_checked_result(&store, candidate, payload)
                     || tuple_at_literal_body_profile(
                         &store,
                         candidate,
@@ -1450,14 +1478,28 @@ pub fn validate_tuple_at_observation_prefix(
                     return Err(fail("mandatory Tuple at result profile or publication disagrees"));
                 }
             }
+            // A direct module declaration is body-local; a read seeded into
+            // another body is ModuleValue. Prove the former via the published
+            // source owner and binding identity, never via its spelling.
+            let exact_constant_binding = |expr: &crate::checker::analysis::ExpressionAnalysis, id: &crate::static_constant::StaticConstantId| {
+                let Some(binding) = expr.binding_read else { return false };
+                match analysis.binding_origins.get(&binding) {
+                    Some(CallableBindingOrigin::ModuleValue { symbol, .. }) => symbol == &id.0,
+                    Some(CallableBindingOrigin::BodyLocal) => local.module_static_binding(&id.0).is_some_and(|fact| {
+                        fact.source_body == *owner
+                            && fact.source_binding == binding
+                            && fact.phase == crate::module_bindings::ModuleBindingPhase::StaticConstant
+                            && !fact.state.mutable
+                            && analysis.bindings.get(&binding) == Some(&fact.state)
+                    }),
+                    None => false,
+                }
+            };
             let exact_key = match candidate.key() {
                 TupleAtSourceKey::Exact { value, origin } => {
                     match origin {
                         TupleAtKeyOrigin::ModuleConstant(id) => {
-                            let exact_binding = key
-                                .binding_read
-                                .and_then(|binding| analysis.binding_origins.get(&binding))
-                                .is_some_and(|origin| matches!(origin, CallableBindingOrigin::ModuleValue { symbol, .. } if symbol == &id.0));
+                            let exact_binding = exact_constant_binding(key, id);
                             if !exact_binding || !analysis.semantic_dependencies.contains(&SemanticDependency::StaticConstant(id.clone())) {
                                 return Err(fail("constant key has no exact binding/dependency"));
                             }
@@ -1496,10 +1538,7 @@ pub fn validate_tuple_at_observation_prefix(
                 }
                 TupleAtSourceKey::ExactSymbol { value, origin } => {
                     if let TupleAtKeyOrigin::ModuleConstant(id) = origin {
-                        let exact_binding = key
-                            .binding_read
-                            .and_then(|binding| analysis.binding_origins.get(&binding))
-                            .is_some_and(|origin| matches!(origin, CallableBindingOrigin::ModuleValue { symbol, .. } if symbol == &id.0));
+                        let exact_binding = exact_constant_binding(key, id);
                         if !exact_binding || !analysis.semantic_dependencies.contains(&SemanticDependency::StaticConstant(id.clone())) {
                             return Err(fail("constant Symbol key has no exact binding/dependency"));
                         }
@@ -1518,6 +1557,19 @@ pub fn validate_tuple_at_observation_prefix(
                     }
                     true
                 }
+                TupleAtSourceKey::RangeConstant { id, value, .. } => {
+                    if !exact_constant_binding(key, id) || !analysis.semantic_dependencies.contains(&SemanticDependency::StaticConstant(id.clone())) {
+                        return Err(fail("constant Range key has no exact binding/dependency"));
+                    }
+                    let product = prefix.static_constant(id).ok_or_else(|| fail("constant Range key owner is absent from prefix"))?;
+                    let actual = product.value()
+                        .filter(|_| product.is_authoritative_reduced_leaf(id))
+                        .and_then(|reference| prefix.static_values.get(reference).ok());
+                    if !matches!(actual, Some(StaticValueData::Range(actual)) if actual == value) {
+                        return Err(fail("constant Range key value disagrees with current prefix"));
+                    }
+                    true
+                }
                 TupleAtSourceKey::ExactRange { lower, upper, .. } => {
                     for endpoint in [lower.as_ref(), upper.as_ref()].into_iter().flatten() {
                         match &endpoint.origin {
@@ -1529,10 +1581,7 @@ pub fn validate_tuple_at_observation_prefix(
                                         && child.range.start >= key.range.start
                                         && child.range.end <= key.range.end
                                         && child.range != key.range
-                                        && child
-                                            .binding_read
-                                            .and_then(|binding| analysis.binding_origins.get(&binding))
-                                            .is_some_and(|origin| matches!(origin, CallableBindingOrigin::ModuleValue { symbol, .. } if symbol == &id.0))
+                                        && exact_constant_binding(child, id)
                                 });
                                 if !has_binding || !analysis.semantic_dependencies.contains(&SemanticDependency::StaticConstant(id.clone())) {
                                     return Err(fail("constant Range endpoint has no exact binding/dependency"));
@@ -1629,6 +1678,16 @@ fn exact_key_producer(observation: &TupleAtSourceObservation, key: &crate::check
                 && op.try_declaration_owner() == Some(&super::universe_declaration(UniverseKey::Number))
                 && op.local.is_primary()
                 && op.side == DispatchSide::Instance
+        }
+        // The source classifier authenticated the selected module binding and
+        // its authoritative reduced leaf. Its ordinary type knowledge may
+        // still be assumed (e.g. a constant initialized by native unary -).
+        // Prefix admission independently rechecks the binding, dependency,
+        // and exact reduced value; executable admission checks the producer.
+        TupleAtSourceKey::Exact { origin: TupleAtKeyOrigin::ModuleConstant(_), .. }
+        | TupleAtSourceKey::ExactSymbol { origin: TupleAtKeyOrigin::ModuleConstant(_), .. }
+        | TupleAtSourceKey::RangeConstant { .. } => {
+            key.binding_read.is_some() && key.callable.is_none() && key.knowledge.ty().is_some()
         }
         TupleAtSourceKey::ExactRange { .. } => key.knowledge.is_established() && key.binding_read.is_none() && key.callable.is_none(),
         _ => key.knowledge.is_established(),
@@ -1941,6 +2000,15 @@ pub(crate) fn tuple_at_literal_profile(store: &TypeStore, observation: &TupleAtS
         {
             TupleExecutableKey::Symbol(value.clone())
         }
+        TupleAtSourceKey::RangeConstant { value, lower_term, upper_term, .. }
+            if observation.contract().operation() == CanonicalTupleCallOperation::RangeSlice => {
+            observation.key().integral_range()?;
+            TupleExecutableKey::Range {
+                lower: *lower_term,
+                upper: *upper_term,
+                inclusive: value.upper_inclusive(),
+            }
+        }
         TupleAtSourceKey::ExactRange { lower, upper, inclusive } if observation.contract().operation() == CanonicalTupleCallOperation::RangeSlice => {
             if *inclusive && upper.is_none() {
                 return None;
@@ -2187,6 +2255,21 @@ fn tuple_lookup_payload_is_broad(store: &TypeStore, operation: CanonicalTupleCal
     }
 }
 
+/// Even when its payload equals the broad lane join, exact safe lookup
+/// over a union must construct Option against the joined receiver contract.
+/// An applied payload can also have a more specific reified case identity
+/// than its checked nominal application. In both cases the ordinary receiver
+/// environment cannot substitute the actual constituent/case for the checked
+/// result index. Retain the existing scalar broad profile for now.
+fn tuple_lookup_requires_checked_result(store: &TypeStore, observation: &TupleAtSourceObservation, payload: TypeId) -> bool {
+    let operation = observation.contract().operation();
+    (matches!(operation, CanonicalTupleCallOperation::SafeIntegerLookup | CanonicalTupleCallOperation::SafeSymbolLookup)
+        && (matches!(store.get(observation.receiver()), TypeData::Union(_))
+            || matches!(store.get(payload), TypeData::Applied { .. }))
+        && matches!(observation.key(), TupleAtSourceKey::Exact { .. } | TupleAtSourceKey::ExactSymbol { .. }))
+        || !tuple_lookup_payload_is_broad(store, operation, observation.receiver(), payload)
+}
+
 /// A published dependent endpoint contract creates its obligation independently
 /// of the receiver expression and the optional observation side table.
 /// Legacy broad endpoint signatures do not claim this contract.
@@ -2363,7 +2446,9 @@ fn validate_tuple_at_publication_obligations(snapshot: &crate::SemanticSnapshot)
             let Some(bound) = receiver.knowledge.ty() else {
                 continue;
             };
-            if tuple_lookup_payload_is_broad(store, operation, bound, *payload) {
+            if tuple_lookup_payload_is_broad(store, operation, bound, *payload)
+                && !call.tuple_at_source_observation.as_ref().is_some_and(|row| tuple_lookup_requires_checked_result(store, row, *payload))
+            {
                 continue;
             }
             let exact = call.tuple_at_source_observation.as_ref().is_some_and(|row| {
@@ -2441,5 +2526,5 @@ pub(crate) fn mandatory_tuple_at_result(ctx: &crate::checker::context::CheckingC
         return None;
     }
     let (_, payload, result) = tuple_at_literal_profile(ctx.store, observation)?;
-    (!tuple_lookup_payload_is_broad(ctx.store, observation.contract().operation(), observation.receiver(), payload)).then_some(result)
+    tuple_lookup_requires_checked_result(ctx.store, observation, payload).then_some(result)
 }

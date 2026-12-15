@@ -178,6 +178,7 @@ impl VM {
             rest_windows,
             // The embedder's event sink holds no guest references.
             host_event_sink: _,
+            expectation_observer: _,
             #[cfg(feature = "fiber-pool")]
                 fiber_pool: _,
             #[cfg(feature = "runtime-counters")]

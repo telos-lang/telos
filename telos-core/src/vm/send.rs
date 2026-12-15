@@ -1391,7 +1391,22 @@ impl VM {
         } else {
             None
         };
-        if let Some((types, conformances)) = selected_default {
+        // An authenticated safe Tuple site carries the complete checked
+        // receiver/key/payload/result recipes in the caller environment.
+        // The native kernel validates membership and replays the calculus
+        // before constructing Option. Do not merge a narrower concrete
+        // receiver's owner binding into that independent checked contract.
+        // Ordinary native sends and all other activations retain the strict
+        // environment merge below.
+        let checked_safe_tuple = checked_tuple_at.is_some_and(|site| matches!(
+            site.operation,
+            crate::primitive::tuple::TupleCheckedOperation::SafeInteger | crate::primitive::tuple::TupleCheckedOperation::SafeSymbol
+        ));
+        if checked_safe_tuple {
+            if selected_trait.is_some() || selected_default.is_some() {
+                return Err(RuntimeError::Internal("checked Tuple site cannot activate a trait default".into()).into());
+            }
+        } else if let Some((types, conformances)) = selected_default {
             type_environment = types;
             conformance_environment = conformances;
         } else if type_environment == crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY

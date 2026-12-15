@@ -13,7 +13,7 @@ fn argumentsOf(_ descriptor: TypeDescriptor) -> (*: TypeDescriptor) {
 
 let descriptor = TypeDescriptor.reflect<Map<String, Int>>()
 
-/// @expect(type) (*: TypeDescriptor)
+/// @expect.type (*: TypeDescriptor)
 let args = argumentsOf(descriptor)
 
 /// @expect 2
@@ -22,13 +22,13 @@ let count = args.size
 /// @expect 0
 let labelCount = args.labeledSize
 
-/// @expect(type) TypeDescriptor
+/// @expect.type TypeDescriptor
 let first = args[0]
 
 /// @expect true
 let firstOK = first == TypeDescriptor.reflect<String>()
 
-/// @expect(type) Option<TypeDescriptor>
+/// @expect.type Option<TypeDescriptor>
 let last = args.at(-1)
 
 /// @expect true
@@ -37,11 +37,11 @@ let lastOK = match last {
   None => false
 }
 
-/// @expect(type) Option<TypeDescriptor>
+/// @expect.type Option<TypeDescriptor>
 /// @expect None
 let missing = args.at(100)
 
-/// @expect(type) (*: TypeDescriptor)
+/// @expect.type (*: TypeDescriptor)
 let tail = args[1..]
 
 /// @expect 1

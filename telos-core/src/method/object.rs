@@ -567,8 +567,9 @@ pub struct ProxyRestStubSpec {
 pub struct ProxyStubRuntimeSpec {
     /// Exposed source surface `S` shared by every stub of the generated type.
     pub source_surface: crate::typing::RuntimeTypeRef,
-    /// Exposed structural route contracts owned by S (mapped through
-    /// FR for transforming proxies). None denotes the legacy nominal path.
+    /// Source-owned exposed route contracts, including closed nominal overload
+    /// families (mapped through FR for transforming proxies). None denotes a
+    /// nominal path that retains individual declaration metadata or binders.
     /// These are descriptive contracts, never executable target handles.
     pub exposed_arms: Option<Box<[crate::typing::overlay::RuntimeSurfaceRouteArm]>>,
     /// Source-owned symbolic rest metadata, present iff this stub represents

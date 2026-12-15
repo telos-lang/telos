@@ -9,16 +9,16 @@ use crate::modules::semantic_lowering::InterceptionHandlerKind;
 use crate::value::Value;
 use crate::vm::VM;
 
-/// Signature: `Proxy::rawSynthesize(_,_)`
+/// Signature: `Proxy::rawSynthesize(_, _)`
 ///
 /// Builds an intercepting proxy over the target. Generic slot 0 is the
-/// caller-selected source protocol `S` of `Proxy<S, T, I>(of:via:)`
+/// caller-selected source protocol `S` of `Proxy<S, T, I>(of: _, via: _)`
 /// (PROXY-SHAPE-FROM-S). A ground structural `S` may also supply
 /// compiler-certified selector evidence; otherwise the runtime reifies `S`
 /// (including `T::Surface` as `SurfaceOf(T)`). The target's own class never
 /// widens the proxy. The handler is the witness already proved for
 /// `I |= Intercept<S>`. The proxy carries the authority of the module that
-/// called `Proxy(of:via:)` (PROXY-AUTHORITY).
+/// called `Proxy(of: _, via: _)` (PROXY-AUTHORITY).
 #[telos_native_macros::primitive(Proxy, "rawSynthesize(_,_)", side = class, visibility = internal, types = "<S, T, I>(T, I) -> S")]
 pub fn proxy_raw_synthesize(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let [target, interceptor] = args else {
@@ -43,18 +43,18 @@ pub fn proxy_raw_synthesize(vm: &mut VM, _receiver: &Value, args: &[Value]) -> P
     vm.synthesize_proxy(*target, Some((*interceptor, handler)), None, Some(surface), only.as_deref(), authority)
 }
 
-/// Signature: `Proxy::rawTransform(_,_)`
+/// Signature: `Proxy::rawTransform(_, _)`
 ///
 /// Builds a transforming proxy over the target for
-/// `Proxy.transforming<S, T, FA, FR, X>(of:via:)`. The exposed surface is
+/// `Proxy.transforming<S, T, FA, FR, X>(of: _, via: _)`. The exposed surface is
 /// `TransformedSurface<S, FA, FR>`; the stub shape is that of `S`
 /// (PROXY-SHAPE-FROM-S). The creating send must carry compiler-certified
 /// creation evidence: the exact `TransformSend<S, FA, FR>` handler witness
 /// with its stable `Site`/`ExposedArm` roles and the closed maps. The
 /// mapped-result recipe is the canonical law `Proxy.mappedResult`, grounded
 /// against each selected source arm. Without that evidence creation fails
-/// closed; a non-identity argument map also fails closed, because this VM
-/// selects exposed arms only where `FA` leaves the source domains unchanged.
+/// closed. Nonidentity FA is retained in the authenticated wrapper's generic
+/// environment; synthesis currently admits only fixed structural sources.
 #[telos_native_macros::primitive(Proxy, "rawTransform(_,_)", side = class, visibility = internal, types = "<S, T, X>(T, X) -> Unknown")]
 pub fn proxy_raw_transform(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let [target, transformer] = args else {
@@ -71,22 +71,22 @@ pub fn proxy_raw_transform(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhR
     let Some((creation, authority, creator_env, creator_closure)) = vm.proxy_creation_site() else {
         return Err(RuntimeError::Message("Proxy.transforming has no compiler-certified creation evidence at this call site".into()).into());
     };
-    if !creation.argument_map_identity {
-        return Err(RuntimeError::Message(
-            "Proxy.transforming with a non-identity argument map is not supported: exposed-arm selection over mapped domains is unimplemented".into(),
-        )
-        .into());
-    }
     let only = creation
         .selectors
         .as_ref()
         .map(|selectors| selectors.iter().map(|selector| vm.get_or_intern(selector)).collect::<Vec<_>>());
     let handler = vm.proxy_creation_handler(Some((creation.as_ref(), creator_closure)), InterceptionHandlerKind::Transformer)?;
+    // Exact handler proof authenticates the canonical wrapper.
+    let argument_map = if creation.argument_map_identity {
+        None
+    } else {
+        Some(vm.proxy_nonidentity_argument_map()?)
+    };
     let law = vm.proxy_mapped_result_law(*receiver)?;
     vm.synthesize_proxy(
         *target,
         Some((*transformer, handler)),
-        Some((&creation, creator_env, law)),
+        Some((&creation, creator_env, law, argument_map)),
         Some(surface),
         only.as_deref(),
         authority,

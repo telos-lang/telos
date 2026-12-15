@@ -566,6 +566,13 @@ impl<'vm> Compiler<'vm> {
                                 && !matches!(chunk.code[key + 1], Bytecode::Invoke(0, idx) | Bytecode::InvokeSpecialized(0, idx, _) if symbol(idx) == Some(*sign))
                             { return false; }
                             match (&producer, &chunk.code[key]) {
+                                (KeyProducer::RangeModule { id }, Bytecode::LoadStaticConstant(idx)) =>
+                                    id.module() == &self.vm.heap.module(self.module).id && symbol(*idx) == Some(id.name()),
+                                (KeyProducer::RangeModule { id }, Bytecode::GetLinked(idx)) =>
+                                    matches!(self.vm.heap.module(self.module).linked_reads.get(*idx as usize),
+                                        Some(crate::modules::RuntimeLinkedRead::StaticConstant(reference))
+                                            if &self.vm.heap.module(reference.module).id == id.module()
+                                                && self.vm.interner.lookup(reference.name) == id.name()),
                                 (KeyProducer::Module(name), Bytecode::LoadStaticConstant(idx)) => symbol(*idx) == Some(name.as_str()),
                                 (KeyProducer::Parameter(index), Bytecode::LoadTypeParameterClass(idx)) =>
                                     chunk.executable_semantics.type_parameter_class_receivers.get(*idx as usize)

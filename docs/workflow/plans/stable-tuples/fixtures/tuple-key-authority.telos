@@ -11,16 +11,16 @@ fn runtimeKey(_ value: Row, _ index: Int, _ label: Symbol) -> (
 ) {
   let key = index
 
-  /// @expect(type) Int | String | Symbol | Bool
+  /// @expect.type Int | String | Symbol | Bool
   let indexed = value[key]
 
-  /// @expect(type) Option<Int | String | Symbol | Bool>
+  /// @expect.type Option<Int | String | Symbol | Bool>
   let safe = value.at(key)
 
-  /// @expect(type) Symbol | Bool
+  /// @expect.type Symbol | Bool
   let named = value[label]
 
-  /// @expect(type) Option<Symbol | Bool>
+  /// @expect.type Option<Symbol | Bool>
   let namedSafe = value.get(label)
 
   return (indexed, safe, named, namedSafe)
@@ -39,28 +39,28 @@ const label = #name
 const bounds = 1..2
 
 /// @expect 42
-/// @expect(type) Int
-/// @expect(tuple.lookup.presence) Guaranteed
-/// @expect(tuple.lookup.slot) Positional(0)
+/// @expect.type Int
+/// @expect.tuple.lookup.presence Guaranteed
+/// @expect.tuple.lookup.slot Positional(0)
 let staticIndex = row[index]
 
 /// @expect #n
-/// @expect(type) Symbol
+/// @expect.type Symbol
 let staticLabel = row[label]
 
 /// @expect ("tail",)
-/// @expect(type) (String,)
+/// @expect.type (String,)
 let staticRange = row[bounds]
 
 // Erase the dependent contract through an ordinary callable type.
 fn invoke(_ reader: (Int) -> Option<Int | String | Symbol | Bool>) -> Option<Int | String | Symbol | Bool> {
-  /// @expect(type) Option<Int | String | Symbol | Bool>
+  /// @expect.type Option<Int | String | Symbol | Bool>
   let result = reader.call(0)
   return result
 }
 
 /// @expect Some(42)
-/// @expect(type) Option<Int | String | Symbol | Bool>
+/// @expect.type Option<Int | String | Symbol | Bool>
 let erased = invoke(&row.at(_))
 
 // Unrelated receivers may use the same selector spellings.
@@ -73,32 +73,32 @@ class Other {
 let other = Other()
 
 /// @expect "behavior"
-/// @expect(type) String
+/// @expect.type String
 let ordinaryAt = other.at(0)
 
 /// @expect 17
-/// @expect(type) Int
+/// @expect.type Int
 let ordinaryGet = other.get(#missing)
 
 /// @expect false
-/// @expect(type) Bool
+/// @expect.type Bool
 let ordinarySubscript = other[0]
 
 // A static generic index remains symbolic until its argument is known.
 fn staticAt<I: Int>(_ value: Row) -> Option<Row::At<I>> {
-  /// @expect(type) Option<Row::At<I>>
+  /// @expect.type Option<Row::At<I>>
   let result = value.at(I)
   return result
 }
 
 /// @expect Some(42)
-/// @expect(type) Option<Int>
+/// @expect.type Option<Int>
 let genericIndex = staticAt<0>(row)
 
 /// @expect Some(true)
-/// @expect(type) Option<Bool>
+/// @expect.type Option<Bool>
 let genericEnd = staticAt<-1>(row)
 
 /// @expect None
-/// @expect(type) Option<Never>
+/// @expect.type Option<Never>
 let genericMissing = staticAt<100>(row)

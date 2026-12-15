@@ -1,0 +1,28 @@
+# Canonical numeric Range payload and coordinate kernel
+
+Worktree feat/stable-tuples-closure, baseline 50f88bba8. Shared dirty worktree; parallel interception/native catalog and semantic changes preserved. Debug builds, configured rustflags and sccache, per-invocation CARGO_INCREMENTAL=0. No release build, commit, push or overwrite of artifacts/universe.telosc.
+
+## Implemented
+
+- New telos-type-meta/src/range_value.rs: StaticRangeBound retains exact StaticInt or binary64 bits; StaticRange retains independently optional endpoints and inclusion, enforcing no inclusive upper without upper bound. Numeric construction is separate from valid slice-coordinate conversion. Representation equality is not language Range/Number equality. Neither value is added to the durable graph yet.
+- integral_float_coordinate decodes binary64 exactly with bounded exponent shifts; rejects NaN, infinity, fractional/subnormal nonzero values, canonicalizes signed zero only for the coordinate conversion. No decimal formatting or narrowing through host integers.
+- integral_boundary shares the unbounded nonnegative-size normalization equation with symbolic shape calculus; normalize_integral_coordinate converts only after clamping. normalize_immediate_coordinate retains allocation-free i128 arithmetic. Strictly below -size remains zero even with inclusive upper; descending raw bounds are retained for caller realization. StaticRange::raw_slice_bounds validates lower then upper even for empty or descending results.
+- telos-semantic/src/types/tuple_calculus.rs uses the shared integral law; static_eval/machine.rs constructs a transient exact Range payload from already evaluated endpoints and uses raw_slice_bounds for inline slices. No source evaluation replay.
+- telos-core/src/primitive/tuple.rs uses the same coordinate law for immediate and BigInt operands. Float fast path uses an exclusive positive 2^63 threshold (i64::MAX as f64 rounds upward); out-of-immediate-range integral Floats take exact conversion. Existing SliceError behavior and shape/layout realization remain intact.
+
+## Qualification
+
+- New focused kernel tests 4/4; full type-meta unit suite 13/13. Cases include missing endpoints, invalid inclusion, signed-zero representation, descending raw bounds, invalid lower/upper even at size zero, huge integers, exact binary64, immediate/BigInt parity including usize::MAX.
+- Combined core and stable-tuples-corpus debug integration build passed.
+- Strict pinned Universe package and corpus attempts both blocked at initial artifact load: NativeCatalogFingerprintMismatch (native catalog changed during concurrent work). No fixture executions occurred in these attempts.
+- Separate scratch Universe build attempted without source denial for the build stage only. Failed in canonical_universe_program before artifact creation: native.signature_mismatch Transformation::lowered(using) (source anchor does not match unique required owner/side/selector ABI boundary). Earlier source-denied scratch creation attempt refused source bootstrap as expected. No strict test was run with a relaxed validation gate. No new scratch artifact exists.
+- The corrected dependent static key package witness from previous tranche remains unqualified. Last completed canonical corpus remains 58/62, not a measurement of this tranche. No fixture edits. Migration 38 fixtures / 527 directives / zero drift; git diff --check passed.
+
+## Next steps
+
+1. Restore native catalog and source anchor agreement in the parallel interception implementation; create a fresh scratch Universe artifact, then run strict tests with source denied. Do not modify or bypass native fingerprint validation. Requalify existing range, rest, and source-free dependent static key cases.
+2. Integrate StaticRange into the static value store as a distinct leaf (not Tuple, Data or a scalar key). Audit intern/import/equality/content and stable fingerprints, classifier and type domain, value-size accounting. Public equality needs numeric cross-kind semantics consistent with Range.rawLower/rawUpper/upperInclusive, including Float NaN and signed zero; do not use representation equality as semantic equality. Keep type-argument and attribute admission restricted until their contracts exist.
+3. Add versioned durable StaticValueV1 and StaticValueNode Range forms, with optional endpoint discriminants and bounded exact Int/Float payloads. Audit SV, World and TM version gates, allocation ledger, metadata relocation and dependency completeness. Reject invalid inclusion, stale/unsupported legacy writes and malformed endpoints. Add independent roundtrip and mutation controls.
+4. Implement static evaluator Work for standalone Expr::Range and runtime materialization (RangeObject or BuildRange) in the same qualification profile, including package artifact capture/validation. Use the canonical payload above; do not publish unsupported executable values. Existing inline static slice mechanism is not standalone Range evaluation.
+5. Classify whole module Range constants via acquire_module_static_key. Add whole-constant origin authority (including absent endpoints) to semantic key observation and executable producer verification; do not pretend its endpoints were independently read constants. Preserve const dependency revisions and exact result contract through V70+ semantic/portable proof. Invalid static coordinates remain errors rather than empty Tuple evidence.
+6. Remaining canonical blockers also include erased bound reader compatibility and module variadic dispatch/inference; see prior continuation-2026-12-15-explicit-static-generic-calls and master implementation plan.

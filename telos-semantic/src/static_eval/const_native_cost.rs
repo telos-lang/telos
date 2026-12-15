@@ -156,6 +156,35 @@ pub(crate) fn cost(
             let result_bytes = add(NODE_BYTES, string_len(values, receiver)?)?;
             Ok(make_cost(1, result_bytes))
         }
+        Op::TuplePositionals | Op::TupleLabeled => {
+            if !arguments.is_empty() {
+                return Err(ConstNativeCostError::UnsupportedOperands);
+            }
+            let tuple = match data(values, receiver)? {
+                StaticValueData::Unit => return Ok(make_cost(1, NODE_BYTES)),
+                StaticValueData::Tuple(id) => values.get_tuple_data(*id).map_err(|_| ConstNativeCostError::UnsupportedOperands)?,
+                _ => return Err(ConstNativeCostError::UnsupportedOperands),
+            };
+            let selected = match operation {
+                Op::TuplePositionals => tuple.positional_len,
+                Op::TupleLabeled => tuple.labeled_len,
+                _ => unreachable!(),
+            };
+            if selected == 0 || selected as usize == tuple.arity() {
+                return Ok(make_cost(1, NODE_BYTES));
+            }
+            // A first view can initialize prefix hashes across the whole
+            // backing. Charge a deterministic conservative bound regardless
+            // of whether another view has warmed that cache.
+            let backing = values.get_tuple_backing(tuple.backing).map_err(|_| ConstNativeCostError::UnsupportedOperands)?;
+            let backing_arity = add(
+                u64::try_from(backing.positionals.len()).map_err(|_| ConstNativeCostError::Overflow)?,
+                u64::try_from(backing.labeled_values.len()).map_err(|_| ConstNativeCostError::Overflow)?,
+            )?;
+            let fuel = add(1, add(multiply(backing_arity, 3)?, u64::from(selected))?)?;
+            let bytes = super::value_cost::tuple_shallow_bytes(selected as usize).map_err(|_| ConstNativeCostError::Overflow)?;
+            Ok(make_cost(fuel, bytes))
+        }
         Op::BoolNot => match data(values, receiver)? {
             StaticValueData::Bool(_) => Ok(make_cost(1, NODE_BYTES)),
             _ => Err(ConstNativeCostError::UnsupportedOperands),

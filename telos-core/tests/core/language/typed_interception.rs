@@ -4266,6 +4266,54 @@ let hits = target.hits
     );
 }
 
+/// The generated nominal stub owns the complete overload contract even when
+/// there is no single semantic callable record for its RouteHead. Stacking
+/// must retain both handlers and must not replace a selected result with the
+/// join of all sibling results.
+#[test]
+fn nested_nominal_overload_proxy_retains_selected_arm_contract() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+class Target {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  calls -> Int { _calls }
+  compute(_ n: Int) -> Int { _calls = _calls + 1; n + 1 }
+  compute(_ text: String) -> String { _calls = _calls + 1; text + "!" }
+}
+class Gate {
+  mut _hits: Int
+  init Self() { _hits = 0 }
+  hits -> Int { _hits }
+  note() -> Unit { _hits = _hits + 1 }
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    self.note()
+    inv.proceed()
+  }
+}
+let worker = Target()
+let first = Gate()
+let second = Gate()
+let inner = Proxy(of: worker, via: first)
+let outer = Proxy<Target::Surface, Target::Surface, Gate>(of: inner, via: second)
+let number: Int = outer.compute(7)
+let text: String = outer.compute("x")
+let textOK = if text == "x!" { 1 } else { 0 }
+let innerHits = first.hits
+let outerHits = second.hits
+let workerCalls = worker.calls
+"#;
+    assert_eq!(
+        run_project_ints("nestednominaloverload", source, &["number", "textOK", "innerHits", "outerHits", "workerCalls"]),
+        vec![Some(8), Some(1), Some(2), Some(2), Some(2)],
+    );
+}
+
 /// Nested proxies: the inner interception is captured while the outer
 /// handler's Proceed activation runs, so its parent continuation token is
 /// exactly that activation's token, and the outer one has none.

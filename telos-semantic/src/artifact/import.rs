@@ -3265,7 +3265,7 @@ fn import_checked_case_operator(operator: &telos_compiler_artifact::semantic::wo
     }
 }
 
-fn import_checked_pack_arguments(
+pub(super) fn import_checked_pack_arguments(
     row: &telos_compiler_artifact::semantic::world::CallableCheckedPackArgumentsV1,
     body: crate::identity::BodyId,
     allocations: &mut AllocationBudget,
@@ -3281,9 +3281,31 @@ fn import_checked_pack_arguments(
             W::ExpandLabels => K::ExpandLabels,
             W::ExpandComplete => K::ExpandComplete,
         };
-        contributions.push(CheckedPackContribution {
-            producer: crate::identity::ExpressionId::new(body, crate::identity::LocalExpressionId(slot.producer)), kind,
-        });
+        use crate::caller_contract::{CheckedPackProducerProof as P, CheckedPackLiteral as L, CheckedPackProjection, CheckedPackProjectionKind as PK};
+        use telos_compiler_artifact::semantic::world::{CallableCheckedPackProducerProofV1 as WP, CallableCheckedPackLiteralV1 as WL, CallableCheckedPackProjectionKindV1 as WK};
+        let expr = |ordinal| crate::identity::ExpressionId::new(body, crate::identity::LocalExpressionId(ordinal));
+        let proof = match &slot.proof.0 {
+            Some(WP::Literal { literal }) => Some(P::Literal(match literal {
+                WL::Bool { value } => L::Bool(*value),
+                WL::Int { decimal } => L::Int(allocations.string(decimal).map_err(allocation_error)?.into_boxed_str()),
+                WL::Float { bits } => L::Float(*bits),
+                WL::Char { scalar } => L::Char(*scalar),
+                WL::String { text } => L::String(allocations.string(text).map_err(allocation_error)?.into_boxed_str()),
+                WL::Symbol { text } => L::Symbol(allocations.string(text).map_err(allocation_error)?.into_boxed_str()),
+            })),
+            Some(WP::Projection { root, steps }) => {
+                let mut imported = allocations.vector(steps.len()).map_err(allocation_error)?;
+                for step in steps {
+                    imported.push(CheckedPackProjection {
+                        expression: expr(step.expression),
+                        kind: match step.kind { WK::Positionals => PK::Positionals, WK::Labeled => PK::Labeled, WK::RangeSlice => PK::RangeSlice },
+                    });
+                }
+                Some(P::Projection { root: expr(*root), steps: allocations.boxed_slice(imported).map_err(allocation_error)? })
+            }
+            None => None,
+        };
+        contributions.push(CheckedPackContribution { producer: expr(slot.producer), kind, proof });
     }
     let target = import_stable_callable_with_allocation_budget(&row.target, allocations)?;
     let contributions = allocations.boxed_slice(contributions).map_err(allocation_error)?;
@@ -4047,6 +4069,10 @@ fn import_native_metadata(
     ))
 }
 
+/// Reconstructs epistemic metadata and relocated type under a child budget.
+/// Codec success preserves the fact; it is not independent proof admission.
+///
+/// Architecture: `docs/spec/arch/semantic/foundations/type-knowledge-and-evidence.md`.
 fn import_type_knowledge_with_allocation_budget(
     knowledge: &telos_compiler_artifact::semantic::world::TypeKnowledgeV1,
     relocation: &TypeRelocation,
@@ -6836,6 +6862,7 @@ fn import_tuple_at_observation(
     body: crate::identity::BodyId,
     relocation: &TypeRelocation,
     store: &TypeStore,
+    limits: &ValidationLimits,
     allocations: &mut AllocationBudget,
 ) -> Result<Arc<crate::core_surface::tuple_calls::TupleAtSourceObservation>, ArtifactError> {
     use crate::core_surface::tuple_calls::{
@@ -6890,6 +6917,20 @@ fn import_tuple_at_observation(
             K::ExactSymbol {
                 value: value.clone().into_boxed_str(),
                 origin: O::ModuleConstant(crate::static_constant::StaticConstantId(import_static_constant_symbol(symbol, allocations)?)),
+            },
+            None,
+        ),
+        WK::RangeModuleConstant { symbol, lower, upper, inclusive, lower_term, upper_term } => (
+            K::RangeConstant {
+                id: crate::static_constant::StaticConstantId(import_static_constant_symbol(symbol, allocations)?),
+                value: {
+                    let range = crate::static_value::artifact::decode_static_range(
+                        lower.as_ref(), upper.as_ref(), *inclusive, limits, allocations,
+                    )?;
+                    allocations.boxed(range).map_err(ArtifactError::Allocation)?
+                },
+                lower_term: lower_term.map(|term| relocation.ty(term)).transpose()?,
+                upper_term: upper_term.map(|term| relocation.ty(term)).transpose()?,
             },
             None,
         ),
@@ -7163,7 +7204,7 @@ fn import_callable_analysis_records_mapped(
                         .0
                         .binary_search_by_key(&wire.ordinal, |row| row.expression)
                         .ok()
-                        .map(|index| import_tuple_at_observation(&record.tuple_at.0[index], body, relocation, store, &mut child))
+                        .map(|index| import_tuple_at_observation(&record.tuple_at.0[index], body, relocation, store, limits, &mut child))
                         .transpose()?,
                 },
             ));
@@ -9935,7 +9976,7 @@ fn validate_and_import_semantic_world_inner_scoped(
                             _ => return Err(referential("Tuple Symbol candidate contradicts intrinsic lookup replay")),
                         }
                     }
-                    TupleAtSourceKey::ExactRange { .. } => {
+                    TupleAtSourceKey::ExactRange { .. } | TupleAtSourceKey::RangeConstant { .. } => {
                         let range = candidate
                             .key()
                             .integral_range()

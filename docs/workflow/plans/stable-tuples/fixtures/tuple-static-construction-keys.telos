@@ -6,19 +6,19 @@ const key: Symbol = #name
 const alias: Symbol = key
 
 fn exactKey() -> (name: Int) {
-  /// @expect(type) (name: Int)
+  /// @expect.type (name: Int)
   let result = ([key]: 1,)
   return result
 }
 
 fn exactAlias() -> (name: Int) {
-  /// @expect(type) (name: Int)
+  /// @expect.type (name: Int)
   let result = ([alias]: 2,)
   return result
 }
 
 fn shadow(_ key: Symbol) -> (**: Int) {
-  /// @expect(type) (**: Int)
+  /// @expect.type (**: Int)
   let result = ([key]: 3,)
   return result
 }
@@ -30,5 +30,5 @@ let exact = exactKey()
 let throughAlias = exactAlias()
 
 /// @expect (other: 3,)
-/// @expect(type) (**: Int)
+/// @expect.type (**: Int)
 let runtime = shadow(#other)

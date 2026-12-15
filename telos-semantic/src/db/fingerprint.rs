@@ -3496,6 +3496,20 @@ fn hash_expression_analysis(
         for slot in &shape.contributions {
             slot.producer.local.hash(hasher);
             slot.kind.hash(hasher);
+            use crate::caller_contract::CheckedPackProducerProof as P;
+            // Keep the original V73 identity for bare lexical contributions.
+            if let Some(proof) = &slot.proof {
+                "checked-pack-producer-v1".hash(hasher);
+                match proof {
+                    P::Literal(literal) => { 0u8.hash(hasher); literal.hash(hasher); }
+                    P::Projection { root, steps } => {
+                        1u8.hash(hasher);
+                        root.local.hash(hasher);
+                        steps.len().hash(hasher);
+                        for step in steps { step.expression.local.hash(hasher); step.kind.hash(hasher); }
+                    }
+                }
+            }
         }
     }
     bottom_intrinsic.hash(hasher);
@@ -3567,6 +3581,13 @@ fn hash_expression_analysis(
                         identity.ty(*term).hash(hasher);
                     }
                 }
+            }
+            K::RangeConstant { id, value, lower_term, upper_term } => {
+                6u8.hash(hasher);
+                id.hash(hasher);
+                value.hash(hasher);
+                lower_term.map(|term| identity.ty(term)).hash(hasher);
+                upper_term.map(|term| identity.ty(term)).hash(hasher);
             }
             K::ExactRange { lower, upper, inclusive } => {
                 5u8.hash(hasher);

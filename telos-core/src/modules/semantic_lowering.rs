@@ -2520,8 +2520,8 @@ pub fn proxy_transform_argument(
 /// Whether `parameter` of `callable` is proxy-creation surface evidence
 /// that must not become a runtime call-environment binding.
 ///
-/// Attenuation's `P` remains static-only. A transforming Proxy's argument
-/// map `FA` also remains creation-site evidence, but its source protocol `S`
+/// Attenuation's `P` and identity `FA` remain static-only. A nonidentity
+/// map is retained as a checked runtime binding, and the source protocol `S`
 /// is retained in the runtime generic environment exactly like ordinary
 /// `Proxy<S, T, I>`: `rawTransform` and `rawSynthesize` both reify generic
 /// slot 0 as their selected source surface. Ordinary default `T::Surface`
@@ -2536,11 +2536,14 @@ pub(crate) fn is_static_only_proxy_surface(
     if proxy_creation_surface_parameter(callable) == Some(index) {
         return true;
     }
-    // Transforming Proxy keeps source S reified but treats its argument map
-    // FA as creation-site-only evidence. FA is consumed while synthesizing the
-    // exposed surface/stub contract and must not become an ordinary runtime
-    // call-environment binding.
-    telos_semantic::core_surface::proxy_transforming_callable(callable) && Some(index) == telos_semantic::core_surface::proxy_argument_map_parameter(callable)
+    // Identity FA retains its compact flag-only representation. The fixed
+    // nonidentity slice uses an ordinary portable runtime type binding for
+    // FA in the authenticated Proxy.transforming wrapper environment, so it
+    // does not require a new executable schema or a second map recipe.
+    telos_semantic::core_surface::proxy_transforming_callable(callable)
+        && Some(index) == telos_semantic::core_surface::proxy_argument_map_parameter(callable)
+        && matches!(_argument, telos_semantic::types::store::StaticArgument::Term(ty)
+            if telos_semantic::types::projection::is_identity_type_map(store, *ty))
 }
 
 pub(crate) fn family_restriction_requested_type(
@@ -5539,6 +5542,9 @@ pub(super) fn collect_tuple_at_literal_roots(
             roots.insert(endpoint.term);
         }
     }
+    if let TupleAtSourceKey::RangeConstant { lower_term, upper_term, .. } = observation.key() {
+        roots.extend([*lower_term, *upper_term].into_iter().flatten());
+    }
     if observation.requires_executable_result()
         && let Some(arguments) = analysis
             .expressions
@@ -6288,6 +6294,7 @@ fn static_value_contains_surface(
         | StaticValueData::Char(_)
         | StaticValueData::Int(_)
         | StaticValueData::Float(_)
+        | StaticValueData::Range(_)
         | StaticValueData::String(_)
         | StaticValueData::Symbol(_)
         | StaticValueData::SelectorPattern(_) => false,
@@ -6413,6 +6420,7 @@ fn collect_static_value_non_surface_roots(
         | StaticValueData::Char(_)
         | StaticValueData::Int(_)
         | StaticValueData::Float(_)
+        | StaticValueData::Range(_)
         | StaticValueData::String(_)
         | StaticValueData::Symbol(_)
         | StaticValueData::SelectorPattern(_) => {}
@@ -7065,6 +7073,7 @@ fn project_surface_static_value(
         StaticValueData::Char(c) => Ok(SurfaceStaticValueSpec::Char(*c)),
         StaticValueData::Int(i) => Ok(SurfaceStaticValueSpec::Int(i.clone())),
         StaticValueData::Float(f) => Ok(SurfaceStaticValueSpec::FloatBits(f.bits())),
+        StaticValueData::Range(_) => Err(ProjectionError::DataTypeMetadata("native Range surface value is not admitted".into())),
         StaticValueData::String(sid) => Ok(SurfaceStaticValueSpec::String(
             values
                 .get_string(*sid)
@@ -7536,10 +7545,16 @@ fn static_value_children(
     use telos_semantic::static_value::StaticValueData;
 
     let children = match store.get(value).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))? {
-        StaticValueData::Tuple(id) => store
-            .get_tuple(*id)
-            .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?
-            .to_vec(),
+        StaticValueData::Tuple(id) => {
+            let mut items = store
+                .tuple_positionals(*id)
+                .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
+            let labeled = store
+                .tuple_labeled_values(*id)
+                .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
+            items.extend(labeled);
+            items
+        }
         StaticValueData::Sequence(id) => store
             .get_sequence(*id)
             .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?
@@ -7584,6 +7599,7 @@ fn static_value_children(
         | StaticValueData::Char(_)
         | StaticValueData::Int(_)
         | StaticValueData::Float(_)
+        | StaticValueData::Range(_)
         | StaticValueData::String(_)
         | StaticValueData::Symbol(_)
         | StaticValueData::SelectorPattern(_)
@@ -7650,15 +7666,32 @@ fn project_static_constant_runtime_descriptor(
     let data = store.get(value).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
     let child = |value| project_static_constant_runtime_descriptor(module, snapshot, projects, runtime_data_type_roots, upstream_contracts, origin, value);
     let projected = match data {
-        StaticValueData::Tuple(id) => StaticConstantRuntimeDescriptor::Tuple(
-            store
-                .get_tuple(*id)
-                .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?
-                .iter()
-                .map(|value| child(*value))
-                .collect::<Result<Vec<_>, _>>()?
-                .into(),
-        ),
+        StaticValueData::Tuple(id) => {
+            let positionals = store
+                .tuple_positionals(*id)
+                .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
+            let labeled = store
+                .tuple_labeled(*id)
+                .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
+            if labeled.is_empty() {
+                StaticConstantRuntimeDescriptor::Tuple(positionals.iter().map(|value| child(*value)).collect::<Result<Vec<_>, _>>()?.into())
+            } else {
+                let positional_descriptors = positionals.iter().map(|value| child(*value)).collect::<Result<Vec<_>, _>>()?;
+                let labeled_descriptors = labeled
+                    .into_iter()
+                    .map(|(symbol, value)| {
+                        let label = store
+                            .get_symbol(symbol)
+                            .ok_or_else(|| ProjectionError::StaticDataProjection("static Tuple label is missing".to_string()))?;
+                        Ok((Arc::from(label), child(value)?))
+                    })
+                    .collect::<Result<Vec<_>, ProjectionError>>()?;
+                StaticConstantRuntimeDescriptor::Pack {
+                    positionals: positional_descriptors.into(),
+                    labeled: labeled_descriptors.into(),
+                }
+            }
+        }
         StaticValueData::Sequence(id) => {
             let sequence = store
                 .get_sequence(*id)
@@ -9319,6 +9352,44 @@ pub(crate) fn route_expected_runtime_root_key(ordinal: usize) -> String {
     format!("route-expected-{ordinal}")
 }
 
+/// Select the checked contextual callable only for a singleton ordinary
+/// canonical Tuple acquisition. Otherwise retain the nominal Family type.
+fn retained_bound_family_type(
+    snapshot: &SemanticSnapshot,
+    family_type: TypeId,
+    spec: &BehavioralFamilySpec,
+    members: &[telos_semantic::checker::associated::BoundBehavioralMember],
+    expression_type: Option<TypeId>,
+) -> Result<TypeId, ProjectionError> {
+    let Some(ty) = expression_type else { return Ok(family_type); };
+    if telos_semantic::types::family::bound_family_fragment(&snapshot.store, ty).is_some() {
+        return Ok(ty);
+    }
+    if !matches!(snapshot.store.get(ty), TypeData::Callable(_)) {
+        return Ok(family_type);
+    }
+    use telos_semantic::core_surface::tuple_calls::{self, CanonicalTupleCallOperation};
+    let (BehavioralFamilySpec::Exact(selector), [member]) = (spec, members) else {
+        return Err(ProjectionError::InvalidCallableReferenceSpec);
+    };
+    let InvocationTargetId::Behavioral(selected) = &member.target else {
+        return Err(ProjectionError::InvalidCallableReferenceSpec);
+    };
+    if &selected.selector != selector || member.conditional.is_some()
+        || member.conditional_capability.is_some() || member.trait_dispatch.is_some()
+    {
+        return Err(ProjectionError::InvalidCallableReferenceSpec);
+    }
+    let contract = snapshot.callable_signatures.get(selected)
+        .and_then(|signature| tuple_calls::tuple_callable_contract(&snapshot.store, selected, signature));
+    if !contract.is_some_and(|contract| matches!(contract.operation(),
+        CanonicalTupleCallOperation::SafeIntegerLookup | CanonicalTupleCallOperation::SafeSymbolLookup))
+    {
+        return Err(ProjectionError::InvalidCallableReferenceSpec);
+    }
+    Ok(ty)
+}
+
 /// Returns every exact data-construction result type that executable *body*
 /// lowering may materialize in this module, derived from the module's
 /// executable analyses. Root order follows canonical semantic
@@ -9351,13 +9422,11 @@ pub fn data_construction_type_roots(module: &ModuleId, snapshot: &SemanticSnapsh
                 CallableReferenceResolutionKind::Associated(associated) => {
                     collect_associated_data_construction_roots(associated, snapshot, &mut seen, &mut roots)?;
                 }
-                CallableReferenceResolutionKind::BoundFamily { family_type, .. } => {
-                    let retained_family_type = analysis
-                        .expressions
-                        .get(expr_id)
-                        .and_then(|expression| expression.knowledge.ty())
-                        .filter(|ty| telos_semantic::types::family::bound_family_fragment(&snapshot.store, *ty).is_some())
-                        .unwrap_or(*family_type);
+                CallableReferenceResolutionKind::BoundFamily { family_type, spec, members } => {
+                    let retained_family_type = retained_bound_family_type(
+                        snapshot, *family_type, spec, members,
+                        analysis.expressions.get(expr_id).and_then(|expression| expression.knowledge.ty()),
+                    )?;
                     if telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(&snapshot.store, retained_family_type) {
                         push_data_construction_root(retained_family_type, &mut seen, &mut roots);
                     }
@@ -10886,11 +10955,9 @@ fn project_callable_reference_resolution(
     let range = expr_analysis.range;
     match &resolution.kind {
         CallableReferenceResolutionKind::BoundFamily { family_type, spec, members } => {
-            let retained_family_type = expr_analysis
-                .knowledge
-                .ty()
-                .filter(|ty| telos_semantic::types::family::bound_family_fragment(&snapshot.store, *ty).is_some())
-                .unwrap_or(*family_type);
+            let retained_family_type = retained_bound_family_type(
+                snapshot, *family_type, spec, members, expr_analysis.knowledge.ty(),
+            )?;
             let result_type = if telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(&snapshot.store, retained_family_type) {
                 let runtime_type = runtime_data_type_roots
                     .get(&retained_family_type)

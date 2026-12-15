@@ -1,4 +1,11 @@
 //! Exact stable-owner authority for one validated compiler artifact.
+//!
+//! Reconstructs native owner coordinates against module-world membership,
+//! external-project allowlisting and exact destination project bindings.
+//! Reconstruction does not itself establish declaration existence, currentness
+//! or executable semantic authority.
+//!
+//! Architecture: `docs/spec/arch/semantic/foundations/semantic-identity.md`.
 
 use crate::identity::{CallableId, CallableOwnerId, ConformanceHeadId, DeclarationId, DispatchSide, ImplId, ImplLocalId, ModuleId, VariantId};
 use telos_common::selector::Selector;
@@ -36,6 +43,8 @@ pub struct StableOwnerCatalog<'a> {
 }
 
 impl<'a> StableOwnerCatalog<'a> {
+    /// Establishes the catalog after checking exact persistent bindings for
+    /// all allowlisted external projects.
     pub fn new(module_world: &'a ModuleWorldV5, projects: &'a ProjectUniverse) -> Result<Self, ArtifactError> {
         for external in &module_world.external_projects {
             if projects.resolve_stable_project(external).is_none() {
@@ -138,17 +147,24 @@ impl<'a> StableOwnerCatalog<'a> {
         Ok(ConformanceHeadId::new(self.implementation(&stable.source_impl)?, stable.index))
     }
 
+    /// Reconstructs the exact source callable against catalog owner authority.
+    /// The local suffix is decoded separately from the canonical selector,
+    /// using the same representation as the allocation-budgeted path.
     pub(crate) fn callable(&self, stable: &StableCallableRef) -> Result<CallableId, ArtifactError> {
         let owner = match &stable.owner {
             StableCallableOwnerRef::Declaration(owner) => CallableOwnerId::Declaration(self.declaration(owner)?),
             StableCallableOwnerRef::Variant(owner) => CallableOwnerId::Variant(self.variant(owner)?),
             StableCallableOwnerRef::Conformance(owner) => CallableOwnerId::Conformance(self.implementation(owner)?),
         };
-        Ok(CallableId::new(owner, canonical_selector(&stable.selector)?, dispatch_side(stable.side)))
+        let (selector_text, local) =
+            crate::identity::split_source_callable_selector(&stable.selector).ok_or_else(|| referential("callable source disambiguator is malformed"))?;
+        Ok(CallableId::new(owner, canonical_selector(selector_text)?, dispatch_side(stable.side)).with_local(local))
     }
 
     /// Resolve a query callable against exact artifact owner authority while
     /// charging its native identity and selector allocations to the caller.
+    /// Splits and restores the source-callable local coordinate separately
+    /// from canonical selector validation.
     pub(crate) fn callable_with_allocation_budget(&self, stable: &StableCallableRef, allocations: &mut AllocationBudget) -> Result<CallableId, ArtifactError> {
         let owner = match &stable.owner {
             StableCallableOwnerRef::Declaration(declaration) => {
@@ -210,9 +226,12 @@ fn allocation_error(error: AllocationError) -> ArtifactError {
 /// Package semantic rows nest stable owners inside parameter owners, `Self`
 /// terms, trait references, callable owners and associated members. Those
 /// helpers historically resolved through the Universe-only `from_stable_*`
-/// functions. While an [`AmbientOwnerScope`] is live, the `scoped_stable_*`
-/// resolvers below consult the artifact's exact [`StableOwnerCatalog`] first
-/// and fall back to Universe-only resolution only when the catalog refuses.
+/// functions. While an ambient owner scope is live, the `scoped_stable_*`
+/// resolvers below consult the artifact's exact [`StableOwnerCatalog`] first.
+/// On refusal or absent catalog, they fall back to metadata conversion,
+/// which can also see its own active artifact project scope. This is not a
+/// substitute for strict catalog admission when module-world membership is
+/// required by the caller.
 pub(crate) mod ambient {
     use super::*;
     use std::cell::Cell;

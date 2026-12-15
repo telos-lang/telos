@@ -216,9 +216,9 @@ impl PackFlow {
                 _ => return Err("pack mutation differs from checked source contribution".into()),
             };
             // Independently authenticate the value consumed below the builder.
-            // Initially only immutable entry reads and primitive literal
-            // producers have the complete source-free proof profile.
-            if !operands.proves_scalar(image, prototype, snapshot, body, producer_ip, 1, contribution.producer) {
+            // A literal needs its exact payload; a computed projection must
+            // authenticate each edge back to an immutable entry read.
+            if !operands.proves_checked_pack_producer(image, prototype, snapshot, body, producer_ip, 1, contribution) {
                 return Err("pack operand is outside the authenticated producer profile or differs from the checked producer".into());
             }
         }

@@ -59,6 +59,20 @@ pub(crate) fn semantic_shallow_scan_fuel(values: &StaticValueStore, value: Stati
     }
 }
 
+/// Returns shallow bytes for a canonical `StaticRange` leaf.
+pub(crate) fn range_shallow_bytes(range: &telos_type_meta::range_value::StaticRange) -> Result<u64, StaticValueCostError> {
+    use telos_type_meta::range_value::StaticRangeBound;
+    let mut bytes = add(NODE_BYTES, 3)?; // two presence tags + inclusion
+    for bound in [range.lower(), range.upper()].into_iter().flatten() {
+        let payload = match bound {
+            StaticRangeBound::Int(integer) => add(8, integer_payload_bytes(integer)?)?,
+            StaticRangeBound::FloatBits(_) => 8,
+        };
+        bytes = add(bytes, add(1, payload)?)?;
+    }
+    Ok(bytes)
+}
+
 /// Returns the logical semantic bytes for one value construction.
 ///
 /// This function does not walk child values or clone the stored graph. Tuple,
@@ -74,6 +88,7 @@ pub(crate) fn semantic_shallow_bytes(values: &StaticValueStore, value: StaticVal
     let bytes = match data {
         StaticValueData::Unit | StaticValueData::Bool(_) | StaticValueData::Char(_) | StaticValueData::Float(_) => Ok(NODE_BYTES),
         StaticValueData::Int(integer) => integer_shallow_bytes(integer),
+        StaticValueData::Range(range) => range_shallow_bytes(range),
         StaticValueData::String(id) => {
             let text = values.get_string(*id).ok_or(StaticValueStoreError::UnknownValue(id.0))?;
             string_shallow_bytes(text.len())

@@ -567,7 +567,7 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
         Object::Interception(object) => {
             push(object.class);
             let call = match &object.payload {
-                super::InterceptionPayload::Invocation { call, message } => {
+                super::InterceptionPayload::Invocation { call, message, .. } => {
                     if let Some(message) = message {
                         trace_value(*message, push);
                     }
@@ -576,7 +576,9 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                 super::InterceptionPayload::Proceed { call, .. } => call,
             };
             trace_value(call.target, push);
-            push(call.arm);
+            if let Some(arm) = call.arm {
+                push(arm);
+            }
             for value in &call.arguments {
                 trace_value(*value, push);
             }

@@ -1,0 +1,29 @@
+# Explicit unqualified static generic calls
+
+Branch feat/stable-tuples-closure, baseline 50f88bba8. Shared dirty worktree, parallel semantic/interception changes preserved. Debug builds, configured rustflags and sccache, CARGO_INCREMENTAL=0. No release build, staging, commit, push, or pinned Universe artifact regeneration.
+
+## Implementation
+
+The key-authority fixture's bare staticAt<0>(row), staticAt<-1>(row), staticAt<100>(row) were parsed as TypeForm(Application) followed by call, so the checker tried to resolve staticAt as a type. The existing explicit receiver method call path already supports static value generic arguments.
+
+- Add optional type_arguments to UnqualifiedCallExpr, distinguish omitted from explicit empty; update all constructors (ordinary source, numeric suffix and synthetic attribute invocation).
+- In Rust parser parse_call, recognize adjacent lowercase callable name + balanced generic argument list + parentheses before generic TypeForm application. Reuse method_type_arguments_follow / parse_method_type_arguments. Preserve uppercase type constructor and spaced comparison interpretation. Structural hash includes explicit generic syntax. Phase dependency root collection traverses these arguments; semantic synthesis registers the original syntax in the existing explicit callable generic arguments table before ordinary target resolution. No invented type declaration or source rewriting.
+- Existing limited Telos-parser differential adapter now refuses explicit generic unqualified calls rather than dropping their arguments. The separate Telos parser grammar still represents these as Call(TypeApplication); full differential normalization and source-index generic argument occurrences remain outside this tranche.
+- Add AST disambiguation test; semantic module generic identity test (type argument and negative static Int argument); package witness for dependent static Tuple lookup using positive, negative and impossible indices with exact Option type descriptor checks.
+
+## Qualification
+
+- AST focused debug test passed; full AST lib suite 77/77.
+- Semantic explicit module generic call test passed 1/1 (canonical selected callable for identity<Int> and index<-1>).
+- Combined core and corpus debug integration build passed before the later parallel interception changes.
+- Strict corpus 58/62 (same pass/fail census as previous qualified slice). All three unresolved staticAt type diagnostics eliminated in each mode. Key-authority now reports only const bounds unsupported and erased reader argument mismatch. Variadic-lanes still reports unresolved positional/labeled and inference conflict. No expectation fixture changes; migration 38 fixtures/527 directives/zero drift.
+- New package witness initial run failed during semantic checking because the test's bare None was underconstrained; corrected the witness to Option<Never>::None without removing value or runtime type assertions. Corrected package test build blocked by concurrent primitive/interception.rs error E0599: missing VM::begin_argument_lowering. No source-free dependent runtime closure claimed. Rerun this exact test once parallel implementation is buildable.
+- Git diff --check passed.
+
+## Next implementation requirements
+
+1. Complete the corrected source-free package witness stable_tuple_unqualified_static_key_calls_survive_source_free_package. Confirm generic value environment and exact native Option result identity, not just source checker resolution. Structural fingerprint format changes imply producer freshness must be requalified.
+2. Standalone static Range is a native class (packages/universe/src/collection/range.telos; runtime heap RangeObject), not a declared data product. Introduce a distinct canonical static Range value form with optional numeric bounds and inclusive flag, enforce domain and graph/size budgets, stable hash/equality, relocation, export/import, runtime materialization and portable validation. Do not encode a Range as an ordinary Tuple or spoof declared Data identity. Audit StaticValueData, StaticValueNode, static evaluator work, static value graph and executable constant representation; version schemas where required. Reuse static_range_bound_coord for integral slice proof; classify whole Range module constant via acquire_module_static_key and authenticate its origin including absent bounds. Existing ExactRange endpoint origins do not by themselves authenticate a whole module Range constant; update portable semantic observation and independent operand validation together. Use source-free tests for aliases, omitted endpoints, signed/extreme bounds, invalid coordinates, tampered origin and exact slice result.
+3. Erased reader: bound family reference &row.at(_) currently publishes nominal family type; contextual_unbound_family_callable_type exists only for unbound acquisition. Investigate the exact one-selector bound callable conversion and canonical broad Option<Element> signature, prove compatibility and runtime native result admission without fabricating a dependent contract or blanket family-to-callable subtyping.
+4. Variadic module functions: synthesize_unqualified_call probes exact module selector; extra rest arguments miss the declared fixed selector. Implement dependency-aware rest-domain lookup (including negative coverage, exact precedence and ambiguity), then physical argument layout / resolved invocation lowering. Current ResolvedInvocationSpec arity derives from declared selector slots, not actual rest census. Do not select a rest method and emit a fixed-arity resolved call. Reconcile empty lane expectations with normative specs, and separately qualify mixed expansions and generic lane runtime recipes.
+5. Full G8 remains open. Continue from previous scalar-runtime-consumption qualification and master implementation plan.

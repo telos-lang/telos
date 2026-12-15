@@ -171,6 +171,7 @@ pub const BYTECODE_NAMES: [&str; Bytecode::VARIANTS] = [
     "RestWindowLookup",
     "ReflectTupleCount",
     "ReflectTupleLookup",
+    "ObserveSite",
 ];
 
 /// Compiler-owned runtime operation on reified type-form denotations.
@@ -1081,6 +1082,11 @@ pub enum Bytecode {
         site: u16,
         operands: u8,
     },
+    /// Test-only expectation observation probe (`observe_expectations` profile).
+    ///
+    /// Reads top-of-stack without popping and delivers it to the active host
+    /// `ExpectationObserver`. Strictly forbidden in `.telosc` artifacts.
+    ObserveSite(u32),
 }
 
 const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);
@@ -1088,7 +1094,7 @@ const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);
 impl Bytecode {
     /// Number of distinct opcodes — the length of [`BYTECODE_NAMES`] and of the
     /// histogram in `opcode_stats`.
-    pub const VARIANTS: usize = 167;
+    pub const VARIANTS: usize = 168;
 
     /// This opcode's dense index in `0..VARIANTS`, for array-indexed bookkeeping.
     ///
@@ -1266,6 +1272,7 @@ impl Bytecode {
             Bytecode::RestWindowLookup(..) => 164,
             Bytecode::ReflectTupleCount => 165,
             Bytecode::ReflectTupleLookup => 166,
+            Bytecode::ObserveSite(..) => 167,
         }
     }
 
@@ -1451,7 +1458,8 @@ impl Bytecode {
             | Bytecode::RecordLiteralCheckKey
             | Bytecode::LoadTypeParameterClass(..)
             | Bytecode::LoadCallKeySelector(..)
-            | Bytecode::RuntimeIntrinsic { .. } => None,
+            | Bytecode::RuntimeIntrinsic { .. }
+            | Bytecode::ObserveSite(..) => None,
         }
     }
 }

@@ -12,7 +12,7 @@ use crate::vm::VM;
 /// The immutable Pack is built from GC-owned captured argument values.
 #[telos_native_macros::primitive(Invocation, "arguments")]
 pub fn invocation_arguments(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let call = vm.interception_call(*receiver, false)?;
+    let call = vm.interception_argument_view(*receiver)?;
     vm.message_argument_pack(call.selector, &call.arguments).map_err(Into::into)
 }
 
@@ -110,6 +110,18 @@ pub fn proceed_call_with(vm: &mut VM, receiver: Value, args: ArgumentView) -> Vm
         expected: 1,
     })?;
     vm.resume_interception(args.receiver_index(), receiver, None, Some(arguments), true, None)
+}
+
+/// Lowers the selected exposed argument product using the exact generic
+/// mapper conformance of the active Transformation.lowered call.
+#[telos_native_macros::primitive(Transformation, "lowered(using)", types = "<M>(using: M) -> Unknown", abi = shape)]
+pub fn transformation_lowered(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
+    let mapper = lane(vm, &args, 0).ok_or(RuntimeError::Arity {
+        signature: "Transformation.lowered(using)",
+        found: args.physical_arity(),
+        expected: 1,
+    })?;
+    vm.begin_argument_lowering(receiver, mapper, args.receiver_index())
 }
 
 /// First-class repeatable continuation for the selected source arm.
