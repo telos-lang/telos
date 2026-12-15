@@ -6771,7 +6771,29 @@ pub fn export_semantic_world_v4_scoped(
                     K::ExpandLabels => W::ExpandLabels,
                     K::ExpandComplete => W::ExpandComplete,
                 };
-                Ok(wire::CallableCheckedPackContributionV1 { producer: expression_ordinal(&slot.producer)?, kind })
+                use crate::caller_contract::{CheckedPackProducerProof as P, CheckedPackLiteral as L, CheckedPackProjectionKind as PK};
+                use wire::{CallableCheckedPackProducerProofV1 as WP, CallableCheckedPackLiteralV1 as WL, CallableCheckedPackProjectionKindV1 as WK};
+                let proof = match &slot.proof {
+                    Some(P::Literal(literal)) => Some(WP::Literal { literal: match literal {
+                        L::Bool(value) => WL::Bool { value: *value },
+                        L::Int(decimal) => WL::Int { decimal: decimal.clone() },
+                        L::Float(bits) => WL::Float { bits: *bits },
+                        L::Char(scalar) => WL::Char { scalar: *scalar },
+                        L::String(text) => WL::String { text: text.clone() },
+                        L::Symbol(text) => WL::Symbol { text: text.clone() },
+                    }}),
+                    Some(P::Projection { root, steps }) => Some(WP::Projection {
+                        root: expression_ordinal(root)?,
+                        steps: steps.iter().map(|step| Ok(wire::CallableCheckedPackProjectionV1 {
+                            expression: expression_ordinal(&step.expression)?,
+                            kind: match step.kind { PK::Positionals => WK::Positionals, PK::Labeled => WK::Labeled, PK::RangeSlice => WK::RangeSlice },
+                        })).collect::<Result<Vec<_>, ArtifactError>>()?,
+                    }),
+                    None => None,
+                };
+                Ok(wire::CallableCheckedPackContributionV1 {
+                    producer: expression_ordinal(&slot.producer)?, kind, proof: wire::CallableCheckedPackProducerEvidenceV1(proof),
+                })
             }).collect::<Result<Vec<_>, ArtifactError>>()?;
             portable.checked_pack_arguments.0.push(wire::CallableCheckedPackArgumentsV1 {
                 expression: expression_ordinal(id)?,
@@ -9848,8 +9870,8 @@ class Probe {
         assert_eq!(row.contributions.len(), 2);
         assert_eq!(row.contributions[0].kind, W::ExpandPositionals);
         assert_eq!(row.contributions[1].kind, W::ExpandLabels);
-        assert_eq!(SEMANTIC_WORLD_SCHEMA_CURRENT, SEMANTIC_WORLD_SCHEMA_V73);
-        let bytes = world.encode().unwrap();
+        assert!(SEMANTIC_WORLD_SCHEMA_CURRENT >= SEMANTIC_WORLD_SCHEMA_V73);
+        let bytes = world.encode_for_legacy_schema_fixture(SEMANTIC_WORLD_SCHEMA_V73).unwrap();
         assert_eq!(&bytes[..4], &SEMANTIC_WORLD_SCHEMA_V73.to_le_bytes());
         assert_eq!(SemanticWorldV4::decode(&bytes, &limits).unwrap(), world);
         assert!(world.encode_for_legacy_schema_fixture(SEMANTIC_WORLD_SCHEMA_V72).is_err());
@@ -9882,6 +9904,79 @@ class Probe {
                 4 => rows.push(rows[0].clone()),
                 5 => { for slot in &mut rows[0].contributions { slot.kind = W::Positional; } }
                 6 => rows[0].contributions[1].producer = rows[0].contributions[0].producer,
+                _ => unreachable!(),
+            }
+            assert!(changed.validate(&limits).is_err(), "mutation {mutation} admitted");
+        }
+    }
+
+    #[test]
+    fn v74_checked_pack_producer_evidence_round_trip() {
+        use telos_compiler_artifact::semantic::world::{SEMANTIC_WORLD_SCHEMA_V74, SEMANTIC_WORLD_SCHEMA_V73, SemanticWorldV4};
+        let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("pack_argument_test").unwrap()]));
+        let source: Arc<str> = Arc::from(r#"
+fn complete<***Es>(***values: ***Es) -> Tuple<***Es> { values }
+class Probe {
+    Self.replay<***Es>(_ value: Tuple<***Es>) -> Tuple<***Es> {
+        return complete(***value)
+    }
+    Self.mixed(_ p: (Int, String), _ l: (name: Symbol, ready: Bool)) -> (Int, Int, String, name: Symbol, ready: Bool) {
+        return complete(7, *p.positionals, **l)
+    }
+}
+"#);
+        let parsed = telos_ast::parse_source(&source, 0).unwrap();
+        let snapshot = crate::workspace::try_analyze_single_module_with_request(
+            module.clone(), source, Arc::new(parsed), crate::request::SemanticProductRequest::canonical_compiler_image(),
+        ).unwrap().snapshot;
+        assert!(!snapshot.has_errors(), "{:#?}", snapshot.diagnostics);
+        let projects = ProjectUniverse::new();
+        let identity = StableIdentityContext::new(&projects);
+        let scope = ArtifactProjectionScope::new([module, crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Tuple).module]);
+        let projection = ArtifactSemanticProjection::new(&snapshot, &scope, identity);
+        let limits = ValidationLimits::default();
+        let mut types = TypeExportContext::new(&snapshot.store, identity);
+        let mut statics = StaticExportContext::new(&snapshot.static_values);
+        crate::artifact::roots::register_semantic_world_roots_scoped(projection, &mut types, &mut statics).unwrap();
+        types.close_graph(&snapshot.store, &limits).unwrap();
+        statics.close_graph(&snapshot.static_values, &types, &limits).unwrap();
+        let module_world = ModuleWorldV5 {
+            entry: ArtifactModuleId(0), initialization_order: vec![], modules: vec![],
+            semantic_rows: vec![], external_projects: vec![], external_modules: vec![],
+            topology_fingerprint: 0, availability_witnesses: vec![], bootstrap_modules: vec![], bootstrap_availability: vec![],
+        };
+        let world = export_semantic_world_v4_scoped(projection, &types, &statics, &module_world, &[], &limits).unwrap();
+        use telos_compiler_artifact::semantic::world::{CallableCheckedPackProducerProofV1 as P, CallableCheckedPackLiteralV1 as L};
+        let owner = world.callable_analyses.iter().position(|a| a.checked_pack_arguments.0.iter().any(|r| r.contributions.len() == 3)).expect("mixed pack obligation");
+        let row = &world.callable_analyses[owner].checked_pack_arguments.0[0];
+        assert!(matches!(&row.contributions[0].proof.0, Some(P::Literal { literal: L::Int { decimal } }) if decimal.as_ref() == "7"));
+        assert!(matches!(&row.contributions[1].proof.0, Some(P::Projection { steps, .. }) if steps.len() == 1));
+        let bytes = world.encode().unwrap();
+        assert_eq!(&bytes[..4], &SEMANTIC_WORLD_SCHEMA_V74.to_le_bytes());
+        assert_eq!(SemanticWorldV4::decode(&bytes, &limits).unwrap(), world);
+        assert!(world.encode_for_legacy_schema_fixture(SEMANTIC_WORLD_SCHEMA_V73).is_err());
+        // The isolated fixture includes synthetic intrinsic Tuple owners,
+        // but no formal module world. Exercise row relocation independently;
+        // full owner-catalog import belongs to the source-denied package test.
+        let body = crate::identity::BodyId(12345);
+        let relocated = crate::artifact::import::import_checked_pack_arguments(
+            row, body, &mut telos_type_meta::allocation::AllocationBudget::new(1 << 20),
+        ).unwrap();
+        use crate::caller_contract::{CheckedPackProducerProof as SP, CheckedPackLiteral as SL};
+        assert!(matches!(&relocated.contributions[0].proof, Some(SP::Literal(SL::Int(decimal))) if decimal.as_ref() == "7"));
+        let Some(P::Projection { root, steps }) = &row.contributions[1].proof.0 else { panic!("missing wire chain"); };
+        let Some(SP::Projection { root: leaf, steps: chain }) = &relocated.contributions[1].proof else { panic!("missing relocated chain"); };
+        assert_eq!(leaf.owner, body);
+        assert_eq!(leaf.local.0, *root);
+        assert_eq!(chain[0].expression.owner, body);
+        assert_eq!(chain[0].expression.local.0, steps[0].expression);
+        for mutation in 0..3 {
+            let mut changed = world.clone();
+            let row = &mut changed.callable_analyses[owner].checked_pack_arguments.0[0];
+            match mutation {
+                0 => row.contributions[0].proof.0 = Some(P::Literal { literal: L::Int { decimal: "07".into() } }),
+                1 => if let Some(P::Projection { root, .. }) = &mut row.contributions[1].proof.0 { *root = u32::MAX; },
+                2 => if let Some(P::Projection { steps, .. }) = &mut row.contributions[1].proof.0 { steps.clear(); },
                 _ => unreachable!(),
             }
             assert!(changed.validate(&limits).is_err(), "mutation {mutation} admitted");

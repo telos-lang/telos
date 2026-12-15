@@ -2688,9 +2688,49 @@ tagged!(CallableCheckedPackContributionKindV1 {
     3 => ExpandLabels,
     4 => ExpandComplete,
 });
+tagged!(CallableCheckedPackLiteralV1 {
+    0 => Bool { value: bool },
+    1 => Int { decimal: Box<str> },
+    2 => Float { bits: u64 },
+    3 => Char { scalar: u32 },
+    4 => String { text: Box<str> },
+    5 => Symbol { text: Box<str> },
+});
+tagged!(CallableCheckedPackProjectionKindV1 {
+    0 => Positionals,
+    1 => Labeled,
+    2 => RangeSlice,
+});
+record!(CallableCheckedPackProjectionV1 {
+    expression: u32,
+    kind: CallableCheckedPackProjectionKindV1,
+});
+tagged!(CallableCheckedPackProducerProofV1 {
+    0 => Literal { literal: CallableCheckedPackLiteralV1 },
+    1 => Projection { root: u32, steps: Vec<CallableCheckedPackProjectionV1> },
+});
+/// V74 extension. V73 rows with no evidence retain their original encoding.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct CallableCheckedPackProducerEvidenceV1(pub Option<CallableCheckedPackProducerProofV1>);
+impl Wire for CallableCheckedPackProducerEvidenceV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        if out.legacy_pre_v74_world {
+            if self.0.is_some() { return Err(invalid("checked pack producer evidence requires V74")); }
+            return Ok(());
+        }
+        self.0.write(out)
+    }
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        if input.semantic_world_schema.is_some_and(|schema| schema < SEMANTIC_WORLD_SCHEMA_V74) {
+            return Ok(Self::default());
+        }
+        Ok(Self(Option::<CallableCheckedPackProducerProofV1>::read(input)?))
+    }
+}
 record!(CallableCheckedPackContributionV1 {
     producer: u32,
     kind: CallableCheckedPackContributionKindV1,
+    proof: CallableCheckedPackProducerEvidenceV1,
 });
 record!(CallableCheckedPackArgumentsV1 {
     expression: u32,
@@ -6675,7 +6715,8 @@ pub const SEMANTIC_WORLD_SCHEMA_V71: u32 = 71;
 /// Authenticated whole-module-constant Range slice candidates.
 pub const SEMANTIC_WORLD_SCHEMA_V72: u32 = 72;
 pub const SEMANTIC_WORLD_SCHEMA_V73: u32 = 73;
-pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V73;
+pub const SEMANTIC_WORLD_SCHEMA_V74: u32 = 74;
+pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V74;
 
 /// The container directory and section decoder must accept the same versions.
 /// Field-level feature gates use their introduction version, not an exhaustive
@@ -6835,6 +6876,7 @@ impl SemanticWorldV4 {
         out.legacy_v60_world = true;
         out.legacy_pre_v70_world = true;
         out.legacy_pre_v73_world = true;
+        out.legacy_pre_v74_world = true;
         out.write_u32(SEMANTIC_WORLD_SCHEMA_V17);
         self.type_graph.write(&mut out)?;
         self.structural_contracts.write_legacy_pre_v21(&mut out)?;
@@ -6872,6 +6914,7 @@ impl SemanticWorldV4 {
         out.legacy_v60_world = schema <= SEMANTIC_WORLD_SCHEMA_V60;
         out.legacy_pre_v70_world = schema < SEMANTIC_WORLD_SCHEMA_V70;
         out.legacy_pre_v73_world = schema < SEMANTIC_WORLD_SCHEMA_V73;
+        out.legacy_pre_v74_world = schema < SEMANTIC_WORLD_SCHEMA_V74;
         out.write_u32(schema);
         self.write(&mut out)?;
         Ok(out.into_vec())
@@ -6888,6 +6931,7 @@ impl SemanticWorldV4 {
         out.legacy_v60_world = true;
         out.legacy_pre_v70_world = true;
         out.legacy_pre_v73_world = true;
+        out.legacy_pre_v74_world = true;
         out.write_u32(SEMANTIC_WORLD_SCHEMA_V60);
         self.write(&mut out)?;
         Ok(out.into_vec())
@@ -7873,6 +7917,41 @@ fn validate_callable_checked_pack_arguments(
                 || producer.range == call.range
             { return Err(invalid("checked pack contribution order or containment disagrees")); }
             previous_end = producer.range.end;
+            use CallableCheckedPackProducerProofV1 as P;
+            use CallableCheckedPackLiteralV1 as L;
+            match &slot.proof.0 {
+                Some(P::Literal { literal }) => {
+                    if producer.binding_read.is_some() || producer.callable.is_some() || producer.denotation.is_some()
+                        || !matches!(producer.knowledge, TypeKnowledgeV1::Known { status: EvidenceStatusV1::Established, origin: EvidenceOriginV1::Syntax, .. })
+                    { return Err(invalid("detached checked literal producer")); }
+                    let valid = match literal {
+                        L::Int { decimal } => !decimal.is_empty() && decimal.len() <= limits.max_string_bytes
+                            && decimal.bytes().all(|b| b.is_ascii_digit()) && (decimal.len() == 1 || !decimal.starts_with('0')),
+                        L::Char { scalar } => char::from_u32(*scalar).is_some(),
+                        L::String { text } | L::Symbol { text } => text.len() <= limits.max_string_bytes,
+                        _ => true,
+                    };
+                    if !valid { return Err(invalid("noncanonical checked literal payload")); }
+                }
+                Some(P::Projection { root, steps }) => {
+                    if steps.is_empty() || steps.len() > 16 || steps.last().map(|step| step.expression) != Some(slot.producer)
+                        || checked(*root)?.binding_read.is_none()
+                    { return Err(invalid("invalid checked pack projection chain")); }
+                    let mut inner = checked(*root)?;
+                    for step in steps {
+                        let outer = checked(step.expression)?;
+                        if inner.range == outer.range || inner.range.start < outer.range.start || inner.range.end > outer.range.end
+                            || outer.callable.is_none()
+                        { return Err(invalid("detached checked pack projection receiver")); }
+                        if matches!(step.kind, CallableCheckedPackProjectionKindV1::RangeSlice)
+                            && !analysis.tuple_at.iter().any(|row| row.expression == step.expression
+                                && row.receiver_expression == inner.ordinal && row.operation == CallableTupleOperationV1::RangeSlice)
+                        { return Err(invalid("checked pack Range slice observation absent")); }
+                        inner = outer;
+                    }
+                }
+                None => {}
+            }
             match &slot.kind {
                 K::Labeled { label } if label.is_empty() || label.len() > limits.max_string_bytes || !labels.insert(label.as_ref()) =>
                     return Err(invalid("checked pack label is invalid or duplicated")),
