@@ -1,0 +1,27 @@
+{
+  "source_commit": "45f01965b385022e0a689595b23cfc17c8ee2839",
+  "unit_tests_passed": 1,
+  "unit_scenarios": 9,
+  "pre_fix": "unavailable it.next -> recovery Unit -> Option::T",
+  "post_fix": "unknown/dynamic binding reason retained; known Option<Int> -> Int",
+  "canonical_bootstrap": "blocked; TypeId(3047) |= EmbedReal",
+  "source_denied": "not run",
+  "latest_observed_foundation": "0f0170a4355dcc5cad8f1e990891e97168eb9d20",
+  "files": {
+    "README.md": "375ed6a9da734ca4be08adab3644eb0c73d3512efee166dcc167509d53d97515",
+    "bootstrap-after-pattern-frontier.exit": "39b8dc3fc8b44765c8e6f1adee04c5b465e555ab791cc42d0d9e810d5b64297c",
+    "bootstrap-after-pattern-frontier.log": "1f9b539e51911f201e8cd066fb1b207479a4c5e0ed8a0eb119472eb53ab8c2e8",
+    "bootstrap-after-pattern.exit": "39b8dc3fc8b44765c8e6f1adee04c5b465e555ab791cc42d0d9e810d5b64297c",
+    "bootstrap-after-pattern.log": "c827f609b3f25fd3616107737fc27ca74ffd46d7276d01e5caca9bfdf5e0d009",
+    "pattern-knowledge-candidate.patch": "a664371457c53c9b35e7769a432bd81c0315a0a5f531c58dcc8449eee8436415",
+    "pattern-unit.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "pattern-unit.log": "2481b686d061bb6b5d8ce32923f14e114bba0671ed8d2aba0e18144617780ead",
+    "rollback-trace.patch": "f8fd4064269a1777a48c5a6f760b1962cd35b34d9410d63349d6cc9ac3eda4f0",
+    "trace-retry.exit": "39b8dc3fc8b44765c8e6f1adee04c5b465e555ab791cc42d0d9e810d5b64297c",
+    "trace-retry.log": "db77b7334225f4a3b7abc3092821013cb059ad913fa2587add111f82f4c1b18c",
+    "trace.exit": "39b8dc3fc8b44765c8e6f1adee04c5b465e555ab791cc42d0d9e810d5b64297c",
+    "trace.log": "76fcec965e0118f302cc9dc94ffbe54b304ac50cceb5dd8f45a55382c49541f4",
+    "trace.patch": "28eb2f9b05e80e232364d4d74bda2b389dcdd694476217507e06ec941bbbfeec",
+    "upstream-trace.patch": "ee73950b657980de7b324f42c6b19b3433e18f7d178801b3d55349eeed7f5ab1"
+  }
+}

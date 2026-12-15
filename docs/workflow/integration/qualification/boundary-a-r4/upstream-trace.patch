@@ -1,0 +1,200 @@
+diff --git a/telos-semantic/src/checker/expression.rs b/telos-semantic/src/checker/expression.rs
+index 796c5ac56..b9cc683f9 100644
+--- a/telos-semantic/src/checker/expression.rs
++++ b/telos-semantic/src/checker/expression.rs
+@@ -1404,7 +1404,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
+                     engine.retain_blocked(reason);
+                 }
+                 let mut bindings = Vec::new();
+-                let pattern_res = crate::checker::pattern::resolve_pattern(ctx, &if_let.pattern, &subject, &mut bindings);
++                let pattern_res = crate::checker::pattern::resolve_pattern_for_knowledge(ctx, &if_let.pattern, &subject, &val_typed.knowledge, &mut bindings);
+                 if let Some(reason) = crate::checker::pattern::blocked_reason_for_resolution(&pattern_res) {
+                     engine.retain_blocked(reason.clone());
+                 }
+@@ -1503,7 +1503,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
+                         engine.retain_blocked(reason);
+                     }
+                     let mut arm_bindings = Vec::new();
+-                    let pattern_res = crate::checker::pattern::resolve_pattern(ctx, &while_let.pattern, &subject, &mut arm_bindings);
++                    let pattern_res = crate::checker::pattern::resolve_pattern_for_knowledge(ctx, &while_let.pattern, &subject, &val_typed.knowledge, &mut arm_bindings);
+                     if let Some(reason) = crate::checker::pattern::blocked_reason_for_resolution(&pattern_res) {
+                         engine.retain_blocked(reason.clone());
+                     }
+@@ -9536,6 +9536,9 @@ fn project_tuple_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr,
+ 
+ fn synthesize_get_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr, expected: &ExpectedType) -> TypedExpression {
+     let recv_typed = analyze_expression(ctx, &get.object, &ExpectedType::None);
++    if std::env::var_os("TELOS_CONSOLIDATION_BOOTSTRAP_TRACE").is_some() && ctx.current_callable.as_ref().is_some_and(|id| matches!(&id.selector.base, telos_common::selector::SelectorBase::Named(name) if name == "removingAll")) {
++        eprintln!("R4_GET name={:?} recv={:?} status={:?} range={:?}", get.property, recv_typed.knowledge.ty().map(|ty| (ctx.store.format_type(ty), ctx.store.get(ty).clone())), recv_typed.status, get.range);
++    }
+     ctx.stage_caller_surface(recv_typed.knowledge.ty());
+     let Some(name) = get.property.name() else {
+         return project_tuple_property(ctx, get, &recv_typed);
+@@ -9809,6 +9812,9 @@ fn synthesize_get_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr,
+             ResolvedDispatchResult::Found(resolved) => {
+                 let target = specialize_class_side_target(ctx, CallableApplicationTarget::from_dispatch(resolved), receiver_form);
+                 let result = apply_resolved_callable(ctx, &target, &premise, &[], expected, get.range);
++                if std::env::var_os("TELOS_CONSOLIDATION_BOOTSTRAP_TRACE").is_some() && ctx.current_callable.as_ref().is_some_and(|id| matches!(&id.selector.base, telos_common::selector::SelectorBase::Named(name) if name == "removingAll")) {
++                    eprintln!("R4_GET_RESULT name={name} result={:?} status={:?}", result.knowledge.ty().map(|ty| (ctx.store.format_type(ty), ctx.store.get(ty).clone())), result.status);
++                }
+                 return result.into();
+             }
+             ResolvedDispatchResult::Missing { visited_owners } => {
+@@ -10879,7 +10885,7 @@ pub fn synthesize_match_expr(ctx: &mut CheckingContext<'_>, match_expr: &telos_a
+         ctx.flow = before_flow.clone();
+         ctx.push_scope();
+         let mut arm_bindings = Vec::new();
+-        let pattern_res = crate::checker::pattern::resolve_pattern(ctx, &arm.pattern, &scrutinee_subject, &mut arm_bindings);
++        let pattern_res = crate::checker::pattern::resolve_pattern_for_knowledge(ctx, &arm.pattern, &scrutinee_subject, &scrutinee_typed.knowledge, &mut arm_bindings);
+         if let Some(reason) = crate::checker::pattern::blocked_reason_for_resolution(&pattern_res) {
+             engine.retain_blocked(reason.clone());
+         }
+@@ -11240,3 +11246,148 @@ fn pattern_common_proof(
+     }
+     Ok(proof)
+ }
++
++#[cfg(test)]
++mod unavailable_pattern_subject_tests {
++    use super::*;
++    use crate::declaration_type::{DeclaredTypeBasis, DeclaredTypeFact};
++    use crate::enum_semantics::{
++        AlgebraicCasePayloadKind, EnumInfo, EnumSemanticTable, VariantFieldSemantic, VariantInfo,
++        VariantShape, VariantVisibility,
++    };
++    use crate::types::annotation::SimpleTypeResolver;
++    use crate::types::parameter::TypeTerm;
++    use crate::types::relation::MapTypeHierarchy;
++    use crate::types::store::TypeStore;
++    use std::sync::Arc;
++
++    #[test]
++    fn unavailable_pattern_subject_does_not_publish_declaration_payload_type() {
++        let mut store = TypeStore::new();
++        let declarations = crate::declarations::bootstrap_universe_declarations(
++            &mut store,
++            &crate::core_surface::identity::universe_declaration,
++        );
++        let owner = crate::core_surface::identity::universe_declaration(
++            telos_native_meta::UniverseKey::Option,
++        );
++        let declaration = declarations.get(&owner).expect("Option declaration");
++        let signature = declaration
++            .generic_signature
++            .as_ref()
++            .expect("Option binder");
++        let parameter = store.parameter_form(signature.parameters[0]);
++        let template = store
++            .apply_type_form(declaration.form, &[parameter])
++            .unwrap();
++        let int = declarations
++            .form(&crate::core_surface::identity::universe_declaration(
++                telos_native_meta::UniverseKey::Int,
++            ))
++            .unwrap();
++        let concrete = store.apply_type_form(declaration.form, &[int]).unwrap();
++        let variant = crate::identity::VariantId::new(
++            owner.clone(),
++            Selector::method("Some", [telos_common::selector::SelectorSlot::Positional]).unwrap(),
++        );
++        let exact_case = store.exact_case_type(&variant, template).unwrap();
++        let handle = store.intern_variant_identity(variant.clone());
++        let mut enums = EnumSemanticTable::new();
++        enums.insert_enum(Arc::new(EnumInfo {
++            owner: owner.clone(),
++            root_form: declaration.form,
++            generic_signature: Some(signature.clone()),
++            static_data: None,
++            static_capability: crate::algebraic_semantics::AlgebraicStaticCapability::RuntimeOnly,
++            default_result_type: template,
++            variants: Box::new([variant.clone()]),
++            variant_families: Box::new([]),
++            source: None,
++        }));
++        enums.insert_variant(Arc::new(VariantInfo {
++            id: variant.clone(),
++            type_handle: handle,
++            family: None,
++            shape: VariantShape::Constructor,
++            payload_kind: AlgebraicCasePayloadKind::Tuple,
++            fields: Box::new([VariantFieldSemantic {
++                id: crate::identity::VariantFieldId::new(variant, 0),
++                local_name: "value".into(),
++                external_label: None,
++                declared_type: DeclaredTypeFact::known(
++                    TypeTerm::Canonical(parameter),
++                    DeclaredTypeBasis::SourceAnnotation,
++                ),
++                source: None,
++            }]),
++            result_type_template: template,
++            exact_case_template: exact_case,
++            case_environment: Default::default(),
++            constructor: None,
++            visibility: VariantVisibility::default(),
++            source: None,
++        }));
++        let mut resolver = SimpleTypeResolver::new();
++        resolver.insert("Option", owner);
++        let hierarchy = MapTypeHierarchy::new();
++        for source in [
++            "if let Option::Some(item) = subject { () }",
++            "while let Option::Some(item) = subject { break }",
++            "match subject { Option::Some(item) => () _ => () }",
++        ] {
++            let parsed = telos_ast::parse_source(source, 0).expect("parse witness");
++            let [telos_ast::ast::Statement::Expr { expr, .. }] = parsed.statements.as_slice()
++            else {
++                panic!("expected expression witness: {source}")
++            };
++            for knowledge in [
++                TypeKnowledge::Unknown(UnknownReason::DynamicMessageSend),
++                TypeKnowledge::Dynamic(crate::types::evidence::DynamicReason::RuntimeReflection),
++                TypeKnowledge::established(concrete, EvidenceOrigin::DeveloperAnnotation),
++            ] {
++                let mut ctx = CheckingContext::new(
++                    &mut store,
++                    &hierarchy,
++                    &resolver,
++                    &declarations,
++                    crate::identity::ModuleId::universe_root(),
++                );
++                ctx.attach_enum_semantics(&enums);
++                ctx.bind_callable_parameter(
++                    "subject",
++                    knowledge.clone(),
++                    telos_common::range::SourceRange { start: 0, end: 0 },
++                );
++                let _ = analyze_expression(&mut ctx, expr, &ExpectedType::None);
++                let bindings = ctx
++                    .pattern_site_resolutions
++                    .values()
++                    .flat_map(|site| site.bindings.iter())
++                    .chain(
++                        ctx.match_resolutions
++                            .values()
++                            .flat_map(|site| site.arms.iter())
++                            .flat_map(|arm| arm.bindings.iter()),
++                    )
++                    .filter(|binding| binding.name.as_ref() == "item")
++                    .collect::<Vec<_>>();
++                assert!(!bindings.is_empty(), "missing pattern binding: {source}");
++                for binding in bindings {
++                    if knowledge.ty().is_some() {
++                        assert_eq!(
++                            binding.knowledge.ty(),
++                            Some(int),
++                            "known Option specialization: {source}"
++                        );
++                    } else {
++                        assert_eq!(
++                            binding.knowledge, knowledge,
++                            "unavailable subject cannot establish payload type: {source}"
++                        );
++                        assert!(binding.local_type.is_none());
++                    }
++                }
++            }
++        }
++    }
++}

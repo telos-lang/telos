@@ -1,0 +1,26 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-producer-fingerprint)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-semantic)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 37.54s
+     Running unittests src/lib.rs (/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/target/debug/deps/telos_core-cb0f88d51d06abf5)
+
+running 1 test
+test modules::canonical_universe::tests::canonical_universe_program_is_process_singleton ... R4_GET name="iter" recv=Some(("I", Parameter(TypeParameterId(264)))) status=Ready range=CopyRange { start: 5615, end: 5626 }
+R4_GET_RESULT name=iter result=Some(("<I as Iterate>::1", AssociatedProjection(AssociatedTypeProjection { subject: TypeId(1603), trait_ref: TraitRef { declaration: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, arguments: [] }, requirement: AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 1 } }))) status=Ready
+R4_GET name="next" recv=Some(("<I as Iterate>::1", AssociatedProjection(AssociatedTypeProjection { subject: TypeId(1603), trait_ref: TraitRef { declaration: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, arguments: [] }, requirement: AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 1 } }))) status=Ready range=CopyRange { start: 5662, end: 5669 }
+R4_GET name="next" recv=Some(("<I as Iterate>::1", AssociatedProjection(AssociatedTypeProjection { subject: TypeId(1603), trait_ref: TraitRef { declaration: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, arguments: [] }, requirement: AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 1 } }))) status=Ready range=CopyRange { start: 5662, end: 5669 }
+R4_GET name="next" recv=Some(("<I as Iterate>::1", AssociatedProjection(AssociatedTypeProjection { subject: TypeId(1603), trait_ref: TraitRef { declaration: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, arguments: [] }, requirement: AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 1 } }))) status=Ready range=CopyRange { start: 5662, end: 5669 }
+
+thread 'modules::canonical_universe::tests::canonical_universe_program_is_process_singleton' (703235) panicked at telos-core/src/modules/canonical_universe.rs:936:50:
+canonical Universe compiler product: SemanticAnalysisFailed(Blocked(UnknownType(InferenceBlocked)))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    modules::canonical_universe::tests::canonical_universe_program_is_process_singleton
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 765 filtered out; finished in 10.50s
+
+error: test failed, to rerun pass `-p telos-core --lib`

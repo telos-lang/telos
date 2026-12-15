@@ -1,0 +1,724 @@
+diff --git a/telos-semantic/src/session.rs b/telos-semantic/src/session.rs
+index 49f7fb5c8..bf3c61ae4 100644
+--- a/telos-semantic/src/session.rs
++++ b/telos-semantic/src/session.rs
+@@ -19,12 +19,11 @@ use crate::db::query::{
+     CallableBodyQuery, DeclarationSurfaceQuery, FieldInitializerInferenceContext, FieldSignatureQueryInputs, FormalQueryInputs, HierarchyEdgeQueryInputs,
+     SignatureQueryInputs, bootstrap_advisory_callable, query_advisory_callable, query_advisory_module, query_associated_surface,
+     query_bootstrap_callable_signature, query_bootstrap_callable_signature_ref, query_bootstrap_declaration_surface, query_bootstrap_hierarchy_edge,
+-    query_callable_body_with_formal_inputs, query_callable_definition, query_callable_signature_with_inputs,
+-    query_constructor_initialization_owner, query_data_declaration, query_data_declaration_with_dependencies, query_declaration_shell,
+-    query_declaration_surface, query_enum_declaration, query_enum_declaration_with_dependencies, query_enum_requirements,
+-    query_hierarchy_edge, query_linked_interface, query_source_formal_attachment, query_source_structure, query_static_case_signature,
+-    query_static_definition_with_dependencies, query_static_domain_case_catalog, query_type_member_declaration,
+-    query_type_member_declaration_with_dependencies, query_unlinked_interface,
++    query_callable_body_with_formal_inputs, query_callable_definition, query_callable_signature_with_inputs, query_constructor_initialization_owner,
++    query_data_declaration, query_data_declaration_with_dependencies, query_declaration_shell, query_declaration_surface, query_enum_declaration,
++    query_enum_declaration_with_dependencies, query_enum_requirements, query_hierarchy_edge, query_linked_interface, query_source_formal_attachment,
++    query_source_structure, query_static_case_signature, query_static_definition_with_dependencies, query_static_domain_case_catalog,
++    query_type_member_declaration, query_type_member_declaration_with_dependencies, query_unlinked_interface,
+ };
+ use crate::db::state::QueryOutcome;
+ use crate::declarations::{DeclarationTypeInfo, DeclarationTypeTable, GenericSupertypeTemplate, NominalDeclarationHeader, TypeDeclarationShell};
+@@ -2522,6 +2521,31 @@ impl SemanticWorkspaceSession {
+                 Ok(update)
+             }
+             Err(error) => {
++                // Consolidation-only diagnostics: inspect the uncommitted
++                // revision before rollback, without changing proof authority.
++                if std::env::var_os("TELOS_CONSOLIDATION_BOOTSTRAP_TRACE").is_some() {
++                    eprintln!("CONSOLIDATION_ROLLBACK revision={:?} outcome={error:?}", self.db.revision());
++                    let mut count = 0;
++                    for key in self.db.query_keys() {
++                        let Some(state) = self.db.local_query_state(key) else { continue };
++                        if state.revision() != Some(self.db.revision()) || state.is_ready() {
++                            continue;
++                        }
++                        count += 1;
++                        eprintln!("CONSOLIDATION_NONREADY key={key:?} state={state:?}");
++                        if let Some(edges) = self.db.index().dependencies_of(key) {
++                            for edge in edges {
++                                eprintln!(
++                                    "CONSOLIDATION_EDGE dependency={:?} observed={:?} current={:?}",
++                                    edge.dependency,
++                                    edge.observed_fingerprint,
++                                    self.db.dependency_fingerprint(&edge.dependency)
++                                );
++                            }
++                        }
++                    }
++                    eprintln!("CONSOLIDATION_NONREADY_COUNT {count}");
++                }
+                 self.db.rollback_transaction();
+                 self.store = previous_store;
+                 self.static_values = previous_static_values;
+@@ -2889,7 +2913,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(product) => product,
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             };
+             module_static_binding_catalogs.insert(module_id.clone(), catalog);
+@@ -2935,7 +2959,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(_) => {}
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+         }
+@@ -4485,7 +4509,7 @@ impl SemanticWorkspaceSession {
+                 }
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+         }
+@@ -4599,7 +4623,7 @@ impl SemanticWorkspaceSession {
+                     }
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 }
+             }
+@@ -5751,7 +5775,7 @@ impl SemanticWorkspaceSession {
+                             }
+                             QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                             QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                            QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                            QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                             QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                         }
+                     }
+@@ -5972,7 +5996,7 @@ impl SemanticWorkspaceSession {
+                             QueryOutcome::Ready(header) => header,
+                             QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                             QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                            QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                            QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                             QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                         };
+                         resolver.publish_trait_header(Arc::clone(&header));
+@@ -6114,7 +6138,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(product) => product,
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             };
+             if let Some(info) = &product.alias_info {
+@@ -6208,7 +6232,7 @@ impl SemanticWorkspaceSession {
+                 }
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+         }
+@@ -6751,7 +6775,7 @@ impl SemanticWorkspaceSession {
+                     QueryOutcome::Ready(surface) => surface,
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 };
+                 trait_surfaces.insert(surface);
+@@ -6807,7 +6831,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(_) => {}
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+         }
+@@ -6852,7 +6876,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(_) => {}
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+         }
+@@ -6949,7 +6973,7 @@ impl SemanticWorkspaceSession {
+                         if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
+                             eprintln!("baseline callable bootstrap blocked: {key:?}: {reason:?}");
+                         }
+-                        return Err(QueryOutcome::Blocked(reason));
++                        return Err(trace_consolidation_block(reason));
+                     }
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 }
+@@ -6992,7 +7016,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(_) => {}
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+         }
+@@ -7027,7 +7051,7 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Ready(_) => {}
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     }
+                 }
+@@ -7037,7 +7061,7 @@ impl SemanticWorkspaceSession {
+                     QueryOutcome::Ready(_) => {}
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 }
+             }
+@@ -7066,7 +7090,7 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                         QueryOutcome::Blocked(reason) => {
+-                            return Err(QueryOutcome::Blocked(reason));
++                            return Err(trace_consolidation_block(reason));
+                         }
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     }
+@@ -7080,7 +7104,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(_) => {}
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+         }
+@@ -7190,7 +7214,7 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                         QueryOutcome::Blocked(reason) => {
+-                            return Err(QueryOutcome::Blocked(reason));
++                            return Err(trace_consolidation_block(reason));
+                         }
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     };
+@@ -7235,7 +7259,7 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                         QueryOutcome::Blocked(reason) => {
+-                            return Err(QueryOutcome::Blocked(reason));
++                            return Err(trace_consolidation_block(reason));
+                         }
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     };
+@@ -7501,7 +7525,7 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Ready(signature) => (*signature).clone(),
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     }
+                 } else {
+@@ -7553,7 +7577,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(_) => {}
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+         }
+@@ -7590,7 +7614,7 @@ impl SemanticWorkspaceSession {
+                     QueryOutcome::Ready(signature) => signature,
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 };
+                 callable_signatures.insert((*published).clone());
+@@ -7757,7 +7781,7 @@ impl SemanticWorkspaceSession {
+                                     }
+                                 }
+                             }
+-                            crate::static_constant_demand::StaticDemandOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                            crate::static_constant_demand::StaticDemandOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                             crate::static_constant_demand::StaticDemandOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                             crate::static_constant_demand::StaticDemandOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                             crate::static_constant_demand::StaticDemandOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+@@ -7785,7 +7809,7 @@ impl SemanticWorkspaceSession {
+                 ) {
+                     QueryOutcome::Ready(signature) => field_signatures.insert((*signature).clone()),
+                     QueryOutcome::Blocked(reason) => {
+-                        return Err(QueryOutcome::Blocked(reason));
++                        return Err(trace_consolidation_block(reason));
+                     }
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+@@ -7891,7 +7915,7 @@ impl SemanticWorkspaceSession {
+                                     }
+                                 }
+                             }
+-                            crate::static_constant_demand::StaticDemandOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                            crate::static_constant_demand::StaticDemandOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                             crate::static_constant_demand::StaticDemandOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                             crate::static_constant_demand::StaticDemandOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                             crate::static_constant_demand::StaticDemandOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+@@ -7938,7 +7962,7 @@ impl SemanticWorkspaceSession {
+                         }
+                         callable_signatures.insert(signature)
+                     }
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+@@ -7966,7 +7990,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                 QueryOutcome::Blocked(reason) => {
+-                    return Err(QueryOutcome::Blocked(reason));
++                    return Err(trace_consolidation_block(reason));
+                 }
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             };
+@@ -8274,7 +8298,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(_) => {}
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+             let current_fingerprint = self.db.ready_product_fingerprint(&key);
+@@ -8569,7 +8593,7 @@ impl SemanticWorkspaceSession {
+                 );
+                 match outcome {
+                     QueryOutcome::Ready(signature) => field_signatures.insert((*signature).clone()),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+@@ -8630,7 +8654,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(surface) => surface,
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             };
+             if let Some(product) = self.db.product(&key).and_then(|product| product.as_declaration_surface_product()) {
+@@ -9369,7 +9393,7 @@ impl SemanticWorkspaceSession {
+                                             }
+                                         }
+                                     }
+-                                    crate::static_constant_demand::StaticDemandOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                                    crate::static_constant_demand::StaticDemandOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                                     crate::static_constant_demand::StaticDemandOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                                     crate::static_constant_demand::StaticDemandOutcome::BudgetExceeded(report) => {
+                                         return Err(QueryOutcome::BudgetExceeded(report));
+@@ -9524,7 +9548,7 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Ready(_) => {}
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     }
+ 
+@@ -9596,7 +9620,7 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Ready(_) => {}
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     }
+                     // Enum root requirements are declaration contracts owned by
+@@ -9755,7 +9779,7 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Ready(signature) => {
+                             callable_signatures.insert((*signature).clone());
+                         }
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+@@ -9779,7 +9803,7 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Ready(signature) => {
+                             callable_signatures.insert((*signature).clone());
+                         }
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+@@ -9789,7 +9813,7 @@ impl SemanticWorkspaceSession {
+                 for signature in effective.generated_data_getters.values() {
+                     match query_bootstrap_callable_signature(&mut self.db, &self.store, Arc::new(signature.clone())) {
+                         QueryOutcome::Ready(signature) => callable_signatures.insert((*signature).clone()),
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+@@ -9900,7 +9924,7 @@ impl SemanticWorkspaceSession {
+                                 callable_signatures.insert(signature);
+                             }
+                             QueryOutcome::Blocked(reason) => {
+-                                return Err(QueryOutcome::Blocked(reason));
++                                return Err(trace_consolidation_block(reason));
+                             }
+                             QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                             QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+@@ -10039,7 +10063,7 @@ impl SemanticWorkspaceSession {
+                                     }
+                                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                                    QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                                 }
+                                 continue;
+@@ -10160,7 +10184,7 @@ impl SemanticWorkspaceSession {
+                                         }
+                                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                                        QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                                     }
+                                     continue;
+@@ -10201,7 +10225,7 @@ impl SemanticWorkspaceSession {
+                                 }
+                                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                                QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                             }
+                         }
+@@ -10300,7 +10324,7 @@ impl SemanticWorkspaceSession {
+                                         }
+                                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                                        QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                                     }
+                                     continue;
+@@ -10341,7 +10365,7 @@ impl SemanticWorkspaceSession {
+                                 }
+                                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                                QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                             }
+                         }
+@@ -10484,7 +10508,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(product) => product,
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             };
+             module_static_bindings.insert(module_id.clone(), bindings);
+@@ -10825,7 +10849,7 @@ impl SemanticWorkspaceSession {
+                             deferred_pass1_bodies.insert(callable.clone());
+                             convergence_work.callable_bodies.insert(callable);
+                         }
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     }
+                 }
+@@ -11030,7 +11054,7 @@ impl SemanticWorkspaceSession {
+                                         convergence_work.callable_bodies.insert(callable_id);
+                                     }
+                                     QueryOutcome::Blocked(reason) => {
+-                                        return Err(QueryOutcome::Blocked(reason));
++                                        return Err(trace_consolidation_block(reason));
+                                     }
+                                     QueryOutcome::Failed(err) => return Err(QueryOutcome::Failed(err)),
+                                 }
+@@ -11228,7 +11252,7 @@ impl SemanticWorkspaceSession {
+                                         convergence_work.callable_bodies.insert(callable);
+                                     }
+                                     QueryOutcome::Blocked(reason) => {
+-                                        return Err(QueryOutcome::Blocked(reason));
++                                        return Err(trace_consolidation_block(reason));
+                                     }
+                                     QueryOutcome::Failed(err) => return Err(QueryOutcome::Failed(err)),
+                                 }
+@@ -11362,7 +11386,7 @@ impl SemanticWorkspaceSession {
+                                         },
+                                     ) {
+                                         QueryOutcome::Ready(signature) => (*signature).clone(),
+-                                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                                        QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+@@ -11502,7 +11526,7 @@ impl SemanticWorkspaceSession {
+                                         convergence_work.callable_bodies.insert(callable_id);
+                                     }
+                                     QueryOutcome::Blocked(reason) => {
+-                                        return Err(QueryOutcome::Blocked(reason));
++                                        return Err(trace_consolidation_block(reason));
+                                     }
+                                     QueryOutcome::Failed(err) => return Err(QueryOutcome::Failed(err)),
+                                 }
+@@ -11983,7 +12007,7 @@ impl SemanticWorkspaceSession {
+                 return Err(QueryOutcome::Cancelled);
+             }
+             if let Some((_, reason)) = convergence_work.take_terminal_static_constant_block() {
+-                return Err(QueryOutcome::Blocked(reason));
++                return Err(trace_consolidation_block(reason));
+             }
+             convergence_budget.charge_scc_iteration().map_err(QueryOutcome::BudgetExceeded)?;
+             #[cfg(feature = "perf-observability")]
+@@ -12156,7 +12180,7 @@ impl SemanticWorkspaceSession {
+                             return Err(QueryOutcome::BudgetExceeded(report));
+                         }
+                         QueryOutcome::Blocked(reason) => {
+-                            return Err(QueryOutcome::Blocked(reason));
++                            return Err(trace_consolidation_block(reason));
+                         }
+                         QueryOutcome::Failed(error) => {
+                             return Err(QueryOutcome::Failed(error));
+@@ -12347,7 +12371,7 @@ impl SemanticWorkspaceSession {
+                 }
+             }
+             if let Some((_, reason)) = convergence_work.take_terminal_static_constant_block() {
+-                return Err(QueryOutcome::Blocked(reason));
++                return Err(trace_consolidation_block(reason));
+             }
+             convergence_work.absorb_db_frontier(&self.db, &mut convergence_change_cursor);
+             convergence_work.generic_proofs.extend(deferred_proofs);
+@@ -12578,7 +12602,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(product) => product,
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             };
+             module_static_bindings.insert(module_id, bindings);
+@@ -12669,7 +12693,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(product) => product,
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             };
+             module_static_bindings.insert(module_id.clone(), refreshed);
+@@ -12719,7 +12743,7 @@ impl SemanticWorkspaceSession {
+                 return Err(QueryOutcome::Cancelled);
+             }
+             if let Some((_, reason)) = convergence_work.take_terminal_static_constant_block() {
+-                return Err(QueryOutcome::Blocked(reason));
++                return Err(trace_consolidation_block(reason));
+             }
+             let progress_before = ConvergenceProgress::capture(&self.db);
+             let mut made_progress = false;
+@@ -13076,7 +13100,7 @@ impl SemanticWorkspaceSession {
+                 }
+             }
+             if let Some((_, reason)) = convergence_work.take_terminal_static_constant_block() {
+-                return Err(QueryOutcome::Blocked(reason));
++                return Err(trace_consolidation_block(reason));
+             }
+             convergence_work.absorb_db_frontier(&self.db, &mut convergence_change_cursor);
+             if !convergence_work.witness_routes.is_empty() || !convergence_work.conformance_heads.is_empty() {
+@@ -13345,7 +13369,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(_) => {}
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+             for attachment in module_index.attachments.values() {
+@@ -13353,7 +13377,7 @@ impl SemanticWorkspaceSession {
+                     QueryOutcome::Ready(_) => {}
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 }
+             }
+@@ -13606,7 +13630,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(product) => product,
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             };
+             module_static_bindings.insert(module_id, module_bindings);
+@@ -13713,7 +13737,7 @@ impl SemanticWorkspaceSession {
+                     QueryOutcome::Ready(product) => product,
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 }
+             };
+@@ -14363,7 +14387,7 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Ready(p) => p,
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     };
+                     diagnostics_map
+@@ -14454,7 +14478,7 @@ impl SemanticWorkspaceSession {
+                                 QueryOutcome::Ready(projection) => projection,
+                                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                                QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                             };
+                             diagnostics_map
+@@ -14699,7 +14723,7 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Ready(p) => p,
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     };
+                     diagnostics_map
+@@ -14791,7 +14815,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(product) => product,
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             };
+             if let Some(old_analysis) = callable_analyses.get(&callable_id) {
+@@ -15400,7 +15424,7 @@ impl SemanticWorkspaceSession {
+                     QueryOutcome::Ready(()) => {}
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 }
+             }
+@@ -15448,7 +15472,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(()) => {}
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+             let absent = match &key {
+@@ -16910,7 +16934,7 @@ fn publish_source_data_declaration(
+         QueryOutcome::Ready(_) => {}
+         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++        QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+     }
+     resolver.update_data_semantics(data_semantics);
+@@ -18972,7 +18996,7 @@ fn publish_associated_nested_data_type_member(
+             QueryOutcome::Ready(_) => {}
+             QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+             QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-            QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++            QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+             QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+         }
+     }
+@@ -19087,7 +19111,7 @@ fn publish_associated_nested_algebraic_declarations(
+                         QueryOutcome::Ready(_) => {}
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     }
+                     enum_semantics.insert_enum(product.info.clone());
+@@ -19111,7 +19135,7 @@ fn publish_associated_nested_algebraic_declarations(
+                         QueryOutcome::Ready(_) => {}
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     }
+                     data_semantics.insert_data(product.info.clone());
+@@ -19125,7 +19149,7 @@ fn publish_associated_nested_algebraic_declarations(
+                     QueryOutcome::Ready(surface) => surfaces.insert(nested.clone(), surface),
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 }
+                 let surface = dispatch.surface(nested).cloned().unwrap_or_default();
+@@ -21689,7 +21713,7 @@ fn settle_generic_conformance_barrier(
+                     QueryOutcome::BudgetExceeded(report) => {
+                         return Err(QueryOutcome::BudgetExceeded(report));
+                     }
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 }
+                 if previous != db.ready_product_fingerprint(&query_key) {
+@@ -21771,7 +21795,7 @@ fn settle_conformance_heads_and_routes(
+                 }
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+         }
+@@ -21801,7 +21825,7 @@ fn settle_conformance_heads_and_routes(
+                     }
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => return Err(trace_consolidation_block(reason)),
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 }
+             }
+@@ -23776,3 +23800,12 @@ fn superclass_first_order(items: &[(DeclarationId, Option<DeclarationId>)]) -> V
+     }
+     order
+ }
++
++/// Diagnostic-only propagation marker in the isolated consolidation candidate.
++#[track_caller]
++fn trace_consolidation_block<T>(reason: crate::types::outcome::BlockReason) -> QueryOutcome<T> {
++    if std::env::var_os("TELOS_CONSOLIDATION_BOOTSTRAP_TRACE").is_some() {
++        eprintln!("CONSOLIDATION_PROPAGATE site={} reason={reason:?}", std::panic::Location::caller());
++    }
++    QueryOutcome::Blocked(reason)
++}

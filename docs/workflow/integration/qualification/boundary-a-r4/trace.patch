@@ -1,0 +1,32 @@
+diff --git a/telos-semantic/src/checker/expression.rs b/telos-semantic/src/checker/expression.rs
+index 796c5ac56..78fb7d166 100644
+--- a/telos-semantic/src/checker/expression.rs
++++ b/telos-semantic/src/checker/expression.rs
+@@ -1495,6 +1495,9 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
+                 let val_typed = analyze_expression(step_ctx, &while_let.value, &expected_scrutinee);
+                 let exit_flow = step_ctx.flow.clone();
+                 let (subject, refinement_block) = coverage_subject_for_expression(step_ctx, &val_typed);
++                if std::env::var_os("TELOS_CONSOLIDATION_BOOTSTRAP_TRACE").is_some() && step_ctx.current_callable.as_ref().is_some_and(|id| matches!(&id.selector.base, telos_common::selector::SelectorBase::Named(name) if name == "removingAll")) {
++                    eprintln!("R4_SUBJECT raw={:?} normalized={} data={:?} local={:?} blocked={:?}", val_typed.knowledge.ty().map(|ty| step_ctx.store.format_type(ty)), step_ctx.store.format_type(subject.canonical), step_ctx.store.get(subject.canonical), subject.local, refinement_block);
++                }
+ 
+                 step_ctx.push_loop_frame();
+                 let body_res = super::control::analyze_branch_with_prelude(step_ctx, &while_let.body, &ExpectedType::None, |ctx| {
+diff --git a/telos-semantic/src/checker/pattern.rs b/telos-semantic/src/checker/pattern.rs
+index b9ae2dedc..967e2f0c1 100644
+--- a/telos-semantic/src/checker/pattern.rs
++++ b/telos-semantic/src/checker/pattern.rs
+@@ -1539,6 +1539,13 @@ fn resolve_variant_pattern(
+                 let proof = opened.proof;
+                 let exact_case = opened.exact_case;
+                 let case_instantiation = opened.case_instantiation;
++                if std::env::var_os("TELOS_CONSOLIDATION_BOOTSTRAP_TRACE").is_some() && ctx.current_callable.as_ref().is_some_and(|id| matches!(&id.selector.base, telos_common::selector::SelectorBase::Named(name) if name == "removingAll")) {
++                    eprintln!("R4_CASE subject={} exact={} proof={proof:?} case={case_instantiation:?}", ctx.store.format_type(subject.canonical), ctx.store.format_type(exact_case));
++                    for (raw, field) in v_info.fields.iter().zip(opened.fields.iter()) {
++                        eprintln!("R4_FIELD raw={:?} actual={} local={:?} data={:?}", raw.declared_type, ctx.store.format_type(field.canonical), field.local, ctx.store.get(field.canonical));
++                        if let crate::types::store::TypeData::Parameter(id) = ctx.store.get(field.canonical) { eprintln!("R4_OWNER {:?}", ctx.store.type_parameter(*id)); }
++                    }
++                }
+ 
+                 let mut resolved_fields = Vec::new();
+                 let mut local_bindings = Vec::new();

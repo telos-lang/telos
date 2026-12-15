@@ -1,0 +1,33 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-producer-fingerprint)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-semantic)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 51.08s
+     Running unittests src/lib.rs (/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/target/debug/deps/telos_core-cb0f88d51d06abf5)
+
+running 1 test
+test modules::canonical_universe::tests::canonical_universe_program_is_process_singleton ... R4_SUBJECT raw=None normalized=Unit data=Unit local=Canonical(TypeId(2)) blocked=Some(UnknownType(DynamicMessageSend))
+R4_CASE subject=Unit exact=ExactCase<Option::Some(_), Option<T>> proof=BranchProofEnvironment { bindings: {}, equalities: [], local_bindings: {}, local_equalities: [] } case=CaseInstantiation { variant: VariantId { owner: DeclarationId { module: ModuleId { project: Universe, path: option }, name: "Option" }, selector: Selector { base: Named("Some"), kind: Method, slots: [Positional] } }, scope: RigidScopeId(0), local_rigids: {}, payload_types: [Canonical(TypeId(1161))], result_type: Applied { origin: Canonical(TypeId(429)), arguments: [Canonical(TypeId(1161))] }, constraints: [] }
+R4_FIELD raw=DeclaredTypeFact { state: Known(Canonical(TypeId(1161))), basis: SourceAnnotation } actual=T local=Canonical(TypeId(1161)) data=Parameter(TypeParameterId(215))
+R4_OWNER TypeParameterData { owner: Declaration(DeclarationId { module: ModuleId { project: Universe, path: option }, name: "Option" }), index: 0, name: "T", kind: KindId(0), value_classifier: None, variance: Invariant, mode: Single, source: Some(SemanticSourceSpan { module: ModuleId { project: Universe, path: option }, range: CopyRange { start: 862, end: 863 } }) }
+R4_SUBJECT raw=None normalized=Unit data=Unit local=Canonical(TypeId(2)) blocked=Some(UnknownType(DynamicMessageSend))
+R4_CASE subject=Unit exact=ExactCase<Option::Some(_), Option<T>> proof=BranchProofEnvironment { bindings: {}, equalities: [], local_bindings: {}, local_equalities: [] } case=CaseInstantiation { variant: VariantId { owner: DeclarationId { module: ModuleId { project: Universe, path: option }, name: "Option" }, selector: Selector { base: Named("Some"), kind: Method, slots: [Positional] } }, scope: RigidScopeId(1), local_rigids: {}, payload_types: [Canonical(TypeId(1161))], result_type: Applied { origin: Canonical(TypeId(429)), arguments: [Canonical(TypeId(1161))] }, constraints: [] }
+R4_FIELD raw=DeclaredTypeFact { state: Known(Canonical(TypeId(1161))), basis: SourceAnnotation } actual=T local=Canonical(TypeId(1161)) data=Parameter(TypeParameterId(215))
+R4_OWNER TypeParameterData { owner: Declaration(DeclarationId { module: ModuleId { project: Universe, path: option }, name: "Option" }), index: 0, name: "T", kind: KindId(0), value_classifier: None, variance: Invariant, mode: Single, source: Some(SemanticSourceSpan { module: ModuleId { project: Universe, path: option }, range: CopyRange { start: 862, end: 863 } }) }
+R4_SUBJECT raw=None normalized=Unit data=Unit local=Canonical(TypeId(2)) blocked=Some(UnknownType(DynamicMessageSend))
+R4_CASE subject=Unit exact=ExactCase<Option::Some(_), Option<T>> proof=BranchProofEnvironment { bindings: {}, equalities: [], local_bindings: {}, local_equalities: [] } case=CaseInstantiation { variant: VariantId { owner: DeclarationId { module: ModuleId { project: Universe, path: option }, name: "Option" }, selector: Selector { base: Named("Some"), kind: Method, slots: [Positional] } }, scope: RigidScopeId(2), local_rigids: {}, payload_types: [Canonical(TypeId(1161))], result_type: Applied { origin: Canonical(TypeId(429)), arguments: [Canonical(TypeId(1161))] }, constraints: [] }
+R4_FIELD raw=DeclaredTypeFact { state: Known(Canonical(TypeId(1161))), basis: SourceAnnotation } actual=T local=Canonical(TypeId(1161)) data=Parameter(TypeParameterId(215))
+R4_OWNER TypeParameterData { owner: Declaration(DeclarationId { module: ModuleId { project: Universe, path: option }, name: "Option" }), index: 0, name: "T", kind: KindId(0), value_classifier: None, variance: Invariant, mode: Single, source: Some(SemanticSourceSpan { module: ModuleId { project: Universe, path: option }, range: CopyRange { start: 862, end: 863 } }) }
+
+thread 'modules::canonical_universe::tests::canonical_universe_program_is_process_singleton' (676232) panicked at telos-core/src/modules/canonical_universe.rs:936:50:
+canonical Universe compiler product: SemanticAnalysisFailed(Blocked(UnknownType(InferenceBlocked)))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    modules::canonical_universe::tests::canonical_universe_program_is_process_singleton
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 765 filtered out; finished in 8.12s
+
+error: test failed, to rerun pass `-p telos-core --lib`

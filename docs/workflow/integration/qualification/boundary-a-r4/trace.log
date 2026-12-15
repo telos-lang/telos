@@ -1,0 +1,38 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-producer-fingerprint)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-semantic)
+error[E0283]: type annotations needed
+    --> telos-semantic/src/checker/expression.rs:1498:227
+     |
+1498 | ...base, telos_common::selector::SelectorBase::Named(name) if name.as_ref() == "removingAll")) {
+     |                                                                    ^^^^^^
+     |
+     = note: multiple `impl`s satisfying `std::string::String: AsRef<_>` found in the following crates: `alloc`, `std`:
+             - impl AsRef<OsStr> for std::string::String;
+             - impl AsRef<[u8]> for std::string::String;
+             - impl AsRef<std::path::Path> for std::string::String;
+             - impl AsRef<str> for std::string::String;
+help: try using a fully qualified path to specify the expected types
+     |
+1498 -                 if std::env::var_os("TELOS_CONSOLIDATION_BOOTSTRAP_TRACE").is_some() && step_ctx.current_callable.as_ref().is_some_and(|id| matches!(&id.selector.base, telos_common::selector::SelectorBase::Named(name) if name.as_ref() == "removingAll")) {
+1498 +                 if std::env::var_os("TELOS_CONSOLIDATION_BOOTSTRAP_TRACE").is_some() && step_ctx.current_callable.as_ref().is_some_and(|id| matches!(&id.selector.base, telos_common::selector::SelectorBase::Named(name) if <std::string::String as AsRef<T>>::as_ref(name) == "removingAll")) {
+     |
+
+error[E0283]: type annotations needed
+    --> telos-semantic/src/checker/pattern.rs:1542:222
+     |
+1542 | ...base, telos_common::selector::SelectorBase::Named(name) if name.as_ref() == "removingAll")) {
+     |                                                                    ^^^^^^
+     |
+     = note: multiple `impl`s satisfying `std::string::String: AsRef<_>` found in the following crates: `alloc`, `std`:
+             - impl AsRef<OsStr> for std::string::String;
+             - impl AsRef<[u8]> for std::string::String;
+             - impl AsRef<std::path::Path> for std::string::String;
+             - impl AsRef<str> for std::string::String;
+help: try using a fully qualified path to specify the expected types
+     |
+1542 -                 if std::env::var_os("TELOS_CONSOLIDATION_BOOTSTRAP_TRACE").is_some() && ctx.current_callable.as_ref().is_some_and(|id| matches!(&id.selector.base, telos_common::selector::SelectorBase::Named(name) if name.as_ref() == "removingAll")) {
+1542 +                 if std::env::var_os("TELOS_CONSOLIDATION_BOOTSTRAP_TRACE").is_some() && ctx.current_callable.as_ref().is_some_and(|id| matches!(&id.selector.base, telos_common::selector::SelectorBase::Named(name) if <std::string::String as AsRef<T>>::as_ref(name) == "removingAll")) {
+     |
+
+For more information about this error, try `rustc --explain E0283`.
+error: could not compile `telos-semantic` (lib) due to 2 previous errors
