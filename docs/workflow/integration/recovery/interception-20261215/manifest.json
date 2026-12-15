@@ -1,0 +1,182 @@
+{
+  "base": "50f88bba8e49f0de6a3c2b875eaa6145cbc5a576",
+  "foundation_observed": "0897170f9b1f360a9e07cf7f9cdf7a59aea5ad4b",
+  "files": [
+    {
+      "path": "telos-cli/src/input.rs",
+      "snapshot_sha256": null,
+      "interception_sha256": "eb0c9b3d2a4aaddec5a749db41db1734d8aa6446c9ae2b24993d22dd26a73832",
+      "foundation_sha256": "5fa19cfb2b5e0dea7e2f69db688fd51f2d8a344a32208e97fdc75120b42c07fe",
+      "blob": "3a888d6195e491365a7ce687a80deec9f2d12c4d",
+      "classification": "mixed or feature-specific; reconcile by hunk, not directly merge"
+    },
+    {
+      "path": "telos-core/src/artifact/capture.rs",
+      "snapshot_sha256": "a8ddbc4cd087c5b76054ac6c7d1f13b7769e9cfb8e995e16a7ed5ea9496d47ed",
+      "interception_sha256": "348d4a7c57036e0abf0790e2b2535f42550126c099258616aa504ae4da60f56f",
+      "foundation_sha256": "6d3511308ae52d9652181d18c037056f509aed68e83e65ea030b69ad51c03694",
+      "blob": "03d4acac606f61888425c6f69ccf794236ac0c08",
+      "classification": "mixed or feature-specific; reconcile by hunk, not directly merge"
+    },
+    {
+      "path": "telos-core/src/artifact/validate.rs",
+      "snapshot_sha256": "54daa1a3fd0755191ceb815b187e09ac7841c81413bf4b98223f0fc79651c64d",
+      "interception_sha256": "caa24261c2a35421ca208a838bf69967d71ff5087469bf03488b2ea6c601c0ac",
+      "foundation_sha256": "5e3eb07c15c9a5ca84e18a0eb74745dc8012d0a21fd7c7d1be0aad53e3f1c211",
+      "blob": "a73d5be2abb4682e354260e876d402b496fcbcff",
+      "classification": "mixed or feature-specific; reconcile by hunk, not directly merge"
+    },
+    {
+      "path": "telos-core/src/compiler/lib/scope.rs",
+      "snapshot_sha256": "278a7e72e7bb15993a3a83b2943b38d6209a0ddff55838ca2027bd77c977b59d",
+      "interception_sha256": "a4d03dc4dceba7958129628429edaedc951b89dbe32380146f2aef7488837d74",
+      "foundation_sha256": "3e44983711b052d2876bb06a27feabab99cd12c5c47cbbbbd5833f939b53521f",
+      "blob": "0296267ef1833f407beccdd628e41319d5e7089f",
+      "classification": "mixed or feature-specific; reconcile by hunk, not directly merge"
+    },
+    {
+      "path": "telos-core/src/method/object.rs",
+      "snapshot_sha256": "e0bc55ab742ba5845cd6d19d8ba87fd801a433a90c3db359d47a5262170b6821",
+      "interception_sha256": "b6948207da3ab2448adcf77fd40e35e765eac1d8f808388b51aa1ebf649dd60e",
+      "foundation_sha256": "e0bc55ab742ba5845cd6d19d8ba87fd801a433a90c3db359d47a5262170b6821",
+      "blob": "6867f69545165086716b80d650262f7f394cdf69",
+      "classification": "mixed or feature-specific; reconcile by hunk, not directly merge"
+    },
+    {
+      "path": "telos-core/src/modules/semantic_lowering.rs",
+      "snapshot_sha256": "5f2cab8270a1d10d99233e4b3fb9fef91ade7f49b9a1871449f10a9fe4f2635c",
+      "interception_sha256": "834635b2c491b47f05359d2f12d6eb217882bf1505f8dc94f97a5be738d117ea",
+      "foundation_sha256": "efd859f329e74d3887b7a6e1dc085ffd88884d82087d69941851da0c1b1ce8b6",
+      "blob": "e95563e12f389e90aec2275ad46dcd4b50032963",
+      "classification": "mixed or feature-specific; reconcile by hunk, not directly merge"
+    },
+    {
+      "path": "telos-core/src/typing/registry.rs",
+      "snapshot_sha256": null,
+      "interception_sha256": "a186075374f460a9927c78103529460848bef91d89d09bf19960a26fdef6477a",
+      "foundation_sha256": "9275c1dc6a9e46a10f95aea32f8cc60fbd8670c2adf80cda794784e73a5560ea",
+      "blob": "8749c6d8756f84145697afc7d1a3b721a4985159",
+      "classification": "mixed or feature-specific; reconcile by hunk, not directly merge"
+    },
+    {
+      "path": "telos-core/src/typing/relation.rs",
+      "snapshot_sha256": "7b9234c8e5a477208d72f0d0bc3d7a7be18f8ddd96605b51da7527fc8de5da3c",
+      "interception_sha256": "c9419f6f7cdd9db0fd1d37c9c1f2ab558ed9021ac78f1ada78a4739c89739c62",
+      "foundation_sha256": "7b9234c8e5a477208d72f0d0bc3d7a7be18f8ddd96605b51da7527fc8de5da3c",
+      "blob": "f7bcf05fe5644f983acd3886c5966694d594f01e",
+      "classification": "mixed or feature-specific; reconcile by hunk, not directly merge"
+    },
+    {
+      "path": "telos-core/src/vm/argument_lowering.rs",
+      "snapshot_sha256": "b9b585036fd4c7971b1561212964bed54cbe3674ea70233992d00160d3a9d09f",
+      "interception_sha256": "ca16ed6812542d77d15931587dbffc79858073ea3400d54b8ed594406bc31585",
+      "foundation_sha256": "b9b585036fd4c7971b1561212964bed54cbe3674ea70233992d00160d3a9d09f",
+      "blob": "c3aab27f4a0e5e649c0d4dc3ccbc922de449a7a0",
+      "classification": "mixed or feature-specific; reconcile by hunk, not directly merge"
+    },
+    {
+      "path": "telos-core/src/vm/interception.rs",
+      "snapshot_sha256": "43ba4dac03354e52c03ceab927c17f3c0ac74f801e11adfab7975ec92c8d41f2",
+      "interception_sha256": "70695092b3cd1f5512c35f0969b79c1c99f8a761d8bc3db587259f452bfa49f3",
+      "foundation_sha256": "43ba4dac03354e52c03ceab927c17f3c0ac74f801e11adfab7975ec92c8d41f2",
+      "blob": "0efd335876135dbd765552171bc4180a4b400abc",
+      "classification": "mixed or feature-specific; reconcile by hunk, not directly merge"
+    },
+    {
+      "path": "telos-core/src/vm/proxy.rs",
+      "snapshot_sha256": "34e6b88ede3b1bc2ed22ba2e371c78dcefb4362d33618e1745d301d6a62d0c1a",
+      "interception_sha256": "e4317ac3e4414ab38a80529d39767af1b3825030ad0cae59c605b1bc53df48f3",
+      "foundation_sha256": "34e6b88ede3b1bc2ed22ba2e371c78dcefb4362d33618e1745d301d6a62d0c1a",
+      "blob": "6749cda8388f421ef26ffa96334a21b963c629d0",
+      "classification": "mixed or feature-specific; reconcile by hunk, not directly merge"
+    },
+    {
+      "path": "telos-core/src/vm/runtime_counters.rs",
+      "snapshot_sha256": null,
+      "interception_sha256": "ab45a2283aec3253fc8b8055e8d339325ec6ce54f0b39d3f9096353b96dc55b0",
+      "foundation_sha256": "9077c137f93241fb78c5e9a9e4fb20b412fc5b14e6e565961b7da70d02166aba",
+      "blob": "115e31d960968623d34b4f7768323d9b433113b1",
+      "classification": "mixed or feature-specific; reconcile by hunk, not directly merge"
+    },
+    {
+      "path": "telos-core/tests/core/modules/stable_tuple_qualification.rs",
+      "snapshot_sha256": "54832b5b31a5ae7bcb6224e3814f6a15ffc12b69ee93b5ba6ac582c8dd203e72",
+      "interception_sha256": "4c6b9595ec167092d18afdb8a421d98143d95c6ded2c893bbe9ae9ddefaf358a",
+      "foundation_sha256": "9c1675a97cce6a987661f66d577d0ecebe58a1cdf5817bb181856f2e4afcbbb6",
+      "blob": "e9377630ee258d2dc3205f961e748d4d96170d75",
+      "classification": "mixed or feature-specific; reconcile by hunk, not directly merge"
+    },
+    {
+      "path": "telos-semantic/src/artifact/export.rs",
+      "snapshot_sha256": "e5ad66202935101e13074806e8ff724eeef961099879634f7a1c2c8f6e88684d",
+      "interception_sha256": "1684c8b54439bc47bc41e2ea8712b7f87980b39eb7bc7ba269fc965ffecc56bc",
+      "foundation_sha256": "a36de0a5e09fd3098a127fa47b702699a10b5887f6ac2ea8023ed8735f4bed09",
+      "blob": "d4ffbe2dad9938e0b4b31cbb783df22b0b5b709b",
+      "classification": "mixed or feature-specific; reconcile by hunk, not directly merge"
+    },
+    {
+      "path": "telos-semantic/src/checker/call.rs",
+      "snapshot_sha256": "7f23c3acd823762155adab619c963cea6d1bbfb09771413ab6a2b9e9f4aa23bc",
+      "interception_sha256": "5d268d5fe6e5db8c9a029d3539bc65ecbac5fbfda64bcbeed449a92926d38dc2",
+      "foundation_sha256": "11a683aa7839af1646a4e6deb4f57ac8c29565ac8bd907d5a6b39b8c30bd7f52",
+      "blob": "f1ff44fe289893c45ddea690824e23818c0043c2",
+      "classification": "mixed or feature-specific; reconcile by hunk, not directly merge"
+    },
+    {
+      "path": "telos-semantic/src/core_surface/tuple_calls.rs",
+      "snapshot_sha256": "8fd3fe04eb6735feef7343584deecdcf7e481f063fb199d2bf5eff1696dacade",
+      "interception_sha256": "dc7eab64afd09acd9c8181437b926e650e0a147e4ac3584dbf0d798d8602777f",
+      "foundation_sha256": "d8eaae802c4a945c4ee50c15c4eb2d2629d3556904280b08164f2a99e7515222",
+      "blob": "6f199ee34408b7d1ad20d258127ef961758e4a22",
+      "classification": "mixed or feature-specific; reconcile by hunk, not directly merge"
+    },
+    {
+      "path": "telos-semantic/src/generic_evidence.rs",
+      "snapshot_sha256": "91943b54668eba05ef3bcb365d82e229c12dcef8876511e25e4622dd1b18c65f",
+      "interception_sha256": "85b0e58a2870f71a5421a9dd300f89941c64dfe5cf4917c8d33aae97c656e97b",
+      "foundation_sha256": "57a76faca5bf181b075e8107e626d5d34c8502c635e9b39857fc8771921d9b92",
+      "blob": "dafa2a9b4092a15d41f710ab39e8e58b1fa32e8e",
+      "classification": "mixed or feature-specific; reconcile by hunk, not directly merge"
+    },
+    {
+      "path": "telos-semantic/src/impls.rs",
+      "snapshot_sha256": "3f6fd4efaf95e174221bfdb85e0fbbbb3d58f2bae216892010db6061d6789574",
+      "interception_sha256": "81ed9a292bfa59cdf6fba7005d23c91f994bf71c9ccf00ff7dfbb1f0f917d6eb",
+      "foundation_sha256": "cf48cffc09ee6ae4036fcc6fe38959e3fa191ddf23bf2b6c4d32e43c4a203515",
+      "blob": "fa7ea9f74d77aa30fcff3af6aabcb7618a542a60",
+      "classification": "mixed or feature-specific; reconcile by hunk, not directly merge"
+    },
+    {
+      "path": "telos-semantic/tests/semantic/capabilities/supertraits.rs",
+      "snapshot_sha256": null,
+      "interception_sha256": "1807109fe9a4414dd96c28c8f17480705e92d6f862885d1ead5ccb15fa604377",
+      "foundation_sha256": "588dedf12695a732f0ad33ef49423e9a0bc82407a246c089a1f494d7d90ea721",
+      "blob": "ebd6430f9388fbb2861b8bbb59341da8c5591d26",
+      "classification": "mixed or feature-specific; reconcile by hunk, not directly merge"
+    },
+    {
+      "path": "telos-semantic/tests/semantic/foundations/static_constants.rs",
+      "snapshot_sha256": null,
+      "interception_sha256": "1b560bb30248f8cf8e547b59350d04c0a23b9ef1610dcb74fc655d93535465fc",
+      "foundation_sha256": "35b48c0d42f8079dcfece3743cda9e74259ecb944ddeb67d29273491e03e5c2a",
+      "blob": "3041bcd8a522234905f141f262cfc417bdcd4b24",
+      "classification": "mixed or feature-specific; reconcile by hunk, not directly merge"
+    },
+    {
+      "path": "telos-type-meta/src/validate.rs",
+      "snapshot_sha256": "d6a249be15b54a12ec17af36abc075ae33b81d78695d0b9e8587f1011f658edd",
+      "interception_sha256": "7c23947eb8a628db7992a3bbedd170c3b1e6498e7c4ea27da1881a4deb79d8f8",
+      "foundation_sha256": "09fcaa4a8097c0a3d643eafc949c3c6b949501898da46676be28c44256e41046",
+      "blob": "f5d748f23884f8ab32c54302ab098492d56b5bb8",
+      "classification": "mixed or feature-specific; reconcile by hunk, not directly merge"
+    },
+    {
+      "path": "telos-type-meta/tests/schema_compat.rs",
+      "snapshot_sha256": "31d5a563689b2f03e16423a14f97acd090a04fffd913cc064c687d73ba18ca7d",
+      "interception_sha256": "96c4ea8ca261f5405f9635e2b08ae2a1fcddb19df65de01a8092ab7973efa8e0",
+      "foundation_sha256": "d85cbfc214d6f956a1356a535203daa587ba1a4dbe8b00156b9ad57fb8d665a3",
+      "blob": "78d22c2a9329f32b6347b9b0c85dd1a6b90cc6eb",
+      "classification": "mixed or feature-specific; reconcile by hunk, not directly merge"
+    }
+  ]
+}
