@@ -54,6 +54,14 @@ impl From<PackFormationError> for ControlledSubstitutionError {
         TypeSubstitutionError::from(error).into()
     }
 }
+impl From<super::store::ControlledPackError> for ControlledSubstitutionError {
+    fn from(error: super::store::ControlledPackError) -> Self {
+        match error {
+            super::store::ControlledPackError::Formation(error) => error.into(),
+            super::store::ControlledPackError::Stopped(stop) => stop.into(),
+        }
+    }
+}
 impl From<TypeApplicationError> for ControlledSubstitutionError {
     fn from(error: TypeApplicationError) -> Self {
         TypeSubstitutionError::from(error).into()
@@ -333,7 +341,7 @@ impl TypeSubstitution {
                 } else {
                     #[cfg(feature = "perf-observability")]
                     telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
-                    store.type_pack_concat(&new_segments)?
+                    store.type_pack_concat_controlled(&new_segments, control, depth, peak)?
                 }
             }
             TypeData::LabeledTypePackConcat(segments) => {
@@ -349,7 +357,7 @@ impl TypeSubstitution {
                 } else {
                     #[cfg(feature = "perf-observability")]
                     telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
-                    store.labeled_type_pack_concat(&new_segments)?
+                    store.labeled_type_pack_concat_controlled(&new_segments, control, depth, peak)?
                 }
             }
             TypeData::StaticData(term) => {
@@ -576,8 +584,8 @@ impl TypeSubstitution {
                     #[cfg(feature = "perf-observability")]
                     telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
                     match projection.selector {
-                        super::type_member::TypeMemberSelector::Named(name) if name.as_ref() == "Positionals" => store.project_positionals(new_subject)?,
-                        super::type_member::TypeMemberSelector::Named(name) if name.as_ref() == "Labeled" => store.project_labeled(new_subject)?,
+                        super::type_member::TypeMemberSelector::Named(name) if name.as_ref() == "Positionals" => store.project_positionals_controlled(new_subject, control, depth, peak)?,
+                        super::type_member::TypeMemberSelector::Named(name) if name.as_ref() == "Labeled" => store.project_labeled_controlled(new_subject, control, depth, peak)?,
                         _ => self.apply_with_arena_memo(store, arena, ty, memo, control, depth, peak)?,
                     }
                 }
@@ -1150,7 +1158,7 @@ impl TypeSubstitution {
                 } else {
                     #[cfg(feature = "perf-observability")]
                     telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
-                    store.type_pack(subst_elements.into_boxed_slice()).unwrap_or(ty)
+                    super::store::ControlledPackError::separate(store.type_pack_controlled(subst_elements.into_boxed_slice(), control))?.unwrap_or(ty)
                 }
             }
             TypeData::OpenTypePack { fixed, remainder } => {
@@ -1195,7 +1203,7 @@ impl TypeSubstitution {
                 } else {
                     #[cfg(feature = "perf-observability")]
                     telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesRebuilt, 1);
-                    store.labeled_type_pack(subst_elements.into_boxed_slice()).unwrap_or(ty)
+                    super::store::ControlledPackError::separate(store.labeled_type_pack_controlled(subst_elements.into_boxed_slice(), control))?.unwrap_or(ty)
                 }
             }
             TypeData::OpenLabeledTypePack { fixed, remainder } => {

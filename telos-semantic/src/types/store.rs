@@ -18,6 +18,7 @@ use super::id::{
 };
 use super::kind::{BinderMode, KindApplicationError, KindData, PackLane, ParameterClassifier};
 use super::overlay::PersistentHashMapOverlay;
+use super::outcome::{DiscoveryControl, DiscoveryStop};
 use super::parameter::{SelfTypeTerm, TypeParameterData, TypeParameterOwner};
 pub use super::row::{
     AnonymousRecordRemainder, DuplicateSurfaceSelectorError, RecordRowData, RecordRowField, RecordRowTail, StructuralMemberPresence, SurfaceRestEntry,
@@ -269,6 +270,37 @@ pub enum PackFormationError {
     InvalidPackProjection { ty: TypeId, kind: KindId, lane: &'static str },
     #[error("cannot project closed {lane} lane from open {ty:?}")]
     OpenLaneProjection { ty: TypeId, lane: &'static str },
+}
+
+/// A checked pack operation can fail semantically or stop operationally.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum ControlledPackError {
+    Formation(PackFormationError),
+    Stopped(DiscoveryStop),
+}
+
+impl From<PackFormationError> for ControlledPackError {
+    fn from(error: PackFormationError) -> Self {
+        Self::Formation(error)
+    }
+}
+
+impl From<DiscoveryStop> for ControlledPackError {
+    fn from(stop: DiscoveryStop) -> Self {
+        Self::Stopped(stop)
+    }
+}
+
+impl ControlledPackError {
+    /// Compatibility and speculative matching may recover from a formation
+    /// error, but never from an incomplete traversal.
+    pub(crate) fn separate<T>(result: Result<T, Self>) -> Result<Result<T, PackFormationError>, DiscoveryStop> {
+        match result {
+            Ok(value) => Ok(Ok(value)),
+            Err(Self::Formation(error)) => Ok(Err(error)),
+            Err(Self::Stopped(stop)) => Err(stop),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
@@ -2842,14 +2874,22 @@ impl TypeStore {
 
     /// Interns a TypePack into the store after validation.
     pub fn type_pack(&mut self, elements: Box<[TypeId]>) -> Result<TypeId, PackFormationError> {
+        ControlledPackError::separate(self.type_pack_controlled(elements, &mut DiscoveryControl::unbounded())).expect("unbounded pack formation cannot stop")
+    }
+
+    pub(crate) fn type_pack_controlled(&mut self, elements: Box<[TypeId]>, control: &mut DiscoveryControl<'_>) -> Result<TypeId, ControlledPackError> {
+        control.poll()?;
         for &elem in elements.iter() {
+            control.step()?;
             if !self.is_proper_type(elem) {
                 return Err(PackFormationError::ElementNotProperType {
                     ty: elem,
                     kind: self.kind_of(elem),
-                });
+                }
+                .into());
             }
         }
+        control.poll()?;
         Ok(self.intern_with_kind(TypeData::TypePack(elements), KindId::TYPE_PACK))
     }
 
@@ -2881,18 +2921,31 @@ impl TypeStore {
 
     /// Interns a LabeledTypePack into the store after validation.
     pub fn labeled_type_pack(&mut self, elements: Box<[LabeledTypePackElement]>) -> Result<TypeId, PackFormationError> {
+        ControlledPackError::separate(self.labeled_type_pack_controlled(elements, &mut DiscoveryControl::unbounded()))
+            .expect("unbounded pack formation cannot stop")
+    }
+
+    pub(crate) fn labeled_type_pack_controlled(
+        &mut self,
+        elements: Box<[LabeledTypePackElement]>,
+        control: &mut DiscoveryControl<'_>,
+    ) -> Result<TypeId, ControlledPackError> {
+        control.poll()?;
         let mut seen = std::collections::HashSet::new();
         for elem in elements.iter() {
+            control.step()?;
             if !seen.insert(elem.label.clone()) {
-                return Err(PackFormationError::DuplicateLabel(elem.label.to_string()));
+                return Err(PackFormationError::DuplicateLabel(elem.label.to_string()).into());
             }
             if !self.is_proper_type(elem.element) {
                 return Err(PackFormationError::ElementNotProperType {
                     ty: elem.element,
                     kind: self.kind_of(elem.element),
-                });
+                }
+                .into());
             }
         }
+        control.poll()?;
         Ok(self.intern_with_kind(TypeData::LabeledTypePack(elements), KindId::LABELED_TYPE_PACK))
     }
 
@@ -2976,46 +3029,58 @@ impl TypeStore {
     /// Returns the positional lane of a complete pack, closed Tuple/Pack lane,
     /// or canonical pack composition without discarding open remainders.
     pub fn try_project_closed_positionals(&mut self, ty: TypeId) -> Result<TypeId, PackFormationError> {
+        ControlledPackError::separate(self.try_project_closed_positionals_controlled(ty, &mut DiscoveryControl::unbounded(), 0, &mut 0))
+            .expect("unbounded lane projection cannot stop")
+    }
+
+    fn try_project_closed_positionals_controlled(
+        &mut self,
+        ty: TypeId,
+        control: &mut DiscoveryControl<'_>,
+        depth: u64,
+        peak: &mut u16,
+    ) -> Result<TypeId, ControlledPackError> {
+        control.enter(depth, peak)?;
         if self.kind_of(ty) == KindId::TYPE_PACK {
             return Ok(ty);
         }
-        match self.get(ty).clone() {
+        match self.get(ty) {
             TypeData::CompleteTypePack { positionals, .. } | TypeData::TupleFromPacks { positionals, .. } | TypeData::PackFromPacks { positionals, .. } => {
-                Ok(positionals)
+                Ok(*positionals)
             }
             TypeData::Tuple(tuple) => {
                 if tuple.positional_remainder != AnonymousTupleRemainder::None {
-                    return Err(PackFormationError::OpenLaneProjection { ty, lane: "positional" });
+                    return Err(PackFormationError::OpenLaneProjection { ty, lane: "positional" }.into());
                 }
-                self.type_pack(
-                    tuple
-                        .elements
-                        .iter()
-                        .filter(|element| element.label.is_none())
-                        .map(|element| element.ty)
-                        .collect::<Vec<_>>()
-                        .into_boxed_slice(),
-                )
+                let mut elements = Vec::new();
+                for element in tuple.elements.iter() {
+                    control.step()?;
+                    if element.label.is_none() {
+                        elements.push(element.ty);
+                    }
+                }
+                self.type_pack_controlled(elements.into_boxed_slice(), control)
             }
             TypeData::Pack(pack) => {
                 if pack.positional_remainder != AnonymousTupleRemainder::None {
-                    return Err(PackFormationError::OpenLaneProjection { ty, lane: "positional" });
+                    return Err(PackFormationError::OpenLaneProjection { ty, lane: "positional" }.into());
                 }
-                self.type_pack(
-                    pack.elements
-                        .iter()
-                        .filter(|element| element.label.is_none())
-                        .map(|element| element.ty)
-                        .collect::<Vec<_>>()
-                        .into_boxed_slice(),
-                )
+                let mut elements = Vec::new();
+                for element in pack.elements.iter() {
+                    control.step()?;
+                    if element.label.is_none() {
+                        elements.push(element.ty);
+                    }
+                }
+                self.type_pack_controlled(elements.into_boxed_slice(), control)
             }
-            TypeData::Unit => self.type_pack(Box::new([])),
+            TypeData::Unit => self.type_pack_controlled(Box::new([]), control),
             _ => Err(PackFormationError::InvalidPackProjection {
                 ty,
                 kind: self.kind_of(ty),
                 lane: "positional",
-            }),
+            }
+            .into()),
         }
     }
 
@@ -3023,18 +3088,32 @@ impl TypeStore {
     ///
     /// Rejects open Tuple/Pack positional remainders instead of silently omitting them.
     pub fn project_positionals(&mut self, ty: TypeId) -> Result<TypeId, PackFormationError> {
-        match self.try_project_closed_positionals(ty) {
+        ControlledPackError::separate(self.project_positionals_controlled(ty, &mut DiscoveryControl::unbounded(), 0, &mut 0))
+            .expect("unbounded lane projection cannot stop")
+    }
+
+    pub(crate) fn project_positionals_controlled(
+        &mut self,
+        ty: TypeId,
+        control: &mut DiscoveryControl<'_>,
+        depth: u64,
+        peak: &mut u16,
+    ) -> Result<TypeId, ControlledPackError> {
+        match self.try_project_closed_positionals_controlled(ty, control, depth, peak) {
             Ok(pack) => Ok(pack),
-            Err(PackFormationError::InvalidPackProjection { .. }) if self.kind_of(ty) == KindId::COMPLETE_TYPE_PACK => Ok(self.type_member_projection(
-                TypeLevelProjection {
-                    subject: ProjectionSubject::Type(ty),
-                    selector: TypeMemberSelector::named("Positionals"),
-                    arguments: Box::new([]),
-                    source_declaration: None,
-                    viewer: None,
-                },
-                KindId::TYPE_PACK,
-            )),
+            Err(ControlledPackError::Formation(PackFormationError::InvalidPackProjection { .. })) if self.kind_of(ty) == KindId::COMPLETE_TYPE_PACK => {
+                control.poll()?;
+                Ok(self.type_member_projection(
+                    TypeLevelProjection {
+                        subject: ProjectionSubject::Type(ty),
+                        selector: TypeMemberSelector::named("Positionals"),
+                        arguments: Box::new([]),
+                        source_declaration: None,
+                        viewer: None,
+                    },
+                    KindId::TYPE_PACK,
+                ))
+            }
             Err(error) => Err(error),
         }
     }
@@ -3042,52 +3121,62 @@ impl TypeStore {
     /// Returns the labeled lane of a complete pack, closed Tuple/Pack lane,
     /// or canonical pack composition without discarding open remainders.
     pub fn try_project_closed_labeled(&mut self, ty: TypeId) -> Result<TypeId, PackFormationError> {
+        ControlledPackError::separate(self.try_project_closed_labeled_controlled(ty, &mut DiscoveryControl::unbounded(), 0, &mut 0))
+            .expect("unbounded lane projection cannot stop")
+    }
+
+    fn try_project_closed_labeled_controlled(
+        &mut self,
+        ty: TypeId,
+        control: &mut DiscoveryControl<'_>,
+        depth: u64,
+        peak: &mut u16,
+    ) -> Result<TypeId, ControlledPackError> {
+        control.enter(depth, peak)?;
         if self.kind_of(ty) == KindId::LABELED_TYPE_PACK {
             return Ok(ty);
         }
-        match self.get(ty).clone() {
-            TypeData::CompleteTypePack { labeled, .. } | TypeData::TupleFromPacks { labeled, .. } | TypeData::PackFromPacks { labeled, .. } => Ok(labeled),
+        match self.get(ty) {
+            TypeData::CompleteTypePack { labeled, .. } | TypeData::TupleFromPacks { labeled, .. } | TypeData::PackFromPacks { labeled, .. } => Ok(*labeled),
             TypeData::Tuple(tuple) => {
                 if tuple.labeled_remainder != AnonymousTupleRemainder::None {
-                    return Err(PackFormationError::OpenLaneProjection { ty, lane: "labeled" });
+                    return Err(PackFormationError::OpenLaneProjection { ty, lane: "labeled" }.into());
                 }
-                self.labeled_type_pack(
-                    tuple
-                        .elements
-                        .iter()
-                        .filter_map(|element| {
-                            element.label.as_ref().map(|label| LabeledTypePackElement {
-                                label: label.clone(),
-                                element: element.ty,
-                            })
-                        })
-                        .collect::<Vec<_>>()
-                        .into_boxed_slice(),
-                )
+                let mut elements = Vec::new();
+                for element in tuple.elements.iter() {
+                    control.step()?;
+                    if let Some(label) = &element.label {
+                        elements.push(LabeledTypePackElement {
+                            label: label.clone(),
+                            element: element.ty,
+                        });
+                    }
+                }
+                self.labeled_type_pack_controlled(elements.into_boxed_slice(), control)
             }
             TypeData::Pack(pack) => {
                 if pack.labeled_remainder != AnonymousTupleRemainder::None {
-                    return Err(PackFormationError::OpenLaneProjection { ty, lane: "labeled" });
+                    return Err(PackFormationError::OpenLaneProjection { ty, lane: "labeled" }.into());
                 }
-                self.labeled_type_pack(
-                    pack.elements
-                        .iter()
-                        .filter_map(|element| {
-                            element.label.as_ref().map(|label| LabeledTypePackElement {
-                                label: label.clone(),
-                                element: element.ty,
-                            })
-                        })
-                        .collect::<Vec<_>>()
-                        .into_boxed_slice(),
-                )
+                let mut elements = Vec::new();
+                for element in pack.elements.iter() {
+                    control.step()?;
+                    if let Some(label) = &element.label {
+                        elements.push(LabeledTypePackElement {
+                            label: label.clone(),
+                            element: element.ty,
+                        });
+                    }
+                }
+                self.labeled_type_pack_controlled(elements.into_boxed_slice(), control)
             }
-            TypeData::Unit => self.labeled_type_pack(Box::new([])),
+            TypeData::Unit => self.labeled_type_pack_controlled(Box::new([]), control),
             _ => Err(PackFormationError::InvalidPackProjection {
                 ty,
                 kind: self.kind_of(ty),
                 lane: "labeled",
-            }),
+            }
+            .into()),
         }
     }
 
@@ -3095,18 +3184,32 @@ impl TypeStore {
     ///
     /// Rejects open Tuple/Pack labeled remainders instead of silently omitting them.
     pub fn project_labeled(&mut self, ty: TypeId) -> Result<TypeId, PackFormationError> {
-        match self.try_project_closed_labeled(ty) {
+        ControlledPackError::separate(self.project_labeled_controlled(ty, &mut DiscoveryControl::unbounded(), 0, &mut 0))
+            .expect("unbounded lane projection cannot stop")
+    }
+
+    pub(crate) fn project_labeled_controlled(
+        &mut self,
+        ty: TypeId,
+        control: &mut DiscoveryControl<'_>,
+        depth: u64,
+        peak: &mut u16,
+    ) -> Result<TypeId, ControlledPackError> {
+        match self.try_project_closed_labeled_controlled(ty, control, depth, peak) {
             Ok(pack) => Ok(pack),
-            Err(PackFormationError::InvalidPackProjection { .. }) if self.kind_of(ty) == KindId::COMPLETE_TYPE_PACK => Ok(self.type_member_projection(
-                TypeLevelProjection {
-                    subject: ProjectionSubject::Type(ty),
-                    selector: TypeMemberSelector::named("Labeled"),
-                    arguments: Box::new([]),
-                    source_declaration: None,
-                    viewer: None,
-                },
-                KindId::LABELED_TYPE_PACK,
-            )),
+            Err(ControlledPackError::Formation(PackFormationError::InvalidPackProjection { .. })) if self.kind_of(ty) == KindId::COMPLETE_TYPE_PACK => {
+                control.poll()?;
+                Ok(self.type_member_projection(
+                    TypeLevelProjection {
+                        subject: ProjectionSubject::Type(ty),
+                        selector: TypeMemberSelector::named("Labeled"),
+                        arguments: Box::new([]),
+                        source_declaration: None,
+                        viewer: None,
+                    },
+                    KindId::LABELED_TYPE_PACK,
+                ))
+            }
             Err(error) => Err(error),
         }
     }
@@ -3186,65 +3289,107 @@ impl TypeStore {
     }
 
     pub fn project_complete(&mut self, ty: TypeId) -> Result<TypeId, PackFormationError> {
+        ControlledPackError::separate(self.project_complete_controlled(ty, &mut DiscoveryControl::unbounded(), 0, &mut 0))
+            .expect("unbounded complete projection cannot stop")
+    }
+
+    pub(crate) fn project_complete_controlled(
+        &mut self,
+        ty: TypeId,
+        control: &mut DiscoveryControl<'_>,
+        depth: u64,
+        peak: &mut u16,
+    ) -> Result<TypeId, ControlledPackError> {
+        control.enter(depth, peak)?;
         if self.kind_of(ty) == KindId::COMPLETE_TYPE_PACK {
             return Ok(ty);
         }
         match self.get(ty) {
             TypeData::Tuple(_) | TypeData::TupleFromPacks { .. } | TypeData::Pack(_) | TypeData::PackFromPacks { .. } | TypeData::Unit => {
-                let positionals = self.try_project_closed_positionals(ty)?;
-                let labeled = self.try_project_closed_labeled(ty)?;
-                self.complete_type_pack(positionals, labeled)
+                let positionals = self.try_project_closed_positionals_controlled(ty, control, depth + 1, peak)?;
+                let labeled = self.try_project_closed_labeled_controlled(ty, control, depth + 1, peak)?;
+                control.poll()?;
+                Ok(self.complete_type_pack(positionals, labeled)?)
             }
             _ => Err(PackFormationError::InvalidPackProjection {
                 ty,
                 kind: self.kind_of(ty),
                 lane: "complete",
-            }),
+            }
+            .into()),
         }
     }
 
     /// Canonically composes positional pack contributions into one flat term.
     pub fn type_pack_concat(&mut self, segments: &[TypeId]) -> Result<TypeId, PackFormationError> {
+        ControlledPackError::separate(self.type_pack_concat_controlled(segments, &mut DiscoveryControl::unbounded(), 0, &mut 0))
+            .expect("unbounded pack composition cannot stop")
+    }
+
+    pub(crate) fn type_pack_concat_controlled(
+        &mut self,
+        segments: &[TypeId],
+        control: &mut DiscoveryControl<'_>,
+        depth: u64,
+        peak: &mut u16,
+    ) -> Result<TypeId, ControlledPackError> {
+        control.enter(depth, peak)?;
         let mut flattened = Vec::new();
         for &segment in segments {
-            self.collect_type_pack_concat_segments(segment, &mut flattened)?;
+            self.collect_type_pack_concat_segments(segment, &mut flattened, control, depth + 1, peak)?;
         }
         let mut normalized = Vec::new();
         let mut concrete = Vec::new();
         for segment in flattened {
-            match self.get(segment).clone() {
-                TypeData::TypePack(elements) => concrete.extend(elements.iter().copied()),
+            control.step()?;
+            match self.get(segment) {
+                TypeData::TypePack(elements) => {
+                    for &element in elements.iter() {
+                        control.step()?;
+                        concrete.push(element);
+                    }
+                }
                 _ => {
                     if !concrete.is_empty() {
-                        normalized.push(self.type_pack(std::mem::take(&mut concrete).into_boxed_slice())?);
+                        normalized.push(self.type_pack_controlled(std::mem::take(&mut concrete).into_boxed_slice(), control)?);
                     }
                     normalized.push(segment);
                 }
             }
         }
         if !concrete.is_empty() {
-            normalized.push(self.type_pack(concrete.into_boxed_slice())?);
+            normalized.push(self.type_pack_controlled(concrete.into_boxed_slice(), control)?);
         }
+        control.poll()?;
         match normalized.len() {
-            0 => self.type_pack(Box::new([])),
+            0 => self.type_pack_controlled(Box::new([]), control),
             1 => Ok(normalized[0]),
             _ => Ok(self.intern_with_kind(TypeData::TypePackConcat(normalized.into_boxed_slice()), KindId::TYPE_PACK)),
         }
     }
 
-    fn collect_type_pack_concat_segments(&self, segment: TypeId, output: &mut Vec<TypeId>) -> Result<(), PackFormationError> {
+    fn collect_type_pack_concat_segments(
+        &self,
+        segment: TypeId,
+        output: &mut Vec<TypeId>,
+        control: &mut DiscoveryControl<'_>,
+        depth: u64,
+        peak: &mut u16,
+    ) -> Result<(), ControlledPackError> {
+        control.enter(depth, peak)?;
         let kind = self.kind_of(segment);
         if kind != KindId::TYPE_PACK {
             return Err(PackFormationError::InvalidPackConcatComponent {
                 ty: segment,
                 kind,
                 expected: KindId::TYPE_PACK,
-            });
+            }
+            .into());
         }
         match self.get(segment) {
             TypeData::TypePackConcat(children) => {
                 for &child in children.iter() {
-                    self.collect_type_pack_concat_segments(child, output)?;
+                    self.collect_type_pack_concat_segments(child, output, control, depth + 1, peak)?;
                 }
             }
             TypeData::TypePack(elements) if elements.is_empty() => {}
@@ -3255,54 +3400,78 @@ impl TypeStore {
 
     /// Canonically composes labeled pack contributions while preserving unresolved overlap.
     pub fn labeled_type_pack_concat(&mut self, segments: &[TypeId]) -> Result<TypeId, PackFormationError> {
+        ControlledPackError::separate(self.labeled_type_pack_concat_controlled(segments, &mut DiscoveryControl::unbounded(), 0, &mut 0))
+            .expect("unbounded pack composition cannot stop")
+    }
+
+    pub(crate) fn labeled_type_pack_concat_controlled(
+        &mut self,
+        segments: &[TypeId],
+        control: &mut DiscoveryControl<'_>,
+        depth: u64,
+        peak: &mut u16,
+    ) -> Result<TypeId, ControlledPackError> {
+        control.enter(depth, peak)?;
         let mut flattened = Vec::new();
         for &segment in segments {
-            self.collect_labeled_type_pack_concat_segments(segment, &mut flattened)?;
+            self.collect_labeled_type_pack_concat_segments(segment, &mut flattened, control, depth + 1, peak)?;
         }
         let mut normalized = Vec::new();
         let mut concrete = Vec::new();
         let mut labels = std::collections::HashSet::new();
         for segment in flattened {
-            match self.get(segment).clone() {
+            control.step()?;
+            match self.get(segment) {
                 TypeData::LabeledTypePack(elements) => {
                     for element in elements.iter() {
+                        control.step()?;
                         if !labels.insert(element.label.clone()) {
-                            return Err(PackFormationError::DuplicateLabel(element.label.to_string()));
+                            return Err(PackFormationError::DuplicateLabel(element.label.to_string()).into());
                         }
+                        concrete.push(element.clone());
                     }
-                    concrete.extend(elements.iter().cloned());
                 }
                 _ => {
                     if !concrete.is_empty() {
-                        normalized.push(self.labeled_type_pack(std::mem::take(&mut concrete).into_boxed_slice())?);
+                        normalized.push(self.labeled_type_pack_controlled(std::mem::take(&mut concrete).into_boxed_slice(), control)?);
                     }
                     normalized.push(segment);
                 }
             }
         }
         if !concrete.is_empty() {
-            normalized.push(self.labeled_type_pack(concrete.into_boxed_slice())?);
+            normalized.push(self.labeled_type_pack_controlled(concrete.into_boxed_slice(), control)?);
         }
+        control.poll()?;
         match normalized.len() {
-            0 => self.labeled_type_pack(Box::new([])),
+            0 => self.labeled_type_pack_controlled(Box::new([]), control),
             1 => Ok(normalized[0]),
             _ => Ok(self.intern_with_kind(TypeData::LabeledTypePackConcat(normalized.into_boxed_slice()), KindId::LABELED_TYPE_PACK)),
         }
     }
 
-    fn collect_labeled_type_pack_concat_segments(&self, segment: TypeId, output: &mut Vec<TypeId>) -> Result<(), PackFormationError> {
+    fn collect_labeled_type_pack_concat_segments(
+        &self,
+        segment: TypeId,
+        output: &mut Vec<TypeId>,
+        control: &mut DiscoveryControl<'_>,
+        depth: u64,
+        peak: &mut u16,
+    ) -> Result<(), ControlledPackError> {
+        control.enter(depth, peak)?;
         let kind = self.kind_of(segment);
         if kind != KindId::LABELED_TYPE_PACK {
             return Err(PackFormationError::InvalidPackConcatComponent {
                 ty: segment,
                 kind,
                 expected: KindId::LABELED_TYPE_PACK,
-            });
+            }
+            .into());
         }
         match self.get(segment) {
             TypeData::LabeledTypePackConcat(children) => {
                 for &child in children.iter() {
-                    self.collect_labeled_type_pack_concat_segments(child, output)?;
+                    self.collect_labeled_type_pack_concat_segments(child, output, control, depth + 1, peak)?;
                 }
             }
             TypeData::LabeledTypePack(elements) if elements.is_empty() => {}
@@ -4730,6 +4899,142 @@ mod tests {
     fn test_decl(name: &str) -> DeclarationId {
         let module = ModuleId::universe_root();
         DeclarationId::new(module, name.into())
+    }
+
+    #[test]
+    fn controlled_pack_projection_charges_filtering_and_validation() {
+        use super::ControlledPackError as E;
+        use crate::types::outcome::{BudgetKind, BudgetReport, CancellationToken, DiscoveryControl, DiscoveryStop, QueryBudget};
+        let mut store = TypeStore::new();
+        let a = store.nominal(test_decl("ProjectionElement"));
+        let tuple = store.tuple(
+            vec![
+                TupleTypeElement::unlabeled(a),
+                TupleTypeElement::unlabeled(a),
+                TupleTypeElement::labeled("first".into(), a),
+                TupleTypeElement::labeled("second".into(), a),
+            ]
+            .into_boxed_slice(),
+        );
+        let cancel = CancellationToken::new();
+        for lane in 0..3 {
+            let expected = match lane {
+                0 => store.project_positionals(tuple),
+                1 => store.project_labeled(tuple),
+                _ => store.project_complete(tuple),
+            }
+            .unwrap();
+            let mut run = |budget: &mut QueryBudget, peak: &mut u16| {
+                let mut control = DiscoveryControl::new(budget, &cancel);
+                match lane {
+                    0 => store.project_positionals_controlled(tuple, &mut control, 4, peak),
+                    1 => store.project_labeled_controlled(tuple, &mut control, 4, peak),
+                    _ => store.project_complete_controlled(tuple, &mut control, 4, peak),
+                }
+            };
+            let mut budget = QueryBudget::default();
+            let mut peak = 0;
+            assert_eq!(run(&mut budget, &mut peak), Ok(expected));
+            let consumed = budget.steps_taken;
+            assert!(consumed >= 7, "all four elements and retained validation must be charged");
+            for limit in 0..consumed {
+                let mut budget = QueryBudget::new(limit);
+                assert_eq!(
+                    run(&mut budget, &mut 0),
+                    Err(E::Stopped(DiscoveryStop::BudgetExceeded(BudgetReport::new(
+                        BudgetKind::Steps,
+                        limit,
+                        limit + 1
+                    ))))
+                );
+            }
+            if lane == 2 {
+                let mut budget = QueryBudget {
+                    max_type_depth: 4,
+                    ..QueryBudget::default()
+                };
+                assert_eq!(
+                    run(&mut budget, &mut 0),
+                    Err(E::Stopped(DiscoveryStop::BudgetExceeded(BudgetReport::new(BudgetKind::TypeDepth, 4, 5))))
+                );
+            }
+        }
+        let open = store.open_tuple(Box::new([]), AnonymousTupleRemainder::Unconstrained, AnonymousTupleRemainder::None);
+        let mut budget = QueryBudget::default();
+        assert_eq!(
+            store.project_positionals_controlled(open, &mut DiscoveryControl::new(&mut budget, &cancel), 0, &mut 0),
+            Err(E::Formation(PackFormationError::OpenLaneProjection { ty: open, lane: "positional" }))
+        );
+        cancel.cancel();
+        let mut budget = QueryBudget::default();
+        assert_eq!(
+            store.project_complete_controlled(tuple, &mut DiscoveryControl::new(&mut budget, &cancel), 0, &mut 0),
+            Err(E::Stopped(DiscoveryStop::Cancelled))
+        );
+        assert_eq!(budget.steps_taken, 0);
+    }
+
+    #[test]
+    fn controlled_pack_concat_distinguishes_recursive_flattening_and_duplicates() {
+        use super::ControlledPackError as E;
+        use crate::types::outcome::{BudgetKind, BudgetReport, CancellationToken, DiscoveryControl, DiscoveryStop, QueryBudget};
+        let mut store = TypeStore::new();
+        let a = store.nominal(test_decl("ConcatElement"));
+        let pack = store.type_pack(Box::new([a, a])).unwrap();
+        // Deliberately retain nested structural input to exercise recursive
+        // flattening, even though the public constructor canonicalizes it.
+        let inner = store.intern_with_kind(TypeData::TypePackConcat(Box::new([pack, pack])), KindId::TYPE_PACK);
+        let outer = store.intern_with_kind(TypeData::TypePackConcat(Box::new([inner, pack])), KindId::TYPE_PACK);
+        let expected = store.type_pack(Box::new([a; 6])).unwrap();
+        let cancel = CancellationToken::new();
+        let mut budget = QueryBudget::default();
+        let mut peak = 0;
+        assert_eq!(
+            store.type_pack_concat_controlled(&[outer], &mut DiscoveryControl::new(&mut budget, &cancel), 3, &mut peak),
+            Ok(expected)
+        );
+        assert_eq!(peak, 6);
+        let consumed = budget.steps_taken;
+        for limit in 0..consumed {
+            let mut budget = QueryBudget::new(limit);
+            assert_eq!(
+                store.type_pack_concat_controlled(&[outer], &mut DiscoveryControl::new(&mut budget, &cancel), 3, &mut 0),
+                Err(E::Stopped(DiscoveryStop::BudgetExceeded(BudgetReport::new(
+                    BudgetKind::Steps,
+                    limit,
+                    limit + 1
+                ))))
+            );
+        }
+        let mut budget = QueryBudget {
+            max_type_depth: 5,
+            ..QueryBudget::default()
+        };
+        assert_eq!(
+            store.type_pack_concat_controlled(&[outer], &mut DiscoveryControl::new(&mut budget, &cancel), 3, &mut 0),
+            Err(E::Stopped(DiscoveryStop::BudgetExceeded(BudgetReport::new(BudgetKind::TypeDepth, 5, 6))))
+        );
+        let labeled = store
+            .labeled_type_pack(Box::new([LabeledTypePackElement {
+                label: "duplicate".into(),
+                element: a,
+            }]))
+            .unwrap();
+        let mut budget = QueryBudget::default();
+        assert_eq!(
+            store.labeled_type_pack_concat_controlled(&[labeled, labeled], &mut DiscoveryControl::new(&mut budget, &cancel), 0, &mut 0),
+            Err(E::Formation(PackFormationError::DuplicateLabel("duplicate".into())))
+        );
+        let limit = budget.steps_taken - 1;
+        let mut budget = QueryBudget::new(limit);
+        assert_eq!(
+            store.labeled_type_pack_concat_controlled(&[labeled, labeled], &mut DiscoveryControl::new(&mut budget, &cancel), 0, &mut 0),
+            Err(E::Stopped(DiscoveryStop::BudgetExceeded(BudgetReport::new(
+                BudgetKind::Steps,
+                limit,
+                limit + 1
+            ))))
+        );
     }
 
     #[test]

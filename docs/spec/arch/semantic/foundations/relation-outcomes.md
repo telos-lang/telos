@@ -1360,6 +1360,36 @@ refresh remain separate enforcement boundaries.
 
 See the [qualification receipt](../qualification.md#rel-gap-05--controlled-scoped-lambda-substitution).
 
+### 11.23 Controlled lane projection and pack composition
+
+Checked positional, labeled and complete pack projection now share the
+discovery control. Concrete Tuple/Pack lane filtering charges all
+examined elements, including elements in the other lane. Retained
+elements are charged again during kind and duplicate-label validation.
+Symbolic complete-pack lane projection preserves the existing intrinsic
+projection identity and does not confuse an operational interruption
+with an unsupported concrete projection.
+
+Pack concatenation charges recursive segment flattening at the
+enclosing absolute depth, normalized segment visits, concrete element
+collection and labeled duplicate checks. Rebuilding the resulting
+closed lanes uses the same controlled constructors. Formation failures
+and operational stops are represented separately by ControlledPackError;
+only formation failures participate in speculative matching fallback
+or legacy reconstruction recovery. Checked substitution and directional
+head matching call the controlled kernels. Public compatibility APIs
+retain their existing formation-error return type and unbounded policy.
+
+This slice controls closed lane projection, closed lane validation and
+pack concatenation, not every pack constructor or formation path.
+Open-lane formation, proper rest-pack projection, Tuple/Pack/callable
+assembly, application validation, scoped beta reduction, projection
+normalization outside these consumers, and interning/hash operations
+remain separate boundaries. Independently completed interned values
+are not rolled back when a later lane or segment stops.
+
+See the [qualification receipt](../qualification.md#rel-gap-05--controlled-lane-projection-and-pack-composition).
+
 ## 12. Invariants and outstanding enforcement gaps
 
 | Contract | Current enforcement |
@@ -1397,7 +1427,7 @@ The following limitations are deliberately not promoted to guarantees:
   publication/record/existential corrections, collected-candidate uniqueness,
   route-order and inference projection, proof guard conjunctions, and
   derived associated-projection candidate selection and a scoped static
-  predicate and scoped discovery corrections implemented (sections 11.7–11.22). Broader
+  predicate and scoped discovery corrections implemented (sections 11.7–11.23). Broader
   discovery, exact-only projection authority and independent consumer
   audit remain open; executable qualification is recorded in the ledger.
 

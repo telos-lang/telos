@@ -4757,11 +4757,11 @@ fn match_conformance_head_controlled(
             TypeData::Tuple(_) | TypeData::Unit,
         ) => {
             if let Some(subject) = store.canonical_complete_pack_subject(left_pos, left_lab) {
-                if let Ok(right_complete) = store.project_complete(right) {
+                if let Ok(right_complete) = crate::types::store::ControlledPackError::separate(store.project_complete_controlled(right, control, depth, peak))? {
                     return match_conformance_head_controlled(store, subject, right_complete, mode, bindings, control, depth + 1, peak);
                 }
             }
-            if let (Ok(right_pos), Ok(right_lab)) = (store.project_positionals(right), store.project_labeled(right)) {
+            if let (Ok(right_pos), Ok(right_lab)) = (crate::types::store::ControlledPackError::separate(store.project_positionals_controlled(right, control, depth, peak))?, crate::types::store::ControlledPackError::separate(store.project_labeled_controlled(right, control, depth, peak))?) {
                 return Ok(match_conformance_head_controlled(store, left_pos, right_pos, mode, bindings, control, depth + 1, peak)?
                     && match_conformance_head_controlled(store, left_lab, right_lab, mode, bindings, control, depth + 1, peak)?);
             }
@@ -4775,11 +4775,11 @@ fn match_conformance_head_controlled(
             },
         ) => {
             if let Some(subject) = store.canonical_complete_pack_subject(right_pos, right_lab) {
-                if let Ok(left_complete) = store.project_complete(left) {
+                if let Ok(left_complete) = crate::types::store::ControlledPackError::separate(store.project_complete_controlled(left, control, depth, peak))? {
                     return match_conformance_head_controlled(store, left_complete, subject, mode, bindings, control, depth + 1, peak);
                 }
             }
-            if let (Ok(left_pos), Ok(left_lab)) = (store.project_positionals(left), store.project_labeled(left)) {
+            if let (Ok(left_pos), Ok(left_lab)) = (crate::types::store::ControlledPackError::separate(store.project_positionals_controlled(left, control, depth, peak))?, crate::types::store::ControlledPackError::separate(store.project_labeled_controlled(left, control, depth, peak))?) {
                 return Ok(match_conformance_head_controlled(store, left_pos, right_pos, mode, bindings, control, depth + 1, peak)?
                     && match_conformance_head_controlled(store, left_lab, right_lab, mode, bindings, control, depth + 1, peak)?);
             }
@@ -4836,7 +4836,7 @@ fn match_conformance_head_controlled(
             if let Some(subject) = store.canonical_complete_pack_subject(left_pos, left_lab) {
                 return match_conformance_head_controlled(store, subject, right, mode, bindings, control, depth + 1, peak);
             }
-            if let (Ok(right_pos), Ok(right_lab)) = (store.project_positionals(right), store.project_labeled(right)) {
+            if let (Ok(right_pos), Ok(right_lab)) = (crate::types::store::ControlledPackError::separate(store.project_positionals_controlled(right, control, depth, peak))?, crate::types::store::ControlledPackError::separate(store.project_labeled_controlled(right, control, depth, peak))?) {
                 return Ok(match_conformance_head_controlled(store, left_pos, right_pos, mode, bindings, control, depth + 1, peak)?
                     && match_conformance_head_controlled(store, left_lab, right_lab, mode, bindings, control, depth + 1, peak)?);
             }
@@ -4852,7 +4852,7 @@ fn match_conformance_head_controlled(
             if let Some(subject) = store.canonical_complete_pack_subject(right_pos, right_lab) {
                 return match_conformance_head_controlled(store, left, subject, mode, bindings, control, depth + 1, peak);
             }
-            if let (Ok(left_pos), Ok(left_lab)) = (store.project_positionals(left), store.project_labeled(left)) {
+            if let (Ok(left_pos), Ok(left_lab)) = (crate::types::store::ControlledPackError::separate(store.project_positionals_controlled(left, control, depth, peak))?, crate::types::store::ControlledPackError::separate(store.project_labeled_controlled(left, control, depth, peak))?) {
                 return Ok(match_conformance_head_controlled(store, left_pos, right_pos, mode, bindings, control, depth + 1, peak)?
                     && match_conformance_head_controlled(store, left_lab, right_lab, mode, bindings, control, depth + 1, peak)?);
             }
@@ -9322,6 +9322,56 @@ mod completeness_tests {
         let mut budget = QueryBudget::default();
         assert!(matches!(index.query_exact_controlled(&mut store, target, &tr, None, &mut DiscoveryControl::new(&mut budget, &cancellation), 0, &mut 0), Err(DiscoveryStop::Cancelled)));
         assert_eq!(budget.steps_taken, 0);
+    }
+
+    #[test]
+    fn directional_pack_projection_stop_cannot_become_candidate_mismatch() {
+        use super::{DirectionalDiscoveryMatch as M, match_directional_discovery_controlled};
+        use crate::types::id::KindId;
+        use crate::types::outcome::{CancellationToken, DiscoveryControl, DiscoveryStop, QueryBudget};
+        use crate::types::parameter::{TypeParameterData, TypeParameterOwner};
+        use crate::types::store::{LabeledTypePackElement, TupleTypeElement, TypeStore};
+        let mut store = TypeStore::new();
+        let id = impl_id();
+        let p = store.intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Impl(id.clone()), 0, "P", KindId::TYPE_PACK));
+        let l = store.intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Impl(id.clone()), 1, "L", KindId::LABELED_TYPE_PACK));
+        let p_form = store.parameter_form(p);
+        let l_form = store.parameter_form(l);
+        let pattern = store.tuple_from_packs(p_form, l_form).unwrap();
+        let a = store.nominal(DeclarationId::new(id.module.clone(), "PackProjectionElement".into()));
+        let request = store.tuple(Box::new([
+            TupleTypeElement::unlabeled(a),
+            TupleTypeElement::unlabeled(a),
+            TupleTypeElement::labeled("named".into(), a),
+        ]));
+        let pos = store.type_pack(Box::new([a, a])).unwrap();
+        let lab = store
+            .labeled_type_pack(Box::new([LabeledTypePackElement {
+                label: "named".into(),
+                element: a,
+            }]))
+            .unwrap();
+        let cancellation = CancellationToken::new();
+        let mut run = |budget: &mut QueryBudget| {
+            match_directional_discovery_controlled(
+                &mut store,
+                &id,
+                std::iter::once((pattern, request)),
+                &mut DiscoveryControl::new(budget, &cancellation),
+                0,
+                &mut 0,
+            )
+        };
+        let mut budget = QueryBudget::default();
+        assert!(matches!(run(&mut budget), Ok(M::Matched(bindings)) if bindings.get(&p) == Some(&pos) && bindings.get(&l) == Some(&lab)));
+        let consumed = budget.steps_taken;
+        // Entry into lane projection follows the head comparison. The scan
+        // cannot be treated as a failed speculative comparison.
+        assert!(consumed > 10);
+        for limit in 0..consumed {
+            let mut budget = QueryBudget::new(limit);
+            assert!(matches!(run(&mut budget), Err(DiscoveryStop::BudgetExceeded(report)) if report == BudgetReport::new(BudgetKind::Steps, limit, limit + 1)));
+        }
     }
 
     #[test]

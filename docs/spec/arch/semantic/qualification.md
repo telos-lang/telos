@@ -3920,3 +3920,58 @@ hashing, standalone comparisons and session-level discovery refresh
 remain outstanding. No full semantic formation or performance closure
 is claimed. The next implementation target is internal pack projection
 and application control, including scoped beta reduction.
+
+
+## REL-GAP-05 — controlled lane projection and pack composition
+
+Continuation baseline `358139474` plus shared worktree changes,
+2026-12-15. Closed positional/labeled pack formation and projection
+charge examined lane elements and retained element validation.
+Complete projection shares its allowance with both lane operations.
+Recursive pack concatenation charges segment flattening, normalized
+segment visits, concrete element collection, kind validation and
+duplicate-label detection. ControlledPackError separates formation
+errors from operational stops. Canonical substitution and directional
+matching use these controlled kernels; compatibility callers retain
+their existing formation results and unbounded policy.
+
+New unit witnesses:
+
+- `types::store::tests::controlled_pack_projection_charges_filtering_and_validation`
+- `types::store::tests::controlled_pack_concat_distinguishes_recursive_flattening_and_duplicates`
+- `impls::completeness_tests::directional_pack_projection_stop_cannot_become_candidate_mismatch`
+
+The witnesses cover closed mixed lanes, rejection of open lanes,
+cancellation, recursive concatenation, absolute depth, duplicate
+labels, and interruption at every insufficient step allowance in
+the selected fixtures. The matching witness verifies that interrupted
+lane projection cannot certify a candidate mismatch.
+
+### Executable qualification
+
+- Initial debug build passed (2m 14s).
+- Final debug build passed (2m 23s including Cargo lock contention).
+- Unit selection: 193/193 passed (1.23s).
+- Integration selection: 211/212 passed (74.66s), including four
+  additional pack/lane tests and the prior 208-test selection.
+- The sole failing integration remains the baseline-reproduced
+  `pack_type_remainder_constraints_substitute_through_type_lambdas`
+  with unresolved proper `Pack` at annotation resolution, before
+  substitution. The unchanged test was retained in the selection.
+- Targeted diff checks passed. Shared worktree qualification only;
+  no full-suite, isolated checkout, Rustdoc or performance claim.
+
+Receipts:
+
+- /tmp/telos-neg-pack-control-build.jsonl
+- /tmp/telos-neg-pack-control-final-build.jsonl
+- /tmp/telos-neg-pack-control-unit.log
+- /tmp/telos-neg-pack-control-integration.log
+
+The concurrent Range changes in store.rs are excluded from the
+commit and retained in the live worktree. Closed lane projection,
+closed lane validation and recursive pack concatenation are qualified
+within the above selection. Open-lane formation, proper rest-pack
+projection, Tuple/Pack/callable assembly, application validation,
+scoped beta reduction and partial application, projection normalization
+outside these consumers, and structural hashing remain outstanding.
