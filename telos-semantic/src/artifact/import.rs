@@ -3293,6 +3293,7 @@ pub(super) fn import_checked_pack_arguments(
                 WL::String { text } => L::String(allocations.string(text).map_err(allocation_error)?.into_boxed_str()),
                 WL::Symbol { text } => L::Symbol(allocations.string(text).map_err(allocation_error)?.into_boxed_str()),
             })),
+            Some(WP::LocalAlias { initializer }) => Some(P::LocalAlias { initializer: expr(*initializer) }),
             Some(WP::Projection { root, steps }) => {
                 let mut imported = allocations.vector(steps.len()).map_err(allocation_error)?;
                 for step in steps {

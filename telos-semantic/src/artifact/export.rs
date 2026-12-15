@@ -6782,6 +6782,7 @@ pub fn export_semantic_world_v4_scoped(
                         L::String(text) => WL::String { text: text.clone() },
                         L::Symbol(text) => WL::Symbol { text: text.clone() },
                     }}),
+                    Some(P::LocalAlias { initializer }) => Some(WP::LocalAlias { initializer: expression_ordinal(initializer)? }),
                     Some(P::Projection { root, steps }) => Some(WP::Projection {
                         root: expression_ordinal(root)?,
                         steps: steps.iter().map(|step| Ok(wire::CallableCheckedPackProjectionV1 {
@@ -9920,6 +9921,10 @@ class Probe {
     Self.replay<***Es>(_ value: Tuple<***Es>) -> Tuple<***Es> {
         return complete(***value)
     }
+    Self.alias(_ p: (Int, String)) -> (Int, String) {
+        let saved = p
+        return complete(*saved)
+    }
     Self.mixed(_ p: (Int, String), _ l: (name: Symbol, ready: Bool)) -> (Int, Int, String, name: Symbol, ready: Bool) {
         return complete(7, *p.positionals, **l)
     }
@@ -9955,6 +9960,20 @@ class Probe {
         assert_eq!(&bytes[..4], &SEMANTIC_WORLD_SCHEMA_V74.to_le_bytes());
         assert_eq!(SemanticWorldV4::decode(&bytes, &limits).unwrap(), world);
         assert!(world.encode_for_legacy_schema_fixture(SEMANTIC_WORLD_SCHEMA_V73).is_err());
+        let alias_owner = world.callable_analyses.iter().position(|a| a.checked_pack_arguments.0.iter().any(|r|
+            r.contributions.iter().any(|c| matches!(c.proof.0, Some(P::LocalAlias { .. }))))).expect("alias obligation");
+        let alias_row = &world.callable_analyses[alias_owner].checked_pack_arguments.0[0];
+        let Some(P::LocalAlias { initializer }) = &alias_row.contributions[0].proof.0 else { panic!("alias proof"); };
+        let relocated = crate::artifact::import::import_checked_pack_arguments(alias_row, crate::identity::BodyId(9876),
+            &mut telos_type_meta::allocation::AllocationBudget::new(1 << 20)).unwrap();
+        assert!(matches!(&relocated.contributions[0].proof, Some(crate::caller_contract::CheckedPackProducerProof::LocalAlias { initializer: id })
+            if id.owner == crate::identity::BodyId(9876) && id.local.0 == *initializer));
+        for forged in [u32::MAX, alias_row.contributions[0].producer] {
+            let mut changed = world.clone();
+            changed.callable_analyses[alias_owner].checked_pack_arguments.0[0].contributions[0].proof.0 =
+                Some(P::LocalAlias { initializer: forged });
+            assert!(changed.validate(&limits).is_err(), "forged alias initializer admitted");
+        }
         // The isolated fixture includes synthetic intrinsic Tuple owners,
         // but no formal module world. Exercise row relocation independently;
         // full owner-catalog import belongs to the source-denied package test.

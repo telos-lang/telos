@@ -5403,20 +5403,25 @@ let empty = gather(***emptyInput)
     /// type roots here come from source checking and metadata export.
     #[test]
     fn checked_module_pack_substitutes_active_caller_frame() {
-        run_checked_pack_frame_witness(false, false);
+        run_checked_pack_frame_witness(false, false, false);
     }
 
     #[test]
     fn checked_module_pack_uses_canonical_provider_receiver() {
-        run_checked_pack_frame_witness(true, false);
+        run_checked_pack_frame_witness(true, false, false);
     }
 
     #[test]
     fn checked_module_pack_rejects_substituted_provider_receiver() {
-        run_checked_pack_frame_witness(true, true);
+        run_checked_pack_frame_witness(true, true, false);
     }
 
-    fn run_checked_pack_frame_witness(cross_module: bool, substitute_receiver: bool) {
+    #[test]
+    fn checked_module_pack_uses_immutable_local_alias() {
+        run_checked_pack_frame_witness(false, false, true);
+    }
+
+    fn run_checked_pack_frame_witness(cross_module: bool, substitute_receiver: bool, local_alias: bool) {
         use crate::bytecode::Bytecode;
         use crate::value::Value;
         use crate::method::MethodKind;
@@ -5452,6 +5457,9 @@ let second = replay((true, false, flag: true))
 let empty = replay(())
 "#)
         };
+        let source: Arc<str> = if local_alias {
+            Arc::from(source.replace("return complete(***value)", "let saved = value\n    return complete(***saved)"))
+        } else { source };
         let projects = Arc::new(ProjectUniverse::new());
         let request = telos_semantic::request::SemanticProductRequest::canonical_compiler_image();
         let parsed = Arc::new(telos_ast::parse_source(&source, 0).unwrap());
@@ -5513,7 +5521,11 @@ let empty = replay(())
                 let binding = exporter.export_type_parameter(*parameter).unwrap();
                 let template = telos_semantic::checker::associated::contains_type_parameter_through_projections(&snapshot.store, ty);
                 let key = format!("call-{}", expression.range.start);
-                if expression.checked_pack_arguments.is_some() {
+                if let Some(shape) = expression.checked_pack_arguments.as_ref() {
+                    if local_alias {
+                        assert!(matches!(shape.contributions[0].proof,
+                            Some(telos_semantic::caller_contract::CheckedPackProducerProof::LocalAlias { .. })));
+                    }
                     assert!(template);
                     let TypeData::Parameter(caller_parameter) = snapshot.store.get(ty) else { panic!("caller pack binder was lost"); };
                     assert_ne!(*caller_parameter, *parameter);

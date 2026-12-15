@@ -2137,6 +2137,9 @@ pub struct CheckingContext<'a> {
     /// Live authority is granted only by `checked_case_result_binding`, which
     /// also requires the exact binding to remain in lexical scope.
     checked_case_result_bindings: BTreeMap<BindingId, crate::checker::analysis::CheckedCaseResultBinding>,
+    /// Source-only staging for immutable local aliases of entry parameters.
+    /// Only a checked pack use publishes the exact initializer identity.
+    pub(crate) checked_pack_local_aliases: BTreeMap<BindingId, ExpressionId>,
     /// Local types read by the currently analyzed closure from an enclosing
     /// scope. Closure environments are not existential packages, so these
     /// values must be rejected before the closure is published.
@@ -2422,6 +2425,7 @@ impl<'a> CheckingContext<'a> {
             active_case_witness: None,
             local_binding_types: BTreeMap::new(),
             checked_case_result_bindings: BTreeMap::new(),
+            checked_pack_local_aliases: BTreeMap::new(),
             closure_capture_frames: Vec::new(),
 
             diagnostics: Vec::new(),
@@ -2582,6 +2586,7 @@ impl<'a> CheckingContext<'a> {
             active_case_witness: None,
             local_binding_types: BTreeMap::new(),
             checked_case_result_bindings: BTreeMap::new(),
+            checked_pack_local_aliases: BTreeMap::new(),
             closure_capture_frames: Vec::new(),
             diagnostics: Vec::new(),
             module_routes: HashMap::new(),
@@ -2722,6 +2727,7 @@ impl<'a> CheckingContext<'a> {
             active_case_witness: self.active_case_witness.clone(),
             local_binding_types: self.local_binding_types.clone(),
             checked_case_result_bindings: self.checked_case_result_bindings.clone(),
+            checked_pack_local_aliases: self.checked_pack_local_aliases.clone(),
             closure_capture_frames: self.closure_capture_frames.clone(),
 
             diagnostics: Vec::new(),
