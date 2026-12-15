@@ -1,0 +1,9 @@
+
+running 1 test
+test typing::relation::tests::relation_hierarchy_prefix_scaling_pilot ... HIERARCHY_PILOT unrelated=0 queries=32 cold_p2_ns=154417 cold_p3_ns=573084 p2_ns=[1334667, 1285083, 1302458, 1304792, 1465667] p3_ns=[917916, 908084, 939541, 929125, 963041]
+HIERARCHY_PILOT unrelated=128 queries=32 cold_p2_ns=3453167 cold_p3_ns=614292 p2_ns=[28407000, 30472167, 29166500, 28592375, 28199084] p3_ns=[1185083, 932958, 1404125, 935792, 956083]
+HIERARCHY_PILOT unrelated=1024 queries=32 cold_p2_ns=7319458 cold_p3_ns=3679916 p2_ns=[245014125, 246715000, 253283084, 244865875, 262758917] p3_ns=[1116333, 895042, 1006167, 961625, 1031792]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 763 filtered out; finished in 1.44s
+

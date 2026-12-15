@@ -1,0 +1,1720 @@
+//! VM-owned control continuations, activation records, and transfer routing.
+//!
+//! Language-level control operations (`on`, `ensure`, `whileTrue`, `Bool`/`Option`
+//! fallbacks) represent their semantic continuations in VM/Fiber-owned control
+//! activations ([`ControlActivation`]) rather than holding Rust call stack frames
+//! across arbitrary guest code execution.
+
+use crate::data::RuntimeDataDescriptorId;
+use crate::error::VmDriveResult;
+use crate::error::{PhError, PhResult, RuntimeError};
+use crate::frame::FrameToken;
+use crate::heap::{InstanceObject, ObjRef, Object};
+use crate::interner::Symbol;
+use crate::method::{ArgumentView, CallOutcome, InvocationLayout};
+use crate::typing::RuntimeTypeRef;
+use crate::value::Value;
+use crate::vm::{RuntimeRepresentationId, VM};
+use std::collections::VecDeque;
+use telos_common::range::SourceRange;
+
+/// Unique monotonic identifier for a control activation within a fiber.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ControlId(pub u64);
+
+/// Explicit destination where a control callback or resumed value/error should be delivered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ControlDestination {
+    /// Deliver into the caller's operand stack window at the specified index.
+    StackOperand { target_index: usize },
+    /// Deliver to the enclosing or target control activation.
+    ControlActivation { id: ControlId },
+}
+
+/// Kind of Boolean conditional branch being executed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoolBranchKind {
+    IfTrue,
+    IfFalse,
+    IfTrueOption,
+    IfFalseOption,
+    IfTrueIfFalse,
+}
+
+/// Semantic control transfer representing value return, exception raise, or non-local return.
+#[derive(Debug, Clone)]
+pub enum Transfer {
+    /// Normal return of a value.
+    Returned(Value),
+    /// Exception raised during execution.
+    Raise(PhError),
+    /// Non-local return unwinding to an enclosing method frame token.
+    NonLocalReturn { target: FrameToken, value: Value },
+    /// Private refusal targeted at one active bilateral candidate probe.
+    OperatorDecline { target: ControlId },
+}
+
+impl Transfer {
+    /// Traces GC heap references inside this transfer.
+    pub fn trace_roots(&self, push: &mut impl FnMut(ObjRef)) {
+        match self {
+            Transfer::Returned(val) | Transfer::NonLocalReturn { value: val, .. } => {
+                if let Some(obj) = val.as_obj() {
+                    push(obj);
+                }
+            }
+            Transfer::Raise(err) => {
+                if let PhError::Runtime(RuntimeError::Raise { error, .. }) = err {
+                    if let Some(obj) = error.as_obj() {
+                        push(obj);
+                    }
+                }
+            }
+            Transfer::OperatorDecline { .. } => {}
+        }
+    }
+}
+
+/// Target storage for one `StorageRepresentation.initialize(_)` field initialization.
+#[derive(Debug, Clone, Copy)]
+pub enum RepresentationInitTarget {
+    InstanceField { owner: ObjRef, slot: u16 },
+    StaticField { class: crate::heap::ClassId, slot: u16 },
+}
+
+/// Execution phase of a VM-owned control activation.
+#[derive(Debug, Clone)]
+pub enum ControlPhase {
+    /// Protected body of `Block.on(class, handler)`.
+    OnBody { class: Value, handler: Value },
+    /// `error.is(class)` matching phase after an error occurred in `OnBody`.
+    OnMatch {
+        class: Value,
+        handler: Value,
+        error: Value,
+        original_err: PhError,
+    },
+    /// Handler invocation phase for `Block.on`.
+    OnHandler { original_error: Value },
+    /// Protected body of `Block.ensure(cleanup)`.
+    EnsureBody { cleanup: Value },
+    /// Cleanup block execution phase for `Block.ensure`. Holds the saved prior transfer.
+    EnsureCleanup { saved_transfer: Box<Transfer> },
+    /// Condition block evaluation of `Block.whileTrue(body)`.
+    WhileCondition { condition: Value, body: Value },
+    /// Loop body evaluation of `Block.whileTrue(body)`.
+    WhileBody { condition: Value, body: Value },
+    /// Boolean conditional callback execution.
+    BoolBranch { kind: BoolBranchKind, branch: Value },
+    /// Option pattern matching callback execution.
+    OptionBranch { branch: Value },
+    /// Ordering comparison reversal callback.
+    OrderingReverse { reverse_selector: Symbol },
+    /// Candidate boundary; `decline_ip` is in the owning caller frame.
+    BilateralProbe { decline_ip: usize },
+    /// Generated-proxy handler activation; owns the post-handler checks.
+    InterceptionHandler {
+        /// Captured call the handler was delivered.
+        call: std::sync::Arc<crate::heap::InterceptionCall>,
+        /// Result authority the handler's value is checked against.
+        expected: crate::typing::RuntimeTypeRef,
+    },
+    /// Fresh target send of `proceed`/`forward`; owns the continuation token
+    /// and the post-target checks and releases the token on every exit.
+    InterceptionProceed {
+        /// Captured call being resumed.
+        call: std::sync::Arc<crate::heap::InterceptionCall>,
+        /// Continuation token pushed for this activation.
+        token: crate::heap::ContinuationToken,
+        /// Trace correlation id of the proceed selection, when tracing.
+        proceed_id: Option<String>,
+    },
+    /// Typed argument mapper traversal; owns all partial results and witnesses.
+    ArgumentLowering(Box<super::argument_lowering::ArgumentLoweringState>),
+    /// Lazy initializer evaluation for `LayoutSlot.getOrInit(receiver, initializer)`.
+    AttributeLayoutSlotInit { slot: Value, receiver: Value },
+    /// Validates both result contracts before returning to the forwarding mediator.
+    AttributeForwardResult {
+        target_result: crate::frame::CheckedReturnBoundary,
+        invocation_result: crate::frame::CheckedReturnBoundary,
+    },
+    /// Lazy initialization of a dynamic attribute hidden slot (`layoutGetOrInit`).
+    AttributeHiddenSlotInit {
+        /// Hidden nominal receiver whose slot will be populated on return.
+        receiver: Value,
+        /// Owning attribute application identity.
+        application: telos_semantic::attribute_analysis::AttributeApplicationId,
+        /// Interned local key symbol.
+        key: Symbol,
+        /// Declared slot value type `T`, when available.
+        expected_type: Option<crate::typing::RuntimeTypeRef>,
+    },
+    /// First initialization of a represented class instance/static field via
+    /// `StorageRepresentation.initialize(logical) -> Physical`.
+    RepresentationInitialize {
+        target: RepresentationInitTarget,
+        receiver: Value,
+        value_to_assign: Value,
+        exact_physical: RuntimeTypeRef,
+    },
+    /// Checked `StorageRepresentation.read(cell) -> T` callback boundary.
+    RepresentationRead { cell: ObjRef },
+    /// Checked `StorageRepresentation.write(cell, value) -> Unit` callback boundary.
+    RepresentationWrite { cell: ObjRef, assigned_value: Value },
+    /// Multi-component physical `DataObject` initialization through
+    /// `StorageRepresentation.initialize` hooks before allocating the data value.
+    RepresentedDataBuild {
+        descriptor: RuntimeDataDescriptorId,
+        behavior_class: crate::heap::ClassId,
+        slot_values: Vec<Value>,
+        pending: VecDeque<(usize, RuntimeRepresentationId, RuntimeTypeRef, Value)>,
+        active_slot: usize,
+        active_exact_physical: RuntimeTypeRef,
+        source_range: SourceRange,
+    },
+}
+
+impl ControlPhase {
+    /// Traces GC heap references inside this control phase.
+    pub fn trace_roots(&self, push: &mut impl FnMut(ObjRef)) {
+        match self {
+            ControlPhase::OnBody { class, handler } => {
+                if let Some(obj) = class.as_obj() {
+                    push(obj);
+                }
+                if let Some(obj) = handler.as_obj() {
+                    push(obj);
+                }
+            }
+            ControlPhase::OnMatch {
+                class,
+                handler,
+                error,
+                original_err,
+            } => {
+                if let Some(obj) = class.as_obj() {
+                    push(obj);
+                }
+                if let Some(obj) = handler.as_obj() {
+                    push(obj);
+                }
+                if let Some(obj) = error.as_obj() {
+                    push(obj);
+                }
+                if let PhError::Runtime(RuntimeError::Raise { error: err_val, .. }) = original_err {
+                    if let Some(obj) = err_val.as_obj() {
+                        push(obj);
+                    }
+                }
+            }
+            ControlPhase::OnHandler { original_error } => {
+                if let Some(obj) = original_error.as_obj() {
+                    push(obj);
+                }
+            }
+            ControlPhase::EnsureBody { cleanup } => {
+                if let Some(obj) = cleanup.as_obj() {
+                    push(obj);
+                }
+            }
+            ControlPhase::EnsureCleanup { saved_transfer } => {
+                saved_transfer.trace_roots(push);
+            }
+            ControlPhase::WhileCondition { condition, body } | ControlPhase::WhileBody { condition, body } => {
+                if let Some(obj) = condition.as_obj() {
+                    push(obj);
+                }
+                if let Some(obj) = body.as_obj() {
+                    push(obj);
+                }
+            }
+            ControlPhase::BoolBranch { branch, .. } | ControlPhase::OptionBranch { branch } => {
+                if let Some(obj) = branch.as_obj() {
+                    push(obj);
+                }
+            }
+            ControlPhase::OrderingReverse { .. } | ControlPhase::BilateralProbe { .. } => {}
+            ControlPhase::InterceptionHandler { call, .. } | ControlPhase::InterceptionProceed { call, .. } => {
+                if let Some(obj) = call.target.as_obj() {
+                    push(obj);
+                }
+                for argument in call.arguments.iter() {
+                    if let Some(obj) = argument.as_obj() {
+                        push(obj);
+                    }
+                }
+            }
+            ControlPhase::ArgumentLowering(state) => state.trace_roots(push),
+            ControlPhase::AttributeLayoutSlotInit { slot, receiver } => {
+                if let Some(obj) = slot.as_obj() {
+                    push(obj);
+                }
+                if let Some(obj) = receiver.as_obj() {
+                    push(obj);
+                }
+            }
+            ControlPhase::AttributeHiddenSlotInit { receiver, .. } => {
+                if let Some(obj) = receiver.as_obj() {
+                    push(obj);
+                }
+            }
+            ControlPhase::AttributeForwardResult {
+                target_result,
+                invocation_result,
+            } => {
+                for module in [target_result.viewer_module, invocation_result.viewer_module].into_iter().flatten() {
+                    push(module);
+                }
+            }
+            ControlPhase::RepresentationInitialize {
+                target,
+                receiver,
+                value_to_assign,
+                ..
+            } => {
+                match target {
+                    RepresentationInitTarget::InstanceField { owner, .. } => push(*owner),
+                    RepresentationInitTarget::StaticField { class, .. } => push(*class),
+                }
+                if let Some(obj) = receiver.gc_obj_ref() {
+                    push(obj);
+                }
+                if let Some(obj) = value_to_assign.gc_obj_ref() {
+                    push(obj);
+                }
+            }
+            ControlPhase::RepresentationRead { cell } => {
+                push(*cell);
+            }
+            ControlPhase::RepresentationWrite { cell, assigned_value } => {
+                push(*cell);
+                if let Some(obj) = assigned_value.gc_obj_ref() {
+                    push(obj);
+                }
+            }
+            ControlPhase::RepresentedDataBuild {
+                behavior_class,
+                slot_values,
+                pending,
+                ..
+            } => {
+                push(*behavior_class);
+                for value in slot_values {
+                    if let Some(obj) = value.gc_obj_ref() {
+                        push(obj);
+                    }
+                }
+                for (_, _, _, value) in pending {
+                    if let Some(obj) = value.gc_obj_ref() {
+                        push(obj);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A bilateral probe armed for the next source frame push.
+///
+/// Holds no heap handle, so it needs no GC tracing. It is consumed by the
+/// first frame pushed at exactly `frames_before` depth and cleared by
+/// `DisarmBilateralCandidate` and by any raise.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct PendingCandidateProbe {
+    /// Absolute resume point in the attempting frame on decline.
+    pub(crate) decline_ip: usize,
+    /// Stack height restored on decline (the candidate receiver slot).
+    pub(crate) stack_base: usize,
+    /// Frame depth of the attempting frame.
+    pub(crate) frames_before: usize,
+    /// Source span of the candidate invocation.
+    pub(crate) source_range: SourceRange,
+}
+
+/// A VM-owned control activation record.
+#[derive(Debug, Clone)]
+pub struct ControlActivation {
+    pub id: ControlId,
+    pub owner: Option<FrameToken>,
+    pub stack_base: usize,
+    pub callback_floor: usize,
+    pub caller_authority: (Option<ObjRef>, crate::method::RuntimeAccessOrigin),
+    pub source_range: SourceRange,
+    pub destination: ControlDestination,
+    pub phase: ControlPhase,
+    pub checked_return: Option<crate::frame::CheckedReturnBoundary>,
+}
+
+impl ControlActivation {
+    /// Traces GC heap references inside this control activation.
+    pub fn trace_roots(&self, push: &mut impl FnMut(ObjRef)) {
+        if let (Some(auth), _) = self.caller_authority {
+            push(auth);
+        }
+        if let Some(module) = self.caller_authority.1.module {
+            push(module);
+        }
+        if let Some(package) = self.caller_authority.1.package {
+            push(package);
+        }
+        if let Some(boundary) = self.checked_return {
+            if let Some(module) = boundary.viewer_module {
+                push(module);
+            }
+        }
+        self.phase.trace_roots(push);
+    }
+}
+
+/// A routed transfer paired with an optional target destination.
+#[derive(Debug, Clone)]
+pub struct RoutedTransfer {
+    pub transfer: Transfer,
+    pub destination: Option<ControlDestination>,
+}
+
+impl RoutedTransfer {
+    pub fn trace_roots(&self, push: &mut impl FnMut(ObjRef)) {
+        self.transfer.trace_roots(push);
+    }
+}
+
+/// A per-fiber stack of control activations and pending routed transfers.
+#[derive(Debug, Clone, Default)]
+pub struct ControlStack {
+    pub records: Vec<ControlActivation>,
+    pub pending: Option<RoutedTransfer>,
+    pub next_id: u64,
+}
+
+impl ControlStack {
+    /// Creates an empty control stack.
+    pub fn new() -> Self {
+        Self {
+            records: Vec::new(),
+            pending: None,
+            next_id: 1,
+        }
+    }
+
+    /// Pushes a new control activation and returns its unique [`ControlId`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn push(
+        &mut self,
+        owner: Option<FrameToken>,
+        stack_base: usize,
+        callback_floor: usize,
+        caller_authority: (Option<ObjRef>, crate::method::RuntimeAccessOrigin),
+        source_range: SourceRange,
+        destination: ControlDestination,
+        phase: ControlPhase,
+    ) -> ControlId {
+        let id = ControlId(self.next_id);
+        self.next_id += 1;
+        self.records.push(ControlActivation {
+            id,
+            owner,
+            stack_base,
+            callback_floor,
+            caller_authority,
+            source_range,
+            destination,
+            phase,
+            checked_return: None,
+        });
+        id
+    }
+
+    /// Pops the topmost control activation record.
+    pub fn pop(&mut self) -> Option<ControlActivation> {
+        self.records.pop()
+    }
+
+    /// Returns a reference to the topmost control activation.
+    pub fn top(&self) -> Option<&ControlActivation> {
+        self.records.last()
+    }
+
+    /// Returns a mutable reference to the topmost control activation.
+    pub fn top_mut(&mut self) -> Option<&mut ControlActivation> {
+        self.records.last_mut()
+    }
+
+    /// Finds a control activation by its [`ControlId`].
+    pub fn find_control(&self, id: ControlId) -> Option<&ControlActivation> {
+        self.records.iter().find(|r| r.id == id)
+    }
+
+    /// Finds the live bilateral probe owned by exactly `candidate`, searching
+    /// from the innermost control outwards.
+    ///
+    /// Ownership is by candidate invocation identity, never by position: the
+    /// topmost probe is not authority, so a refusal from an outer lexical member
+    /// cannot be captured by an unrelated inner probe, nor the reverse.
+    pub fn find_probe_owned_by(&self, candidate: FrameToken) -> Option<ControlId> {
+        self.records
+            .iter()
+            .rev()
+            .find(|record| record.owner == Some(candidate) && matches!(record.phase, ControlPhase::BilateralProbe { .. }))
+            .map(|record| record.id)
+    }
+
+    /// Finds a mutable control activation by its [`ControlId`].
+    pub fn find_control_mut(&mut self, id: ControlId) -> Option<&mut ControlActivation> {
+        self.records.iter_mut().find(|r| r.id == id)
+    }
+
+    /// Returns true if there are no active control records.
+    pub fn is_empty(&self) -> bool {
+        self.records.is_empty()
+    }
+
+    /// Number of active control records.
+    pub fn len(&self) -> usize {
+        self.records.len()
+    }
+
+    /// Clears all control records and pending transfers.
+    pub fn clear(&mut self) {
+        self.records.clear();
+        self.pending = None;
+    }
+
+    /// Traces all heap roots in this control stack.
+    pub fn trace_roots(&self, push: &mut impl FnMut(ObjRef)) {
+        for record in &self.records {
+            record.trace_roots(push);
+        }
+        if let Some(pending) = &self.pending {
+            pending.trace_roots(push);
+        }
+    }
+}
+
+/// Outcome of stepping a control activation through the reducer.
+#[derive(Debug)]
+pub enum ControlStepOutcome {
+    /// A new guest frame/control was entered or fiber switched; continue dispatch loop.
+    Continued,
+    /// The control completed with a return value delivered to its destination.
+    Completed(Value),
+    /// The control completed with a transfer that must be propagated outwards.
+    Propagate(Transfer),
+}
+
+/// Where a bottom-intrinsic refusal (`unsupported()`) is delivered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DeclineRoute {
+    /// A live probe on the executing fiber is owned by the lexical member's
+    /// exact invocation and consumes the refusal as a private decline.
+    Probe(ControlId),
+    /// No valid probe exists: the refusal is an ordinary `Unsupported::Member`
+    /// raised from the retained lexical receiver and selector. Covers escaped
+    /// closures, foreign-fiber execution, recycled frame slots, and ordinary
+    /// helpers running under a probe they do not own.
+    Ordinary,
+}
+
+impl VM {
+    /// Whether `token` names an activation that is live on the executing fiber.
+    ///
+    /// Generations are minted VM-wide and never reused, so a recycled frame
+    /// slot or a frame of another fiber fails the generation comparison.
+    pub(crate) fn frame_token_is_live(&self, token: FrameToken) -> bool {
+        self.frames.get(token.frame_index).is_some_and(|frame| frame.generation == token.generation)
+    }
+
+    /// Establishes the bilateral probe that owns one candidate invocation.
+    ///
+    /// `candidate` is the candidate member's frame token. `decline_ip` is the
+    /// resume point in the frame that attempted the candidate, and
+    /// `stack_base`/`callback_floor` are the stack and frame depths restored
+    /// when the probe consumes a decline.
+    pub(crate) fn push_bilateral_probe(
+        &mut self,
+        candidate: FrameToken,
+        decline_ip: usize,
+        stack_base: usize,
+        callback_floor: usize,
+        destination: ControlDestination,
+        source_range: SourceRange,
+    ) -> ControlId {
+        let authority = (self.current_access_class(), self.current_access_origin());
+        self.control_stack.push(
+            Some(candidate),
+            stack_base,
+            callback_floor,
+            authority,
+            source_range,
+            destination,
+            ControlPhase::BilateralProbe { decline_ip },
+        )
+    }
+
+    /// Lexical member context for a bottom intrinsic executing in `closure`.
+    ///
+    /// A block carries the context it inherited from its member. A member body
+    /// mints it from its own live frame, so `home` is the exact invocation that
+    /// may own a bilateral probe.
+    pub(crate) fn intrinsic_member_context(&self, closure: ObjRef, stack_offset: usize) -> crate::heap::IntrinsicContext {
+        let object = self.heap.closure(closure);
+        object.intrinsic_context.unwrap_or(crate::heap::IntrinsicContext {
+            receiver: self.stack.get(stack_offset).copied().unwrap_or_else(Value::nil),
+            selector: object.callable.name_sym,
+            home: self.current_frame_token(),
+        })
+    }
+
+    /// Executes `unsupported()`: declines the owning bilateral probe when this
+    /// invocation owns one, otherwise raises `Unsupported::Member` for the
+    /// lexical member. Returns the transfer outcome when a probe consumed it.
+    pub(crate) fn execute_unsupported_intrinsic(&mut self, closure: ObjRef, stack_offset: usize) -> VmDriveResult<ControlStepOutcome> {
+        let context = self.intrinsic_member_context(closure, stack_offset);
+        match self.route_operator_decline(&context) {
+            DeclineRoute::Probe(target) => self.step_control_transfer(Transfer::OperatorDecline { target }),
+            DeclineRoute::Ordinary => Err(self.unsupported_member_error(context.receiver, context.selector)?.into()),
+        }
+    }
+
+    /// Decides where an `unsupported()` executed under `context` is delivered.
+    ///
+    /// Only the probe owned by the context's exact home invocation can consume
+    /// a private decline, and only while that invocation is live on this fiber.
+    /// Every other case is an ordinary refusal; no private control value ever
+    /// leaves the control stack.
+    pub(crate) fn route_operator_decline(&self, context: &crate::heap::IntrinsicContext) -> DeclineRoute {
+        let Some(home) = context.home else {
+            return DeclineRoute::Ordinary;
+        };
+        if !self.frame_token_is_live(home) {
+            return DeclineRoute::Ordinary;
+        }
+        match self.control_stack.find_probe_owned_by(home) {
+            Some(id) => DeclineRoute::Probe(id),
+            None => DeclineRoute::Ordinary,
+        }
+    }
+
+    /// Helper to activate a callable receiver with positional arguments on top of the stack.
+    pub(crate) fn enter_callable_activation(&mut self, callable: Value, args: &[Value], source_range: SourceRange) -> VmDriveResult<CallOutcome> {
+        let receiver_idx = self.stack.len();
+        self.stack.push(callable);
+        self.stack.extend_from_slice(args);
+        let layout = InvocationLayout::ordinary(args.len(), []);
+        let view = ArgumentView::from_layout(receiver_idx, layout, self.current_access_class(), self.current_access_origin());
+        self.activate_function(callable, view, source_range)
+    }
+
+    /// Drives the control reducer when a callback returns, raises, or non-locally returns.
+    pub(crate) fn step_control_transfer(&mut self, transfer: Transfer) -> VmDriveResult<ControlStepOutcome> {
+        self.step_control_transfer_above(transfer, None)
+    }
+
+    /// [`Self::step_control_transfer`] restricted to the control records a
+    /// nested drive owns.
+    ///
+    /// With `Some(base_frames)`, only records whose protected owner frame lies
+    /// at or above frame index `base_frames` (`callback_floor > base_frames`)
+    /// are consumed. Older records belong to frames below the native re-entry
+    /// and are left for the drive that runs those frames, so the transfer is
+    /// propagated to it once the owned records are exhausted.
+    pub(crate) fn step_control_transfer_above(&mut self, mut transfer: Transfer, base_frames: Option<usize>) -> VmDriveResult<ControlStepOutcome> {
+        // Any raise abandons an armed-but-unconsumed candidate probe, so a
+        // later unrelated frame push can never inherit it.
+        if matches!(transfer, Transfer::Raise(_)) {
+            self.pending_candidate_probe = None;
+        }
+        // A fatal fault is never delivered to the reducer: no `on` handler,
+        // `ensure` cleanup, or probe may observe it. Pending controls are dropped
+        // unrun.
+        if let Transfer::Raise(error) = &transfer
+            && self.fatal_fault().is_some()
+        {
+            let fatal = self.fatal_authority(error.clone());
+            self.clear_control_stack_revoking_cells();
+            self.interception_state.clear_active_continuations();
+            return Err(fatal);
+        }
+        while let Some(top) = self.control_stack.records.last() {
+            if base_frames.is_some_and(|base| top.callback_floor <= base) {
+                break;
+            }
+            if let Transfer::NonLocalReturn { target, .. } = &transfer {
+                // A non-local return stays within any enclosing control region
+                // whose protected frame sits below `target.frame_index`.
+                if target.frame_index > top.callback_floor {
+                    break;
+                }
+            }
+            let mut control = self.control_stack.pop().expect("checked control_stack top");
+            let stack_base = control.stack_base;
+            let callback_floor = control.callback_floor;
+            let source_range = control.source_range;
+            let destination = control.destination;
+            let checked_return = control.checked_return;
+
+            match &mut control.phase {
+                ControlPhase::OnBody { class, handler } => {
+                    match transfer {
+                        Transfer::Returned(val) => {
+                            return self.complete_control_activation(destination, checked_return, val, base_frames);
+                        }
+                        Transfer::Raise(err) => {
+                            let (mut err, native_origin) = err.into_underlying();
+                            // Extract surface error value and ensure traceback is captured.
+                            let mut captured_tb = self.capture_frames(callback_floor);
+                            if let Some(origin) = native_origin {
+                                captured_tb.push(crate::error::FrameRecord::Native {
+                                    class: origin.class,
+                                    selector: origin.selector,
+                                });
+                            }
+                            let error_val = match &err {
+                                PhError::Runtime(RuntimeError::Raise { error, .. }) => *error,
+                                _ => {
+                                    let error_class = self.universe.classes.error_class;
+                                    let field_count = self.heap.class(error_class).field_count;
+                                    let mut inst = InstanceObject::new(error_class, field_count);
+                                    inst.slots[0] = self.alloc_string_value(err.to_string());
+                                    Value::obj(self.heap.alloc(Object::Instance(inst)))
+                                }
+                            };
+                            match err {
+                                PhError::Runtime(RuntimeError::Raise {
+                                    error,
+                                    rendered,
+                                    mut traceback,
+                                    help,
+                                }) => {
+                                    if traceback.is_none() {
+                                        traceback = Some(captured_tb);
+                                    } else if let (Some(origin), Some(records)) = (native_origin, traceback.as_mut()) {
+                                        if !records.iter().any(|record| {
+                                            matches!(
+                                                record,
+                                                crate::error::FrameRecord::Native { class, selector }
+                                                    if *class == origin.class && *selector == origin.selector
+                                            )
+                                        }) {
+                                            records.push(crate::error::FrameRecord::Native {
+                                                class: origin.class,
+                                                selector: origin.selector,
+                                            });
+                                        }
+                                    }
+                                    err = PhError::Runtime(RuntimeError::Raise {
+                                        error,
+                                        rendered,
+                                        traceback,
+                                        help,
+                                    });
+                                }
+                                _ => {
+                                    let rendered = err.to_string();
+                                    err = PhError::Runtime(RuntimeError::Raise {
+                                        error: error_val,
+                                        rendered,
+                                        traceback: Some(captured_tb),
+                                        help: None,
+                                    });
+                                }
+                            }
+
+                            // Unwind down to the protected region's base before dynamic `is` matching.
+                            self.unwind_to(stack_base, callback_floor);
+
+                            // Push updated control record in OnMatch phase.
+                            let class_val = *class;
+                            let handler_val = *handler;
+                            control.phase = ControlPhase::OnMatch {
+                                class: class_val,
+                                handler: handler_val,
+                                error: error_val,
+                                original_err: err,
+                            };
+                            self.control_stack.records.push(control);
+
+                            // Decide `error_val is class_val` on the nominal membership relation
+                            // directly. Catch matching never sends a selector, so a user `is`
+                            // override can neither choose the handler nor replace the caught error.
+                            // The class operand was validated by `Closure.on(_,_)`.
+                            let class_id = class_val
+                                .as_obj()
+                                .filter(|id| self.heap.as_class(*id).is_some())
+                                .ok_or_else(|| RuntimeError::Internal("catch class operand is not a class".into()))?;
+                            // `Error` is the raisable root (`catch e` desugars to
+                            // `on(Error)`): it admits every ordinary guest raise,
+                            // including structured data raises such as
+                            // `Unsupported` and `TypeError` that do not inherit
+                            // from class `Error` (ERR-RAISE-VALUE). Fatal faults
+                            // never reach this reducer.
+                            let matched =
+                                class_id == self.universe.classes.error_class || crate::typing::membership::value_in_class_ancestry(self, error_val, class_id);
+                            transfer = Transfer::Returned(Value::bool(matched));
+                            continue;
+                        }
+                        Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
+                            // Non-local return unwinds through `on` without catching.
+                            // Continue outward transfer propagation.
+                            continue;
+                        }
+                    }
+                }
+                ControlPhase::OnMatch {
+                    class: _,
+                    handler,
+                    error,
+                    original_err,
+                } => {
+                    match transfer {
+                        Transfer::Returned(matched) => {
+                            if matched.as_bool() == Some(true) {
+                                // Matched! Transition to OnHandler and invoke handler with caught error.
+                                let err_val = *error;
+                                let h_val = *handler;
+                                control.phase = ControlPhase::OnHandler { original_error: err_val };
+                                self.control_stack.records.push(control);
+
+                                self.enter_callable_activation(h_val, &[err_val], source_range)?;
+                                return Ok(ControlStepOutcome::Continued);
+                            } else {
+                                // Match failed: re-raise original error to outer controls.
+                                transfer = Transfer::Raise(original_err.clone());
+                                continue;
+                            }
+                        }
+                        Transfer::Raise(e) => {
+                            // Error during `is` dispatch overrides.
+                            transfer = Transfer::Raise(e);
+                            continue;
+                        }
+                        Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
+                            continue;
+                        }
+                    }
+                }
+                ControlPhase::OnHandler { .. } => {
+                    // Handler outcome passes straight through (matching/handler errors are not caught by same region).
+                    match transfer {
+                        Transfer::Returned(val) => {
+                            return self.complete_control_activation(destination, checked_return, val, base_frames);
+                        }
+                        Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
+                            continue;
+                        }
+                    }
+                }
+                ControlPhase::EnsureBody { cleanup } => {
+                    let cleanup_val = *cleanup;
+                    // Unwind any leftover child frames down to callback floor.
+                    self.unwind_to(stack_base, callback_floor);
+
+                    control.phase = ControlPhase::EnsureCleanup {
+                        saved_transfer: Box::new(transfer.clone()),
+                    };
+                    self.control_stack.records.push(control);
+
+                    self.enter_callable_activation(cleanup_val, &[], source_range)?;
+                    return Ok(ControlStepOutcome::Continued);
+                }
+                ControlPhase::EnsureCleanup { saved_transfer } => {
+                    match transfer {
+                        Transfer::Returned(_) => {
+                            // Cleanup completed normally: restore and resume saved prior transfer!
+                            let saved = *saved_transfer.clone();
+                            match saved {
+                                Transfer::Returned(v) => {
+                                    return self.complete_control_activation(destination, checked_return, v, base_frames);
+                                }
+                                Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
+                                    transfer = saved;
+                                    continue;
+                                }
+                            }
+                        }
+                        Transfer::Raise(cleanup_err) => {
+                            // Cleanup raised: supersedes prior transfer.
+                            transfer = Transfer::Raise(cleanup_err);
+                            continue;
+                        }
+                        Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
+                            // Cleanup non-locally returned: supersedes prior transfer.
+                            continue;
+                        }
+                    }
+                }
+                ControlPhase::WhileCondition { condition, body } => match transfer {
+                    Transfer::Returned(cond_val) => {
+                        let Some(cond_bool) = cond_val.as_bool() else {
+                            transfer = Transfer::Raise(
+                                RuntimeError::Type {
+                                    expected: "Bool",
+                                    found: cond_val.type_name(),
+                                }
+                                .into(),
+                            );
+                            continue;
+                        };
+                        if !cond_bool {
+                            let none_val = self.none_value();
+                            return self.complete_control_activation(destination, checked_return, none_val, base_frames);
+                        }
+                        let cond_block = *condition;
+                        let body_block = *body;
+                        control.phase = ControlPhase::WhileBody {
+                            condition: cond_block,
+                            body: body_block,
+                        };
+                        self.control_stack.records.push(control);
+
+                        self.enter_callable_activation(body_block, &[], source_range)?;
+                        return Ok(ControlStepOutcome::Continued);
+                    }
+                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
+                        continue;
+                    }
+                },
+                ControlPhase::WhileBody { condition, body } => match transfer {
+                    Transfer::Returned(_) => {
+                        let cond_block = *condition;
+                        let body_block = *body;
+                        control.phase = ControlPhase::WhileCondition {
+                            condition: cond_block,
+                            body: body_block,
+                        };
+                        self.control_stack.records.push(control);
+
+                        self.enter_callable_activation(cond_block, &[], source_range)?;
+                        return Ok(ControlStepOutcome::Continued);
+                    }
+                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
+                        continue;
+                    }
+                },
+                ControlPhase::BoolBranch { kind, branch: _ } => match transfer {
+                    Transfer::Returned(branch_val) => {
+                        let delivered = match kind {
+                            BoolBranchKind::IfTrue | BoolBranchKind::IfFalse | BoolBranchKind::IfTrueIfFalse => branch_val,
+                            BoolBranchKind::IfTrueOption | BoolBranchKind::IfFalseOption => branch_val.wrap_some()?,
+                        };
+                        return self.complete_control_activation(destination, checked_return, delivered, base_frames);
+                    }
+                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
+                        continue;
+                    }
+                },
+                ControlPhase::OptionBranch { .. } => match transfer {
+                    Transfer::Returned(val) => {
+                        return self.complete_control_activation(destination, checked_return, val, base_frames);
+                    }
+                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
+                        continue;
+                    }
+                },
+                ControlPhase::OrderingReverse { .. } => match transfer {
+                    Transfer::Returned(val) => {
+                        return self.complete_control_activation(destination, checked_return, val, base_frames);
+                    }
+                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
+                        continue;
+                    }
+                },
+                ControlPhase::AttributeLayoutSlotInit { slot, receiver } => match transfer {
+                    Transfer::Returned(val) => {
+                        let (slot, receiver) = (*slot, *receiver);
+                        match self.finish_attribute_layout_slot_init(slot, receiver, val) {
+                            Ok(()) => {
+                                return self.complete_control_activation(destination, checked_return, val, base_frames);
+                            }
+                            Err(error) => {
+                                transfer = Transfer::Raise(error);
+                                continue;
+                            }
+                        }
+                    }
+                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
+                        self.release_hidden_slot_init_for_layout_slot(*slot, *receiver);
+                        continue;
+                    }
+                },
+                ControlPhase::AttributeForwardResult {
+                    target_result,
+                    invocation_result,
+                } => match transfer {
+                    Transfer::Returned(value) => match self.check_attribute_forward_result(*target_result, *invocation_result, value) {
+                        Ok(value) => {
+                            return self.complete_control_activation(destination, checked_return, value, base_frames);
+                        }
+                        Err(error) => transfer = Transfer::Raise(error),
+                    },
+                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => continue,
+                },
+                ControlPhase::InterceptionHandler { call, expected } => match transfer {
+                    Transfer::Returned(val) => {
+                        let (call, expected) = (std::sync::Arc::clone(call), *expected);
+                        match self.finish_interception_handler(&call, expected, val) {
+                            Ok(()) => {
+                                return self.complete_control_activation(destination, checked_return, val, base_frames);
+                            }
+                            Err(error) => {
+                                transfer = Transfer::Raise(error);
+                                continue;
+                            }
+                        }
+                    }
+                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
+                        continue;
+                    }
+                },
+                ControlPhase::ArgumentLowering(_) => match transfer {
+                    Transfer::Returned(value) => {
+                        let id = control.id;
+                        self.control_stack.records.push(control);
+                        match self.advance_argument_lowering(id, Some(value)) {
+                            Ok(crate::method::CallOutcome::Returned(product)) => {
+                                return self.complete_control_activation(destination, checked_return, product, base_frames);
+                            }
+                            Ok(_) => return Ok(ControlStepOutcome::Continued),
+                            Err(crate::error::VmDriveError::Guest(error)) => {
+                                transfer = Transfer::Raise(error);
+                                continue;
+                            }
+                            Err(error) => return Err(error),
+                        }
+                    }
+                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => continue,
+                },
+                ControlPhase::InterceptionProceed { call, token, proceed_id } => {
+                    // The activation ends on every exit, so its token leaves
+                    // the active stack whatever the transfer is.
+                    let (call, token, proceed_id) = (std::sync::Arc::clone(call), *token, proceed_id.clone());
+                    self.interception_state.release_continuation(token);
+                    match transfer {
+                        Transfer::Returned(val) => match self.finish_interception_proceed(&call, token, proceed_id, val) {
+                            Ok(()) => {
+                                return self.complete_control_activation(destination, checked_return, val, base_frames);
+                            }
+                            Err(error) => {
+                                transfer = Transfer::Raise(error);
+                                continue;
+                            }
+                        },
+                        Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
+                            continue;
+                        }
+                    }
+                }
+                ControlPhase::BilateralProbe { decline_ip } => match transfer {
+                    Transfer::Returned(value) => {
+                        return self.complete_control_activation(destination, checked_return, value, base_frames);
+                    }
+                    Transfer::OperatorDecline { target } if target == control.id => {
+                        self.unwind_to(stack_base, callback_floor);
+                        let frame = self
+                            .frames
+                            .last_mut()
+                            .ok_or_else(|| RuntimeError::Internal("bilateral probe has no owner frame".into()))?;
+                        frame.ip = *decline_ip;
+                        return Ok(ControlStepOutcome::Continued);
+                    }
+                    _ => continue,
+                },
+                ControlPhase::AttributeHiddenSlotInit {
+                    receiver,
+                    application,
+                    key,
+                    expected_type,
+                } => match transfer {
+                    Transfer::Returned(val) => {
+                        let (receiver, application, key, expected_type) = (*receiver, application.clone(), *key, *expected_type);
+                        match self.finish_attribute_hidden_slot_init(receiver, &application, key, expected_type, val) {
+                            Ok(()) => {
+                                return self.complete_control_activation(destination, checked_return, val, base_frames);
+                            }
+                            Err(error) => {
+                                transfer = Transfer::Raise(error);
+                                continue;
+                            }
+                        }
+                    }
+                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
+                        let key_str = self.resolve_symbol(*key).to_owned();
+                        self.release_hidden_slot_init_for_application(*receiver, application, &key_str);
+                        continue;
+                    }
+                },
+                ControlPhase::RepresentationInitialize {
+                    target,
+                    receiver: _,
+                    value_to_assign,
+                    exact_physical,
+                } => match transfer {
+                    Transfer::Returned(physical_value) => {
+                        let (target, value_to_assign, exact_physical) = (*target, *value_to_assign, *exact_physical);
+                        match self.finish_representation_initialize(target, exact_physical, physical_value) {
+                            Ok(()) => {
+                                return self.complete_control_activation(destination, checked_return, value_to_assign, base_frames);
+                            }
+                            Err(error) => {
+                                transfer = Transfer::Raise(error);
+                                continue;
+                            }
+                        }
+                    }
+                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
+                        continue;
+                    }
+                },
+                ControlPhase::RepresentationRead { cell } => {
+                    self.revoke_storage_cell(*cell);
+                    match transfer {
+                        Transfer::Returned(val) => {
+                            return self.complete_control_activation(destination, checked_return, val, base_frames);
+                        }
+                        Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
+                            continue;
+                        }
+                    }
+                }
+                ControlPhase::RepresentationWrite { cell, assigned_value } => {
+                    self.revoke_storage_cell(*cell);
+                    match transfer {
+                        Transfer::Returned(_) => {
+                            let assigned = *assigned_value;
+                            return self.complete_control_activation(destination, checked_return, assigned, base_frames);
+                        }
+                        Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
+                            continue;
+                        }
+                    }
+                }
+                ControlPhase::RepresentedDataBuild {
+                    descriptor,
+                    behavior_class,
+                    slot_values,
+                    pending,
+                    active_slot,
+                    active_exact_physical,
+                    source_range: build_source_range,
+                } => match transfer {
+                    Transfer::Returned(physical_val) => {
+                        let slot = *active_slot;
+                        let exact_physical = *active_exact_physical;
+                        let build_descriptor = *descriptor;
+                        let build_range = *build_source_range;
+                        if !self.value_has_exact_type(physical_val, exact_physical) {
+                            transfer = Transfer::Raise(
+                                RuntimeError::Type {
+                                    expected: "StorageRepresentation::Physical",
+                                    found: physical_val.type_name(),
+                                }
+                                .into(),
+                            );
+                            continue;
+                        }
+                        slot_values[slot] = physical_val;
+                        if let Some((next_slot, next_rep, next_exact, next_logical)) = pending.pop_front() {
+                            *active_slot = next_slot;
+                            *active_exact_physical = next_exact;
+                            match self.activate_represented_data_component_init(build_descriptor, next_rep, next_logical, stack_base, build_range) {
+                                Ok(()) => {
+                                    self.control_stack.records.push(control);
+                                    return Ok(ControlStepOutcome::Continued);
+                                }
+                                Err(crate::error::VmDriveError::Guest(err)) => {
+                                    transfer = Transfer::Raise(err);
+                                    continue;
+                                }
+                                Err(error) => return Err(error),
+                            }
+                        } else {
+                            let slot_values = std::mem::take(slot_values);
+                            let _ = behavior_class;
+                            match self.construct_data_value_from_physical_slots(build_descriptor, slot_values) {
+                                Ok(data_value) => {
+                                    return self.complete_control_activation(destination, checked_return, data_value, base_frames);
+                                }
+                                Err(error) => {
+                                    transfer = Transfer::Raise(error.into());
+                                    continue;
+                                }
+                            }
+                        }
+                    }
+                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
+                        continue;
+                    }
+                },
+            }
+        }
+
+        // No more controls on the control stack. Propagate to fiber floor / caller.
+        Ok(ControlStepOutcome::Propagate(transfer))
+    }
+
+    fn complete_control_activation(
+        &mut self,
+        destination: ControlDestination,
+        checked_return: Option<crate::frame::CheckedReturnBoundary>,
+        value: Value,
+        base_frames: Option<usize>,
+    ) -> VmDriveResult<ControlStepOutcome> {
+        let value = match checked_return {
+            Some(boundary) => self.check_checked_return_boundary(boundary, value)?,
+            None => value,
+        };
+        // A same-floor outer control directly beneath (a stacked interception
+        // layer) consumes the value through its own phase, keeping the
+        // activation order LIFO without host recursion per layer.
+        if let ControlDestination::ControlActivation { id } = destination
+            && self.control_stack.top().is_some_and(|top| top.id == id)
+        {
+            return self.step_control_transfer_above(Transfer::Returned(value), base_frames);
+        }
+        self.deliver_control_value(destination, value)?;
+        Ok(ControlStepOutcome::Completed(value))
+    }
+
+    /// Delivers a completed control value into its designated target.
+    fn deliver_control_value(&mut self, destination: ControlDestination, value: Value) -> PhResult<()> {
+        match destination {
+            ControlDestination::StackOperand { target_index } => {
+                self.stack.truncate(target_index);
+                self.stack.push(value);
+                Ok(())
+            }
+            ControlDestination::ControlActivation { id } => {
+                if let Some(control) = self.control_stack.find_control(id) {
+                    let dest = control.destination;
+                    self.deliver_control_value(dest, value)
+                } else {
+                    Ok(())
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::method::RuntimeAccessOrigin;
+    use crate::value::Value;
+
+    #[test]
+    fn decline_passes_ordinary_error_handler_without_matching() {
+        let mut vm = VM::new_kernel();
+        vm.control_stack.push(
+            None,
+            0,
+            0,
+            (None, RuntimeAccessOrigin::none()),
+            SourceRange::default(),
+            ControlDestination::StackOperand { target_index: 0 },
+            ControlPhase::OnBody {
+                class: Value::nil(),
+                handler: Value::nil(),
+            },
+        );
+        let target = ControlId(123);
+        assert!(matches!(
+            vm.step_control_transfer(Transfer::OperatorDecline { target }).unwrap(),
+            ControlStepOutcome::Propagate(Transfer::OperatorDecline { target: actual }) if actual == target
+        ));
+    }
+
+    /// A closure with an empty body; frames over it are never executed.
+    fn test_closure(vm: &mut VM, module: ObjRef) -> ObjRef {
+        let name_sym = vm.interner.intern("probe_test");
+        let callable = std::rc::Rc::new(crate::callable::Callable {
+            chunk: crate::chunk::Chunk::new(),
+            max_slots: 1,
+            num_upvalues: 0,
+            upvalues: Vec::new(),
+            arity: 0,
+            parameter_shape: crate::parameters::ParameterShape::closure(0, false),
+            name_sym,
+            local_names: Vec::new(),
+        });
+        vm.heap.alloc(Object::Closure(Box::new(crate::heap::ClosureObject {
+            callable,
+            module,
+            upvalues: Vec::new(),
+            lexical_class: None,
+            super_anchor: None,
+            foreign_receiver_guard: None,
+            needs_intrinsic_context: false,
+            intrinsic_context: None,
+        })))
+    }
+
+    /// Builds a VM with `depth` live frames over a dummy heap object, returning
+    /// each frame's token. Routing and reducer tests never execute the frames.
+    fn vm_with_frames(depth: usize) -> (VM, Vec<FrameToken>) {
+        let mut vm = VM::new_kernel();
+        let module = vm.create_module("probe_test", "probe_test");
+        let dummy = test_closure(&mut vm, module);
+        let mut tokens = Vec::new();
+        for index in 0..depth {
+            let frame = vm.new_call_frame(dummy, crate::frame::CallContext::Module { module }, index * 10, 0, None);
+            tokens.push(frame.token(vm.frames.len()));
+            vm.frames.push(frame);
+        }
+        (vm, tokens)
+    }
+
+    fn probe(vm: &mut VM, owner: FrameToken, decline_ip: usize, frames_floor: usize) -> ControlId {
+        vm.push_bilateral_probe(
+            owner,
+            decline_ip,
+            0,
+            frames_floor,
+            ControlDestination::StackOperand { target_index: 0 },
+            SourceRange::default(),
+        )
+    }
+
+    fn context(vm: &mut VM, home: Option<FrameToken>) -> crate::heap::IntrinsicContext {
+        crate::heap::IntrinsicContext {
+            receiver: Value::nil(),
+            selector: vm.interner.intern("+(_)"),
+            home,
+        }
+    }
+
+    #[test]
+    fn matching_probe_consumes_decline_and_resumes_at_its_decline_ip() {
+        let (mut vm, tokens) = vm_with_frames(2);
+        let id = probe(&mut vm, tokens[1], 77, 1);
+        let outcome = vm.step_control_transfer(Transfer::OperatorDecline { target: id }).unwrap();
+        assert!(matches!(outcome, ControlStepOutcome::Continued));
+        assert_eq!(vm.frames.len(), 1, "the candidate frame is unwound");
+        assert_eq!(vm.frames[0].ip, 77, "the attempting frame resumes at the decline destination");
+        assert!(vm.control_stack.is_empty(), "the consumed probe is gone");
+    }
+
+    #[test]
+    fn unrelated_inner_probe_does_not_consume_an_outer_probes_decline() {
+        let (mut vm, tokens) = vm_with_frames(3);
+        let outer = probe(&mut vm, tokens[1], 11, 1);
+        let _inner = probe(&mut vm, tokens[2], 22, 2);
+        let outcome = vm.step_control_transfer(Transfer::OperatorDecline { target: outer }).unwrap();
+        assert!(matches!(outcome, ControlStepOutcome::Continued));
+        assert_eq!(vm.frames[0].ip, 11, "the outer probe's destination wins");
+        assert!(vm.control_stack.is_empty(), "the inner probe is discarded on the way out");
+    }
+
+    #[test]
+    fn decline_without_a_live_target_propagates_to_the_floor() {
+        let (mut vm, tokens) = vm_with_frames(2);
+        let _other = probe(&mut vm, tokens[1], 5, 1);
+        let outcome = vm.step_control_transfer(Transfer::OperatorDecline { target: ControlId(9_999) }).unwrap();
+        assert!(matches!(outcome, ControlStepOutcome::Propagate(Transfer::OperatorDecline { target }) if target == ControlId(9_999)));
+    }
+
+    #[test]
+    fn member_and_nested_block_decline_the_owning_probe_even_under_an_inner_probe() {
+        let (mut vm, tokens) = vm_with_frames(3);
+        let outer = probe(&mut vm, tokens[1], 1, 1);
+        let _inner = probe(&mut vm, tokens[2], 2, 2);
+        // A block created in member `tokens[1]` keeps that member as `home`,
+        // wherever it later runs.
+        let block_context = context(&mut vm, Some(tokens[1]));
+        assert_eq!(vm.route_operator_decline(&block_context), DeclineRoute::Probe(outer));
+    }
+
+    #[test]
+    fn ordinary_helper_under_an_active_probe_cannot_decline() {
+        let (mut vm, tokens) = vm_with_frames(3);
+        let _probe = probe(&mut vm, tokens[1], 1, 1);
+        // The helper's own member invocation (`tokens[2]`) owns no probe, even
+        // though a probe is active on the fiber.
+        let helper = context(&mut vm, Some(tokens[2]));
+        assert_eq!(vm.route_operator_decline(&helper), DeclineRoute::Ordinary);
+    }
+
+    #[test]
+    fn escaped_closure_cannot_decline() {
+        let (mut vm, tokens) = vm_with_frames(2);
+        let _probe = probe(&mut vm, tokens[1], 1, 1);
+        let escaped = context(&mut vm, Some(tokens[1]));
+        vm.frames.truncate(1);
+        assert_eq!(vm.route_operator_decline(&escaped), DeclineRoute::Ordinary);
+        let untokened = context(&mut vm, None);
+        assert_eq!(vm.route_operator_decline(&untokened), DeclineRoute::Ordinary);
+    }
+
+    #[test]
+    fn reused_frame_slot_cannot_resurrect_decline_authority() {
+        let (mut vm, tokens) = vm_with_frames(2);
+        let stale = context(&mut vm, Some(tokens[1]));
+        vm.frames.truncate(1);
+        let dummy = vm.frames[0].closure;
+        let module = vm.heap.closure(dummy).module;
+        let frame = vm.new_call_frame(dummy, crate::frame::CallContext::Module { module }, 0, 0, None);
+        let reused = frame.token(vm.frames.len());
+        vm.frames.push(frame);
+        assert_eq!(reused.frame_index, tokens[1].frame_index, "same slot");
+        assert_ne!(reused.generation, tokens[1].generation, "new activation, new generation");
+        // A probe now owned by the reused slot's new activation must not answer
+        // to the dead activation's context.
+        let _probe = probe(&mut vm, reused, 1, 1);
+        assert_eq!(vm.route_operator_decline(&stale), DeclineRoute::Ordinary);
+    }
+
+    #[test]
+    fn foreign_fiber_frame_token_cannot_decline_a_local_probe() {
+        let (mut vm, tokens) = vm_with_frames(2);
+        let _probe = probe(&mut vm, tokens[1], 1, 1);
+        // A token minted on another fiber has the same index space but a
+        // generation that is not live in this fiber's frames.
+        let foreign = FrameToken::new(tokens[1].frame_index, tokens[1].generation + 1_000);
+        let context = context(&mut vm, Some(foreign));
+        assert_eq!(vm.route_operator_decline(&context), DeclineRoute::Ordinary);
+    }
+
+    #[test]
+    fn control_stack_lifecycle_and_lookup() {
+        let mut cs = ControlStack::new();
+        assert!(cs.is_empty());
+        assert_eq!(cs.len(), 0);
+
+        let id1 = cs.push(
+            None,
+            0,
+            0,
+            (None, RuntimeAccessOrigin::none()),
+            SourceRange::default(),
+            ControlDestination::StackOperand { target_index: 0 },
+            ControlPhase::WhileCondition {
+                condition: Value::nil(),
+                body: Value::nil(),
+            },
+        );
+        let id2 = cs.push(
+            None,
+            1,
+            1,
+            (None, RuntimeAccessOrigin::none()),
+            SourceRange::default(),
+            ControlDestination::ControlActivation { id: id1 },
+            ControlPhase::EnsureBody { cleanup: Value::nil() },
+        );
+
+        assert_eq!(cs.len(), 2);
+        assert!(!cs.is_empty());
+        assert_eq!(cs.find_control(id1).map(|c| c.id), Some(id1));
+        assert_eq!(cs.find_control(id2).map(|c| c.id), Some(id2));
+        assert_eq!(cs.top().map(|c| c.id), Some(id2));
+
+        let popped = cs.pop();
+        assert_eq!(popped.map(|c| c.id), Some(id2));
+        assert_eq!(cs.len(), 1);
+
+        cs.clear();
+        assert!(cs.is_empty());
+    }
+
+    #[test]
+    fn control_phase_root_tracing_covers_all_variants() {
+        let mut cs = ControlStack::new();
+        cs.push(
+            None,
+            0,
+            0,
+            (None, RuntimeAccessOrigin::none()),
+            SourceRange::default(),
+            ControlDestination::StackOperand { target_index: 0 },
+            ControlPhase::OnBody {
+                class: Value::int(1),
+                handler: Value::int(2),
+            },
+        );
+        cs.push(
+            None,
+            0,
+            0,
+            (None, RuntimeAccessOrigin::none()),
+            SourceRange::default(),
+            ControlDestination::StackOperand { target_index: 0 },
+            ControlPhase::EnsureCleanup {
+                saved_transfer: Box::new(Transfer::Returned(Value::int(42))),
+            },
+        );
+
+        let mut roots = Vec::new();
+        cs.trace_roots(&mut |obj| roots.push(obj));
+        // Primitives like ints are not heap objects, so no roots pushed
+        assert!(roots.is_empty());
+    }
+
+    fn push_control(vm: &mut VM, phase: ControlPhase) {
+        vm.control_stack.push(
+            None,
+            0,
+            0,
+            (None, RuntimeAccessOrigin::none()),
+            SourceRange::default(),
+            ControlDestination::StackOperand { target_index: 0 },
+            phase,
+        );
+    }
+
+    #[test]
+    fn fatal_bypasses_on_handler_and_drops_controls_unrun() {
+        let (mut vm, _) = vm_with_frames(2);
+        push_control(
+            &mut vm,
+            ControlPhase::OnBody {
+                class: Value::nil(),
+                handler: Value::nil(),
+            },
+        );
+        vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, None);
+        let error = vm
+            .step_control_transfer(Transfer::Raise(RuntimeError::Internal("terminal".into()).into()))
+            .expect_err("fatal must propagate as an error");
+        assert!(error.is_fatal());
+        assert!(vm.control_stack.is_empty(), "no handler phase may remain to observe the fault");
+        assert_eq!(vm.frames.len(), 2, "no handler or cleanup frame was entered");
+    }
+
+    #[test]
+    fn fatal_does_not_run_ensure_cleanup() {
+        let (mut vm, _) = vm_with_frames(1);
+        push_control(&mut vm, ControlPhase::EnsureBody { cleanup: Value::nil() });
+        vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, None);
+        let error = vm
+            .step_control_transfer(Transfer::Raise(RuntimeError::Internal("terminal".into()).into()))
+            .expect_err("fatal propagates");
+        assert!(error.is_fatal());
+        assert_eq!(vm.frames.len(), 1, "cleanup block was not activated");
+        assert!(vm.control_stack.is_empty());
+    }
+
+    #[test]
+    fn fatal_does_not_resume_at_bilateral_candidate_decline() {
+        let (mut vm, tokens) = vm_with_frames(2);
+        probe(&mut vm, tokens[1], 77, 1);
+        vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, None);
+        vm.step_control_transfer(Transfer::Raise(RuntimeError::Internal("terminal".into()).into()))
+            .expect_err("fatal propagates");
+        assert_eq!(vm.frames.len(), 2, "no reflected fallback: the candidate frame is not unwound");
+        assert_eq!(vm.frames[0].ip, 0);
+    }
+
+    /// P09 bilateral lease: both halves of one operator dispatch resolve in
+    /// the world captured at operation start, even after a publication; a
+    /// child frame and the next independent operation capture the newer world.
+    #[test]
+    fn bilateral_dispatch_world_lease_pins_one_world_until_the_operation_ends() {
+        use crate::heap::{ClassObject, Object};
+        use crate::method::{MethodKind, MethodObject, Signature, SignatureKind};
+
+        let (mut vm, _) = vm_with_frames(2);
+        let range = SourceRange::default();
+        let class = vm.heap.alloc_class(ClassObject::bare("BilateralWorld"));
+        let selector = vm.get_or_intern("value");
+        let method = |vm: &mut VM| {
+            vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single(
+                Signature::new(selector, SignatureKind::Getter, 0),
+                MethodKind::Primitive(crate::method::PrimitiveFn::Legacy(|_, _, _| Ok(Value::nil()))),
+            ))))
+        };
+
+        let v0 = method(&mut vm);
+        vm.heap.class_mut(class).add_method(selector, v0);
+        vm.publish_dispatch_class(class);
+
+        // The owning frame (index 0) starts the bilateral operation in W0.
+        let child = vm.frames.pop().expect("child frame");
+        let lease = vm.begin_bilateral_dispatch_world(range);
+        vm.frames.push(child);
+        let w0_generation = lease.generation();
+
+        // Publication of W1 happens between the two candidate halves.
+        let v1 = method(&mut vm);
+        vm.heap.class_mut(class).add_method(selector, v1);
+        vm.publish_dispatch_class(class);
+        assert!(!vm.dispatch_world_capture_is_current(&lease), "W0 lease is historical after publication");
+
+        // A child frame never matches the owner token: independent capture of W1.
+        let from_child = vm.capture_dispatch_world_for_send_site(range);
+        assert!(from_child.generation() > w0_generation);
+        assert_eq!(from_child.world().lookup_method(&vm.heap, class, selector).map(|b| b.head()), Some(v1));
+
+        // The owning frame's second half reuses W0 and still sees the old binding.
+        let child = vm.frames.pop().expect("child frame");
+        let second_half = vm.capture_dispatch_world_for_send_site(range);
+        assert_eq!(second_half.generation(), w0_generation, "both halves share one world");
+        assert_eq!(second_half.world().lookup_method(&vm.heap, class, selector).map(|b| b.head()), Some(v0));
+
+        // Ending the operation releases the pin; the next send captures W1.
+        vm.finish_bilateral_dispatch_world(range);
+        let next = vm.capture_dispatch_world_for_send_site(range);
+        assert!(next.generation() > w0_generation);
+        assert_eq!(next.world().lookup_method(&vm.heap, class, selector).map(|b| b.head()), Some(v1));
+        vm.frames.push(child);
+    }
+
+    #[test]
+    fn terminal_vm_rejects_every_drive_without_running_guest_code() {
+        let (mut vm, _) = vm_with_frames(1);
+        let ip_before = vm.frames[0].ip;
+        vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, None);
+        for base in [0usize, 1] {
+            let error = vm.run_until(base).expect_err("terminal VM must refuse to run");
+            assert!(error.is_fatal(), "base {base}");
+        }
+        assert_eq!(vm.frames[0].ip, ip_before, "no bytecode executed");
+        assert!(matches!(vm.drive(), Err(crate::error::VmDriveError::Fatal(_))));
+    }
+
+    #[test]
+    fn terminal_state_overrides_rewritten_errors() {
+        let mut vm = VM::new_kernel();
+        let ordinary: PhError = RuntimeError::Internal("rewritten".into()).into();
+        assert!(!vm.fatal_authority(ordinary.clone()).is_fatal(), "live VM leaves ordinary errors alone");
+        vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, None);
+        assert!(vm.fatal_authority(ordinary).is_fatal(), "terminal VM never reports a guest error");
+    }
+
+    #[test]
+    fn fatal_fault_records_member_trace_and_first_fault_wins() {
+        let (mut vm, _) = vm_with_frames(3);
+        let range = SourceRange::default();
+        let first = vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, Some(range));
+        let crate::error::VmDriveError::Fatal(fault) = first else {
+            panic!("expected fatal")
+        };
+        assert_eq!(fault.source, Some(range));
+        assert!(fault.member.is_some(), "executing member recorded from VM metadata");
+        assert_eq!(fault.trace.len(), 3);
+        assert!(fault.trace.len() <= crate::error::FatalVmFault::MAX_TRACE);
+        let second = vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, None);
+        let crate::error::VmDriveError::Fatal(again) = second else {
+            panic!("expected fatal")
+        };
+        assert_eq!(again, fault, "the first fault is authoritative");
+    }
+
+    #[test]
+    fn drive_error_classification_separates_planes() {
+        let guest: PhError = RuntimeError::Internal("x".into()).into();
+        assert!(matches!(crate::error::VmDriveError::classify(guest), crate::error::VmDriveError::Guest(_)));
+        let mut vm = VM::new_kernel();
+        let fatal = vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, None);
+        assert!(matches!(fatal, crate::error::VmDriveError::Fatal(_)));
+    }
+
+    fn closure_with_code(vm: &mut VM, module: ObjRef, name: &str, code: Vec<crate::bytecode::Bytecode>) -> ObjRef {
+        let name_sym = vm.interner.intern(name);
+        let mut chunk = crate::chunk::Chunk::new();
+        for op in code {
+            chunk.add_instruction(op, SourceRange::default());
+        }
+        let callable = std::rc::Rc::new(crate::callable::Callable {
+            chunk,
+            max_slots: 1,
+            num_upvalues: 0,
+            upvalues: Vec::new(),
+            arity: 0,
+            parameter_shape: crate::parameters::ParameterShape::closure(0, false),
+            name_sym,
+            local_names: Vec::new(),
+        });
+        vm.heap.alloc(Object::Closure(Box::new(crate::heap::ClosureObject {
+            callable,
+            module,
+            upvalues: Vec::new(),
+            lexical_class: None,
+            super_anchor: None,
+            foreign_receiver_guard: None,
+            needs_intrinsic_context: false,
+            intrinsic_context: None,
+        })))
+    }
+
+    #[test]
+    fn unreachable_intrinsic_is_fatal_and_bypasses_pending_ensure() {
+        use crate::bytecode::Bytecode;
+        use telos_semantic::bottom_intrinsic::BottomIntrinsic;
+        let mut vm = VM::new_kernel();
+        let module = vm.create_module("fatal_exec", "fatal_exec");
+        let body = closure_with_code(&mut vm, module, "member", vec![Bytecode::BottomIntrinsic(BottomIntrinsic::Unreachable)]);
+        let outer = test_closure(&mut vm, module);
+        let outer_frame = vm.new_call_frame(outer, crate::frame::CallContext::Module { module }, 0, 0, None);
+        vm.frames.push(outer_frame);
+        let frame = vm.new_call_frame(body, crate::frame::CallContext::Module { module }, 0, 0, None);
+        vm.frames.push(frame);
+        push_control(&mut vm, ControlPhase::EnsureBody { cleanup: Value::nil() });
+        let error = vm.run_until(1).expect_err("unreachable() must be fatal");
+        assert!(error.is_fatal());
+        assert_eq!(vm.fatal_fault().and_then(|fault| fault.member.as_deref()), Some("member"));
+        assert_eq!(vm.frames.len(), 2, "no cleanup frame was entered; the pending ensure never ran");
+        assert!(vm.run_until(1).expect_err("terminal").is_fatal());
+    }
+
+    #[test]
+    fn unsupported_intrinsic_declines_only_its_own_candidate_probe() {
+        use crate::bytecode::Bytecode;
+        use telos_semantic::bottom_intrinsic::BottomIntrinsic;
+        let mut vm = VM::new_kernel();
+        let module = vm.create_module("decline_exec", "decline_exec");
+        let mut caller_code = vec![Bytecode::Nil; 5];
+        caller_code.push(Bytecode::Return);
+        let caller = closure_with_code(&mut vm, module, "caller", caller_code);
+        let candidate = closure_with_code(&mut vm, module, "candidate", vec![Bytecode::BottomIntrinsic(BottomIntrinsic::Unsupported)]);
+        let caller_frame = vm.new_call_frame(caller, crate::frame::CallContext::Module { module }, 0, 0, None);
+        vm.frames.push(caller_frame);
+        let candidate_frame = vm.new_call_frame(candidate, crate::frame::CallContext::Module { module }, 0, 0, None);
+        vm.frames.push(candidate_frame);
+        let token = vm.current_frame_token().expect("candidate frame");
+        probe(&mut vm, token, 5, 1);
+        let result = vm
+            .run_until(1)
+            .expect("the candidate declines to its caller's decline point and the caller returns");
+        let _ = result;
+        assert!(vm.control_stack.is_empty(), "the consumed probe is gone");
+        assert!(vm.fatal_fault().is_none());
+    }
+
+    #[test]
+    fn armed_probe_attaches_to_the_next_frame_at_the_armed_depth_only() {
+        let (mut vm, _) = vm_with_frames(1);
+        let armed = PendingCandidateProbe {
+            decline_ip: 9,
+            stack_base: 0,
+            frames_before: 1,
+            source_range: SourceRange::default(),
+        };
+        vm.pending_candidate_probe = Some(armed);
+        let module = vm.create_module("armed", "armed");
+        let closure = test_closure(&mut vm, module);
+        let frame = vm.new_call_frame(closure, crate::frame::CallContext::Module { module }, 0, 0, None);
+        vm.push_frame(frame).expect("push");
+        assert!(vm.pending_candidate_probe.is_none(), "consumed by the first frame push");
+        let owner = vm.current_frame_token().expect("candidate frame");
+        assert!(vm.control_stack.find_probe_owned_by(owner).is_some(), "the new frame owns the probe");
+
+        // A frame pushed at a different depth never inherits an armed probe.
+        vm.pending_candidate_probe = Some(PendingCandidateProbe { frames_before: 5, ..armed });
+        let frame = vm.new_call_frame(closure, crate::frame::CallContext::Module { module }, 0, 0, None);
+        vm.push_frame(frame).expect("push");
+        let other = vm.current_frame_token().expect("frame");
+        assert!(vm.control_stack.find_probe_owned_by(other).is_none());
+    }
+
+    #[test]
+    fn any_raise_clears_an_armed_probe() {
+        let (mut vm, _) = vm_with_frames(1);
+        vm.pending_candidate_probe = Some(PendingCandidateProbe {
+            decline_ip: 0,
+            stack_base: 0,
+            frames_before: 1,
+            source_range: SourceRange::default(),
+        });
+        let _ = vm.step_control_transfer(Transfer::Raise(RuntimeError::Internal("x".into()).into()));
+        assert!(vm.pending_candidate_probe.is_none());
+    }
+}

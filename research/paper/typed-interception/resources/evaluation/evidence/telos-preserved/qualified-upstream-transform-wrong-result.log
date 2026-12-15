@@ -1,0 +1,10 @@
+$ /Users/altunhasanli/telos-lang/.worktrees/interception-isolated/target/debug/telos-before-typed-lowering check --package-root /var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/aegis-native-flfu6s5r/upstream-transform-wrong-result/src --name aegis --version 0.1.0 --entry main --universe /Users/altunhasanli/telos-lang/.worktrees/interception-isolated/artifacts/universe.telosc
+aegis 0.1.0: no errors
+exit=0
+$ /Users/altunhasanli/telos-lang/.worktrees/interception-isolated/target/debug/telos-before-typed-lowering compile --package-root /var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/aegis-native-flfu6s5r/upstream-transform-wrong-result/src --name aegis --version 0.1.0 --entry main --universe /Users/altunhasanli/telos-lang/.worktrees/interception-isolated/artifacts/universe.telosc --output /var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/aegis-native-flfu6s5r/upstream-transform-wrong-result/aegis.telosc --state /var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/aegis-native-flfu6s5r/upstream-transform-wrong-result/state
+aegis -> /var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/aegis-native-flfu6s5r/upstream-transform-wrong-result/aegis.telosc
+exit=0
+$ /Users/altunhasanli/telos-lang/.worktrees/interception-isolated/target/debug/telos-before-typed-lowering run --universe /Users/altunhasanli/telos-lang/.worktrees/interception-isolated/artifacts/universe.telosc /var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/aegis-native-flfu6s5r/upstream-transform-wrong-result/aegis.telosc
+error[toolchain.error]: Guest(Runtime(Message("value does not satisfy the selected interception contract")))
+  note: exit class: Runtime
+exit=5

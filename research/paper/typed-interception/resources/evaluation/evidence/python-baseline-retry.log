@@ -1,0 +1,90 @@
+Found 1 error (1 fixed, 0 remaining).
+Resolved 16 packages in 19ms
+Audited 15 packages in 4ms
+All checks passed!
+25 files already formatted
+OK: dynamic
+OK: validated
+OK: typed decorator
+OK: ParamSpec callable mapping
+OK: typed operation algebra
+OK: explicit correlated union
+.....................                                                    [100%]
+21 passed in 0.04s
+Success: no issues found in 15 source files
+0 errors, 0 warnings, 0 informations
+EXPECTED REJECT mypy: mixed_pair.py
+typing_tests/negative/mixed_pair.py:7: error: Argument 2 to "Pair" has incompatible type "StatementArtifact"; expected "ExpressionArtifact"  [arg-type]
+EXPECTED REJECT pyright: mixed_pair.py
+reportReturnType Type "Pair[ExpressionArtifact | StatementArtifact]" is not assignable to return type "Pair[ExpressionArtifact]"
+  "Pair[ExpressionArtifact | StatementArtifact]" is not assignable to "Pair[ExpressionArtifact]"
+    Type parameter "T@Pair" is covariant, but "ExpressionArtifact | StatementArtifact" is not a subtype of "ExpressionArtifact"
+      Type "ExpressionArtifact | StatementArtifact" is not assignable to type "ExpressionArtifact"
+        "StatementArtifact" is not assignable to "ExpressionArtifact"
+EXPECTED REJECT mypy: mixed_union.py
+typing_tests/negative/mixed_union.py:8: error: Incompatible return value type (got "Pair[ExpressionArtifact | StatementArtifact | ModuleArtifact]", expected "Pair[ExpressionArtifact] | Pair[StatementArtifact] | Pair[ModuleArtifact]")  [return-value]
+EXPECTED REJECT pyright: mixed_union.py
+reportReturnType Type "Pair[ExpressionArtifact | StatementArtifact]" is not assignable to return type "CorrelatedPair"
+  Type "Pair[ExpressionArtifact | StatementArtifact]" is not assignable to type "CorrelatedPair"
+    "Pair[ExpressionArtifact | StatementArtifact]" is not assignable to "Pair[ExpressionArtifact]"
+      Type parameter "T@Pair" is covariant, but "ExpressionArtifact | StatementArtifact" is not a subtype of "ExpressionArtifact"
+        Type "ExpressionArtifact | StatementArtifact" is not assignable to type "ExpressionArtifact"
+          "StatementArtifact" is not assignable to "ExpressionArtifact"
+    "Pair[ExpressionArtifact | StatementArtifact]" is not assignable to "Pair[StatementArtifact]"
+      Type parameter "T@Pair" is covariant, but "ExpressionArtifact | StatementArtifact" is not a subtype of "StatementArtifact"
+        Type "ExpressionArtifact | StatementArtifact" is not assignable to type "StatementArtifact"
+  ...
+EXPECTED REJECT mypy: wrong_operation.py
+typing_tests/negative/wrong_operation.py:14: error: Incompatible return value type (got "Invalid", expected "Operation[ExpressionArtifact]")  [return-value]
+typing_tests/negative/wrong_operation.py:14: note: Following member(s) of "Invalid" have conflicts:
+typing_tests/negative/wrong_operation.py:14: note:     Expected:
+typing_tests/negative/wrong_operation.py:14: note:         def run(self, service: BuildService) -> ExpressionArtifact
+typing_tests/negative/wrong_operation.py:14: note:     Got:
+typing_tests/negative/wrong_operation.py:14: note:         def run(self, service: BuildService) -> StatementArtifact
+EXPECTED REJECT pyright: wrong_operation.py
+reportReturnType Type "Invalid" is not assignable to return type "Operation[ExpressionArtifact]"
+  "Invalid" is incompatible with protocol "Operation[ExpressionArtifact]"
+    "run" is an incompatible type
+      Type "(service: BuildService) -> StatementArtifact" is not assignable to type "(service: BuildService) -> R@Operation"
+        Function return type "StatementArtifact" is incompatible with type "R@Operation"
+          Type "StatementArtifact" is not assignable to type "ExpressionArtifact"
+EXPECTED REJECT mypy: wrong_deferred.py
+typing_tests/negative/wrong_deferred.py:11: error: Argument 1 to "defer" has incompatible type "CompileExpression"; expected "Operation[StatementArtifact]"  [arg-type]
+typing_tests/negative/wrong_deferred.py:11: note: Following member(s) of "CompileExpression" have conflicts:
+typing_tests/negative/wrong_deferred.py:11: note:     Expected:
+typing_tests/negative/wrong_deferred.py:11: note:         def run(self, service: BuildService) -> StatementArtifact
+typing_tests/negative/wrong_deferred.py:11: note:     Got:
+typing_tests/negative/wrong_deferred.py:11: note:         def run(self, service: BuildService) -> ExpressionArtifact
+EXPECTED REJECT pyright: wrong_deferred.py
+reportReturnType Type "() -> ExpressionArtifact" is not assignable to return type "() -> StatementArtifact"
+  Type "() -> ExpressionArtifact" is not assignable to type "() -> StatementArtifact"
+    Function return type "ExpressionArtifact" is incompatible with type "StatementArtifact"
+      "ExpressionArtifact" is not assignable to "StatementArtifact"
+EXPECTED REJECT mypy: unsupported_job.py
+typing_tests/negative/unsupported_job.py:8: error: No overload variant of "build" of "BuildService" matches argument types "object", "Backend"  [call-overload]
+typing_tests/negative/unsupported_job.py:8: note: Possible overload variants:
+typing_tests/negative/unsupported_job.py:8: note:     def build(self, job: Expression, backend: Backend) -> ExpressionArtifact
+typing_tests/negative/unsupported_job.py:8: note:     def build(self, job: Statement, backend: Backend) -> StatementArtifact
+typing_tests/negative/unsupported_job.py:8: note:     def build(self, job: ModuleJob, backend: Backend) -> ModuleArtifact
+EXPECTED REJECT pyright: unsupported_job.py
+reportCallIssue No overloads for "build" match the provided arguments
+reportArgumentType Argument of type "object" cannot be assigned to parameter "job" of type "ModuleJob" in function "build"
+  "object" is not assignable to "ModuleJob"
+mypy 2.4.1 (compiled: yes)
+pyright 1.1.414
+PROBE mypy: inconsistent_overload.py: exit=0
+Success: no issues found in 1 source file
+PROBE pyright: inconsistent_overload.py: exit=0
+0 errors, 0 warnings, 0 informations
+PROBE mypy: overloaded_callable.py: exit=1
+typing_tests/probes/overloaded_callable.py:24: error: Expression is of type "Pair[ExpressionArtifact]", not "Pair[StatementArtifact]"  [assert-type]
+typing_tests/probes/overloaded_callable.py:24: error: Argument 1 has incompatible type "Statement"; expected "Expression"  [arg-type]
+typing_tests/probes/overloaded_callable.py:25: error: Expression is of type "Pair[ExpressionArtifact]", not "Pair[ModuleArtifact]"  [assert-type]
+typing_tests/probes/overloaded_callable.py:25: error: Argument 1 has incompatible type "ModuleJob"; expected "Expression"  [arg-type]
+typing_tests/probes/overloaded_callable.py:27: error: Expression is of type "Pair[ExpressionArtifact]", not "Pair[ExpressionArtifact] | Pair[StatementArtifact] | Pair[ModuleArtifact]"  [assert-type]
+typing_tests/probes/overloaded_callable.py:27: error: Argument "job" has incompatible type "Expression | Statement | ModuleJob"; expected "Expression"  [arg-type]
+Found 6 errors in 1 file (checked 1 source file)
+PROBE pyright: overloaded_callable.py: exit=0
+0 errors, 0 warnings, 0 informations
+Expression overload actually returned: StatementArtifact
+Statement overload actually returned: ExpressionArtifact

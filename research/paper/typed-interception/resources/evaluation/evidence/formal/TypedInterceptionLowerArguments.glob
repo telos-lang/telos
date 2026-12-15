@@ -1,0 +1,296 @@
+DIGEST 558441740d0057fe95e1f72d8ea9033f
+FTypedInterceptionLowerArguments
+R647:650 Coq.Lists.List <> <> lib
+R652:656 Coq.Arith.Arith <> <> lib
+R658:661 Coq.Bool.Bool <> <> lib
+R671:683 Coq.Lists.List ListNotations <> mod
+mod 694:724 <> TypedInterceptionLowerArguments
+ind 738:746 TypedInterceptionLowerArguments SlotShape
+constr 760:769 TypedInterceptionLowerArguments Positional
+constr 773:779 TypedInterceptionLowerArguments Labeled
+constr 797:810 TypedInterceptionLowerArguments PositionalRest
+constr 814:824 TypedInterceptionLowerArguments LabeledRest
+constr 842:853 TypedInterceptionLowerArguments CompleteRest
+constr 857:864 TypedInterceptionLowerArguments Assigned
+R790:792 Coq.Init.Datatypes <> nat ind
+binder 782:786 <> label:3
+R835:837 Coq.Init.Datatypes <> nat ind
+binder 827:831 <> label:4
+scheme 738:746 TypedInterceptionLowerArguments SlotShape_rect
+scheme 738:746 TypedInterceptionLowerArguments SlotShape_ind
+scheme 738:746 TypedInterceptionLowerArguments SlotShape_rec
+scheme 738:746 TypedInterceptionLowerArguments SlotShape_sind
+def 879:888 TypedInterceptionLowerArguments slot_label
+R899:907 TypedInterceptionLowerArguments TypedInterceptionLowerArguments SlotShape ind
+binder 891:895 <> shape:5
+R912:917 Coq.Init.Datatypes <> option ind
+R919:921 Coq.Init.Datatypes <> nat ind
+R934:938 TypedInterceptionLowerArguments <> shape:5 var
+R949:955 TypedInterceptionLowerArguments TypedInterceptionLowerArguments Labeled constr
+R966:969 Coq.Init.Datatypes <> Some constr
+R981:991 TypedInterceptionLowerArguments TypedInterceptionLowerArguments LabeledRest constr
+R1002:1005 Coq.Init.Datatypes <> Some constr
+R1022:1025 Coq.Init.Datatypes <> None constr
+def 1046:1057 TypedInterceptionLowerArguments slot_is_rest
+R1068:1076 TypedInterceptionLowerArguments TypedInterceptionLowerArguments SlotShape ind
+binder 1060:1064 <> shape:7
+R1081:1084 Coq.Init.Datatypes <> bool ind
+R1097:1101 TypedInterceptionLowerArguments <> shape:7 var
+R1112:1125 TypedInterceptionLowerArguments TypedInterceptionLowerArguments PositionalRest constr
+R1129:1139 TypedInterceptionLowerArguments TypedInterceptionLowerArguments LabeledRest constr
+R1145:1156 TypedInterceptionLowerArguments TypedInterceptionLowerArguments CompleteRest constr
+R1161:1164 Coq.Init.Datatypes <> true constr
+R1161:1164 Coq.Init.Datatypes <> true constr
+R1161:1164 Coq.Init.Datatypes <> true constr
+R1175:1179 Coq.Init.Datatypes <> false constr
+def 1200:1215 TypedInterceptionLowerArguments slot_is_assigned
+R1226:1234 TypedInterceptionLowerArguments TypedInterceptionLowerArguments SlotShape ind
+binder 1218:1222 <> shape:9
+R1239:1242 Coq.Init.Datatypes <> bool ind
+R1255:1259 TypedInterceptionLowerArguments <> shape:9 var
+R1270:1277 TypedInterceptionLowerArguments TypedInterceptionLowerArguments Assigned constr
+R1282:1285 Coq.Init.Datatypes <> true constr
+R1296:1300 Coq.Init.Datatypes <> false constr
+sec 1318:1331 TypedInterceptionLowerArguments TypedTraversal
+var 1344:1349 TypedInterceptionLowerArguments.TypedTraversal TypeId
+var 1368:1372 TypedInterceptionLowerArguments.TypedTraversal Value
+R1382:1385 Coq.Init.Logic <> ::type_scope:x_'->'_x not
+R1376:1381 TypedInterceptionLowerArguments <> TypedInterceptionLowerArguments.TypedTraversal.TypeId var
+var 1401:1402 TypedInterceptionLowerArguments.TypedTraversal FA
+R1412:1415 Coq.Init.Logic <> ::type_scope:x_'->'_x not
+R1406:1411 TypedInterceptionLowerArguments <> TypedInterceptionLowerArguments.TypedTraversal.TypeId var
+R1416:1421 TypedInterceptionLowerArguments <> TypedInterceptionLowerArguments.TypedTraversal.TypeId var
+var 1433:1443 TypedInterceptionLowerArguments.TypedTraversal lower_value
+binder 1454:1454 <> T:17
+R1469:1472 Coq.Init.Logic <> ::type_scope:x_'->'_x not
+R1457:1461 TypedInterceptionLowerArguments <> TypedInterceptionLowerArguments.TypedTraversal.Value var
+R1464:1465 TypedInterceptionLowerArguments <> TypedInterceptionLowerArguments.TypedTraversal.FA var
+R1467:1467 TypedInterceptionLowerArguments <> T:17 var
+R1473:1477 TypedInterceptionLowerArguments <> TypedInterceptionLowerArguments.TypedTraversal.Value var
+R1479:1479 TypedInterceptionLowerArguments <> T:17 var
+rec 1490:1499 TypedInterceptionLowerArguments MappedSlot
+proj 1515:1526 TypedInterceptionLowerArguments mapped_shape
+proj 1543:1560 TypedInterceptionLowerArguments mapped_source_type
+proj 1574:1585 TypedInterceptionLowerArguments mapped_value
+R1530:1538 TypedInterceptionLowerArguments TypedInterceptionLowerArguments SlotShape ind
+R1564:1569 TypedInterceptionLowerArguments <> TypedInterceptionLowerArguments.TypedTraversal.TypeId var
+R1589:1593 TypedInterceptionLowerArguments <> TypedInterceptionLowerArguments.TypedTraversal.Value var
+R1596:1597 TypedInterceptionLowerArguments <> TypedInterceptionLowerArguments.TypedTraversal.FA var
+R1599:1616 TypedInterceptionLowerArguments <> mapped_source_type:22 meth
+rec 1630:1639 TypedInterceptionLowerArguments SourceSlot
+proj 1655:1666 TypedInterceptionLowerArguments source_shape
+proj 1683:1693 TypedInterceptionLowerArguments source_type
+proj 1707:1718 TypedInterceptionLowerArguments source_value
+R1670:1678 TypedInterceptionLowerArguments TypedInterceptionLowerArguments SlotShape ind
+R1697:1702 TypedInterceptionLowerArguments <> TypedInterceptionLowerArguments.TypedTraversal.TypeId var
+R1722:1726 TypedInterceptionLowerArguments <> TypedInterceptionLowerArguments.TypedTraversal.Value var
+R1728:1738 TypedInterceptionLowerArguments <> source_type:26 meth
+def 1755:1764 TypedInterceptionLowerArguments lower_slot
+R1774:1783 TypedInterceptionLowerArguments TypedInterceptionLowerArguments MappedSlot rec
+binder 1767:1770 <> slot:28
+R1788:1797 TypedInterceptionLowerArguments TypedInterceptionLowerArguments SourceSlot rec
+R1811:1822 TypedInterceptionLowerArguments TypedInterceptionLowerArguments source_shape proj
+R1811:1822 TypedInterceptionLowerArguments TypedInterceptionLowerArguments source_shape proj
+R1811:1822 TypedInterceptionLowerArguments TypedInterceptionLowerArguments source_shape proj
+R1850:1860 TypedInterceptionLowerArguments TypedInterceptionLowerArguments source_type proj
+R1850:1860 TypedInterceptionLowerArguments TypedInterceptionLowerArguments source_type proj
+R1894:1905 TypedInterceptionLowerArguments TypedInterceptionLowerArguments source_value proj
+R1894:1905 TypedInterceptionLowerArguments TypedInterceptionLowerArguments source_value proj
+R1827:1838 TypedInterceptionLowerArguments TypedInterceptionLowerArguments mapped_shape proj
+R1840:1843 TypedInterceptionLowerArguments <> slot:28 var
+R1865:1882 TypedInterceptionLowerArguments TypedInterceptionLowerArguments mapped_source_type proj
+R1884:1887 TypedInterceptionLowerArguments <> slot:28 var
+R1910:1920 TypedInterceptionLowerArguments <> TypedInterceptionLowerArguments.TypedTraversal.lower_value var
+R1929:1946 TypedInterceptionLowerArguments TypedInterceptionLowerArguments mapped_source_type proj
+R1948:1951 TypedInterceptionLowerArguments <> slot:28 var
+R1961:1972 TypedInterceptionLowerArguments TypedInterceptionLowerArguments mapped_value proj
+R1974:1977 TypedInterceptionLowerArguments <> slot:28 var
+def 1998:2007 TypedInterceptionLowerArguments lower_pack
+R2017:2020 Coq.Init.Datatypes <> list ind
+R2022:2031 TypedInterceptionLowerArguments TypedInterceptionLowerArguments MappedSlot rec
+binder 2010:2013 <> pack:29
+R2036:2039 Coq.Init.Datatypes <> list ind
+R2041:2050 TypedInterceptionLowerArguments TypedInterceptionLowerArguments SourceSlot rec
+R2057:2059 Coq.Lists.List <> map def
+R2072:2075 TypedInterceptionLowerArguments <> pack:29 var
+R2061:2070 TypedInterceptionLowerArguments TypedInterceptionLowerArguments lower_slot def
+def 2090:2102 TypedInterceptionLowerArguments mapped_shapes
+R2112:2115 Coq.Init.Datatypes <> list ind
+R2117:2126 TypedInterceptionLowerArguments TypedInterceptionLowerArguments MappedSlot rec
+binder 2105:2108 <> pack:30
+R2131:2134 Coq.Init.Datatypes <> list ind
+R2136:2144 TypedInterceptionLowerArguments TypedInterceptionLowerArguments SlotShape ind
+R2151:2153 Coq.Lists.List <> map def
+R2168:2171 TypedInterceptionLowerArguments <> pack:30 var
+R2155:2166 TypedInterceptionLowerArguments TypedInterceptionLowerArguments mapped_shape proj
+def 2186:2198 TypedInterceptionLowerArguments source_shapes
+R2208:2211 Coq.Init.Datatypes <> list ind
+R2213:2222 TypedInterceptionLowerArguments TypedInterceptionLowerArguments SourceSlot rec
+binder 2201:2204 <> pack:31
+R2227:2230 Coq.Init.Datatypes <> list ind
+R2232:2240 TypedInterceptionLowerArguments TypedInterceptionLowerArguments SlotShape ind
+R2247:2249 Coq.Lists.List <> map def
+R2264:2267 TypedInterceptionLowerArguments <> pack:31 var
+R2251:2262 TypedInterceptionLowerArguments TypedInterceptionLowerArguments source_shape proj
+def 2282:2300 TypedInterceptionLowerArguments mapped_source_types
+R2310:2313 Coq.Init.Datatypes <> list ind
+R2315:2324 TypedInterceptionLowerArguments TypedInterceptionLowerArguments MappedSlot rec
+binder 2303:2306 <> pack:32
+R2329:2332 Coq.Init.Datatypes <> list ind
+R2334:2339 TypedInterceptionLowerArguments <> TypedInterceptionLowerArguments.TypedTraversal.TypeId var
+R2346:2348 Coq.Lists.List <> map def
+R2369:2372 TypedInterceptionLowerArguments <> pack:32 var
+R2350:2367 TypedInterceptionLowerArguments TypedInterceptionLowerArguments mapped_source_type proj
+def 2387:2398 TypedInterceptionLowerArguments source_types
+R2408:2411 Coq.Init.Datatypes <> list ind
+R2413:2422 TypedInterceptionLowerArguments TypedInterceptionLowerArguments SourceSlot rec
+binder 2401:2404 <> pack:33
+R2427:2430 Coq.Init.Datatypes <> list ind
+R2432:2437 TypedInterceptionLowerArguments <> TypedInterceptionLowerArguments.TypedTraversal.TypeId var
+R2444:2446 Coq.Lists.List <> map def
+R2460:2463 TypedInterceptionLowerArguments <> pack:33 var
+R2448:2458 TypedInterceptionLowerArguments TypedInterceptionLowerArguments source_type proj
+def 2478:2490 TypedInterceptionLowerArguments mapped_labels
+R2500:2503 Coq.Init.Datatypes <> list ind
+R2505:2514 TypedInterceptionLowerArguments TypedInterceptionLowerArguments MappedSlot rec
+binder 2493:2496 <> pack:34
+R2519:2522 Coq.Init.Datatypes <> list ind
+R2525:2530 Coq.Init.Datatypes <> option ind
+R2532:2534 Coq.Init.Datatypes <> nat ind
+R2542:2544 Coq.Lists.List <> map def
+R2591:2594 TypedInterceptionLowerArguments <> pack:34 var
+binder 2551:2554 <> slot:35
+R2559:2568 TypedInterceptionLowerArguments TypedInterceptionLowerArguments slot_label def
+R2571:2582 TypedInterceptionLowerArguments TypedInterceptionLowerArguments mapped_shape proj
+R2584:2587 TypedInterceptionLowerArguments <> slot:35 var
+def 2609:2621 TypedInterceptionLowerArguments source_labels
+R2631:2634 Coq.Init.Datatypes <> list ind
+R2636:2645 TypedInterceptionLowerArguments TypedInterceptionLowerArguments SourceSlot rec
+binder 2624:2627 <> pack:36
+R2650:2653 Coq.Init.Datatypes <> list ind
+R2656:2661 Coq.Init.Datatypes <> option ind
+R2663:2665 Coq.Init.Datatypes <> nat ind
+R2673:2675 Coq.Lists.List <> map def
+R2722:2725 TypedInterceptionLowerArguments <> pack:36 var
+binder 2682:2685 <> slot:37
+R2690:2699 TypedInterceptionLowerArguments TypedInterceptionLowerArguments slot_label def
+R2702:2713 TypedInterceptionLowerArguments TypedInterceptionLowerArguments source_shape proj
+R2715:2718 TypedInterceptionLowerArguments <> slot:37 var
+def 2740:2759 TypedInterceptionLowerArguments mapped_rest_topology
+R2769:2772 Coq.Init.Datatypes <> list ind
+R2774:2783 TypedInterceptionLowerArguments TypedInterceptionLowerArguments MappedSlot rec
+binder 2762:2765 <> pack:38
+R2788:2791 Coq.Init.Datatypes <> list ind
+R2793:2796 Coq.Init.Datatypes <> bool ind
+R2803:2805 Coq.Lists.List <> map def
+R2854:2857 TypedInterceptionLowerArguments <> pack:38 var
+binder 2812:2815 <> slot:39
+R2820:2831 TypedInterceptionLowerArguments TypedInterceptionLowerArguments slot_is_rest def
+R2834:2845 TypedInterceptionLowerArguments TypedInterceptionLowerArguments mapped_shape proj
+R2847:2850 TypedInterceptionLowerArguments <> slot:39 var
+def 2872:2891 TypedInterceptionLowerArguments source_rest_topology
+R2901:2904 Coq.Init.Datatypes <> list ind
+R2906:2915 TypedInterceptionLowerArguments TypedInterceptionLowerArguments SourceSlot rec
+binder 2894:2897 <> pack:40
+R2920:2923 Coq.Init.Datatypes <> list ind
+R2925:2928 Coq.Init.Datatypes <> bool ind
+R2935:2937 Coq.Lists.List <> map def
+R2986:2989 TypedInterceptionLowerArguments <> pack:40 var
+binder 2944:2947 <> slot:41
+R2952:2963 TypedInterceptionLowerArguments TypedInterceptionLowerArguments slot_is_rest def
+R2966:2977 TypedInterceptionLowerArguments TypedInterceptionLowerArguments source_shape proj
+R2979:2982 TypedInterceptionLowerArguments <> slot:41 var
+def 3004:3027 TypedInterceptionLowerArguments mapped_assigned_topology
+R3037:3040 Coq.Init.Datatypes <> list ind
+R3042:3051 TypedInterceptionLowerArguments TypedInterceptionLowerArguments MappedSlot rec
+binder 3030:3033 <> pack:42
+R3056:3059 Coq.Init.Datatypes <> list ind
+R3061:3064 Coq.Init.Datatypes <> bool ind
+R3071:3073 Coq.Lists.List <> map def
+R3126:3129 TypedInterceptionLowerArguments <> pack:42 var
+binder 3080:3083 <> slot:43
+R3088:3103 TypedInterceptionLowerArguments TypedInterceptionLowerArguments slot_is_assigned def
+R3106:3117 TypedInterceptionLowerArguments TypedInterceptionLowerArguments mapped_shape proj
+R3119:3122 TypedInterceptionLowerArguments <> slot:43 var
+def 3144:3167 TypedInterceptionLowerArguments source_assigned_topology
+R3177:3180 Coq.Init.Datatypes <> list ind
+R3182:3191 TypedInterceptionLowerArguments TypedInterceptionLowerArguments SourceSlot rec
+binder 3170:3173 <> pack:44
+R3196:3199 Coq.Init.Datatypes <> list ind
+R3201:3204 Coq.Init.Datatypes <> bool ind
+R3211:3213 Coq.Lists.List <> map def
+R3266:3269 TypedInterceptionLowerArguments <> pack:44 var
+binder 3220:3223 <> slot:45
+R3228:3243 TypedInterceptionLowerArguments TypedInterceptionLowerArguments slot_is_assigned def
+R3246:3257 TypedInterceptionLowerArguments TypedInterceptionLowerArguments source_shape proj
+R3259:3262 TypedInterceptionLowerArguments <> slot:45 var
+prf 3281:3296 TypedInterceptionLowerArguments lower_slot_shape
+binder 3309:3312 <> slot:46
+R3349:3351 Coq.Init.Logic <> ::type_scope:x_'='_x not
+R3319:3330 TypedInterceptionLowerArguments TypedInterceptionLowerArguments source_shape proj
+R3333:3342 TypedInterceptionLowerArguments TypedInterceptionLowerArguments lower_slot def
+R3344:3347 TypedInterceptionLowerArguments <> slot:46 var
+R3352:3363 TypedInterceptionLowerArguments TypedInterceptionLowerArguments mapped_shape proj
+R3365:3368 TypedInterceptionLowerArguments <> slot:46 var
+prf 3407:3421 TypedInterceptionLowerArguments lower_slot_type
+binder 3434:3437 <> slot:47
+R3473:3475 Coq.Init.Logic <> ::type_scope:x_'='_x not
+R3444:3454 TypedInterceptionLowerArguments TypedInterceptionLowerArguments source_type proj
+R3457:3466 TypedInterceptionLowerArguments TypedInterceptionLowerArguments lower_slot def
+R3468:3471 TypedInterceptionLowerArguments <> slot:47 var
+R3476:3493 TypedInterceptionLowerArguments TypedInterceptionLowerArguments mapped_source_type proj
+R3495:3498 TypedInterceptionLowerArguments <> slot:47 var
+prf 3537:3555 TypedInterceptionLowerArguments lower_pack_position
+binder 3568:3571 <> pack:48
+R3602:3604 Coq.Init.Logic <> ::type_scope:x_'='_x not
+R3578:3583 Coq.Init.Datatypes <> length def
+R3586:3595 TypedInterceptionLowerArguments TypedInterceptionLowerArguments lower_pack def
+R3597:3600 TypedInterceptionLowerArguments <> pack:48 var
+R3605:3610 Coq.Init.Datatypes <> length def
+R3612:3615 TypedInterceptionLowerArguments <> pack:48 var
+R3649:3658 TypedInterceptionLowerArguments TypedInterceptionLowerArguments lower_pack def
+R3675:3684 Coq.Lists.List <> length_map thm
+R3675:3684 Coq.Lists.List <> length_map thm
+R3675:3684 Coq.Lists.List <> length_map thm
+prf 3701:3716 TypedInterceptionLowerArguments lower_pack_shape
+binder 3729:3732 <> pack:49
+R3770:3772 Coq.Init.Logic <> ::type_scope:x_'='_x not
+R3739:3751 TypedInterceptionLowerArguments TypedInterceptionLowerArguments source_shapes def
+R3754:3763 TypedInterceptionLowerArguments TypedInterceptionLowerArguments lower_pack def
+R3765:3768 TypedInterceptionLowerArguments <> pack:49 var
+R3773:3785 TypedInterceptionLowerArguments TypedInterceptionLowerArguments mapped_shapes def
+R3787:3790 TypedInterceptionLowerArguments <> pack:49 var
+prf 3904:3920 TypedInterceptionLowerArguments lower_pack_labels
+binder 3933:3936 <> pack:50
+R3974:3976 Coq.Init.Logic <> ::type_scope:x_'='_x not
+R3943:3955 TypedInterceptionLowerArguments TypedInterceptionLowerArguments source_labels def
+R3958:3967 TypedInterceptionLowerArguments TypedInterceptionLowerArguments lower_pack def
+R3969:3972 TypedInterceptionLowerArguments <> pack:50 var
+R3977:3989 TypedInterceptionLowerArguments TypedInterceptionLowerArguments mapped_labels def
+R3991:3994 TypedInterceptionLowerArguments <> pack:50 var
+prf 4108:4122 TypedInterceptionLowerArguments lower_pack_rest
+binder 4135:4138 <> pack:51
+R4183:4189 Coq.Init.Logic <> ::type_scope:x_'='_x not
+R4145:4164 TypedInterceptionLowerArguments TypedInterceptionLowerArguments source_rest_topology def
+R4167:4176 TypedInterceptionLowerArguments TypedInterceptionLowerArguments lower_pack def
+R4178:4181 TypedInterceptionLowerArguments <> pack:51 var
+R4190:4209 TypedInterceptionLowerArguments TypedInterceptionLowerArguments mapped_rest_topology def
+R4211:4214 TypedInterceptionLowerArguments <> pack:51 var
+prf 4328:4346 TypedInterceptionLowerArguments lower_pack_assigned
+binder 4359:4362 <> pack:52
+R4411:4417 Coq.Init.Logic <> ::type_scope:x_'='_x not
+R4369:4392 TypedInterceptionLowerArguments TypedInterceptionLowerArguments source_assigned_topology def
+R4395:4404 TypedInterceptionLowerArguments TypedInterceptionLowerArguments lower_pack def
+R4406:4409 TypedInterceptionLowerArguments <> pack:52 var
+R4418:4441 TypedInterceptionLowerArguments TypedInterceptionLowerArguments mapped_assigned_topology def
+R4443:4446 TypedInterceptionLowerArguments <> pack:52 var
+prf 4560:4575 TypedInterceptionLowerArguments lower_pack_typed
+binder 4588:4591 <> pack:53
+R4628:4630 Coq.Init.Logic <> ::type_scope:x_'='_x not
+R4598:4609 TypedInterceptionLowerArguments TypedInterceptionLowerArguments source_types def
+R4612:4621 TypedInterceptionLowerArguments TypedInterceptionLowerArguments lower_pack def
+R4623:4626 TypedInterceptionLowerArguments <> pack:53 var
+R4631:4649 TypedInterceptionLowerArguments TypedInterceptionLowerArguments mapped_source_types def
+R4651:4654 TypedInterceptionLowerArguments <> pack:53 var
+R4764:4777 TypedInterceptionLowerArguments TypedInterceptionLowerArguments.TypedTraversal <> sec
+R4998:5028 TypedInterceptionLowerArguments TypedInterceptionLowerArguments <> mod

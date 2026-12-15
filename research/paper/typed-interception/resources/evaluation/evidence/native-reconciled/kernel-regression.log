@@ -1,0 +1,14 @@
+
+running 10 tests
+test vm::interception::tests::interception_call_rejects_foreign_receivers ... ok
+test vm::interception::tests::fixed_mapping_kernel_preserves_paired_source_contract ... ok
+test vm::interception::tests::structural_arm_admission_preserves_tuple_and_unique_least ... ok
+test vm::interception::tests::setter_replacement_pack_counts_assigned_value_without_underflow ... ok
+test vm::interception::tests::subscript_set_replacement_pack_appends_assigned_value ... ok
+test vm::interception::tests::labeled_replacement_pack_maps_to_physical_selector_order ... ok
+test vm::proxy::tests::fixed_mapping_kernel_rejects_collapsed_domains ... ok
+test vm::proxy::tests::structural_stub_rejects_unowned_builtin_specialization_recipe ... ok
+test vm::interception::tests::live_interception_result_requires_published_refining_contract ... ok
+
+thread 'vm::interception::tests::declared_rest_source_admission_preserves_tuple_shape_and_exact_shadow' (239155) has overflowed its stack
+fatal runtime error: stack overflow, aborting

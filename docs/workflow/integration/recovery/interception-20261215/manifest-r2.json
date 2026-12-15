@@ -1,0 +1,2773 @@
+{
+  "source_head": "50f88bba8e49f0de6a3c2b875eaa6145cbc5a576",
+  "foundation_observed": "f35a3c46dfb5e898a9ea6fa17cf15d927de165ea",
+  "previous_checkpoint": "04434a843d6ae1259060f89f19ba06bffc81ceaa",
+  "classification": "non-atomic recovery archive; candidate-files are not production paths",
+  "files": [
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/packages/universe/src/callable/dispatch.telos",
+      "mode": "100644",
+      "bytes": 11349,
+      "sha256": "597e72961af0ff3abdb10e93dda543ecc9940081d7b11e84af2804883f8ec3c4",
+      "blob": "893928fba35f90a39b46c1fcefcf6f0bf0d226e9"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-cli/src/input.rs",
+      "mode": "100644",
+      "bytes": 16563,
+      "sha256": "eb0c9b3d2a4aaddec5a749db41db1734d8aa6446c9ae2b24993d22dd26a73832",
+      "blob": "3a888d6195e491365a7ce687a80deec9f2d12c4d"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-core/src/artifact/capture.rs",
+      "mode": "100644",
+      "bytes": 134132,
+      "sha256": "348d4a7c57036e0abf0790e2b2535f42550126c099258616aa504ae4da60f56f",
+      "blob": "03d4acac606f61888425c6f69ccf794236ac0c08"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-core/src/artifact/validate.rs",
+      "mode": "100644",
+      "bytes": 734394,
+      "sha256": "caa24261c2a35421ca208a838bf69967d71ff5087469bf03488b2ea6c601c0ac",
+      "blob": "a73d5be2abb4682e354260e876d402b496fcbcff"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-core/src/compiler/lib/scope.rs",
+      "mode": "100644",
+      "bytes": 76253,
+      "sha256": "a4d03dc4dceba7958129628429edaedc951b89dbe32380146f2aef7488837d74",
+      "blob": "0296267ef1833f407beccdd628e41319d5e7089f"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-core/src/heap/interception.rs",
+      "mode": "100644",
+      "bytes": 8481,
+      "sha256": "0058e0f35380f0871e188a02b09801b087ab7441d8475295002740cb8425596a",
+      "blob": "13df74fab26cf372948b34e86b8fe8905e44ad6c"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-core/src/method/object.rs",
+      "mode": "100644",
+      "bytes": 47786,
+      "sha256": "b6948207da3ab2448adcf77fd40e35e765eac1d8f808388b51aa1ebf649dd60e",
+      "blob": "6867f69545165086716b80d650262f7f394cdf69"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-core/src/modules/compile.rs",
+      "mode": "100644",
+      "bytes": 274852,
+      "sha256": "4d17a226b60c08e878964e6ea4860bc0d37039f3f4f125bb552bb0c3a3a11d5c",
+      "blob": "d505d91892dbe64ea2d5c0fd6e50ea24b6adece7"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-core/src/modules/semantic_lowering.rs",
+      "mode": "100644",
+      "bytes": 691835,
+      "sha256": "834635b2c491b47f05359d2f12d6eb217882bf1505f8dc94f97a5be738d117ea",
+      "blob": "e95563e12f389e90aec2275ad46dcd4b50032963"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-core/src/primitive/interception.rs",
+      "mode": "100644",
+      "bytes": 6488,
+      "sha256": "84c5b1852a5a28276c4ececb413a609ad2331f9246890ee8be3d2a115ae1d745",
+      "blob": "86bb861a8caa444a351b9fe736391c1d4aaea4b8"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-core/src/typing/registry.rs",
+      "mode": "100644",
+      "bytes": 43906,
+      "sha256": "a186075374f460a9927c78103529460848bef91d89d09bf19960a26fdef6477a",
+      "blob": "8749c6d8756f84145697afc7d1a3b721a4985159"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-core/src/typing/relation.rs",
+      "mode": "100644",
+      "bytes": 251723,
+      "sha256": "c9419f6f7cdd9db0fd1d37c9c1f2ab558ed9021ac78f1ada78a4739c89739c62",
+      "blob": "f7bcf05fe5644f983acd3886c5966694d594f01e"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-core/src/vm/argument_lowering.rs",
+      "mode": "100644",
+      "bytes": 17945,
+      "sha256": "ca16ed6812542d77d15931587dbffc79858073ea3400d54b8ed594406bc31585",
+      "blob": "c3aab27f4a0e5e649c0d4dc3ccbc922de449a7a0"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-core/src/vm/control.rs",
+      "mode": "100644",
+      "bytes": 78667,
+      "sha256": "e989f05b16c0f664027d984a5aeb180c25943facbcbe764ea50a3505eb37093c",
+      "blob": "47b047da54af00d223c3b8f29c869c6f520fd951"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-core/src/vm/interception.rs",
+      "mode": "100644",
+      "bytes": 167004,
+      "sha256": "70695092b3cd1f5512c35f0969b79c1c99f8a761d8bc3db587259f452bfa49f3",
+      "blob": "0efd335876135dbd765552171bc4180a4b400abc"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-core/src/vm/mod.rs",
+      "mode": "100644",
+      "bytes": 61569,
+      "sha256": "41a8a2c127ef59aecc7857134429bdcda46636562317c746abd661ebbe87b3c0",
+      "blob": "2c8cb0bc18ae5812b97c8c28e26730d92a4eca4e"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-core/src/vm/proxy.rs",
+      "mode": "100644",
+      "bytes": 151411,
+      "sha256": "e4317ac3e4414ab38a80529d39767af1b3825030ad0cae59c605b1bc53df48f3",
+      "blob": "6749cda8388f421ef26ffa96334a21b963c629d0"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-core/src/vm/runtime_counters.rs",
+      "mode": "100644",
+      "bytes": 19758,
+      "sha256": "ab45a2283aec3253fc8b8055e8d339325ec6ce54f0b39d3f9096353b96dc55b0",
+      "blob": "115e31d960968623d34b4f7768323d9b433113b1"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-core/tests/core/modules/stable_tuple_qualification.rs",
+      "mode": "100644",
+      "bytes": 13474,
+      "sha256": "4c6b9595ec167092d18afdb8a421d98143d95c6ded2c893bbe9ae9ddefaf358a",
+      "blob": "e9377630ee258d2dc3205f961e748d4d96170d75"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-native-meta/src/universe.rs",
+      "mode": "100644",
+      "bytes": 60660,
+      "sha256": "9596ac3177760cbe9822b1d052a4881cdb7ec1c354c8f843f733241c2881448a",
+      "blob": "5e15eb948be1ee962b162ad2293462f0bfbf24ad"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-native-surface/src/generated.rs",
+      "mode": "100644",
+      "bytes": 1238229,
+      "sha256": "f34fcb7a8c1f00aa2ad099a1828f5abb4d1d27ebd616704c63ed2b6a182c2aad",
+      "blob": "99e99c0e72afa4a4325645e1970907b636ab6457"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-semantic/src/artifact/export.rs",
+      "mode": "100644",
+      "bytes": 653791,
+      "sha256": "1684c8b54439bc47bc41e2ea8712b7f87980b39eb7bc7ba269fc965ffecc56bc",
+      "blob": "d4ffbe2dad9938e0b4b31cbb783df22b0b5b709b"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-semantic/src/checker/call.rs",
+      "mode": "100644",
+      "bytes": 439045,
+      "sha256": "5d268d5fe6e5db8c9a029d3539bc65ecbac5fbfda64bcbeed449a92926d38dc2",
+      "blob": "f1ff44fe289893c45ddea690824e23818c0043c2"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-semantic/src/core_surface/identity.rs",
+      "mode": "100644",
+      "bytes": 28371,
+      "sha256": "b7cfb4c32d25d847e6f4990c643e163a0b2e64eb301c98ea0dab28c79e0f67d2",
+      "blob": "9e3d969d1e577d92415837c8270fe9d21965dc21"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-semantic/src/core_surface/tuple_calls.rs",
+      "mode": "100644",
+      "bytes": 116688,
+      "sha256": "dc7eab64afd09acd9c8181437b926e650e0a147e4ac3584dbf0d798d8602777f",
+      "blob": "6f199ee34408b7d1ad20d258127ef961758e4a22"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-semantic/src/generic_evidence.rs",
+      "mode": "100644",
+      "bytes": 156777,
+      "sha256": "85b0e58a2870f71a5421a9dd300f89941c64dfe5cf4917c8d33aae97c656e97b",
+      "blob": "dafa2a9b4092a15d41f710ab39e8e58b1fa32e8e"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-semantic/src/impls.rs",
+      "mode": "100644",
+      "bytes": 445369,
+      "sha256": "81ed9a292bfa59cdf6fba7005d23c91f994bf71c9ccf00ff7dfbb1f0f917d6eb",
+      "blob": "fa7ea9f74d77aa30fcff3af6aabcb7618a542a60"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-semantic/tests/semantic/capabilities/supertraits.rs",
+      "mode": "100644",
+      "bytes": 7869,
+      "sha256": "1807109fe9a4414dd96c28c8f17480705e92d6f862885d1ead5ccb15fa604377",
+      "blob": "ebd6430f9388fbb2861b8bbb59341da8c5591d26"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-semantic/tests/semantic/foundations/static_constants.rs",
+      "mode": "100644",
+      "bytes": 111235,
+      "sha256": "1b560bb30248f8cf8e547b59350d04c0a23b9ef1610dcb74fc655d93535465fc",
+      "blob": "3041bcd8a522234905f141f262cfc417bdcd4b24"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-type-meta/src/validate.rs",
+      "mode": "100644",
+      "bytes": 175698,
+      "sha256": "7c23947eb8a628db7992a3bbedd170c3b1e6498e7c4ea27da1881a4deb79d8f8",
+      "blob": "f5d748f23884f8ab32c54302ab098492d56b5bb8"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/interception-20261215/candidate-files/telos-type-meta/tests/schema_compat.rs",
+      "mode": "100644",
+      "bytes": 98250,
+      "sha256": "96c4ea8ca261f5405f9635e2b08ae2a1fcddb19df65de01a8092ab7973efa8e0",
+      "blob": "78d22c2a9329f32b6347b9b0c85dd1a6b90cc6eb"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/README.md",
+      "mode": "100644",
+      "bytes": 4970,
+      "sha256": "a0009312e1ab5fa0b61ec5386f15d7daa1bcea6165c465949d2a121b189cf597",
+      "blob": "f0e9188da016fd73df03efe21ddfc69ecfa44de3"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/attribute_samples.py",
+      "mode": "100644",
+      "bytes": 5112,
+      "sha256": "e4e3a25451d30311aeb1ee419dbe681071ffba357da4bda60fad4ba5288ef8e7",
+      "blob": "481916df66436e6e658ddfd57ec0eb0e9e9afbda"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/benchmark.py",
+      "mode": "100644",
+      "bytes": 8997,
+      "sha256": "0f031acec21f6955ecf7e8750a60f6f752bca5a3d72f7834b1221371e3dc7cee",
+      "blob": "0aaa274d95786d4c820605a906f2ca5f23f28bbe"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/comparative-experiments.log",
+      "mode": "100644",
+      "bytes": 8833,
+      "sha256": "d8e8a955f1f45134163ddcec7b9c1b9e8288af0493fc449e98e1c73f54d782ce",
+      "blob": "6fb253393a2672cccc29d4d5a8bbab1ab09731a7"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/formal/.P3AssumptionAudit.aux",
+      "mode": "100644",
+      "bytes": 224,
+      "sha256": "37dc2ecc79b7463b0ec6f5b368da3042b0ad068671c104122472e559a253292e",
+      "blob": "83fe4c0f094c2bb8956bda35fb8d19697212bc3a"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/formal/.TypedInterceptionLowerArguments.aux",
+      "mode": "100644",
+      "bytes": 1515,
+      "sha256": "0345bda79ff68fbcef06928f47a68c0d6ca5b4ef676989e061ca439af7bd90c6",
+      "blob": "1c9b4089719e9e1185b1b6e1b36a245ccd0daf60"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/formal/P3AssumptionAudit.glob",
+      "mode": "100644",
+      "bytes": 865,
+      "sha256": "603c722ff196469f54dcd3c320c2de6e550d45877f6857bbb6c8b6da758b5e73",
+      "blob": "907127b7e2131199e2492bf0d44633dd37c283c6"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/formal/P3AssumptionAudit.v",
+      "mode": "100644",
+      "bytes": 891,
+      "sha256": "d8de7a0823d2e2acdc35aa95a443ea9ae157de4707b5f37711b99d9339f817fe",
+      "blob": "c1a02a0627e50a8f9446267bf11b39dd8dd9fbe9"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/formal/P3AssumptionAudit.vo",
+      "mode": "100644",
+      "bytes": 585,
+      "sha256": "fd0c764115544227648395ded83bf42237177eed174615b50d649a3307f8ae2f",
+      "blob": "0a3f33821acd466642a9fcec40d3633d672269cf"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/formal/P3AssumptionAudit.vok",
+      "mode": "100644",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/formal/P3AssumptionAudit.vos",
+      "mode": "100644",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/formal/TypedInterceptionLowerArguments.glob",
+      "mode": "100644",
+      "bytes": 18596,
+      "sha256": "41570354fbd906049992b1b573d5eba1b0723dd07df5999a2c13ba6edccaabac",
+      "blob": "c7eeafccdadddbb4ab8252decf86299542284d44"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/formal/TypedInterceptionLowerArguments.v",
+      "mode": "100644",
+      "bytes": 5031,
+      "sha256": "1e83f1d95699b4c35a7bdab2df8da0c66c168376db2e47110eca537adb149600",
+      "blob": "ac1f2e88b64867353d73cdbdf18456a7d5c0e471"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/formal/TypedInterceptionLowerArguments.vo",
+      "mode": "100644",
+      "bytes": 18297,
+      "sha256": "198d3262def3e2b048a58804220528a98bb694c9ed73bfe965f55c9539217f70",
+      "blob": "d2bf319812627b76a05a7df611566b0470147f8f"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/formal/TypedInterceptionLowerArguments.vok",
+      "mode": "100644",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/formal/TypedInterceptionLowerArguments.vos",
+      "mode": "100644",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/formal/audit_p3.py",
+      "mode": "100755",
+      "bytes": 4094,
+      "sha256": "6b943e657741d1db45879ec004a393b6e7ca8cacabf7c8a548d503237001b55c",
+      "blob": "90cf1f857c0450b20c53a8860c6e819c8ba40ac9"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/hierarchy-prefix-01/README.md",
+      "mode": "100644",
+      "bytes": 3019,
+      "sha256": "f62ea9ffa6072e8b2944f127c60230a3518968ad70c8ed3aa79533e579863296",
+      "blob": "7d8d00fb0df798f9949b54ba3511642f35946e71"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/hierarchy-prefix-01/counter-kernel.log",
+      "mode": "100644",
+      "bytes": 568,
+      "sha256": "022e57ce88a42752f5fc11772efb14574ff90f9758f7a544f3d930b1fa2d4a08",
+      "blob": "873d0320bcc42253d0075a2828c7ce9e6b8bda9e"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/hierarchy-prefix-01/counter-refinement.log",
+      "mode": "100644",
+      "bytes": 368,
+      "sha256": "99fa9722f7c9a14df27f4f3ba7adb41fbf85a72f4c4165553d44479e570c1846",
+      "blob": "f89f7564d8a325b390f41840469b60185b3a6658"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/hierarchy-prefix-01/final-regression.log",
+      "mode": "100644",
+      "bytes": 2061,
+      "sha256": "12196ba25334a215685384db1c932e8db51d99da60f245b9fa01268ccdee9e4b",
+      "blob": "07d2d0912102f3fec13a492e434af3cf11b9f50b"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/hierarchy-prefix-01/kernel.log",
+      "mode": "100644",
+      "bytes": 845,
+      "sha256": "e737268ea7ee81d10b8e08ffb659bc3aa59cebbe1e4a55d41d577a3fa7b18a7a",
+      "blob": "e9514f8b5ede83a14c26728f9c994ca57d6c1ca2"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/hierarchy-prefix-01/regression.log",
+      "mode": "100644",
+      "bytes": 2061,
+      "sha256": "672a47912b673a85c89b05248245b6c9b3e97dbb6ecba08714ac9f7df17fad1e",
+      "blob": "2c1fd89315fc3825766c35629fafd85eb6dd9e7a"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/hierarchy-prefix-01/results.json",
+      "mode": "100644",
+      "bytes": 2311,
+      "sha256": "db2a27bbe929e5956b979b04e5b3db26320a3e3fa6ed1d44875d714548e39a35",
+      "blob": "eace760440fadd611055e02852817f40431c5fe9"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/hierarchy-prefix-01/scaling.log",
+      "mode": "100644",
+      "bytes": 741,
+      "sha256": "5e2b72f34ff36b3d94208ac152a77ebd643f43fc1fae5f8eccc6f836eab871d2",
+      "blob": "7204a4f9e91de623b153b9f0529644b9d3d1942f"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/hierarchy-prefix-01/value-template.log",
+      "mode": "100644",
+      "bytes": 610,
+      "sha256": "eeb4e2c00cfff35298346eb987035ff170e3a56d9c74588cffb37ab94f9d231e",
+      "blob": "6222a731a9eb5c90c0ddd49570ea744e9b8d7105"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/isolated-cargo-check-reconciled.log",
+      "mode": "100644",
+      "bytes": 791,
+      "sha256": "67d26e25a235fdb1812175fda781b718013d676fd0c70d573c6440e17454d50d",
+      "blob": "63dead8eaee2c9ef2a31eadfeab06ab5e0ce3dc8"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/isolated-cargo-check.log",
+      "mode": "100644",
+      "bytes": 5291,
+      "sha256": "e488979bc5b0513341beaccda1e79939eae7118cb1d85a568ab608b18c005def",
+      "blob": "07a4ed15385009bce417d10390bc218d026192e1"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/java-baseline.log",
+      "mode": "100644",
+      "bytes": 2607,
+      "sha256": "2425347cdd4d613590744ab25e257f8e5f94b8313abdcc3db7410b58aa62dcbb",
+      "blob": "c521c68acd436a59e1f0a77b5fb9869daa87e19f"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/lowering-proof.log",
+      "mode": "100644",
+      "bytes": 131,
+      "sha256": "a6527f766cc2b248c011038464df2aeef254ad4ea627ae48d078abc5aacb8fa5",
+      "blob": "086508e5c087b7796b8d9ee641884a171907acf7"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/mediated-pilot-01/java-0.log",
+      "mode": "100644",
+      "bytes": 424,
+      "sha256": "63f779bf7edd22a43c1af00e1e82d54054166c4bbd7822f43e2d9e3a94072fd4",
+      "blob": "f6ef78b8d624773b5973cb378032a06a68057645"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/mediated-pilot-01/java-1.log",
+      "mode": "100644",
+      "bytes": 424,
+      "sha256": "07c31b232620f850e5ce5a575fb353ae003c29187f2e8147304f19d77c296fad",
+      "blob": "cd4ac7bf4c4df99f56c9ddcbd0458981bd18bb1d"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/mediated-pilot-01/java-build.log",
+      "mode": "100644",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/mediated-pilot-01/java-version.log",
+      "mode": "100644",
+      "bytes": 191,
+      "sha256": "2399c46e5beb1ddea77b2e195f188784224a6bcbe96c55b54f8bcb0b26ed21bb",
+      "blob": "ee48becc3f5f3f69026632e3b81365216c454f8a"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/mediated-pilot-01/python-0.log",
+      "mode": "100644",
+      "bytes": 417,
+      "sha256": "a4477eeb028aad20f3763096d94a86ecaf7abbc8766ce5a49c1ba1e6d3933a92",
+      "blob": "f9757d535d6190f05817463b22949b28d34ddc0d"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/mediated-pilot-01/python-1.log",
+      "mode": "100644",
+      "bytes": 417,
+      "sha256": "b6972d72796b7caff81f9bfab455f7327a8426872562515a53532c45f962a0d0",
+      "blob": "475b7b352aa472d55c95a04e97f4e429a83e8909"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/mediated-pilot-01/python-version.log",
+      "mode": "100644",
+      "bytes": 15,
+      "sha256": "8eea2bd52b89a2bd9e3d040b6d16f5164ab656ba74b7f9a1e5c9547a480d2577",
+      "blob": "d2e89212a3cc4e26fb402855cde815b3ea59b79c"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/mediated-pilot-01/results.json",
+      "mode": "100644",
+      "bytes": 27880,
+      "sha256": "d50ea9f0f1ccaccc249fc709f8c417a9e6b7b5388ffb13a42e375fa0cae454e1",
+      "blob": "42e5fa17bfcf758a1dd8d343b1c3990ac5f87dae"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/mediated-pilot-01/telos-0.log",
+      "mode": "100644",
+      "bytes": 444,
+      "sha256": "e3128f90a38581c26fc48247bec4ff95d2466389f8cb8adb6315414189c17078",
+      "blob": "273610b51bceb423db248562a69bb2c3de85d35a"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/mediated-pilot-01/telos-1.log",
+      "mode": "100644",
+      "bytes": 444,
+      "sha256": "158e676851e6da5a1ae0535587d0575cff0ddca9dda3cc77a7716f58f91e92c5",
+      "blob": "42d0f205ea0fc4e7ede01c7864d256599e71fba6"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/mediated-pilot-01/telos-build.log",
+      "mode": "100644",
+      "bytes": 92,
+      "sha256": "9167399a330a976c0dfee90bf46e0f724b34b1a82a0e5fee67acc538770f25e8",
+      "blob": "dc2689b7ec01fb97c857f83c00788289ad4d1bf1"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/mediated-pilot-01/telos-check.log",
+      "mode": "100644",
+      "bytes": 23,
+      "sha256": "9aea036f7a6b64f051934709967cec111b714a09f4782258fc79dcc778afb397",
+      "blob": "12bbe30ded14d8eb762d6d8f75e46809a59e243d"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/mediated-pilot-01/telos-version.log",
+      "mode": "100644",
+      "bytes": 58,
+      "sha256": "3344a00e6a2c82c1bdd891cb2141edc5119e234176aaa3bd4c14283c5ecffd7d",
+      "blob": "bc8ca86dc806d958884b877fa963e103c2e352bf"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/native-reconciled/README.md",
+      "mode": "100644",
+      "bytes": 2153,
+      "sha256": "e3eea605cbf12e02daab31367e105837519bce9c38ab2dbcbdb68ee48859e71c",
+      "blob": "8226f6b92f97553a632d57ed07a8ac69fa1422de"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/native-reconciled/build.log",
+      "mode": "100644",
+      "bytes": 4559,
+      "sha256": "564b6eb0235f31103925df52f74798d4976ac6f6b871eb8ab1402dbb3e14e351",
+      "blob": "be35332fbc4e65e553877f38cc4d2d8bdde929fe"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/native-reconciled/kernel-mapping.log",
+      "mode": "100644",
+      "bytes": 3709,
+      "sha256": "da4bcbbf434d992cdcf59b040cea466d480c7958076e0ec789b498a894e1195f",
+      "blob": "22538869712a87c0915adfde4f001c14cfdeda62"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/native-reconciled/kernel-regression-stack-config.log",
+      "mode": "100644",
+      "bytes": 1578,
+      "sha256": "f6cb0c6212e4492480987a062fe165b95afd3cc230f45a66b5df0605d08b5e5e",
+      "blob": "126b39eccfbebb334743b4982a9b9b50ff766e8c"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/native-reconciled/kernel-regression.log",
+      "mode": "100644",
+      "bytes": 1024,
+      "sha256": "d1e5a76035e9a63694879bbcedca5a4d107af5971e0e848cf8ae30075ac54925",
+      "blob": "64ad0b4f226d045a51369dce9358ad5e9af519a7"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/native-reconciled/source-check.jsonl",
+      "mode": "100644",
+      "bytes": 152,
+      "sha256": "128ab60e70904ae26b7ee41baf7e3a4e6fae2d0340f7ec4d3b80d107b324ec4d",
+      "blob": "8a279bee93b56d63d42553bb12a3b81a24c5e227"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/native-reconciled/state/SCHEMA",
+      "mode": "100644",
+      "bytes": 2,
+      "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+      "blob": "d00491fd7e5bb6fa28c517a0bb32b8b506539d4d"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/native-reconciled/state/lock",
+      "mode": "100644",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/native-reconciled/state/sources.idx",
+      "mode": "100644",
+      "bytes": 17577,
+      "sha256": "87c7e980281c0315a763e5ea9966b313545529bf282cb5f44e0539bb589c04f8",
+      "blob": "5ed95e65c2ecde3737e635c0b7b7b568e6654483"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/parameter-prefix-01/README.md",
+      "mode": "100644",
+      "bytes": 3813,
+      "sha256": "dd4c979247ffb04ac68d08231bab1a927612e03dfba2256b6a864bfc4dd2d334",
+      "blob": "36115ddc2769f4c7d9589f9f63e8d451d321181a"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/parameter-prefix-01/final-counter-kernel-retry.log",
+      "mode": "100644",
+      "bytes": 942,
+      "sha256": "6478aa87abec4cc5745ff4ce92ae6b20ffd5f4b7ffd117d12163290ad083be99",
+      "blob": "16137f3608ed76144ac363313c4bbd510bdb37e3"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/parameter-prefix-01/final-counter-kernel.log",
+      "mode": "100644",
+      "bytes": 160,
+      "sha256": "78f0227e4f29ee40deb2621f77d238d9e6b9c5b02e6cf82ca4af528675618d71",
+      "blob": "6cbf6aca9d2d0443638a8364359a8025725ab058"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/parameter-prefix-01/final-normal-debug-pilot.log",
+      "mode": "100644",
+      "bytes": 1098,
+      "sha256": "3b246c3a6ae4ae8fc30def174710d38d80221eff724cdbe61d9a81559ebe379c",
+      "blob": "21d554da76de9bc829d36aada02b414659b98dc4"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/parameter-prefix-01/final-normal-debug-regression.log",
+      "mode": "100644",
+      "bytes": 1860,
+      "sha256": "bc3518b90651195d77dae90e6f6523eaa2ef27762f89bdcbadee80e3eea3f324",
+      "blob": "32ab713bfe96c7a1ceb4ef4a978766b846183bd8"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/parameter-prefix-01/kernel-retry.log",
+      "mode": "100644",
+      "bytes": 1306,
+      "sha256": "8e5e7bf3b749611c8d1e0ca8cf85fc0ee3c4cdce27921327e6a60b364bf541f5",
+      "blob": "151bb463e3be14fabc2cf035b310a16ea91315bb"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/parameter-prefix-01/kernel.log",
+      "mode": "100644",
+      "bytes": 1576,
+      "sha256": "6dc5f155fbeebfff314c0b4e291dc2de3c5ff21560a60e3b5eab5c76b1ed363c",
+      "blob": "786def492eedbf672668ba4a8d7679879c06057e"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/parameter-prefix-01/normal-debug-pilot.log",
+      "mode": "100644",
+      "bytes": 1099,
+      "sha256": "4619f75685dadf33a4a3e96220e3a28a258c3454d3cfd045065b05b4dd6129db",
+      "blob": "c1596ea94110f6b1dee411704d51581f35cf6a31"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/parameter-prefix-01/normal-debug-regression.log",
+      "mode": "100644",
+      "bytes": 1860,
+      "sha256": "532380ac60544fca008b6ce014e08935f804e44967067513933042c894d0ca13",
+      "blob": "8c4729668fad9fb2cd50fa2e673b7a62c7a9dc0f"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/parameter-prefix-01/regression.log",
+      "mode": "100644",
+      "bytes": 998,
+      "sha256": "265754ec56005b6881bde230c91da19f2a6d4db0961998f49aaf1d322077b744",
+      "blob": "d472b7e3a9cbb31d2e4b0a8d6c8a2c686ab1696d"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/parameter-prefix-01/results.json",
+      "mode": "100644",
+      "bytes": 2057,
+      "sha256": "0062d9b2284e55d3c0310c57bf795395e196087ec2f0b3c94b4720f34759ec3a",
+      "blob": "9009eaf5fd918a878f25c1f9273102dc7a6e7831"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-02/java-0.log",
+      "mode": "100644",
+      "bytes": 300,
+      "sha256": "8c80611ce880a4f7d9cd63c0c4c80ed1136bb72d2eb043226e9487fb136eccb0",
+      "blob": "38fe86bd95a97a67fdb074f4b7c3c2ff02b47409"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-02/java-1.log",
+      "mode": "100644",
+      "bytes": 300,
+      "sha256": "937a80569d621292d385447a1142a7513b823d4cf80601c442d8b1179368e41d",
+      "blob": "920642868c53787935f2011014182fedda3e8117"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-02/java-build.log",
+      "mode": "100644",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-02/java-version.log",
+      "mode": "100644",
+      "bytes": 191,
+      "sha256": "2399c46e5beb1ddea77b2e195f188784224a6bcbe96c55b54f8bcb0b26ed21bb",
+      "blob": "ee48becc3f5f3f69026632e3b81365216c454f8a"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-02/python-0.log",
+      "mode": "100644",
+      "bytes": 306,
+      "sha256": "6e532e68e9357f9ddbeb99aaa59c2ff7265f5cdc4d39248cf08848a999895d86",
+      "blob": "e8e0549647003c8b862095ebb2d7c8438ce65563"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-02/python-1.log",
+      "mode": "100644",
+      "bytes": 306,
+      "sha256": "554cd362852baf64ef1fcdd2c35b8912e3c16620c566569ad6501bae77f69e04",
+      "blob": "6e60ed40071c9fde1200d291645b0d8b37d2601b"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-02/python-version.log",
+      "mode": "100644",
+      "bytes": 15,
+      "sha256": "8eea2bd52b89a2bd9e3d040b6d16f5164ab656ba74b7f9a1e5c9547a480d2577",
+      "blob": "d2e89212a3cc4e26fb402855cde815b3ea59b79c"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-02/results.json",
+      "mode": "100644",
+      "bytes": 17849,
+      "sha256": "109cbbdfa723b04cd77e2ee65d98b56edccbf3df28ee742cc77203169c15347c",
+      "blob": "160e4796129955ccc89bf6e159a6cc56d2074aed"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-02/telos-check.log",
+      "mode": "100644",
+      "bytes": 253,
+      "sha256": "9c47ee066c64cf88c8a551d9603ff4a96743c4bb6a1cf03f6ee05f4f933b10a8",
+      "blob": "4a39f26a26b7f91cdecb961ed7d829e197b4cc22"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-02/telos-version.log",
+      "mode": "100644",
+      "bytes": 58,
+      "sha256": "3344a00e6a2c82c1bdd891cb2141edc5119e234176aaa3bd4c14283c5ecffd7d",
+      "blob": "bc8ca86dc806d958884b877fa963e103c2e352bf"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-03/java-0.log",
+      "mode": "100644",
+      "bytes": 300,
+      "sha256": "ab46de20fe73ebd8f7863d765dcc3a462e620eadbee11e457fbff7b58b5919c3",
+      "blob": "054a9d3131aa26dc5835061c19ddbfaa9bb95b32"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-03/java-1.log",
+      "mode": "100644",
+      "bytes": 300,
+      "sha256": "5ecd1badccb37047e7f7d00d4a81cb0ae3b7da28579e45e5e3cba737db989ac8",
+      "blob": "0eef55890b77cd37ce0add1422b3b308608b4a29"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-03/java-build.log",
+      "mode": "100644",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-03/java-version.log",
+      "mode": "100644",
+      "bytes": 191,
+      "sha256": "2399c46e5beb1ddea77b2e195f188784224a6bcbe96c55b54f8bcb0b26ed21bb",
+      "blob": "ee48becc3f5f3f69026632e3b81365216c454f8a"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-03/python-0.log",
+      "mode": "100644",
+      "bytes": 306,
+      "sha256": "b8f363e2a59573bdf8a5a25d2eae2451d642cb840c440b1fb76a5924183ab529",
+      "blob": "6ec831d53ee27f74244ef4bcf8ff48a3cb0ef406"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-03/python-1.log",
+      "mode": "100644",
+      "bytes": 306,
+      "sha256": "8b30e174861425abf708a6482ba283103bbff8b74cf50ae204efbb847fe8fbd3",
+      "blob": "5ffb6f441b355dbda60f5dff2fa2c96f8feebb90"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-03/python-version.log",
+      "mode": "100644",
+      "bytes": 15,
+      "sha256": "8eea2bd52b89a2bd9e3d040b6d16f5164ab656ba74b7f9a1e5c9547a480d2577",
+      "blob": "d2e89212a3cc4e26fb402855cde815b3ea59b79c"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-03/results.json",
+      "mode": "100644",
+      "bytes": 17882,
+      "sha256": "21ad71f3b30be472762ebecfc87cf3ec1b9545829ce82fb5d26451d0656147f8",
+      "blob": "d7957a30663b1efb069865b4b7f7c73a35b40746"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-03/telos-0.log",
+      "mode": "100644",
+      "bytes": 161,
+      "sha256": "f73e12b44eb697c7a8fb735838f5e3e59cd3fec29566aa0d661235177782b9b6",
+      "blob": "d81eee91f183aee86bb5cd2389214e47b7451b2f"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-03/telos-build.log",
+      "mode": "100644",
+      "bytes": 92,
+      "sha256": "559441c3a6bc759a39d5057f249ac1d23b812d8c0abf036e1e4ce4d0260814c5",
+      "blob": "e2dd824db9e7e23dbdda71e157c10b37f42b5d68"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-03/telos-check.log",
+      "mode": "100644",
+      "bytes": 23,
+      "sha256": "9aea036f7a6b64f051934709967cec111b714a09f4782258fc79dcc778afb397",
+      "blob": "12bbe30ded14d8eb762d6d8f75e46809a59e243d"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-03/telos-version.log",
+      "mode": "100644",
+      "bytes": 58,
+      "sha256": "3344a00e6a2c82c1bdd891cb2141edc5119e234176aaa3bd4c14283c5ecffd7d",
+      "blob": "bc8ca86dc806d958884b877fa963e103c2e352bf"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-04/java-0.log",
+      "mode": "100644",
+      "bytes": 305,
+      "sha256": "9a3a37189f144e532c911080e1c8a7d0e8af0c4a3c48928660159a1f58ccd209",
+      "blob": "1c4b908b643fed118b58a2dd46a8ae3edabb021f"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-04/java-1.log",
+      "mode": "100644",
+      "bytes": 301,
+      "sha256": "9b06341201d41aca691281aed7f5a52e2d41bd6693d1ca97c574ea03bc67a79c",
+      "blob": "f19ddc585757b4516887b141e8a4e5213cfd1722"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-04/java-build.log",
+      "mode": "100644",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-04/java-version.log",
+      "mode": "100644",
+      "bytes": 191,
+      "sha256": "2399c46e5beb1ddea77b2e195f188784224a6bcbe96c55b54f8bcb0b26ed21bb",
+      "blob": "ee48becc3f5f3f69026632e3b81365216c454f8a"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-04/python-0.log",
+      "mode": "100644",
+      "bytes": 306,
+      "sha256": "0e3ae5bb7e437b5cfae6288f23f70a036e10498f08154b1f3c5db5cd193a4641",
+      "blob": "0ad267eddca811831bc62a6433a7548c22685317"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-04/python-1.log",
+      "mode": "100644",
+      "bytes": 306,
+      "sha256": "27cb0792f721fa0b95a57bbceb25008e0e70cf07a74392427c72d24ea7dc3457",
+      "blob": "853f8544f6daf9a0efeeecc469fc47e91c4cea70"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-04/python-version.log",
+      "mode": "100644",
+      "bytes": 15,
+      "sha256": "8eea2bd52b89a2bd9e3d040b6d16f5164ab656ba74b7f9a1e5c9547a480d2577",
+      "blob": "d2e89212a3cc4e26fb402855cde815b3ea59b79c"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-04/results.json",
+      "mode": "100644",
+      "bytes": 21659,
+      "sha256": "472b87c888305f8de6d90eeb47bda5812709536690a508a3430817ea429b0bc7",
+      "blob": "67824bdda1376c7d5c5c7b03b5cd92bcfaba1321"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-04/telos-0.log",
+      "mode": "100644",
+      "bytes": 324,
+      "sha256": "f8f80d96c0303f4233faf2bb7c3defda8f4246b9b22aa87c7b59699f3cf61578",
+      "blob": "2d0072662efea8c9e68bf8a6e3cdd03b1c7e61ff"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-04/telos-1.log",
+      "mode": "100644",
+      "bytes": 322,
+      "sha256": "8d4515471c2c7441eb392ca4123c8c9dacab10ded17d3672d4f374f3716eab2f",
+      "blob": "c95ead0a7c2fafe7557ef719d7f2a307c837f996"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-04/telos-build.log",
+      "mode": "100644",
+      "bytes": 92,
+      "sha256": "b3be6b9fa809ea4336302ad65b24a213339be53ea8d71a80542d578ac38da6bd",
+      "blob": "24b20bdeab5f1ebbf4831b8756bfa63639daf20d"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-04/telos-check.log",
+      "mode": "100644",
+      "bytes": 23,
+      "sha256": "9aea036f7a6b64f051934709967cec111b714a09f4782258fc79dcc778afb397",
+      "blob": "12bbe30ded14d8eb762d6d8f75e46809a59e243d"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/pilot-04/telos-version.log",
+      "mode": "100644",
+      "bytes": 58,
+      "sha256": "3344a00e6a2c82c1bdd891cb2141edc5119e234176aaa3bd4c14283c5ecffd7d",
+      "blob": "bc8ca86dc806d958884b877fa963e103c2e352bf"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/profile-01/README.md",
+      "mode": "100644",
+      "bytes": 4860,
+      "sha256": "d64cde7b587883e6a9deca69e879c0ab5748554a48e8d7f0c0b734b9eaaa7727",
+      "blob": "5ac0a4e72f2761723022506bed0f24035cdcba8e"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/profile-01/attribution-tests.log",
+      "mode": "100644",
+      "bytes": 413,
+      "sha256": "6d92d812580ffa7729fae5415ceeb07655ade529f6df372efc39f8e3cdadfc60",
+      "blob": "c008a930634e1b591ced5b8e35233c1be939529a"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/profile-01/attribution.json",
+      "mode": "100644",
+      "bytes": 1033,
+      "sha256": "ea4291ec1f2da2906b6564dbb5490ff326619569d3c240e9a9fae88e3449edea",
+      "blob": "a5dccfcc5579a6c4dd22e86b8149f351c8d60f0b"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/profile-01/counter-cli-check.log",
+      "mode": "100644",
+      "bytes": 1970,
+      "sha256": "af2ed380e171dfc4f56a31e302fe3a5eefea5adc950287224df2f13725b9acc8",
+      "blob": "51efdc6b3bb4f2e6c3040ec5134e23bb1c7e8586"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/profile-01/native-transform-build.log",
+      "mode": "100644",
+      "bytes": 94,
+      "sha256": "c2036ab3b4e3c5e31683c3d20b541153b08391bdd9fc02ef87933b1963ea539b",
+      "blob": "f4cebe2a7b6b61d32398155486c5c8686a598338"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/profile-01/native-transform-check.log",
+      "mode": "100644",
+      "bytes": 23,
+      "sha256": "9aea036f7a6b64f051934709967cec111b714a09f4782258fc79dcc778afb397",
+      "blob": "12bbe30ded14d8eb762d6d8f75e46809a59e243d"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/profile-01/native-transform-run.log",
+      "mode": "100644",
+      "bytes": 67,
+      "sha256": "c1df0ae5aafdcb53bf1e62b973491b3350dca4d47e72bdbea077ad6f9153bd84",
+      "blob": "4ca233ac9782163752219d6e3d5fb6a6dd0d82c8"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/profile-01/native-transform-sample.txt",
+      "mode": "100644",
+      "bytes": 2814596,
+      "sha256": "7f755f9a378ab39b0d2cc6125fa9d609b727ad34444c1c2dd39e11cb3f4a5084",
+      "blob": "78a7cc917c9d911e5fe31d431ab642e87d8312b2"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/profile-01/native-transform-sampler.log",
+      "mode": "100644",
+      "bytes": 342,
+      "sha256": "abdf291113edf8f6b5508028ab1fdde79d81a1cd7ef03ca509211ac53b7dfb57",
+      "blob": "726ce0c8c1e610f396e616ccb00c4121dbe3a114"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/profile-01/native-transform.telos",
+      "mode": "100644",
+      "bytes": 1770,
+      "sha256": "cdd6836acd52e5eccd54bcb6b0a2088d3f43c2b50eb200571d55a1efff197736",
+      "blob": "7d16d9f5d1356b7c7c7cafed2071379ebc77b743"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/profile-01/refinement-kernel.log",
+      "mode": "100644",
+      "bytes": 617,
+      "sha256": "cbfc37cf90854874daf602495e93bea456129335ba17b75d8948d2f3471372d0",
+      "blob": "c816e0e51a0e610f94338114031970f359e45413"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/profile-01/refinement-regression.log",
+      "mode": "100644",
+      "bytes": 1049,
+      "sha256": "e3f7562ddedc6ebf74c78225fc646469a90c3cac5390ddf4c675348ea6bb65b8",
+      "blob": "0b15891dc5b7d2cc57cf18469f12143972742a4f"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/profile-01/results.json",
+      "mode": "100644",
+      "bytes": 4925,
+      "sha256": "511373464e3d5b48faf13e71c542aaa8c01320b64dee7b1e311325f9dcb995ef",
+      "blob": "c4cba6b7df9e92d47310f90df31c26161e03daf5"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/profile-01/typed-replication-build.log",
+      "mode": "100644",
+      "bytes": 94,
+      "sha256": "a963042c60ee834ff76c4dead7b231dac426488bc7179825e8740632635acdc4",
+      "blob": "d6cefd78fefb37a6013245cdcfb4a55c9cbf0562"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/profile-01/typed-replication-check.log",
+      "mode": "100644",
+      "bytes": 23,
+      "sha256": "9aea036f7a6b64f051934709967cec111b714a09f4782258fc79dcc778afb397",
+      "blob": "12bbe30ded14d8eb762d6d8f75e46809a59e243d"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/profile-01/typed-replication-run.log",
+      "mode": "100644",
+      "bytes": 76,
+      "sha256": "ad4e9c300d4763d225ebcb24059a62bd83d4c4eb22d802e31df4b89dd734b6d7",
+      "blob": "48b0f9ec97d21dc7360fea4eecf755dc7b96e844"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/profile-01/typed-replication-sample.txt",
+      "mode": "100644",
+      "bytes": 1599249,
+      "sha256": "796a47abdcb3588b017ce2e450d00307ab4ed45e4fa7480bc72a4f51e9f3e47f",
+      "blob": "7bfc9faeb390dc144e5efeed53228756a3a83fbb"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/profile-01/typed-replication-sampler.log",
+      "mode": "100644",
+      "bytes": 343,
+      "sha256": "d147dd1d24e6a1b2574b1edea2d92789485f87f6c3e90eb3e8b71e575fe445b9",
+      "blob": "d217bf242ecef2581c6dc2d0c070d97e71e874fb"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/profile-01/typed-replication.telos",
+      "mode": "100644",
+      "bytes": 1774,
+      "sha256": "9988926c3e17737f9b127e94638d1369b7ee90b73c67913ea676757829b4c2be",
+      "blob": "175955e6742b8686fbe082ab3694cc56eba4420a"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/python-baseline-retry.log",
+      "mode": "100644",
+      "bytes": 7231,
+      "sha256": "e54165b770f13cbab2d3a14ba17a936caacade6a457f2e971f44d57088b19a4a",
+      "blob": "64d2b053b5cf3073253564a194906925cdd51904"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/python-baseline.log",
+      "mode": "100644",
+      "bytes": 1646,
+      "sha256": "83e4218d1ad728dbcbc04b3a45a1ca60f48ef56ada2d28f6049728ffbfa64e39",
+      "blob": "816769668856ab8f4ef2aa2493b2bb86ed27b9d1"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/selective-delta.json",
+      "mode": "100644",
+      "bytes": 789,
+      "sha256": "2ddd59c83ab6e116c50f0923925a3185d90a26bf136c28fa42431a80dd18bab8",
+      "blob": "b1e6ab3a416045cf1c625c5a473b9d78fc4f4cf5"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/selective-delta.patch",
+      "mode": "100644",
+      "bytes": 21349,
+      "sha256": "24d7969cabf5cb6294bb80dda3248a979236e83ba3ba9889976fa9713923aa98",
+      "blob": "cb00d662f5dcce6fccfe14b6e775e80ff296faa2"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/snapshot.json",
+      "mode": "100644",
+      "bytes": 71090,
+      "sha256": "2f18eb6685dc1a3da550d8eec2b9b2dfd5a3e589041a4bd67c6576dcd7b9ee5f",
+      "blob": "7b440aaf9abf5d1b303f9af92f1f014541078db8"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/telos-preserved.log",
+      "mode": "100644",
+      "bytes": 263,
+      "sha256": "8249719727d665e5a408c176f81bbf583a797ae2f384aa10ea49fa2abf741f0e",
+      "blob": "31e47fe89c0a17fcec4618906b9ad9a561ce307f"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/telos-preserved/inputs-subset.json",
+      "mode": "100644",
+      "bytes": 6108,
+      "sha256": "465b9b44d3adaca7ff16824c54faacaf3def4b15e804da215ffca87643eb2ed8",
+      "blob": "af1f1785614c2b9eb42e8d0c9bbe0caeff7e18de"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/telos-preserved/qualified-app-fourth-native.log",
+      "mode": "100644",
+      "bytes": 1502,
+      "sha256": "5a6b12caff785aab449625d44ec062695bd13f116add8b61e80c150be224598f",
+      "blob": "7bf2b55a46968f930c6eb7a59337a38358bd3da3"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/telos-preserved/qualified-app-native.log",
+      "mode": "100644",
+      "bytes": 1501,
+      "sha256": "214c43f38ff64c6c0751e187e155f73d4eb01866a67e17f7d3011256570b2de6",
+      "blob": "11ed711bdaeb6146747f6be8e98004ddea6d1978"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/telos-preserved/qualified-nonidentity-fixed.log",
+      "mode": "100644",
+      "bytes": 1473,
+      "sha256": "a3839f165ecd3be16471b6489a60ca15d637fbb5507190e009bdddc457324aa5",
+      "blob": "f1bf08eed086db8420c9b770975a76d404cd6f96"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/telos-preserved/qualified-nonidentity-nested.log",
+      "mode": "100644",
+      "bytes": 1473,
+      "sha256": "6257a70c7b7259c44d45e4caa747e668c02b59af507e0f1d6dfb1a1808580295",
+      "blob": "ff7d20e0ce531d96c9396856ae6ee464978e0674"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/telos-preserved/qualified-upstream-transform-wrong-result.log",
+      "mode": "100644",
+      "bytes": 1634,
+      "sha256": "6b3f879c26be627652bf2b66184a6b6f324535e272959de20344d9418aeec72f",
+      "blob": "b25a406f395010a7401ca690a75a93e0c2217113"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/telos-preserved/results-subset.json",
+      "mode": "100644",
+      "bytes": 1782,
+      "sha256": "c1802186bdb69b25c667bde28541389871004a08cd52b6d883d0e7de62a9bd7e",
+      "blob": "a509e6478b888d486756ff6ffc1623d3219f8e9f"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/evidence/upstream-reconcile-20261215.json",
+      "mode": "100644",
+      "bytes": 5050,
+      "sha256": "ccf0ac99f781c1d2fdf5a1915b4589657fa263b1a85b8cbc56ff7462035e0e3e",
+      "blob": "8532bfcab1a65b761b2002bf693234a34f74b23f"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/implementation-audit.md",
+      "mode": "100644",
+      "bytes": 8244,
+      "sha256": "f6be876dcc717df91e9e048d1d377cde94242ff7fcc7878969d0b2d5598371c7",
+      "blob": "2b78b75005b8281c03e38cbbb43f13ef16d8004f"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/methodology.md",
+      "mode": "100644",
+      "bytes": 2923,
+      "sha256": "f0ec6266d47e3ab33f471cf37f36ac17a5ced7bfbc240a2814e7fdb4a2a08b07",
+      "blob": "42c96341a2d2ae1b94e8ef3e10f56555997ebcb5"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/profile_native.py",
+      "mode": "100644",
+      "bytes": 6063,
+      "sha256": "1978703c5b947802efe6a4835fb9ac13d0e48c905d611813d9b73952348441cc",
+      "blob": "5352540876b6bb4f17c31176ee08e8ecf0552003"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/qualify-native.sh",
+      "mode": "100755",
+      "bytes": 1501,
+      "sha256": "415a08a646a04b23f6b58950003f74738d1bf8c6182c44f5116182f17716a228",
+      "blob": "5bfee8bf54358358d1ff89f32ed5277c9a7e7013"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/test_attribute_samples.py",
+      "mode": "100644",
+      "bytes": 1556,
+      "sha256": "43037f2e4bcea6cc430aeec32a808ce50e523987df54ea7c75b4abc936827675",
+      "blob": "282e0ec45ba4d8bd9ff8542806d931b7fd68a3f9"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/workloads/Matched.java",
+      "mode": "100644",
+      "bytes": 2188,
+      "sha256": "a6da7ccded6cea52531f5267546fc639c6b6be2a469b40e1b25a42c95cc38404",
+      "blob": "5ff8dfa5fd4db631880cb671c8fcc446cfc80f4a"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/workloads/Mediated.java",
+      "mode": "100644",
+      "bytes": 2440,
+      "sha256": "0356de427d97ba3843fc2251309dfb85c269e2f5b9686b3031804da70b5f9c99",
+      "blob": "2297574ed2dbdac680692ce3ca0b57e625322af1"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/workloads/matched.py",
+      "mode": "100644",
+      "bytes": 1509,
+      "sha256": "53d61477ee7db1e3129adc7a658de092879bf2c5025e9f3552369bf084a10330",
+      "blob": "6e9bf2d49c10f9a127177d80fc26173942cd11d5"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/workloads/matched.telos",
+      "mode": "100644",
+      "bytes": 1750,
+      "sha256": "4819ee67918cb9939a2c5e72419900dd2fb9388e18fa263e557f4fd2b937dbd9",
+      "blob": "be6b05678fff23c004daaf9ddf079d4c43a4dbe3"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/workloads/mediated.py",
+      "mode": "100644",
+      "bytes": 1777,
+      "sha256": "5343e8b3c46fa2f4952915a50faa229e02ac59cb9ef42732d3d4179d5cda611f",
+      "blob": "db269f2931ac642c783d7ce1ea3ba8869a260ea2"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/evaluation/workloads/mediated.telos",
+      "mode": "100644",
+      "bytes": 2457,
+      "sha256": "8530f48c310c37da2d00e4b8850a57f6f35b78957287010775b4b48d3711da49",
+      "blob": "b862b43d27112a6764257d4ae997390d62770c74"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/.gitignore",
+      "mode": "100644",
+      "bytes": 32,
+      "sha256": "7eca7f87cc92dc48ed229306081bfa3553051d8054c8f0badb0beaa85237d50f",
+      "blob": "55bc75337e15fa7ed57bec8b937d536f255e2dc5"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/README.md",
+      "mode": "100644",
+      "bytes": 2620,
+      "sha256": "ba58215ca9d1a41c37f6546c98998888304d4daec6c52b31fd5a116a4f00f943",
+      "blob": "eb60ab8a38678573f67cf09f42b26f3dcb643e60"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/ArgumentMapping.java",
+      "mode": "100644",
+      "bytes": 9072,
+      "sha256": "b24addeb244f78427a671d1d0d1d61143b4605b31155a977b7e1a68deb20b0f8",
+      "blob": "9730ec3cc9c7f202166a1e61fd302630e6bd7f8d"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/ArgumentWitness.java",
+      "mode": "100644",
+      "bytes": 4543,
+      "sha256": "9f240ff9f49c9e5d53fc5b010e9c0ba2f597d3333d6fbebd6169208bdc327607",
+      "blob": "e0a515ac7e77b4a92e925da2bdedf63d124839fc"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/CollapsedSurface.java",
+      "mode": "100644",
+      "bytes": 296,
+      "sha256": "a457af0e937a1286eeb2e99fde7ba9afcbf95749d28bf605167962a767b98200",
+      "blob": "43375c8fd0315db0d766efdc579db3e201dd9a19"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/README.md",
+      "mode": "100644",
+      "bytes": 6201,
+      "sha256": "5de7c6c03106c262a01a7399b0716591bf70cd08dbfaed07935b8f5eb702c18b",
+      "blob": "1b900ed7abe950974f82556c3c85f7e721c1d036"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/WrongLowering.java",
+      "mode": "100644",
+      "bytes": 359,
+      "sha256": "6d449f7614e68fb4047268b921f27121c61c505a6c4f782f7db843b638e8c354",
+      "blob": "9d35e95a3ffe10f1eab73d6a80fb2595334b38de"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/WrongResult.java",
+      "mode": "100644",
+      "bytes": 427,
+      "sha256": "527dc6b94101b62badbe60b5bb01cf0a39092054b07f1d772f1549846b68a9e9",
+      "blob": "d7748e6e5c68ce26c649f9481ca5d8d1e71d50f5"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/argument_mapping.py",
+      "mode": "100644",
+      "bytes": 11586,
+      "sha256": "f5d8b636ad6d1a89069a00276f220c188493d139f05d951130e9f1f2a2eed909",
+      "blob": "5d53a6c4e08a677518d40b329546080ade1929c9"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/collapsed_surface.py",
+      "mode": "100644",
+      "bytes": 497,
+      "sha256": "d57e20b169a79b0c5e4648ae47fe146c3a9c9805b1ca4f927882fc275ac99e02",
+      "blob": "f72e4a4d81c884f25c2ca2ffc3953ffb593dcdcc"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/evidence/inputs.json",
+      "mode": "100644",
+      "bytes": 5975,
+      "sha256": "7d7dd682793f128723e8990f2dd19c83769ccd9b0172e92993e9842cd1cf540e",
+      "blob": "da071622cba5ed294279f77150ed368baf0b4147"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/evidence/results.json",
+      "mode": "100644",
+      "bytes": 1137,
+      "sha256": "68bc02dd310246f8055f75aa961082febbed53afbb4a114634b6e222a44ad17a",
+      "blob": "f094e916328a7ee467342f898eb03904f2151175"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/qualify.py",
+      "mode": "100644",
+      "bytes": 7252,
+      "sha256": "a73c8609cbada43e684957e9870003016d72043e34ad8b1fad214b36ae3918f5",
+      "blob": "0c13b2485e094d7a1eb475f1698691b3c1b0999c"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/test_arguments.py",
+      "mode": "100644",
+      "bytes": 6371,
+      "sha256": "1a5913043d2b3223c7e8efe36bf80f008786d28d238b10812746332100eadbe6",
+      "blob": "156e3146a02f545f6bd8f8f33509138142411848"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/wrong_lowering.py",
+      "mode": "100644",
+      "bytes": 455,
+      "sha256": "30e871fadfbdc83309f5bbb9f2869bdaaa01492de0293f833f2f9d281587cd2e",
+      "blob": "a9dcc5e2807ffd4e4a61bd81e327e8bb078a5a65"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/wrong_result.py",
+      "mode": "100644",
+      "bytes": 585,
+      "sha256": "0674db61b87e971a99629168ca19d9b46af9267859a42bf6b75db8065111ae21",
+      "blob": "65651b9cdce4cb5b5c73547189ca905b44d74ab7"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/wrong_shape.py",
+      "mode": "100644",
+      "bytes": 352,
+      "sha256": "b5e89b13e35149b89c619566f410108e0864c9fc153d9c5416d551ee7631d179",
+      "blob": "4413d36d33b8746d2a548c95e10b60acc7f9e234"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/ContinuationWitness.java",
+      "mode": "100644",
+      "bytes": 10828,
+      "sha256": "1abb4c34126865cbbd07078c2d2fb386473d6b921b1840ce21e615d23dbf500a",
+      "blob": "aa5468dabeac90052ea21409d2d687e1262f0126"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/Continuations.java",
+      "mode": "100644",
+      "bytes": 7370,
+      "sha256": "efad3283c1b0f367f0183b7eded6da2238a3786cab8ce17242896d487cceb9fb",
+      "blob": "9ebd78b0be843b7e62704c68285d18580546f6f4"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/README.md",
+      "mode": "100644",
+      "bytes": 6070,
+      "sha256": "3f0c874bda22558121f5910718312c2f34ce1c2e8916da7511f4f1aeac869c4c",
+      "blob": "ae9ad46f35bdea4c98fb9ae64889041a08c9d42b"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/WrongForward.java",
+      "mode": "100644",
+      "bytes": 436,
+      "sha256": "c59662a059c3a8b312122c38ff115f9cb523d551ea2b48d83bb5432589500f9d",
+      "blob": "e6f456e5ecdebeeb51f12420655630df15a6d169"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/WrongKey.java",
+      "mode": "100644",
+      "bytes": 466,
+      "sha256": "3c8fdc2b78582faba4e2ed8e5d57f95b86955d08175dc62d423fce5ceace94c8",
+      "blob": "6f03e7258d3224b82404a17bd93ce5fdf1fa0fb2"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/WrongNested.java",
+      "mode": "100644",
+      "bytes": 505,
+      "sha256": "1cefa9ef8314cf641bbfa7d04097fdf46e42409a5bdb6d58cd5abf777bcb74b7",
+      "blob": "92f4b1e732c3fce7a3a5799737f882c14b2650de"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/WrongReplacement.java",
+      "mode": "100644",
+      "bytes": 536,
+      "sha256": "b4c739f663546384a7083137b43d5c59e360be2dcd69066982e955e7a26eb20d",
+      "blob": "12263ef78f9c51f1e71fda04e11978406f8c6644"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/continuations.py",
+      "mode": "100644",
+      "bytes": 8023,
+      "sha256": "e5c39f724e926ba22624a1f691e41008dfa6c5180c6961faec91d46d1924eab3",
+      "blob": "584b66b75f0a93e43092652d01ff7115e3675dd7"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/evidence/inputs.json",
+      "mode": "100644",
+      "bytes": 7098,
+      "sha256": "b660e0984e16fa883e60cceff48d9f9ca59d5105b3e2262be92987659f49e3d1",
+      "blob": "604ff303292d573b50678e12b43801be2404320f"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/evidence/results.json",
+      "mode": "100644",
+      "bytes": 1148,
+      "sha256": "52c4a5e9406211280ab8a50829a2d4f9e23d8ea8286f6a297d96a90a8687d40b",
+      "blob": "fd303e23d01bb13df40ecdc7510e6c96b73c7800"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/qualify.py",
+      "mode": "100644",
+      "bytes": 8737,
+      "sha256": "9c2645ffd6c9d392992f460354766bf3bda520a4d16d03dc2e32159d25727367",
+      "blob": "8434ea1d0c3bb58ffc184f0e79c209f51f54ed5f"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/test_continuations.py",
+      "mode": "100644",
+      "bytes": 9016,
+      "sha256": "c02a32d3b815028600d6ae8eb494cf78f9b13f418917e3d40c6ef3dc59137564",
+      "blob": "75f7bc0996fa9660234f96b3b56ad94a861115a0"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/wrong_forward.py",
+      "mode": "100644",
+      "bytes": 349,
+      "sha256": "523e3c849f131a2995806e70e0ca94bc2684da0bb1a162fb1625c447159cd9b5",
+      "blob": "250a746757fe808e8ff63a7094a45b756b52f529"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/wrong_key.py",
+      "mode": "100644",
+      "bytes": 448,
+      "sha256": "a69908f00102802d465564956bb43bfc13287380232e891e5c9e5255bff239c8",
+      "blob": "41eb1489f6ccf9b087f472d5d9eaf3cafefdefb7"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/wrong_nested.py",
+      "mode": "100644",
+      "bytes": 479,
+      "sha256": "7f93da3738e558c59e267dd4fe8fa98ff22e1924059c5fb4c645ea92eccf5575",
+      "blob": "d61283f4434361757ad696cb3001b2b90cf468fe"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/wrong_replacement.py",
+      "mode": "100644",
+      "bytes": 460,
+      "sha256": "9a13d9f144b0c729ca9b8d5e8549feb357a477361140d8a4673913196f49904a",
+      "blob": "ce98a683c91d12084949ac3f283882d6faa5f79a"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/extension/README.md",
+      "mode": "100644",
+      "bytes": 2615,
+      "sha256": "11719c7b727576a8ba87f25ce3f20d675d15801e1669ec14c7acf39c0e3e0b11",
+      "blob": "d13fe4264139f98931cb9caea0bf23da073b840d"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/extension/VectorWitness.java",
+      "mode": "100644",
+      "bytes": 3765,
+      "sha256": "6c76022ee5d10c470eef3c76e976213caa4b216e9dbd961d23651a242c34c496",
+      "blob": "e9d0f4ffe603698d1b666dfa95222c7e27200727"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/extension/evidence/changes.json",
+      "mode": "100644",
+      "bytes": 1047,
+      "sha256": "46370963cffec03568d33157f20bc218976faf756a3403fda0d9fe8f01e66c68",
+      "blob": "1d1d60db8c8eb1343981d15fa487521bb0a7bd5d"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/extension/evidence/inputs.json",
+      "mode": "100644",
+      "bytes": 4834,
+      "sha256": "009929685fb64e0fac1d118ae83e816c92831b2418b4d620339b0a5f137d7b31",
+      "blob": "367fd815626c4fb232108ba3af14804ea53c66ab"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/extension/evidence/java.patch",
+      "mode": "100644",
+      "bytes": 5872,
+      "sha256": "e8426c5a51fbb7219253f7e93d0e125efb0c3826e7f48bd4a2a94a9c61cc1c27",
+      "blob": "505532dba6e927430b3e4617cc5d9a8d2bf9606c"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/extension/evidence/python.patch",
+      "mode": "100644",
+      "bytes": 8683,
+      "sha256": "0f6cc4b889f85b8a7afd379f71fd92d44272edabb5fc7dae4cff9eaa5c262b5a",
+      "blob": "fea78cd0abceaf3199f4faaf486aa3dd4d1cb062"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/extension/extend.py",
+      "mode": "100644",
+      "bytes": 12934,
+      "sha256": "db04dcaff07c20b7798afac57b1ac6dc6bcc081f6b5e65452919401b0da7af00",
+      "blob": "13ce9c4c3ca817faa4ea61d935c846e959d96ff2"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/extension/test_vector.py",
+      "mode": "100644",
+      "bytes": 3624,
+      "sha256": "1cbbeeae1a41e7686aef997e36ffca0cda9e9996a34ea5f265103f5022c9d0a2",
+      "blob": "396603be5fcb335e7de12dea4d9b62df1767c0c1"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/AmbiguousOverload.java",
+      "mode": "100644",
+      "bytes": 515,
+      "sha256": "9d64f422654c6673ceec5e541f3177ea2e36c5b08a48d27ef0904d2f568bdb65",
+      "blob": "78b997b178ef316c53d55a7a6b3a1f5137d86004"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/README.md",
+      "mode": "100644",
+      "bytes": 5684,
+      "sha256": "a8cf67a03e374851dd7674161e1854f120e902e14e7d46f3d5541ef3006cbe88",
+      "blob": "77242329453ecc044de4c6b11053279e27093649"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/Scheduling.java",
+      "mode": "100644",
+      "bytes": 8143,
+      "sha256": "752a2d95e0fd686864d1aa5ff995c150c490fee05d2dd279b12d74437e8a90cb",
+      "blob": "7b51854c04ad57957df8b44822d55979687970e4"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/SchedulingWitness.java",
+      "mode": "100644",
+      "bytes": 5103,
+      "sha256": "45bbd1470318f088b5e727706ae85b27a1be451af2d6311d19f0b59d22efba3a",
+      "blob": "cea5267e4eaa97a41b56a703a8d4abf43ccac9d4"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/WrongArguments.java",
+      "mode": "100644",
+      "bytes": 324,
+      "sha256": "9de2ee850428812d42deb1208123494bf886a63a102eb1c4d98954f4d197e054",
+      "blob": "9c81c48e5a7e44dabe62e1ab2f6cc3682d79cfe9"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/WrongMeet.java",
+      "mode": "100644",
+      "bytes": 330,
+      "sha256": "9b196d83b68f79e420acfe8ec3612ed5332b315face2577a051f2f751b6eb0e1",
+      "blob": "cb5f081d34c8d2ed5a74157978d54cc3c9efde83"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/evidence/inputs.json",
+      "mode": "100644",
+      "bytes": 4834,
+      "sha256": "009929685fb64e0fac1d118ae83e816c92831b2418b4d620339b0a5f137d7b31",
+      "blob": "367fd815626c4fb232108ba3af14804ea53c66ab"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/evidence/results.json",
+      "mode": "100644",
+      "bytes": 1353,
+      "sha256": "091a83f15ee57b3f5e4308978b08bef54510ebc46e65bd06d0e6e7fec938db67",
+      "blob": "360df60b48be1180b86b3dff2a7c6ea60dd68de5"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/mapped_diamond.py",
+      "mode": "100644",
+      "bytes": 788,
+      "sha256": "695fd10c7ec08d28565354a08e284388b2a3e2d26032cdfe94a595268656bbe6",
+      "blob": "712bb7347432255f1cf04b60c98f630aa55f18f2"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/missing_meet.py",
+      "mode": "100644",
+      "bytes": 670,
+      "sha256": "f975eb43b550b2bf9730300f6767db0d42349639af2fa12abcbafa29c3556976",
+      "blob": "2ea5c3e9e31e31eefae6e4cdddeafc29b095081b"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/qualify.py",
+      "mode": "100644",
+      "bytes": 9734,
+      "sha256": "9e61e38555296dac8e58152d486982489b58addceb728f7b110d6156612d4e26",
+      "blob": "7b52787a25e6778a04a86c8fe0421c9221f8b009"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/scheduling.py",
+      "mode": "100644",
+      "bytes": 3182,
+      "sha256": "10a7b029f87ae22a4b1222605fa160b14947b28d374dc5ce651403fdf6ecf010",
+      "blob": "c17cca8b11639e307ac8b5a866f2c19a568161f3"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/scheduling_core.py",
+      "mode": "100644",
+      "bytes": 4887,
+      "sha256": "8c415feefa8a796e70f812404ddc7e0c1c75a8c7a8abe257ceedd4ad3e93c9de",
+      "blob": "1554022cb4fc8628d95e18a638f5de37c64cbc71"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/scheduling_portable.py",
+      "mode": "100644",
+      "bytes": 1904,
+      "sha256": "e48bd65ef6177e0ffded5cbe5400f37e745698d0e9f8873192f58f2c9224afe9",
+      "blob": "d0b7a4e7f8a7fb8ec318ffaddd92a27419c57c79"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/test_portable.py",
+      "mode": "100644",
+      "bytes": 1452,
+      "sha256": "c7f8fdfaca087d30acc088c0f49cf8a3dba983f732d02e31885dcb12b34ecbf7",
+      "blob": "4c7417ad78462158db3c4ce961f9690a059f4d28"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/test_scheduling.py",
+      "mode": "100644",
+      "bytes": 5328,
+      "sha256": "900a9f30cda90e4e0be69e0289a955ce708d712e7510284d6a4c8f01a78c442a",
+      "blob": "7e217a8877bd356b6b6aa62babf2b2b608b5a6b4"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/wrong_arguments.py",
+      "mode": "100644",
+      "bytes": 310,
+      "sha256": "b1c3dd48391c9c55a39204e0f51fe723856d4721bc745159da5fc7d0c0e121e9",
+      "blob": "8956b6e359f77001888c85a87268695d84d5f254"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/wrong_meet.py",
+      "mode": "100644",
+      "bytes": 290,
+      "sha256": "09b1a5e93094b52cd8616d7794bc3fc1a85a5fab676dcbf4c54c35cd70f082c0",
+      "blob": "61c999de853cddd7cb6efc73f47da02adc2e6dda"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/surface/GenerateSurface.java",
+      "mode": "100644",
+      "bytes": 4523,
+      "sha256": "0040a637e3dbb7a2fba16fa5025a2b43450010abe7808690446c52e78bca1eb4",
+      "blob": "af2c782fed4eaa5a309e5414d6dbf0081dfce4eb"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/surface/GeneratedNegative.java",
+      "mode": "100644",
+      "bytes": 451,
+      "sha256": "dcb660d5af2e0570603df6de0a57aab87b6705fa1812d8bdec9ebfebb945350a",
+      "blob": "4fbd418e660d00700872d5fdc7a3cb0bce85b68c"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/surface/GeneratedVectorWitness.java",
+      "mode": "100644",
+      "bytes": 1267,
+      "sha256": "72d4cbf8dfc86ce8157f5bba5a8673bd3f9e26c3a1972b52fd91141984032c65",
+      "blob": "8fa68525538da7a7d324bb2643311388507bff92"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/surface/GeneratedWitness.java",
+      "mode": "100644",
+      "bytes": 1483,
+      "sha256": "a7824ec613a1205ce621ecabadfcefea9b5ae44852b2006b255507a708110697",
+      "blob": "672172b79a5ea727c64815e24b1aa598016de093"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/surface/README.md",
+      "mode": "100644",
+      "bytes": 3382,
+      "sha256": "578bbbd7478a7e740f0527671641ab3fe176c999c39983f0606d5792b3de9a9a",
+      "blob": "ad41d6dea8c4440c5ccca3023f03cf37cb2d8f5b"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/surface/evidence/inputs.json",
+      "mode": "100644",
+      "bytes": 4834,
+      "sha256": "009929685fb64e0fac1d118ae83e816c92831b2418b4d620339b0a5f137d7b31",
+      "blob": "367fd815626c4fb232108ba3af14804ea53c66ab"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/surface/evidence/java-3/MappedDecorator.java",
+      "mode": "100644",
+      "bytes": 1327,
+      "sha256": "3ab864cb1ebc70bf137a62b20145521c4f61e399db2a1ad59874b02dcea127aa",
+      "blob": "1e2711ff740f8dea92b5bf7f0e3a6c745e61e9cc"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/surface/evidence/java-3/MappedService.java",
+      "mode": "100644",
+      "bytes": 560,
+      "sha256": "e58d724ec292d80aa3bfd2ed473c40dca559fc0498cbec7065e7aa52e8fc4ec6",
+      "blob": "29534978533b61f012d9a50c2c12a23b1ff57e63"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/surface/evidence/java-4/MappedDecorator.java",
+      "mode": "100644",
+      "bytes": 1615,
+      "sha256": "92bfd55250f827ffcf5a911293480321461d6422268655cb84f3890ab7dbabea",
+      "blob": "312d0c8836bee566d8de4fbc231a5d417c5b4c0f"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/surface/evidence/java-4/MappedService.java",
+      "mode": "100644",
+      "bytes": 687,
+      "sha256": "e8b44faac46de6bbcf78a1b8795cdfd33453dfe690caaee5ce36b25eb031d923",
+      "blob": "070b6d07b037eb7d8cadd664001322ff562f9af9"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/surface/evidence/results.json",
+      "mode": "100644",
+      "bytes": 211,
+      "sha256": "f58e6a5238617d4c118470d71d738c0b133ae7d9a323952af285a5565b40ce1d",
+      "blob": "60baa3e991c08d00b62512599dfef1849ebb5ada"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/surface/inferred_surface.py",
+      "mode": "100644",
+      "bytes": 2638,
+      "sha256": "9c1395f429805d6f760862fd8e887b9fedef0b547b8844183d46be910e2926c1",
+      "blob": "e6327882f917532be8bafc2abe5b791ea8f35bd4"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/surface/qualify.py",
+      "mode": "100644",
+      "bytes": 6861,
+      "sha256": "5f2c060c3912d61116a36e5b84acb9153bf89ef73e8c387075bfc34a63f02baa",
+      "blob": "08b5b59e076807ec2f9d3ea3f73962f0d54070b4"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/.editorconfig",
+      "mode": "100644",
+      "bytes": 239,
+      "sha256": "cfb3aec718a764de21694d1f1a949fc8e65670ae80864bb3bfd9cbdb0041a2bb",
+      "blob": "2bade1bfd5e69b199bf935e9a1ed928e0c282257"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/.gitignore",
+      "mode": "100644",
+      "bytes": 29,
+      "sha256": "14431cd334c57280e2163adc4985f8c605c2308869d780e08b25d19c3a90e8dc",
+      "blob": "61a56f7e74225de8152e6c8b11150c32a10a9d50"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/README.md",
+      "mode": "100644",
+      "bytes": 5052,
+      "sha256": "7d0931e160a3817f5a3d545ab05a881161b7d673823b8db3c663a2a691ece744",
+      "blob": "5fc41c36ee0ad0294833864eb4ab3443ac7d3adb"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/negative/BroadOverload.java",
+      "mode": "100644",
+      "bytes": 530,
+      "sha256": "0b31f5e0ff376da1229e61ca3a435806748407721b9daf910f101b029c8c4856",
+      "blob": "7a2ee6664f6a2ac2faea05a543bc68b05ce2d12f"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/negative/MixedTypedResult.java",
+      "mode": "100644",
+      "bytes": 606,
+      "sha256": "b74e5162fbaab4a2545a650f1ae20667698a4b9a0f08681df1e83efc4545ae52",
+      "blob": "7c52348b5da639f4ebac79913757789ed8a9f0f3"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/negative/WrongDeferredResult.java",
+      "mode": "100644",
+      "bytes": 693,
+      "sha256": "37139ebd1f950988c95165917ce42e1139a0f358bcbc2e26d1a644c3fefca3a1",
+      "blob": "3084c4b44ebe5578ac68c698cedb7551425e4442"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/negative/WrongOperationResult.java",
+      "mode": "100644",
+      "bytes": 537,
+      "sha256": "5a914c3aac47a26cc229038904f84c7024b51b10b5f8f1ceee04227118b4f203",
+      "blob": "4e5f102bc50f71dd49f14fa582004e46f3b1ee86"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/pom.xml",
+      "mode": "100644",
+      "bytes": 796,
+      "sha256": "17127e30f0debb1bda2124cb68194dd2627fc98897fdd458ea5c4b8a66d3ed1f",
+      "blob": "3ee6f25d5db0249655af02a761a8688fe81b530c"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/src/main/java/aegis/Capabilities.java",
+      "mode": "100644",
+      "bytes": 5386,
+      "sha256": "6edd1d5c33b6667d6e21187fc9a6cbc0ba15d3e3c3a46e2c225fb529be487353",
+      "blob": "f3d5d69ba09373a2f0a756ceca0004cd41468e45"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/src/main/java/aegis/Domain.java",
+      "mode": "100644",
+      "bytes": 11303,
+      "sha256": "8fe004b706be7e190a8bfd935360d3a797fa5e8c69d09b2d9e292a1bdc42680c",
+      "blob": "2e113be00ad66139f580f7cd8a8f7263fcbb83c7"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/src/main/java/aegis/Main.java",
+      "mode": "100644",
+      "bytes": 17740,
+      "sha256": "45bfd7cf576016e568413cde18f23e66b3f54ee60068e982ad7864407d3f3462",
+      "blob": "ec77f795056ff11dbd0b9a4099c36e647d5e7658"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/src/main/java/aegis/Reflective.java",
+      "mode": "100644",
+      "bytes": 9471,
+      "sha256": "e8fe2bddb983a49013af2bd5272d08b0a00c04e1512f93515689c4e469e08872",
+      "blob": "f4673b36629d0ae79ed7a48742bba7eafd8dd4b6"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/src/main/java/aegis/ReplicatedService.java",
+      "mode": "100644",
+      "bytes": 1997,
+      "sha256": "a0a7c0cfb99ce9814de850a0265c7c21d2387d9f4d991f932f8caaa1a7a866af",
+      "blob": "5e67653fc1d633862d80fb8e304ee9491faec8bb"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/src/main/java/aegis/Typed.java",
+      "mode": "100644",
+      "bytes": 9649,
+      "sha256": "8d5141444935c3b7822b0a4b690d4215c775881ac12540945f350f662c89698b",
+      "blob": "5cbae510c79f01c92c6afd7c3b770025f7b8509f"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/src/main/java/aegis/package-info.java",
+      "mode": "100644",
+      "bytes": 585,
+      "sha256": "3db514880e5bd77b890353101d6e71533bae1e756ec7c5dc66f9ff937636f40e",
+      "blob": "47d813688726e47027c9210126e7d7224c10995e"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/verify.sh",
+      "mode": "100755",
+      "bytes": 969,
+      "sha256": "23ac73d6dbe192b8fed2512a123f49ba007090e9c2e7e27593c63cf4e0b197a1",
+      "blob": "b76dbdb5e0594793fafb54b9c391ab646844f8d9"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/.editorconfig",
+      "mode": "100644",
+      "bytes": 177,
+      "sha256": "dd60291d0834c83ba711b97efc1fba0fec19feac4ea7770c62bfe53a58206c34",
+      "blob": "ce71166aadc44d6fa301098070e2fceffd7a1673"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/.gitignore",
+      "mode": "100644",
+      "bytes": 78,
+      "sha256": "5a95a82afb8bf3a1f9221e03bb30b4c26f794e04d82a89bef541d9bc53758ab0",
+      "blob": "bc17cc6570216ab2ffae0572ba4b7be3209faead"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/README.md",
+      "mode": "100644",
+      "bytes": 4194,
+      "sha256": "7b06066e9012bed5b88785e0057f0cc93efcba713ad3962e2d341cd59fa59f74",
+      "blob": "51246aa13c32e4ae4931305917b3a8b31a2aa602"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/evidence/README.md",
+      "mode": "100644",
+      "bytes": 2525,
+      "sha256": "7d1b96125ae8a3e93455539ce5bed4fe8d6f734ce5114dab003e12438adc56c7",
+      "blob": "98be785ddb99a7630d159311803428b3df9ac7fe"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/pyproject.toml",
+      "mode": "100644",
+      "bytes": 888,
+      "sha256": "c6ee38464aed26f8e807c100880ae0e9bca618c8d679df06f19af792f362719e",
+      "blob": "8a51b5c14fbf9bda79f18bac3e072c6b9d7baa3b"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/src/aegis/__init__.py",
+      "mode": "100644",
+      "bytes": 72,
+      "sha256": "f5e3225fce873d4ba18e260f8217e2d80105ee3ed60f3a1819d4031ae27e4a99",
+      "blob": "dfbf84529c5529cbdca5d52fbcd6463e951e76a4"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/src/aegis/__main__.py",
+      "mode": "100644",
+      "bytes": 2519,
+      "sha256": "da3d2bac3749fc4e19d596646550ec787e70f1d94adc9b499f69ce98ebbfc731",
+      "blob": "b6ea8f264180bb4ab7c5c3c33baadcf6ff25db9f"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/src/aegis/capabilities.py",
+      "mode": "100644",
+      "bytes": 2692,
+      "sha256": "4ef411ec5a7af4cccbea8d4ae9b6747b0405c96104bfb415db60f5918c459f99",
+      "blob": "371d4a0f77efd7ad8527a9170740fcb2949ff9fb"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/src/aegis/dispatch.py",
+      "mode": "100644",
+      "bytes": 1115,
+      "sha256": "ee212bc6d9ef6055936b73e6aa43bf0d474d7bc926206a1cc78912acff4c3238",
+      "blob": "bfc40c38ce4df750d68eafd961a8403f8023fdda"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/src/aegis/domain.py",
+      "mode": "100644",
+      "bytes": 1839,
+      "sha256": "22f172a1823a5b1359a2e2cddcb17a61b1011d436389330ad6b2425ea19deadd",
+      "blob": "ce3aa7333806824f697a41eb5e3d6ae646c8029d"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/src/aegis/mediation/__init__.py",
+      "mode": "100644",
+      "bytes": 68,
+      "sha256": "b0d06aa5ee001d9ec8cc40c53b38adbd981d99e099b660438af774f69cc246fe",
+      "blob": "ea79fbe49fbee9011289379d0a4f2cfb88d83a3f"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/src/aegis/mediation/callable.py",
+      "mode": "100644",
+      "bytes": 724,
+      "sha256": "09b1b33b1c329fc40378b57e3e073fd9a32129b54f237e0a8ebd573997fb8dab",
+      "blob": "196f5f68b962cb0ab548a437923f3b5aecb14af5"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/src/aegis/mediation/correlated.py",
+      "mode": "100644",
+      "bytes": 1562,
+      "sha256": "1150811db1ef85c39fd190e0ed967fa553dcf3915e4cc65de67df5bf3915bce8",
+      "blob": "4e154e1dae8e5749307e4a8290f738f1ac4584f3"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/src/aegis/mediation/decorator.py",
+      "mode": "100644",
+      "bytes": 1742,
+      "sha256": "8ef72d2f3b1666765a0c84ab4806e014e50c7cabf1b87aa9748c732360b2b1f3",
+      "blob": "924585e5877babc276c1b18753d01090450797a5"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/src/aegis/mediation/dynamic.py",
+      "mode": "100644",
+      "bytes": 3652,
+      "sha256": "39b34c97dc2694793c5612aa67f4d82e9b1942d37f5fd6e0efd4448ab0dcb835",
+      "blob": "170c031b2aadc2fe1cc32605c3f8a0c203cbe74d"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/src/aegis/mediation/operations.py",
+      "mode": "100644",
+      "bytes": 2772,
+      "sha256": "e266d673de4eb42d2f2ea23adcb48cfd54eecf074c0e274c1faf7f4f1af6dee9",
+      "blob": "3d3d1f73de867a305eea947db9f1a5dd9555b4ec"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/src/aegis/mediation/validated.py",
+      "mode": "100644",
+      "bytes": 3120,
+      "sha256": "2f921b6d3fff4667c7e4e20c1287121b19e2454858d40a52f86c313038a420c0",
+      "blob": "394213e43dc69cb410b1bcb72b632dab8d22fa26"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/src/aegis/py.typed",
+      "mode": "100644",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/src/aegis/services.py",
+      "mode": "100644",
+      "bytes": 3490,
+      "sha256": "1e962f48f48b7da70c379153edbcb725830e83e9f135cc0ab9a445bdb66b20df",
+      "blob": "d0de5c8dbeeb0014bc23b2467b77abb04f4f0cc7"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/tests/test_aegis.py",
+      "mode": "100644",
+      "bytes": 9480,
+      "sha256": "52b7248789e7fbf60c931b0f73d3e32db9eeda0a24772c4e8ae46c53ed305aee",
+      "blob": "ec622338e053d35d3f2a1c1bb9ffd7d5cdfb1cf4"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/tools/verify_typing.py",
+      "mode": "100644",
+      "bytes": 3508,
+      "sha256": "b93538d238ca896c024421f922731c67f4eb090a02951a18805aeab13d9dabb6",
+      "blob": "17022a7c7d7ed9a7fce47915bef3fda1564e2337"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/typing_tests/negative/mixed_pair.py",
+      "mode": "100644",
+      "bytes": 263,
+      "sha256": "008c53cc8f32f6f2fe427e0cd1b46edd55cfbd27e73cfcb060cc49fcbf967fa0",
+      "blob": "8b3784478a02151ea44bd07a0bb22c310e0d66a7"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/typing_tests/negative/mixed_union.py",
+      "mode": "100644",
+      "bytes": 314,
+      "sha256": "b6bfeaaf3b9e373c35fb79081b26225ad26a7e184a37393a36eea1e702e44eac",
+      "blob": "89ea40e23c4262550fd6da70274aca0250e96623"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/typing_tests/negative/unsupported_job.py",
+      "mode": "100644",
+      "bytes": 210,
+      "sha256": "0aa83788fb6cbebba73fb40384388c9d604a69ecf06312fc65f6b18de9273bdc",
+      "blob": "ba96af7ca778be44dd012d9e5d4075e6671031ac"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/typing_tests/negative/wrong_deferred.py",
+      "mode": "100644",
+      "bytes": 405,
+      "sha256": "f158035dc3271bb0cdd8932b0b9aad457db8e5d7cd2d4b765507accc7d96f43c",
+      "blob": "c5b4552d81121491806f0de4a5eb1b73d6bac5ae"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/typing_tests/negative/wrong_operation.py",
+      "mode": "100644",
+      "bytes": 402,
+      "sha256": "db3f853705987593d14da9d3b3c467884acc4dc5bde4cce4706e20dd3a7e0720",
+      "blob": "0d73d41689c6225cc0856d9bc25e52681a42de49"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/typing_tests/positive/contracts.py",
+      "mode": "100644",
+      "bytes": 1942,
+      "sha256": "e18859473c22bff55b0a6361e36a1f987350398194f86c7e7eeec8eec9e532b0",
+      "blob": "b61de6ca7a0141b611c9bf5a3ff319730c450340"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/typing_tests/probes/inconsistent_overload.py",
+      "mode": "100644",
+      "bytes": 813,
+      "sha256": "66fb6563b9ad6b22758ae0d53d5c859eb0158e21784e1cf33254ac2bcdb31dcd",
+      "blob": "91f48e374995f6089eb75616368d1cc01adffd77"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/typing_tests/probes/overloaded_callable.py",
+      "mode": "100644",
+      "bytes": 926,
+      "sha256": "2131f033ce63491ddac468ecaf67421a34efd53a9bb10200eabdd37ac7d9eaf1",
+      "blob": "be8a5da4a1d9c09053dec47715f747d5ddedd787"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/typing_tests/pyrightconfig.json",
+      "mode": "100644",
+      "bytes": 147,
+      "sha256": "36dca4e8a0df32a8604f873a7cacddbb2a61cc7f160858b493536bce5a8f9395",
+      "blob": "9a78a376f0956e5939a6d943b724739baf7549da"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/uv.lock",
+      "mode": "100644",
+      "bytes": 76903,
+      "sha256": "915736f67dca23efb1897afa8289ca1ec33d6a7eecd668c13cb4ba1cab0bc096",
+      "blob": "9e507f35b0d9e4494e333459e38c6292e24543e3"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/verify.sh",
+      "mode": "100755",
+      "bytes": 313,
+      "sha256": "63ba870db91fd99d4de8de5faf5d2628a34984991673b75abd5d051212793c41",
+      "blob": "5f4624e3cd109ce008f4b178d44012af40c06df7"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/.gitignore",
+      "mode": "100644",
+      "bytes": 31,
+      "sha256": "88961d8b92233a78b616af2ddcd4805ecff763a29a071d32217e1b14c3dfbb12",
+      "blob": "6203b3c77d51d4ddc040a754ab679629b6a6929f"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/Archon.toml",
+      "mode": "100644",
+      "bytes": 115,
+      "sha256": "ca4841daa0731b8944837afdb7cbcfe07de5846ae6b2f75be90c39af4ccf829f",
+      "blob": "b013b378039e01f46bd50422dca5892398dab321"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/README.md",
+      "mode": "100644",
+      "bytes": 11915,
+      "sha256": "ae1bb94414bf699d7dba3922ad041b5dfd46461633922f640d6656112ae03497",
+      "blob": "a0f06acf76b2f3bdbb2ed17903b57aee87caf1f6"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/application-fourth-arm-changes.json",
+      "mode": "100644",
+      "bytes": 252,
+      "sha256": "7a6b0bb532aadb41a637686b2807a782430a7304be12f5898684723c49e9f7ee",
+      "blob": "6a45bca829330f0b4e369e0448e49a6941510b8b"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/application-fourth-arm.patch",
+      "mode": "100644",
+      "bytes": 11170,
+      "sha256": "4ebc3f8e977f02f420016118c5689fe4764576e7649b5f3db60e00be11abc108",
+      "blob": "7a23e9b37dc331aced92e19f5bd9f17dadc67c75"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/argument-map/README.md",
+      "mode": "100644",
+      "bytes": 1583,
+      "sha256": "32873f44c712219220fde742758bb072cf0a6fac9e41b45cb7f089e77ff0cee8",
+      "blob": "7b827ef2ab3c1fca4fad3b2823f784dcc9b27cff"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/argument-map/inputs-first.json",
+      "mode": "100644",
+      "bytes": 7913,
+      "sha256": "72b090a5be08dcf959b0204d85dcf2468724c056359e292f2403692c9d3bae9e",
+      "blob": "f60ca5a2a2a3e008ab7d18dc043639cc3db42600"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/argument-map/inputs-modular.json",
+      "mode": "100644",
+      "bytes": 8430,
+      "sha256": "d52ee458b7a8f7278af29b916cde4c85d932801feca5aca856a4101b2f01d50e",
+      "blob": "b754d08c76fcfa1e9d57f6916c52c9b1043be510"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/argument-map/inputs-strict.json",
+      "mode": "100644",
+      "bytes": 7619,
+      "sha256": "1e7ea5ebb077a4afd4dd3e60025d0ef0977a3245ed70ff528d255b0728088808",
+      "blob": "e6e60d38bb13d4e90a8aa8ca53b4a37ad495ed50"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/argument-map/results-first.json",
+      "mode": "100644",
+      "bytes": 3024,
+      "sha256": "90569b02ea28f0bb1fd854531ef591ceb6ed9f5f0550aa8af70d12b6387cae39",
+      "blob": "4eaf58c76647a87d195777ad61617918f531da49"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/argument-map/results-modular.json",
+      "mode": "100644",
+      "bytes": 1965,
+      "sha256": "953e872a3a9dd40b0914f13817da082c3477c3e131634c795323c926b54465ba",
+      "blob": "6d4d55b1fba3b39615f671e01113099230be05f8"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/argument-map/results-strict.json",
+      "mode": "100644",
+      "bytes": 3026,
+      "sha256": "43109c779bc8af0a22f5d429fec00629da4e71030728a7bfb8e7d02088f5ce7b",
+      "blob": "91dd5eb95254727721ff0dee8f0b99b15c5d348b"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/fourth-arm-changes.json",
+      "mode": "100644",
+      "bytes": 90,
+      "sha256": "98ed5c93bd039ce6d4e0089f034d0b77798f9459650aa6fbd87b7a475ba43598",
+      "blob": "15029b71acc1e4e5b07f07baa42a94734f420f64"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/fourth-arm.patch",
+      "mode": "100644",
+      "bytes": 1457,
+      "sha256": "704754791945e43c6b1e4b626f1c640c45ed4412293adb6e67cd510251ae2c74",
+      "blob": "2fb8022eca4151addbc3069ff5dea2464814f0ea"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/initial-characterization/fourth-arm-changes.json",
+      "mode": "100644",
+      "bytes": 90,
+      "sha256": "98ed5c93bd039ce6d4e0089f034d0b77798f9459650aa6fbd87b7a475ba43598",
+      "blob": "15029b71acc1e4e5b07f07baa42a94734f420f64"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/initial-characterization/fourth-arm.patch",
+      "mode": "100644",
+      "bytes": 1457,
+      "sha256": "704754791945e43c6b1e4b626f1c640c45ed4412293adb6e67cd510251ae2c74",
+      "blob": "2fb8022eca4151addbc3069ff5dea2464814f0ea"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/initial-characterization/inputs.json",
+      "mode": "100644",
+      "bytes": 1753,
+      "sha256": "0489fad9c00a4ac37d46695cb1c6e722001410dd250016eb9720e06fcbe65260",
+      "blob": "3f57f58c0e7bd72775c4b5bca03445009e3450ae"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/initial-characterization/main.telos",
+      "mode": "100644",
+      "bytes": 5525,
+      "sha256": "d0501f28965c0f42120045ca58ca4f40ff4d2cb55e08734b027d6ae249c88418",
+      "blob": "d7e073a253f3c512a9b63da34b6a424025eb3f03"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/initial-characterization/qualify.py",
+      "mode": "100644",
+      "bytes": 8181,
+      "sha256": "39a82238a5544bd60bee3fb6e14e8e142473372f620570cecda1681b9f9e21ee",
+      "blob": "a99ce3c5c00bc3246daf5dfc8772f2cfcdb49eea"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/initial-characterization/results.json",
+      "mode": "100644",
+      "bytes": 5011,
+      "sha256": "690dcfe3ccc6866c5623728a8a88c7571a8685e6e3b7daa7faec6ef58425e926",
+      "blob": "d1ea5c4b3249eb90ce3d5d7ae78226a88d82f7f4"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/inputs-application.json",
+      "mode": "100644",
+      "bytes": 15585,
+      "sha256": "d320bf18331ba86c1626b20fd0b190977373d3d49637da0cee32b8a3e4d800a8",
+      "blob": "cff7feda6f601699c0ebcac209898938c4efe478"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/inputs-subset.json",
+      "mode": "100644",
+      "bytes": 2246,
+      "sha256": "7a403dd1b85643f63cf5f376f6ff9f82f64eb0561f2ea957766150aee3b6c257",
+      "blob": "a6bdd4c6281d2f8f1441cdd39ebae7081123958f"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/inputs.json",
+      "mode": "100644",
+      "bytes": 1753,
+      "sha256": "0489fad9c00a4ac37d46695cb1c6e722001410dd250016eb9720e06fcbe65260",
+      "blob": "3f57f58c0e7bd72775c4b5bca03445009e3450ae"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/native-closure/inputs-characterization.json",
+      "mode": "100644",
+      "bytes": 6132,
+      "sha256": "140b072d5dab167ca44e09ed5dc6a4ba8ec1c461e4fc0532f5f420f82b9abcd2",
+      "blob": "b209ab34463078c865f592c5ef7b53c38c75e3cf"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/native-closure/inputs-final-modular.json",
+      "mode": "100644",
+      "bytes": 6393,
+      "sha256": "d92c8b367621921e802df0f9c7468fa3ef808ee42efebe997ddffc1a18e9953a",
+      "blob": "ae6bbbcce105a54058f6b0eaebbf94f1add460f4"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/native-closure/inputs-strict.json",
+      "mode": "100644",
+      "bytes": 6714,
+      "sha256": "6b001de8508a45acc78d2523cbf098255bd8b6df74ce01c4df8ad245da504d3f",
+      "blob": "e05f9f4b2dcaa871444c146f188265f7e6aa4435"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/native-closure/results-characterization.json",
+      "mode": "100644",
+      "bytes": 2254,
+      "sha256": "ce01ba760f6120976e326dcfe60c015c7ea843e5691a5c801ec266de4779c3e8",
+      "blob": "0d4ef167c7864474240eb180d0dbcdc5847382ab"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/native-closure/results-final-modular.json",
+      "mode": "100644",
+      "bytes": 1629,
+      "sha256": "5d661d2225df54ad3e2ddc61f7c6d23e8d55800b3dbaa3b41de6743614643217",
+      "blob": "ef7662c6f7a5883b9ade6075a74db158e09b2ad9"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/native-closure/results-strict.json",
+      "mode": "100644",
+      "bytes": 2904,
+      "sha256": "f17257343b4139730ba3866e7ee2246b2ed3191063ee7a57f3a5f31893faf3cf",
+      "blob": "c12e404d93bc96b7783fdf5b39f3ea1564be35fa"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/results-application.json",
+      "mode": "100644",
+      "bytes": 3919,
+      "sha256": "a6d12b288c6709311b95b6835954b5d6c51886e83f67becfddf189e13009ba15",
+      "blob": "b440117d030264917ca00b91f2b6dbdcd3e34d93"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/results-subset.json",
+      "mode": "100644",
+      "bytes": 357,
+      "sha256": "f663a1d93fc89dfb1654327b8c1dda6bb48dd6a5ff7c283b242a581e6ffe4a46",
+      "blob": "948ad485538b7a92629d4691d95eb69f351bd13a"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/results.json",
+      "mode": "100644",
+      "bytes": 5011,
+      "sha256": "690dcfe3ccc6866c5623728a8a88c7571a8685e6e3b7daa7faec6ef58425e926",
+      "blob": "d1ea5c4b3249eb90ce3d5d7ae78226a88d82f7f4"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/typed-lowering/README.md",
+      "mode": "100644",
+      "bytes": 5875,
+      "sha256": "4846420d9bd4d4b66025d1d2492453232cc1e923717f8b942745b00c3fc9a1b0",
+      "blob": "bd6f2f86cb8502b2114f69e9e9ecffad276ea428"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/typed-lowering/domain-inputs/inputs-subset.json",
+      "mode": "100644",
+      "bytes": 3877,
+      "sha256": "75cb3569d1cd07d00e1d38318c2c2505f90f7539ae61168e5861b13b12c62039",
+      "blob": "eaaf08e894cf3383c585c841d22f91015f99718e"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/typed-lowering/domain-inputs/results-subset.json",
+      "mode": "100644",
+      "bytes": 684,
+      "sha256": "e505258419c5b9f2da80360eadd96a0f1f377298b92ed4f386fdb23ba9696353",
+      "blob": "8e635f170a16fc27b441740c72004500aeb98717"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/typed-lowering/input-sha256.txt",
+      "mode": "100644",
+      "bytes": 521,
+      "sha256": "2ae2fe46eb2e142babda8b25a4937d9b0fb0c1144621e591032babc0a81a944e",
+      "blob": "88a135b6f1090b7bb6169f93bc67df1cd164632c"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/typed-lowering/inputs-contract.json",
+      "mode": "100644",
+      "bytes": 2246,
+      "sha256": "7a403dd1b85643f63cf5f376f6ff9f82f64eb0561f2ea957766150aee3b6c257",
+      "blob": "a6bdd4c6281d2f8f1441cdd39ebae7081123958f"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/typed-lowering/results-contract.json",
+      "mode": "100644",
+      "bytes": 357,
+      "sha256": "f663a1d93fc89dfb1654327b8c1dda6bb48dd6a5ff7c283b242a581e6ffe4a46",
+      "blob": "948ad485538b7a92629d4691d95eb69f351bd13a"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/typed-lowering/resume-toolchain-sha256.txt",
+      "mode": "100644",
+      "bytes": 284,
+      "sha256": "46fced5b2fcd8d6d9d96aa9710a63cf4aa618d1685ddf6a5d159f35f6218e0ac",
+      "blob": "3820b97b0516a233dcc4ea87a716ea096029f13d"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/typed-lowering/source-native-check.jsonl",
+      "mode": "100644",
+      "bytes": 9403,
+      "sha256": "a629f4844526a260f1784cab804a32e75a6949b7dd63439681c265faf0ee1502",
+      "blob": "8b3d6ce75844aaec42513c43a1f0bb40c741026a"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/typed-lowering/source-probe-check.jsonl",
+      "mode": "100644",
+      "bytes": 3956,
+      "sha256": "bdaf315ca8119f2cb70c694f1d94c9b7e1dad3c2aabdbf82c6e3fab61f4610d2",
+      "blob": "1c0875ce1a883e369655a4785d8e1200c342ad4e"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/typed-lowering/source-probe-destructure.patch",
+      "mode": "100644",
+      "bytes": 1889,
+      "sha256": "133e5e3016a09b274d7006a1ac0a6efb9c719f761122878c35a6bad570d2d5b3",
+      "blob": "8ae3ec288f6850ecad53b477e9a3510af8cf7b08"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/typed-lowering/source-probe-universe.patch",
+      "mode": "100644",
+      "bytes": 1655,
+      "sha256": "6cec0e8295b2653bd9f8344843e745a74877a34c4df4ac13196eae44906c84be",
+      "blob": "0415a195c5b741814f498bca5dfb05ed92aa7079"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/extend_application.py",
+      "mode": "100644",
+      "bytes": 5772,
+      "sha256": "436a842ec5fba37d40d6c73293f7dbc5c4e93fb532fd6ab6c7cd0fd1f5ca4e04",
+      "blob": "7cd6ed683bd0a7db1bc2971b3979419af8bfe448"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/README.md",
+      "mode": "100644",
+      "bytes": 235,
+      "sha256": "037d5ec00d3a690429994a392731e8eabcad4fafb9670781dae2ccd4c0ca4a6a",
+      "blob": "f18a9686423d558bd8062817ae340a70ed405533"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/app-fourth-native.telos",
+      "mode": "100644",
+      "bytes": 1021,
+      "sha256": "7e6b516e8747d44597bd5b2a3fadd155c1dff664b75f5aa5fd98a91079ea7d47",
+      "blob": "b764449112166c6df8c58058569df94d8d4080af"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/app-fourth.telos",
+      "mode": "100644",
+      "bytes": 3085,
+      "sha256": "cce104ec96742a2e46fbdd75babbe10ece975213981b43a14ad61860bdbd4bf3",
+      "blob": "4794ab673a6470b87fafa0890dbd7446f8bf9170"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/app-native-arguments.telos",
+      "mode": "100644",
+      "bytes": 120,
+      "sha256": "e5bacdf21e530706f0ffc9fd28f0edb3feba614ae4f926feca7d46e82a903073",
+      "blob": "c3111b301e6c078e92d78cb65086e63530e6e9fa"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/app-native.telos",
+      "mode": "100644",
+      "bytes": 187,
+      "sha256": "1b00adef58b952f8ab1b0745c8311a4b52dcb3b31b1e9dc9dfd5b24cb44a10f4",
+      "blob": "e61f80de7e3b8c1f2df402ed4b2124dd3c390c65"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/app-typed-inputs.telos",
+      "mode": "100644",
+      "bytes": 3623,
+      "sha256": "cc76f0b01f24edf150b4affb3c155b3ba19a9db8aff2e0141f334f9a263a2b3f",
+      "blob": "010508168247d57bb4ab83e11bc9eee7d9787a1c"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/app-wrong-forward.telos",
+      "mode": "100644",
+      "bytes": 285,
+      "sha256": "247a17783410a8c42d3847fdecf7a3052d44f50a083f16158e76ffae0aabd9a4",
+      "blob": "33a6ecf40f9bee61e50690466f24940fe47b7472"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/app-wrong-key.telos",
+      "mode": "100644",
+      "bytes": 374,
+      "sha256": "e37d1d63bdceeffd776681b90091aa056de84e1b97f7670cad9cc97a548a363d",
+      "blob": "5b09d18553c2afbd3e9493508cd22047262d2169"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/app-wrong-lowering.telos",
+      "mode": "100644",
+      "bytes": 423,
+      "sha256": "b5c1081d91e5ee78d98be99af48f1121608e7aac311f8a78b7038017e8617517",
+      "blob": "7c4fc68efb56e199524adf15a0a4693a9ee6ce45"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/app-wrong-nested.telos",
+      "mode": "100644",
+      "bytes": 505,
+      "sha256": "7bc2d6822a9ce6c054020ac98299fec99824b212225676e3f44fef0b32708b48",
+      "blob": "8f9b963ea4a893ac8df9be43c205d3c9cc9322b6"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/app-wrong-replacement.telos",
+      "mode": "100644",
+      "bytes": 368,
+      "sha256": "0818a41b935baeef7a0551ffd428ab55aa2a28ffb87f3558739dfc1c40874a14",
+      "blob": "973a346178db7abfe8b1bc6e0aa85e9dc86ce7ad"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/app-wrong-result.telos",
+      "mode": "100644",
+      "bytes": 458,
+      "sha256": "bbd93437f05e4a0d388ae1e1e105c0f9ee3539166de93c9d7572d8668bb4800f",
+      "blob": "efb5667273e2a27b132f68a9d424aabe9bae1328"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/app-wrong-union.telos",
+      "mode": "100644",
+      "bytes": 336,
+      "sha256": "a97a670ad417bebf91b1b5ecf3545c576d8b474ddb8cfbf7ada05ab30eea473b",
+      "blob": "63c79a476895290ae8aaea17cd72535d1a2d8e8b"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/capability.telos",
+      "mode": "100644",
+      "bytes": 864,
+      "sha256": "f6b991f787414e351e5c121e2b6848e7f952fc56b41e09cf386b458753408f00",
+      "blob": "b9c3a870068b28824b22ffac59b79528828e2510"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/continuation.telos",
+      "mode": "100644",
+      "bytes": 4657,
+      "sha256": "6d414d45e8898ea6ac94001462a3b80cbba1161cb0542c91f5d29f73e97e05de",
+      "blob": "7d7e5bd45068ca18a6dadae9f397fb20fb980fc6"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/diamond-structural.telos",
+      "mode": "100644",
+      "bytes": 2080,
+      "sha256": "129ab69407f343c3a68b95eb36f690fcb7e00ad5b44b176298415bf45921cb8b",
+      "blob": "e30b7034a4e0c112c2bc914a930983f644c3cdb2"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/diamond.telos",
+      "mode": "100644",
+      "bytes": 1564,
+      "sha256": "f3afc661e2905487522c51132e2890adfaedd06253f36cba7af56f2a99ba1e03",
+      "blob": "672d810cf0439362493a92a71a749135c91e3167"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/direct.telos",
+      "mode": "100644",
+      "bytes": 2988,
+      "sha256": "65de748bf61f74a756a206b9fad0274cb3f415cea8a9009f58127b653af29eb6",
+      "blob": "bc49b13397848147409a5e48482fa4a9c81e37ec"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/fourth-arm.telos",
+      "mode": "100644",
+      "bytes": 6008,
+      "sha256": "be3784233fcf1cc49e577057b1af93f1502a1916b33cc9cf01a9069c2d22585f",
+      "blob": "68f1e3a7c3f43a36db96beb611298cb5aaa2bab9"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/generic-lowering-contract.telos",
+      "mode": "100644",
+      "bytes": 1328,
+      "sha256": "3729616429c0146e28d7c353429ac92cbe67e5fde4bc4f699f7d933f92b6c047",
+      "blob": "591a0213d5fd82b289948550d7ce2bde04228376"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/integrated-native.telos",
+      "mode": "100644",
+      "bytes": 5025,
+      "sha256": "ddcededb3ec21374006dd8e02d84ef796aac0fa8cdbf8a4b05acf602683b9512",
+      "blob": "68d04e1694cb4be89ae2e8078ee7d9612a50361a"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/live-reselection.telos",
+      "mode": "100644",
+      "bytes": 3261,
+      "sha256": "eba51c77befa8f3bad8ed37f8e012feb85314e29a1e26ecfe42d3cf035348384",
+      "blob": "4e403f589df1c34169c4c8f54b290c444c6259f4"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/missing-meet.telos",
+      "mode": "100644",
+      "bytes": 1464,
+      "sha256": "77f910dc010f52fb122aaf611a1e57ac07dd9a7d3c98a47045e5374a420f5427",
+      "blob": "c98e82ccfcc5b1fdfdd89d5602d684c221791e1d"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/native-lowering-gc.telos",
+      "mode": "100644",
+      "bytes": 3278,
+      "sha256": "f76ed647c2f87220cdb2a9769c816c0afd3d236201021898933b943a42804d35",
+      "blob": "caf3c1626a14ed5c9ffce1ff139aab2205a2559f"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/native-lowering-nested.telos",
+      "mode": "100644",
+      "bytes": 3426,
+      "sha256": "46cef685add1974b1e5e342abe3469307aa42f92ef15f7fbdc416a36dba65c8f",
+      "blob": "5c9e54036b78ab7870a5f089fb49479b180f86cf"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/native-lowering-nominal.telos",
+      "mode": "100644",
+      "bytes": 3252,
+      "sha256": "45a585a18144545adb81c0cc46251d3301276b0443871230e94b05ebfc5b430c",
+      "blob": "5232000e8cf7f523d6c38918c44b1dcc307c5a62"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/native-lowering-overloads.telos",
+      "mode": "100644",
+      "bytes": 3175,
+      "sha256": "e6ac4e580ee8606238d02e7992246c29b84631696680afff47488fd4ef72ba29",
+      "blob": "e74ff8e8f93750819874b644c057c8a5dfe26443"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/native-lowering-wrong-mapper.telos",
+      "mode": "100644",
+      "bytes": 3431,
+      "sha256": "c5322c9cbc61e99e44a3b83b88b46dd52c5924d12bd55ee5aae85ad1c2b552ce",
+      "blob": "ef82e77913c460ab901d8c774b6327cf373d7268"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/native-typed-lowering.telos",
+      "mode": "100644",
+      "bytes": 3407,
+      "sha256": "fec3c9d273879d533d6b9b2e7c7ad4f7e41a5a3d2d1f3ff466abec5b7dab7451",
+      "blob": "b0a55e6cfe7e3a26e45434ba6a7d00e24348e170"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/nested-interception.telos",
+      "mode": "100644",
+      "bytes": 4020,
+      "sha256": "a5557c0e204e098a99357744e244de162acff30dc8405225e485f40d680ce046",
+      "blob": "b798b6318effb61c30e953768627b88c8c1abbf1"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/nested-transforming.telos",
+      "mode": "100644",
+      "bytes": 3285,
+      "sha256": "83647523ad23164af9d833a09bf503a701be485a0ac662befa8dfabc752e0910",
+      "blob": "d86390e1f01dec6265a0d5bf03b7668d10626424"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/nonidentity-fixed.telos",
+      "mode": "100644",
+      "bytes": 3779,
+      "sha256": "d12616153b0483e72acb5815365659237993f0c6bb0efffd876db40683cdc122",
+      "blob": "b815a1c726188d93cd35dd9e4c59632e96d1386b"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/nonidentity-map.telos",
+      "mode": "100644",
+      "bytes": 1396,
+      "sha256": "176cc43d78bec2ea95256b2fcb6ed7bc79824b4b9c48d32eae8cca82579ceeb7",
+      "blob": "2faea34fba0c2a903cf9feb77cab7fd7a0a8dcbe"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/nonidentity-nested.telos",
+      "mode": "100644",
+      "bytes": 4193,
+      "sha256": "1b63edb67e8a60427022fdfb90fa87f529a479d49cfe91168de15e95df1b6080",
+      "blob": "deac5eee49770da3eb348b36bafaf826ad7794b6"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/nonidentity-unsupported-generic.telos",
+      "mode": "100644",
+      "bytes": 1433,
+      "sha256": "277c7189c4db9e7787aa94ac838378a9b37d0aaab202857ab38079a29ab70f2d",
+      "blob": "e222bfd9daa9cea474cdbee9269bde677c0978f9"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/transform-structural.telos",
+      "mode": "100644",
+      "bytes": 3973,
+      "sha256": "3147a1aa26eb3c640d0438f60bc25d9bf3d54178bd5f2bf62d1212504562642f",
+      "blob": "3cca1c2bce9caa1a9a4fd710e4a11c0a6fabd9e4"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/upstream-transform-control.telos",
+      "mode": "100644",
+      "bytes": 2129,
+      "sha256": "7a09e9d9bad72b52713fd158111901ddbc56f1b0b2de2a60aedab3f82e7bb230",
+      "blob": "0811945b0009ecd2f4a604ff3ced3e7ac9cf8630"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/upstream-transform-wrong-result.telos",
+      "mode": "100644",
+      "bytes": 2029,
+      "sha256": "3c8921e21909687916c2ef2d909557614878ca675b14c86d20c050b225fabb77",
+      "blob": "e792a377d2bc6ba3b88ca7c27e1b7c8874cadd43"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/wrong-pair.telos",
+      "mode": "100644",
+      "bytes": 2243,
+      "sha256": "70aa1a30f9b457336d7ffa4b4ee89c983cfeebd332e1442b2a36be14485d14ac",
+      "blob": "da9ee215c6a79092ba777bcd63c68949abfc5376"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/wrong-union.telos",
+      "mode": "100644",
+      "bytes": 2229,
+      "sha256": "4c449d5c39faecf83119a914bb5ee2726a679849dfeb1c46fead9640b0619d12",
+      "blob": "ac6dcaa5ef6afbb133eb6892534bd589288d9608"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/qualify.py",
+      "mode": "100644",
+      "bytes": 14042,
+      "sha256": "bdfca49eac83bead036e226d01df2736673f848012e9814d9f8de22a3b8b6ded",
+      "blob": "e4b27fdd1f6bd8dc1bed2da2c7128bade9aa2b06"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/run.sh",
+      "mode": "100755",
+      "bytes": 1072,
+      "sha256": "a48d0346e463ab921190cc75ed36cd4bffded33e79092382c4ea66c9ef236375",
+      "blob": "4b2a64490911140f1b1890b72c3db647d9f2c0d4"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/.telos",
+      "mode": "100644",
+      "bytes": 530,
+      "sha256": "3e5b61fbf5119cb5531987983a7a9b47ad86818c58bbc04a153c217b8ab17903",
+      "blob": "31a0b740c865274be2c885cbe6508fa0d2eab40f"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/assertions.telos",
+      "mode": "100644",
+      "bytes": 616,
+      "sha256": "082b7d6fad3428b220a6b7daf6ca2253065307f9ef8aecc174e6dc5fe093fdd3",
+      "blob": "33c520817aaa650964a3f0ad2ab441f9bb2955b5"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/authority.telos",
+      "mode": "100644",
+      "bytes": 4829,
+      "sha256": "127bbbdf3119d55975309355cd7b27d09ccbc7ebd8cb2b8cd1677956e15f0961",
+      "blob": "f0a7717db324341dfe98087d26b7f145e16522a3"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/broad_gateway.telos",
+      "mode": "100644",
+      "bytes": 7993,
+      "sha256": "8ae291f914891d9eab2ecbb995a48d84c1cf58f608c6131055c8b37d0bbe67e8",
+      "blob": "ee7e1998a88f7f482c6785335b20240cfb1faf8e"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/comparison_workload.telos",
+      "mode": "100644",
+      "bytes": 10476,
+      "sha256": "55529d51da19d01462e3feea14cf159f21e7cc214ca2fbd38bb3014fa34039b3",
+      "blob": "ba8dc62f460abedc118a907c13026a5be097e388"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/domain.telos",
+      "mode": "100644",
+      "bytes": 8515,
+      "sha256": "a63e627960cfefa4e0f64fece5f5b5eef6b30c1aecaae5aa46dcb015af1a8bd9",
+      "blob": "6d82e026e0d0049f21f46b4daafffa1eb243b745"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/gateway.telos",
+      "mode": "100644",
+      "bytes": 11934,
+      "sha256": "db006d1542c1c8c0cbba313b7228740dee64920eed993e3170bccb1abf215846",
+      "blob": "cc21883dd7f168d0bea00a8f284dc0563f7d4c9e"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/interception.telos",
+      "mode": "100644",
+      "bytes": 3957,
+      "sha256": "c71512d38b41ff8e67e316eaac5e39e72f93844d187407b6846ee4ff0b89cc45",
+      "blob": "4338129a472819606f8c5e24578382a7efa4d318"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/main.telos",
+      "mode": "100644",
+      "bytes": 897,
+      "sha256": "a287d83b29bca0279e025b0892ca8c373f1a84eb887df09918a19cc4270c218b",
+      "blob": "1710a30ce8870647f3ae8b8209b3def64a059e10"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/native_arguments.telos",
+      "mode": "100644",
+      "bytes": 4691,
+      "sha256": "13c052feb38cb467e62a6242eace5a1ed6c6500afa33448757c3865c60d628f2",
+      "blob": "613ea37fdfda120dcb023cc071869a867029b3a6"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/native_workload.telos",
+      "mode": "100644",
+      "bytes": 3400,
+      "sha256": "30169cc6a880be56010f7d184f0cee0966cfb245c4e9d0370d4dcb4745ceb554",
+      "blob": "f8a6a6a3404df71f31a831fd0319e34b9f9dc417"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/publication.telos",
+      "mode": "100644",
+      "bytes": 15215,
+      "sha256": "1af4b4436f159044f78a62bd2df186d984da1ffbad8e1f6eeef7fe97e2ffd1f4",
+      "blob": "f3d51f9f7a0351901303e898fee1e1c722556f50"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/replication.telos",
+      "mode": "100644",
+      "bytes": 4067,
+      "sha256": "5d7d021ad7d267953d567b8c8630b230e93ec0101d5d7ddbf4eca9f7a57927f4",
+      "blob": "0c11eb2dbb4c3463c935acbb14aee323ca19cb3d"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/retained.telos",
+      "mode": "100644",
+      "bytes": 7127,
+      "sha256": "4400a4ddffe985f7461f31349eac0646fbf8b0862451f0eb6401ab7f6e5fd7f5",
+      "blob": "e4639fdd6bbe4f6eb82de486f44e5ee50b7aebb9"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/scheduling.telos",
+      "mode": "100644",
+      "bytes": 6977,
+      "sha256": "4ab00d81061419dc2b0ebb8bc7b312ca6f63776485de05d7a4ed59f245edfb3b",
+      "blob": "1a458ed469db879f798d289962349e7faeacb1e9"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/transforming.telos",
+      "mode": "100644",
+      "bytes": 8464,
+      "sha256": "ec8997ab41fd08096f5f38a027920149018a0f7514c084c93bf620ee0abfe09d",
+      "blob": "e3981dd7afb1ffa3378ca527a746d1e46655f4c5"
+    }
+  ]
+}

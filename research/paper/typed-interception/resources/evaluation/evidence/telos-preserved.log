@@ -1,0 +1,6 @@
+app-native: pass (run, exit=0)
+nonidentity-fixed: pass (run, exit=0)
+nonidentity-nested: pass (run, exit=0)
+app-fourth-native: pass (run, exit=0)
+upstream-transform-wrong-result: expected-rejection (run, exit=5)
+Characterization: 5 cases; 0 unexpected; 0 blocked

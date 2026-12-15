@@ -1,0 +1,13 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/telos-producer-fingerprint)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 16.34s
+     Running unittests src/lib.rs (target/debug/deps/telos_core-cb0f88d51d06abf5)
+
+running 1 test
+test typing::relation::tests::relation_parameter_prefix_scaling_pilot ... PREFIX_PILOT unrelated=0 queries=32 cold_ns=4823542 eager_ns=[1320042, 1269208, 1099541, 1034791, 1055375] prefix_ns=[1108042, 1306500, 1088041, 1082542, 1224666]
+PREFIX_PILOT unrelated=128 queries=32 cold_ns=2880584 eager_ns=[56951792, 59337500, 57751459, 54202542, 57490875] prefix_ns=[4540875, 4898083, 5066875, 4507000, 4937959]
+PREFIX_PILOT unrelated=1024 queries=32 cold_ns=14446333 eager_ns=[444442041, 446904917, 445290875, 454534458, 452911125] prefix_ns=[28615709, 28631000, 27942459, 27620333, 29576583]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 760 filtered out; finished in 2.74s
+

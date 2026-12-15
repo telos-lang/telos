@@ -1,0 +1,5 @@
+error: unexpected argument 'mapped_capture_refinement_kernel' found
+
+Usage: cargo test [OPTIONS] [TESTNAME] [-- [ARGS]...]
+
+For more information, try '--help'.

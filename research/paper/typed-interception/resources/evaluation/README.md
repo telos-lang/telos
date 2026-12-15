@@ -77,3 +77,7 @@ See `evidence/profile-01/README.md` for the preserved-driver sampling methodolog
 ## P2 immutable relation parameter prefix
 
 See `evidence/parameter-prefix-01/README.md` and `results.json`. The normal-debug scaling pilot and 18 focused regressions passed. The prefix is used only by the nonidentical mapped-capture refinement path; live hierarchy construction remains unchanged.
+
+## P3 ordered hierarchy prefix
+
+See `evidence/hierarchy-prefix-01/README.md` and `results.json`. The ordered metadata hierarchy retains original first-available parent and first-convertible-template semantics, reads live edges on demand, and passes 20 normal and 3 counter-enabled regressions. The P2 versus P3 synthetic warm-query pilot is qualified; integrated Aegis measurements remain outstanding.
