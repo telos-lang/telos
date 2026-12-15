@@ -1,0 +1,9 @@
+
+running 5 tests
+test compiler::lib::expr::finalized_runtime_read_tests::checked_module_pack_send_preserves_physical_argument_lanes ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::checked_module_pack_substitutes_active_caller_frame ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::checked_module_pack_uses_immutable_local_alias ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::checked_module_pack_rejects_substituted_provider_receiver ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::checked_module_pack_uses_canonical_provider_receiver ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 759 filtered out; finished in 1.73s

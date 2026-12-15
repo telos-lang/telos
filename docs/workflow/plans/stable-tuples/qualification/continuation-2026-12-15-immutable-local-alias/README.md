@@ -38,3 +38,30 @@ qualification is claimed. Broader existing Tuple flow remains separate.
 No release build, source-denied package execution or full corpus. Preserve
 the integration-owner compatibility gate. Use configured sccache and existing
 debug target, CARGO_INCREMENTAL=0 and RUST_MIN_STACK=33554432.
+
+## Final isolated qualification
+
+Source checkpoint 985ce241b72ba0027d1eaec8e78e3089c34cc958.
+The pending status above is superseded by the final debug receipts:
+
+- telos-pack-alias-semantic.log: 1/1 V74 producer codec/relocation test
+  passed, including two forged alias initializer controls and prior
+  literal/projection controls.
+- telos-pack-alias-artifact.log: 4/4 P7 tests passed, including the
+  immutable local alias positive witness and four adversarial substitutions
+  (initializer formal, direct original formal, same-typed spare, forged span).
+- telos-pack-alias-kernel.log: 5/5 source-backed kernel tests passed, including
+  the new actual generic caller-frame replay through let saved = value.
+  This uses the freshly built isolated candidate test binary.
+- 10/10 focused tests in total, not the full suite or full package admission.
+
+The local alias proof is qualified for direct immutable, noncaptured
+entry-formal aliases. No claim for arbitrary initializers, transitive aliases,
+captured locals or composed projection chains rooted at a local alias.
+
+Next: qualify composed getter + RangeSlice chains under the existing checked
+slice result and key authority, then extend the local root profile only with
+explicit source-to-initializer identity and independent executable proof.
+Coordinate portable foreign-provider admission before any schema change.
+
+Receipt logs retain command output; trailing empty lines were removed for git diff --check.
