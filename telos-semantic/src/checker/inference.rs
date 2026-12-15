@@ -1012,7 +1012,7 @@ impl InferenceSession {
     }
 
     /// Returns the root application frame, creating it for standalone callers
-    /// that use an inference session without a [`CheckingContext`].
+    /// that use an inference session without a [`super::context::CheckingContext`].
     pub fn root_frame(&mut self) -> InferenceFrameId {
         if let Some(frame) = self.root_frame {
             return frame;
@@ -5983,9 +5983,17 @@ impl InferenceSession {
         sup: TypeId,
         control: &CheckerControl,
     ) -> Result<bool, Box<InferenceOutcome>> {
-        match control.relation(|budget, cancel| check_subtype_bounded(store, hierarchy, sub, sup, budget, cancel)) {
+        Self::classify_subtype_outcome(control.relation(|budget, cancel| check_subtype_bounded(store, hierarchy, sub, sup, budget, cancel)))
+    }
+
+    // Inference requires a static proof. Runtime obligations do not establish
+    // a negative relation and must not eliminate a candidate substitution.
+    fn classify_subtype_outcome(outcome: RelationOutcome) -> Result<bool, Box<InferenceOutcome>> {
+        match outcome.normalize_refutation() {
             RelationOutcome::Proven { .. } => Ok(true),
-            RelationOutcome::Refuted(_) | RelationOutcome::DynamicBoundary(_) => Ok(false),
+            RelationOutcome::Refuted(_) => Ok(false),
+            RelationOutcome::DynamicBoundary(_) => Err(Box::new(InferenceOutcome::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)))),
+            RelationOutcome::Blocked(BlockReason::BudgetExceeded(report)) => Err(Box::new(InferenceOutcome::BudgetExceeded(report))),
             RelationOutcome::Blocked(reason) => Err(Box::new(InferenceOutcome::Blocked(reason))),
             RelationOutcome::Cancelled => Err(Box::new(InferenceOutcome::Cancelled)),
             RelationOutcome::BudgetExceeded(report) => Err(Box::new(InferenceOutcome::BudgetExceeded(report))),
@@ -7362,6 +7370,26 @@ mod tests {
             .get("generic_inference_constructor_position_actual_width")
             .expect("actual width distribution");
         assert_eq!((actual_width.count, actual_width.sum, actual_width.max), (4, 8, 2));
+    }
+
+    #[test]
+    fn inference_relation_projection_requires_definitive_negative_evidence() {
+        use crate::types::evidence::UnknownReason;
+        use crate::types::outcome::{BlockReason, BudgetKind, BudgetReport, DynamicBoundaryObligation, RelationFailure, RelationOutcome};
+        let mut store = TypeStore::new();
+        let actual = store.unit();
+        let expected = store.never();
+        let classify = InferenceSession::classify_subtype_outcome;
+        assert_eq!(classify(RelationOutcome::proven(())), Ok(true));
+        assert_eq!(classify(RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual, expected })), Ok(false));
+        assert_eq!(classify(RelationOutcome::DynamicBoundary(DynamicBoundaryObligation { reason: "runtime obligation".into() })),
+            Err(Box::new(InferenceOutcome::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)))));
+        assert_eq!(classify(RelationOutcome::Refuted(RelationFailure::DepthExceeded)),
+            Err(Box::new(InferenceOutcome::Blocked(BlockReason::RecursiveFixpoint))));
+        let report = BudgetReport::new(BudgetKind::Steps, 1, 2);
+        assert_eq!(classify(RelationOutcome::Blocked(BlockReason::BudgetExceeded(report.clone()))),
+            Err(Box::new(InferenceOutcome::BudgetExceeded(report))));
+        assert_eq!(classify(RelationOutcome::Cancelled), Err(Box::new(InferenceOutcome::Cancelled)));
     }
 
     #[test]

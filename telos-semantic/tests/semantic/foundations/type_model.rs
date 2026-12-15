@@ -153,6 +153,23 @@ fn cross_store_identity_distinctness() {
 }
 
 #[test]
+fn store_qualified_type_reference_does_not_prove_snapshot_availability() {
+    let committed = TypeStore::new();
+    let mut candidate = committed.clone();
+    let later = candidate.nominal_type(decl("LaterAllocation"));
+    let reference = SnapshotTypeRef::new(candidate.id(), later);
+    assert_eq!(reference.store(), committed.id());
+    assert!(candidate.try_get(reference.id()).is_some());
+    assert!(committed.try_get(reference.id()).is_none());
+
+    let mut independent = committed.fork_from_baseline();
+    let divergent = independent.nominal_type(decl("DivergentAllocation"));
+    assert_eq!(divergent, later, "independent suffixes can reuse numeric indices");
+    assert_ne!(SnapshotTypeRef::new(independent.id(), divergent), reference);
+    assert_ne!(independent.get(divergent), candidate.get(later));
+}
+
+#[test]
 fn relation_outcomes_distinguish_terminal_states() {
     let mut store = TypeStore::new();
     let hier = MapTypeHierarchy::new();

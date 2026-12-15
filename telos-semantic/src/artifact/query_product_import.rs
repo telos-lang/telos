@@ -80,6 +80,12 @@ impl ImportedQueryProducts {
     /// database. T4 owns construction of that database and its surrounding
     /// workspace session; this helper must not overlay artifact authority onto
     /// an unrelated live generation.
+    ///
+    /// Authenticates staged closure and topological order before trusted
+    /// publication in a database transaction. Immutable evidence may already
+    /// be attached despite the absence of local rows.
+    ///
+    /// Architecture: `docs/spec/arch/semantic/queries/query-publication.md`.
     pub(crate) fn publish_into_empty_db(&self, db: &mut SemanticDb) -> Result<(), ArtifactError> {
         if db.query_keys().next().is_some() {
             return Err(invalid("artifact query products require an empty semantic database"));

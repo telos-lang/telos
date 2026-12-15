@@ -1169,6 +1169,10 @@ pub(crate) fn bind_static_arguments(
     }
 }
 
+/// Base strength of the selected target, not the final result proof.
+/// Receiver and relevant return/inference premises can weaken this authority.
+///
+/// Architecture: `docs/spec/arch/semantic/foundations/type-knowledge-and-evidence.md`.
 fn target_base_authority(target: &CallableApplicationTarget) -> EvidenceStatus {
     match target.authority {
         CallTargetAuthority::ExactDispatch | CallTargetAuthority::AbstractContract | CallTargetAuthority::StructuralBuiltin => EvidenceStatus::Established,
@@ -1191,6 +1195,8 @@ fn target_fixed_return_origin(target: &CallableApplicationTarget) -> EvidenceOri
     }
 }
 
+/// Caps Known strength using meet; unavailable/dynamic knowledge is not
+/// manufactured into a concrete type.
 fn weaken_known_to_status(knowledge: TypeKnowledge, maximum: EvidenceStatus, origin: EvidenceOrigin, range: SourceRange) -> TypeKnowledge {
     match knowledge {
         TypeKnowledge::Known(evidence) => {

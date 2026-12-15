@@ -89,6 +89,9 @@ fn generic_supertype_specialization_materializes_in_live_store() {
     let sequence_decl = DeclarationId::new(module.clone(), "Sequence".into());
     let int_decl = telos_semantic::core_surface::universe_declaration(UniverseKey::Int);
     let object_decl = telos_semantic::core_surface::universe_declaration(UniverseKey::Object);
+    // Any is the semantic top. This isolated nominal hierarchy must supply
+    // its own Int <: Object premise before testing covariant projection.
+    hierarchy.insert(int_decl.clone(), object_decl.clone());
 
     let unary_kind = store.arrow_kind(vec![KindId::TYPE].into_boxed_slice(), KindId::TYPE);
     let names_form = store.nominal_form(names_decl.clone(), unary_kind);

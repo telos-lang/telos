@@ -17,6 +17,7 @@ use super::context::CheckingContext;
 use crate::checker::analysis_map::AnalysisMap;
 use crate::generic_evidence::{GenericConformanceKey, GenericConformanceProof};
 use crate::types::id::TypeId;
+use crate::types::outcome::RelationOutcome;
 use crate::types::parameter::TypeTerm;
 use crate::types::store::TypeData;
 use telos_common::range::SourceRange;
@@ -56,24 +57,24 @@ impl CheckingContext<'_> {
     /// `where T |= Tr`), so an open parameter relation is softened to Blocked.
     /// This method re-evaluates the conformance using the checker's effective
     /// generic evidence.
-    pub(crate) fn check_lexical_existential_pack(&mut self, actual: TypeId, expected: TypeId) -> bool {
+    pub(crate) fn check_lexical_existential_pack(&mut self, actual: TypeId, expected: TypeId) -> Option<RelationOutcome> {
         if actual == expected {
-            return false;
+            return None;
         }
         let TypeData::Existential { trait_ref, associated } = self.store.get(expected).clone() else {
-            return false;
+            return None;
         };
         if matches!(self.store.get(actual), TypeData::Existential { .. } | TypeData::Never) {
-            return false;
+            return None;
         }
         let Some(view) = self.conformance_semantics else {
-            return false;
+            return None;
         };
         let Some(surface) = view.trait_surfaces.get(&trait_ref.declaration) else {
-            return false;
+            return None;
         };
         if !crate::traits::existential_dispatchability(surface, self.store, &associated).is_empty() {
-            return false;
+            return None;
         }
         let subjects = match self.store.get(actual) {
             TypeData::Union(members) => members.to_vec(),
@@ -82,11 +83,14 @@ impl CheckingContext<'_> {
         for subject in subjects {
             let key = GenericConformanceKey::new(TypeTerm::Canonical(subject), trait_ref.clone());
             let proof = self.prove_existential_pack_conformance(&key);
+            if let Some(terminal) = proof_terminal(&proof) {
+                return Some(terminal);
+            }
             if !proof.is_proven() {
-                return false;
+                return None;
             }
         }
-        true
+        Some(RelationOutcome::proven(()))
     }
 
     /// Records the conversion proven by a successful assignability check of
@@ -118,6 +122,10 @@ impl CheckingContext<'_> {
             for subject in subjects {
                 let key = GenericConformanceKey::new(TypeTerm::Canonical(subject), trait_ref.clone());
                 let proof = self.prove_existential_pack_conformance(&key);
+                if let Some(terminal) = proof_terminal(&proof) {
+                    self.record_relation_terminal(&terminal);
+                    return;
+                }
                 self.record_exact_conformance_query_dependency(&key, &proof);
             }
         }
@@ -162,6 +170,21 @@ impl CheckingContext<'_> {
             Some(&mut *self.store),
         )
         .with_derived_rules(Some(view.derived_conformance_rules));
-        crate::generic_evidence::prove_conformance_with_context(key, &mut proof_context)
+        self.control.relation(|budget, cancellation| {
+            proof_context.budget = *budget;
+            proof_context.cancellation = cancellation.clone();
+            let proof = crate::generic_evidence::prove_conformance_with_context(key, &mut proof_context);
+            *budget = proof_context.budget;
+            proof
+        })
+    }
+}
+
+fn proof_terminal(proof: &GenericConformanceProof) -> Option<RelationOutcome> {
+    match proof {
+        GenericConformanceProof::Cancelled => Some(RelationOutcome::Cancelled),
+        GenericConformanceProof::BudgetExceeded(report) => Some(RelationOutcome::BudgetExceeded(report.clone())),
+        GenericConformanceProof::InternalFailure(message) => Some(RelationOutcome::InternalFailure(message.to_string())),
+        _ => None,
     }
 }

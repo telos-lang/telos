@@ -1143,6 +1143,10 @@ impl SemanticSnapshot {
     }
 
     /// Retrieves formal expression product by exact callable/expression key.
+    /// The callable qualifies the local body coordinate; equal expression IDs
+    /// can occur under different callables.
+    ///
+    /// Architecture: `docs/spec/arch/semantic/foundations/semantic-identity.md`.
     pub fn formal_expression(
         &self,
         callable: &crate::identity::CallableId,
@@ -1152,6 +1156,7 @@ impl SemanticSnapshot {
     }
 
     /// Retrieves formal binding product by exact callable/binding key.
+    /// The binding coordinate alone is not globally unique.
     pub fn formal_binding(&self, callable: &crate::identity::CallableId, binding: crate::identity::BindingId) -> Option<&crate::checker::BindingState> {
         self.callable_analyses.get(callable)?.bindings.get(&binding)
     }
@@ -1167,6 +1172,7 @@ impl SemanticSnapshot {
     }
 
     /// Resolves a source-site handle only against its owning snapshot.
+    /// A matching snapshot is necessary but the site must also exist.
     pub fn resolve_site_ref(&self, site: &SourceSiteRef) -> Option<&SourceSite> {
         site.resolve_for(self.id).and_then(|site| self.source_site(site))
     }

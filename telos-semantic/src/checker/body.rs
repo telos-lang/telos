@@ -374,16 +374,7 @@ fn analyze_callable_body_with_attribute_context(
     if let Err(error) = evidence_result {
         ctx.current_callable = Some(callable.clone());
         let incident = ctx.publish_analysis_incident(format!("generic evidence layout error: {error:?}"));
-        let observations = ctx.semantic_observations_snapshot();
-        let (status, control) = ctx.promote_callable_status(CallableAnalysisStatus::InternalFailure(incident));
-        let remaining_budget = ctx.control.budget.borrow().clone();
-        return ObservedCallableAnalysis {
-            analysis: ctx.finalize(callable, body_range, status),
-            observations,
-            pending_query_demands: std::collections::BTreeSet::new(),
-            control,
-            remaining_budget,
-        };
+        return ctx.finalize_with_observations(callable, body_range, CallableAnalysisStatus::InternalFailure(incident));
     }
     ctx.generic_evidence = generic_evidence;
     ctx.ambient_constraints = ctx.generic_evidence.constraints().to_vec();
@@ -836,15 +827,5 @@ fn analyze_callable_body_with_attribute_context(
         ));
     }
 
-    let (status, control) = ctx.promote_callable_status(status);
-    let observations = ctx.semantic_observations_snapshot();
-    let pending_query_demands = ctx.semantic_query_demands_snapshot();
-    let remaining_budget = ctx.control.budget.borrow().clone();
-    ObservedCallableAnalysis {
-        analysis: ctx.finalize(callable, body_range, status),
-        observations,
-        pending_query_demands,
-        control,
-        remaining_budget,
-    }
+    ctx.finalize_with_observations(callable, body_range, status)
 }

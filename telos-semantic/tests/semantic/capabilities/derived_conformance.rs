@@ -133,7 +133,8 @@ impl Owner for Carrier {
         Some(&fixture.analysis.snapshot.declarations),
         Some(fixture.analysis.snapshot.hierarchy.as_ref()),
         Some(&mut store),
-    );
+    )
+    .with_derived_rules(Some(&fixture.analysis.snapshot.derived_conformance_rules));
     let proof = telos_semantic::generic_evidence::prove_conformance_with_context(&owner_key, &mut proof_context);
     let telos_semantic::generic_evidence::GenericConformanceProof::Proven(telos_semantic::generic_evidence::GenericConformanceEvidence::Exact(owner_evidence)) =
         proof
@@ -523,7 +524,8 @@ class Inspector {
         Some(&fixture.analysis.snapshot.declarations),
         Some(fixture.analysis.snapshot.hierarchy.as_ref()),
         Some(&mut store),
-    );
+    )
+    .with_derived_rules(Some(&fixture.analysis.snapshot.derived_conformance_rules));
 
     let proof = telos_semantic::generic_evidence::prove_conformance_with_context(&key, &mut context);
     assert!(proof.is_proven(), "expected assumed Stream to entail Iter |= Stepper, got: {:?}", proof);
@@ -610,7 +612,8 @@ class Inspector {
         Some(&fixture.analysis.snapshot.declarations),
         Some(fixture.analysis.snapshot.hierarchy.as_ref()),
         Some(&mut store),
-    );
+    )
+    .with_derived_rules(Some(&fixture.analysis.snapshot.derived_conformance_rules));
 
     let proof = telos_semantic::generic_evidence::prove_constraint(&constraint, &telos_semantic::types::substitution::TypeSubstitution::new(), &mut context);
     assert!(
@@ -657,7 +660,8 @@ trait Stream
         Some(&fixture.analysis.snapshot.declarations),
         Some(fixture.analysis.snapshot.hierarchy.as_ref()),
         Some(&mut store),
-    );
+    )
+    .with_derived_rules(Some(&fixture.analysis.snapshot.derived_conformance_rules));
 
     let proof = telos_semantic::generic_evidence::prove_conformance_with_context(&key, &mut context);
     assert!(!proof.is_proven(), "Int must not statically satisfy Stepper proof");
@@ -700,7 +704,8 @@ class Probe<T> {
         Some(&fixture.analysis.snapshot.declarations),
         Some(fixture.analysis.snapshot.hierarchy.as_ref()),
         Some(&mut store),
-    );
+    )
+    .with_derived_rules(Some(&fixture.analysis.snapshot.derived_conformance_rules));
 
     let proof = telos_semantic::generic_evidence::prove_conformance_with_context(&key, &mut context);
     assert!(!proof.is_proven(), "Recursive trait contract must terminate as non-proven, got: {:?}", proof);
@@ -1546,6 +1551,84 @@ impl Req1 for HalfCandidate {}
 }
 
 #[test]
+fn definitive_guard_failure_excludes_candidate_after_recursive_guard() {
+    use telos_semantic::generic_evidence::{ConformanceProofContext, GenericConformanceKey, GenericConformanceProof, prove_conformance_with_context};
+    let fixture = Fixture::new(r#"
+trait Guard {}
+trait AbsentGuard {}
+trait Target {}
+trait Reversed {}
+trait BlockedOnly {}
+impl<T> Guard for T where T |= Guard {}
+impl<T> Target for T where T |= Guard, T |= AbsentGuard {}
+impl<T> Reversed for T where T |= AbsentGuard, T |= Guard {}
+impl<T> BlockedOnly for T where T |= Guard {}
+class Carrier {}
+impl Target for Carrier {}
+impl Reversed for Carrier {}
+impl BlockedOnly for Carrier {}
+"#);
+    let snapshot = &fixture.analysis.snapshot;
+    for name in ["Target", "Reversed", "BlockedOnly"] {
+        let declaration = fixture.decl(name);
+        assert_eq!(snapshot.derived_conformance_rules.rules_for_trait(&declaration).len(), 1);
+        let key = GenericConformanceKey::new(TypeTerm::Canonical(fixture.ty("Carrier")),
+            telos_semantic::traits::TraitRef::new(declaration, vec![]));
+        let mut store = (*snapshot.store).clone();
+        let mut context = ConformanceProofContext::new(
+            None, Some(&snapshot.conformance_index), Some(&snapshot.conformance_witness_plans),
+            Some(&snapshot.trait_surfaces), Some(&snapshot.declarations),
+            Some(snapshot.hierarchy.as_ref()), Some(&mut store),
+        ).with_derived_rules(Some(&snapshot.derived_conformance_rules));
+        let proof = prove_conformance_with_context(&key, &mut context);
+        if name == "BlockedOnly" {
+            assert_eq!(proof, GenericConformanceProof::Blocked(telos_semantic::types::outcome::BlockReason::RecursiveFixpoint));
+        } else {
+            assert!(matches!(proof, GenericConformanceProof::Proven(telos_semantic::generic_evidence::GenericConformanceEvidence::Exact(_))), "{name}: {proof:?}");
+        }
+    }
+}
+
+#[test]
+fn exact_witness_requires_exclusion_of_unresolved_derived_competitor() {
+    use telos_semantic::derived_conformance::DerivedConformanceRuleIndex;
+    use telos_semantic::generic_evidence::{ConformanceProofContext, GenericConformanceKey, GenericConformanceProof, prove_conformance_with_context};
+    use telos_semantic::types::outcome::BlockReason;
+    let fixture = Fixture::new(r#"
+trait Guard {}
+trait Target {}
+impl<T> Guard for T where T |= Guard {}
+impl<T> Target for T where T |= Guard {}
+class Carrier {}
+impl Target for Carrier {}
+"#);
+    let snapshot = &fixture.analysis.snapshot;
+    let target = fixture.decl("Target");
+    let guard = fixture.decl("Guard");
+    let target_rule = snapshot.derived_conformance_rules.rules_for_trait(&target)[0].as_ref().clone();
+    let guard_rule = snapshot.derived_conformance_rules.rules_for_trait(&guard)[0].as_ref().clone();
+    let key = GenericConformanceKey::new(TypeTerm::Canonical(fixture.ty("Carrier")),
+        telos_semantic::traits::TraitRef::new(target, vec![]));
+    let run = |rules: &DerivedConformanceRuleIndex| {
+        let mut store = (*snapshot.store).clone();
+        let mut context = ConformanceProofContext::new(
+            None, Some(&snapshot.conformance_index), Some(&snapshot.conformance_witness_plans),
+            Some(&snapshot.trait_surfaces), Some(&snapshot.declarations),
+            Some(snapshot.hierarchy.as_ref()), Some(&mut store),
+        ).with_derived_rules(Some(rules));
+        prove_conformance_with_context(&key, &mut context)
+    };
+    // With a complete empty Guard bucket the competing rule is excluded.
+    let mut rules = DerivedConformanceRuleIndex::new();
+    rules.insert(target_rule);
+    assert!(run(&rules).is_proven());
+    // Adding the recursive guard changes exclusion to unresolved. The
+    // exact witness can no longer certify unique candidate selection.
+    rules.insert(guard_rule);
+    assert_eq!(run(&rules), GenericConformanceProof::Blocked(BlockReason::RecursiveFixpoint));
+}
+
+#[test]
 fn explicit_and_derived_exact_relation_conflict() {
     let fixture = Fixture::new(
         r#"
@@ -1707,6 +1790,288 @@ impl Iter for Counter {
 
     let norm_res = telos_semantic::types::normalize_type(&mut store, proj, &mut context);
     assert_eq!(norm_res, telos_semantic::types::ProjectionNormalizationResult::Normalized(counter_ty));
+}
+
+#[test]
+fn exact_value_classifier_proof_preserves_operational_outcomes() {
+    use telos_semantic::generic_evidence::{ConformanceProofContext, GenericConformanceKey, GenericConformanceProof, prove_conformance_with_context};
+    use telos_semantic::types::outcome::{BudgetKind, BudgetReport, CancellationToken, QueryBudget};
+    let fixture = Fixture::new(r#"
+trait Flag<On: Bool> {}
+class Carrier {}
+impl Flag<true> for Carrier {}
+"#);
+    fixture.assert_no_error_diagnostics();
+    let snapshot = &fixture.analysis.snapshot;
+    let declaration = fixture.decl("Flag");
+    let trait_ref = snapshot.conformance_index.iter()
+        .find_map(|(_, contribution)| (contribution.trait_ref.declaration == declaration).then(|| contribution.trait_ref.clone()))
+        .expect("exact Boolean trait argument");
+    let key = GenericConformanceKey::new(TypeTerm::Canonical(fixture.ty("Carrier")), trait_ref);
+    let run = |budget| {
+        let mut store = (*snapshot.store).clone();
+        let mut context = ConformanceProofContext::new(
+            None, Some(&snapshot.conformance_index), Some(&snapshot.conformance_witness_plans),
+            Some(&snapshot.trait_surfaces), Some(&snapshot.declarations),
+            Some(snapshot.hierarchy.as_ref()), Some(&mut store),
+        ).with_derived_rules(Some(&snapshot.derived_conformance_rules)).with_budget_and_cancellation(budget, CancellationToken::new());
+        let proof = prove_conformance_with_context(&key, &mut context);
+        (proof, context.budget)
+    };
+    let (proof, used) = run(QueryBudget::default());
+    assert!(proof.is_proven(), "{proof:?}");
+    assert!(used.steps_taken >= 4, "proof, witness, classifier and relation entries must charge");
+    for limit in [2, 3] {
+        let (proof, budget) = run(QueryBudget::new(limit));
+        assert_eq!(proof, GenericConformanceProof::BudgetExceeded(BudgetReport::new(BudgetKind::Steps, limit, limit + 1)));
+        assert_eq!(budget.steps_taken, limit + 1);
+    }
+    let (proof, _) = run(QueryBudget { max_type_depth: 2, ..QueryBudget::default() });
+    assert_eq!(proof, GenericConformanceProof::BudgetExceeded(BudgetReport::new(BudgetKind::TypeDepth, 2, 3)));
+}
+
+#[test]
+fn exact_witness_normalization_consumes_proof_control() {
+    use telos_semantic::generic_evidence::{ConformanceProofContext, GenericConformanceKey, GenericConformanceProof, prove_conformance_with_context};
+    use telos_semantic::types::outcome::{BudgetKind, BudgetReport, CancellationToken, QueryBudget};
+    let fixture = Fixture::new(r#"
+trait Gate {}
+trait Source where Self::First |= Gate {
+    type First
+    type Second
+    get(_ value: Self::First) -> Self::First
+}
+class Carrier {}
+class Item {}
+impl Gate for Item {}
+impl Source for Carrier {
+    type First = Item
+    type Second = Item
+    get(_ value: Item) -> Item { value }
+}
+"#);
+    fixture.assert_no_error_diagnostics();
+    let snapshot = &fixture.analysis.snapshot;
+    let key = GenericConformanceKey::new(TypeTerm::Canonical(fixture.ty("Carrier")),
+        telos_semantic::traits::TraitRef::new(fixture.decl("Source"), vec![]));
+    let run = |budget, cancel| {
+        let mut store = (*snapshot.store).clone();
+        let mut context = ConformanceProofContext::new(
+            None, Some(&snapshot.conformance_index), Some(&snapshot.conformance_witness_plans),
+            Some(&snapshot.trait_surfaces), Some(&snapshot.declarations),
+            Some(snapshot.hierarchy.as_ref()), Some(&mut store),
+        ).with_derived_rules(Some(&snapshot.derived_conformance_rules)).with_budget_and_cancellation(budget, cancel);
+        let proof = prove_conformance_with_context(&key, &mut context);
+        (proof, context.budget)
+    };
+    let (proof, consumed) = run(QueryBudget::default(), CancellationToken::new());
+    assert!(proof.is_proven(), "{proof:?}");
+    assert!(consumed.steps_taken >= 5, "witness entry, two bindings and requirement must charge");
+    for limit in 1..consumed.steps_taken {
+        let (proof, budget) = run(QueryBudget::new(limit), CancellationToken::new());
+        assert_eq!(proof, GenericConformanceProof::BudgetExceeded(BudgetReport::new(BudgetKind::Steps, limit, limit + 1)));
+        assert_eq!(budget.steps_taken, limit + 1);
+    }
+    let (proof, _) = run(QueryBudget { max_type_depth: 1, ..QueryBudget::default() }, CancellationToken::new());
+    assert_eq!(proof, GenericConformanceProof::BudgetExceeded(BudgetReport::new(BudgetKind::TypeDepth, 1, 2)));
+    let cancel = CancellationToken::new();
+    cancel.cancel();
+    let (proof, budget) = run(QueryBudget::default(), cancel);
+    assert_eq!(proof, GenericConformanceProof::Cancelled);
+    assert_eq!(budget.steps_taken, 0);
+}
+
+#[test]
+fn inherited_exact_witness_resolution_cannot_reset_depth_or_steps() {
+    use telos_semantic::generic_evidence::{ConformanceProofContext, GenericConformanceKey, GenericConformanceProof, prove_conformance_with_context};
+    use telos_semantic::types::outcome::{BudgetKind, BudgetReport, CancellationToken, QueryBudget};
+    let fixture = Fixture::new(r#"
+trait Parent {
+    ping() -> Int
+}
+trait Child |= Parent {
+    pong() -> Int
+}
+class Carrier {}
+impl Child for Carrier {
+    ping() -> Int { 1 }
+    pong() -> Int { 2 }
+}
+"#);
+    fixture.assert_no_error_diagnostics();
+    let snapshot = &fixture.analysis.snapshot;
+    let key = GenericConformanceKey::new(TypeTerm::Canonical(fixture.ty("Carrier")),
+        telos_semantic::traits::TraitRef::new(fixture.decl("Parent"), vec![]));
+    let run = |budget| {
+        let mut store = (*snapshot.store).clone();
+        let mut context = ConformanceProofContext::new(
+            None, Some(&snapshot.conformance_index), Some(&snapshot.conformance_witness_plans),
+            Some(&snapshot.trait_surfaces), Some(&snapshot.declarations),
+            Some(snapshot.hierarchy.as_ref()), Some(&mut store),
+        ).with_derived_rules(Some(&snapshot.derived_conformance_rules)).with_budget_and_cancellation(budget, CancellationToken::new());
+        let proof = prove_conformance_with_context(&key, &mut context);
+        (proof, context.budget)
+    };
+    let (proof, consumed) = run(QueryBudget::default());
+    assert!(proof.is_proven(), "{proof:?}");
+    let limit = consumed.steps_taken - 1;
+    let (proof, budget) = run(QueryBudget::new(limit));
+    assert_eq!(proof, GenericConformanceProof::BudgetExceeded(BudgetReport::new(BudgetKind::Steps, limit, limit + 1)));
+    assert_eq!(budget.steps_taken, limit + 1);
+    let (proof, _) = run(QueryBudget { max_type_depth: 2, ..QueryBudget::default() });
+    assert_eq!(proof, GenericConformanceProof::BudgetExceeded(BudgetReport::new(BudgetKind::TypeDepth, 2, 3)));
+}
+
+#[test]
+fn associated_projection_requires_unique_conformance_selection() {
+    use telos_semantic::derived_conformance::DerivedConformanceRuleIndex;
+    use telos_semantic::generic_evidence::GenericEvidenceEnvironment;
+    use telos_semantic::types::{ProjectionNormalizationContext, ProjectionNormalizationMode, ProjectionNormalizationResult, normalize_type};
+    use telos_semantic::types::outcome::{BlockReason, CancellationToken, QueryBudget};
+    let fixture = Fixture::new(r#"
+trait Gate {}
+trait Target {
+    type Item
+}
+impl<T> Gate for T where T |= Gate {}
+impl<T> Target for T where T |= Gate {
+    type Item = T
+}
+class Carrier {}
+class Other {}
+impl Target for Carrier {
+    type Item = Carrier
+}
+impl Gate for Other {}
+"#);
+    let snapshot = &fixture.analysis.snapshot;
+    let target = fixture.decl("Target");
+    let gate = fixture.decl("Gate");
+    let carrier = fixture.ty("Carrier");
+    let other = fixture.ty("Other");
+    let requirement = snapshot.trait_surfaces.get(&target).unwrap()
+        .associated_type_by_name("Item").unwrap().requirement.clone();
+    let target_rule = snapshot.derived_conformance_rules.rules_for_trait(&target)[0].as_ref().clone();
+    let gate_rule = snapshot.derived_conformance_rules.rules_for_trait(&gate)[0].as_ref().clone();
+    let env = GenericEvidenceEnvironment::empty();
+    let run = |rules: &DerivedConformanceRuleIndex, subject, generic| {
+        let mut store = (*snapshot.store).clone();
+        let projection = store.associated_projection(subject, telos_semantic::traits::TraitRef::new(target.clone(), vec![]), requirement.clone());
+        let mode = if generic {
+            ProjectionNormalizationMode::Generic {
+                evidence: &env, conformance_index: Some(&snapshot.conformance_index),
+                witness_plans: Some(&snapshot.conformance_witness_plans),
+                trait_surfaces: &snapshot.trait_surfaces, derived_rules: Some(rules),
+                declarations: &snapshot.declarations, hierarchy: snapshot.hierarchy.as_ref(),
+            }
+        } else {
+            ProjectionNormalizationMode::Exact {
+                conformance_index: &snapshot.conformance_index,
+                witness_plans: &snapshot.conformance_witness_plans,
+                trait_surfaces: &snapshot.trait_surfaces, derived_rules: Some(rules),
+                declarations: &snapshot.declarations, hierarchy: snapshot.hierarchy.as_ref(),
+            }
+        };
+        let mut budget = QueryBudget::default();
+        let cancel = CancellationToken::new();
+        normalize_type(&mut store, projection, &mut ProjectionNormalizationContext::new(mode, &mut budget, &cancel))
+    };
+    for generic in [false, true] {
+        let mut rules = DerivedConformanceRuleIndex::new();
+        rules.insert(target_rule.clone());
+        assert_eq!(run(&rules, carrier, generic), ProjectionNormalizationResult::Normalized(carrier));
+        assert_eq!(run(&rules, other, generic), ProjectionNormalizationResult::Normalized(other));
+        rules.insert(gate_rule.clone());
+        assert_eq!(run(&rules, carrier, generic), ProjectionNormalizationResult::Blocked(BlockReason::RecursiveFixpoint));
+        // Inject two distinct matching rule identities into a local proof
+        // index to exercise runtime proof selection independently of source
+        // coherence rejection. Even identical associated values do not
+        // establish unique implementation evidence.
+        let mut duplicate = target_rule.clone();
+        duplicate.impl_id = gate_rule.impl_id.clone();
+        duplicate.head_id = gate_rule.head_id.clone();
+        let mut overlapping = DerivedConformanceRuleIndex::new();
+        overlapping.insert(target_rule.clone());
+        overlapping.insert(duplicate);
+        match run(&overlapping, other, generic) {
+            ProjectionNormalizationResult::Ambiguous(ids) => {
+                assert_eq!(ids.len(), 2);
+                assert!(ids.contains(&target_rule.impl_id));
+                assert!(ids.contains(&gate_rule.impl_id));
+            }
+            result => panic!("expected two competing witnesses, got {result:?}"),
+        }
+    }
+}
+
+#[test]
+fn derived_projection_guards_share_budget_and_absolute_depth() {
+    use telos_semantic::generic_evidence::GenericEvidenceEnvironment;
+    use telos_semantic::types::{ProjectionNormalizationContext, ProjectionNormalizationMode, ProjectionNormalizationResult, normalize_type};
+    use telos_semantic::types::outcome::{BudgetKind, BudgetReport, CancellationToken, QueryBudget};
+    let fixture = Fixture::new(
+        r#"
+trait Base {}
+trait Iter {}
+impl<T> Iter for T where T |= Base {}
+trait Iterate {
+    type Cursor
+}
+impl<T> Iterate for T where T |= Iter {
+    type Cursor = T
+}
+class Counter {}
+impl Base for Counter {}
+"#,
+    );
+    fixture.assert_no_error_diagnostics();
+    let snapshot = &fixture.analysis.snapshot;
+    let counter = fixture.ty("Counter");
+    let declaration = fixture.decl("Iterate");
+    let requirement = snapshot.trait_surfaces.get(&declaration).unwrap()
+        .associated_type_by_name("Cursor").unwrap().requirement.clone();
+    let mut store = (*snapshot.store).clone();
+    let projection = store.associated_projection(counter, telos_semantic::traits::TraitRef::new(declaration, vec![]), requirement);
+    let env = GenericEvidenceEnvironment::empty();
+    let mode = |generic| if generic {
+        ProjectionNormalizationMode::Generic {
+            evidence: &env,
+            conformance_index: Some(&snapshot.conformance_index),
+            witness_plans: Some(&snapshot.conformance_witness_plans),
+            trait_surfaces: &snapshot.trait_surfaces,
+            derived_rules: Some(&snapshot.derived_conformance_rules),
+            declarations: &snapshot.declarations,
+            hierarchy: snapshot.hierarchy.as_ref(),
+        }
+    } else {
+        ProjectionNormalizationMode::Exact {
+            conformance_index: &snapshot.conformance_index,
+            witness_plans: &snapshot.conformance_witness_plans,
+            trait_surfaces: &snapshot.trait_surfaces,
+            derived_rules: Some(&snapshot.derived_conformance_rules),
+            declarations: &snapshot.declarations,
+            hierarchy: snapshot.hierarchy.as_ref(),
+        }
+    };
+    for generic in [false, true] {
+        let cancel = CancellationToken::new();
+        let mut budget = QueryBudget::new(3);
+        let result = normalize_type(&mut store, projection, &mut ProjectionNormalizationContext::new(mode(generic), &mut budget, &cancel));
+        assert_eq!(result, ProjectionNormalizationResult::BudgetExceeded(BudgetReport::new(BudgetKind::Steps, 3, 4)), "generic={generic}");
+        assert_eq!(budget.steps_taken, 4);
+        let mut budget = QueryBudget::default();
+        assert_eq!(normalize_type(&mut store, projection, &mut ProjectionNormalizationContext::new(mode(generic), &mut budget, &cancel)), ProjectionNormalizationResult::Normalized(counter));
+        assert!(budget.steps_taken > 3, "guard work must be charged");
+        // Root, subject and first guard fit the cap, but its nested Base
+        // obligation must retain the inherited proof depth.
+        let mut budget = QueryBudget { max_type_depth: 1, ..QueryBudget::default() };
+        assert_eq!(normalize_type(&mut store, projection, &mut ProjectionNormalizationContext::new(mode(generic), &mut budget, &cancel)),
+            ProjectionNormalizationResult::BudgetExceeded(BudgetReport::new(BudgetKind::TypeDepth, 1, 2)));
+        cancel.cancel();
+        let mut budget = QueryBudget::default();
+        assert_eq!(normalize_type(&mut store, projection, &mut ProjectionNormalizationContext::new(mode(generic), &mut budget, &cancel)), ProjectionNormalizationResult::Cancelled);
+        assert_eq!(budget.steps_taken, 0);
+    }
 }
 
 #[test]

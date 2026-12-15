@@ -386,7 +386,7 @@ fn hash_linked_interface(interface: &LinkedModuleInterface, include_ranges: bool
 
 /// How arena ids are written into a fingerprint.
 ///
-/// [`PortableIdentity`] writes the meaning of an id and is the only
+/// `PortableIdentity` writes the meaning of an id and is the only
 /// implementation durable products may use. Test-only raw slot hashing remains
 /// available to discriminate the portability regression itself.
 pub trait IdentityDigest {
@@ -461,6 +461,10 @@ impl IdentityDigest for PortableIdentity<'_> {
     }
 }
 
+/// Hashes the knowledge variant, canonical type digest, strength and origin
+/// or the exact unavailable/dynamic reason. Provenance is opt-in by policy.
+///
+/// Architecture: `docs/spec/arch/semantic/foundations/type-knowledge-and-evidence.md`.
 pub(crate) fn hash_type_knowledge(knowledge: &TypeKnowledge, include_provenance: bool, digest: &impl IdentityDigest, hasher: &mut impl Hasher) {
     match knowledge {
         TypeKnowledge::Known(evidence) => {
@@ -831,7 +835,7 @@ fn hash_declared_type_fact_portable(fact: &DeclaredTypeFact, identity: &Portable
     fact.basis.hash(hasher);
 }
 
-/// [`hash_parameter_contract`] with every type digested structurally.
+/// Hashes the parameter contract with every type digested structurally.
 fn hash_parameter_contract_portable(contract: &crate::signature::ParameterContract, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
     match contract {
         crate::signature::ParameterContract::Fixed(fact) => {
@@ -860,8 +864,8 @@ fn hash_parameter_contract_portable(contract: &crate::signature::ParameterContra
     }
 }
 
-/// [`hash_type_knowledge_option`] without provenance, with the known type
-/// digested structurally.
+/// Hashes optional type knowledge without provenance, digesting the known
+/// type structurally.
 fn hash_type_knowledge_option_portable(value: &Option<TypeKnowledge>, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
     match value {
         None => 0u8.hash(hasher),
@@ -7257,6 +7261,10 @@ fn hash_static_eval_error(error: &crate::static_eval::StaticEvalError, hasher: &
         E::InvalidOperationOperands => 10u8.hash(hasher),
         E::MembershipInternalFailure(message) => {
             24u8.hash(hasher);
+            message.hash(hasher);
+        }
+        E::ProofInternalFailure(message) => {
+            25u8.hash(hasher);
             message.hash(hasher);
         }
         E::UnsupportedExpression => 11u8.hash(hasher),

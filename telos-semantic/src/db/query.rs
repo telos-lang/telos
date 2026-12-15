@@ -168,6 +168,10 @@ fn require_current_projection_dependencies(db: &SemanticDb, projections: &crate:
     QueryOutcome::Ready(())
 }
 
+/// Translates a checker dependency subject into its exact database query key.
+/// This projection does not acquire a product fingerprint or prove currentness.
+///
+/// Architecture: `docs/spec/arch/semantic/queries/dependency-observation.md`.
 pub(crate) fn semantic_dependency_query_key(dependency: &crate::checker::analysis::SemanticDependency) -> QueryKey {
     match dependency {
         crate::checker::analysis::SemanticDependency::DeclarationShell(declaration) => QueryKey::DeclarationShell(declaration.clone()),
@@ -280,6 +284,8 @@ impl From<crate::db::LivePublicationError> for QueryFailureCause {
     }
 }
 
+/// Maps structured stale publication errors to suppressed dependency;
+/// immutable roots never acquire local terminal states through this helper.
 fn query_failure<T>(db: &mut SemanticDb, key: QueryKey, failure: impl Into<QueryFailureCause>) -> QueryOutcome<T> {
     let failure = match failure.into() {
         QueryFailureCause::Publication(
@@ -310,6 +316,8 @@ fn query_failure<T>(db: &mut SemanticDb, key: QueryKey, failure: impl Into<Query
     QueryOutcome::Failed(failure)
 }
 
+/// Records non-ready local state without installing a new observed frontier.
+/// A provider retaining exact wake-up evidence uses observed blocked publication.
 #[allow(dead_code)]
 fn query_blocked<T>(db: &mut SemanticDb, key: QueryKey, reason: BlockReason) -> QueryOutcome<T> {
     if db.is_canonical_query(&key) {
@@ -492,6 +500,10 @@ fn validate_reuse_timed(db: &mut SemanticDb, key: &QueryKey, input_fingerprint: 
     reused
 }
 
+/// Adapts captured edges to live typed publication without changing their
+/// fingerprints. Does not independently authenticate read-site coverage.
+///
+/// Architecture: `docs/spec/arch/semantic/queries/query-publication.md`.
 fn publish_current_product(
     db: &mut SemanticDb,
     key: QueryKey,
@@ -8147,7 +8159,8 @@ fn query_callable_body_with_requirement_inner(
         // Internal failures are already contained at callable scope. Publish
         // the structured product so release/LSP queries remain operational;
         // test fixtures enforce fail-fast policy by asserting the incident
-        // collection is empty.
+        // collection is empty. Live Ready is not the completeness or artifact
+        // admission predicate.
         CallableAnalysisStatus::Complete | CallableAnalysisStatus::Partial | CallableAnalysisStatus::InternalFailure(_) => {
             let mut recorder = crate::db::DependencyRecorder::new(key.clone());
             if let Some(observation) = callable_definition_observation {
@@ -8157,6 +8170,9 @@ fn query_callable_body_with_requirement_inner(
             // time. Only genuine unmaterialized lazy roots are materialized
             // here; any query already present in `db` that lacked a current
             // fingerprint at read time blocks so the driver can settle it.
+            // The existing-local-state guard below applies specifically to
+            // conformance dispatch, trait buckets and generic conformance;
+            // other uncaptured subjects use their ensure-current provider path.
             for sem_dep in arc_analysis.semantic_dependencies.iter() {
                 let dependency = semantic_dependency_query_key(sem_dep);
                 if dependency == key {

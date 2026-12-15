@@ -440,6 +440,9 @@ pub struct CanonicalQueryCensus {
 }
 
 /// Immutable metadata and typed product for one closed canonical query.
+/// It does not carry a local computed/validated revision pair.
+///
+/// Architecture: `docs/spec/arch/semantic/queries/query-publication.md`.
 #[derive(Debug)]
 pub struct CanonicalQueryEntry {
     /// Direct input observation at successful publication.
@@ -736,6 +739,12 @@ impl CanonicalSemanticQueryImage {
         &self.census
     }
     /// Binds a reader to one compatible semantic world and final arena prefix.
+    ///
+    /// Type and paired static-value compatibility are checked independently.
+    /// Equal store IDs alone do not establish prefix compatibility; the
+    /// reader binding is not a replacement for live query currentness.
+    ///
+    /// Architecture: `docs/spec/arch/semantic/foundations/type-store-interning.md`.
     pub fn reader<'a>(
         &'a self,
         world: &CanonicalSemanticWorldId,
@@ -912,6 +921,9 @@ impl CanonicalSemanticQueryImage {
         Self::freeze_with_scope(db, world, snapshot, modules, scope, Some(&external_fingerprint))
     }
 
+    /// Collects committed eligible typed roots and closes their dependency graph.
+    /// The initial revision filter precedes family, aggregate, external
+    /// evidence, transitive dependency and cycle checks.
     fn freeze_with_scope(
         db: &SemanticDb,
         world: CanonicalSemanticWorldId,

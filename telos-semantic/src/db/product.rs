@@ -216,6 +216,10 @@ pub struct ConstructorInitializationOwnerProduct {
 }
 
 /// Fact representing the resolution of a local name within a module.
+///
+/// A current Absent fact is negative evidence, unlike missing query authority.
+///
+/// Architecture: `docs/spec/arch/semantic/queries/dependency-observation.md`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum LinkedNameFact {
     Absent,
@@ -233,6 +237,7 @@ pub struct LinkedNameProduct {
 }
 
 /// Fact for one exact public module route.
+/// Absence is selector-scoped evidence when this product is current.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PublicExportFact {
     Absent,
@@ -250,6 +255,7 @@ pub struct PublicExportProduct {
 }
 
 /// Result of observing one exact route on a module's internal behavior surface.
+/// An absent route is distinct from an unavailable owner surface.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ModuleBehaviorRouteFact {
     /// No unambiguous route exists for this selector.
@@ -283,6 +289,12 @@ pub struct GenericConformanceQueryProduct {
 }
 
 /// Strongly-typed wrapper around semantic database product variants.
+///
+/// Stored separately from the state's byte value. Providers establish exact
+/// key/owner and fingerprint contracts; a variant alone does not establish
+/// currentness, semantic completeness or persistence eligibility.
+///
+/// Architecture: `docs/spec/arch/semantic/queries/query-publication.md`.
 #[derive(Clone, Debug)]
 pub enum SemanticProduct {
     ParsedModule(Arc<ParsedModuleUnit>),
@@ -708,7 +720,8 @@ impl SemanticProduct {
         }
     }
 
-    /// Converts typed product into type-erased `QueryValue`.
+    /// Produces a type-erased family tag, not serialization of the payload.
+    /// The typed value and semantic fingerprint are stored separately.
     pub fn to_query_value(&self) -> QueryValue {
         let kind = match self {
             Self::ParsedModule(_) => b"parsed-module".as_slice(),

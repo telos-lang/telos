@@ -1,4 +1,9 @@
 //! Pure binding-contract reconciliation.
+//!
+//! A persistent constraint and current value evidence remain independent;
+//! even a proven relation does not promote an assumed value to established.
+//!
+//! Architecture: `docs/spec/arch/semantic/foundations/type-knowledge-and-evidence.md`.
 
 use crate::identity::{BindingId, CallableParameterId};
 use crate::types::denotation::SemanticDenotation;
@@ -229,9 +234,9 @@ pub fn reconcile_binding_contract_with_control(
 /// Invalidates transient current knowledge at an opaque call while preserving a
 /// binding's persistent contract.
 ///
-/// A source annotation may provide conservative assumed knowledge after the
-/// call because it remains an explicit caller-visible promise. Other contract
-/// origins and unconstrained bindings retain no post-call value proof.
+/// A source annotation or enforced inferred-initializer contract may supply
+/// conservative assumed knowledge after the call. Other contract origins
+/// and unconstrained bindings retain no post-call value proof.
 pub fn invalidate_binding_current_for_opaque_call(contract: Option<&BindingContract>) -> BindingReconciliation {
     let unknown = TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence);
     reconcile_binding_contract_for_opaque_current(contract, &unknown)
@@ -275,6 +280,7 @@ fn reconcile_binding_contract_for_opaque_current(contract: Option<&BindingContra
 
 /// Projects a fully structured relation result into binding consistency without
 /// relabeling operational terminal outcomes as ordinary blockage.
+/// The caller establishes that the supplied relation belongs to these operands.
 pub fn reconcile_binding_relation(contract: Option<&BindingContract>, actual: &TypeKnowledge, relation: RelationOutcome) -> BindingReconciliation {
     let Some(contract) = contract else {
         return BindingReconciliation {
@@ -296,7 +302,7 @@ pub fn reconcile_binding_relation(contract: Option<&BindingContract>, actual: &T
         }
     }
 
-    let consistency = match relation {
+    let consistency = match relation.normalize_refutation() {
         RelationOutcome::Proven { .. } => {
             if actual.status() == Some(EvidenceStatus::Established) {
                 BindingConsistency::Validated
@@ -310,8 +316,9 @@ pub fn reconcile_binding_relation(contract: Option<&BindingContract>, actual: &T
             let reason = match failure {
                 RelationFailure::IncompatibleNominal { .. } => RefutationReason::IncompatibleNominal,
                 RelationFailure::UnionMemberMismatch { .. } => RefutationReason::UnionMemberMismatch,
-                RelationFailure::TypeMismatch { .. } | RelationFailure::CycleDetected { .. } | RelationFailure::DepthExceeded | RelationFailure::Custom(_) => {
-                    RefutationReason::TypeMismatch
+                RelationFailure::TypeMismatch { .. } => RefutationReason::TypeMismatch,
+                RelationFailure::CycleDetected { .. } | RelationFailure::DepthExceeded | RelationFailure::Custom(_) => {
+                    unreachable!("legacy unresolved refutations normalized above")
                 }
             };
             BindingConsistency::Refuted {
@@ -338,6 +345,18 @@ mod binding_control_tests {
     use super::*;
     use crate::identity::{DeclarationId, ModuleId};
     use crate::types::relation::MapTypeHierarchy;
+
+    #[test]
+    fn binding_relation_cannot_publish_unresolved_refutation_as_mismatch() {
+        let mut store = TypeStore::new();
+        let ty = store.unit();
+        let contract = BindingContract { ty, origin: BindingContractOrigin::SourceAnnotation, source: None };
+        let actual = TypeKnowledge::established(ty, EvidenceOrigin::Flow);
+        let result = reconcile_binding_relation(Some(&contract), &actual,
+            RelationOutcome::Refuted(RelationFailure::Custom("unresolved".into())));
+        assert_eq!(result.current, actual);
+        assert_eq!(result.consistency, BindingConsistency::Blocked(BlockReason::OpaqueNative("unresolved".into())));
+    }
 
     #[test]
     fn reconcile_binding_contract_with_control_preserves_cancelled_and_budget() {

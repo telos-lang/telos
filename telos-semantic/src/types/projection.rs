@@ -63,6 +63,10 @@ pub struct ProjectionNormalizationContext<'a> {
     used_proof_goals: Option<&'a mut BTreeSet<GenericConformanceKey>>,
     pending_proof_goals: BTreeSet<GenericConformanceKey>,
     normalization_depth: usize,
+    // Absolute entry depth inherited from a surrounding proof traversal.
+    depth_base: u64,
+    pub(crate) peak_depth: u16,
+    preserve_relation_pairs: bool,
     inhabitance_resolver: Option<&'a dyn super::annotation::TypeResolver>,
     inhabitance_tables: Option<(&'a crate::data_semantics::DataSemanticTable, &'a crate::enum_semantics::EnumSemanticTable)>,
 }
@@ -85,9 +89,18 @@ impl<'a> ProjectionNormalizationContext<'a> {
             used_proof_goals: None,
             pending_proof_goals: BTreeSet::new(),
             normalization_depth: 0,
+            depth_base: 0,
+            peak_depth: 0,
+            preserve_relation_pairs: false,
             inhabitance_resolver: None,
             inhabitance_tables: None,
         }
+    }
+
+    pub(crate) fn with_proof_depth(mut self, depth: u64, preserve_relation_pairs: bool) -> Self {
+        self.depth_base = depth;
+        self.preserve_relation_pairs = preserve_relation_pairs;
+        self
     }
 
     /// Immutable snapshot normalization, not an incremental owner. Callers
@@ -210,6 +223,16 @@ impl ProjectionNormalizationResult {
 }
 
 pub fn normalize_type(store: &mut TypeStore, ty: TypeId, context: &mut ProjectionNormalizationContext<'_>) -> ProjectionNormalizationResult {
+    if context.cancel.is_cancelled() {
+        return ProjectionNormalizationResult::Cancelled;
+    }
+    let depth = context.depth_base + context.normalization_depth as u64;
+    if depth > u64::from(context.budget.max_type_depth) {
+        return ProjectionNormalizationResult::BudgetExceeded(BudgetReport::new(
+            super::outcome::BudgetKind::TypeDepth, context.budget.max_type_depth.into(), depth,
+        ));
+    }
+    context.peak_depth = context.peak_depth.max(depth as u16);
     let root_query = context.normalization_depth == 0;
     if root_query {
         context.pending_proof_goals.clear();
@@ -849,44 +872,9 @@ fn normalize_projection(
         let key = GenericConformanceKey::new(TypeTerm::Canonical(subject), trait_ref.clone());
         let proof = context.proven_conformances.and_then(|proofs| proofs.get(&key)).cloned();
         if let Some(proof) = proof {
-            use crate::generic_evidence::{DerivedConformanceOrigin, GenericConformanceEvidence};
-            let value = match proof {
-                GenericConformanceEvidence::Exact(exact) => {
-                    if exact.exact_target != subject || exact.exact_trait_ref != trait_ref || exact.trait_header_conformance_proofs.is_none() {
-                        return ProjectionNormalizationResult::InternalFailure("proof witness does not establish the projection goal".into());
-                    }
-                    exact.associated_types.get(&projection.requirement).map(|binding| binding.value.clone())
-                }
-                GenericConformanceEvidence::Derived(derived) => match &derived.origin {
-                    DerivedConformanceOrigin::ConditionalSource { exact_source } => {
-                        if exact_source.exact_target != subject || exact_source.exact_trait_ref != trait_ref {
-                            return ProjectionNormalizationResult::InternalFailure("derived witness does not establish the projection goal".into());
-                        }
-                        exact_source.associated_types.get(&projection.requirement).map(|binding| binding.value.clone())
-                    }
-                    DerivedConformanceOrigin::GuardedRule {
-                        rule,
-                        exact_subject,
-                        exact_trait_ref,
-                    } => {
-                        if *exact_subject != subject || exact_trait_ref != &trait_ref {
-                            return ProjectionNormalizationResult::InternalFailure("derived witness does not establish the projection goal".into());
-                        }
-                        rule.associated_type_plan
-                            .bindings
-                            .get(&projection.requirement)
-                            .map(|binding| match &binding.value_template {
-                                AssociatedTypeBindingValue::Type(ty) => AssociatedTypeBindingValue::Type(derived.impl_bindings.apply(store, *ty)),
-                                AssociatedTypeBindingValue::Dynamic => AssociatedTypeBindingValue::Dynamic,
-                            })
-                    }
-                },
-                GenericConformanceEvidence::Assumed(_) | GenericConformanceEvidence::CompilerDerived(_) => {
-                    return ProjectionNormalizationResult::InternalFailure("projection requires an exact proven witness".into());
-                }
-            };
-            let Some(value) = value else {
-                return ProjectionNormalizationResult::Incomplete;
+            let value = match selected_associated_binding(store, proof, subject, &trait_ref, &projection) {
+                Ok(value) => value,
+                Err(terminal) => return terminal,
             };
             if !context.active.insert(projection.clone()) {
                 return ProjectionNormalizationResult::Recursive;
@@ -958,7 +946,16 @@ fn normalize_projection(
             if !trait_surfaces.contains(&trait_ref.declaration) {
                 return ProjectionNormalizationResult::InternalFailure("trait surface is unavailable for projection normalization".into());
             }
-            let resolution = crate::impls::resolve_conformance_evidence_with_surfaces(
+            if let Some(rules) = derived_rules
+                && !rules.rules_for_trait(&trait_ref.declaration).is_empty()
+            {
+                return normalize_selected_conformance_projection(
+                    store, &projection, subject, &trait_ref, rewritten, None,
+                    Some(conformance_index), Some(witness_plans), trait_surfaces,
+                    rules, declarations, *hierarchy, context, false,
+                );
+            }
+            let resolution = crate::impls::resolve_conformance_evidence_with_control(
                 conformance_index,
                 witness_plans,
                 trait_surfaces,
@@ -967,6 +964,8 @@ fn normalize_projection(
                 *hierarchy,
                 subject,
                 &trait_ref,
+                context.budget, context.cancel,
+                context.depth_base + context.normalization_depth as u64, &mut context.peak_depth, context.preserve_relation_pairs,
             );
             if std::env::var_os("TELOS_CONTRACT_TRACE").is_some() {
                 eprintln!("projection {} as {} => {resolution:?}", store.format_type(subject), trait_ref.declaration.name);
@@ -983,58 +982,7 @@ fn normalize_projection(
                     context.active.remove(&projection);
                     result
                 }
-                ConformanceResolution::NotDeclared => {
-                    if let Some(rules) = derived_rules {
-                        let candidate_rules = rules.rules_for_trait(&trait_ref.declaration);
-                        for rule in candidate_rules {
-                            let mut impl_bindings = crate::types::substitution::TypeSubstitution::new();
-                            impl_bindings.bind(rule.target_parameter, subject);
-
-                            let instantiated_trait_ref = crate::generic_evidence::substitute_trait_ref(&rule.trait_ref, &impl_bindings, store);
-                            if instantiated_trait_ref == trait_ref {
-                                let mut proof_context = crate::generic_evidence::ConformanceProofContext::new(
-                                    None,
-                                    Some(conformance_index),
-                                    Some(witness_plans),
-                                    Some(trait_surfaces),
-                                    Some(declarations),
-                                    Some(*hierarchy),
-                                    Some(store),
-                                )
-                                .with_derived_rules(Some(rules));
-
-                                let mut all_constraints_satisfied = true;
-                                for constraint in &rule.generic_signature.constraints {
-                                    let proof = crate::generic_evidence::prove_constraint(constraint, &impl_bindings, &mut proof_context);
-                                    if !proof.is_proven() {
-                                        all_constraints_satisfied = false;
-                                        break;
-                                    }
-                                }
-
-                                if all_constraints_satisfied {
-                                    if let Some(binding) = rule.associated_type_plan.bindings.get(&projection.requirement) {
-                                        let AssociatedTypeBindingValue::Type(value_template) = &binding.value_template else {
-                                            return ProjectionNormalizationResult::Dynamic(DynamicBoundaryObligation {
-                                                reason: "associated type binding is dynamic".into(),
-                                            });
-                                        };
-                                        let instantiated_val = impl_bindings.apply(store, *value_template);
-                                        if !context.active.insert(projection.clone()) {
-                                            return ProjectionNormalizationResult::Recursive;
-                                        }
-                                        let result = normalize_type(store, instantiated_val, context);
-                                        context.active.remove(&projection);
-                                        return result;
-                                    } else {
-                                        return ProjectionNormalizationResult::Incomplete;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    ProjectionNormalizationResult::Unknown(UnknownReason::UnderconstrainedTypeVariable)
-                }
+                ConformanceResolution::NotDeclared => ProjectionNormalizationResult::Unknown(UnknownReason::UnderconstrainedTypeVariable),
                 ConformanceResolution::InvalidSource(_) | ConformanceResolution::Incomplete(_) => ProjectionNormalizationResult::Incomplete,
                 ConformanceResolution::CoherenceConflict(candidates) => ProjectionNormalizationResult::Ambiguous(candidates),
                 ConformanceResolution::Unknown(reason) => ProjectionNormalizationResult::Unknown(reason),
@@ -1098,13 +1046,24 @@ fn normalize_projection(
                     return result;
                 }
 
+                if let Some(rules) = derived_rules
+                    && !rules.rules_for_trait(&trait_ref.declaration).is_empty()
+                    && conformance_index.is_some() && witness_plans.is_some()
+                {
+                    return normalize_selected_conformance_projection(
+                        store, &projection, subject, &trait_ref, rewritten, None,
+                        *conformance_index, *witness_plans, trait_surfaces,
+                        rules, declarations, *hierarchy, context, true,
+                    );
+                }
+
                 // A lexical assumption can survive substitution of its
                 // subject with a canonical type that also has exact published
                 // conformance evidence. In that case use the canonical
                 // associated binding; otherwise the assumption alone still
                 // leaves this projection symbolic.
                 if let (Some(conformance_index), Some(witness_plans)) = (conformance_index, witness_plans) {
-                    let resolution = crate::impls::resolve_conformance_evidence_with_surfaces(
+                    let resolution = crate::impls::resolve_conformance_evidence_with_control(
                         conformance_index,
                         witness_plans,
                         trait_surfaces,
@@ -1113,9 +1072,17 @@ fn normalize_projection(
                         *hierarchy,
                         subject,
                         &trait_ref,
+                        context.budget, context.cancel,
+                        context.depth_base + context.normalization_depth as u64, &mut context.peak_depth, context.preserve_relation_pairs,
                     );
                     if std::env::var_os("TELOS_INFERENCE_TRACE").is_some() {
                         eprintln!("projection exact fallback resolution={resolution:?}");
+                    }
+                    match &resolution {
+                        ConformanceResolution::Cancelled => return ProjectionNormalizationResult::Cancelled,
+                        ConformanceResolution::BudgetExceeded(report) => return ProjectionNormalizationResult::BudgetExceeded(report.clone()),
+                        ConformanceResolution::InternalFailure(message) => return ProjectionNormalizationResult::InternalFailure(message.clone()),
+                        _ => {}
                     }
                     if let ConformanceResolution::Proven(exact_evidence) = resolution {
                         let Some(binding) = exact_evidence.associated_types.get(&projection.requirement) else {
@@ -1135,61 +1102,16 @@ fn normalize_projection(
                 return ProjectionNormalizationResult::Symbolic(rewritten);
             }
 
-            // 1b. Check if assumed evidence or candidate rules entail conformance via a derived rule
-            if let Some(rules) = derived_rules {
-                let candidate_rules = rules.rules_for_trait(&trait_ref.declaration);
-                if std::env::var_os("TELOS_INFERENCE_TRACE").is_some() {
-                    eprintln!("projection derived candidates={} for {}", candidate_rules.len(), trait_ref.declaration.name);
-                }
-                for rule in candidate_rules {
-                    let mut impl_bindings = crate::types::substitution::TypeSubstitution::new();
-                    impl_bindings.bind(rule.target_parameter, subject);
-
-                    let instantiated_trait_ref = crate::generic_evidence::substitute_trait_ref(&rule.trait_ref, &impl_bindings, store);
-                    if instantiated_trait_ref == trait_ref {
-                        let mut proof_context = crate::generic_evidence::ConformanceProofContext::new(
-                            Some(evidence),
-                            *conformance_index,
-                            *witness_plans,
-                            Some(trait_surfaces),
-                            Some(declarations),
-                            Some(*hierarchy),
-                            Some(store),
-                        )
-                        .with_derived_rules(Some(rules));
-
-                        let mut all_satisfied = true;
-                        for constraint in &rule.generic_signature.constraints {
-                            let proof = crate::generic_evidence::prove_constraint(constraint, &impl_bindings, &mut proof_context);
-                            if std::env::var_os("TELOS_INFERENCE_TRACE").is_some() {
-                                eprintln!("projection derived rule {:?} constraint {:?} proof={proof:?}", rule.trait_ref, constraint);
-                            }
-                            if !proof.is_proven() {
-                                all_satisfied = false;
-                                break;
-                            }
-                        }
-
-                        if all_satisfied {
-                            if let Some(binding) = rule.associated_type_plan.bindings.get(&projection.requirement) {
-                                let AssociatedTypeBindingValue::Type(value_template) = &binding.value_template else {
-                                    return ProjectionNormalizationResult::Dynamic(DynamicBoundaryObligation {
-                                        reason: "associated type binding is dynamic".into(),
-                                    });
-                                };
-                                let instantiated_val = impl_bindings.apply(store, *value_template);
-                                if !context.active.insert(projection.clone()) {
-                                    return ProjectionNormalizationResult::Recursive;
-                                }
-                                let result = normalize_type(store, instantiated_val, context);
-                                context.active.remove(&projection);
-                                return result;
-                            } else {
-                                return ProjectionNormalizationResult::Incomplete;
-                            }
-                        }
-                    }
-                }
+            // All collected candidates, including exact and conditional
+            // nominal witnesses, must share the proof engine's selection law.
+            if let Some(rules) = derived_rules
+                && !rules.rules_for_trait(&trait_ref.declaration).is_empty()
+            {
+                return normalize_selected_conformance_projection(
+                    store, &projection, subject, &trait_ref, rewritten, Some(evidence),
+                    *conformance_index, *witness_plans, trait_surfaces,
+                    rules, declarations, *hierarchy, context, true,
+                );
             }
 
             // 3. Exact fallback for canonical types
@@ -1197,7 +1119,7 @@ fn normalize_projection(
                 if !trait_surfaces.contains(&trait_ref.declaration) {
                     return ProjectionNormalizationResult::InternalFailure("trait surface is unavailable for projection normalization".into());
                 }
-                let resolution = crate::impls::resolve_conformance_evidence_with_surfaces(
+                let resolution = crate::impls::resolve_conformance_evidence_with_control(
                     conformance_index,
                     witness_plans,
                     trait_surfaces,
@@ -1206,6 +1128,8 @@ fn normalize_projection(
                     *hierarchy,
                     subject,
                     &trait_ref,
+                    context.budget, context.cancel,
+                    context.depth_base + context.normalization_depth as u64, &mut context.peak_depth, context.preserve_relation_pairs,
                 );
                 if std::env::var_os("TELOS_INFERENCE_TRACE").is_some() {
                     let matches = conformance_index.query_exact(store, subject, &trait_ref);
@@ -1237,58 +1161,7 @@ fn normalize_projection(
                         context.active.remove(&projection);
                         result
                     }
-                    ConformanceResolution::NotDeclared => {
-                        if let Some(rules) = derived_rules {
-                            let candidate_rules = rules.rules_for_trait(&trait_ref.declaration);
-                            for rule in candidate_rules {
-                                let mut impl_bindings = crate::types::substitution::TypeSubstitution::new();
-                                impl_bindings.bind(rule.target_parameter, subject);
-
-                                let instantiated_trait_ref = crate::generic_evidence::substitute_trait_ref(&rule.trait_ref, &impl_bindings, store);
-                                if instantiated_trait_ref == trait_ref {
-                                    let mut proof_context = crate::generic_evidence::ConformanceProofContext::new(
-                                        None,
-                                        Some(conformance_index),
-                                        Some(witness_plans),
-                                        Some(trait_surfaces),
-                                        Some(declarations),
-                                        Some(*hierarchy),
-                                        Some(store),
-                                    )
-                                    .with_derived_rules(Some(rules));
-
-                                    let mut all_constraints_satisfied = true;
-                                    for constraint in &rule.generic_signature.constraints {
-                                        let proof = crate::generic_evidence::prove_constraint(constraint, &impl_bindings, &mut proof_context);
-                                        if !proof.is_proven() {
-                                            all_constraints_satisfied = false;
-                                            break;
-                                        }
-                                    }
-
-                                    if all_constraints_satisfied {
-                                        if let Some(binding) = rule.associated_type_plan.bindings.get(&projection.requirement) {
-                                            let AssociatedTypeBindingValue::Type(value_template) = &binding.value_template else {
-                                                return ProjectionNormalizationResult::Dynamic(DynamicBoundaryObligation {
-                                                    reason: "associated type binding is dynamic".into(),
-                                                });
-                                            };
-                                            let instantiated_val = impl_bindings.apply(store, *value_template);
-                                            if !context.active.insert(projection.clone()) {
-                                                return ProjectionNormalizationResult::Recursive;
-                                            }
-                                            let result = normalize_type(store, instantiated_val, context);
-                                            context.active.remove(&projection);
-                                            return result;
-                                        } else {
-                                            return ProjectionNormalizationResult::Incomplete;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        ProjectionNormalizationResult::Symbolic(rewritten)
-                    }
+                    ConformanceResolution::NotDeclared => ProjectionNormalizationResult::Symbolic(rewritten),
                     ConformanceResolution::InvalidSource(_) | ConformanceResolution::Incomplete(_) => ProjectionNormalizationResult::Incomplete,
                     ConformanceResolution::CoherenceConflict(candidates) => ProjectionNormalizationResult::Ambiguous(candidates),
                     ConformanceResolution::Unknown(reason) => ProjectionNormalizationResult::Unknown(reason),
@@ -1303,6 +1176,115 @@ fn normalize_projection(
             }
         }
     }
+}
+
+/// Authenticate the selected witness against the exact projection goal and
+/// extract its binding without reopening candidate selection.
+fn selected_associated_binding(
+    store: &mut TypeStore,
+    proof: crate::generic_evidence::GenericConformanceEvidence,
+    subject: TypeId,
+    trait_ref: &TraitRef,
+    projection: &AssociatedTypeProjection,
+) -> Result<AssociatedTypeBindingValue, ProjectionNormalizationResult> {
+    use crate::generic_evidence::{DerivedConformanceOrigin, GenericConformanceEvidence};
+    let value = match proof {
+        GenericConformanceEvidence::Exact(exact) => {
+            if exact.exact_target != subject || &exact.exact_trait_ref != trait_ref || exact.trait_header_conformance_proofs.is_none() {
+                return Err(ProjectionNormalizationResult::InternalFailure("proof witness does not establish the projection goal".into()));
+            }
+            exact.associated_types.get(&projection.requirement).map(|binding| binding.value.clone())
+        }
+        GenericConformanceEvidence::Derived(derived) => match &derived.origin {
+            DerivedConformanceOrigin::ConditionalSource { exact_source } => {
+                if exact_source.exact_target != subject || &exact_source.exact_trait_ref != trait_ref {
+                    return Err(ProjectionNormalizationResult::InternalFailure("derived witness does not establish the projection goal".into()));
+                }
+                exact_source.associated_types.get(&projection.requirement).map(|binding| binding.value.clone())
+            }
+            DerivedConformanceOrigin::GuardedRule {
+                rule,
+                exact_subject,
+                exact_trait_ref,
+            } => {
+                if *exact_subject != subject || exact_trait_ref != trait_ref {
+                    return Err(ProjectionNormalizationResult::InternalFailure("derived witness does not establish the projection goal".into()));
+                }
+                rule.associated_type_plan
+                    .bindings
+                    .get(&projection.requirement)
+                    .map(|binding| match &binding.value_template {
+                        AssociatedTypeBindingValue::Type(ty) => AssociatedTypeBindingValue::Type(derived.impl_bindings.apply(store, *ty)),
+                        AssociatedTypeBindingValue::Dynamic => AssociatedTypeBindingValue::Dynamic,
+                    })
+            }
+        },
+        GenericConformanceEvidence::Assumed(_) | GenericConformanceEvidence::CompilerDerived(_) => {
+            return Err(ProjectionNormalizationResult::InternalFailure("projection requires an exact proven witness".into()));
+        }
+    };
+    value.ok_or(ProjectionNormalizationResult::Incomplete)
+}
+
+/// Resolve a goal with guarded candidates using the same proof query as
+/// conformance consumers. The normalization caller retains resource control.
+/// Staged bindings and explicit lexical refinements are handled earlier.
+fn normalize_selected_conformance_projection(
+    store: &mut TypeStore,
+    projection: &AssociatedTypeProjection,
+    subject: TypeId,
+    trait_ref: &TraitRef,
+    rewritten: TypeId,
+    lexical: Option<&GenericEvidenceEnvironment>,
+    index: Option<&ConformanceIndex>,
+    plans: Option<&crate::impls::ConformanceWitnessPlans>,
+    surfaces: &TraitSurfaceTable,
+    rules: &crate::derived_conformance::DerivedConformanceRuleIndex,
+    declarations: &DeclarationTypeTable,
+    hierarchy: &dyn crate::types::relation::TypeHierarchy,
+    context: &mut ProjectionNormalizationContext<'_>,
+    symbolic_missing: bool,
+) -> ProjectionNormalizationResult {
+    use crate::generic_evidence::{ConformanceProofContext, GenericConformanceEvidence, GenericConformanceProof, prove_conformance_with_context};
+    if !surfaces.contains(&trait_ref.declaration) {
+        return ProjectionNormalizationResult::InternalFailure("trait surface is unavailable for projection normalization".into());
+    }
+    if !context.active.insert(projection.clone()) {
+        return ProjectionNormalizationResult::Recursive;
+    }
+    let key = GenericConformanceKey::new(TypeTerm::Canonical(subject), trait_ref.clone());
+    let proof = {
+        let mut proof_context = ConformanceProofContext::new(
+            lexical, index, plans, Some(surfaces), Some(declarations), Some(hierarchy), Some(store),
+        ).with_derived_rules(Some(rules))
+            .with_budget_and_cancellation(*context.budget, context.cancel.clone())
+            .with_proof_depth(context.depth_base + context.normalization_depth as u64, context.preserve_relation_pairs);
+        let proof = prove_conformance_with_context(&key, &mut proof_context);
+        *context.budget = proof_context.budget;
+        context.peak_depth = context.peak_depth.max(proof_context.relation_peak_depth);
+        proof
+    };
+    let result = match proof {
+        GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(_)) => ProjectionNormalizationResult::Symbolic(rewritten),
+        GenericConformanceProof::Proven(GenericConformanceEvidence::CompilerDerived(_)) => ProjectionNormalizationResult::Incomplete,
+        GenericConformanceProof::Proven(evidence) => match selected_associated_binding(store, evidence, subject, trait_ref, projection) {
+            Ok(value) => normalize_associated_binding(store, &value, context),
+            Err(terminal) => terminal,
+        },
+        GenericConformanceProof::Missing if symbolic_missing => ProjectionNormalizationResult::Symbolic(rewritten),
+        GenericConformanceProof::Missing => ProjectionNormalizationResult::Unknown(UnknownReason::UnderconstrainedTypeVariable),
+        GenericConformanceProof::Incomplete(_) => ProjectionNormalizationResult::Incomplete,
+        GenericConformanceProof::CoherenceConflict(ids) => ProjectionNormalizationResult::Ambiguous(ids),
+        GenericConformanceProof::Ambiguous(_) => ProjectionNormalizationResult::Blocked(BlockReason::UnknownType(UnknownReason::InferenceAmbiguous)),
+        GenericConformanceProof::Unknown(reason) => ProjectionNormalizationResult::Unknown(reason),
+        GenericConformanceProof::Blocked(reason) => ProjectionNormalizationResult::Blocked(reason),
+        GenericConformanceProof::Dynamic(obligation) => ProjectionNormalizationResult::Dynamic(obligation),
+        GenericConformanceProof::Cancelled => ProjectionNormalizationResult::Cancelled,
+        GenericConformanceProof::BudgetExceeded(report) => ProjectionNormalizationResult::BudgetExceeded(report),
+        GenericConformanceProof::InternalFailure(message) => ProjectionNormalizationResult::InternalFailure(message),
+    };
+    context.active.remove(projection);
+    result
 }
 
 fn normalize_type_member_projection(

@@ -1,4 +1,11 @@
-//! Type, Kind, and Variable IDs.
+//! Compact identities for type forms, kinds, auxiliary arenas and variables.
+//!
+//! Raw coordinates are meaningful only in the establishing store or local
+//! analysis arena. Numeric equality across independent stores does not prove
+//! denotational equivalence. Reserved kind coordinates are an explicit
+//! representation convention, not a blanket portability guarantee.
+//!
+//! Architecture: `docs/spec/arch/semantic/foundations/semantic-identity.md`.
 
 /// Store/snapshot-local canonical identifier for a type-level form.
 ///
@@ -10,6 +17,7 @@
 pub struct TypeId(pub u32);
 
 impl TypeId {
+    /// Sentinel, not an interned type coordinate or validated handle.
     pub const DUMMY: Self = Self(u32::MAX);
 
     #[inline]
@@ -18,7 +26,7 @@ impl TypeId {
     }
 }
 
-/// Store/snapshot-local compact handle for an interned [`VariantId`].
+/// Store/snapshot-local compact handle for an interned [`crate::identity::VariantId`].
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct VariantTypeId(pub u32);
@@ -35,7 +43,9 @@ impl VariantTypeId {
     }
 }
 
-/// Store-relative unique identity.
+/// Identity of a type-store namespace, not a revision or immutable store state.
+/// A raw coordinate does not allocate uniqueness; baseline forks allocate a
+/// fresh identity even when inherited arena indices are preserved.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct TypeStoreId(pub u64);
 
@@ -49,7 +59,11 @@ impl TypeStoreId {
     }
 }
 
-/// A `TypeId` guaranteed to have kind `KindId::TYPE` in the store that validated it.
+/// Type coordinate with an established kind-`Type` invariant.
+///
+/// [`crate::types::store::TypeStore::proper_type`] checks the kind of an
+/// existing coordinate. Direct construction is public and assumes that the
+/// caller has already established the invariant in the relevant store.
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ProperTypeId(pub TypeId);
@@ -144,9 +158,11 @@ impl SurfaceRowId {
     }
 }
 
-/// Identifier for generic type parameters within a `TypeStore`.
+/// Store-local identity of an interned generic binder representation.
 ///
-/// The integer is meaningful only with the `TypeStore` that allocated it.
+/// A logical owner/index coordinate can select different IDs as binder meaning
+/// changes, or reselect a historical meaning. Source-only movement need not
+/// change the identity. See [`crate::types::store::TypeStore::intern_type_parameter`].
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct TypeParameterId(pub u32);
@@ -197,7 +213,7 @@ impl ScopedTypeId {
     }
 }
 
-/// Analysis-local scope identity for an existential rigid variable.
+/// Scope coordinate in the owning rigid environment for existential variables.
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct RigidScopeId(pub u32);
@@ -214,7 +230,8 @@ impl RigidScopeId {
     }
 }
 
-/// Scope-local identity for a fixed-but-unknown existential type.
+/// Coordinate of a fixed-but-unknown existential type in its rigid environment.
+/// Its scope is established by the environment's records.
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct RigidTypeVariableId(pub u32);
@@ -231,7 +248,8 @@ impl RigidTypeVariableId {
     }
 }
 
-/// Inference variable identifier (distinct from canonical TypeId).
+/// Variable coordinate in an inference context, distinct from canonical
+/// [`TypeId`] and from fixed-but-unknown rigid variables.
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct InferVarId(pub u32);

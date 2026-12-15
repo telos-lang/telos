@@ -2494,6 +2494,11 @@ impl SemanticWorkspaceSession {
         self.update_with_budget_and_cancel_and_delta(input, budget, cancel, None)
     }
 
+    /// Candidate publication boundary: retain previous arenas and shards,
+    /// journal database mutations, commit on Ok and restore on returned Err.
+    /// Individual Ready rows do not commit a workspace.
+    ///
+    /// Architecture: `docs/spec/arch/semantic/queries/query-publication.md`.
     #[allow(deprecated)]
     fn update_with_budget_and_cancel_and_delta(
         &mut self,
@@ -14635,6 +14640,7 @@ impl SemanticWorkspaceSession {
                             .with_static_call_authority(&decl.module_id, &static_call_is_authorized)
                             .with_hierarchy(&hierarchy)
                             .with_conformance(&conformance_index, &conformance_witness_plans, &trait_surfaces, &declarations)
+                            .with_derived_rules(&derived_conformance_rules)
                             .with_semantic_tables_mut(type_store, &data_semantics, &enum_semantics);
 
                     let outcome = evaluator.evaluate();
@@ -15202,6 +15208,7 @@ impl SemanticWorkspaceSession {
                             .with_static_call_authority(&module_id, &static_call_is_authorized)
                             .with_hierarchy(&hierarchy)
                             .with_conformance(&conformance_index, &conformance_witness_plans, &trait_surfaces, &declarations)
+                            .with_derived_rules(&derived_conformance_rules)
                             .with_semantic_tables_mut(type_store, &data_semantics, &enum_semantics);
                     let outcome = evaluator.evaluate();
                     drop(evaluator);
@@ -15310,6 +15317,7 @@ impl SemanticWorkspaceSession {
                         .with_static_call_authority(&module_id, &static_call_is_authorized)
                         .with_hierarchy(&hierarchy)
                         .with_conformance(&conformance_index, &conformance_witness_plans, &trait_surfaces, &declarations)
+                        .with_derived_rules(&derived_conformance_rules)
                         .with_semantic_tables_mut(store, &data_semantics, &enum_semantics)
                         .with_attribute_effect_host(&mut recorder)
                         .with_root_call(call);

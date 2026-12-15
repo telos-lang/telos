@@ -1,4 +1,10 @@
 //! Lazily materialized persistent maps used by local semantic-store overlays.
+//!
+//! Reverse interning indices and current-slot overrides use this primitive.
+//! The caller owns frozen lookup precedence and key semantics; the map itself
+//! neither knows the prefix nor validates semantic identity.
+//!
+//! Architecture: `docs/spec/arch/semantic/foundations/type-store-interning.md`.
 
 use im::HashMap;
 use std::fmt;
@@ -39,6 +45,8 @@ impl<K: Eq + Hash + Clone, V: Clone> PersistentHashMapOverlay<K, V> {
         self.map.as_ref()?.get(key)
     }
 
+    /// Probes without allocating an owned key or materializing an empty map.
+    /// Borrowed key equality and hashing must agree with the owned key.
     pub(crate) fn get_borrowed<Q: ?Sized>(&self, key: &Q) -> Option<&V>
     where
         K: std::borrow::Borrow<Q>,
@@ -47,6 +55,8 @@ impl<K: Eq + Hash + Clone, V: Clone> PersistentHashMapOverlay<K, V> {
         self.map.as_ref()?.get(key)
     }
 
+    /// Materializes the map on first insertion; populated clones retain
+    /// persistent copy-on-write backing.
     pub(crate) fn insert(&mut self, key: K, value: V) -> Option<V> {
         self.map.get_or_insert_with(HashMap::new).insert(key, value)
     }

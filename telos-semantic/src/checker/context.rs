@@ -285,8 +285,62 @@ impl<'a> std::ops::Deref for DispatchAccess<'a> {
     }
 }
 
+/// Consumed semantic subjects, independently of captured fingerprints.
 type SharedSemanticDependencies = Rc<RefCell<BTreeSet<SemanticDependency>>>;
+/// First captured fingerprint per key, shared by the owning checker and wrappers.
+/// Unlike DependencyRecorder, this cannot represent conflicting repeated reads.
 type SharedSemanticObservations = Rc<RefCell<BTreeMap<QueryKey, crate::db::ProductFingerprint>>>;
+
+/// Exact evidence of a single tracked relation invocation. Subjects without
+/// captured observations remain unresolved/deferred; replay must not read a
+/// newer fingerprint for them or manufacture an absence product.
+#[derive(Clone, Debug)]
+pub(crate) struct RelationDependencyEvidence {
+    subjects: Box<[SemanticDependency]>,
+    observations: Box<[crate::db::SemanticObservation]>,
+}
+
+impl RelationDependencyEvidence {
+    fn capture(dependencies: &SharedSemanticDependencies, observations: &SharedSemanticObservations) -> Self {
+        Self {
+            subjects: dependencies.borrow().iter().cloned().collect::<Vec<_>>().into_boxed_slice(),
+            observations: observations.borrow().iter().map(|(dependency, observed_fingerprint)| {
+                crate::db::SemanticObservation { dependency: dependency.clone(), observed_fingerprint: *observed_fingerprint }
+            }).collect::<Vec<_>>().into_boxed_slice(),
+        }
+    }
+}
+
+/// Conflicting evidence cannot be represented by the first-capture map. Keep
+/// the first conflict separately and block publication of the owning attempt.
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct RelationObservationConflict {
+    dependency: QueryKey,
+    first: crate::db::ProductFingerprint,
+    conflicting: crate::db::ProductFingerprint,
+}
+
+type SharedRelationObservationConflict = Rc<RefCell<Option<RelationObservationConflict>>>;
+
+// Validate the whole batch before extending the enclosing observation map.
+// All inputs originate from a normalized map or its cached exact projection.
+fn merge_relation_observations<'k>(
+    enclosing: &mut BTreeMap<QueryKey, crate::db::ProductFingerprint>,
+    incoming: impl Iterator<Item = (&'k QueryKey, crate::db::ProductFingerprint)> + Clone,
+) -> Option<RelationObservationConflict> {
+    for (key, fingerprint) in incoming.clone() {
+        if let Some(&first) = enclosing.get(key)
+            && first != fingerprint
+        {
+            return Some(RelationObservationConflict { dependency: key.clone(), first, conflicting: fingerprint });
+        }
+    }
+    for (key, fingerprint) in incoming {
+        enclosing.entry(key.clone()).or_insert(fingerprint);
+    }
+    None
+}
+/// Selected owner queries that require materialization before a valid attempt.
 type SharedSemanticQueryDemands = Rc<RefCell<BTreeSet<QueryKey>>>;
 
 /// Query-local facts for one actual argument analyzed during a generic call.
@@ -329,7 +383,10 @@ pub struct CheckerControl {
     pub(crate) budget: Rc<RefCell<QueryBudget>>,
     pub(crate) cancellation: CancellationToken,
     pub(crate) finite_grants: Rc<RefCell<BTreeMap<FiniteGrantKey, u64>>>,
-    pub(crate) relation_cache: Rc<RefCell<crate::types::relation::ScopedRelationCache<Box<[SemanticDependency]>>>>,
+    /// Shared by control clones. Extras replay exact captured observations
+    /// and dependency subjects, without acquiring new fingerprints.
+    /// Architecture: `docs/spec/arch/semantic/foundations/relation-outcomes.md`.
+    pub(crate) relation_cache: Rc<RefCell<crate::types::relation::ScopedRelationCache<RelationDependencyEvidence>>>,
     pub(crate) probe_helpers: Rc<RefCell<crate::checker::probe_helpers::ProbeHelperCaches>>,
 }
 
@@ -573,6 +630,9 @@ fn record_query_dependency(dependencies: &SharedSemanticDependencies, dependency
     dependencies.borrow_mut().insert(dependency);
 }
 
+/// Captures the first available fingerprint, preferring the conformance view
+/// for dispatch heads and buckets. Missing evidence leaves the key uncaptured;
+/// it does not prove a negative semantic fact.
 fn observe_semantic_dependency(
     observations: &SharedSemanticObservations,
     observation_db: Option<&crate::db::SemanticDb>,
@@ -597,6 +657,8 @@ fn observe_semantic_dependency(
     }
 }
 
+/// Records the subject even if no exact fingerprint can be captured yet.
+/// The provider must disposition uncaptured dependencies before publication.
 fn record_observed_query_dependency(
     dependencies: &SharedSemanticDependencies,
     observations: &SharedSemanticObservations,
@@ -664,6 +726,12 @@ fn record_hierarchy_dependency(
 }
 
 /// Type resolver wrapper that records declaration and linked-interface reads during body checking.
+///
+/// Tracks exact owning facts, including unsuccessful name and route lookups.
+/// Dependency names, captured fingerprints and demands are separate shared
+/// collections. The wrapper can record names without an attached database.
+///
+/// Architecture: `docs/spec/arch/semantic/queries/dependency-observation.md`.
 #[derive(Clone)]
 pub struct TrackingTypeResolver<'a> {
     inner: &'a dyn TypeResolver,
@@ -1324,8 +1392,15 @@ impl TypeResolver for StaticCaseTrackingResolver<'_> {
 }
 
 /// Hierarchy wrapper that records each mutable direct edge consumed by body checking.
-#[derive(Clone)]
+///
+/// Subclass traversal records consulted direct links, including a terminal
+/// missing parent. Structural surface projection also tracks relevant surface
+/// and signature products. Same-type equality requires no traversal.
+///
+/// Architecture: `docs/spec/arch/semantic/queries/dependency-observation.md`.
 pub struct TrackingTypeHierarchy<'a> {
+    relation_generation: u64,
+    relation_assumptions: RefCell<Option<RelationAssumptionIdentity>>,
     inner: &'a dyn TypeHierarchy,
     declarations: &'a DeclarationTypeTable,
     dependencies: SharedSemanticDependencies,
@@ -1340,9 +1415,65 @@ pub struct TrackingTypeHierarchy<'a> {
     callable_signatures: Option<&'a crate::signature::CallableSignatureTable>,
 }
 
+// These are process-local identities, not persistent fingerprints. Exhaustion
+// must fail rather than reuse a previously issued authority coordinate.
+fn fresh_relation_generation() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |next| next.checked_add(1))
+        .expect("relation authority generation exhausted")
+}
+
+struct RelationAssumptionIdentity {
+    hash: u64,
+    constraints: Box<[crate::types::parameter::GenericConstraint]>,
+    token: u64,
+}
+
+impl Clone for TrackingTypeHierarchy<'_> {
+    fn clone(&self) -> Self {
+        Self {
+            relation_generation: fresh_relation_generation(),
+            relation_assumptions: RefCell::new(None),
+            inner: self.inner,
+            declarations: self.declarations,
+            dependencies: self.dependencies.clone(),
+            observations: self.observations.clone(),
+            observation_db: self.observation_db,
+            authority: self.authority,
+            member_surfaces: self.member_surfaces.clone(),
+            callable_signatures: self.callable_signatures,
+        }
+    }
+}
+
 impl<'a> TrackingTypeHierarchy<'a> {
+    fn renew_relation_authority(&mut self) {
+        self.relation_generation = fresh_relation_generation();
+        *self.relation_assumptions.get_mut() = None;
+    }
+
+    // Retain only the most recent exact contextual constraint sequence.
+    // A hash match is a prefilter, not evidence of equality. Switching
+    // environments conservatively abandons the old contextual cache keys.
+    // Zero is reserved for the non-contextual relation path.
+    fn relation_assumptions_token(&self, hash: u64, constraints: &[crate::types::parameter::GenericConstraint]) -> u64 {
+        let mut current = self.relation_assumptions.borrow_mut();
+        if let Some(identity) = current.as_ref()
+            && identity.hash == hash
+            && identity.constraints.as_ref() == constraints
+        {
+            return identity.token;
+        }
+        let token = fresh_relation_generation();
+        *current = Some(RelationAssumptionIdentity { hash, constraints: constraints.into(), token });
+        token
+    }
+
     fn new(inner: &'a dyn TypeHierarchy, declarations: &'a DeclarationTypeTable, dependencies: SharedSemanticDependencies) -> Self {
         Self {
+            relation_generation: fresh_relation_generation(),
+            relation_assumptions: RefCell::new(None),
             inner,
             declarations,
             dependencies,
@@ -1357,21 +1488,25 @@ impl<'a> TrackingTypeHierarchy<'a> {
     fn with_observations(mut self, observations: SharedSemanticObservations, observation_db: Option<&'a crate::db::SemanticDb>) -> Self {
         self.observations = observations;
         self.observation_db = observation_db;
+        self.renew_relation_authority();
         self
     }
 
     fn with_authority(mut self, authority: Option<crate::types::relation::TraitAuthority<'a>>) -> Self {
         self.authority = authority;
+        self.renew_relation_authority();
         self
     }
 
     fn with_member_surfaces(mut self, member_surfaces: Option<Arc<crate::parent_map::ParentMap<DeclarationId, crate::surface::DeclarationSurface>>>) -> Self {
         self.member_surfaces = member_surfaces;
+        self.renew_relation_authority();
         self
     }
 
     fn with_callable_signatures(mut self, signatures: Option<&'a crate::signature::CallableSignatureTable>) -> Self {
         self.callable_signatures = signatures;
+        self.renew_relation_authority();
         self
     }
 
@@ -1647,6 +1782,67 @@ impl TypeHierarchy for TrackingTypeHierarchy<'_> {
     }
 }
 
+/// Executes one relation with an isolated read scope. The outer maps are
+/// moved, not cloned. Cached extras are merged by reference, and a conflict
+/// rejects the result without replacing any earlier observation.
+fn check_tracked_subtype(
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    sub: TypeId,
+    sup: TypeId,
+    authority: crate::types::relation::RelationAuthorityKey,
+    dependencies: &SharedSemanticDependencies,
+    observations: &SharedSemanticObservations,
+    conflict: &SharedRelationObservationConflict,
+    control: &CheckerControl,
+) -> RelationOutcome {
+    use crate::types::outcome::BlockReason;
+    use crate::types::relation::{DefinitiveRelationKey, check_subtype_bounded_with_cache};
+    if control.cancellation.is_cancelled() {
+        return RelationOutcome::Cancelled;
+    }
+    if conflict.borrow().is_some() {
+        return RelationOutcome::Blocked(BlockReason::SuppressedDependency);
+    }
+    let mut enclosing_dependencies = std::mem::take(&mut *dependencies.borrow_mut());
+    let mut enclosing_observations = std::mem::take(&mut *observations.borrow_mut());
+    let mut replay_conflict = None;
+    let mut budget = control.budget.borrow_mut();
+    let mut cache = control.relation_cache.borrow_mut();
+    let outcome = check_subtype_bounded_with_cache(
+        store, hierarchy, sub, sup, &mut budget, &control.cancellation,
+        &mut cache, authority,
+        || RelationDependencyEvidence::capture(dependencies, observations),
+        |evidence| {
+            enclosing_dependencies.extend(evidence.subjects.iter().cloned());
+            replay_conflict = merge_relation_observations(
+                &mut enclosing_observations,
+                evidence.observations.iter().map(|o| (&o.dependency, o.observed_fingerprint)),
+            );
+        },
+    );
+    let captured_dependencies = std::mem::take(&mut *dependencies.borrow_mut());
+    let captured_observations = std::mem::take(&mut *observations.borrow_mut());
+    enclosing_dependencies.extend(captured_dependencies);
+    let conflict_found = replay_conflict.or_else(|| merge_relation_observations(
+        &mut enclosing_observations,
+        captured_observations.iter().map(|(key, fp)| (key, *fp)),
+    ));
+    *dependencies.borrow_mut() = enclosing_dependencies;
+    *observations.borrow_mut() = enclosing_observations;
+    if let Some(found) = conflict_found {
+        cache.remove(&DefinitiveRelationKey { authority, sub, sup });
+        *conflict.borrow_mut() = Some(found);
+        // Preserve operational terminal outcomes. The owning attempt cannot
+        // publish even if a higher-level checker recovers from this relation.
+        return match outcome {
+            RelationOutcome::Cancelled | RelationOutcome::BudgetExceeded(_) | RelationOutcome::InternalFailure(_) => outcome,
+            _ => RelationOutcome::Blocked(BlockReason::SuppressedDependency),
+        };
+    }
+    outcome
+}
+
 struct InferenceTypeHierarchy<'a> {
     inner: &'a TrackingTypeHierarchy<'a>,
     evidence: &'a crate::generic_evidence::GenericEvidenceEnvironment,
@@ -1890,6 +2086,7 @@ pub struct CheckingContext<'a> {
     pub dependencies: BTreeSet<CallableId>,
     semantic_dependencies: SharedSemanticDependencies,
     semantic_observations: SharedSemanticObservations,
+    relation_observation_conflict: SharedRelationObservationConflict,
     observation_db: Option<&'a crate::db::SemanticDb>,
     /// Import provenance follows the selected lexical identity, so shadowing
     /// does not observe a module product merely because an import was seeded.
@@ -1980,7 +2177,9 @@ impl<'a> CheckingContext<'a> {
     /// Checks a subtype relation with the lexical generic assumptions of the
     /// active body. Generic call obligations must use this path rather than the
     /// bare declaration hierarchy so bounds such as `U <: T` remain available
-    /// after call-site instantiation.
+    /// after call-site instantiation. Reuse is scoped to the hierarchy
+    /// generation and exact effective constraint sequence, not pointer/hash
+    /// identity alone. These tokens are not portable proof identities.
     pub(crate) fn check_subtype_with_generic_evidence(&mut self, sub: TypeId, sup: TypeId) -> RelationOutcome {
         let owned_evidence;
         let evidence = if CHECKER_BRANCH_PROOF_REFINEMENT_ENABLED && !self.flow.proofs.positive.is_empty() {
@@ -1992,44 +2191,16 @@ impl<'a> CheckingContext<'a> {
         let authority = crate::types::relation::RelationAuthorityKey {
             store_id: self.store.id(),
             variance_epoch: self.store.variance_epoch(),
-            hierarchy_token: (&self.hierarchy as *const TrackingTypeHierarchy<'_>) as usize as u64,
-            assumptions_hash: evidence.constraints_hash(),
+            hierarchy_token: self.hierarchy.relation_generation,
+            assumptions_token: self.hierarchy.relation_assumptions_token(evidence.constraints_hash(), evidence.constraints()),
         };
-        let saved_deps = std::mem::take(&mut *self.semantic_dependencies.borrow_mut());
-        let hierarchy = InferenceTypeHierarchy {
-            inner: &self.hierarchy,
-            evidence,
-        };
-        let mut budget = self.control.budget.borrow_mut();
-        let mut cache = self.control.relation_cache.borrow_mut();
-        let mut replayed_deps: Option<Box<[SemanticDependency]>> = None;
-        let outcome = crate::types::relation::check_subtype_bounded_with_cache(
-            self.store,
-            &hierarchy,
-            sub,
-            sup,
-            &mut budget,
-            &self.control.cancellation,
-            &mut cache,
-            authority,
-            || self.semantic_dependencies.borrow().iter().cloned().collect::<Vec<_>>().into_boxed_slice(),
-            |deps| {
-                if !deps.is_empty() {
-                    replayed_deps = Some(deps.clone());
-                }
-            },
+        let hierarchy = InferenceTypeHierarchy { inner: &self.hierarchy, evidence };
+        let outcome = check_tracked_subtype(
+            self.store, &hierarchy, sub, sup, authority,
+            &self.semantic_dependencies, &self.semantic_observations,
+            &self.relation_observation_conflict, &self.control,
         );
-        drop(cache);
-        drop(budget);
-        let mut deps = self.semantic_dependencies.borrow_mut();
-        if deps.is_empty() {
-            *deps = saved_deps;
-        } else {
-            deps.extend(saved_deps);
-        }
-        if let Some(replayed) = replayed_deps {
-            deps.extend(replayed.into_vec());
-        }
+        self.record_relation_terminal(&outcome);
         outcome
     }
 
@@ -2218,6 +2389,7 @@ impl<'a> CheckingContext<'a> {
             dependencies: BTreeSet::new(),
             semantic_dependencies,
             semantic_observations,
+            relation_observation_conflict: Rc::new(RefCell::new(None)),
             observation_db: None,
             field_signatures: None,
             field_lifecycle: None,
@@ -2375,6 +2547,7 @@ impl<'a> CheckingContext<'a> {
             dependencies: BTreeSet::new(),
             semantic_dependencies,
             semantic_observations,
+            relation_observation_conflict: Rc::new(RefCell::new(None)),
             observation_db: None,
             field_signatures: None,
             field_lifecycle: None,
@@ -2512,6 +2685,7 @@ impl<'a> CheckingContext<'a> {
             dependencies: self.dependencies.clone(),
             semantic_dependencies: self.semantic_dependencies.clone(),
             semantic_observations: self.semantic_observations.clone(),
+            relation_observation_conflict: self.relation_observation_conflict.clone(),
             observation_db: self.observation_db,
             field_signatures: self.field_signatures,
             field_lifecycle: self.field_lifecycle,
@@ -2895,6 +3069,9 @@ impl<'a> CheckingContext<'a> {
         probe.closure_capture_frames = self.closure_capture_frames.clone();
 
         let value = run(&mut probe);
+        if let Some(conflict) = probe.relation_observation_conflict.borrow().clone() {
+            self.relation_observation_conflict.borrow_mut().get_or_insert(conflict);
+        }
         let flow = probe.flow;
         let static_iteration_products = std::mem::take(&mut probe.static_iteration_products);
         self.rigids = probe.rigids;
@@ -3755,46 +3932,27 @@ impl<'a> CheckingContext<'a> {
         let authority = crate::types::relation::RelationAuthorityKey {
             store_id: self.store.id(),
             variance_epoch: self.store.variance_epoch(),
-            hierarchy_token: (&self.hierarchy as *const TrackingTypeHierarchy<'_>) as usize as u64,
-            assumptions_hash: 0,
+            hierarchy_token: self.hierarchy.relation_generation,
+            assumptions_token: 0,
         };
-        let saved_deps = std::mem::take(&mut *self.semantic_dependencies.borrow_mut());
-        let mut replayed_deps: Option<Box<[SemanticDependency]>> = None;
-        let outcome = {
-            let mut budget = self.control.budget.borrow_mut();
-            let mut cache = self.control.relation_cache.borrow_mut();
-            crate::types::relation::check_subtype_bounded_with_cache(
-                self.store,
-                &self.hierarchy,
-                sub,
-                sup,
-                &mut budget,
-                &self.control.cancellation,
-                &mut cache,
-                authority,
-                || self.semantic_dependencies.borrow().iter().cloned().collect::<Vec<_>>().into_boxed_slice(),
-                |deps| {
-                    replayed_deps = Some(deps.clone());
-                },
-            )
-        };
-        {
-            let mut deps = self.semantic_dependencies.borrow_mut();
-            deps.extend(saved_deps);
-            if let Some(replayed) = replayed_deps {
-                deps.extend(replayed.into_vec());
-            }
-        }
-        match &outcome {
+        let outcome = check_tracked_subtype(
+            self.store, &self.hierarchy, sub, sup, authority,
+            &self.semantic_dependencies, &self.semantic_observations,
+            &self.relation_observation_conflict, &self.control,
+        );
+        self.record_relation_terminal(&outcome);
+        outcome
+    }
+
+    pub(crate) fn record_relation_terminal(&mut self, outcome: &RelationOutcome) {
+        match outcome {
             RelationOutcome::Cancelled => self.record_terminal_status(AnalysisStatus::Cancelled),
             RelationOutcome::BudgetExceeded(report) => self.record_terminal_status(AnalysisStatus::BudgetExceeded(report.clone())),
             RelationOutcome::InternalFailure(message) => {
-                let incident = self.publish_analysis_incident(message.clone());
-                self.record_terminal_status(AnalysisStatus::InternalFailure(incident));
+                self.publish_analysis_incident(message.clone());
             }
             _ => {}
         }
-        outcome
     }
 
     pub(crate) fn record_terminal_status(&mut self, status: AnalysisStatus) {
@@ -4242,7 +4400,7 @@ impl<'a> CheckingContext<'a> {
                 conformance.witness_plans,
                 conformance.trait_surfaces,
                 self.declarations,
-            );
+            ).with_derived_rules(conformance.derived_conformance_rules);
         }
 
         let outcome = evaluator.evaluate();
@@ -4429,8 +4587,9 @@ impl<'a> CheckingContext<'a> {
         owner: Option<ExpressionId>,
         explanation: Option<crate::identity::ExplanationId>,
     ) -> RelationApplication {
+        let outcome = outcome.normalize_refutation();
         let message = message.into();
-        let cause = if matches!(&outcome, RelationOutcome::Refuted(_)) {
+        let cause = if outcome.is_definitively_refuted() {
             let mut diagnostic = SemanticDiagnostic::error_in(self.current_module.clone(), code, message, range);
             if let (Some(callable), Some(explanation)) = (self.current_callable.clone(), explanation) {
                 diagnostic = diagnostic.with_explanation(crate::diagnostic::ExplanationRef::new(callable, explanation));
@@ -4593,17 +4752,17 @@ impl<'a> CheckingContext<'a> {
         let expected = expected_norm.as_ref().unwrap_or(expected);
 
         let mut outcome = match (actual.ty(), expected.ty()) {
+            _ if self.control.is_cancelled() => RelationOutcome::Cancelled,
             (Some(actual_ty), Some(expected_ty)) if self.lexical_types_equivalent(actual_ty, expected_ty) => RelationOutcome::proven(()),
             _ => self
                 .control
                 .relation(|budget, cancellation| check_assignability_bounded(self.store, &self.hierarchy, actual, expected, budget, cancellation)),
         };
-        if !outcome.is_proven() {
-            if let (Some(actual_ty), Some(expected_ty)) = (actual.ty(), expected.ty()) {
-                if self.check_lexical_existential_pack(actual_ty, expected_ty) {
-                    outcome = RelationOutcome::proven(());
-                }
-            }
+        if !outcome.is_proven() && !outcome.is_cancelled() && !outcome.is_budget_exceeded() && !outcome.is_internal_failure()
+            && let (Some(actual_ty), Some(expected_ty)) = (actual.ty(), expected.ty())
+            && let Some(fallback) = self.check_lexical_existential_pack(actual_ty, expected_ty)
+        {
+            outcome = fallback;
         }
         let explanation = expected.ty().map(|expected_ty| self.record_type_relation(actual, expected_ty, &outcome, range));
         if let (true, Some(actual_ty), Some(expected_ty)) = (outcome.is_proven(), actual.ty(), expected.ty()) {
@@ -4655,24 +4814,27 @@ impl<'a> CheckingContext<'a> {
             None
         };
         let actual = actual_norm.as_ref().unwrap_or(actual);
-        if actual.ty().is_some_and(|actual_ty| self.lexical_types_equivalent(actual_ty, expected)) {
+        let outcome = if self.control.is_cancelled() {
+            RelationOutcome::Cancelled
+        } else if actual.ty().is_some_and(|actual_ty| self.lexical_types_equivalent(actual_ty, expected)) {
             RelationOutcome::proven(())
         } else {
             let outcome = self
                 .control
                 .relation(|budget, cancellation| check_knowledge_against_type_bounded(self.store, &self.hierarchy, actual, expected, budget, cancellation));
-            if outcome.is_proven() {
-                outcome
-            } else if let Some(actual_ty) = actual.ty() {
-                if self.check_lexical_existential_pack(actual_ty, expected) {
-                    RelationOutcome::proven(())
-                } else {
-                    outcome
-                }
+            if !outcome.is_proven() && !outcome.is_cancelled() && !outcome.is_budget_exceeded() && !outcome.is_internal_failure()
+                && let Some(actual_ty) = actual.ty()
+                && let Some(fallback) = self.check_lexical_existential_pack(actual_ty, expected)
+            {
+                fallback
             } else {
                 outcome
             }
-        }
+        };
+        // Callers such as final return validation may project the outcome to
+        // Blocked without an expression diagnostic; preserve the exact stop.
+        self.record_relation_terminal(&outcome);
+        outcome
     }
 
     pub fn apply_knowledge_against_type_owned(
@@ -4943,7 +5105,7 @@ impl<'a> CheckingContext<'a> {
         ))
     }
 
-    /// Resolves the explicit [`CallBoundaryAnalysis`] (`Proven` or
+    /// Resolves the explicit [`crate::caller_contract::CallBoundaryAnalysis`] (`Proven` or
     /// `Checked(CallerSendContract)`) for expression `id`, ready for
     /// [`Self::publish_expression_analysis`].
     ///
@@ -5583,6 +5745,8 @@ impl<'a> CheckingContext<'a> {
         (self.data_info(&declaration).is_some() || self.enum_info(&declaration).is_some() || is_canonical_closed_scalar).then_some(declaration)
     }
 
+    /// Acquires fingerprints for trait-surface names from the separate read
+    /// collector when the observation snapshot is formed.
     fn observe_surface_reads(&self) {
         for declaration in self.surface_reads.snapshot() {
             observe_semantic_dependency(
@@ -5594,15 +5758,30 @@ impl<'a> CheckingContext<'a> {
         }
     }
 
+    /// Attaches database read authority to the context and tracking wrappers.
     pub fn attach_observation_db(&mut self, db: &'a crate::db::SemanticDb) {
         self.observation_db = Some(db);
         self.resolver.observation_db = Some(db);
         self.hierarchy.observation_db = Some(db);
+        self.hierarchy.renew_relation_authority();
     }
 
-    pub(crate) fn semantic_observations_snapshot(&self) -> BTreeMap<QueryKey, crate::db::ProductFingerprint> {
-        self.observe_surface_reads();
-        self.semantic_observations.borrow().clone()
+    /// Finalizes the candidate and retrieves its exact captured evidence after
+    /// finalization reads (notably return-contract validation) have completed.
+    /// Uncaptured subjects still require the provider's disposition.
+    pub(crate) fn finalize_with_observations(
+        mut self, callable: CallableId, body_range: SourceRange,
+        status: crate::checker::analysis::CallableAnalysisStatus,
+    ) -> crate::checker::body::ObservedCallableAnalysis {
+        let observations = self.semantic_observations.clone();
+        let demands = self.resolver.query_demands.clone();
+        let budget = self.control.budget.clone();
+        let normal_returns = self.take_normal_return_exits();
+        let (analysis, control) = self.finalize_with_normal_returns_and_control(callable, body_range, status, normal_returns);
+        let observations = observations.borrow().clone();
+        let pending_query_demands = demands.borrow().clone();
+        let remaining_budget = *budget.borrow();
+        crate::checker::body::ObservedCallableAnalysis { analysis, observations, pending_query_demands, control, remaining_budget }
     }
 
     /// Records an explicitly consumed semantic dependency.
@@ -5640,6 +5819,8 @@ impl<'a> CheckingContext<'a> {
         }
     }
 
+    /// Returns consumed subject names, including the trait-surface collector.
+    /// The separate observation map carries captured fingerprints.
     pub(crate) fn semantic_dependencies_snapshot(&self) -> BTreeSet<SemanticDependency> {
         let mut dependencies = self.semantic_dependencies.borrow().clone();
         // Formation of `any Tr` consults the surface of `Tr`, so the checked
@@ -5705,6 +5886,7 @@ impl<'a> CheckingContext<'a> {
     pub fn attach_callable_signatures(&mut self, signatures: &'a crate::signature::CallableSignatureTable) {
         self.callable_signatures = Some(signatures);
         self.hierarchy.callable_signatures = Some(signatures);
+        self.hierarchy.renew_relation_authority();
     }
 
     /// Attaches compiler-owned data semantics table.
@@ -5728,6 +5910,7 @@ impl<'a> CheckingContext<'a> {
             derived_rules: view.derived_conformance_rules,
             declarations: self.declarations,
         });
+        self.hierarchy.renew_relation_authority();
     }
 
     /// Reads data metadata while recording the data-declaration dependency.
@@ -7899,13 +8082,28 @@ impl<'a> CheckingContext<'a> {
     }
 
     pub fn finalize_with_normal_returns(
-        mut self,
+        self,
         callable: CallableId,
         body_range: SourceRange,
         status: crate::checker::analysis::CallableAnalysisStatus,
         normal_returns: Vec<crate::checker::analysis::NormalReturnFact>,
     ) -> crate::checker::analysis::CallableAnalysis {
+        self.finalize_with_normal_returns_and_control(callable, body_range, status, normal_returns).0
+    }
+
+    fn finalize_with_normal_returns_and_control(
+        mut self,
+        callable: CallableId,
+        body_range: SourceRange,
+        status: crate::checker::analysis::CallableAnalysisStatus,
+        normal_returns: Vec<crate::checker::analysis::NormalReturnFact>,
+    ) -> (crate::checker::analysis::CallableAnalysis, crate::checker::analysis::AnalysisControlTerminal) {
         let mut status = self.promote_callable_status(status).0;
+        if self.relation_observation_conflict.borrow().is_some()
+            && !matches!(status, super::analysis::CallableAnalysisStatus::Cancelled | super::analysis::CallableAnalysisStatus::BudgetExceeded)
+        {
+            status = super::analysis::CallableAnalysisStatus::Blocked;
+        }
         if !self.ensure_sequence_publication_settled(body_range) && matches!(status, super::analysis::CallableAnalysisStatus::Complete) {
             status = match self.terminal_status {
                 Some(AnalysisStatus::InternalFailure(incident)) => super::analysis::CallableAnalysisStatus::InternalFailure(incident),
@@ -7918,7 +8116,7 @@ impl<'a> CheckingContext<'a> {
             let required = self.expressions.keys().copied().collect::<BTreeSet<_>>();
             self.finalize_unresolved_lexical_names(&required);
         }
-        let return_validation = self.validate_return_contract(status, &normal_returns);
+        let mut return_validation = self.validate_return_contract(status, &normal_returns);
         let frozen_proofs = match crate::types::proof::freeze_callable_proofs(&self.rigids, self.store, &self.match_resolutions, &self.pattern_site_resolutions)
         {
             Ok(proofs) => proofs,
@@ -7932,6 +8130,23 @@ impl<'a> CheckingContext<'a> {
                 }
             }
         };
+        if self.control.is_cancelled() {
+            self.record_terminal_status(AnalysisStatus::Cancelled);
+        }
+        let (final_status, control) = self.promote_callable_status(status);
+        status = final_status;
+        if control.is_terminal() {
+            return_validation = crate::signature::ReturnContractValidation::Blocked;
+        }
+        // A conflict is an authority failure, not an internal diagnostic
+        // product that can be published as a Ready analysis.
+        if self.relation_observation_conflict.borrow().is_some()
+            && !matches!(status, super::analysis::CallableAnalysisStatus::Cancelled | super::analysis::CallableAnalysisStatus::BudgetExceeded)
+        {
+            status = super::analysis::CallableAnalysisStatus::Blocked;
+            return_validation = crate::signature::ReturnContractValidation::Blocked;
+        }
+        self.observe_surface_reads();
         let semantic_dependencies = self.semantic_dependencies_snapshot();
         let entry_flow = self.current_flow_summary();
         let flow_graph = self
@@ -7975,7 +8190,7 @@ impl<'a> CheckingContext<'a> {
             })
             .collect::<crate::checker::analysis::CallableBindingOriginIndex>();
 
-        crate::checker::analysis::CallableAnalysis {
+        (crate::checker::analysis::CallableAnalysis {
             callable,
             body_range,
             body_source_owner: None,
@@ -8015,7 +8230,7 @@ impl<'a> CheckingContext<'a> {
             dependency_fingerprint: crate::db::ProductFingerprint::new(0),
             status,
             observed_import_phases: std::sync::Arc::new(crate::checker::analysis_map::AnalysisMap::from_source(self.observed_import_phases)),
-        }
+        }, control)
     }
 
     pub fn record_associated_resolution(&mut self, expr_id: ExpressionId, resolution: crate::checker::associated::AssociatedResolution) {
@@ -8159,8 +8374,11 @@ impl<'a> CheckingContext<'a> {
             // 1. Raw relation check first when Known to detect genuine type refutation
             if let Some(_raw_ty) = exit.knowledge.ty() {
                 let outcome = self.check_knowledge_against_type(&exit.knowledge, contract.ty);
-                if matches!(outcome, RelationOutcome::Refuted(_)) {
+                if outcome.is_definitively_refuted() {
                     return crate::signature::ReturnContractValidation::Refuted;
+                }
+                if outcome.is_cancelled() || outcome.is_budget_exceeded() || outcome.is_internal_failure() {
+                    return crate::signature::ReturnContractValidation::Blocked;
                 }
             }
 
@@ -8195,7 +8413,7 @@ impl<'a> CheckingContext<'a> {
                 }
                 TypeKnowledge::Known(evidence) => {
                     let outcome = self.check_knowledge_against_type(&pub_k, contract.ty);
-                    match outcome {
+                    match outcome.normalize_refutation() {
                         RelationOutcome::Proven { .. } => {
                             accumulated_status = accumulated_status.meet(evidence.status());
                         }
@@ -8556,6 +8774,370 @@ mod tests {
     use std::collections::BTreeSet;
     use std::rc::Rc;
     use telos_common::range::SourceRange;
+
+    fn relation_observation_module() -> ModuleId {
+        let mut alloc = telos_modules::identity::SyntheticProjectIdAllocator;
+        ModuleId::synthetic(
+            alloc.allocate(),
+            telos_modules::identity::ModulePath::from_components(vec![
+                telos_modules::identity::ModuleComponent::from_identifier("relation_evidence").unwrap(),
+            ]),
+        )
+    }
+
+    fn publish_relation_observation(db: &mut crate::db::SemanticDb, key: crate::db::QueryKey, fingerprint: crate::db::ProductFingerprint) {
+        db.publish_observed_ready(
+            key, db.revision(), crate::db::InputFingerprint::ZERO, fingerprint,
+            crate::db::QueryValue::from_bytes(b"hierarchy evidence"), [],
+        ).unwrap();
+    }
+
+    #[test]
+    fn relation_cache_replays_exact_observations_and_leaves_uncaptured_subjects_uncaptured() {
+        use crate::checker::analysis::SemanticDependency;
+        use crate::db::{ProductFingerprint, QueryKey, SemanticDb};
+        use crate::declarations::DeclarationTypeTable;
+        use crate::dispatch::SurfaceDispatchResolver;
+        let module = relation_observation_module();
+        let child = DeclarationId::new(module.clone(), "EvidenceChild".into());
+        let middle = DeclarationId::new(module.clone(), "EvidenceMiddle".into());
+        let parent = DeclarationId::new(module.clone(), "EvidenceParent".into());
+        let unrelated = DeclarationId::new(module.clone(), "Unrelated".into());
+        let first_key = QueryKey::HierarchyEdge(child.clone());
+        let missing_key = QueryKey::HierarchyEdge(middle.clone());
+        let unrelated_key = QueryKey::HierarchyEdge(unrelated);
+        let fp = ProductFingerprint::new(71);
+        let mut db = SemanticDb::new();
+        publish_relation_observation(&mut db, first_key.clone(), fp);
+        let mut hierarchy = MapTypeHierarchy::new();
+        hierarchy.insert(child.clone(), middle.clone());
+        hierarchy.insert(middle.clone(), parent.clone());
+        let mut store = TypeStore::new();
+        let sub = store.nominal(child.clone());
+        let sup = store.nominal(parent);
+        let declarations = DeclarationTypeTable::new();
+        let dispatch = SurfaceDispatchResolver::new();
+        let resolver = SimpleTypeResolver::new();
+        let control = super::CheckerControl::default();
+        let mut ctx = CheckingContext::new_with_dispatch_ref_and_control(
+            &mut store, &hierarchy, &resolver, &declarations, &dispatch, module, control.clone(),
+        );
+        ctx.attach_observation_db(&db);
+        // Evidence outside the invocation must not be copied into its cache.
+        ctx.semantic_observations.borrow_mut().insert(unrelated_key.clone(), ProductFingerprint::new(99));
+        assert!(ctx.check_subtype_with_control(sub, sup).is_proven());
+        let authority = crate::types::relation::RelationAuthorityKey {
+            store_id: ctx.store.id(), variance_epoch: ctx.store.variance_epoch(),
+            hierarchy_token: ctx.hierarchy.relation_generation, assumptions_token: 0,
+        };
+        let key = crate::types::relation::DefinitiveRelationKey { authority, sub, sup };
+        {
+            let mut cache = control.relation_cache.borrow_mut();
+            let extra = &cache.get(&key).unwrap().extra;
+            assert!(extra.subjects.contains(&SemanticDependency::HierarchyEdge(child.clone())));
+            assert!(extra.subjects.contains(&SemanticDependency::HierarchyEdge(middle.clone())));
+            assert_eq!(extra.observations.as_ref(), &[crate::db::SemanticObservation {
+                dependency: first_key.clone(), observed_fingerprint: fp,
+            }]);
+        }
+        ctx.semantic_dependencies.borrow_mut().clear();
+        ctx.semantic_observations.borrow_mut().clear();
+        let hits = control.relation_cache.borrow().hits;
+        assert!(ctx.check_subtype_with_control(sub, sup).is_proven());
+        assert_eq!(control.relation_cache.borrow().hits, hits + 1);
+        assert_eq!(ctx.semantic_observations.borrow().get(&first_key), Some(&fp));
+        assert!(!ctx.semantic_observations.borrow().contains_key(&missing_key));
+        assert!(!ctx.semantic_observations.borrow().contains_key(&unrelated_key));
+        assert!(ctx.semantic_dependencies.borrow().contains(&SemanticDependency::HierarchyEdge(middle)));
+        // The generic-aware entry point uses the same exact replay mechanism.
+        assert!(ctx.check_subtype_with_generic_evidence(sub, sup).is_proven());
+        ctx.semantic_dependencies.borrow_mut().clear();
+        ctx.semantic_observations.borrow_mut().clear();
+        let hits = control.relation_cache.borrow().hits;
+        assert!(ctx.check_subtype_with_generic_evidence(sub, sup).is_proven());
+        assert_eq!(control.relation_cache.borrow().hits, hits + 1);
+        assert_eq!(ctx.semantic_observations.borrow().get(&first_key), Some(&fp));
+        assert!(!ctx.semantic_observations.borrow().contains_key(&missing_key));
+    }
+
+    #[test]
+    fn relation_observation_conflict_rejects_cold_and_cached_evidence_without_overwriting() {
+        use crate::checker::analysis::CallableAnalysisStatus;
+        use crate::db::{ProductFingerprint, QueryKey, SemanticDb};
+        use crate::declarations::DeclarationTypeTable;
+        use crate::dispatch::SurfaceDispatchResolver;
+        use crate::types::outcome::{BlockReason, RelationOutcome};
+        let module = relation_observation_module();
+        let child = DeclarationId::new(module.clone(), "ConflictChild".into());
+        let parent = DeclarationId::new(module.clone(), "ConflictParent".into());
+        let key = QueryKey::HierarchyEdge(child.clone());
+        let old_fp = ProductFingerprint::new(81);
+        let new_fp = ProductFingerprint::new(82);
+        let mut old_db = SemanticDb::new();
+        let mut new_db = SemanticDb::new();
+        publish_relation_observation(&mut old_db, key.clone(), old_fp);
+        publish_relation_observation(&mut new_db, key.clone(), new_fp);
+        let mut hierarchy = MapTypeHierarchy::new();
+        hierarchy.insert(child.clone(), parent.clone());
+        let mut store = TypeStore::new();
+        let sub = store.nominal(child.clone());
+        let sup = store.nominal(parent);
+        let declarations = DeclarationTypeTable::new();
+        let dispatch = SurfaceDispatchResolver::new();
+        let resolver = SimpleTypeResolver::new();
+        for replay in [false, true] {
+            let control = super::CheckerControl::default();
+            let mut ctx = CheckingContext::new_with_dispatch_ref_and_control(
+                &mut store, &hierarchy, &resolver, &declarations, &dispatch, module.clone(), control.clone(),
+            );
+            ctx.attach_observation_db(&old_db);
+            assert!(ctx.check_subtype_with_control(sub, sup).is_proven());
+            if replay {
+                // Simulate a different already-consumed fingerprint in the
+                // enclosing attempt, then demand replay of the exact old one.
+                ctx.semantic_observations.borrow_mut().insert(key.clone(), new_fp);
+            } else {
+                // A fresh generation must capture from the new read authority,
+                // not silently reuse the enclosing first-read fingerprint.
+                ctx.attach_observation_db(&new_db);
+            }
+            let hits = control.relation_cache.borrow().hits;
+            assert_eq!(ctx.check_subtype_with_control(sub, sup), RelationOutcome::Blocked(BlockReason::SuppressedDependency));
+            assert_eq!(control.relation_cache.borrow().hits, hits + u64::from(replay));
+            let (first, conflicting) = if replay { (new_fp, old_fp) } else { (old_fp, new_fp) };
+            assert_eq!(ctx.semantic_observations.borrow().get(&key), Some(&first));
+            assert_eq!(*ctx.relation_observation_conflict.borrow(), Some(super::RelationObservationConflict {
+                dependency: key.clone(), first, conflicting,
+            }));
+            // No later recovery can certify this attempt as a Ready body.
+            assert_eq!(ctx.check_subtype_with_generic_evidence(sub, sup), RelationOutcome::Blocked(BlockReason::SuppressedDependency));
+            let callable = CallableId::new(child.clone(), telos_common::selector::Selector::method("work", []).unwrap(), DispatchSide::Instance);
+            let crate::checker::body::ObservedCallableAnalysis { analysis, observations, .. } = ctx.finalize_with_observations(
+                callable, SourceRange { start: 0, end: 0 }, CallableAnalysisStatus::Complete,
+            );
+            assert_eq!(analysis.status, CallableAnalysisStatus::Blocked);
+            assert_eq!(analysis.return_validation, crate::signature::ReturnContractValidation::Blocked);
+            assert_eq!(observations.get(&key), Some(&first));
+        }
+    }
+
+    #[test]
+    fn relation_observation_merge_is_atomic_on_conflicting_batch() {
+        use crate::db::{ProductFingerprint, QueryKey};
+        let module = relation_observation_module();
+        let a = QueryKey::HierarchyEdge(DeclarationId::new(module.clone(), "A".into()));
+        let b = QueryKey::HierarchyEdge(DeclarationId::new(module, "B".into()));
+        let first = ProductFingerprint::new(1);
+        let second = ProductFingerprint::new(2);
+        let mut enclosing = std::collections::BTreeMap::from([(b.clone(), first)]);
+        let incoming = [(&a, second), (&b, second)];
+        let conflict = super::merge_relation_observations(&mut enclosing, incoming.into_iter()).unwrap();
+        assert_eq!(conflict.dependency, b);
+        assert_eq!(enclosing, std::collections::BTreeMap::from([(b, first)]));
+    }
+
+    #[test]
+    fn finalization_resource_sidecar_reports_actual_return_check_terminal() {
+        use crate::checker::analysis::{AnalysisControlTerminal, AnalysisStatus, CallableAnalysisStatus, NormalReturnFact};
+        use crate::declarations::DeclarationTypeTable;
+        use crate::dispatch::SurfaceDispatchResolver;
+        use crate::types::evidence::{EvidenceOrigin, TypeKnowledge};
+        use crate::types::outcome::{BudgetKind, BudgetReport, QueryBudget, CancellationToken};
+        let module = relation_observation_module();
+        let child = DeclarationId::new(module.clone(), "FinalChild".into());
+        let parent = DeclarationId::new(module.clone(), "FinalParent".into());
+        let mut hierarchy = MapTypeHierarchy::new();
+        hierarchy.insert(child.clone(), parent.clone());
+        let mut store = TypeStore::new();
+        let sub = store.nominal(child.clone());
+        let sup = store.nominal(parent);
+        let declarations = DeclarationTypeTable::new();
+        let dispatch = SurfaceDispatchResolver::new();
+        let resolver = SimpleTypeResolver::new();
+        let token = CancellationToken::new();
+        let control = super::CheckerControl::new(QueryBudget::new(0), &token);
+        let mut ctx = CheckingContext::new_with_dispatch_ref_and_control(
+            &mut store, &hierarchy, &resolver, &declarations, &dispatch, module, control,
+        );
+        ctx.expected_return = Some(super::CallableReturnContract {
+            ty: sup,
+            basis: crate::declaration_type::DeclaredTypeBasis::SourceAnnotation,
+            origin: EvidenceOrigin::DeveloperAnnotation,
+            is_dynamic: false,
+            source: None,
+        });
+        ctx.record_return_exit(NormalReturnFact {
+            knowledge: TypeKnowledge::established(sub, EvidenceOrigin::Flow),
+            flow: ctx.current_flow_summary(),
+            status: AnalysisStatus::Ready,
+            causal_invalidity: CausalInvalidity::Clean,
+            direct_result_dependency: None,
+        });
+        assert_eq!(ctx.control.budget.borrow().steps_taken, 0);
+        let callable = CallableId::new(child, telos_common::selector::Selector::method("work", []).unwrap(), DispatchSide::Instance);
+        let observed = ctx.finalize_with_observations(callable, SourceRange { start: 0, end: 0 }, CallableAnalysisStatus::Complete);
+        assert_eq!(observed.analysis.status, CallableAnalysisStatus::BudgetExceeded);
+        assert_eq!(observed.analysis.return_validation, crate::signature::ReturnContractValidation::Blocked);
+        assert_eq!(observed.control, AnalysisControlTerminal::BudgetExceeded(BudgetReport::new(BudgetKind::Steps, 0, 1)));
+        assert_eq!(observed.remaining_budget.steps_taken, 1);
+    }
+
+    #[test]
+    fn finalized_body_observations_include_return_contract_relation_reads() {
+        use crate::checker::analysis::{AnalysisStatus, CallableAnalysisStatus, NormalReturnFact};
+        use crate::db::{ProductFingerprint, QueryKey, SemanticDb};
+        use crate::declarations::DeclarationTypeTable;
+        use crate::dispatch::SurfaceDispatchResolver;
+        use crate::types::evidence::{EvidenceOrigin, TypeKnowledge};
+        let module = relation_observation_module();
+        let child = DeclarationId::new(module.clone(), "ReturnChild".into());
+        let parent = DeclarationId::new(module.clone(), "ReturnParent".into());
+        let key = QueryKey::HierarchyEdge(child.clone());
+        let fp = ProductFingerprint::new(91);
+        let mut db = SemanticDb::new();
+        publish_relation_observation(&mut db, key.clone(), fp);
+        let mut hierarchy = MapTypeHierarchy::new();
+        hierarchy.insert(child.clone(), parent.clone());
+        let mut store = TypeStore::new();
+        let sub = store.nominal(child.clone());
+        let sup = store.nominal(parent);
+        let declarations = DeclarationTypeTable::new();
+        let dispatch = SurfaceDispatchResolver::new();
+        let resolver = SimpleTypeResolver::new();
+        let mut ctx = CheckingContext::new_with_dispatch_ref_and_control(
+            &mut store, &hierarchy, &resolver, &declarations, &dispatch, module, super::CheckerControl::default(),
+        );
+        ctx.attach_observation_db(&db);
+        ctx.expected_return = Some(super::CallableReturnContract {
+            ty: sup,
+            basis: crate::declaration_type::DeclaredTypeBasis::SourceAnnotation,
+            origin: EvidenceOrigin::DeveloperAnnotation,
+            is_dynamic: false,
+            source: None,
+        });
+        ctx.record_return_exit(NormalReturnFact {
+            knowledge: TypeKnowledge::established(sub, EvidenceOrigin::Flow),
+            flow: ctx.current_flow_summary(),
+            status: AnalysisStatus::Ready,
+            causal_invalidity: CausalInvalidity::Clean,
+            direct_result_dependency: None,
+        });
+        assert!(!ctx.semantic_observations.borrow().contains_key(&key));
+        let callable = CallableId::new(child, telos_common::selector::Selector::method("work", []).unwrap(), DispatchSide::Instance);
+        let crate::checker::body::ObservedCallableAnalysis { analysis, observations, .. } = ctx.finalize_with_observations(
+            callable, SourceRange { start: 0, end: 0 }, CallableAnalysisStatus::Complete,
+        );
+        assert_eq!(analysis.status, CallableAnalysisStatus::Complete);
+        assert_eq!(analysis.return_validation, crate::signature::ReturnContractValidation::Satisfied(crate::types::evidence::EvidenceStatus::Established));
+        assert_eq!(observations.get(&key), Some(&fp));
+    }
+
+    #[test]
+    fn relation_authority_generations_isolate_shared_control_contexts_and_attachments() {
+        use super::CheckerControl;
+        use crate::declarations::DeclarationTypeTable;
+        use crate::dispatch::SurfaceDispatchResolver;
+        let mut store = TypeStore::new();
+        let module = ModuleId::universe_root();
+        let child = DeclarationId::new(module.clone(), "AuthorityChild".into());
+        let parent = DeclarationId::new(module.clone(), "AuthorityParent".into());
+        let sub = store.nominal(child.clone());
+        let sup = store.nominal(parent.clone());
+        let mut proven_hierarchy = MapTypeHierarchy::new();
+        proven_hierarchy.insert(child, parent);
+        let absent_hierarchy = MapTypeHierarchy::new();
+        let declarations = DeclarationTypeTable::new();
+        let dispatch = SurfaceDispatchResolver::new();
+        let resolver = SimpleTypeResolver::new();
+        let control = CheckerControl::default();
+        let db = crate::db::SemanticDb::new();
+        let signatures = crate::signature::CallableSignatureTable::new();
+        let first_generation;
+        {
+            let mut ctx = CheckingContext::new_with_dispatch_ref_and_control(
+                &mut store, &proven_hierarchy, &resolver, &declarations, &dispatch,
+                module.clone(), control.clone(),
+            );
+            first_generation = ctx.hierarchy.relation_generation;
+            assert_ne!(ctx.hierarchy.clone().relation_generation, first_generation);
+            assert!(ctx.check_subtype_with_control(sub, sup).is_proven());
+            let hits = control.relation_cache.borrow().hits;
+            assert!(ctx.check_subtype_with_control(sub, sup).is_proven());
+            assert_eq!(control.relation_cache.borrow().hits, hits + 1);
+            let before = ctx.hierarchy.relation_generation;
+            ctx.attach_observation_db(&db);
+            assert_ne!(ctx.hierarchy.relation_generation, before);
+            assert!(ctx.check_subtype_with_control(sub, sup).is_proven());
+            assert_eq!(control.relation_cache.borrow().hits, hits + 1);
+            let before = ctx.hierarchy.relation_generation;
+            ctx.attach_callable_signatures(&signatures);
+            assert_ne!(ctx.hierarchy.relation_generation, before);
+            let parent_generation = ctx.hierarchy.relation_generation;
+            let child_generation = ctx.with_resolver(&resolver).hierarchy.relation_generation;
+            let probe_generation = ctx.run_flow_probe(crate::checker::flow::FlowState::new(), |probe| {
+                probe.hierarchy.relation_generation
+            }).value;
+            assert_ne!(child_generation, parent_generation);
+            assert_ne!(probe_generation, parent_generation);
+            assert_ne!(child_generation, probe_generation);
+        }
+        let hits = control.relation_cache.borrow().hits;
+        let mut ctx = CheckingContext::new_with_dispatch_ref_and_control(
+            &mut store, &absent_hierarchy, &resolver, &declarations, &dispatch,
+            module, control.clone(),
+        );
+        assert_ne!(ctx.hierarchy.relation_generation, first_generation);
+        assert!(ctx.check_subtype_with_control(sub, sup).is_refuted());
+        assert_eq!(control.relation_cache.borrow().hits, hits);
+    }
+
+    #[test]
+    fn relation_assumption_tokens_require_exact_constraints_and_separate_bare_authority() {
+        use crate::declarations::DeclarationTypeTable;
+        use crate::dispatch::SurfaceDispatchResolver;
+        use crate::generic_evidence::{GenericEvidenceEnvironment, GenericEvidenceLayout};
+        use crate::types::parameter::{GenericConstraint, TypeParameterData, TypeParameterOwner};
+        let mut store = TypeStore::new();
+        let module = ModuleId::universe_root();
+        let owner = DeclarationId::new(module.clone(), "AuthorityGeneric".into());
+        let parameter = store.intern_type_parameter(TypeParameterData::new(
+            TypeParameterOwner::Declaration(owner), 0, "T", crate::types::id::KindId::TYPE,
+        ));
+        let sub = store.parameter_form(parameter);
+        let sup = store.nominal(DeclarationId::new(module.clone(), "AuthorityBound".into()));
+        let other = store.nominal(DeclarationId::new(module.clone(), "AuthorityOther".into()));
+        let first = GenericConstraint::Subtype { lower: sub.into(), upper: sup.into() };
+        let second = GenericConstraint::Subtype { lower: sub.into(), upper: other.into() };
+        let hierarchy = MapTypeHierarchy::new();
+        let declarations = DeclarationTypeTable::new();
+        let dispatch = SurfaceDispatchResolver::new();
+        let resolver = SimpleTypeResolver::new();
+        let control = super::CheckerControl::default();
+        let mut ctx = CheckingContext::new_with_dispatch_ref_and_control(
+            &mut store, &hierarchy, &resolver, &declarations, &dispatch, module, control.clone(),
+        );
+        let empty = ctx.hierarchy.relation_assumptions_token(0, &[]);
+        assert_ne!(empty, 0, "contextual empty environment is not bare authority");
+        let a = ctx.hierarchy.relation_assumptions_token(42, std::slice::from_ref(&first));
+        assert_eq!(a, ctx.hierarchy.relation_assumptions_token(42, std::slice::from_ref(&first)));
+        let b = ctx.hierarchy.relation_assumptions_token(42, std::slice::from_ref(&second));
+        assert_ne!(a, b, "a forced hash collision cannot alias constraint authority");
+        assert_ne!(a, ctx.hierarchy.relation_assumptions_token(42, std::slice::from_ref(&first)));
+
+        ctx.generic_evidence = GenericEvidenceEnvironment::new(
+            Box::new([first]), Default::default(), GenericEvidenceLayout::empty(),
+        );
+        assert!(ctx.check_subtype_with_generic_evidence(sub, sup).is_proven());
+        let hits = control.relation_cache.borrow().hits;
+        assert!(ctx.check_subtype_with_generic_evidence(sub, sup).is_proven());
+        assert_eq!(control.relation_cache.borrow().hits, hits + 1);
+        assert!(ctx.check_subtype_with_control(sub, sup).is_refuted());
+        ctx.generic_evidence = GenericEvidenceEnvironment::new(
+            Box::new([second]), Default::default(), GenericEvidenceLayout::empty(),
+        );
+        assert!(ctx.check_subtype_with_generic_evidence(sub, sup).is_refuted());
+        assert_eq!(control.relation_cache.borrow().hits, hits + 1);
+    }
 
     #[test]
     fn native_availability_receipts_are_module_and_static_definition_scoped() {

@@ -1,4 +1,10 @@
-//! Formal type knowledge, epistemic status/origin, and bounded provenance.
+//! Formal type knowledge, epistemic status/origin, and provenance.
+//!
+//! Type identity, availability, strength and origin are distinct from
+//! expression validity and query currentness. Provenance vectors have no
+//! universal hard cap; flow joins suppress duplicate entries.
+//!
+//! Architecture: `docs/spec/arch/semantic/foundations/type-knowledge-and-evidence.md`.
 
 use super::id::TypeId;
 use telos_common::range::SourceRange;
@@ -7,7 +13,7 @@ use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 /// Epistemic degree of knowledge established for a value or expression.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum TypeKnowledge {
-    /// Semantic engine has established a concrete type with supporting evidence.
+    /// Concrete canonical type with established or assumed evidence.
     Known(TypeEvidence),
     /// Semantic engine cannot establish a type with current evidence.
     Unknown(UnknownReason),
@@ -51,6 +57,7 @@ impl TypeKnowledge {
         })
     }
 
+    /// Tests availability, not strength, validity or store membership.
     #[inline]
     pub fn is_known(&self) -> bool {
         matches!(self, Self::Known(_))
@@ -92,6 +99,8 @@ impl TypeKnowledge {
         }
     }
 
+    /// Changes a Known type and derivation origin, preserving strength and provenance.
+    /// The caller establishes the transformed coordinate's validity.
     pub(crate) fn derive_known_type(&self, ty: TypeId, origin: EvidenceOrigin) -> Self {
         match self {
             Self::Known(evidence) => Self::Known(TypeEvidence {
@@ -104,6 +113,8 @@ impl TypeKnowledge {
         }
     }
 
+    /// Replaces strength and origin explicitly; this is not inherently a weakening.
+    /// The caller must justify any change in strength.
     pub(crate) fn with_status_and_origin(self, status: EvidenceStatus, origin: EvidenceOrigin, range: SourceRange) -> Self {
         match self {
             Self::Known(evidence) => Self::Known(TypeEvidence {
@@ -148,6 +159,7 @@ impl TypeKnowledge {
     }
 
     /// Applies a canonical type transformation without changing epistemic facts.
+    /// The caller establishes store ownership and the transformed type's validity.
     pub fn map_type(&self, transform: impl FnOnce(TypeId) -> TypeId) -> Self {
         match self {
             Self::Known(evidence) => Self::Known(TypeEvidence {
@@ -166,7 +178,8 @@ impl TypeKnowledge {
     }
 
     /// Remaps evidence presentation without changing its type, status or
-    /// origin. Failure discards the caller's candidate, never the live fact.
+    /// origin. The mapping mutates ranges in sequence and can fail partway;
+    /// apply it only to a candidate the caller can discard.
     pub(crate) fn try_map_source_ranges(&mut self, mut map: impl FnMut(SourceRange) -> Option<SourceRange>) -> Option<()> {
         if let Self::Known(evidence) = self {
             for range in &mut evidence.provenance.ranges {
@@ -191,6 +204,9 @@ impl TypeKnowledge {
 /// when every reachable path has at least some formal knowledge. A multi-path
 /// known result is established only when every contributing fact is
 /// established; otherwise it remains an explicit assumption.
+/// The caller filters unreachable paths. Empty input yields NoTypeEvidence;
+/// singleton Known preserves its fact, while multiple Known inputs require
+/// proper types and use the store's union formation.
 pub fn join_type_knowledge(store: &mut super::store::TypeStore, inputs: impl IntoIterator<Item = TypeKnowledge>) -> TypeKnowledge {
     let inputs = inputs.into_iter().collect::<Vec<_>>();
     if let Some(reason) = joined_unknown_reason(&inputs) {
@@ -268,6 +284,9 @@ fn joined_dynamic_reason(inputs: &[TypeKnowledge]) -> Option<DynamicReason> {
 }
 
 /// Composes required type premises without dropping unavailable evidence.
+/// Unknown takes precedence over Dynamic; neither invokes the builder.
+/// Empty input invokes the builder with an empty slice and Established meet.
+/// The builder owns type formation; component provenance is concatenated.
 pub(crate) fn compose_required_knowledge(
     inputs: impl IntoIterator<Item = TypeKnowledge>,
     origin: EvidenceOrigin,
@@ -316,7 +335,8 @@ pub(crate) fn compose_required_knowledge(
 
 /// Merges epistemic reasons with a stable, commutative precedence. More
 /// specific solver/control-flow failures outrank ordinary missing-name
-/// evidence, so predecessor iteration order cannot change the published fact.
+/// evidence; equal ranks use debug-spelling order. This selects one reason,
+/// not a complete causal history or portable severity numbering.
 pub(crate) fn join_unknown_reason(left: UnknownReason, right: UnknownReason) -> UnknownReason {
     let left_rank = unknown_reason_rank(&left);
     let right_rank = unknown_reason_rank(&right);
@@ -442,6 +462,7 @@ impl EvidenceOrigin {
 }
 
 /// Provenance facts explaining where type evidence was synthesized or constrained.
+/// Ordered vectors, not a canonical set or a bounded advisory sample.
 #[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
 pub struct EvidenceSet {
     pub ranges: Vec<SourceRange>,
@@ -487,6 +508,8 @@ impl UnknownReason {
         })
     }
 
+    /// Only missing value evidence is eligible; the caller must additionally
+    /// establish an appropriate persistent contract origin.
     pub fn contract_assumption_eligibility(&self) -> ContractAssumptionEligibility {
         match self {
             Self::NoTypeEvidence => ContractAssumptionEligibility::MaySupplyAssumption,

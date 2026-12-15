@@ -40,6 +40,8 @@ pub enum StaticEvalError {
     RuntimeOnlyData(DeclarationId),
     #[error("static membership relation failed internally: {0}")]
     MembershipInternalFailure(String),
+    #[error("static proof failed internally: {0}")]
+    ProofInternalFailure(Box<str>),
     #[error("static control operation requires a Bool value")]
     ExpectedBool,
     #[error("static value store rejected an operation: {0}")]

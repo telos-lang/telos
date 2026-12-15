@@ -146,7 +146,8 @@ impl Child<Int> for Carrier {
         Some(&snapshot.declarations),
         Some(snapshot.hierarchy.as_ref()),
         Some(&mut store),
-    );
+    )
+    .with_derived_rules(Some(&snapshot.derived_conformance_rules));
 
     let correct = telos_semantic::generic_evidence::prove_conformance_with_context(
         &telos_semantic::generic_evidence::GenericConformanceKey::new(telos_semantic::types::parameter::TypeTerm::Canonical(carrier), parent_int),
@@ -193,6 +194,103 @@ impl Child<Int> for Carrier {}
         matches!(wrong, telos_semantic::impls::ConformanceResolution::NotDeclared),
         "Child<Int> must not derive Parent<String>, got {wrong:?}"
     );
+}
+
+#[test]
+fn raw_exact_resolution_requires_exclusion_of_unresolved_direct_and_inherited_competitors() {
+    use telos_semantic::identity::{ConformanceHeadId, ImplId, ImplLocalId};
+    use telos_semantic::impls::{ConformanceIndex, ConformanceResolution as R, resolve_conformance_evidence_with_surfaces};
+    use telos_semantic::traits::TraitRef;
+    use telos_semantic::types::evidence::UnknownReason;
+    use telos_semantic::types::id::KindId;
+    use telos_semantic::types::outcome::BlockReason;
+    use telos_semantic::types::parameter::{GenericSignature, TypeParameterData, TypeParameterOwner};
+
+    let fixture = Fixture::new(r#"
+trait Parent<T: Type> {}
+trait Child<T: Type> |= Parent<T> {}
+trait Rival<T: Type> |= Parent<T> {}
+trait Unrelated<T: Type> {}
+trait Direct<T: Type> {}
+class Carrier {}
+impl Child<Int> for Carrier {}
+impl Direct<Int> for Carrier {}
+"#);
+    fixture.assert_no_error_diagnostics();
+    let snapshot = &fixture.analysis.snapshot;
+    let target = fixture.ty("Carrier");
+    let int = fixture.ty("Int");
+    let string = fixture.ty("String");
+    let parent = TraitRef::new(fixture.decl("Parent"), vec![int]);
+    let parent_wrong = TraitRef::new(fixture.decl("Parent"), vec![string]);
+    let direct = TraitRef::new(fixture.decl("Direct"), vec![int]);
+    let mut store = (*snapshot.store).clone();
+    let owner = TypeParameterOwner::Declaration(fixture.decl("Carrier"));
+    let open = store.intern_type_parameter(TypeParameterData::new(owner, 0, "Open", KindId::TYPE));
+    let open = store.parameter_form(open);
+
+    // Inject discovery-only heads, not fabricated successful witness plans.
+    // The real positive witnesses remain the snapshot-published plans.
+    let base = snapshot.conformance_index.iter().find(|(_, head)| head.trait_ref.declaration == fixture.decl("Child"))
+        .expect("source Child head").1.clone();
+    let mut competitor = |name: &str, local: u32, unbound: bool| {
+        let mut head = base.clone();
+        head.impl_id = ImplId::new(base.impl_id.module.clone(), ImplLocalId(local));
+        head.head_id = ConformanceHeadId::new(head.impl_id.clone(), 0);
+        let argument = if unbound {
+            let owner = TypeParameterOwner::Impl(head.impl_id.clone());
+            let parameter = store.intern_type_parameter(TypeParameterData::new(owner.clone(), 0, "T", KindId::TYPE));
+            head.generic_signature = Some(GenericSignature::new(owner, Box::new([parameter])));
+            store.parameter_form(parameter)
+        } else {
+            open
+        };
+        head.trait_ref = TraitRef::new(fixture.decl(name), vec![argument]);
+        head
+    };
+    let direct_competitor = competitor("Direct", 10001, false);
+    let rival_open = competitor("Rival", 10002, false);
+    let rival_unbound = competitor("Rival", 10003, true);
+    let unrelated = competitor("Unrelated", 10004, true);
+    let mut rival_invalid = competitor("Rival", 10005, false);
+    rival_invalid.trait_ref = TraitRef::new(fixture.decl("Rival"), vec![int]);
+    let mut missing_surface = competitor("Unrelated", 10006, false);
+    missing_surface.trait_ref = TraitRef::new(
+        telos_semantic::identity::DeclarationId::new(base.impl_id.module.clone(), "UnavailableTrait".into()), vec![int],
+    );
+
+    let mut run = |index: &ConformanceIndex, trait_ref: &TraitRef| {
+        resolve_conformance_evidence_with_surfaces(
+            index, &snapshot.conformance_witness_plans, &snapshot.trait_surfaces,
+            &snapshot.declarations, &mut store, snapshot.hierarchy.as_ref(), target, trait_ref,
+        )
+    };
+    let baseline = &snapshot.conformance_index;
+    assert!(matches!(run(baseline, &direct), R::Proven(_)));
+    assert!(matches!(run(baseline, &parent), R::Proven(_)));
+    assert_eq!(run(baseline, &parent_wrong), R::NotDeclared);
+    let direct_open = TraitRef::new(fixture.decl("Direct"), vec![open]);
+    let blocked = R::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked));
+    assert_eq!(run(baseline, &direct_open), blocked);
+
+    let mut index = (**baseline).clone();
+    index.insert(direct_competitor);
+    assert_eq!(run(&index, &direct), blocked);
+    for head in [rival_open, rival_unbound] {
+        let mut index = (**baseline).clone();
+        index.insert(head);
+        assert_eq!(run(&index, &parent), blocked);
+    }
+    let mut index = (**baseline).clone();
+    index.insert(unrelated);
+    assert!(matches!(run(&index, &parent), R::Proven(_)));
+    let mut index = (**baseline).clone();
+    let invalid_id = rival_invalid.impl_id.clone();
+    index.insert(rival_invalid);
+    assert_eq!(run(&index, &parent), R::InvalidSource(invalid_id));
+    let mut index = (**baseline).clone();
+    index.insert(missing_surface);
+    assert_eq!(run(&index, &parent), R::Blocked(BlockReason::SuppressedDependency));
 }
 
 #[test]

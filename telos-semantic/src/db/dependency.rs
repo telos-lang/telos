@@ -1,4 +1,12 @@
 //! Dynamic query dependency recording and reverse invalidation indexing.
+//!
+//! Forward edges preserve the product fingerprints actually observed by a
+//! provider; reverse rows identify live consumers, not the values they read.
+//! Recording and indexing do not themselves validate current semantic authority.
+//! Exact duplicates normalize away, but conflicting reads remain available to
+//! the live publication validator.
+//!
+//! Architecture: `docs/spec/arch/semantic/queries/dependency-observation.md`.
 
 use crate::db::key::{ProductFingerprint, QueryKey};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -8,6 +16,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 /// An observation is independent of the eventual dependent query identity. It
 /// can therefore be transported through checker/provider layers without
 /// manufacturing a newer fingerprint at publication time.
+/// A captured fingerprint must still be validated against current authority.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct SemanticObservation {
     pub dependency: QueryKey,
@@ -24,7 +33,9 @@ pub enum ObservationError {
     ProductUnavailable { dependency: QueryKey },
 }
 
-/// A recorded dependency edge between a dependent query and a query it consumed.
+/// An observation qualified by the dependent query that consumed it.
+/// The fingerprint is the captured product identity, not the latest value
+/// retrieved when the edge is installed.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DependencyEdge {
     pub dependent: QueryKey,
@@ -32,7 +43,9 @@ pub struct DependencyEdge {
     pub observed_fingerprint: ProductFingerprint,
 }
 
-/// Helper for recording consumed dependencies while executing a query.
+/// Owner-bound accumulation of dependency evidence during a query.
+/// Recording trusts the supplied observation; normalization and live
+/// publication are separate steps.
 #[derive(Clone, Debug)]
 pub struct DependencyRecorder {
     dependent: QueryKey,
@@ -44,6 +57,7 @@ impl DependencyRecorder {
         Self { dependent, edges: Vec::new() }
     }
 
+    /// Appends the supplied fingerprint without consulting the database.
     pub fn record(&mut self, dependency: QueryKey, observed_fingerprint: ProductFingerprint) {
         self.record_observation(SemanticObservation {
             dependency,
@@ -51,6 +65,7 @@ impl DependencyRecorder {
         });
     }
 
+    /// Attaches this recorder's dependent to an existing observation.
     pub fn record_observation(&mut self, observation: SemanticObservation) {
         self.edges.push(DependencyEdge {
             dependent: self.dependent.clone(),
@@ -64,11 +79,13 @@ impl DependencyRecorder {
         (key, normalize(self.edges))
     }
 
+    /// Returns ordered edges, deduplicating only identical observations.
     pub fn finish(self) -> Vec<DependencyEdge> {
         self.finish_ordered().1
     }
 }
 
+/// Sorts by full edge identity, preserving different fingerprints of one key.
 pub(super) fn normalize(mut edges: Vec<DependencyEdge>) -> Vec<DependencyEdge> {
     // Preserve conflicting reads for the live publication validator.
     edges.sort_unstable();
@@ -76,7 +93,11 @@ pub(super) fn normalize(mut edges: Vec<DependencyEdge>) -> Vec<DependencyEdge> {
     edges
 }
 
-/// Two-way index tracking query dependencies and reverse invalidation edges.
+/// Two-way index of exact forward evidence and live reverse membership.
+///
+/// Immutable leaves may retain forward edges without reverse memberships.
+/// The index does not authenticate observations or decide semantic currentness.
+/// A transaction journals changed forward rows and reverse memberships.
 #[derive(Clone, Debug, Default)]
 pub struct DependencyIndex {
     forward: BTreeMap<QueryKey, Vec<DependencyEdge>>,
@@ -84,12 +105,15 @@ pub struct DependencyIndex {
     transaction: Option<DependencyIndexUndo>,
 }
 
+/// First-write undo state for dependency changes within one transaction.
 #[derive(Clone, Debug, Default)]
 struct DependencyIndexUndo {
     forward: BTreeMap<QueryKey, Option<Vec<DependencyEdge>>>,
     reverse: BTreeMap<QueryKey, ReverseUndo>,
 }
 
+/// Original row existence and original values of individually touched memberships.
+/// Avoids cloning a producer's entire reverse set on a single-consumer edit.
 #[derive(Clone, Debug)]
 struct ReverseUndo {
     existed: bool,
@@ -101,15 +125,18 @@ impl DependencyIndex {
         Self::default()
     }
 
+    /// Starts an empty undo journal. Nested transactions are not supported.
     pub(crate) fn begin_transaction(&mut self) {
         assert!(self.transaction.is_none(), "dependency-index transactions cannot nest");
         self.transaction = Some(DependencyIndexUndo::default());
     }
 
+    /// Discards the journal, retaining the installed dependency graph.
     pub(crate) fn commit_transaction(&mut self) {
         self.transaction.take();
     }
 
+    /// Restores original rows and memberships, including absent versus empty rows.
     pub(crate) fn rollback_transaction(&mut self) {
         let Some(undo) = self.transaction.take() else {
             return;
@@ -174,6 +201,7 @@ impl DependencyIndex {
         }))
     }
 
+    /// Records only a changed membership's original state before updating it.
     fn set_membership(&mut self, dependency: &QueryKey, dependent: &QueryKey, present: bool) {
         let was_present = self.reverse.get(dependency).is_some_and(|row| row.contains(dependent));
         if was_present == present {
@@ -189,6 +217,8 @@ impl DependencyIndex {
         }
     }
 
+    /// Replaces the dependent's forward evidence and reverse memberships.
+    /// Supplied edges are normalized, not checked for live authority.
     pub fn replace_dependencies(&mut self, key: QueryKey, dependencies: impl IntoIterator<Item = DependencyEdge>) {
         self.replace_dependencies_with_leaves(key, dependencies, |_| false);
     }
@@ -203,6 +233,9 @@ impl DependencyIndex {
         self.install_ordered(key, normalize(dependencies.into_iter().collect()), is_immutable);
     }
 
+    /// Installs normalized edges, preserving unchanged reverse memberships.
+    /// Dependency ordering enables binary-search removal of obsolete edges;
+    /// immutable-leaf classification is supplied by the caller.
     pub(super) fn install_ordered(&mut self, key: QueryKey, edges: Vec<DependencyEdge>, is_immutable: impl Fn(&QueryKey) -> bool) {
         debug_assert!(edges.windows(2).all(|pair| pair[0] < pair[1]));
         let old = self.forward.remove(&key);
@@ -221,6 +254,7 @@ impl DependencyIndex {
         self.forward.insert(key, edges);
     }
 
+    /// Removes outgoing observations; reverse rows may remain empty.
     pub fn remove_dependencies(&mut self, key: &QueryKey) {
         let old = self.forward.remove(key);
         for edge in old.iter().flatten() {
@@ -230,6 +264,8 @@ impl DependencyIndex {
     }
 
     /// Removes obsolete query identities from both dependency directions.
+    /// Surviving forward rows naming retired producers are not rewritten;
+    /// their consumer lifecycle is owned by database retirement/invalidation.
     pub fn purge_keys(&mut self, keys: &BTreeSet<QueryKey>) {
         for key in keys {
             self.remove_dependencies(key);
@@ -254,15 +290,19 @@ impl DependencyIndex {
         }
     }
 
+    /// Returns recorded forward evidence, not necessarily current evidence.
     pub fn dependencies_of(&self, key: &QueryKey) -> Option<&[DependencyEdge]> {
         self.forward.get(key).map(|v| v.as_slice())
     }
 
+    /// Returns live reverse memberships; immutable leaves are excluded.
     pub fn dependents_of(&self, key: &QueryKey) -> Option<&BTreeSet<QueryKey>> {
         self.reverse.get(key)
     }
 
-    /// Computes the deterministic transitive reverse closure of invalidation seeds.
+    /// Computes deterministic reverse reachability, including the seeds.
+    /// Visited membership terminates cycles; reachability is not proof of a
+    /// changed product fingerprint.
     pub fn reverse_closure(&self, seeds: impl IntoIterator<Item = QueryKey>) -> BTreeSet<QueryKey> {
         let mut closure = BTreeSet::new();
         let mut worklist: VecDeque<QueryKey> = seeds.into_iter().collect();
@@ -314,6 +354,32 @@ mod tests {
             dependency: to.clone(),
             observed_fingerprint: ProductFingerprint::new(fp),
         }
+    }
+
+    #[test]
+    fn immutable_leaf_evidence_survives_without_reverse_membership() {
+        let (consumer, leaf, live) = (key("consumer"), key("leaf"), key("live"));
+        let mut index = DependencyIndex::new();
+        index.replace_dependencies_with_leaves(
+            consumer.clone(),
+            [edge(&consumer, &leaf, 11), edge(&consumer, &live, 22)],
+            |dependency| dependency == &leaf,
+        );
+        assert_eq!(index.dependencies_of(&consumer).unwrap().len(), 2);
+        assert!(index.dependencies_of(&consumer).unwrap().contains(&edge(&consumer, &leaf, 11)));
+        assert!(index.dependents_of(&leaf).is_none());
+        assert_eq!(index.reverse_closure([leaf.clone()]), BTreeSet::from([leaf.clone()]));
+        assert_eq!(index.reverse_closure([live.clone()]), BTreeSet::from([live.clone(), consumer.clone()]));
+
+        index.begin_transaction();
+        index.replace_dependencies(
+            consumer.clone(),
+            [edge(&consumer, &leaf, 11), edge(&consumer, &live, 22)],
+        );
+        assert_eq!(index.reverse_closure([leaf.clone()]), BTreeSet::from([leaf.clone(), consumer.clone()]));
+        index.rollback_transaction();
+        assert!(index.dependents_of(&leaf).is_none());
+        assert!(index.dependencies_of(&consumer).unwrap().contains(&edge(&consumer, &leaf, 11)));
     }
 
     #[test]

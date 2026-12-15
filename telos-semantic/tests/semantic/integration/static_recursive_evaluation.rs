@@ -97,7 +97,8 @@ fn evaluate_with_static_limits(
             &fixture.analysis.snapshot.conformance_witness_plans,
             &fixture.analysis.snapshot.trait_surfaces,
             &fixture.analysis.snapshot.declarations,
-        );
+        )
+        .with_derived_rules(&fixture.analysis.snapshot.derived_conformance_rules);
 
     let outcome = evaluator.evaluate();
     (outcome, evaluator.static_metrics())
@@ -229,7 +230,8 @@ type Once: Int {
                 &snapshot.conformance_witness_plans,
                 &snapshot.trait_surfaces,
                 &snapshot.declarations,
-            );
+            )
+            .with_derived_rules(&snapshot.derived_conformance_rules);
         let result = evaluator.evaluate();
         assert!(
             matches!(result, StaticEvalOutcome::Reduced(value) if value == expected),
@@ -288,7 +290,8 @@ type Negative<T: Type, V: Int | String>: Bool { V is not T }
                     &snapshot.conformance_witness_plans,
                     &snapshot.trait_surfaces,
                     &snapshot.declarations,
-                );
+                )
+                .with_derived_rules(&snapshot.derived_conformance_rules);
             let result = evaluator.evaluate();
             assert!(
                 matches!(result, StaticEvalOutcome::Reduced(value) if value == expected),
@@ -722,6 +725,7 @@ fn open_proof_goals_are_preserved_as_typed_proof_residuals() {
             &fixture.analysis.snapshot.trait_surfaces,
             &fixture.analysis.snapshot.declarations,
         )
+        .with_derived_rules(&fixture.analysis.snapshot.derived_conformance_rules)
         .with_residuals(&mut residuals)
         .evaluate();
         let StaticEvalOutcome::Symbolic(residual) = outcome else {
@@ -734,6 +738,51 @@ fn open_proof_goals_are_preserved_as_typed_proof_residuals() {
                 ..
             }
         ));
+    }
+}
+
+#[test]
+fn static_proof_branch_does_not_select_false_without_conformance_authority() {
+    let fixture = WorkspaceFixture::new()
+        .module("main", r#"
+trait Marker {}
+impl Marker for Int {}
+type Choose<T: Type>: Int { if Conforms<T, Marker> { 11 } else { 22 } }
+"#)
+        .analyze();
+    let snapshot = &fixture.analysis.snapshot;
+    let body = snapshot.static_definition(&fixture.decl("main", "Choose"))
+        .and_then(|product| product.checked_body.as_ref()).expect("checked proof branch");
+    let hierarchy = snapshot.hierarchy();
+    let core = CoreDeclarationIds::default();
+    let int = snapshot.declarations.form(&core.int).unwrap();
+    let string = snapshot.declarations.form(&core.string).unwrap();
+    let mut types = Arc::clone(&snapshot.store);
+    let mut values = StaticValueStore::new();
+    for (argument, expected) in [(int, 11), (string, 22)] {
+        let arguments = [StaticArgument::Kinded(argument)];
+        let cancellation = CancellationToken::new();
+        let outcome = StaticEvaluator::new(body, &mut values, &mut QueryBudget::default(), &cancellation, &arguments)
+            .with_semantic_tables_mut(Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
+            .with_hierarchy(hierarchy.as_ref())
+            .evaluate();
+        assert_eq!(outcome, StaticEvalOutcome::Blocked(telos_semantic::types::outcome::BlockReason::SuppressedDependency));
+        let outcome = StaticEvaluator::new(body, &mut values, &mut QueryBudget::default(), &cancellation, &arguments)
+            .with_semantic_tables_mut(Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
+            .with_hierarchy(hierarchy.as_ref())
+            .with_conformance(&snapshot.conformance_index, &snapshot.conformance_witness_plans, &snapshot.trait_surfaces, &snapshot.declarations)
+            .evaluate();
+        assert_eq!(outcome, StaticEvalOutcome::Blocked(telos_semantic::types::outcome::BlockReason::SuppressedDependency));
+        let outcome = StaticEvaluator::new(body, &mut values, &mut QueryBudget::default(), &cancellation, &arguments)
+            .with_semantic_tables_mut(Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
+            .with_hierarchy(hierarchy.as_ref())
+            .with_conformance(&snapshot.conformance_index, &snapshot.conformance_witness_plans, &snapshot.trait_surfaces, &snapshot.declarations)
+            .with_derived_rules(&snapshot.derived_conformance_rules)
+            .evaluate();
+        let StaticEvalOutcome::Reduced(value) = outcome else {
+            panic!("complete provider should authorize a branch, got {outcome:?}");
+        };
+        assert_eq!(values.get(value).unwrap(), &StaticValueData::Int(telos_semantic::static_value::StaticInt::Small(expected)));
     }
 }
 
@@ -879,6 +928,7 @@ fn checked_structural_projection_residualizes_open_and_reduces_exact_subjects() 
         &fixture.analysis.snapshot.trait_surfaces,
         &fixture.analysis.snapshot.declarations,
     )
+    .with_derived_rules(&fixture.analysis.snapshot.derived_conformance_rules)
     .with_residuals(&mut residuals)
     .evaluate();
     let StaticEvalOutcome::Symbolic(residual) = open else {
@@ -922,6 +972,7 @@ fn checked_structural_projection_residualizes_open_and_reduces_exact_subjects() 
         &fixture.analysis.snapshot.trait_surfaces,
         &fixture.analysis.snapshot.declarations,
     )
+    .with_derived_rules(&fixture.analysis.snapshot.derived_conformance_rules)
     .evaluate();
     let StaticEvalOutcome::Reduced(value) = exact else {
         panic!("an exact structural projection should reduce to a static value, got {exact:?}");
@@ -1063,6 +1114,7 @@ fn specialize_helper(
             &fixture.analysis.snapshot.trait_surfaces,
             &fixture.analysis.snapshot.declarations,
         )
+        .with_derived_rules(&fixture.analysis.snapshot.derived_conformance_rules)
         .with_residuals(residuals);
     specialize_residual(&mut evaluator, residual, supplied)
 }
@@ -2694,6 +2746,7 @@ fn direct_residual_escape_and_parity() {
         &fixture.analysis.snapshot.trait_surfaces,
         &fixture.analysis.snapshot.declarations,
     )
+    .with_derived_rules(&fixture.analysis.snapshot.derived_conformance_rules)
     .with_residuals(&mut residuals)
     .evaluate();
     let StaticEvalOutcome::Symbolic(member_res) = open_member else {
@@ -2715,6 +2768,7 @@ fn direct_residual_escape_and_parity() {
             &fixture.analysis.snapshot.trait_surfaces,
             &fixture.analysis.snapshot.declarations,
         )
+        .with_derived_rules(&fixture.analysis.snapshot.derived_conformance_rules)
         .evaluate();
     let StaticEvalOutcome::Reduced(cold_member_val) = exact_member else {
         panic!("exact structural projection must reduce, got {exact_member:?}");

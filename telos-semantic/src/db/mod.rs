@@ -96,6 +96,12 @@ impl SourceNativeCallableBinding {
 }
 
 /// Compiler-owned staged semantic database for incremental analysis.
+///
+/// Local states, typed payloads, historical fallback and immutable roots are
+/// distinct authorities. Ready does not imply current validation. Workspace
+/// commit is separate from the publication of individual query rows.
+///
+/// Architecture: `docs/spec/arch/semantic/queries/query-publication.md`.
 #[derive(Debug)]
 pub struct SemanticDb {
     workspace: WorkspaceId,
@@ -348,6 +354,9 @@ impl SemanticDb {
 
     /// Current dependency evidence from a local query or exact immutable image product.
     /// This does not make aggregate-only products reusable database queries.
+    /// A noncurrent local row shadows immutable evidence of the same key.
+    ///
+    /// Architecture: `docs/spec/arch/semantic/queries/dependency-observation.md`.
     pub fn dependency_fingerprint(&self, key: &QueryKey) -> Option<ProductFingerprint> {
         if let Some(state) = self.query_states.get(key) {
             return (state.is_ready() && state.validated_revision() == Some(self.revision) && !self.dirty_current.contains(key))
@@ -395,6 +404,8 @@ impl SemanticDb {
     }
 
     /// Starts a per-key undo journal for one semantic publication attempt.
+    /// Saves revision accounting and journals local rows on first mutation.
+    /// This is not a nested, durable or all-process transaction.
     pub(crate) fn begin_transaction(&mut self) {
         assert!(self.transaction.is_none(), "semantic database transactions cannot nest");
         self.index.begin_transaction();
@@ -412,7 +423,9 @@ impl SemanticDb {
         self.transaction.take();
     }
 
-    /// Restores the database state to the roots captured at transaction start.
+    /// Restores the journaled regions to their pre-attempt values.
+    /// Metrics, timing starts and persisted incremental evaluation state
+    /// are not part of this undo journal.
     pub(crate) fn rollback_transaction(&mut self) {
         let Some(undo) = self.transaction.take() else {
             return;
@@ -800,6 +813,8 @@ impl SemanticDb {
     }
 
     /// Returns the typed product published for a ready query.
+    /// This does not check current-revision validation or dirty revocation;
+    /// use `observe_product` when current typed authority is required.
     pub fn product(&self, key: &QueryKey) -> Option<&Arc<SemanticProduct>> {
         if let Some(state) = self.query_states.get(key) {
             return if state.is_ready() { self.products.get(key) } else { None };
@@ -835,6 +850,8 @@ impl SemanticDb {
 
     /// Captures current dependency evidence at the same semantic read boundary
     /// that will be used for later publication validation.
+    /// The returned observation must be carried unchanged across the provider
+    /// boundary; acquiring a new fingerprint at publication is a different read.
     pub fn observe_dependency(&self, key: &QueryKey) -> Result<SemanticObservation, ObservationError> {
         let Some(observed_fingerprint) = self.dependency_fingerprint(key) else {
             return Err(ObservationError::Unavailable { dependency: key.clone() });
@@ -862,10 +879,16 @@ impl SemanticDb {
     /// cancelled refresh must not replace a published good product, while
     /// current-generation query consumers still need an explicit way to ask
     /// for that last-known-good value.
+    /// Historical local typed payload retained across ordinary invalidation
+    /// and non-ready outcomes. Does not establish current authority or
+    /// complete/diagnostic-free semantic analysis.
     pub fn last_known_good_product(&self, key: &QueryKey) -> Option<&Arc<SemanticProduct>> {
         self.last_known_good.get(key)
     }
 
+    /// Low-level local state transition, not live observed publication.
+    /// Does not validate supplied revision or observations, install a typed
+    /// payload, or establish a new dependency frontier.
     pub fn set_state(&mut self, key: QueryKey, state: QueryState) {
         assert!(self.canonical_entry(&key).is_none(), "cannot mutate an immutable canonical query");
         let terminal_event = match &state {
@@ -894,6 +917,8 @@ impl SemanticDb {
     }
 
     /// Returns the recorded product fingerprint for a query if it is in the `Ready` state.
+    /// This may be retained but noncurrent; use `dependency_fingerprint` for
+    /// current dependency authority.
     pub fn ready_product_fingerprint(&self, key: &QueryKey) -> Option<ProductFingerprint> {
         if let Some(state) = self.query_states.get(key) {
             return state.product_fingerprint();
@@ -983,7 +1008,9 @@ impl SemanticDb {
     }
 
     /// Ready local query states with their recorded dependency edges, in key
-    /// order. Canonical (immutable) queries are not included.
+    /// order. Canonical (immutable) queries are not included. This inventory
+    /// is not restricted to current validation; consumers establish their
+    /// own persistence and validation policy.
     pub fn ready_query_evidence(&self) -> impl Iterator<Item = (&QueryKey, InputFingerprint, ProductFingerprint, &[DependencyEdge])> + '_ {
         self.query_states.iter().filter_map(|(key, state)| match state {
             QueryState::Ready {
@@ -1051,6 +1078,8 @@ impl SemanticDb {
 
     /// Marks a ready product current after its exact dependencies have already
     /// been revalidated by the caller and confirmed matching observed fingerprints.
+    /// Direct input authority is the caller's responsibility: this entry
+    /// point has no current-input argument, unlike `validate_reuse`.
     pub fn validate_ready(&mut self, key: &QueryKey) -> bool {
         self.record_query_event(key, QueryLifecycleEvent::Request, None);
         let was_current = self.is_current(key);
@@ -1124,6 +1153,9 @@ impl SemanticDb {
         Ok(())
     }
 
+    /// Installs supplied edges after normalization and target checks.
+    /// This lower-level API does not validate observed fingerprints; live
+    /// providers with captured evidence use the observed publication APIs.
     pub fn publish_ready(
         &mut self,
         key: QueryKey,
@@ -1195,6 +1227,9 @@ impl SemanticDb {
     /// their existing products even though this query was recomputed in a newer revision.
     ///
     /// The last-known-good product is also preserved for cancellation/failure fallback.
+    /// Temporary removal is not a product transition; retained dependent
+    /// validation flags may survive until replacement or edge validation.
+    /// Callers must preserve the ordinary provider sequencing contract.
     pub fn discard_for_recompute(&mut self, key: &QueryKey) -> bool {
         if self.canonical_entry(key).is_some() {
             return false;
@@ -1243,6 +1278,9 @@ impl SemanticDb {
         Ok(())
     }
 
+    /// Validates target, shape and then currentness without mutating the database.
+    /// Exact duplicate reads are allowed; self-reads and conflicts are invalid
+    /// before stale fingerprints are considered.
     fn checked_observation_edges(
         &self,
         key: &QueryKey,
@@ -1438,7 +1476,9 @@ impl SemanticDb {
     /// Publishes a typed product whose dependency closure has already been
     /// authenticated by an immutable artifact/bootstrap boundary.
     ///
-    /// Live semantic providers must use [`Self::publish_observed_product_ready`].
+    /// Live providers must use [`Self::publish_observed_product_ready`] or
+    /// the equivalent recorded-observation path. This trusted entry point
+    /// does not independently authenticate its supplied closure.
     pub fn publish_trusted_product_ready(
         &mut self,
         key: QueryKey,
@@ -1458,6 +1498,9 @@ impl SemanticDb {
         )
     }
 
+    /// Installs Ready, typed payload and historical fallback as one exclusive
+    /// mutable operation after the caller's evidence checks. The enclosing
+    /// workspace transaction controls candidate commit.
     fn publish_ordered_product_ready(
         &mut self,
         key: QueryKey,
@@ -1686,6 +1729,10 @@ impl SemanticDb {
         true
     }
 
+    /// Specialized body replacement, not general live provider publication.
+    /// Supplied edges and payload are caller-authorized; this does not check
+    /// observations or create a missing Ready row. Changed product content
+    /// zeros the retained input fingerprint to require normal recomputation.
     pub fn update_callable_body_product(
         &mut self,
         callable: &crate::identity::CallableId,
@@ -1734,6 +1781,8 @@ impl SemanticDb {
         }
     }
 
+    /// Invalidates the live reverse closure of mutable seeds and removes its
+    /// outgoing dependency rows. This is stronger than validation revocation.
     pub fn invalidate(&mut self, seeds: impl IntoIterator<Item = QueryKey>) -> BTreeSet<QueryKey> {
         let seeds = seeds.into_iter().filter(|key| self.canonical_entry(key).is_none());
         let closure = self.index.reverse_closure(seeds);
@@ -2015,6 +2064,83 @@ mod transaction_tests {
             let expected = db.checked_observation_edges(&key, revision, observations);
             assert_eq!(db.checked_recorded_edges(recorder, revision).map(|(_, edges)| edges), expected);
         }
+    }
+
+    #[test]
+    fn observed_publication_rejection_preserves_retained_state_and_edges() {
+        use super::{LivePublicationError, SemanticObservation};
+        let module = ModuleId::universe_root();
+        let producer = QueryKey::PublicExport(module.clone(), "producer".into());
+        let dependent = QueryKey::ModuleDiagnostics(module);
+        let mut db = SemanticDb::new();
+        let revision = db.begin_revision();
+        let input = InputFingerprint::new(1);
+        let first = ProductFingerprint::new(11);
+        let second = ProductFingerprint::new(22);
+        let retained_fp = ProductFingerprint::new(33);
+        db.publish_ready(producer.clone(), revision, input, first, super::QueryValue::from_bytes([]), []).unwrap();
+        let captured = db.observe_dependency(&producer).unwrap();
+        db.publish_observed_product_ready(
+            dependent.clone(), revision, input, retained_fp, empty_diagnostics(),
+            [captured.clone(), captured.clone()],
+        ).unwrap();
+        let retained = db.product(&dependent).unwrap().clone();
+        let edges = db.index().dependencies_of(&dependent).unwrap().to_vec();
+        assert_eq!(edges.len(), 1);
+        let conflict = SemanticObservation { dependency: producer.clone(), observed_fingerprint: second };
+        assert!(matches!(
+            db.publish_observed_product_ready(
+                dependent.clone(), revision, input, second, empty_diagnostics(),
+                [captured.clone(), conflict]
+            ),
+            Err(LivePublicationError::InvalidObservation { .. })
+        ));
+        assert!(db.is_current(&dependent));
+        assert!(Arc::ptr_eq(db.product(&dependent).unwrap(), &retained));
+        assert_eq!(db.index().dependencies_of(&dependent), Some(edges.as_slice()));
+
+        db.publish_ready(producer.clone(), revision, input, second, super::QueryValue::from_bytes([]), []).unwrap();
+        assert!(matches!(
+            db.publish_observed_product_ready(
+                dependent.clone(), revision, input, second, empty_diagnostics(), [captured]
+            ),
+            Err(LivePublicationError::StaleObservation { dependency, observed, current: Some(actual) })
+                if dependency == producer && observed == first && actual == second
+        ));
+        assert!(!db.is_current(&dependent));
+        assert_eq!(db.ready_product_fingerprint(&dependent), Some(retained_fp));
+        assert!(Arc::ptr_eq(db.product(&dependent).unwrap(), &retained));
+        assert!(Arc::ptr_eq(db.last_known_good_product(&dependent).unwrap(), &retained));
+        assert_eq!(db.index().dependencies_of(&dependent), Some(edges.as_slice()));
+        assert!(db.index().dependents_of(&producer).unwrap().contains(&dependent));
+    }
+
+    #[test]
+    fn typed_absence_is_not_missing_or_fingerprint_only_authority() {
+        use super::{ObservationError, QueryValue};
+        use crate::db::product::{PublicExportFact, PublicExportProduct};
+        let module = ModuleId::universe_root();
+        let selector = telos_common::selector::Selector::getter("absent").unwrap();
+        let key = QueryKey::PublicExport(module.clone(), selector.encode());
+        let mut db = SemanticDb::new();
+        let revision = db.begin_revision();
+        let input = InputFingerprint::new(1);
+        let fingerprint = ProductFingerprint::new(11);
+        assert!(matches!(db.observe_dependency(&key), Err(ObservationError::Unavailable { .. })));
+        db.publish_ready(key.clone(), revision, input, fingerprint, QueryValue::from_bytes([]), []).unwrap();
+        assert_eq!(db.observe_dependency(&key).unwrap().observed_fingerprint, fingerprint);
+        assert!(matches!(db.observe_product(&key), Err(ObservationError::ProductUnavailable { .. })));
+        db.publish_observed_product_ready(
+            key.clone(), revision, input, fingerprint,
+            SemanticProduct::PublicExport(Arc::new(PublicExportProduct { module, selector, fact: PublicExportFact::Absent })),
+            [],
+        ).unwrap();
+        let (product, observation) = db.observe_product(&key).unwrap();
+        assert!(matches!(product.as_ref(), SemanticProduct::PublicExport(row) if row.fact == PublicExportFact::Absent));
+        assert_eq!(observation.observed_fingerprint, fingerprint);
+        db.begin_revision();
+        assert!(db.product(&key).is_some(), "retained product is not necessarily current");
+        assert!(matches!(db.observe_product(&key), Err(ObservationError::Unavailable { .. })));
     }
 
     #[test]
