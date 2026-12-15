@@ -1,0 +1,9 @@
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-semantic)
+    Finished `test` profile [unoptimized] target(s) in 1m 04s
+     Running unittests src/lib.rs (/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/target/debug/deps/telos_semantic-307836df3f53a428)
+
+running 1 test
+test checker::algebraic_realization::tests::ordinary_int_expression_is_not_a_realization_candidate ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 908 filtered out; finished in 0.11s
+

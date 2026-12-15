@@ -1,0 +1,14 @@
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-semantic)
+error[E0599]: no method named `intern` found for mutable reference `&mut types::store::TypeStore` in the current scope
+   --> telos-semantic/src/checker/algebraic_realization.rs:963:32
+    |
+963 |         let target = ctx.store.intern(TypeData::Parameter(parameter));
+    |                                ^^^^^^
+    |
+help: there is a method `intern_kind` with a similar name
+    |
+963 |         let target = ctx.store.intern_kind(TypeData::Parameter(parameter));
+    |                                      +++++
+
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `telos-semantic` (lib test) due to 1 previous error

@@ -1,0 +1,10 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-producer-fingerprint)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-semantic)
+error[E0425]: cannot find value `body_range` in this scope
+     --> telos-semantic/src/session.rs:11072:131
+      |
+11072 | ...                   eprintln!("CONSOLIDATION_CLASS_BODY owner={callable_id:?} module={module_id:?} range={body_range:?}");
+      |                                                                                                             ^^^^^^^^^^ not found in this scope
+
+For more information about this error, try `rustc --explain E0425`.
+error: could not compile `telos-semantic` (lib) due to 1 previous error
