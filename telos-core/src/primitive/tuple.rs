@@ -869,54 +869,13 @@ pub fn tuple_subscript_symbol(vm: &mut VM, receiver: &Value, args: &[Value]) -> 
     tuple_symbol_lookup(vm, *receiver, args[0])?.ok_or_else(|| tuple_lookup_error(vm, "KeyError", "Tuple label not found").into())
 }
 
-fn range_slice_coordinate_big(vm: &VM, value: Value) -> Option<num_bigint::BigInt> {
-    use num_bigint::BigInt;
-    use num_traits::FromPrimitive;
-    if let Some(n) = value.as_obj().and_then(|id| vm.heap.as_large_int(id)) {
-        Some(n.clone())
-    } else if let Some(f) = value.as_float() {
-        (f.is_finite() && f.fract() == 0.0).then(|| BigInt::from_f64(f)).flatten()
-    } else {
-        None
-    }
-}
-
 #[inline]
 pub(crate) fn normalize_range_slice_bound_i64(coord: i64, size: usize, inclusive: bool) -> usize {
-    let size_i = size as i128;
-    let c = coord as i128;
-    let inc = i128::from(inclusive);
-    if c < 0 {
-        let shifted = size_i + c + inc;
-        if shifted <= 0 {
-            0
-        } else if shifted >= size_i {
-            size
-        } else {
-            shifted as usize
-        }
-    } else {
-        let adjusted = c + inc;
-        if adjusted >= size_i { size } else { adjusted as usize }
-    }
+    telos_type_meta::range_value::normalize_immediate_coordinate(coord, size, inclusive)
 }
 
 pub(crate) fn normalize_range_slice_bound(coord: num_bigint::BigInt, size: usize, inclusive: bool) -> usize {
-    use num_bigint::BigInt;
-    use num_traits::ToPrimitive;
-    let size_big = BigInt::from(size);
-    let adjusted = if coord < BigInt::from(0) {
-        let shifted = if inclusive { &size_big + &coord + 1 } else { &size_big + &coord };
-        if shifted <= BigInt::from(0) {
-            return 0;
-        }
-        shifted
-    } else if inclusive {
-        coord + 1
-    } else {
-        coord
-    };
-    if adjusted >= size_big { size } else { adjusted.to_usize().unwrap_or(0) }
+    telos_type_meta::range_value::normalize_integral_coordinate(&coord, size, inclusive)
 }
 
 fn normalize_range_slice_value(vm: &VM, value: Value, size: usize, inclusive: bool) -> Option<usize> {
@@ -924,15 +883,19 @@ fn normalize_range_slice_value(vm: &VM, value: Value, size: usize, inclusive: bo
         return Some(normalize_range_slice_bound_i64(n, size, inclusive));
     }
     if let Some(f) = value.as_float() {
+        // Preserve the allocation-free common case. The upper threshold must
+        // be exclusive: i64::MAX rounds to 2^63 in binary64.
         if !f.is_finite() || f.fract() != 0.0 {
             return None;
         }
-        if f.abs() > (i64::MAX as f64) {
-            return Some(if f.is_sign_negative() { 0 } else { size });
+        if f >= i64::MIN as f64 && f < -(i64::MIN as f64) {
+            return Some(normalize_range_slice_bound_i64(f as i64, size, inclusive));
         }
-        return Some(normalize_range_slice_bound_i64(f as i64, size, inclusive));
+        let coord = telos_type_meta::range_value::integral_float_coordinate(f.to_bits())?;
+        return Some(normalize_range_slice_bound(coord, size, inclusive));
     }
-    range_slice_coordinate_big(vm, value).map(|coord| normalize_range_slice_bound(coord, size, inclusive))
+    let coord = value.as_obj().and_then(|id| vm.heap.as_large_int(id))?;
+    Some(telos_type_meta::range_value::normalize_integral_coordinate(coord, size, inclusive))
 }
 
 #[telos_native_macros::primitive(
