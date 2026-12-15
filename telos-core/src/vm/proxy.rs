@@ -62,6 +62,8 @@ pub struct ProxyTypeKey {
     mode: ProxySynthesisMode,
     /// Closed result map `FR` of a transforming proxy.
     transform: Option<RuntimeTypeRef>,
+    /// Closed nonidentity argument map; None denotes identity.
+    argument_map: Option<RuntimeTypeRef>,
     /// Source-owned selector identities (exact selector or encoded declared
     /// rest domain); nominal/attenuation entries retain their method handles.
     shape: Box<[(Symbol, Option<ObjRef>)]>,
@@ -136,6 +138,8 @@ pub struct ProxyTransformSpec {
     pub exposed_surface: RuntimeTypeRef,
     /// Closed result map `FR`, certified at the creating send.
     pub result_map: RuntimeTypeRef,
+    /// Closed nonidentity argument map; None denotes identity.
+    pub argument_map: Option<RuntimeTypeRef>,
     /// Exact `TransformSend` handler with stable `Site`/`ExposedArm` roles.
     pub handler: Arc<GeneratedProxyHandler>,
     /// Pre-lowered mapped-result recipe, parameterized by `arm_parameter`.
@@ -188,7 +192,12 @@ impl ProxyTypeKey {
 }
 
 /// The construction inputs a transforming creation adds to synthesis.
-pub(crate) type ProxyTransformInputs<'a> = (&'a ExecutableProxyCreationSpec, RuntimeTypeEnvironmentId, ProxyMappedResultLaw);
+pub(crate) type ProxyTransformInputs<'a> = (
+    &'a ExecutableProxyCreationSpec,
+    RuntimeTypeEnvironmentId,
+    ProxyMappedResultLaw,
+    Option<RuntimeTypeRef>,
+);
 
 impl VM {
     /// Source identity is retained by the authenticated instance, not inferred
@@ -382,6 +391,30 @@ impl VM {
                 }))
             }
         }
+    }
+
+    /// Reads the nonidentity FA binding from the active, authenticated
+    /// Universe wrapper. The handler witness authenticates this same frame
+    /// before rawTransform requests the map; no target or handler supplies FA.
+    pub(crate) fn proxy_nonidentity_argument_map(&self) -> PhResult<RuntimeTypeRef> {
+        let missing = || RuntimeError::Internal("transforming proxy has no reified argument map in its certified wrapper environment".into());
+        let frame = self.frames.last().ok_or_else(missing)?;
+        let crate::frame::CallContext::Class { class } = frame.context else {
+            return Err(missing().into());
+        };
+        let selector = self.interner.find("transforming(of,via)").ok_or_else(missing)?;
+        let method = self.heap.class(self.heap.class(class).class).get_method(selector).ok_or_else(missing)?;
+        if !matches!(self.heap.method(method).kind, MethodKind::Closure(closure) if closure == frame.closure) {
+            return Err(missing().into());
+        }
+        let binder = crate::primitive::route_reflection::method_binder_parameters(self, method).ok_or_else(missing)?;
+        let [_, _, fa, _, _] = binder.as_slice() else {
+            return Err(missing().into());
+        };
+        self.runtime_type_environments
+            .get(frame.type_environment)
+            .and_then(|env| env.get(fa))
+            .ok_or_else(|| missing().into())
     }
 
     /// The canonical mapped-result law, read from the compiled signature of
@@ -769,6 +802,152 @@ impl VM {
         Ok(out)
     }
 
+    /// Materialize the complete fixed, monomorphic nominal overload family
+    /// as source-owned contracts. A generated stub has no single callable
+    /// record for a route head. Nested interception must admit the whole arm
+    /// on that stub, not select a body on its hidden target or union lanes.
+    /// Generic and rest families retain their existing representation until
+    /// their binders and symbolic domains can be preserved here as well.
+    fn nominal_fixed_proxy_arms(&mut self, head: ObjRef, surface: RuntimeTypeRef) -> PhResult<Option<Box<[crate::typing::overlay::RuntimeSurfaceRouteArm]>>> {
+        use crate::typing::overlay::{RuntimeCallableParameter, RuntimeOverlayTypeNode, RuntimeSurfaceRouteArm};
+        use telos_common::selector::{Selector, SelectorKind, SelectorSlot};
+        let Some(crate::method::MethodRoute::Head { arms }) = self.heap.method(head).route.as_deref().cloned() else {
+            return Ok(None);
+        };
+        if self.heap.method(head).signature.rest.is_some() {
+            return Ok(None);
+        }
+        let Some(candidates) = arms.into_iter().collect::<Option<Vec<_>>>() else {
+            return Ok(None);
+        };
+        let Ok(selector) = Selector::try_decode_exact(self.resolve_symbol(self.heap.method(head).signature.selector)) else {
+            return Ok(None);
+        };
+        if !matches!(selector.kind, SelectorKind::Method) {
+            return Ok(None);
+        }
+        let receiver_type = self.surface_receiver_type(surface);
+        let mut out = Vec::with_capacity(candidates.len());
+        for &arm in &candidates {
+            let leaf = self.resolve_inherited_alias_leaf(arm, "proxy nominal route arm alias has no delegate")?;
+            self.ensure_method_semantics(leaf)?;
+            let Some(record) = self
+                .typing_registry
+                .method_semantics
+                .get(leaf)
+                .and_then(|callable| self.typing_registry.get_pool(callable.pool)?.bundle.callables.get(callable.record.0 as usize))
+            else {
+                return Ok(None);
+            };
+            if record.generic_signature.is_some() || self.heap.method(leaf).signature.rest.is_some() {
+                return Ok(None);
+            }
+            let is_final = record.is_final.unwrap_or(false);
+            let environment_id = crate::primitive::route_reflection::route_arm_environment_with_receiver(
+                self,
+                &candidates,
+                arm,
+                &[],
+                Some(receiver_type),
+                "nominal proxy publication",
+            )?;
+            let environment = self
+                .runtime_type_environments
+                .get(environment_id)
+                .cloned()
+                .ok_or_else(|| RuntimeError::Internal("nominal proxy publication has no arm environment".into()))?;
+            let Some(templates) = crate::typing::arm_contract::argument_templates(self, leaf, &selector, selector.slots.len(), false)? else {
+                return Ok(None);
+            };
+            let Some(result_template) = crate::primitive::route_reflection::arm_result_template(self, leaf) else {
+                return Ok(None);
+            };
+            let ground = |vm: &mut VM, ty| {
+                crate::typing::environment::instantiate_ground_type_recipe(
+                    RuntimeTypeRecipe::Template(ty),
+                    &environment,
+                    &mut vm.runtime_typing_context,
+                    &vm.typing_registry,
+                )
+            };
+            let Some(lanes) = templates.fixed.into_iter().map(|ty| ground(self, ty?)).collect::<Option<Vec<_>>>() else {
+                return Ok(None);
+            };
+            let Some(result) = ground(self, result_template) else { return Ok(None) };
+            let parameters = selector
+                .slots
+                .iter()
+                .zip(lanes)
+                .map(|(slot, ty)| RuntimeCallableParameter {
+                    label: match slot {
+                        SelectorSlot::Positional => None,
+                        SelectorSlot::Label(label) => Some(label.as_str().into()),
+                    },
+                    ty,
+                    rest: false,
+                    rest_mode: None,
+                    rest_value: None,
+                })
+                .collect();
+            let signature = self.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Callable {
+                parameters,
+                return_type: result,
+            });
+            // Never publish a partial or unbound family as exact evidence.
+            let Some(signature) = crate::typing::environment::instantiate_ground_type_recipe(
+                RuntimeTypeRecipe::Closed(signature),
+                &RuntimeTypeEnvironment::new(Vec::new()),
+                &mut self.runtime_typing_context,
+                &self.typing_registry,
+            ) else {
+                return Ok(None);
+            };
+            out.push(RuntimeSurfaceRouteArm {
+                signature,
+                is_final,
+                routable: true,
+            });
+        }
+        Ok((!out.is_empty()).then(|| out.into_boxed_slice()))
+    }
+
+    /// Maps each fixed lane independently, preserving labels and arm order.
+    /// Commit only the complete mapped family. Nonidentity rest mapping is
+    /// not admitted by this fixed-lane implementation.
+    pub(super) fn map_structural_proxy_argument_arms(
+        &mut self,
+        arms: &mut [crate::typing::overlay::RuntimeSurfaceRouteArm],
+        argument_map: RuntimeTypeRef,
+    ) -> PhResult<()> {
+        use crate::typing::overlay::{RuntimeOverlayTypeNode as Node, RuntimeStaticArgument};
+        let mut mapped = Vec::with_capacity(arms.len());
+        for arm in arms.iter() {
+            let (mut parameters, return_type) =
+                crate::typing::environment::runtime_surface_callable_parts(arm.signature, &self.runtime_typing_context, &self.typing_registry)
+                    .ok_or_else(|| RuntimeError::NotAllowed("argument-mapped proxy has an unreifiable source arm".into()))?;
+            for parameter in parameters.iter_mut() {
+                if parameter.rest || parameter.rest_value.is_some() || parameter.exact_rest_mode() != Some(telos_type_meta::declaration::RestModeRef::None) {
+                    return Err(RuntimeError::NotAllowed("nonidentity argument mapping requires fixed lanes".into()).into());
+                }
+                let applied = self.runtime_typing_context.overlay.type_ref(Node::Applied {
+                    origin: argument_map,
+                    arguments: Box::new([RuntimeStaticArgument::Term(parameter.ty)]),
+                });
+                parameter.ty = crate::typing::environment::instantiate_ground_type_recipe(
+                    RuntimeTypeRecipe::Closed(applied),
+                    &RuntimeTypeEnvironment::new(Vec::new()),
+                    &mut self.runtime_typing_context,
+                    &self.typing_registry,
+                )
+                .ok_or_else(|| RuntimeError::NotAllowed("argument-mapped proxy lane cannot be grounded".into()))?;
+            }
+            let signature = self.runtime_typing_context.overlay.type_ref(Node::Callable { parameters, return_type });
+            mapped.push(crate::typing::overlay::RuntimeSurfaceRouteArm { signature, ..*arm });
+        }
+        arms.copy_from_slice(&mapped);
+        Ok(())
+    }
+
     /// Maps the result of each source-owned callable without changing its
     /// parameters, lane roles, or flags. Used by exact and symbolic stubs.
     pub(super) fn map_structural_proxy_result_arms(
@@ -837,6 +1016,11 @@ impl VM {
                 existing.mode == key.mode
                     && existing.shape == key.shape
                     && equivalent(existing.surface, key.surface)
+                    && match (existing.argument_map, key.argument_map) {
+                        (None, None) => true,
+                        (Some(a), Some(b)) => equivalent(a, b),
+                        _ => false,
+                    }
                     && match (existing.transform, key.transform) {
                         (None, None) => true,
                         (Some(a), Some(b)) => equivalent(a, b),
@@ -1039,6 +1223,35 @@ impl VM {
                 } else {
                     (None, None, Vec::new().into_boxed_slice())
                 };
+                // Nominal overload stubs need the same complete, source-owned
+                // exposed contracts as structural stubs when used as a nested
+                // receiver. Keep generic/rest/attenuation paths separate.
+                let nominal_exposed = if !structural && key.mode != ProxySynthesisMode::Attenuating {
+                    if let Some(method) = target_method {
+                        let leaf = self.resolve_inherited_alias_leaf(method, "generated proxy source inherited alias has no exact delegate")?;
+                        let mut arms = if let Some(existing) = self
+                            .heap
+                            .method(leaf)
+                            .proxy_stub
+                            .as_ref()
+                            .filter(|spec| spec.rest.is_none())
+                            .and_then(|spec| spec.exposed_arms.clone())
+                        {
+                            Some(existing)
+                        } else {
+                            self.nominal_fixed_proxy_arms(leaf, key.surface)?
+                        };
+                        if let (Some(arms), ProxySynthesisMode::Transforming, Some(map)) = (&mut arms, key.mode, key.transform) {
+                            self.map_structural_proxy_result_arms(arms, map)?;
+                            self.verify_mapped_arms_monotone(arms)?;
+                        }
+                        arms
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
                 let signature = if structural {
                     // Source exact selector authority includes physical arity
                     // and labels, even if the implementation is a rest method.
@@ -1080,11 +1293,20 @@ impl VM {
                         return Err(RuntimeError::Internal("structural proxy stub has no routable source arm".into()).into());
                     }
                     if let (ProxySynthesisMode::Transforming, Some(result_map)) = (key.mode, key.transform) {
+                        if let Some(argument_map) = key.argument_map {
+                            self.map_structural_proxy_argument_arms(&mut arms, argument_map)?;
+                        }
                         self.map_structural_proxy_result_arms(&mut arms, result_map)?;
                         self.verify_mapped_arms_monotone(&arms)?;
                     }
                     Arc::new(ProxyStubRuntimeSpec {
                         exposed_arms: Some(arms.into_boxed_slice()),
+                        source_binders,
+                        ..(*spec).clone()
+                    })
+                } else if let Some(arms) = nominal_exposed {
+                    Arc::new(ProxyStubRuntimeSpec {
+                        exposed_arms: Some(arms),
                         source_binders,
                         ..(*spec).clone()
                     })
@@ -1228,8 +1450,8 @@ impl VM {
             return Err(RuntimeError::NotAllowed("structural proxy source contract cannot be fully reified".into()).into());
         }
 
-        let (transform, law) = match transform {
-            Some((creation, creator_env, law)) => {
+        let (transform, law, argument_map) = match transform {
+            Some((creation, creator_env, law, argument_map)) => {
                 let recipe = creation
                     .transform
                     .ok_or_else(|| RuntimeError::Message("Proxy.transforming has no compiler-certified closed transform at this call site".into()))?;
@@ -1241,9 +1463,23 @@ impl VM {
                 let resolved =
                     crate::typing::environment::instantiate_ground_type_recipe(recipe, &env, &mut self.runtime_typing_context, &self.typing_registry)
                         .ok_or_else(|| RuntimeError::Message("Proxy.transforming could not ground its result transform at this call site".into()))?;
-                (Some(resolved), Some(law))
+                let argument_map = argument_map
+                    .map(|map| {
+                        crate::typing::environment::instantiate_ground_type_recipe(
+                            RuntimeTypeRecipe::Closed(map),
+                            &RuntimeTypeEnvironment::new(Vec::new()),
+                            &mut self.runtime_typing_context,
+                            &self.typing_registry,
+                        )
+                        .ok_or_else(|| RuntimeError::NotAllowed("transforming proxy argument map cannot be grounded".into()))
+                    })
+                    .transpose()?;
+                if creation.argument_map_identity == argument_map.is_some() {
+                    return Err(RuntimeError::Internal("proxy argument map disagrees with certified identity flag".into()).into());
+                }
+                (Some(resolved), Some(law), argument_map)
             }
-            None => (None, None),
+            None => (None, None, None),
         };
         if let (Some(interceptor), Some(handler)) = (interceptor, handler.as_ref()) {
             self.check_generated_proxy_handler(interceptor, handler)?;
@@ -1295,6 +1531,27 @@ impl VM {
                 (None, Some(_), _, Some(surface)) => surface,
                 (None, None, None, Some(_)) => unreachable!("rejected when resolving shape_class"),
             };
+            if argument_map.is_some() {
+                let row = crate::typing::environment::runtime_surface_row(surface, &self.runtime_typing_context, &self.typing_registry)
+                    .ok_or_else(|| RuntimeError::NotAllowed("nonidentity argument mapping requires a reified fixed structural source".into()))?;
+                if row.is_recursive || row.rest_entries.iter().any(|entry| !entry.optional) {
+                    return Err(RuntimeError::NotAllowed("nonidentity argument mapping does not yet support recursive or rest sources".into()).into());
+                }
+                for entry in row.entries.iter().filter(|entry| !entry.optional) {
+                    for arm in entry.arms.iter().filter(|arm| arm.routable) {
+                        if crate::typing::environment::instantiate_ground_type_recipe(
+                            RuntimeTypeRecipe::Closed(arm.signature),
+                            &RuntimeTypeEnvironment::new(Vec::new()),
+                            &mut self.runtime_typing_context,
+                            &self.typing_registry,
+                        )
+                        .is_none()
+                        {
+                            return Err(RuntimeError::NotAllowed("nonidentity argument mapping requires ground source arms".into()).into());
+                        }
+                    }
+                }
+            }
             let target_class = shape_class;
             let (access_class, access_origin) = authority;
             let rest = if mode != ProxySynthesisMode::Attenuating {
@@ -1376,6 +1633,7 @@ impl VM {
                 surface,
                 mode,
                 transform,
+                argument_map,
                 shape: key_shape.into_boxed_slice(),
             };
             let class = self.proxy_type(key, target_class)?;
@@ -1397,6 +1655,7 @@ impl VM {
                     source_surface: surface,
                     exposed_surface,
                     result_map,
+                    argument_map,
                     handler: Arc::clone(handler),
                     mapped_result: law.mapped_result,
                     arm_parameter: law.arm_parameter,
@@ -1689,6 +1948,7 @@ let target = Target()
             surface: source,
             mode: ProxySynthesisMode::Intercepting,
             transform: None,
+            argument_map: None,
             shape: shape.iter().map(|&(selector, method)| (selector, Some(method))).collect(),
         };
         let class = vm.proxy_type(key, target_class).expect("synthesize generated type");
@@ -1829,6 +2089,7 @@ let labeledOnly = LabeledOnly()
             surface,
             mode: ProxySynthesisMode::Intercepting,
             transform: None,
+            argument_map: None,
             shape: Box::new([(domain_symbol, None)]),
         };
         let target_class = broad.class(&vm);
@@ -2053,12 +2314,13 @@ let labeledOnly = LabeledOnly()
         let invocation = vm.capture_intercepted_call(request.clone()).expect("capture source-owned symbolic invocation");
         vm.stack.push(invocation);
         let captured = vm.interception_call(invocation, false).unwrap();
+        let selected = captured.arm.expect("ordinary symbolic capture selects a live arm");
         assert_eq!(captured.selector, send);
         assert_eq!(captured.arguments.as_ref(), &arguments);
         assert!(captured.argument_types.iter().all(|ty| ty.is_some_and(|ty| equivalent(&vm, ty, int))));
         assert!(equivalent(&vm, captured.result_type, int));
         assert_eq!(
-            vm.heap.method(captured.arm).signature.rest.as_ref().unwrap().mode(),
+            vm.heap.method(selected).signature.rest.as_ref().unwrap().mode(),
             crate::method::RestMode::Complete { param_index: 0 }
         );
         assert!(
@@ -2073,10 +2335,10 @@ let labeledOnly = LabeledOnly()
         // A bare Invocation must also reselect the live target and check
         // its result before activation, even without an escaped lease.
         // Model a host publication with a widened result side-table entry.
-        let original = vm.heap.method(captured.arm);
+        let original = vm.heap.method(selected);
         let original_selector = original.signature.selector;
         let replacement = MethodObject::new(original.signature.clone(), original.kind, Some(target_class));
-        let callable = vm.typing_registry.method_semantics.get(captured.arm).unwrap();
+        let callable = vm.typing_registry.method_semantics.get(selected).unwrap();
         let replacement = vm.heap.alloc(Object::Method(Box::new(replacement)));
         vm.typing_registry.method_semantics.insert(replacement, callable);
         vm.typing_registry.method_semantics.insert_result_override(replacement, string);
@@ -2091,7 +2353,7 @@ let labeledOnly = LabeledOnly()
             "{error:?}"
         );
         vm.stack.truncate(roots);
-        vm.install_method_binding(target_class, original_selector, captured.arm).unwrap();
+        vm.install_method_binding(target_class, original_selector, selected).unwrap();
         assert_eq!(vm.send_dynamic(invocation, proceed_selector, &[]).unwrap().as_int(), Some(42));
 
         // WORLD-PROOF-STABLE: a real escaped symbolic continuation protects
@@ -2114,9 +2376,9 @@ let labeledOnly = LabeledOnly()
         );
         assert!(vm.install_method_binding(target_class, wider_selector, wider_method).is_err());
         assert_eq!(vm.world_version, generation, "rejected publication must not advance the dispatch world");
-        assert_eq!(vm.dispatch_world.local_rest_method(target_class, base).unwrap().head(), captured.arm);
+        assert_eq!(vm.dispatch_world.local_rest_method(target_class, base).unwrap().head(), selected);
         assert!(
-            vm.validate_continuation_dependencies(target_class, wider_selector, captured.arm).is_ok(),
+            vm.validate_continuation_dependencies(target_class, wider_selector, selected).is_ok(),
             "refining rest publication is compatible with the lease"
         );
         assert!(

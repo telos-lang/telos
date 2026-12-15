@@ -9,6 +9,13 @@ use telos_type_meta::type_node::TypeNode;
 
 /// Derives the runtime type from the value's retained specialization, when present.
 pub fn runtime_type_of_value(vm: &mut crate::vm::VM, value: Value) -> RuntimeTypeRef {
+    // The immediate empty product has canonical Unit type identity, not
+    // the nominal implementation class used to dispatch its behavior.
+    if value.is_unit() {
+        return vm.runtime_typing_context.overlay.type_ref(
+            crate::typing::overlay::RuntimeOverlayTypeNode::Special("Unit".into()),
+        );
+    }
     if let Some(exact) = value.as_obj().and_then(|object| vm.heap.retained_runtime_type(object)) {
         return exact;
     }
@@ -32,13 +39,83 @@ pub fn runtime_type_of_value(vm: &mut crate::vm::VM, value: Value) -> RuntimeTyp
     if let Some(id) = value.as_obj()
         && vm.heap.is_tuple_like(id)
     {
-        if let Some(exact) = reconstruct_tuple_runtime_type(vm, id) {
+        if let Some(exact) = retained_tuple_descriptor_type(vm, id).or_else(|| reconstruct_tuple_runtime_type(vm, id)) {
             vm.retain_value_runtime_type(value, exact);
             return exact;
         }
     }
     let class = value.class(vm);
     crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, class)
+}
+
+/// A checked construction descriptor already carries the instantiated closed
+/// Tuple type. Reconstructing it from values can change its component types
+/// (e.g. Bool to the singleton True) and break the compiler's generic bindings.
+/// Views must project only their visible coordinates, never inherit the
+/// complete backing type. Runtime-built roots without a recipe use the
+/// ordinary value-derived reconstruction.
+fn retained_tuple_descriptor_type(vm: &mut crate::vm::VM, id: ObjRef) -> Option<RuntimeTypeRef> {
+    use crate::typing::overlay::{RuntimeOverlayTypeNode, RuntimeTupleElement};
+    let (root, visible) = match vm.heap.as_tuple_slice(id) {
+        Some(slice) => (slice.root(), Some((
+            slice.positional_start() as usize,
+            slice.positional_len() as usize,
+            slice.labeled_start() as usize,
+            slice.labeled_len() as usize,
+        ))),
+        None => (id, None),
+    };
+    let object = vm.heap.as_tuple(root)?;
+    let descriptor = vm.anonymous_product_descriptors.get(object.descriptor())?;
+    let exact = descriptor.exact_type?;
+    let view = vm.tuple_view(root)?;
+    let root_pos_len = view.positional_len();
+    let root_len = view.len();
+    // A closed recipe must match the physical lane census. Legacy/nonclosed
+    // forms cannot supply visible component authority.
+    let select = |len: usize| -> Option<Vec<usize>> {
+        if len != root_len {
+            return None;
+        }
+        let (ps, pn, ls, ln) = visible?;
+        let pe = ps.checked_add(pn)?;
+        let le = ls.checked_add(ln)?;
+        if pe > root_pos_len || le > root_len.checked_sub(root_pos_len)? {
+            return None;
+        }
+        Some((ps..pe).chain(root_pos_len + ls..root_pos_len + le).collect())
+    };
+    let elements = match exact {
+        RuntimeTypeRef::Base { pool, node } => {
+            let loaded = vm.typing_registry.get_pool(pool)?;
+            let TypeNode::Tuple(elements) = &loaded.bundle.types.get(node.0 as usize)?.form else {
+                return None;
+            };
+            if elements.len() != root_len {
+                return None;
+            }
+            if visible.is_none() {
+                return Some(exact);
+            }
+            select(elements.len())?.into_iter().map(|i| RuntimeTupleElement {
+                label: elements[i].label.clone(),
+                ty: RuntimeTypeRef::Base { pool, node: elements[i].ty },
+            }).collect::<Vec<_>>()
+        }
+        RuntimeTypeRef::Overlay(node) => {
+            let RuntimeOverlayTypeNode::Tuple(elements) = vm.runtime_typing_context.overlay.type_node(node)? else {
+                return None;
+            };
+            if elements.len() != root_len {
+                return None;
+            }
+            if visible.is_none() {
+                return Some(exact);
+            }
+            select(elements.len())?.into_iter().map(|i| elements[i].clone()).collect::<Vec<_>>()
+        }
+    };
+    Some(vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Tuple(elements.into_boxed_slice())))
 }
 
 fn reconstruct_tuple_runtime_type(vm: &mut crate::vm::VM, id: ObjRef) -> Option<RuntimeTypeRef> {

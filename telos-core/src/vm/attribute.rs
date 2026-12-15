@@ -1506,6 +1506,7 @@ impl VM {
                 resolved.instantiated.environment,
                 resolved.conformance_environment,
                 Some(crate::chunk::ExecutableSendSite::Proven {
+                    actual_scalar_candidate: None,
                     caller_surface: Some(RuntimeTypeRecipe::Closed(surface)),
                     caller_contract: Some(crate::chunk::ProvenCallSiteSpec {
                         arguments: RuntimeTypeRecipe::Closed(site_pack),

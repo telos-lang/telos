@@ -2102,6 +2102,7 @@ impl TypeStore {
                     family.validate_shape(self)?;
                     self.values.get(family.receiver)?;
                 }
+                StaticValueData::Range(_) => return Err(StaticValueStoreError::NotATypeArgument),
                 StaticValueData::Unit
                 | StaticValueData::Bool(_)
                 | StaticValueData::Char(_)
@@ -2266,6 +2267,7 @@ impl TypeStore {
             StaticValueData::Char(_) => UniverseKey::Char,
             StaticValueData::Int(_) => UniverseKey::Int,
             StaticValueData::Float(_) => UniverseKey::Float,
+            StaticValueData::Range(_) => UniverseKey::Range,
             StaticValueData::String(_) => UniverseKey::String,
             StaticValueData::Symbol(_) => UniverseKey::Symbol,
             StaticValueData::SelectorPattern(_) => UniverseKey::SelectorPattern,
@@ -2326,6 +2328,32 @@ impl TypeStore {
 
     /// Validates a same-lineage reference or relocates it into paired values.
     fn paired_value(&mut self, source: &StaticValueStore, value: StaticValueRef) -> Result<StaticValueId, StaticValueStoreError> {
+        // Ordinary static Range constants are supported, but the paired
+        // type graph does not yet admit Range, even inside a product value.
+        // Walk only composite roots; scalar arguments retain their fast path.
+        use crate::static_value::store::StaticValueEdgeRef;
+        match source.get(value)? {
+            StaticValueData::Range(_) => return Err(StaticValueStoreError::NotATypeArgument),
+            StaticValueData::Tuple(_) | StaticValueData::Record(_) | StaticValueData::Pack(_)
+            | StaticValueData::Sequence(_) | StaticValueData::Data(_) | StaticValueData::Variant(_)
+            | StaticValueData::BoundFamily(_) => {
+                let mut pending = vec![value.value_id()];
+                let mut seen = std::collections::HashSet::new();
+                while let Some(id) = pending.pop() {
+                    if !seen.insert(id) {
+                        continue;
+                    }
+                    if matches!(source.get_value(id), Some(StaticValueData::Range(_))) {
+                        return Err(StaticValueStoreError::NotATypeArgument);
+                    }
+                    pending.extend(source.value_edges(id)?.into_iter().filter_map(|edge| match edge {
+                        StaticValueEdgeRef::Value(child) => Some(child),
+                        StaticValueEdgeRef::Type(_) => None,
+                    }));
+                }
+            }
+            _ => {}
+        }
         if value.store_id() == self.values.id() {
             self.values.get(value)?;
             return Ok(value.value_id());
@@ -2341,6 +2369,14 @@ impl TypeStore {
             Some(StaticValueData::Char(value)) => format!("{value:?}"),
             Some(StaticValueData::Int(value)) => value.to_string(),
             Some(StaticValueData::Float(value)) => value.to_f64().to_string(),
+            Some(StaticValueData::Range(value)) => {
+                let bound = |bound: Option<&telos_type_meta::range_value::StaticRangeBound>| match bound {
+                    None => String::new(),
+                    Some(telos_type_meta::range_value::StaticRangeBound::Int(value)) => value.to_string(),
+                    Some(telos_type_meta::range_value::StaticRangeBound::FloatBits(bits)) => format!("{:?}", f64::from_bits(*bits)),
+                };
+                format!("{}{}{}", bound(value.lower()), if value.upper_inclusive() { "..=" } else { ".." }, bound(value.upper()))
+            },
             Some(StaticValueData::String(id)) => format!("{:?}", self.values.get_string(*id).unwrap_or_default()),
             Some(StaticValueData::Symbol(id)) => format!("#{}", self.values.get_symbol(*id).unwrap_or_default()),
             Some(StaticValueData::SelectorPattern(pattern)) => format!("#{pattern}"),
@@ -4730,6 +4766,26 @@ mod tests {
     fn test_decl(name: &str) -> DeclarationId {
         let module = ModuleId::universe_root();
         DeclarationId::new(module, name.into())
+    }
+
+    #[test]
+    fn static_range_is_not_admitted_through_nested_value_arguments() {
+        use telos_type_meta::range_value::{StaticRange, StaticRangeBound};
+        let mut values = StaticValueStore::new();
+        let range = values.intern_range(StaticRange::try_new(
+            None, Some(StaticRangeBound::Int(StaticInt::Small(2))), false,
+        ).unwrap());
+        let integer = values.intern_int(1);
+        let inner = values.intern_tuple(vec![integer, range]).unwrap();
+        let outer = values.intern_tuple(vec![inner, inner]).unwrap();
+        let control = values.intern_tuple(vec![integer, integer]).unwrap();
+        let mut types = TypeStore::new();
+        for value in [range, inner, outer] {
+            assert_eq!(types.exact(&values, value), Err(StaticValueStoreError::NotATypeArgument));
+            assert_eq!(types.value_argument(&values, value), Err(StaticValueStoreError::NotATypeArgument));
+        }
+        assert!(types.exact(&values, control).is_ok());
+        assert!(types.value_argument(&values, control).is_ok());
     }
 
     #[test]

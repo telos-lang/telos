@@ -22,6 +22,25 @@ pub(super) enum BareNameResolution {
     Unresolved,
 }
 
+/// Canonical selector lanes are in physical evaluation order for ordinary
+/// sends. Matching the selector does not establish bytecode producer identity.
+fn actual_scalar_selector_matches(
+    spec: &crate::modules::semantic_lowering::ActualScalarArgumentsLoweringSpec,
+    arity: u8,
+    selector: &telos_common::selector::Selector,
+) -> bool {
+    use telos_common::selector::{SelectorKind, SelectorSlot};
+    selector.kind == SelectorKind::Method
+        && selector.kind == spec.target.selector.kind
+        && selector.base == spec.target.selector.base
+        && usize::from(arity) == spec.contributions.len()
+        && selector.slots.len() == spec.contributions.len()
+        && selector.slots.iter().zip(&spec.contributions).all(|(physical, checked)| match physical {
+            SelectorSlot::Positional => checked.label.is_none(),
+            SelectorSlot::Label(label) => checked.label.as_deref() == Some(label.as_str()),
+        })
+}
+
 impl<'vm> Compiler<'vm> {
     fn active_case_trait_operand_for_range(
         &self,
@@ -424,6 +443,7 @@ impl<'vm> Compiler<'vm> {
         let Some(mut send_site) = self.lowering().and_then(|lowering| lowering.send_sites.get(&site)).cloned() else {
             return Ok(());
         };
+        let scalar_candidate = self.lowering().and_then(|l| l.actual_scalar_arguments.get(&site)).cloned();
         use crate::chunk::tuple_key::KeyProducer;
         let (producer, magnitude) = self.lowering().and_then(|l| l.tuple_key_producers.get(&site)).cloned().unwrap_or_else(|| {
             (
@@ -435,6 +455,7 @@ impl<'vm> Compiler<'vm> {
             )
         });
         let state = self.functions.last_mut().expect("compiler always has an active function");
+        let direct_body = !state.is_block;
         let chunk = &mut state.chunk;
         let ip = chunk.code.len() - 1;
         if let crate::chunk::ExecutableSendSite::Proven {
@@ -545,6 +566,13 @@ impl<'vm> Compiler<'vm> {
                                 && !matches!(chunk.code[key + 1], Bytecode::Invoke(0, idx) | Bytecode::InvokeSpecialized(0, idx, _) if symbol(idx) == Some(*sign))
                             { return false; }
                             match (&producer, &chunk.code[key]) {
+                                (KeyProducer::RangeModule { id }, Bytecode::LoadStaticConstant(idx)) =>
+                                    id.module() == &self.vm.heap.module(self.module).id && symbol(*idx) == Some(id.name()),
+                                (KeyProducer::RangeModule { id }, Bytecode::GetLinked(idx)) =>
+                                    matches!(self.vm.heap.module(self.module).linked_reads.get(*idx as usize),
+                                        Some(crate::modules::RuntimeLinkedRead::StaticConstant(reference))
+                                            if &self.vm.heap.module(reference.module).id == id.module()
+                                                && self.vm.interner.lookup(reference.name) == id.name()),
                                 (KeyProducer::Module(name), Bytecode::LoadStaticConstant(idx)) => symbol(*idx) == Some(name.as_str()),
                                 (KeyProducer::Parameter(index), Bytecode::LoadTypeParameterClass(idx)) =>
                                     chunk.executable_semantics.type_parameter_class_receivers.get(*idx as usize)
@@ -569,6 +597,38 @@ impl<'vm> Compiler<'vm> {
                         return Err(CompilerError::MissingMandatoryTupleAtSite(chunk.spans[ip]));
                     }
                     contract.tuple_at = None;
+                }
+            }
+        }
+        // The ordinary fixed-shape selector is the physical lane contract.
+        // Do not transfer source evidence onto a rewritten or packed send.
+        if direct_body
+            && let (Some(spec), crate::chunk::ExecutableSendSite::Proven { actual_scalar_candidate, .. }) =
+            (scalar_candidate, &mut send_site)
+        {
+            let invoke = match chunk.code[ip] {
+                Bytecode::Invoke(arity, selector) | Bytecode::InvokeSpecialized(arity, selector, _) => Some((arity, selector)),
+                _ => None,
+            };
+            if let Some((arity, selector)) = invoke
+                && spec.runtime_eligible
+            {
+                let selector = chunk.constants.get(selector as usize).and_then(|v| v.as_symbol().ok())
+                    .and_then(|s| telos_common::selector::Selector::try_decode_exact(self.vm.interner.lookup(s)).ok());
+                if let Some(selector) = selector
+                    && actual_scalar_selector_matches(&spec, arity, &selector)
+                {
+                    if chunk.scalar_argument_owner.get_or_insert_with(|| spec.owner.clone()) != &spec.owner {
+                        return Err(CompilerError::Message("scalar argument sites disagree on semantic body owner".into()));
+                    }
+                    *actual_scalar_candidate = Some(std::sync::Arc::new(crate::chunk::ActualScalarSiteCandidate {
+                        expression: spec.call_ordinal,
+                        contributions: spec.contributions.iter().map(|slot| crate::chunk::ActualScalarSlotCandidate {
+                            producer: slot.producer_ordinal,
+                            label: slot.label.clone(),
+                            recipe: slot.recipe,
+                        }).collect(),
+                    }));
                 }
             }
         }
@@ -1247,6 +1307,82 @@ mod send_site_attachment_tests {
     }
 
     #[test]
+    fn stable_tuple_actual_scalar_candidates_attach_only_to_matching_ordinary_sends() {
+        use crate::modules::semantic_lowering::{ActualScalarArgumentLoweringSpec, ActualScalarArgumentsLoweringSpec};
+        use crate::typing::{RuntimeTypeRecipe, RuntimeTypeRef, MetadataPoolId};
+        use telos_semantic::identity::{BodyId, LocalExpressionId};
+        use telos_common::selector::{Selector, SelectorSlot};
+        let mut vm = VM::new_kernel();
+        let module_id = ModuleId::universe_root();
+        let module = vm.create_module_with_id(module_id.clone(), ModuleKind::Module, "scalar_site_test", "<test>");
+        let target = CallableId::new(
+            DeclarationId::new(module_id.clone(), "Target".into()),
+            Selector::method("capture", vec![SelectorSlot::Positional]).unwrap(),
+            DispatchSide::Instance,
+        );
+        let actual = Selector::method("capture", vec![SelectorSlot::Positional, SelectorSlot::Label("ready".into())]).unwrap();
+        let recipe = RuntimeTypeRecipe::Closed(RuntimeTypeRef::Base { pool: MetadataPoolId(0), node: telos_type_meta::type_node::TypeNodeId(0) });
+        let mut lowering = ModuleLoweringSemantics::new(module_id);
+        let ranges: Vec<_> = (0..5).map(|i| SourceRange::new(10 + i * 30, 30 + i * 30)).collect();
+        for (i, range) in ranges.iter().copied().enumerate() {
+            let site = CallEnvironmentSite::source_range(range);
+            lowering.send_sites.insert(site, if i == 4 { sample_checked_site() } else {
+                ExecutableSendSite::Proven { caller_surface: None, caller_contract: None, actual_scalar_candidate: None }
+            });
+            lowering.actual_scalar_arguments.insert(site, ActualScalarArgumentsLoweringSpec {
+                runtime_eligible: true, // synthetic plumbing test
+                owner: target.clone(),
+                call: ExpressionId::new(BodyId(1), LocalExpressionId(77)),
+                call_ordinal: 12,
+                target: target.clone(),
+                contributions: Box::new([
+                    ActualScalarArgumentLoweringSpec {
+                        producer: ExpressionId::new(BodyId(1), LocalExpressionId(81)),
+                        producer_ordinal: 3, producer_range: SourceRange::new(range.start + 1, range.start + 2),
+                        label: None, recipe: None,
+                    },
+                    ActualScalarArgumentLoweringSpec {
+                        producer: ExpressionId::new(BodyId(1), LocalExpressionId(96)),
+                        producer_ordinal: 8, producer_range: SourceRange::new(range.start + 3, range.start + 4),
+                        label: Some("ready".into()), recipe: Some(recipe),
+                    },
+                ]),
+            });
+        }
+        let mut compiler = Compiler::new_with_bindings(&mut vm, module, 0, UnitKind::File, None);
+        compiler.lowering = Some(Arc::new(lowering));
+        let matching = compiler.vm.interner.intern(&actual.encode());
+        let wrong = compiler.vm.interner.intern("capture(_,wrong)");
+        let matching = compiler.add_constant(Value::symbol(matching), ranges[0]).unwrap();
+        let wrong = compiler.add_constant(Value::symbol(wrong), ranges[0]).unwrap();
+        // A preceding Constant would normally be fused into InvokeConst.
+        compiler.emit(Bytecode::Constant(matching), ranges[0]);
+        let mut ips = Vec::new();
+        for (i, range) in ranges.into_iter().enumerate() {
+            compiler.emit_invoke_at_site(
+                if i == 2 { 1 } else { 2 },
+                if i == 1 { wrong } else { matching },
+                range, if i == 3 { InvocationAuthority::CompilerInternal } else { InvocationAuthority::Ordinary },
+                CallEnvironmentSite::source_range(range),
+            ).unwrap();
+            ips.push(compiler.functions.last().unwrap().chunk.code.len() - 1);
+        }
+        let chunk = &mut compiler.functions.last_mut().unwrap().chunk;
+        let candidate = chunk.send_site_at(ips[0]).unwrap().actual_scalar_candidate().unwrap();
+        assert_eq!(candidate.expression, 12);
+        assert_eq!(candidate.contributions[0].producer, 3);
+        assert_eq!(candidate.contributions[0].recipe, None);
+        assert_eq!(candidate.contributions[1].producer, 8);
+        assert_eq!(candidate.contributions[1].recipe, Some(recipe));
+        for ip in &ips[1..] {
+            assert!(chunk.send_site_at(*ip).and_then(ExecutableSendSite::actual_scalar_candidate).is_none());
+        }
+        chunk.fuse_superinstructions().unwrap();
+        assert!(matches!(chunk.code[ips[0]], Bytecode::Invoke(2, _)));
+        assert!(matches!(chunk.code[ips[0] - 1], Bytecode::Constant(_)));
+    }
+
+    #[test]
     fn emit_invoke_at_site_attaches_send_sites_orthogonally() {
         let mut vm = VM::new_kernel();
         let module_id = ModuleId::universe_root();
@@ -1269,6 +1405,7 @@ mod send_site_attachment_tests {
             ExecutableSendSite::Proven {
                 caller_surface: None,
                 caller_contract: None,
+                actual_scalar_candidate: None,
             },
         );
         lowering

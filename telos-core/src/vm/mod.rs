@@ -13,6 +13,7 @@ mod api;
 pub mod associated;
 pub(crate) mod attribute;
 pub(crate) use attribute::RuntimeRepresentationId;
+mod argument_lowering;
 mod bootstrap;
 pub mod control;
 pub mod data;
@@ -20,6 +21,7 @@ mod dispatch;
 pub(crate) mod dispatch_world;
 mod exactness;
 pub mod execution_control;
+pub mod expectation_observer;
 pub(crate) mod fatal;
 mod gc;
 pub mod interception;
@@ -413,6 +415,8 @@ pub struct VM {
     pub semantic_roots: Option<SemanticRoots>,
     /// Exact host intrinsic receipt lease for this loaded Universe, if admitted.
     pub(crate) artifact_intrinsic_authority: Option<telos_semantic::runtime_intrinsic::VerifiedArtifactIntrinsicAuthority>,
+    /// Opt-in host runtime observer for TelosDoc `@expect.*` verification.
+    pub expectation_observer: Option<expectation_observer::ExpectationObserver>,
 
     /// Named classes by identity [`ClassKey`], each a [`ClassId`] handle.
     pub classes: HashMap<ClassKey, ClassId>,

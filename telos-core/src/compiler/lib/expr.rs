@@ -72,6 +72,44 @@ impl<'vm> Compiler<'vm> {
         Ok(())
     }
 
+    /// A local module rest declaration owns the minimum selector, not the
+    /// physical invocation window. Use the ordinary rest send path with the
+    /// actual scalar selector and the already checked call environment.
+    fn local_module_rest_base(&self, spec: &ResolvedInvocationSpec) -> Option<String> {
+        use crate::modules::semantic_lowering::{ExecutableInvocationTarget, ExecutableRestMode};
+        let ExecutableInvocationTarget::Behavioral { callable, rest_mode, .. } = &spec.target else {
+            return None;
+        };
+        if *rest_mode == ExecutableRestMode::None
+            || !telos_semantic::artifact::projection::is_module_behavior_callable(callable)
+            || callable.module() != &self.vm.heap.module(self.module).id
+        {
+            return None;
+        }
+        match &callable.selector.base {
+            telos_common::selector::SelectorBase::Named(base) => Some(base.to_string()),
+            _ => None,
+        }
+    }
+
+    fn compile_local_module_scalar_rest_send(
+        &mut self,
+        base: &str,
+        args: Vec<PackItem>,
+        range: SourceRange,
+    ) -> Result<(), CompilerError> {
+        let arity = checked_send_arity("module rest send", args.len(), range)?;
+        let labels = self.pack_labels(&args)?;
+        let selector = encode_selector(base, &labels, SignatureKind::Method(arity));
+        let symbol = self.vm.interner.intern(&selector);
+        self.compile_expr(Expr::CurrentModule { range })?;
+        for arg in args {
+            self.compile_pack_item(arg)?;
+        }
+        let selector_idx = self.add_constant(Value::symbol(symbol), range)?;
+        self.emit_invoke(arity, selector_idx, range, InvocationAuthority::Ordinary)
+    }
+
     /// Attach the checked constructor's evidence to this direct construction
     /// site, not to an executable behavioral send or a shared sum descriptor.
     pub(super) fn attach_variant_constructor_evidence(&mut self, ip: usize, range: SourceRange) -> Result<(), CompilerError> {
@@ -279,6 +317,32 @@ impl<'vm> Compiler<'vm> {
     }
 
     pub(super) fn compile_dynamic_pack_items(&mut self, builder_slot: u16, items: Vec<PackItem>) -> Result<(), CompilerError> {
+        self.compile_pack_items_with_mode(builder_slot, items, false)
+    }
+
+    /// Checked kinded lane inference already establishes a structural expansion
+    /// operand, not an arbitrary Iterator. The false probe edge must terminate
+    /// instead of adding an unauthenticated sequence of scalar contributions.
+    fn compile_checked_positional_pack_expansion(&mut self, builder_slot: u16, expr: Expr, range: SourceRange) -> Result<(), CompilerError> {
+        self.check_bounded_expansion(&expr, range)?;
+        let source = self.reserve_pack_scratch("$pack_source", range)?;
+        self.compile_expr(expr)?;
+        self.emit(Bytecode::SetLocal(source), range);
+        self.emit(Bytecode::Pop, range);
+        self.emit(Bytecode::GetLocal(source), range);
+        self.emit(Bytecode::GetLocal(builder_slot), range);
+        self.emit(Bytecode::PackTryExpandTuplePositionals, range);
+        let failed = self.emit_forward_jump(Bytecode::JumpIfFalse, range);
+        let done = self.emit_forward_jump(Bytecode::Jump, range);
+        self.patch_forward_jump(failed);
+        self.emit(Bytecode::GetLocal(source), range);
+        self.emit(Bytecode::RaiseNonIterableStarOperand, range);
+        self.patch_forward_jump(done);
+        self.release_pack_scratch_from(source, 1, range);
+        Ok(())
+    }
+
+    fn compile_pack_items_with_mode(&mut self, builder_slot: u16, items: Vec<PackItem>, checked: bool) -> Result<(), CompilerError> {
         for item in items {
             let range = match &item {
                 PackItem::Positional { range, .. } | PackItem::Labeled { range, .. } | PackItem::Expand { range, .. } => *range,
@@ -316,7 +380,11 @@ impl<'vm> Compiler<'vm> {
                 }
                 PackItem::Expand { mode, expr, .. } => {
                     if matches!(mode, telos_ast::ast::ExpansionMode::Positional) {
-                        self.compile_positional_expansion(PositionalExpansionTarget::ArgumentPack { builder_slot }, expr, range)?;
+                        if checked {
+                            self.compile_checked_positional_pack_expansion(builder_slot, expr, range)?;
+                        } else {
+                            self.compile_positional_expansion(PositionalExpansionTarget::ArgumentPack { builder_slot }, expr, range)?;
+                        }
                         continue;
                     }
                     self.compile_expr(expr)?;
@@ -352,6 +420,20 @@ impl<'vm> Compiler<'vm> {
         access: PackAccess,
         range: SourceRange,
     ) -> Result<(), CompilerError> {
+        self.compile_dynamic_method_send_with_environment(receiver, base, items, kind, access, range, None)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn compile_dynamic_method_send_with_environment(
+        &mut self,
+        receiver: Expr,
+        base: String,
+        items: Vec<PackItem>,
+        kind: PackSendKind,
+        access: PackAccess,
+        range: SourceRange,
+        environment: Option<std::sync::Arc<crate::typing::RuntimeCallEnvironmentRecipe>>,
+    ) -> Result<(), CompilerError> {
         let receiver_slot = self.reserve_pack_scratch("$pack_receiver", range)?;
         self.compile_invocation_receiver(receiver, self.is_class_side_invocation(range, None))?;
         self.emit(Bytecode::SetLocal(receiver_slot), range);
@@ -360,7 +442,7 @@ impl<'vm> Compiler<'vm> {
         self.emit(Bytecode::NewArgumentPack, range);
         self.emit(Bytecode::SetLocal(builder_slot), range);
         self.emit(Bytecode::Pop, range);
-        self.compile_dynamic_pack_items(builder_slot, items)?;
+        self.compile_pack_items_with_mode(builder_slot, items, environment.is_some())?;
         let base = self.vm.interner.intern(&base);
         let base_idx = self.add_constant(Value::symbol(base), range)?;
         self.emit(Bytecode::GetLocal(receiver_slot), range);
@@ -373,6 +455,11 @@ impl<'vm> Compiler<'vm> {
             },
             range,
         );
+        if let Some(environment) = environment {
+            let chunk = &mut self.functions.last_mut().expect("active compiler function").chunk;
+            let index = chunk.executable_semantics.add_call_environment_recipe(environment, range)?;
+            chunk.register_resolved_call_environment_at(chunk.code.len() - 1, index);
+        }
         self.attach_send_site_at_range(range)?;
         self.release_pack_scratch_from(receiver_slot, 2, range);
         Ok(())
@@ -828,16 +915,22 @@ impl<'vm> Compiler<'vm> {
     /// [`Self::compile_sacred_call_want`]). Every other expression shape
     /// ignores `want_value` — it still pushes its one value as normal.
     pub(crate) fn compile_expr_want(&mut self, expr: Expr, want_value: bool) -> Result<(), CompilerError> {
+        let range = expr.range();
         if let Some(spec) = self
             .lowering()
-            .and_then(|lowering| lowering.contextual_realizations.get(&expr.range()).cloned())
+            .and_then(|lowering| lowering.contextual_realizations.get(&range).cloned())
         {
-            return self.compile_contextual_realization(expr, spec);
+            self.compile_contextual_realization(expr, spec)?;
+        } else {
+            self.compile_expr_want_inner(expr, want_value)?;
+            if want_value {
+                self.emit_existential_pack_if_present(range)?;
+            }
         }
-        let range = expr.range();
-        self.compile_expr_want_inner(expr, want_value)?;
-        if want_value {
-            self.emit_existential_pack_if_present(range)?;
+        if self.observe_expectations
+            && let Some(&site_id) = self.observation_sites_by_range.get(&range)
+        {
+            self.emit(Bytecode::ObserveSite(site_id), range);
         }
         Ok(())
     }
@@ -1233,6 +1326,27 @@ impl<'vm> Compiler<'vm> {
                             return Err(CompilerError::Message("Record intrinsic requires record-construction syntax".into()));
                         }
                         None => {}
+                    }
+                    if let Some(base) = self.local_module_rest_base(&spec) {
+                        if !Self::needs_dynamic_pack(&call.args) {
+                            return self.compile_local_module_scalar_rest_send(&base, call.args, call.range);
+                        }
+                        // Initial checked pack profile: a complete rest lane,
+                        // no fixed formals, one generic binding, no conformance
+                        // obligations. Other resolved pack shapes fail closed.
+                        use crate::modules::semantic_lowering::{ExecutableInvocationTarget, ExecutableRestMode};
+                        if !matches!(&spec.target, ExecutableInvocationTarget::Behavioral { rest_mode: ExecutableRestMode::Complete, .. })
+                            || spec.arity != 0
+                        {
+                            return Err(CompilerError::Message("checked module pack call is outside the complete-rest profile".into()));
+                        }
+                        let environment = spec.call_environment_recipe
+                            .filter(|recipe| recipe.bindings.len() == 1 && recipe.conformance_slots.is_empty())
+                            .ok_or_else(|| CompilerError::Message("checked complete-rest pack call lacks its single generic environment".into()))?;
+                        return self.compile_dynamic_method_send_with_environment(
+                            Expr::CurrentModule { range: call.range }, base, call.args,
+                            PackSendKind::Method, PackAccess::Ordinary, call.range, Some(environment),
+                        );
                     }
                     for arg in &call.args {
                         self.compile_pack_item(arg.clone())?;
@@ -2926,6 +3040,7 @@ impl<'vm> Compiler<'vm> {
                             | telos_semantic::materialization::MaterializationDescriptor::Tuple(_)
                             | telos_semantic::materialization::MaterializationDescriptor::Record(_)
                             | telos_semantic::materialization::MaterializationDescriptor::Pack { .. }
+                            | telos_semantic::materialization::MaterializationDescriptor::Range(_)
                             | telos_semantic::materialization::MaterializationDescriptor::NullaryVariant(_)
                             | telos_semantic::materialization::MaterializationDescriptor::Variant { .. } => {
                                 return self.emit_static_constant_read(&spec, range);
@@ -5022,6 +5137,217 @@ let topOwner = module
             "captured `<module-receiver>` upvalue must close over the canonical ModuleObject"
         );
         assert_eq!(read_global(&vm, "topOwner"), Value::obj(module_obj));
+    }
+
+    #[test]
+    fn local_module_rest_send_preserves_physical_argument_lanes() {
+        use crate::bytecode::Bytecode;
+        use crate::value::Value;
+        use telos_common::range::SourceRange;
+        use crate::modules::semantic_lowering::{
+            DetachedMethodSource, DetachedMethodSpec, ExecutableInvocationTarget, ExecutableRestMode,
+            LoweringSite, LoweringSiteKind, ModuleLoweringSemantics, ResolvedInvocationSpec, behavioral_operation,
+        };
+        use telos_common::selector::Selector;
+        use telos_modules::SourceId;
+        use telos_semantic::identity::{CallableId, DispatchSide, module_behavior_declaration};
+        use telos_semantic::metadata::stable_identity::to_stable_callable_with_context;
+
+        let module = ModuleId::synthetic(
+            telos_modules::SyntheticProjectIdAllocator.allocate(),
+            ModulePath::from_components(vec![ModuleComponent::from_identifier("rest").expect("module component")]),
+        );
+        let owner = module_behavior_declaration(module.clone());
+        let selector = Selector::method("gather", vec![]).expect("minimum rest selector");
+        let callable = CallableId::new(owner.clone(), selector.clone(), DispatchSide::Instance);
+        let source = r#"fn gather(***values: Any) -> Any { values }
+let mixed = gather(1, 2, named: 3)
+let empty = gather()
+"#;
+        let projects = Arc::new(ProjectUniverse::new());
+        let stable_ctx = telos_semantic::metadata::stable_identity::StableIdentityContext::new(&projects);
+        let mut vm = VM::new_kernel();
+        vm.pending_metadata_project_universe = Some(projects.clone());
+        install_test_callable_metadata(&mut vm, vec![test_callable_record(to_stable_callable_with_context(&callable, &stable_ctx))]);
+
+        let source_id = SourceId(module.to_string().into_boxed_str());
+        let mut lowering = ModuleLoweringSemantics::new(module.clone());
+        lowering.detached_methods.insert(callable.clone(), DetachedMethodSpec {
+            callable: callable.clone(),
+            source: DetachedMethodSource::ModuleFunction { module: module.clone(), selector },
+        });
+        for invocation in ["gather(1, 2, named: 3)", "gather()"] {
+            let start = source.rfind(invocation).expect("call site");
+            let range = SourceRange::new(start, start + invocation.len());
+            lowering.resolved_invocations.insert(
+                LoweringSite::new(source_id.clone(), range, LoweringSiteKind::ResolvedInvoke),
+                ResolvedInvocationSpec {
+                    target: ExecutableInvocationTarget::Behavioral {
+                        lookup_owner: owner.clone(),
+                        callable: callable.clone(),
+                        operation: behavioral_operation(&callable),
+                        rest_mode: ExecutableRestMode::Complete,
+                    },
+                    arity: 0,
+                    call_environment_recipe: None,
+                },
+            );
+        }
+        let object = vm.create_module_with_id(module, ModuleKind::Module, "rest", "<test>");
+        let module_sym = vm.interner.intern("__module__");
+        vm.define_global(object, module_sym, Value::obj(object)).expect("module receiver");
+        vm.heap.module_mut(object).lowering = Some(Arc::new(lowering));
+        let closure = vm.compile_closure(object, source).expect("compile rest sends");
+        let chunk = &vm.heap.closure(closure).callable.chunk;
+        assert!(chunk.code.iter().any(|op| matches!(op, Bytecode::Invoke(3, _))));
+        assert!(chunk.code.iter().any(|op| matches!(op, Bytecode::Invoke(0, _))));
+        assert!(!chunk.code.iter().any(|op| matches!(op, Bytecode::InvokeResolvedAssociated { .. })));
+        vm.run_in_module(object, closure).expect("execute rest sends");
+
+        let read_global = |vm: &VM, name: &str| {
+            let sym = vm.interner.find(name).expect("global symbol");
+            let slot = vm.heap.module(object).slot_of(sym).expect("global slot");
+            vm.heap.module(object).globals[slot]
+        };
+        let view = vm.tuple_view_value(read_global(&vm, "mixed")).expect("materialized rest tuple");
+        assert_eq!(view.positional_len(), 2);
+        assert_eq!(view.labeled_len(), 1);
+        assert_eq!(view.values().iter().map(|value| value.as_int()).collect::<Vec<_>>(), vec![Some(1), Some(2), Some(3)]);
+        assert_eq!(vm.resolve_symbol(view.labels()[0]), "named");
+        assert!(read_global(&vm, "empty").is_unit());
+    }
+
+    #[test]
+    fn checked_module_pack_send_preserves_physical_argument_lanes() {
+        use crate::bytecode::Bytecode;
+        use crate::value::Value;
+        use crate::typing::{RuntimeCallEnvironmentRecipe, RuntimeTypeRecipe};
+        use crate::typing::overlay::{RuntimeOverlayTypeNode, RuntimeLabeledTypePackElement, RuntimeTupleElement};
+        use telos_type_meta::generic::{StableTypeParameterRef, StableTypeParameterOwnerRef};
+        use telos_common::range::SourceRange;
+        use crate::modules::semantic_lowering::{
+            DetachedMethodSource, DetachedMethodSpec, ExecutableInvocationTarget, ExecutableRestMode,
+            LoweringSite, LoweringSiteKind, ModuleLoweringSemantics, ResolvedInvocationSpec, behavioral_operation,
+        };
+        use telos_common::selector::Selector;
+        use telos_modules::SourceId;
+        use telos_semantic::identity::{CallableId, DispatchSide, module_behavior_declaration};
+        use telos_semantic::metadata::stable_identity::to_stable_callable_with_context;
+
+        let module = ModuleId::synthetic(
+            telos_modules::SyntheticProjectIdAllocator.allocate(),
+            ModulePath::from_components(vec![ModuleComponent::from_identifier("rest").expect("module component")]),
+        );
+        let owner = module_behavior_declaration(module.clone());
+        let selector = Selector::method("gather", vec![]).expect("minimum rest selector");
+        let callable = CallableId::new(owner.clone(), selector.clone(), DispatchSide::Instance);
+        let source = r#"fn gather(***values: Any) -> Any { values }
+let mixed = gather(*input, **input)
+let forwarded = gather(***input)
+let reused = gather(***mixed)
+let empty = gather(***emptyInput)
+"#;
+        let projects = Arc::new(ProjectUniverse::new());
+        let stable_ctx = telos_semantic::metadata::stable_identity::StableIdentityContext::new(&projects);
+        let mut vm = VM::new_kernel();
+        vm.pending_metadata_project_universe = Some(projects.clone());
+        let stable = to_stable_callable_with_context(&callable, &stable_ctx);
+        install_test_callable_metadata(&mut vm, vec![test_callable_record(stable.clone())]);
+        let parameter = StableTypeParameterRef {
+            owner: StableTypeParameterOwnerRef::Callable(stable.clone()),
+            index: 0,
+        };
+        let any = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Special("Any".into()));
+        let make_pack = |vm: &mut VM, empty: bool| {
+            let positionals = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::TypePack(
+                if empty { Box::new([]) } else { vec![any, any].into_boxed_slice() },
+            ));
+            let labeled = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::LabeledTypePack(
+                if empty { Box::new([]) } else {
+                    vec![RuntimeLabeledTypePackElement { label: "named".into(), element: any }].into_boxed_slice()
+                },
+            ));
+            vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::CompleteTypePack { positionals, labeled })
+        };
+        let mixed_pack = make_pack(&mut vm, false);
+        let empty_pack = make_pack(&mut vm, true);
+
+        let source_id = SourceId(module.to_string().into_boxed_str());
+        let mut lowering = ModuleLoweringSemantics::new(module.clone());
+        lowering.detached_methods.insert(callable.clone(), DetachedMethodSpec {
+            callable: callable.clone(),
+            source: DetachedMethodSource::ModuleFunction { module: module.clone(), selector },
+        });
+        for (invocation, pack) in [("gather(*input, **input)", mixed_pack), ("gather(***input)", mixed_pack), ("gather(***mixed)", mixed_pack), ("gather(***emptyInput)", empty_pack)] {
+            let start = source.rfind(invocation).expect("call site");
+            let range = SourceRange::new(start, start + invocation.len());
+            lowering.resolved_invocations.insert(
+                LoweringSite::new(source_id.clone(), range, LoweringSiteKind::ResolvedInvoke),
+                ResolvedInvocationSpec {
+                    target: ExecutableInvocationTarget::Behavioral {
+                        lookup_owner: owner.clone(),
+                        callable: callable.clone(),
+                        operation: behavioral_operation(&callable),
+                        rest_mode: ExecutableRestMode::Complete,
+                    },
+                    arity: 0,
+                    call_environment_recipe: Some(Arc::new(RuntimeCallEnvironmentRecipe {
+                        callable: stable.clone(),
+                        bindings: Box::new([(parameter.clone(), RuntimeTypeRecipe::Closed(pack))]),
+                        conformance_slots: Box::new([]),
+                    })),
+                },
+            );
+        }
+        let object = vm.create_module_with_id(module, ModuleKind::Module, "rest", "<test>");
+        let module_sym = vm.interner.intern("__module__");
+        vm.define_global(object, module_sym, Value::obj(object)).expect("module receiver");
+        let named = vm.interner.intern("named");
+        let input = crate::product::finish_tuple(&mut vm, vec![Value::int(1), Value::int(2)], vec![(named, Value::int(3))]).expect("input tuple");
+        let input_name = vm.interner.intern("input");
+        vm.define_global(object, input_name, input).expect("input");
+        let empty_name = vm.interner.intern("emptyInput");
+        vm.define_global(object, empty_name, Value::unit()).expect("empty input");
+        vm.heap.module_mut(object).lowering = Some(Arc::new(lowering));
+        let closure = vm.compile_closure(object, source).expect("compile rest sends");
+        let chunk = &vm.heap.closure(closure).callable.chunk;
+        let checked_sites = chunk.code.iter().enumerate().filter(|(ip, op)| {
+            matches!(op, Bytecode::InvokePack { .. }) && chunk.resolved_call_environment_at(*ip).is_some()
+        }).count();
+        assert_eq!(checked_sites, 4);
+        assert!(!chunk.code.iter().any(|op| matches!(op, Bytecode::InvokeResolvedAssociated { .. })));
+        vm.run_in_module(object, closure).expect("execute rest sends");
+
+        let read_global = |vm: &VM, name: &str| {
+            let sym = vm.interner.find(name).expect("global symbol");
+            let slot = vm.heap.module(object).slot_of(sym).expect("global slot");
+            vm.heap.module(object).globals[slot]
+        };
+        let view = vm.tuple_view_value(read_global(&vm, "mixed")).expect("materialized rest tuple");
+        assert_eq!(view.positional_len(), 2);
+        assert_eq!(view.labeled_len(), 1);
+        assert_eq!(view.values().iter().map(|value| value.as_int()).collect::<Vec<_>>(), vec![Some(1), Some(2), Some(3)]);
+        assert_eq!(vm.resolve_symbol(view.labels()[0]), "named");
+        assert!(read_global(&vm, "empty").is_unit());
+        let expected = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Tuple(Box::new([
+            RuntimeTupleElement { label: None, ty: any },
+            RuntimeTupleElement { label: None, ty: any },
+            RuntimeTupleElement { label: Some("named".into()), ty: any },
+        ])));
+        let mixed = read_global(&vm, "mixed");
+        let forwarded = read_global(&vm, "forwarded");
+        let reused = read_global(&vm, "reused");
+        assert_ne!(forwarded, input, "a value-derived descriptor cannot be retagged");
+        assert_eq!(mixed, reused, "a fully covered equivalent descriptor reuses its source");
+        for value in [mixed, forwarded, reused] {
+            assert_eq!(crate::typing::reify::runtime_type_of_value(&mut vm, value), expected);
+        }
+        assert_ne!(crate::typing::reify::runtime_type_of_value(&mut vm, input), expected);
+        vm.force_gc();
+        for name in ["mixed", "forwarded", "reused"] {
+            let value = read_global(&vm, name);
+            assert_eq!(crate::typing::reify::runtime_type_of_value(&mut vm, value), expected);
+        }
     }
 
     #[test]

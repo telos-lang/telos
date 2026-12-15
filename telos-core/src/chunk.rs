@@ -238,6 +238,22 @@ pub struct ProvenCallSiteSpec {
     pub tuple_at: Option<TupleAtLiteralSiteSpec>,
 }
 
+/// Compiler-attached scalar contribution candidate. This is not admitted
+/// runtime authority: executable operand flow and recipe identity must be
+/// checked independently before a residual capture may consume it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ActualScalarSiteCandidate {
+    pub expression: u32,
+    pub contributions: Box<[ActualScalarSlotCandidate]>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ActualScalarSlotCandidate {
+    pub producer: u32,
+    pub label: Option<Box<str>>,
+    pub recipe: Option<RuntimeTypeRecipe>,
+}
+
 /// Explicit dispatch-boundary metadata for one executable call site.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ExecutableSendSite {
@@ -245,6 +261,7 @@ pub enum ExecutableSendSite {
     Proven {
         caller_surface: Option<RuntimeTypeRecipe>,
         caller_contract: Option<ProvenCallSiteSpec>,
+        actual_scalar_candidate: Option<Arc<ActualScalarSiteCandidate>>,
     },
     /// Checked site enforcing its caller contract at dispatch and return.
     Checked {
@@ -282,6 +299,18 @@ impl ExecutableSendSite {
         match self {
             Self::Proven { caller_contract, .. } => caller_contract.clone(),
             Self::Checked { .. } | Self::Unrecorded => None,
+        }
+    }
+
+    /// Source candidate only; never a runtime type assertion.
+    pub fn actual_scalar_candidate(&self) -> Option<&ActualScalarSiteCandidate> {
+        self.actual_scalar_candidate_arc().map(Arc::as_ref)
+    }
+
+    pub(crate) fn actual_scalar_candidate_arc(&self) -> Option<&Arc<ActualScalarSiteCandidate>> {
+        match self {
+            Self::Proven { actual_scalar_candidate, .. } => actual_scalar_candidate.as_ref(),
+            _ => None,
         }
     }
 
@@ -1021,6 +1050,9 @@ pub struct Chunk {
     pub portable_case_metadata_owner: Option<StableCallableRef>,
     /// Checked lexical owner for capture. Installation is proven separately.
     pub(crate) tuple_projection_owner: Option<Arc<StableCallableRef>>,
+    /// Source-only semantic owner for direct scalar candidate-bearing bodies.
+    /// Capture stabilizes this identity in the active artifact owner catalog.
+    pub(crate) scalar_argument_owner: Option<telos_semantic::identity::CallableId>,
     pub(crate) tuple_lexical_block: bool,
     /// Set when `send_sites` is authoritative for every send in this chunk:
     /// the chunk was materialized from an executable schema 10 artifact,
@@ -1095,6 +1127,7 @@ impl Chunk {
             portable_case_provenance_anchors: Vec::new(),
             portable_case_metadata_owner: None,
             tuple_projection_owner: None,
+            scalar_argument_owner: None,
             tuple_lexical_block: false,
             send_sites_recorded: false,
             proxy_creation_sites: HashMap::new(),
@@ -1445,7 +1478,7 @@ impl Chunk {
     /// so such a pair is skipped. The fallback is simply the unfused pair, which is
     /// correct, just not fast.
     fn blocks_fusion_for_tuple_site(&self, p: usize) -> bool {
-        if self.send_sites.get(&(p + 1)).is_some_and(|site| site.tuple_at_ref().is_some())
+        if self.send_sites.get(&(p + 1)).is_some_and(|site| site.tuple_at_ref().is_some() || site.actual_scalar_candidate().is_some())
             || self
                 .send_sites
                 .get(&(p + 2))
@@ -2329,6 +2362,7 @@ mod tests {
         let proven = ExecutableSendSite::Proven {
             caller_surface: None,
             caller_contract: None,
+            actual_scalar_candidate: None,
         };
         assert_eq!(proven.boundary(), SendBoundaryKind::Proven);
         assert!(proven.checked_contract().is_none());
@@ -2349,6 +2383,7 @@ mod tests {
             Some(ExecutableSendSite::Proven {
                 caller_surface: None,
                 caller_contract: None,
+                actual_scalar_candidate: None,
             })
         );
     }

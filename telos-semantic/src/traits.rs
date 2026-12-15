@@ -1028,9 +1028,13 @@ pub(crate) fn instantiated_supertrait_closure_controlled(
             let mut arguments = Vec::with_capacity(direct.arguments.len());
             for &argument in direct.arguments.iter() {
                 control.step()?;
-                let Ok(instantiated) = substitution.try_apply(store, argument) else {
-                    path.pop();
-                    return Ok(false);
+                let instantiated = match substitution.try_apply_controlled(store, argument, control, depth + 1, peak) {
+                    Ok(instantiated) => instantiated,
+                    Err(crate::types::substitution::ControlledSubstitutionError::Formation(_)) => {
+                        path.pop();
+                        return Ok(false);
+                    }
+                    Err(crate::types::substitution::ControlledSubstitutionError::Stopped(stop)) => return Err(stop),
                 };
                 arguments.push(instantiated);
             }

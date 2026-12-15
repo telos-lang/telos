@@ -9,33 +9,33 @@ let t = (42, "Telos", name: #altun, ready: true)
 type Open = (Int, *: String, ready: Bool)
 
 /// @expect ("Telos", name: #altun)
-/// @expect(type) (String, name: Symbol)
-/// @expect(runtimeType) (String, name: Symbol)
+/// @expect.type (String, name: Symbol)
+/// @expect.type.runtime (String, name: Symbol)
 let cross = t[1..3]
 
 /// @expect (name: #altun)
-/// @expect(type) (name: Symbol)
-/// @expect(runtimeType) (name: Symbol)
+/// @expect.type (name: Symbol)
+/// @expect.type.runtime (name: Symbol)
 let nested = cross[1..]
 
 /// @expect (#altun, #altun, 0, 1)
-/// @expect(type) (Symbol, Symbol, Int, Int)
+/// @expect.type (Symbol, Symbol, Int, Int)
 let nestedRead = (nested.0, nested.name, nested.positionalSize, nested.labeledSize)
 
 /// @expect (42,)
-/// @expect(type) (Int,)
+/// @expect.type (Int,)
 let singleton = t[0..1]
 
 /// @expect (name: #altun, ready: true)
-/// @expect(type) (name: Symbol, ready: Bool)
+/// @expect.type (name: Symbol, ready: Bool)
 let suffix = t[-2..]
 
 /// @expect (42, "Telos")
-/// @expect(type) (Int, String)
+/// @expect.type (Int, String)
 let inclusive = t[0..=1]
 
 /// @expect ((), (), ())
-/// @expect(type) ((), (), ())
+/// @expect.type ((), (), ())
 let emptySlices = (t[2..2], t[3..1], t[0..=-100])
 
 fn inspectSlices(_ value: Open, _ range: Range) -> (
@@ -48,28 +48,28 @@ fn inspectSlices(_ value: Open, _ range: Range) -> (
   (*: Int | String),
   (**: Bool),
 ) {
-  /// @expect(type) (Int, *: String, ready: Bool)
+  /// @expect.type (Int, *: String, ready: Bool)
   let whole = value[0..]
 
-  /// @expect(type) (*: String, ready: Bool)
+  /// @expect.type (*: String, ready: Bool)
   let rest = value[1..]
 
-  /// @expect(type) (Int,)
+  /// @expect.type (Int,)
   let prefix = value[0..1]
 
-  /// @expect(type) (ready: Bool)
+  /// @expect.type (ready: Bool)
   let suffix = value[-1..]
 
-  /// @expect(type) (*: Int | String, **: Bool)
+  /// @expect.type (*: Int | String, **: Bool)
   let complex = value[0..2]
 
-  /// @expect(type) (*: Int | String, **: Bool)
+  /// @expect.type (*: Int | String, **: Bool)
   let ranged = value[range]
 
-  /// @expect(type) (*: Int | String)
+  /// @expect.type (*: Int | String)
   let pos = ranged.positionals
 
-  /// @expect(type) (**: Bool)
+  /// @expect.type (**: Bool)
   let lab = ranged.labeled
 
   return (whole, rest, prefix, suffix, complex, ranged, pos, lab)
@@ -82,25 +82,25 @@ let slices0 = inspectSlices((1, ready: true), 1..)
 let slices1 = inspectSlices((2, "a", "b", ready: false), 1..3)
 
 /// @expect (42, "Telos", name: #altun, ready: true)
-/// @expect(type) (Int, String, name: Symbol, ready: Bool)
+/// @expect.type (Int, String, name: Symbol, ready: Bool)
 let full = t[0..]
 
 /// @expect ()
-/// @expect(type) ()
+/// @expect.type ()
 let beyondEnd = t[100..]
 
 /// @expect (42,)
-/// @expect(type) (Int,)
+/// @expect.type (Int,)
 let inclusiveAtFirst = t[0..=-4]
 
 // Raw-affine crossing regressions: small receivers are empty but larger ones
 // are not. The checked type is independent of the concrete call cardinality.
 fn lateCrossing(_ value: (*: Int)) -> ((*: Int), (*: Int), (*: Int)) {
-  /// @expect(type) (*: Int)
+  /// @expect.type (*: Int)
   let exclusive = value[10..-10]
-  /// @expect(type) (*: Int)
+  /// @expect.type (*: Int)
   let inclusive = value[10..=-10]
-  /// @expect(type) (*: Int)
+  /// @expect.type (*: Int)
   let smaller = value[5..-5]
   return (exclusive, inclusive, smaller)
 }
@@ -112,7 +112,7 @@ let crossingSmall = lateCrossing((0, 1, 2))
 let crossingLarge = lateCrossing((0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20))
 
 fn equivalentUpper(_ value: Open) -> (*: String, ready: Bool) {
-  /// @expect(type) (*: String, ready: Bool)
+  /// @expect.type (*: String, ready: Bool)
   let result = value[1..=-1]
   return result
 }

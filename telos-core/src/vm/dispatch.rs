@@ -48,7 +48,71 @@ struct ConditionalInvocation {
     call_environment_recipe: u16,
 }
 
+/// Transient evidence for the *original* ordinary invocation window. This
+/// is created only by bytecode Invoke/InvokeSpecialized; it is not a send
+/// contract, and cannot be transported through replacement or replay.
+// Also consumed by checked pack activation after its exact lane and physical membership checks.
+struct ScalarRestArgumentTypes(Box<[Option<crate::typing::RuntimeTypeRef>]>);
+
 impl VM {
+    fn scalar_rest_argument_types(
+        &mut self,
+        candidate: &crate::chunk::ActualScalarSiteCandidate,
+        receiver_idx: usize,
+        positional_count: usize,
+        labels: &[Symbol],
+    ) -> Result<Option<ScalarRestArgumentTypes>, RuntimeError> {
+        use crate::typing::membership::{ReflectedMembership, reflected_value_membership};
+        use crate::typing::{RuntimeTypeEnvironmentId, RuntimeTypeRecipe};
+        let count = positional_count
+            .checked_add(labels.len())
+            .ok_or_else(|| RuntimeError::Internal("scalar argument census overflow".into()))?;
+        if count != candidate.contributions.len()
+            || self.stack.len().checked_sub(receiver_idx + 1) != Some(count)
+            || !candidate.contributions[..positional_count].iter().all(|slot| slot.label.is_none())
+            || !candidate.contributions[positional_count..]
+                .iter()
+                .zip(labels)
+                .all(|(slot, label)| slot.label.as_deref() == Some(self.resolve_symbol(*label)))
+        {
+            return Err(RuntimeError::Internal("scalar candidate disagrees with original invocation window".into()));
+        }
+        // First slice: closed recipes only. A template needs independent
+        // caller-environment admission, not the callee's formal environment.
+        if candidate
+            .contributions
+            .iter()
+            .any(|slot| matches!(slot.recipe, Some(RuntimeTypeRecipe::Template(_))))
+            || candidate.contributions.iter().all(|slot| slot.recipe.is_none())
+        {
+            return Ok(None);
+        }
+        let env = self
+            .runtime_type_environments
+            .get(RuntimeTypeEnvironmentId::EMPTY)
+            .cloned()
+            .ok_or_else(|| RuntimeError::Internal("empty runtime type environment missing".into()))?;
+        let mut types = Vec::with_capacity(count);
+        for (i, slot) in candidate.contributions.iter().enumerate() {
+            let Some(recipe) = slot.recipe else {
+                types.push(None);
+                continue;
+            };
+            let Some(ty) = crate::typing::instantiate_ground_type_recipe(recipe, &env, &mut self.runtime_typing_context, &self.typing_registry) else {
+                return Ok(None);
+            };
+            let value = self.stack[receiver_idx + 1 + i];
+            // Defense in depth. Membership does not create authority: the
+            // compiler or admitted artifact supplied the actual checked type.
+            match reflected_value_membership(self, value, ty) {
+                ReflectedMembership::Member => types.push(Some(ty)),
+                ReflectedMembership::Unavailable => return Ok(None),
+                ReflectedMembership::NotMember => return Err(RuntimeError::Internal("original scalar operand contradicts checked type".into())),
+            }
+        }
+        Ok(Some(ScalarRestArgumentTypes(types.into_boxed_slice())))
+    }
+
     fn pack_builder_error(&self, error: crate::heap::PackBuilderError) -> RuntimeError {
         match error {
             crate::heap::PackBuilderError::DuplicateLabel(label) => RuntimeError::DuplicateArgumentLabel {
@@ -276,7 +340,11 @@ impl VM {
         } else if let Some(view) = self.tuple_view_value(source) {
             let mut entries = Vec::with_capacity(view.labeled_len());
             for i in 0..view.labeled_len() {
-                let label = view.labels().get(i).copied().ok_or_else(|| RuntimeError::Internal("missing pack label".into()))?;
+                let label = view
+                    .labels()
+                    .get(i)
+                    .copied()
+                    .ok_or_else(|| RuntimeError::Internal("missing pack label".into()))?;
                 let val = view.get_labeled_value(i).ok_or_else(|| RuntimeError::Internal("missing pack value".into()))?;
                 entries.push((label, val));
             }
@@ -467,11 +535,13 @@ impl VM {
             type_environment,
             conformance_environment,
             None,
+            None,
+            None,
         )
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn call_rest_method_as_with_environments_at_site(
+    fn call_rest_method_as_with_environments_at_site(
         &mut self,
         receiver: &Value,
         method: crate::heap::ObjRef,
@@ -484,6 +554,8 @@ impl VM {
         type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
         send_site: Option<crate::chunk::ExecutableSendSite>,
+        complete_tuple_source: Option<crate::heap::CompleteTupleSource>,
+        scalar_types: Option<&ScalarRestArgumentTypes>,
     ) -> VmDriveResult<()> {
         let layout = self.heap.method(method).signature.rest.clone().expect("rest lookup only returns rest methods");
         if self.heap.method(method).attribute_chain.is_some() {
@@ -505,7 +577,15 @@ impl VM {
             crate::method::MethodKind::Closure(c) => Some(c),
             _ => None,
         };
-        self.reshape_rest_method_arguments(receiver_idx, positional_count, labels, &layout, method_closure)?;
+        self.reshape_rest_method_arguments_with_authority(
+            receiver_idx,
+            positional_count,
+            labels,
+            &layout,
+            method_closure,
+            complete_tuple_source,
+            scalar_types,
+        )?;
         let local_arity = self.stack.len() - receiver_idx - 1;
         self.call_method_with_selector_as_and_environments_at_site(
             receiver,
@@ -529,7 +609,98 @@ impl VM {
         layout: &crate::method::RestLayout,
         method_closure: Option<crate::heap::ObjRef>,
     ) -> VmDriveResult<()> {
+        self.reshape_rest_method_arguments_with_source(receiver_idx, positional_count, labels, layout, method_closure, None)
+    }
+
+    fn reshape_rest_method_arguments_with_source(
+        &mut self,
+        receiver_idx: usize,
+        positional_count: usize,
+        labels: &[Symbol],
+        layout: &crate::method::RestLayout,
+        method_closure: Option<crate::heap::ObjRef>,
+        complete_tuple_source: Option<crate::heap::CompleteTupleSource>,
+    ) -> VmDriveResult<()> {
+        self.reshape_rest_method_arguments_with_authority(receiver_idx, positional_count, labels, layout, method_closure, complete_tuple_source, None)
+    }
+
+    fn reshape_rest_method_arguments_with_authority(
+        &mut self,
+        receiver_idx: usize,
+        positional_count: usize,
+        labels: &[Symbol],
+        layout: &crate::method::RestLayout,
+        method_closure: Option<crate::heap::ObjRef>,
+        complete_tuple_source: Option<crate::heap::CompleteTupleSource>,
+        scalar_types: Option<&ScalarRestArgumentTypes>,
+    ) -> VmDriveResult<()> {
         let arguments = self.stack[receiver_idx + 1..].to_vec();
+        if let Some(types) = scalar_types {
+            if complete_tuple_source.is_some() || positional_count.checked_add(labels.len()) != Some(arguments.len()) || types.0.len() != arguments.len() {
+                return Err(RuntimeError::Internal("scalar argument authority disagrees with rest window".into()).into());
+            }
+        }
+        // Authenticate the recorded lane suffix against the actual invocation
+        // before deriving a view. Prefix operands have independent authority.
+        if let Some(source) = complete_tuple_source {
+            let view = self
+                .tuple_view_value(source.value)
+                .ok_or_else(|| RuntimeError::Internal("complete expansion source is not a Tuple view".into()))?;
+            let ps = source.positional_start;
+            let ls = source.labeled_start;
+            if ps.checked_add(view.positional_len()) != Some(positional_count)
+                || ls.checked_add(view.labels().len()) != Some(labels.len())
+                || positional_count.checked_add(labels.len()) != Some(arguments.len())
+                || view.labels() != &labels[ls..]
+                || arguments[ps..positional_count]
+                    .iter()
+                    .chain(arguments[positional_count + ls..].iter())
+                    .enumerate()
+                    .any(|(i, v)| view.get(i).is_none_or(|x| x.raw_words() != v.raw_words()))
+            {
+                return Err(RuntimeError::Internal("complete expansion source disagrees with invocation window".into()).into());
+            }
+        }
+        let project = |vm: &mut VM, ps: usize, pn: usize, ls: usize, ln: usize| -> PhResult<Option<Value>> {
+            if let Some(types) = scalar_types {
+                let pos_end = ps
+                    .checked_add(pn)
+                    .filter(|&end| end <= positional_count)
+                    .ok_or_else(|| RuntimeError::Internal("invalid scalar positional residual".into()))?;
+                let lab_end = ls
+                    .checked_add(ln)
+                    .filter(|&end| end <= labels.len())
+                    .ok_or_else(|| RuntimeError::Internal("invalid scalar labeled residual".into()))?;
+                let residual_types = types.0[ps..pos_end]
+                    .iter()
+                    .chain(&types.0[positional_count + ls..positional_count + lab_end])
+                    .copied()
+                    .collect::<Vec<_>>();
+                if residual_types.iter().any(Option::is_some) {
+                    let labeled = labels[ls..lab_end]
+                        .iter()
+                        .copied()
+                        .zip(arguments[positional_count + ls..positional_count + lab_end].iter().copied())
+                        .collect();
+                    return crate::product::finish_tuple_with_component_types(vm, arguments[ps..pos_end].to_vec(), labeled, &residual_types)
+                        .map(Some)
+                        .map_err(|error| crate::product::runtime_error(vm, "Tuple scalar rest", error).into());
+                }
+                return Ok(None);
+            }
+            let Some(source) = complete_tuple_source else { return Ok(None) };
+            // Only captures wholly covered by the authenticated suffix can
+            // inherit its descriptor. Other captures use ordinary construction.
+            let Some(ps) = (if pn == 0 { Some(0) } else { ps.checked_sub(source.positional_start) }) else {
+                return Ok(None);
+            };
+            let Some(ls) = (if ln == 0 { Some(0) } else { ls.checked_sub(source.labeled_start) }) else {
+                return Ok(None);
+            };
+            crate::product::finish_tuple_slice(vm, source.value, ps as u32, pn as u32, ls as u32, ln as u32)
+                .map(Some)
+                .map_err(|error| crate::product::runtime_error(vm, "Tuple rest slice", error).into())
+        };
         let depth = self.temp_root_depth();
         for &argument in &arguments {
             self.push_temp_root(argument);
@@ -574,7 +745,10 @@ impl VM {
                         });
                         self.stack.push(Value::nil());
                     } else {
-                        let capture = self.capture_positional_rest_pack(&arguments[fixed_pos..positional_count])?;
+                        let capture = match project(self, fixed_pos, positional_count - fixed_pos, 0, 0)? {
+                            Some(view) => view,
+                            None => self.capture_positional_rest_pack(&arguments[fixed_pos..positional_count])?,
+                        };
                         self.stack.push(capture);
                     }
                     self.stack.extend_from_slice(&arguments[positional_count..positional_count + fixed_labels]);
@@ -595,7 +769,10 @@ impl VM {
                         });
                         self.stack.push(Value::nil());
                     } else {
-                        let capture = self.capture_labeled_rest_pack_owned(labeled)?;
+                        let capture = match project(self, 0, 0, fixed_labels, labels.len() - fixed_labels)? {
+                            Some(view) => view,
+                            None => self.capture_labeled_rest_pack_owned(labeled)?,
+                        };
                         self.stack.push(capture);
                     }
                 }
@@ -609,7 +786,10 @@ impl VM {
                         });
                         self.stack.push(Value::nil());
                     } else {
-                        let positional_capture = self.capture_positional_rest_pack(&arguments[fixed_pos..positional_count])?;
+                        let positional_capture = match project(self, fixed_pos, positional_count - fixed_pos, 0, 0)? {
+                            Some(view) => view,
+                            None => self.capture_positional_rest_pack(&arguments[fixed_pos..positional_count])?,
+                        };
                         self.stack.push(positional_capture);
                     }
                     self.stack.extend_from_slice(&arguments[positional_count..positional_count + fixed_labels]);
@@ -627,7 +807,10 @@ impl VM {
                         });
                         self.stack.push(Value::nil());
                     } else {
-                        let labeled_capture = self.capture_labeled_rest_pack_owned(labeled)?;
+                        let labeled_capture = match project(self, 0, 0, fixed_labels, labels.len() - fixed_labels)? {
+                            Some(view) => view,
+                            None => self.capture_labeled_rest_pack_owned(labeled)?,
+                        };
                         self.stack.push(labeled_capture);
                     }
                 }
@@ -647,7 +830,10 @@ impl VM {
                         });
                         self.stack.push(Value::nil());
                     } else {
-                        let capture = self.capture_rest_pack_owned(arguments[fixed_pos..positional_count].to_vec(), labeled)?;
+                        let capture = match project(self, fixed_pos, positional_count - fixed_pos, fixed_labels, labels.len() - fixed_labels)? {
+                            Some(view) => view,
+                            None => self.capture_rest_pack_owned(arguments[fixed_pos..positional_count].to_vec(), labeled)?,
+                        };
                         self.stack.push(capture);
                     }
                 }
@@ -765,11 +951,12 @@ impl VM {
             type_environment,
             conformance_environment,
             None,
+            None,
         )
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn activate_rest_method_as_with_environment_at_site(
+    fn activate_rest_method_as_with_environment_at_site(
         &mut self,
         receiver: &Value,
         method: crate::heap::ObjRef,
@@ -782,6 +969,7 @@ impl VM {
         type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
         send_site: Option<crate::chunk::ExecutableSendSite>,
+        original_scalar_candidate: Option<&crate::chunk::ActualScalarSiteCandidate>,
     ) -> VmDriveResult<()> {
         let total = self.stack.len() - receiver_idx - 1;
         let signature = self.heap.method(method).signature.clone();
@@ -812,6 +1000,22 @@ impl VM {
                 send_site,
             );
         }
+        // Actual operand types belong to the original caller window, not the
+        // callee signature. Exclude every mediated/routed/aliased/native
+        // activation from this initial consumption profile.
+        let method_object = self.heap.method(method);
+        let scalar_types = if matches!(method_object.kind, MethodKind::Closure(_))
+            && method_object.attribute_chain.is_none()
+            && method_object.route.is_none()
+            && method_object.inherited_alias.is_none()
+        {
+            match original_scalar_candidate {
+                Some(candidate) => self.scalar_rest_argument_types(candidate, receiver_idx, positional_count, labels)?,
+                None => None,
+            }
+        } else {
+            None
+        };
         self.call_rest_method_as_with_environments_at_site(
             receiver,
             method,
@@ -824,6 +1028,8 @@ impl VM {
             type_environment,
             conformance_environment,
             send_site,
+            None,
+            scalar_types.as_ref(),
         )
     }
 
@@ -895,6 +1101,38 @@ impl VM {
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
         send_site: Option<crate::chunk::ExecutableSendSite>,
     ) -> VmDriveResult<()> {
+        self.activate_rest_world_binding_as_with_environment_and_source(
+            receiver,
+            binding,
+            receiver_idx,
+            positional_count,
+            labels,
+            selector,
+            source_range,
+            caller_authority,
+            type_environment,
+            conformance_environment,
+            send_site,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn activate_rest_world_binding_as_with_environment_and_source(
+        &mut self,
+        receiver: &Value,
+        binding: &super::dispatch_world::WorldMethodBinding,
+        receiver_idx: usize,
+        positional_count: usize,
+        labels: &[Symbol],
+        selector: Symbol,
+        source_range: SourceRange,
+        caller_authority: (Option<crate::heap::ClassId>, crate::method::RuntimeAccessOrigin),
+        type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
+        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+        send_site: Option<crate::chunk::ExecutableSendSite>,
+        complete_tuple_source: Option<crate::heap::CompleteTupleSource>,
+    ) -> VmDriveResult<()> {
         let total = self.stack.len() - receiver_idx - 1;
         let selection_layout = InvocationLayout::ordinary(positional_count, labels.to_vec().into_boxed_slice());
         let method = match self.resolve_world_binding_method_with_layout(binding, total, caller_authority, Some(&selection_layout))? {
@@ -941,6 +1179,8 @@ impl VM {
             type_environment,
             conformance_environment,
             send_site,
+            complete_tuple_source,
+            None,
         )
     }
     /// Validates all rest-specific installation invariants before mutating
@@ -2591,7 +2831,7 @@ impl VM {
 
     /// A slot holds the witness selected for the static type argument. A receiver
     /// of a subclass still answers with its own override of that witness.
-    fn dynamic_witness_override_in_world(
+    pub(super) fn dynamic_witness_override_in_world(
         &self,
         slot_entry: &crate::typing::RuntimeConformanceSlot,
         receiver: Value,
@@ -3056,6 +3296,7 @@ impl VM {
                         &dispatch_world,
                     );
                 }
+                let original_candidate = send_site.as_ref().and_then(|site| site.actual_scalar_candidate_arc()).cloned();
                 self.activate_rest_method_as_with_environment_at_site(
                     &receiver,
                     method,
@@ -3068,6 +3309,7 @@ impl VM {
                     type_environment,
                     conformance_environment,
                     send_site,
+                    original_candidate.as_deref(),
                 )?;
             } else {
                 self.call_method_with_selector_as_and_environments_at_site(
@@ -3155,6 +3397,7 @@ impl VM {
             if let Some(recipe) = call_environment {
                 self.validate_specialized_call(recipe, selected)?;
             }
+            let original_candidate = send_site.as_ref().and_then(|site| site.actual_scalar_candidate_arc()).cloned();
             self.activate_rest_method_as_with_environment_at_site(
                 &receiver,
                 selected,
@@ -3167,6 +3410,7 @@ impl VM {
                 type_environment,
                 conformance_environment,
                 send_site,
+                original_candidate.as_deref(),
             )?;
         } else {
             self.forward_does_not_understand_with_site_in_world(receiver_idx, selector_sym, source_range, caller_authority, send_site, &dispatch_world)?;
@@ -3383,6 +3627,160 @@ impl VM {
             materialized.push((parameter, ty));
         }
         Ok(self.runtime_type_environments.intern(crate::typing::RuntimeTypeEnvironment::new(materialized)))
+    }
+
+    /// Materialize a closed complete type-pack witness into physical lane
+    /// contracts. The checked pack gateway refuses symbolic/open results
+    /// that cannot be instantiated against the caller's generic environment.
+    fn checked_complete_pack_entries(
+        &self,
+        ty: crate::typing::RuntimeTypeRef,
+    ) -> Option<(Vec<crate::typing::RuntimeTypeRef>, Vec<(Box<str>, crate::typing::RuntimeTypeRef)>)> {
+        use crate::typing::{RuntimeTypeRef as R, overlay::RuntimeOverlayTypeNode as O};
+        use telos_type_meta::type_node::TypeNode as N;
+        let (positionals, labeled) = match ty {
+            R::Base { pool, node } => {
+                let N::CompleteTypePack { positionals, labeled } = &self.typing_registry.get_pool(pool)?.bundle.types.get(node.0 as usize)?.form else { return None; };
+                (R::Base { pool, node: *positionals }, R::Base { pool, node: *labeled })
+            }
+            R::Overlay(id) => {
+                let O::CompleteTypePack { positionals, labeled } = self.runtime_typing_context.overlay.type_node(id)? else { return None; };
+                (*positionals, *labeled)
+            }
+        };
+        let positionals = match positionals {
+            R::Base { pool, node } => {
+                let N::TypePack(elements) = &self.typing_registry.get_pool(pool)?.bundle.types.get(node.0 as usize)?.form else { return None; };
+                elements.iter().map(|node| R::Base { pool, node: *node }).collect()
+            }
+            R::Overlay(id) => {
+                let O::TypePack(elements) = self.runtime_typing_context.overlay.type_node(id)? else { return None; };
+                elements.to_vec()
+            }
+        };
+        let labeled = match labeled {
+            R::Base { pool, node } => {
+                let N::LabeledTypePack(elements) = &self.typing_registry.get_pool(pool)?.bundle.types.get(node.0 as usize)?.form else { return None; };
+                elements.iter().map(|entry| (entry.label.clone(), R::Base { pool, node: entry.element })).collect()
+            }
+            R::Overlay(id) => {
+                let O::LabeledTypePack(elements) = self.runtime_typing_context.overlay.type_node(id)? else { return None; };
+                elements.iter().map(|entry| (entry.label.clone(), entry.element)).collect()
+            }
+        };
+        Some((positionals, labeled))
+    }
+
+    /// Checked local complete-rest activation. A dynamically assembled window
+    /// must still match the statically selected callable and its instantiated
+    /// lane contract; never forward a checked environment through DNU or an
+    /// unrelated exact overload.
+    #[allow(clippy::too_many_arguments)]
+    fn invoke_checked_module_rest_pack(
+        &mut self,
+        receiver_idx: usize,
+        selector: Symbol,
+        base: Symbol,
+        layout: InvocationLayout,
+        source_range: SourceRange,
+        recipe: &crate::typing::RuntimeCallEnvironmentRecipe,
+        send_site: Option<crate::chunk::ExecutableSendSite>,
+        complete_tuple_source: Option<crate::heap::CompleteTupleSource>,
+    ) -> VmDriveResult<()> {
+        use telos_type_meta::identity::{StableCallableOwnerRef, StableDispatchSide};
+        use telos_type_meta::generic::StableTypeParameterOwnerRef;
+        let fail = |detail: &str| RuntimeError::Internal(format!("checked module pack call: {detail}"));
+        let receiver = self.stack[receiver_idx];
+        let module = self.frames.last().map(|frame| self.heap.closure(frame.closure).module)
+            .ok_or_else(|| fail("no caller module"))?;
+        let [binding] = recipe.bindings.as_ref() else { return Err(fail("expected one generic lane binding").into()); };
+        if receiver != Value::obj(module)
+            || !matches!(&recipe.callable.owner, StableCallableOwnerRef::Declaration(owner) if owner.is_module_behavior())
+            || recipe.callable.side != StableDispatchSide::Instance
+            || !matches!(&binding.0.owner, StableTypeParameterOwnerRef::Callable(owner) if *owner == recipe.callable)
+            || !recipe.conformance_slots.is_empty()
+        {
+            return Err(fail("invalid local module or binder authority").into());
+        }
+        layout.validate_window(receiver_idx, self.stack.len())?;
+        let capture = self.capture_dispatch_world_for_send_site(source_range);
+        let class = receiver.class(self);
+        let world_binding = capture.world().lookup_method(&self.heap, class, selector)
+            .or_else(|| capture.world().lookup_rest_method(&self.heap, class, base))
+            .ok_or_else(|| fail("selected rest binding is absent"))?;
+        let super::dispatch_world::WorldMethodBinding::Direct(method) = world_binding else {
+            return Err(fail("routed pack activation is outside the checked profile").into());
+        };
+        let object = self.heap.method(method);
+        if !matches!(object.kind, MethodKind::Closure(_)) || object.route.is_some()
+            || object.attribute_chain.is_some() || object.inherited_alias.is_some()
+            || !object.signature.rest.as_ref().is_some_and(|rest|
+                rest.fixed_positionals() == 0 && rest.fixed_labels().is_empty()
+                && matches!(rest.mode(), crate::method::RestMode::Complete { .. }))
+        {
+            return Err(fail("selected method is not an ordinary complete-rest closure").into());
+        }
+        self.validate_specialized_call(recipe, method)?;
+        // Unlike the general gateway, require exact retained metadata even
+        // for builtin project identities.
+        let metadata = self.typing_registry.method_semantics.get(method)
+            .and_then(|call| self.typing_registry.get_pool(call.pool)?.bundle.callables.get(call.record.0 as usize))
+            .ok_or_else(|| fail("selected method has no retained callable metadata"))?;
+        if metadata.callable != recipe.callable {
+            return Err(fail("selected method identity differs from checked recipe").into());
+        }
+        let caller_id = self.active_caller_type_environment()?;
+        let caller = self.runtime_type_environments.get(caller_id).cloned()
+            .ok_or_else(|| fail("caller environment is unavailable"))?;
+        let ty = crate::typing::instantiate_ground_type_recipe(
+            binding.1, &caller, &mut self.runtime_typing_context, &self.typing_registry,
+        ).ok_or_else(|| fail("generic lane has no ground instantiated witness"))?;
+        let environment = self.runtime_type_environments.intern(
+            crate::typing::RuntimeTypeEnvironment::new(vec![(binding.0.clone(), ty)]),
+        );
+        let (positionals, labeled) = self.checked_complete_pack_entries(ty)
+            .ok_or_else(|| fail("generic lane is not a closed complete type pack"))?;
+        if positionals.len() != layout.structural_positionals() || labeled.len() != layout.labeled_count()
+            || labeled.iter().zip(layout.labels()).any(|((label, _), symbol)| label.as_ref() != self.resolve_symbol(*symbol))
+        {
+            return Err(fail("expanded physical lanes disagree with checked type pack").into());
+        }
+        // Use the grounded caller specialization, not value-derived runtime
+        // classes or a widened declaration contract, for the captured Tuple.
+        // The checks above restrict this to a direct unmediated closure.
+        use crate::typing::overlay::{RuntimeOverlayTypeNode, RuntimeTupleElement};
+        let types = positionals.iter().copied().chain(labeled.iter().map(|(_, ty)| *ty)).collect::<Vec<_>>();
+        for (index, ty) in types.iter().copied().enumerate() {
+            let value = self.stack[receiver_idx + 1 + index];
+            if crate::typing::membership::reflected_value_membership(self, value, ty) != crate::typing::membership::ReflectedMembership::Member {
+                return Err(fail("expanded operand does not satisfy its checked lane type").into());
+            }
+        }
+        // A complete forwarded source can be reused only if its *visible*
+        // descriptor is equivalent to the checked closed lane. Otherwise
+        // materialize a fresh typed Tuple; never retag an existing object.
+        let complete_tuple_source = complete_tuple_source.filter(|source| {
+            if source.positional_start != 0 || source.labeled_start != 0 || types.is_empty() {
+                return false;
+            }
+            let elements = positionals.iter().map(|ty| RuntimeTupleElement { label: None, ty: *ty })
+                .chain(labeled.iter().map(|(label, ty)| RuntimeTupleElement { label: Some(label.clone()), ty: *ty }))
+                .collect::<Vec<_>>().into_boxed_slice();
+            let expected = self.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Tuple(elements));
+            let actual = crate::typing::reify::runtime_type_of_value(self, source.value);
+            crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, actual, expected)
+        });
+        let component_types = ScalarRestArgumentTypes(types.into_iter().map(Some).collect::<Vec<_>>().into_boxed_slice());
+        let typed_capture = complete_tuple_source.is_none().then_some(&component_types);
+        crate::method::InvocationLayout::validate_signature_shape(
+            &self.heap.method(method).signature, layout.structural_positionals(), layout.labels(), false,
+        )?;
+        self.call_rest_method_as_with_environments_at_site(
+            &receiver, method, receiver_idx,
+            layout.structural_positionals(), layout.labels(), selector, source_range,
+            self.current_caller_authority(), environment, crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+            send_site, complete_tuple_source, typed_capture,
+        )
     }
 
     fn super_send_environments(
@@ -5678,11 +6076,7 @@ impl VM {
                             .start
                             .checked_add(index as u32)
                             .ok_or_else(|| crate::error::RuntimeError::Internal("MetadataTuple index overflow".into()))?;
-                        let value = crate::typing::descriptor_materialize::materialize_metadata_tuple_element(
-                            self,
-                            &meta.sequence,
-                            abs_index,
-                        )?;
+                        let value = crate::typing::descriptor_materialize::materialize_metadata_tuple_element(self, &meta.sequence, abs_index)?;
                         self.stack.push(value);
                     } else {
                         let tuple = crate::primitive::expect_tuple_view(self, &receiver)?;
@@ -6631,6 +7025,14 @@ impl VM {
                     let Some(builder) = builder.as_obj() else {
                         return Err(RuntimeError::Internal("pack builder is not an object".into()).into());
                     };
+                    let retained_source = (complete && self.tuple_view_value(operand).is_some()).then(|| {
+                        let pack = self.heap.pack_builder(builder);
+                        crate::heap::CompleteTupleSource {
+                            value: operand,
+                            positional_start: pack.positionals().len(),
+                            labeled_start: pack.labels().len(),
+                        }
+                    });
                     let entries = if complete {
                         if operand.is_unit() || operand.is_empty_pack() {
                             Vec::new()
@@ -6676,6 +7078,9 @@ impl VM {
                             }
                         }
                     }
+                    if let Some(source) = retained_source {
+                        self.heap.pack_builder_mut(builder).retain_complete_tuple_source(source);
+                    }
                 }
                 Bytecode::PackTryExpandTuplePositionals | Bytecode::ListTryExpandTuplePositionals | Bytecode::ArrayTryExpandTuplePositionals => {
                     let target = self.pop()?;
@@ -6691,14 +7096,19 @@ impl VM {
                     let Some(id) = builder.as_obj() else {
                         return Err(RuntimeError::Internal("pack builder is not an object".into()).into());
                     };
-                    let completed = self
-                        .heap
-                        .pack_builder_mut(id)
-                        .complete()
-                        .map_err(|error| self.pack_builder_error(error))?;
+                    let completed = self.heap.pack_builder_mut(id).complete().map_err(|error| self.pack_builder_error(error))?;
                     let tuple = crate::product::finish_tuple_from_completed(self, completed)
                         .map_err(|error| crate::product::runtime_error(self, "Tuple label", error))?;
                     self.stack.push(tuple);
+                }
+                Bytecode::ObserveSite(site_id) => {
+                    let value = *self.stack.last().ok_or_else(|| RuntimeError::Internal("ObserveSite stack underflow".into()))?;
+                    let mut observer = self
+                        .expectation_observer
+                        .take()
+                        .ok_or_else(|| RuntimeError::Internal("ObserveSite executed without active ExpectationObserver".into()))?;
+                    observer.observe(self, site_id, value);
+                    self.expectation_observer = Some(observer);
                 }
                 Bytecode::FinishPack => {
                     let builder = self.pop()?;
@@ -6724,11 +7134,7 @@ impl VM {
                     let Some(id) = builder.as_obj() else {
                         return Err(RuntimeError::Internal("pack builder is not an object".into()).into());
                     };
-                    let completed = self
-                        .heap
-                        .pack_builder_mut(id)
-                        .complete()
-                        .map_err(|error| self.pack_builder_error(error))?;
+                    let completed = self.heap.pack_builder_mut(id).complete().map_err(|error| self.pack_builder_error(error))?;
                     let pos_len = completed.positionals.len();
                     let arity = pos_len + completed.labeled_values.len();
                     if arity > u8::MAX as usize {
@@ -6762,9 +7168,7 @@ impl VM {
                         crate::bytecode::PackSendKind::Method | crate::bytecode::PackSendKind::SubscriptGet => {
                             InvocationLayout::ordinary(pos_len, labels_small)
                         }
-                        crate::bytecode::PackSendKind::SubscriptSet => {
-                            InvocationLayout::setter(pos_len.saturating_sub(1), labels_small)
-                        }
+                        crate::bytecode::PackSendKind::SubscriptSet => InvocationLayout::setter(pos_len.saturating_sub(1), labels_small),
                     };
                     self.stack.extend(completed.positionals);
                     self.stack.extend(completed.labeled_values);
@@ -6773,14 +7177,43 @@ impl VM {
                         self.compiler_internal_dispatch_depth += 1;
                     }
                     let send_site = callable.chunk.dispatch_send_site_at(ip);
-                    let result = self.dispatch_selector_window_as_at_site(
-                        receiver_idx,
-                        selector,
-                        layout,
-                        range,
-                        self.current_caller_authority(),
-                        send_site,
-                    );
+                    if let Some(recipe) = callable.chunk.resolved_call_environment_at(ip).cloned() {
+                        // No environment may be applied through a subscript,
+                        // compiler-internal send, Family or DNU gateway.
+                        if kind != PackSendKind::Method || access != PackAccess::Ordinary {
+                            return Err(RuntimeError::Internal("invalid checked pack invocation kind or access".into()).into());
+                        }
+                        let depth = self.temp_root_depth();
+                        if let Some(source) = completed.complete_tuple_source {
+                            self.push_temp_root(source.value);
+                        }
+                        let result = self.invoke_checked_module_rest_pack(
+                            receiver_idx, selector, base, layout, range, &recipe, send_site,
+                            completed.complete_tuple_source,
+                        );
+                        self.truncate_temp_roots(depth);
+                        result?;
+                        continue;
+                    }
+                    let result = if let Some(source) = completed.complete_tuple_source.filter(|_| matches!(kind, PackSendKind::Method)) {
+                        let depth = self.temp_root_depth();
+                        self.push_temp_root(source.value);
+                        let capture = self.capture_dispatch_world();
+                        let result = self.dispatch_shape_at_as_in_world_with_tuple_source(
+                            receiver_idx,
+                            selector,
+                            layout,
+                            range,
+                            self.current_caller_authority(),
+                            send_site,
+                            capture,
+                            Some(source),
+                        );
+                        self.truncate_temp_roots(depth);
+                        result
+                    } else {
+                        self.dispatch_selector_window_as_at_site(receiver_idx, selector, layout, range, self.current_caller_authority(), send_site)
+                    };
                     if access == PackAccess::CompilerInternal {
                         self.compiler_internal_dispatch_depth -= 1;
                     }
@@ -7004,8 +7437,8 @@ impl VM {
                         .len()
                         .checked_sub(count)
                         .ok_or_else(|| RuntimeError::Internal("BuildStaticTuple stack underflow".into()))?;
-                    let product = crate::product::finish_tuple_from_spec_stack(self, spec, base)
-                        .map_err(|error| crate::product::runtime_error(self, "Tuple", error))?;
+                    let product =
+                        crate::product::finish_tuple_from_spec_stack(self, spec, base).map_err(|error| crate::product::runtime_error(self, "Tuple", error))?;
                     self.stack.push(product);
                 }
                 Bytecode::BuildStaticRecord { spec } => {
@@ -8044,6 +8477,266 @@ mod tests {
         );
         frontier.viable_ranks = vec![0, 2];
         assert_eq!(vm.route_miss_expected_type(head, &frontier).expect("certified subtype is subsumed"), types[2]);
+    }
+
+    #[test]
+    fn stable_tuple_scalar_rest_retains_actual_types_and_reifies_unknown_components() {
+        use crate::chunk::{ActualScalarSiteCandidate, ActualScalarSlotCandidate};
+        use crate::method::{RestLayout, RestMode};
+        use crate::typing::{
+            RuntimeTypeRecipe, inspect,
+            overlay::{RuntimeOverlayTypeNode, RuntimeTupleElement},
+            reify,
+        };
+        let mut vm = VM::new_kernel();
+        let int = inspect::nominal_overlay(&mut vm.runtime_typing_context, vm.universe.classes.int_class);
+        let boolean = inspect::nominal_overlay(&mut vm.runtime_typing_context, vm.universe.classes.bool_class);
+        let false_singleton = reify::runtime_type_of_value(&mut vm, Value::bool(false));
+        assert_ne!(boolean, false_singleton);
+        let ready = vm.interner.intern("ready");
+        let trace = vm.interner.intern("trace");
+        let candidate = ActualScalarSiteCandidate {
+            expression: 9,
+            contributions: Box::new([
+                ActualScalarSlotCandidate {
+                    producer: 1,
+                    label: None,
+                    recipe: Some(RuntimeTypeRecipe::Closed(int)),
+                },
+                ActualScalarSlotCandidate {
+                    producer: 2,
+                    label: Some("ready".into()),
+                    recipe: Some(RuntimeTypeRecipe::Closed(boolean)),
+                },
+                ActualScalarSlotCandidate {
+                    producer: 3,
+                    label: Some("trace".into()),
+                    recipe: None,
+                },
+            ]),
+        };
+        vm.stack.extend([Value::nil(), Value::int(0), Value::bool(true), Value::bool(false)]);
+        let before = vm.stack.clone();
+        assert!(vm.scalar_rest_argument_types(&candidate, 0, 1, &[trace, ready]).is_err());
+        assert_eq!(vm.stack, before);
+        let types = vm.scalar_rest_argument_types(&candidate, 0, 1, &[ready, trace]).unwrap().unwrap();
+        let layout = RestLayout::new(1, Box::new([]), RestMode::Complete { param_index: 1 });
+        vm.reshape_rest_method_arguments_with_authority(0, 1, &[ready, trace], &layout, None, None, Some(&types))
+            .unwrap();
+        let captured = vm.stack[2];
+        let expected = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Tuple(Box::new([
+            RuntimeTupleElement {
+                label: Some("ready".into()),
+                ty: boolean,
+            },
+            RuntimeTupleElement {
+                label: Some("trace".into()),
+                ty: false_singleton,
+            },
+        ])));
+        assert_eq!(reify::runtime_type_of_value(&mut vm, captured), expected);
+        assert_eq!(vm.tuple_view_value(captured).unwrap().values(), vec![Value::bool(true), Value::bool(false)]);
+        assert_eq!(vm.heap.retained_runtime_type(captured.as_obj().unwrap()), Some(expected));
+        vm.force_gc();
+        assert_eq!(reify::runtime_type_of_value(&mut vm, captured), expected);
+        vm.stack = before;
+        vm.stack[2] = Value::int(42);
+        let before = vm.stack.clone();
+        assert!(vm.scalar_rest_argument_types(&candidate, 0, 1, &[ready, trace]).is_err());
+        assert_eq!(vm.stack, before);
+
+        // Independently project both lanes, keeping explicit checked Any
+        // distinct from a missing recipe. The latter is value-derived.
+        let any = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Special("Any".into()));
+        let split = RestLayout::new(
+            1,
+            Box::new([]),
+            RestMode::Split {
+                positional_param_index: 1,
+                labeled_param_index: 2,
+            },
+        );
+        vm.stack = vec![Value::nil(), Value::int(0), Value::bool(true), Value::bool(false)];
+        let split_types = super::ScalarRestArgumentTypes(Box::new([Some(int), Some(any), None]));
+        vm.reshape_rest_method_arguments_with_authority(0, 2, &[trace], &split, None, None, Some(&split_types))
+            .unwrap();
+        let pos = vm.stack[2];
+        let lab = vm.stack[3];
+        let pos_expected = vm
+            .runtime_typing_context
+            .overlay
+            .type_ref(RuntimeOverlayTypeNode::Tuple(Box::new([RuntimeTupleElement { label: None, ty: any }])));
+        let lab_expected = vm
+            .runtime_typing_context
+            .overlay
+            .type_ref(RuntimeOverlayTypeNode::Tuple(Box::new([RuntimeTupleElement {
+                label: Some("trace".into()),
+                ty: false_singleton,
+            }])));
+        assert_eq!(reify::runtime_type_of_value(&mut vm, pos), pos_expected);
+        assert_eq!(reify::runtime_type_of_value(&mut vm, lab), lab_expected);
+        vm.stack = vec![Value::nil(), Value::int(0)];
+        let empty_types = super::ScalarRestArgumentTypes(Box::new([Some(int)]));
+        vm.reshape_rest_method_arguments_with_authority(0, 1, &[], &split, None, None, Some(&empty_types))
+            .unwrap();
+        assert!(vm.stack[2].is_unit() && vm.stack[3].is_unit());
+    }
+
+    #[test]
+    fn complete_tuple_expansion_preserves_checked_residual_view_and_rejects_mismatch() {
+        use crate::method::{RestLayout, RestMode};
+        use crate::modules::semantic_lowering::{AnonymousProductConstructionKind, AnonymousProductConstructionLoweringSpec};
+        use crate::product::layout::{ProductComponentSpec, ProductLayoutSpec, ProductSlotRepr};
+        use crate::typing::{
+            RuntimeTypeRecipe, inspect,
+            overlay::{RuntimeOverlayTypeNode, RuntimeTupleElement},
+            reify,
+        };
+        let mut vm = VM::new_kernel();
+        let int_class = vm.universe.classes.int_class;
+        let bool_class = vm.universe.classes.bool_class;
+        let int_ty = inspect::nominal_overlay(&mut vm.runtime_typing_context, int_class);
+        let bool_ty = inspect::nominal_overlay(&mut vm.runtime_typing_context, bool_class);
+        let fixed = vm.interner.intern("mode");
+        let rest = vm.interner.intern("ready");
+        let root_ty = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Tuple(Box::new([
+            RuntimeTupleElement { label: None, ty: int_ty },
+            RuntimeTupleElement { label: None, ty: int_ty },
+            RuntimeTupleElement {
+                label: Some("mode".into()),
+                ty: int_ty,
+            },
+            RuntimeTupleElement {
+                label: Some("ready".into()),
+                ty: bool_ty,
+            },
+        ])));
+        let spec = AnonymousProductConstructionLoweringSpec {
+            kind: AnonymousProductConstructionKind::Tuple {
+                positional_len: 2,
+                labels: Box::new(["mode".into(), "ready".into()]),
+            },
+            layout: ProductLayoutSpec::new(vec![
+                ProductComponentSpec {
+                    logical_index: 0,
+                    repr: ProductSlotRepr::Int64,
+                },
+                ProductComponentSpec {
+                    logical_index: 1,
+                    repr: ProductSlotRepr::Int64,
+                },
+                ProductComponentSpec {
+                    logical_index: 2,
+                    repr: ProductSlotRepr::Int64,
+                },
+                ProductComponentSpec {
+                    logical_index: 3,
+                    repr: ProductSlotRepr::Bool,
+                },
+            ]),
+            type_recipe: RuntimeTypeRecipe::Closed(root_ty),
+        };
+        let values = vec![Value::int(0), Value::int(7), Value::int(1), Value::bool(true)];
+        let source = crate::product::finish_tuple_from_spec(&mut vm, &spec, values.clone()).unwrap();
+        let depth = vm.temp_root_depth();
+        vm.push_temp_root(source);
+        let layout = RestLayout::new(1, Box::new([fixed]), RestMode::Complete { param_index: 2 });
+        vm.stack.extend([Value::nil()]);
+        vm.stack.extend(values.iter().copied());
+        vm.reshape_rest_method_arguments_with_source(
+            0,
+            2,
+            &[fixed, rest],
+            &layout,
+            None,
+            Some(crate::heap::CompleteTupleSource {
+                value: source,
+                positional_start: 0,
+                labeled_start: 0,
+            }),
+        )
+        .unwrap();
+        let captured = vm.stack[3];
+        assert_eq!(vm.tuple_view_value(captured).unwrap().values(), vec![Value::int(7), Value::bool(true)]);
+        let expected = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Tuple(Box::new([
+            RuntimeTupleElement { label: None, ty: int_ty },
+            RuntimeTupleElement {
+                label: Some("ready".into()),
+                ty: bool_ty,
+            },
+        ])));
+        assert_eq!(reify::runtime_type_of_value(&mut vm, captured), expected);
+        // A scalar positional prefix can be consumed by a fixed declaration
+        // without erasing the expanded suffix's checked component types.
+        vm.stack.clear();
+        vm.stack.extend([Value::nil(), Value::int(99)]);
+        vm.stack.extend(values.iter().copied());
+        let prefixed_layout = RestLayout::new(2, Box::new([fixed]), RestMode::Complete { param_index: 3 });
+        let prefix_source = crate::heap::CompleteTupleSource {
+            value: source,
+            positional_start: 1,
+            labeled_start: 0,
+        };
+        vm.reshape_rest_method_arguments_with_source(0, 3, &[fixed, rest], &prefixed_layout, None, Some(prefix_source))
+            .unwrap();
+        let captured = vm.stack[4];
+        assert_eq!(reify::runtime_type_of_value(&mut vm, captured), expected);
+        // Both lane offsets are independent, and a malformed offset must
+        // fail before the stack is modified.
+        let prefix_label = vm.interner.intern("prefix");
+        vm.stack.clear();
+        vm.stack.extend([
+            Value::nil(),
+            Value::int(99),
+            Value::int(0),
+            Value::int(7),
+            Value::int(42),
+            Value::int(1),
+            Value::bool(true),
+        ]);
+        let both_layout = RestLayout::new(2, Box::new([prefix_label, fixed]), RestMode::Complete { param_index: 4 });
+        let both_source = crate::heap::CompleteTupleSource {
+            value: source,
+            positional_start: 1,
+            labeled_start: 1,
+        };
+        let before = vm.stack.clone();
+        let invalid = crate::heap::CompleteTupleSource {
+            labeled_start: 0,
+            ..both_source
+        };
+        assert!(
+            vm.reshape_rest_method_arguments_with_source(0, 3, &[prefix_label, fixed, rest], &both_layout, None, Some(invalid))
+                .is_err()
+        );
+        assert_eq!(vm.stack, before);
+        vm.reshape_rest_method_arguments_with_source(0, 3, &[prefix_label, fixed, rest], &both_layout, None, Some(both_source))
+            .unwrap();
+        let captured = vm.stack[5];
+        assert_eq!(reify::runtime_type_of_value(&mut vm, captured), expected);
+        // The source must not authorize a different physical window.
+        vm.stack.clear();
+        vm.stack.push(Value::nil());
+        vm.stack.extend(values);
+        vm.stack[2] = Value::int(8);
+        let original = vm.stack.clone();
+        assert!(
+            vm.reshape_rest_method_arguments_with_source(
+                0,
+                2,
+                &[fixed, rest],
+                &layout,
+                None,
+                Some(crate::heap::CompleteTupleSource {
+                    value: source,
+                    positional_start: 0,
+                    labeled_start: 0
+                })
+            )
+            .is_err()
+        );
+        assert_eq!(vm.stack, original);
+        vm.truncate_temp_roots(depth);
     }
 
     #[test]

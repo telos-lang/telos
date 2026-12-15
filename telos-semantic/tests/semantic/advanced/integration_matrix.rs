@@ -313,6 +313,8 @@ fn test_matrix_5_invariants_hold_across_boundaries() {
             bottom_intrinsic: None,
             bilateral_dispatch: None,
             caller_surface: None,
+            actual_scalar_arguments: None,
+            checked_pack_arguments: None,
             tuple_at_source_observation: None,
             knowledge: TypeKnowledge::Dynamic(DynamicReason::ExplicitEscape),
             callable: None,

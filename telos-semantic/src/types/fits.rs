@@ -225,9 +225,23 @@ pub(crate) fn value_bindings_fit_with_control(
             continue;
         };
         if let Some(classifier) = classifier {
-            let Ok(classifier) = preceding.try_apply(store, classifier) else {
-                control.enter(depth)?;
-                return Ok(Fit::Unknown);
+            let classifier = match preceding.try_apply_controlled(
+                store, classifier,
+                &mut super::outcome::DiscoveryControl::new(control.budget, control.cancellation),
+                depth, control.peak,
+            ) {
+                Ok(classifier) => classifier,
+                Err(super::substitution::ControlledSubstitutionError::Formation(_)) => {
+                    control.enter(depth)?;
+                    return Ok(Fit::Unknown);
+                }
+                Err(super::substitution::ControlledSubstitutionError::Stopped(stop)) => {
+                    return Err(match stop {
+                        super::outcome::DiscoveryStop::Cancelled => FitStop::Cancelled,
+                        super::outcome::DiscoveryStop::BudgetExceeded(report) => FitStop::BudgetExceeded(report),
+                        super::outcome::DiscoveryStop::InternalFailure(message) => FitStop::InternalFailure(message),
+                    });
+                }
             };
             match argument_fits_controlled(store, hierarchy, argument, classifier, &mut control, depth)? {
                 Fit::Yes => {}

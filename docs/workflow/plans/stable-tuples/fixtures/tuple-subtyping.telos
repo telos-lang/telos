@@ -39,8 +39,8 @@ let closedExtra = acceptsClosed((1, name: #n, ready: true))
 fn covariant(_ value: (Int | String, **: Bool | Symbol)) -> (Int | String, **: Bool | Symbol) = value
 
 /// @expect (7, ready: true)
-/// @expect(type) (Int | String, **: Bool | Symbol)
-/// @expect(runtimeType) (Int, ready: Bool)
+/// @expect.type (Int | String, **: Bool | Symbol)
+/// @expect.type.runtime (Int, ready: Bool)
 let widened = covariant((7, ready: true))
 
 // Admission equivalence does not erase declared reflection identity.

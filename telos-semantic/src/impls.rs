@@ -4046,9 +4046,11 @@ impl ConformanceIndex {
         let mut arguments = Vec::with_capacity(contribution.trait_ref.arguments.len());
         for &argument in contribution.trait_ref.arguments.iter() {
             control.step()?;
-            let applied = substitution.try_apply(store, argument);
-            control.poll()?;
-            let Ok(applied) = applied else { return Ok(None) };
+            let applied = match substitution.try_apply_controlled(store, argument, control, depth, peak) {
+                Ok(applied) => applied,
+                Err(crate::types::substitution::ControlledSubstitutionError::Formation(_)) => return Ok(None),
+                Err(crate::types::substitution::ControlledSubstitutionError::Stopped(stop)) => return Err(stop),
+            };
             let result = if collapse_surface {
                 collapse_idempotent_behavioral_surface_controlled(store, applied, control, depth, peak)?
             } else {

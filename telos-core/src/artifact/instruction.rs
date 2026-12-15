@@ -273,6 +273,7 @@ pub(crate) fn portable_from_chunk_instruction(value: Bytecode, pool: &Executable
         Bytecode::RestWindowLookup(operand0) => PortableInstructionV1::RestWindowLookup { operand0 },
         Bytecode::ReflectTupleCount => PortableInstructionV1::ReflectTupleCount {},
         Bytecode::ReflectTupleLookup => PortableInstructionV1::ReflectTupleLookup {},
+        Bytecode::ObserveSite(site) => return Err(site),
         Bytecode::GetDataProductSlot(operand0) => PortableInstructionV1::GetDataProductSlot { operand0 },
         Bytecode::InvokeConditional { arity, invocation } => {
             let descriptor = pool.conditional_invocation(invocation).ok_or(invocation)?;

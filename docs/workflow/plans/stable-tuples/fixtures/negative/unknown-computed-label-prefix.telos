@@ -1,3 +1,4 @@
 // Expected phase: semantic rejection.
 // Expected reason: known label after unknown computed label is not a fixed prefix (spec 02).
+/// @expect.diagnostic "type.return.mismatch"
 fn invalid(_ key: Symbol) -> (name: String, **: Bool) = ([key]: true, name: "A")

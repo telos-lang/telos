@@ -39,6 +39,10 @@ path = "tests/incremental.rs"
 name = "diagnostic-transport"
 path = "tests/diagnostic_transport.rs"
 
+[[test]]
+name = "stable-tuples-corpus"
+path = "tests/stable_tuples_corpus.rs"
+
 
 
 

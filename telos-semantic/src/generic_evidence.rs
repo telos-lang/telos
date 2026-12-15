@@ -1096,10 +1096,13 @@ fn try_substitute_generic_constraint(
     constraint: &GenericConstraint,
     substitution: &TypeSubstitution,
     store: &mut TypeStore,
-) -> Result<GenericConstraint, crate::types::substitution::TypeSubstitutionError> {
-    let term = |store: &mut TypeStore, term: &TypeTerm| -> Result<TypeTerm, crate::types::substitution::TypeSubstitutionError> {
+    control: &mut crate::types::outcome::DiscoveryControl<'_>,
+    depth: u64,
+    peak: &mut u16,
+) -> Result<GenericConstraint, crate::types::substitution::ControlledSubstitutionError> {
+    let mut term = |store: &mut TypeStore, term: &TypeTerm| -> Result<TypeTerm, crate::types::substitution::ControlledSubstitutionError> {
         match term {
-            TypeTerm::Canonical(ty) => Ok(TypeTerm::Canonical(substitution.try_apply(store, *ty)?)),
+            TypeTerm::Canonical(ty) => Ok(TypeTerm::Canonical(substitution.try_apply_controlled(store, *ty, control, depth, peak)?)),
             other => Ok(other.clone()),
         }
     };
@@ -1111,7 +1114,7 @@ fn try_substitute_generic_constraint(
                 trait_ref
                     .arguments
                     .iter()
-                    .map(|&arg| substitution.try_apply(store, arg))
+                    .map(|&arg| substitution.try_apply_controlled(store, arg, control, depth, peak))
                     .collect::<Result<Vec<_>, _>>()?,
             ),
         },
@@ -1151,18 +1154,26 @@ pub fn prove_constraint(constraint: &GenericConstraint, substitution: &TypeSubst
         };
     }
     let subst_constraint = if let Some(store) = context.store.as_deref_mut() {
-        match try_substitute_generic_constraint(constraint, substitution, store) {
+        use crate::types::outcome::{DiscoveryControl, DiscoveryStop};
+        use crate::types::substitution::ControlledSubstitutionError;
+        match try_substitute_generic_constraint(
+            constraint, substitution, store, &mut DiscoveryControl::new(&mut context.budget, &context.cancellation),
+            depth, &mut context.relation_peak_depth,
+        ) {
             Ok(constraint) => constraint,
             Err(error) => {
-                let message = format!("generic obligation specialization failed: {error}");
+                let stop = match error {
+                    ControlledSubstitutionError::Formation(error) => DiscoveryStop::InternalFailure(format!("generic obligation specialization failed: {error}")),
+                    ControlledSubstitutionError::Stopped(stop) => stop,
+                };
                 return match constraint {
-                    GenericConstraint::Conforms { .. } => {
-                        GenericObligationProof::Conformance(GenericConformanceProof::InternalFailure(message.into_boxed_str()))
-                    }
-                    GenericConstraint::Equivalent { .. } => {
-                        GenericObligationProof::Equivalent(GenericEquivalenceProof::InternalFailure(message.into_boxed_str()))
-                    }
-                    GenericConstraint::Subtype { .. } => GenericObligationProof::Subtype(RelationOutcome::InternalFailure(message)),
+                    GenericConstraint::Conforms { .. } => GenericObligationProof::Conformance(stop.into()),
+                    GenericConstraint::Equivalent { .. } => GenericObligationProof::Equivalent(stop.into()),
+                    GenericConstraint::Subtype { .. } => GenericObligationProof::Subtype(match stop {
+                        DiscoveryStop::Cancelled => RelationOutcome::Cancelled,
+                        DiscoveryStop::BudgetExceeded(report) => RelationOutcome::BudgetExceeded(report),
+                        DiscoveryStop::InternalFailure(message) => RelationOutcome::InternalFailure(message),
+                    }),
                 };
             }
         }
@@ -2058,9 +2069,17 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                         failure_proofs.push(GenericConformanceProof::Blocked(BlockReason::SuppressedDependency));
                         continue;
                     };
-                    let Ok(arguments) = rule.trait_ref.arguments.iter().map(|&argument| impl_bindings.try_apply(store, argument)).collect::<Result<Vec<_>, _>>() else {
-                        failure_proofs.push(GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
-                        continue;
+                    let arguments = match rule.trait_ref.arguments.iter().map(|&argument| {
+                        impl_bindings.try_apply_controlled(store, argument,
+                            &mut DiscoveryControl::new(&mut context.budget, &context.cancellation),
+                            discovery_depth, &mut context.relation_peak_depth)
+                    }).collect::<Result<Vec<_>, _>>() {
+                        Ok(arguments) => arguments,
+                        Err(crate::types::substitution::ControlledSubstitutionError::Formation(_)) => {
+                            failure_proofs.push(GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
+                            continue;
+                        }
+                        Err(crate::types::substitution::ControlledSubstitutionError::Stopped(stop)) => return stop.into(),
                     };
                     let instantiated_trait_ref = TraitRef::new(rule.trait_ref.declaration.clone(), arguments);
 
@@ -2549,6 +2568,50 @@ mod refinement_tests {
         assert_eq!(run(None, Some(&surfaces), Some(&rules)), blocked);
         assert_eq!(run(Some(&index), None, Some(&rules)), blocked);
         assert_eq!(run(Some(&index), Some(&surfaces), None), blocked);
+    }
+
+    #[test]
+    fn generic_obligation_specialization_preserves_operational_substitution_stops() {
+        use crate::types::outcome::BudgetKind;
+        use crate::types::store::TupleTypeElement;
+        let mut store = TypeStore::new();
+        let t = parameter(&mut store, "ControlledObligation", 0);
+        let TypeData::Parameter(p) = *store.get(t) else { unreachable!() };
+        let concrete = store.nominal(declaration("ControlledObligationValue"));
+        let pair = |store: &mut TypeStore, ty| store.tuple(Box::new([
+            TupleTypeElement { label: None, ty },
+            TupleTypeElement { label: None, ty },
+        ]));
+        let pattern = pair(&mut store, t);
+        let pattern = pair(&mut store, pattern);
+        let expected = pair(&mut store, concrete);
+        let expected = pair(&mut store, expected);
+        let constraint = GenericConstraint::Equivalent {
+            left: TypeTerm::Canonical(pattern),
+            right: TypeTerm::Canonical(expected),
+        };
+        let mut subst = TypeSubstitution::new();
+        subst.bind(p, concrete);
+        let cancel = CancellationToken::new();
+        let mut run = |budget| {
+            let mut context = ConformanceProofContext::new(None, None, None, None, None, None, Some(&mut store))
+                .with_budget_and_cancellation(budget, cancel.clone());
+            let proof = prove_constraint(&constraint, &subst, &mut context);
+            (proof, context.budget.steps_taken)
+        };
+        let (proof, consumed) = run(QueryBudget::default());
+        assert!(matches!(proof, GenericObligationProof::Equivalent(GenericEquivalenceProof::Proven)));
+        assert!(consumed > 1);
+        for limit in 0..consumed {
+            let (proof, steps) = run(QueryBudget::new(limit));
+            assert!(matches!(proof, GenericObligationProof::Equivalent(GenericEquivalenceProof::BudgetExceeded(report))
+                if report == BudgetReport::new(BudgetKind::Steps, limit, limit + 1)));
+            assert_eq!(steps, limit + 1);
+        }
+        cancel.cancel();
+        let (proof, steps) = run(QueryBudget::default());
+        assert!(matches!(proof, GenericObligationProof::Equivalent(GenericEquivalenceProof::Cancelled)));
+        assert_eq!(steps, 0);
     }
 
     #[test]

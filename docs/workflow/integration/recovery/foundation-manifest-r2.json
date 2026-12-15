@@ -1,0 +1,1841 @@
+{
+  "source_head": "f35a3c46dfb5e898a9ea6fa17cf15d927de165ea",
+  "previous_checkpoint": "af08b1a2f71b954680ccd7c632b6d542751f5950",
+  "interception_archive": "7014525eb0466cf03926f45541703807e5040bd7",
+  "classification": "non-atomic working snapshot; no qualification inferred",
+  "excluded_prefix": "research/paper/typed-interception/resources/",
+  "latest_receipts": [
+    "docs/workflow/integration/recovery/receipts-r2/telos-neg-classifier-control-build.jsonl",
+    "docs/workflow/integration/recovery/receipts-r2/telos-neg-classifier-control-unit.log",
+    "docs/workflow/integration/recovery/receipts-r2/telos-neg-classifier-control-integration.log",
+    "docs/workflow/integration/recovery/receipts-r2/telos-neg-recursive-control-build.jsonl",
+    "docs/workflow/integration/recovery/receipts-r2/telos-neg-recursive-control-unit.log",
+    "docs/workflow/integration/recovery/receipts-r2/telos-neg-recursive-control-integration.log"
+  ],
+  "files": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "mode": "100644",
+      "bytes": 7661,
+      "sha256": "6eb0de8cef05f56f8cd41af19da0fdcfcb9ea943e450a77f1831eb52f0b06512",
+      "blob": "0876ebcb05029465898bb6c880fe3e6525851fc3"
+    },
+    {
+      "path": "artifacts/universe.telosc",
+      "mode": "100644",
+      "bytes": 42940325,
+      "sha256": "b5ac6ea6828ccd9a981582b7465b093cad0036598f8a8536c26cee77ad0b02da",
+      "blob": "51059ed8601293dc14df071351c6e6118cceb0a6"
+    },
+    {
+      "path": "docs/decisions/README.md",
+      "mode": "100644",
+      "bytes": 32618,
+      "sha256": "60c30903e060b964f7eedadb5b6201eeb549b110bd37dc8122e2259beeb81b18",
+      "blob": "3e5a956d87f835e17827cefb726f003153708b15"
+    },
+    {
+      "path": "docs/decisions/accepted/0110-class-subclassability-is-opt-in.md",
+      "mode": "100644",
+      "bytes": 3288,
+      "sha256": "a4993068b47a0f46588293a8ca818a58711d0d434f3985f1c8ec07cb83ee9722",
+      "blob": "03b44442ca771a2eb35054fb21fe9580fc1ce5a5"
+    },
+    {
+      "path": "docs/decisions/accepted/0111-stable-tuples-single-ordered-product.md",
+      "mode": "100644",
+      "bytes": 4036,
+      "sha256": "af786718239389b71e892d15d36b96156e8cd2fa09107c2339f8c3619df65fdb",
+      "blob": "4573db78c449f1b33e256f78ac8ecfe419f79d56"
+    },
+    {
+      "path": "docs/spec/arch/semantic/foundations/relation-outcomes.md",
+      "mode": "100644",
+      "bytes": 79388,
+      "sha256": "4dd7abf76ec1946f5f23ed097673cbfa4f1b1d954ad4987a4339201b1f984b74",
+      "blob": "0d229972bc004947f121235839a10b5d5f413c7e"
+    },
+    {
+      "path": "docs/spec/decisions/0001-class-subclassability-is-opt-in.md",
+      "deleted": true
+    },
+    {
+      "path": "docs/spec/lang/callables/arguments.md",
+      "mode": "100644",
+      "bytes": 27695,
+      "sha256": "58a49fd0662e6d565e218652d21e58621097d09eb92e20d0d1e28b83ea5111b2",
+      "blob": "1ab78a69e45b093ad9af3fcd8ed7cd9eb0239f94"
+    },
+    {
+      "path": "docs/spec/lang/callables/closures.md",
+      "mode": "100644",
+      "bytes": 12989,
+      "sha256": "6826a18ad91cc050fddf80cd684a6122eb8bdf844bc3c24a93b861d1df59beb2",
+      "blob": "3c8220401eacca08d9a31de3f10690b3df3b8dd4"
+    },
+    {
+      "path": "docs/spec/lang/typing/tools/validate_registry.py",
+      "mode": "100755",
+      "bytes": 8274,
+      "sha256": "5c9cc3ba92be38e5a41b54f02511f83f2ada28172dce88d97c999a16e10ba1a9",
+      "blob": "74c39026f2846eb442768d7f0b3a57a236cbca22"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/foundation-receipt-verification.json",
+      "mode": "100644",
+      "bytes": 135,
+      "sha256": "2b7f7d7268356796c5a5eaedd21d08efefb7913bddd8f19c77df6dc6bc1e5a72",
+      "blob": "6f746b02d43898cbb1ee9a0b6db06e2b73ef8a84"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/receipts-r2/telos-neg-classifier-control-build.jsonl",
+      "mode": "100644",
+      "bytes": 93785,
+      "sha256": "dac7f0a25b68dfae90d172d878ca8cd0fe84fa5d17b86f0db709e15608280905",
+      "blob": "1843169a6186ea9f00a254ff4d128ad8abcfaf8e"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/receipts-r2/telos-neg-classifier-control-integration.log",
+      "mode": "100644",
+      "bytes": 21286,
+      "sha256": "e362eade40746fb9aa8cdc1d84e95255dfe531a6e3c2c84dd55a03faf463ff70",
+      "blob": "06bea31d9c240c735d753f4d4d09a0f041c4de7a"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/receipts-r2/telos-neg-classifier-control-unit.log",
+      "mode": "100644",
+      "bytes": 18096,
+      "sha256": "d632f140fa86ec524fbc22d176124d54040a3cdecb5fcb3ee4703ff2baa5ca54",
+      "blob": "ac0f1397a66cdfd80181942acfb0c6d4dd4578ef"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/receipts-r2/telos-neg-recursive-control-build.jsonl",
+      "mode": "100644",
+      "bytes": 93783,
+      "sha256": "ff79689803b5699ce70999a6ba078fefbb580fbcfb17fbce4a86c370cca18c91",
+      "blob": "55eff9b76843c38d7cbd505ae64fb5fd27e4e673"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/receipts-r2/telos-neg-recursive-control-integration.log",
+      "mode": "100644",
+      "bytes": 21286,
+      "sha256": "5cbc787e6fe532169d0f2e9aa005b81f3f98921b7dc3e258ce6a3dd37bea33f5",
+      "blob": "09c424830275b69264f25e2edfd9f3dad9b65b77"
+    },
+    {
+      "path": "docs/workflow/integration/recovery/receipts-r2/telos-neg-recursive-control-unit.log",
+      "mode": "100644",
+      "bytes": 18003,
+      "sha256": "b40cd822a8bb0e72ae643b64f8cbf2bd52ff33b9f8a8201c216df4b9d7f92ecd",
+      "blob": "53971980dc779258bcee38bf793af60e3f2a034e"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/artifact-roundtrip/consumer/src/main.telos",
+      "mode": "100644",
+      "bytes": 1077,
+      "sha256": "abd3b2273f0dd5a1ad3796cad2275547bab38a078624cbb9847d99a914fba9b6",
+      "blob": "94895b8e0cfffc5d58c937d2d9973b394b811fb5"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/negative/closed-target-extra-label.telos",
+      "mode": "100644",
+      "bytes": 251,
+      "sha256": "450791429c2071085bfb7fafbd3ff560ccc2a29cb8c59a2c871d9ff0fa6cf189",
+      "blob": "0876a2e884a47ce9bd0af2e71346590b03d007f5"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/negative/duplicate-fixed-label.telos",
+      "mode": "100644",
+      "bytes": 210,
+      "sha256": "b684dba4346fa4d5d373d52e4cfcebe0c428ef7ccda89668a110ee4d984aa886",
+      "blob": "5d3d7e0dff2b43d656aafefa6b690be28c9c487e"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/negative/float-index.telos",
+      "mode": "100644",
+      "bytes": 216,
+      "sha256": "4c122f5a78d44c691322851ad32d774d7d1608fae04087950a753ed427b2c8ce",
+      "blob": "05816823af8d40be215801f8ab5cb7d8062305f5"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/negative/immutable-ordinal.telos",
+      "mode": "100644",
+      "bytes": 209,
+      "sha256": "feae7a174bc1db418d6314f29d354e2d34070f75a2e2119bfac5f59f11816e80",
+      "blob": "854088cd777dab249a9726bad4c805208cc4540f"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/negative/impossible-integer-lookup.telos",
+      "mode": "100644",
+      "bytes": 209,
+      "sha256": "56e23d1ed300f3deeb97edcc5a1edd9337afdeb52dad0cf50312ad280bac92e4",
+      "blob": "92c51d09762d89b071abce8d0eea718b210a9327"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/negative/impossible-symbol-lookup.telos",
+      "mode": "100644",
+      "bytes": 222,
+      "sha256": "09c79c623dc4f57f8e9b55a71f41d61872c8a1bbf21bbe2a90203cbc4418590b",
+      "blob": "3e455e08e45bf79eab1ba73951d62b0a10b5c222"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/negative/incompatible-tail-payload.telos",
+      "mode": "100644",
+      "bytes": 245,
+      "sha256": "46af14da8c51b24144361b547ef8783f71dbcd35eca78b3c04b8d395ccb5be93",
+      "blob": "82523b2d916d49138b20e508921683546fdc1d1a"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/negative/missing-required-label.telos",
+      "mode": "100644",
+      "bytes": 262,
+      "sha256": "54ec35c02a88851f0d7adcae2612e643c3815b8ad0b898fb2cfe51dcfe04a745",
+      "blob": "beeaa49cdac28241d5d9c443c8efdd07a1294f1b"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/negative/positional-projection-of-open-tail.telos",
+      "mode": "100644",
+      "bytes": 232,
+      "sha256": "f7ae0b46d048f87c023ffdf2d84e5a8ffb5e131ff05b892e3fbe654f6e173f7a",
+      "blob": "8e054ef28f2b354b000afba4c9bd42eb684f39f1"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/negative/reordered-label-subtyping.telos",
+      "mode": "100644",
+      "bytes": 271,
+      "sha256": "cc0e12dbca0e153f129ff0f6c95f93eb2b923461176ef589869cb5d6a390e71f",
+      "blob": "8e2959b1ba01ea7ec01b0ebc95c36c47eb92edfb"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/negative/reordered-union-projection.telos",
+      "mode": "100644",
+      "bytes": 297,
+      "sha256": "ac4a198ab2c632b54c7edb85196876c72a687959a5f2fd3ac38fe5a7988601cd",
+      "blob": "23e20fed31e7c7aa40bf67a73753a99787930491"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/negative/unknown-computed-label-prefix.telos",
+      "mode": "100644",
+      "bytes": 260,
+      "sha256": "8bac86e703a8006432a3e80830756a4b2205e130066eeb204a152adb99e0349e",
+      "blob": "3c143116571d934b12c128dd38682a313d7cfe7a"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/negative/unknown-expansion-prefix.telos",
+      "mode": "100644",
+      "bytes": 234,
+      "sha256": "3e4727aaed626cedda9241b0a24b1b883baa0d019b094874e0ae8fe8b8f4093f",
+      "blob": "fb093d3c7be24c04fbe6a271bc0940efd1868f9f"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/negative/unstable-ordinal.telos",
+      "mode": "100644",
+      "bytes": 317,
+      "sha256": "fab5163e002137b50795cfebe29cdd6cba62e68ea750cdc93cdf30c70f701b4e",
+      "blob": "70041d857c6ec5639b084b2dc04075f6598ad0f7"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/optimization/tuple-fusion.telos",
+      "mode": "100644",
+      "bytes": 1981,
+      "sha256": "d208586536982ba43c5500057e8c2cb5fc5305fa3e291c61a723fbc3b3c38dae",
+      "blob": "bd2450e1adbf4746680507144f3a5f8e45a9f219"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/runtime-failures/duplicate-computed-label.telos",
+      "mode": "100644",
+      "bytes": 503,
+      "sha256": "b5e34518e7942ec4889d732f6e394f297bc756b10e4730b012e7efafc71125ce",
+      "blob": "cbfbe6efec53c302089855e408a04c7335be2571"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/runtime-failures/duplicate-expansion-label.telos",
+      "mode": "100644",
+      "bytes": 295,
+      "sha256": "37b27f74de60a24e357c7d9f47747e1813e2472f55d2ffdc45cdf98c76de52b2",
+      "blob": "7113d277c23099feef474a1e55a6fc9d6b5823b4"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-construction.telos",
+      "mode": "100644",
+      "bytes": 2141,
+      "sha256": "b95c75e99594146c926837dac73de34b91f84508a9cb51805141de7a5778d5c6",
+      "blob": "7d569ea1e3bb50e80523baf67becd4ae538e8799"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-escape-and-forwarding.telos",
+      "mode": "100644",
+      "bytes": 1800,
+      "sha256": "fecd629827191275826bf0670af320017b74a0ddd4f225d0f00400959f4bcae7",
+      "blob": "bb215e6c175e8fa4b3701d65362d07d4223d661b"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-evaluation-order.telos",
+      "mode": "100644",
+      "bytes": 1669,
+      "sha256": "87ca1d1b008d7ae55144a7e5c94c5e64608cbcef14605e78965ff96f643f4c80",
+      "blob": "edb1690095935744694467b41d582b6a4c7d6970"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-extreme-coordinates.telos",
+      "mode": "100644",
+      "bytes": 1521,
+      "sha256": "5849895aa82e13d13af6844313a415ec862fc8ff9d5ade36bbfb2a1da06c8a9a",
+      "blob": "30c79e2849684247512b25c1686e7bb653dd719c"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-key-authority.telos",
+      "mode": "100644",
+      "bytes": 2740,
+      "sha256": "a5db13c34bad09c3f531517d55170da4e685ca74eec1f2002766637181eb181e",
+      "blob": "a6168ae4970298e3896d791433bca09ac262a28e"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-lookup.telos",
+      "mode": "100644",
+      "bytes": 5168,
+      "sha256": "1c1a875fc69c23866239146fe007c2199ebb54c7a066595bc38f52e1d99721cb",
+      "blob": "29dc90f0e1974f74d96163e6fa7edd9ede62c46e"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-option-results.telos",
+      "mode": "100644",
+      "bytes": 2921,
+      "sha256": "87539d8d235a1bfc8bbbd2651817a20608b33f4c8df191d2222284f22513f6fa",
+      "blob": "770f01f800e39f1ec76f9e4d6728c9656f649a00"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-reflection-sequences.telos",
+      "mode": "100644",
+      "bytes": 1688,
+      "sha256": "bdcb68bcf89728c7309df6f9b2386a63619315ddb8345b57ec9454ca73289909",
+      "blob": "cc2f3a62f3b52a31cc9fd4d9143feaf567e4f716"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-rest-capture.telos",
+      "mode": "100644",
+      "bytes": 2027,
+      "sha256": "de97520b662ada938a12f658b5d5d65b660f4e9f1edf9c3cc601297375532cdb",
+      "blob": "3c9cdde4c2f01a8ab92c56ba534f3799f38c833a"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-slicing.telos",
+      "mode": "100644",
+      "bytes": 3620,
+      "sha256": "3ee1e1c0d9473f9048497f28feaa52f48ea276194b22ba61ed7f3d4cb811c2f1",
+      "blob": "83f38fcd6c17b865142c6507beebcee9f09a8542"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-static-construction-keys.telos",
+      "mode": "100644",
+      "bytes": 792,
+      "sha256": "838ac54f58eb0126dff8d2744e007619ecb8c9a8c045b284ee4a79b70db450da",
+      "blob": "133c113ff39f55c624a5b5eec02bdcaacada5bff"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-static-evaluation.telos",
+      "mode": "100644",
+      "bytes": 2312,
+      "sha256": "3d66c443ddd4dbc9f59554413e6ff91bfecea7a61d2ff8a398e489fb4c5eec22",
+      "blob": "2d831a74a07ae51c734acbbe3dc78b02b9c62f5f"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-structural-projection.telos",
+      "mode": "100644",
+      "bytes": 1918,
+      "sha256": "2ffbd3a2ffb8bdcdb44b68bdd9675002a78ac04dac0cee387abc45a679f0185e",
+      "blob": "ab447c484023b2829e35f05381710903dab91fbf"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-subtyping.telos",
+      "mode": "100644",
+      "bytes": 1582,
+      "sha256": "e121eb3e8b01ebc89d1accab6292c209ce20408725beb91a24081ddcadbcc7b4",
+      "blob": "7622c2d5ad096143f39974699364c0b152b8a05d"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-union-receivers.telos",
+      "mode": "100644",
+      "bytes": 2873,
+      "sha256": "47f924a0e781c0556c5f069f9f09b1c29224940a305c5f75ecb7cdc4350e7e57",
+      "blob": "23626dad78d5157e5fa329c29312a18cdc8c6bf4"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-variadic-lanes.telos",
+      "mode": "100644",
+      "bytes": 1508,
+      "sha256": "a42111a6112b4eddcd9b5e9314fd82dfc92110e32193b24c4d9f90100319d882",
+      "blob": "68c302aa6b5c09fa06593c5350d2f97a1d943ff7"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/impl-plan/stable_tuples_codebase_soundness_memory_retirement_plan.md",
+      "mode": "100644",
+      "bytes": 88489,
+      "sha256": "62e8e132fffa9d6796ba8fa6d4e3886007de808326101b1d4102f3e2a70f3c1e",
+      "blob": "1b5411e269aa8d8b365d1ef8282a9111a5bf271d"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/impl-plan/stable_tuples_integration_perf_schema_release_plan.md",
+      "mode": "100644",
+      "bytes": 78900,
+      "sha256": "168797fc70302d4d15c9d88e962d835de889bc904188702f947edb6f4e0ae9d5",
+      "blob": "2981c369ac06ee14b883c882c1bd41c2a58d0f57"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/impl-plan/stable_tuples_master_implementation_plan.md",
+      "mode": "100644",
+      "bytes": 64498,
+      "sha256": "d060989815c42d77651352fa5965856c31f8be73c381c040696402bd9252f67d",
+      "blob": "484dfed935fc582c6d968d63ba64bae0f1b8a4e8"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/impl-plan/stable_tuples_physical_runtime_fusion_optimizer_plan.md",
+      "mode": "100644",
+      "bytes": 93900,
+      "sha256": "abdddf16e076d27ce1bfde880ba155c65c1bd424d310b3b1e1facf0c77ea669f",
+      "blob": "8c3ba910d248898bc2a537aae035e3172b860470"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/impl-plan/stable_tuples_semantic_api_pack_qualification_plan.md",
+      "mode": "100644",
+      "bytes": 82976,
+      "sha256": "7e3e1ac998e44329461fb5f12044fb1e60ef15142c5b436a9b835c415aae37f9",
+      "blob": "f9183ef08fec4ed0ab423fd66237dc9626b6f003"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-associated-domains-rest/README.md",
+      "mode": "100644",
+      "bytes": 4694,
+      "sha256": "68d52b11e4671e600c3912c18846474cd7ace3a5416ea8df1d8d386bf1185bfc",
+      "blob": "344e2e08c347c0e038cef411023a6ce42ba2ae44"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-associated-domains-rest/SHA256SUMS",
+      "mode": "100644",
+      "bytes": 1469,
+      "sha256": "7908076fde0a3e8ec284d82b62d4bd30b3685f350813e902afdc98dd64009351",
+      "blob": "ea061d426fdb991a28abb848e2ef52f4f4e7427d"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-executable-scalar-candidates/README.md",
+      "mode": "100644",
+      "bytes": 884,
+      "sha256": "e5ee460165480e0943dd67aacf21f183cc8c3be2b73e388c9cea7bbc195b2e01",
+      "blob": "4c2816457304ca72df06498224642aacdcdc5b2f"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-executable-scalar-candidates/SHA256SUMS",
+      "mode": "100644",
+      "bytes": 527,
+      "sha256": "f89242dd8d9219532a078912c2e92c980e65f60eb8c12b4dd5f547bd9eb40571",
+      "blob": "4aafff6d4ec73124c373bb5289b7516c8d312e17"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-explicit-static-generic-calls/README.md",
+      "mode": "100644",
+      "bytes": 5824,
+      "sha256": "33688c37a204e2b2491c90b2e3fa6c9a9aa08e5f4deabd91c1e78d6e2f137ddf",
+      "blob": "fd9d74ee055162b63c4278c8e4beb99f6476a0d1"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-explicit-static-generic-calls/SHA256SUMS",
+      "mode": "100644",
+      "bytes": 763,
+      "sha256": "ab60a7467bd1cfc3350849351f2443ea126427319c479592b32e9fbe2b5e5d7a",
+      "blob": "ef70097850af84645caacb1c5bc107e511e8d418"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-explicit-static-generic-calls/corpus-results.txt",
+      "mode": "100644",
+      "bytes": 3436,
+      "sha256": "48a3564e9eaf7ee6381c48945a858c876ecbb8968dac930ae5540e27bbeb5172",
+      "blob": "330d4f8656dcf3fa70f0230f747e8e4c09b30c0f"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-mixed-expansion-provenance/README.md",
+      "mode": "100644",
+      "bytes": 3373,
+      "sha256": "a4577916604036337104159c83166947b0bc90c2ad95364cf1967459788a56c0",
+      "blob": "f9302299468f338c8c9e199b98179fc43bedc75c"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-mixed-expansion-provenance/SHA256SUMS",
+      "mode": "100644",
+      "bytes": 613,
+      "sha256": "a1b7f83ff949259c38d0c1d95ec519103636d132043b95051cbc3ef23ac4890c",
+      "blob": "189b0142bd8723fd937570b923eedab2dacbd0d2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-mixed-expansion-provenance/corpus-results.txt",
+      "mode": "100644",
+      "bytes": 3436,
+      "sha256": "fab5923baeb94bdf2852898087d7ab6cbc02833ecce8cdbf12bdac897d778406",
+      "blob": "b66bdeb20bd19406d8e2746110bf9b25d0d295d3"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-mixed-expansion-provenance/mixed-expansion.telos",
+      "mode": "100644",
+      "bytes": 434,
+      "sha256": "c2310a62b3dc938a778e25cc818051c76ae81f72b5bc748b6fecb77ab8e6db05",
+      "blob": "b77d4b7cd9c359ef715bcbe37c9ed7710262070b"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-pack-authority/README.md",
+      "mode": "100644",
+      "bytes": 3813,
+      "sha256": "1a71c657cda6fa72448ad375c8391bd4e181160d22c030cae03f3eb698e55fe9",
+      "blob": "9ef255f97459354f178095d3a7d5022b517ed015"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-pack-authority/SHA256SUMS",
+      "mode": "100644",
+      "bytes": 1266,
+      "sha256": "30e62e9120b5e5ddcd9e3dba14e43b878e65b0dafa320bbef75bf2202986aa6e",
+      "blob": "621b2db00433c2fedb4408b050c8ff12271dea38"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-pack-forwarding/README.md",
+      "mode": "100644",
+      "bytes": 3896,
+      "sha256": "04e22f0077a016bcfa4dc1688a58122cbea41aa81754a0ab6bc842c530041bdd",
+      "blob": "5912b4f725a1d0331dde02304248fc1d52f6917b"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-pack-forwarding/SHA256SUMS",
+      "mode": "100644",
+      "bytes": 912,
+      "sha256": "58783d38716282a573387c454f0ced936100a771464d30aa5ea5d8e7ddae9ad0",
+      "blob": "50712e4e753b0c9b8718a73be1f1fe4bdbfd92c3"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-portable-scalar-argument-evidence/README.md",
+      "mode": "100644",
+      "bytes": 6216,
+      "sha256": "5bbf516de7a0109433c5acdf00772a1a859ce8231c75898a2e982838d7714904",
+      "blob": "3364e9a6a0591e42f3b841f29f99567c42100d6a"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-portable-scalar-argument-evidence/SHA256SUMS",
+      "mode": "100644",
+      "bytes": 546,
+      "sha256": "95d7e7f7479b13a3af5b7ea4e64c78b68b00dcc9aa4022ced4b65622f9819a51",
+      "blob": "606129d1ea64bab908ffaa838075b9bf766f54ef"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-range-constant-authority/README.md",
+      "mode": "100644",
+      "bytes": 4377,
+      "sha256": "0f17c42d9d80b51a170fecad6f72a558b247528718ce4a8bba0dffa1f93b7042",
+      "blob": "046cf71cc2f7dc7ba6368c60f6499cc7406cc168"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-range-constant-authority/SHA256SUMS",
+      "mode": "100644",
+      "bytes": 1253,
+      "sha256": "8c22249798edc0ab223bded5b06562cf783d5a4cc05873ef45c94f3fdcb77160",
+      "blob": "c6daccba57ca287b4bdfdbd848790bd4ff75ac6d"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-range-constant-authority/scratch-path.txt",
+      "mode": "100644",
+      "bytes": 28,
+      "sha256": "736f23d241b713efec4f1ad5635a492b8b1761128d701485d581853b98c798c1",
+      "blob": "b6df0c86a597646676f14fc94eec944ff568054a"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-range-metadata-admission/README.md",
+      "mode": "100644",
+      "bytes": 4397,
+      "sha256": "77a156095e218dd2a1a8b273efcc1decd7dd5189f7b2d49968eb7f69033c3a88",
+      "blob": "3b683888b987ca1fd9dd0a64848cb5d304192a14"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-range-metadata-admission/SHA256SUMS",
+      "mode": "100644",
+      "bytes": 878,
+      "sha256": "9b98ae2b0baee2cd8ae87dab029e13f154f520864467249262f814c8a14a6bda",
+      "blob": "09e4d94d622a603bfb7aeb7c331b151f559d1104"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-range-metadata-admission/scratch-universe-path.txt",
+      "mode": "100644",
+      "bytes": 29,
+      "sha256": "c67ada1dba8a3e6659eb0bbc11c926c83816fe4731e7c65a2ca9e322976f4707",
+      "blob": "aa6eda32895880a7577779d6264b8ed0c6caa453"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-range-static-value-graph/README.md",
+      "mode": "100644",
+      "bytes": 4799,
+      "sha256": "4a9e5c7dd7ad61b31188145f9a65eb4e71017889108ffbd3afcece1f05b4f843",
+      "blob": "8863a20295f5d4cff16400884fa2d9ffa9b19e9d"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-range-static-value-graph/SHA256SUMS",
+      "mode": "100644",
+      "bytes": 1127,
+      "sha256": "cd07ec5a5d1001ef8885befade2a4830f935f81bffa9395fb44b83ba390c5828",
+      "blob": "58afa846a8ca04d6402eba3abe7e9b27320c4b2f"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-range-value-kernel/README.md",
+      "mode": "100644",
+      "bytes": 5649,
+      "sha256": "d0ebd3c1385627e5f1550bea4f69f89d6fce693aa8f565d03da71ca30d77b026",
+      "blob": "c5f54915ef5dcafe88cb5d4f23dcec93983744e1"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-range-value-kernel/SHA256SUMS",
+      "mode": "100644",
+      "bytes": 711,
+      "sha256": "5a3a5a58f2cf6ce3e0d362424cfaa252d4237b5f0aad783eabb0c00c83c46f3f",
+      "blob": "a6fb28f6ad1df4914cd50ece511c01c7a6a94f7c"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-rest-expansion-runtime-key/README.md",
+      "mode": "100644",
+      "bytes": 6232,
+      "sha256": "64de548732707aa69ec4014492c2eca35c70f5fead5cfa71c3d304178db97040",
+      "blob": "5dcfdbdfc5472f745150209ed27e532b3ae20b3b"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-rest-expansion-runtime-key/SHA256SUMS",
+      "mode": "100644",
+      "bytes": 867,
+      "sha256": "4dfa9801e4440cfcc45684bc34fc5e98d6073d0180950098067acd072deb4b65",
+      "blob": "81ce2827b0bbcda9493e2de9ceeac3bb74c7d14d"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-rest-expansion-runtime-key/corpus-results.txt",
+      "mode": "100644",
+      "bytes": 3436,
+      "sha256": "fab5923baeb94bdf2852898087d7ab6cbc02833ecce8cdbf12bdac897d778406",
+      "blob": "b66bdeb20bd19406d8e2746110bf9b25d0d295d3"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-scalar-argument-authority/README.md",
+      "mode": "100644",
+      "bytes": 6674,
+      "sha256": "37ede8593ae5caaa83344ef57516858513ab27616484caffabd70ba4a19396d4",
+      "blob": "8625b8b1379ae4f14ed3a1d4843d5c12e22daecd"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-scalar-argument-authority/SHA256SUMS",
+      "mode": "100644",
+      "bytes": 613,
+      "sha256": "8b88dcc8f7be38c29e93ad1c7d78fa15d76958be0eab1113ef94c961437f970b",
+      "blob": "cd3b6b4a0b806e7e70eb995947099761c480f98f"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-scalar-operand-flow/README.md",
+      "mode": "100644",
+      "bytes": 1721,
+      "sha256": "c3bd69922d88f8c6f19f798986e0fd45f5b01aa9c486c25b7e38a13f4051a410",
+      "blob": "4804978b31a668784132d9cdc1c40c83fbd7b6f1"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-scalar-operand-flow/SHA256SUMS",
+      "mode": "100644",
+      "bytes": 351,
+      "sha256": "fe963080963f453c2d0a91e4ef691fabc77e447ccd31f0894957cfd03f2024b3",
+      "blob": "0c330aad50ed29bb6a0313223db0969c8255770f"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-scalar-runtime-consumption/README.md",
+      "mode": "100644",
+      "bytes": 5905,
+      "sha256": "d440347367116a883773936c13412dfbcb92787ca3ab3c9c23358af8042f9060",
+      "blob": "5ccb24daeb37e02fe99a6cbc733bac38c6501755"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-scalar-runtime-consumption/SHA256SUMS",
+      "mode": "100644",
+      "bytes": 1175,
+      "sha256": "517290aad14afaa5a20eeb38566c50a3785103661a72d0f2d171aa1b4d442c55",
+      "blob": "ed5bdfc92b302f0899527987269a8a842d319cb4"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-scalar-runtime-consumption/final-corpus-results.txt",
+      "mode": "100644",
+      "bytes": 3436,
+      "sha256": "48a3564e9eaf7ee6381c48945a858c876ecbb8968dac930ae5540e27bbeb5172",
+      "blob": "330d4f8656dcf3fa70f0230f747e8e4c09b30c0f"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-scalar-runtime-consumption/initial-corpus-results.txt",
+      "mode": "100644",
+      "bytes": 3436,
+      "sha256": "48a3564e9eaf7ee6381c48945a858c876ecbb8968dac930ae5540e27bbeb5172",
+      "blob": "330d4f8656dcf3fa70f0230f747e8e4c09b30c0f"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-sccache/README.md",
+      "mode": "100644",
+      "bytes": 2928,
+      "sha256": "25965ce0f7d77bb6ccaae706a2e958ef4c2a532291f064947bf333ab5801f4b8",
+      "blob": "73c5a5715c9901b8e0c1e8a1bee791eee291cfca"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-sccache/SHA256SUMS",
+      "mode": "100644",
+      "bytes": 737,
+      "sha256": "e2ca7c2c39d6340366bb28bc56a5349daa22024225ca8c8dbac731e672de036c",
+      "blob": "c4c44f953a76305ed9cc39a2d48f6cf1d07a32c2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-sccache/build-environment.txt",
+      "mode": "100644",
+      "bytes": 1787,
+      "sha256": "267b8651c3f2c30dd8cbd7b733329c32bbb73ae3703f22cfa09fbc362b3e7400",
+      "blob": "36ac25b7d9de862d67cf41390197f3dbefa71bfb"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-sccache/corpus-results.txt",
+      "mode": "100644",
+      "bytes": 3437,
+      "sha256": "8a19f9d65ebd6116d1208f405332cef8909e404a7bcdfe6e2ea581a901163151",
+      "blob": "37c042b7d626b6758d3b7c6418dd68ce6b9a1e42"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-static-lanes/README.md",
+      "mode": "100644",
+      "bytes": 3293,
+      "sha256": "c33f43a2cc0b0213483e5ed94cf254fbe5052860aa8a55c266e0dd94e9b2a553",
+      "blob": "fd21d649f61f65aad9203417f305d59f625fc794"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-static-lanes/SHA256SUMS",
+      "mode": "100644",
+      "bytes": 1243,
+      "sha256": "6d7b1cbe6cd22c167b40577d9114400ad400c4132fb60079504564731cc71e2b",
+      "blob": "4470583bc78d020e81367e9e1ddf837c3441c4a2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-static-option-unions/README.md",
+      "mode": "100644",
+      "bytes": 6415,
+      "sha256": "3f3efd0d5d50332c99881613ad43faec6998efb4be780dd9a2ed3f86c86e1667",
+      "blob": "21697f1f41f0c99984de8827a69aa9904ac6a3a5"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-static-option-unions/SHA256SUMS",
+      "mode": "100644",
+      "bytes": 904,
+      "sha256": "2ba20709913c5f6a956b20077d34666d7ad47b418f1b09691f601e97fa563903",
+      "blob": "fa83b3bb5b7b186af406dc015239baa5a51737ae"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-static-option-unions/corpus-results.txt",
+      "mode": "100644",
+      "bytes": 3437,
+      "sha256": "ce632b3a5f280d148459e4d3b53bf8a5b2bdca4ac6fc288c64f7493d3d923cff",
+      "blob": "413f47d60a667aec7dba42022377ff111d678b48"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-static-option-unions/telos-stable-union-oracle-int.json",
+      "mode": "100644",
+      "bytes": 104,
+      "sha256": "4ceac8b3031baa4fee40c22e4d13a9e8c527b33db9c3abc9f6d5b834d7018408",
+      "blob": "171ff9e593c3e368b0eccf500f13f0a4b0e0ec8f"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-static-option-unions/telos-stable-union-oracle-symbol.json",
+      "mode": "100644",
+      "bytes": 101,
+      "sha256": "23d913d8e71ea36046ecf30e748e178e88803a0a3962f74f1f9cc7283430814b",
+      "blob": "ecb0ce82cad76b21c4abdb97a4106da6f07bb7ef"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-static-option-unions/telos-stable-union-oracle.json",
+      "mode": "100644",
+      "bytes": 105,
+      "sha256": "ded48d9216c56f7d9a0be112cccf68642923a228d16933b7d04f5f9c7cf6cdd8",
+      "blob": "4d15049f87ad617f22f1d470e159092e30a2cb32"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15/README.md",
+      "mode": "100644",
+      "bytes": 4185,
+      "sha256": "43c306583d4178b4632506dccc3b64a4d890e8598caf2e5cfda7fde7f17f7ecf",
+      "blob": "3a33e1ace71f44647768fcee8965524734e151e8"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15/SHA256SUMS",
+      "mode": "100644",
+      "bytes": 828,
+      "sha256": "8ba7511270870975a4f36591b324e73bcfac8a1316c2d4b34edc90ccbdef9504",
+      "blob": "d5dc78f94a3e18dbbf9c64c68616308dfec76370"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15/corpus-results.txt",
+      "mode": "100644",
+      "bytes": 3437,
+      "sha256": "31eb12f8796d50f9c24c89031393d84078684cf91b979ef3b7b67d75e045a180",
+      "blob": "1aa32241fb61934066cc739bc4f5b84ab1d9dfce"
+    },
+    {
+      "path": "packages/telos-parser/verification/normalize-reference.rs",
+      "mode": "100644",
+      "bytes": 6466,
+      "sha256": "03162b20bb40c2ec40f7728b2b95b3508f74c9916c28ecf36478f23b3ac18cff",
+      "blob": "58de2c492c5461e872f1c73ca1247c437a73984f"
+    },
+    {
+      "path": "packages/universe/src/callable/dispatch.telos",
+      "mode": "100644",
+      "bytes": 11349,
+      "sha256": "597e72961af0ff3abdb10e93dda543ecc9940081d7b11e84af2804883f8ec3c4",
+      "blob": "893928fba35f90a39b46c1fcefcf6f0bf0d226e9"
+    },
+    {
+      "path": "packages/universe/src/tuple.telos",
+      "mode": "100644",
+      "bytes": 9537,
+      "sha256": "3709380af6534249aeaf444ad305685267fcd96403d17c2d908a8d734baa3af5",
+      "blob": "bda23bccda77f69b4a28ae9f2c1bb70b9e75b6ff"
+    },
+    {
+      "path": "scripts/migrate_stable_tuple_expectations.py",
+      "mode": "100644",
+      "bytes": 7964,
+      "sha256": "134b3a43c8ef4915f5ca54d8fe740987aec7d9ced047870ce3ede85f75a7ea1b",
+      "blob": "25a1de57d08d7467e63861bbe48d20cbaa77092d"
+    },
+    {
+      "path": "scripts/requirements-release-gate.txt",
+      "mode": "100644",
+      "bytes": 19,
+      "sha256": "756cc9e506ae4ee1a6f6c0507088b5cfc0dc8ba350fb2d2d46f1ffa72033adb6",
+      "blob": "3ee1ea1a4270a73d0a83859fefca415177450121"
+    },
+    {
+      "path": "scripts/test_validate_release_gate.py",
+      "mode": "100644",
+      "bytes": 4136,
+      "sha256": "30ee1b31ce83696cffc9fbbea98f1144ce01bad01d97bd39843b6cd285643c01",
+      "blob": "91fd24b530db2d2784d83eed94eb06150db322dc"
+    },
+    {
+      "path": "scripts/validate_release_gate.py",
+      "mode": "100644",
+      "bytes": 11707,
+      "sha256": "16e63057dd5e0bb807fa5b594e7e7bb047dc2ec92e99ab25f4cc472543130e89",
+      "blob": "361c2b7a1830e446ada6c218a3ac5d38d181e4c5"
+    },
+    {
+      "path": "telos-ast/src/ast.rs",
+      "mode": "100644",
+      "bytes": 154561,
+      "sha256": "1d9259390cd5423435701cc49af04f5e84672b8fd96b8a6439a6fda735199d90",
+      "blob": "0506c0c1c09737f36cdffb86f8f521d4aec34b85"
+    },
+    {
+      "path": "telos-ast/src/lib.rs",
+      "mode": "100644",
+      "bytes": 1360,
+      "sha256": "c64dff1fa945f0d23b64b0446866154ccaf103d12b4323415ee69e86c1561f58",
+      "blob": "391d2615acf9437714112fa3720e2f05d04b39db"
+    },
+    {
+      "path": "telos-ast/src/parser.rs",
+      "mode": "100644",
+      "bytes": 659728,
+      "sha256": "ff9dda84b2b47207183b4ca5b062cdc76b6b6ce2cd66770d0c178cf99a10bb99",
+      "blob": "c8e50785a1e86a7a3c142f0be3a4be38671d715a"
+    },
+    {
+      "path": "telos-ast/src/structural_hash.rs",
+      "mode": "100644",
+      "bytes": 103538,
+      "sha256": "6f6439a6a2dff9f1b954fd08fb1959ad6bae8636191d113a34b86a4b0c7cdcc4",
+      "blob": "4dc70c2b64bc7bf1536312ec79af570231f3cf6a"
+    },
+    {
+      "path": "telos-compiler-artifact/src/codec.rs",
+      "mode": "100644",
+      "bytes": 13342,
+      "sha256": "fd491e40445216f1cb1aef01384c07df9e4f1ca12632b7472a72f07be5fe40a0",
+      "blob": "9610ee099cfd194996aa36023dcd4bf27f6decd3"
+    },
+    {
+      "path": "telos-compiler-artifact/src/container.rs",
+      "mode": "100644",
+      "bytes": 24120,
+      "sha256": "9a068680de466f5277354645daf062ba0f5541ebb4a232e031e020cc8373a53b",
+      "blob": "4bca98ccd25a5f7f1ea28f4fcc3213a4f5da0c80"
+    },
+    {
+      "path": "telos-compiler-artifact/src/executable/compatibility.rs",
+      "mode": "100644",
+      "bytes": 28095,
+      "sha256": "7ea74b38068d356d3c9b9f3cb719d9f9509cbd9a4d1e4d2280f2e18b6806e205",
+      "blob": "c870d150001ce69f3b17f154ce892084402c712c"
+    },
+    {
+      "path": "telos-compiler-artifact/src/executable/image.rs",
+      "mode": "100644",
+      "bytes": 148778,
+      "sha256": "3474a0826d08ce437f4b92699491fc28613287572aa9c928d363671ee166e4b2",
+      "blob": "2bba28e0a1db591a08d35635659b355b809a80eb"
+    },
+    {
+      "path": "telos-compiler-artifact/src/executable/mod.rs",
+      "mode": "100644",
+      "bytes": 9122,
+      "sha256": "4f9e4a1acc7d32910a08737d28061724b7b2d589ddd2db558dff337c9d4e2e83",
+      "blob": "2714b46fec32cc80e4ea8ad7726f22562e577abb"
+    },
+    {
+      "path": "telos-compiler-artifact/src/executable/prototype.rs",
+      "mode": "100644",
+      "bytes": 77858,
+      "sha256": "b7f69507cc0fe92afb9f5da6991769a4dae379707c310c0736d067059b6aa161",
+      "blob": "c3fdc6f037af202026840fb53dc991efd015000c"
+    },
+    {
+      "path": "telos-compiler-artifact/src/semantic/static_value.rs",
+      "mode": "100644",
+      "bytes": 61866,
+      "sha256": "995df3d35fe3e2abc248af13e3bba7407a6de922e4eb99ae4b937cca7d9d10ee",
+      "blob": "1a0f8b44435c9dd34556ddd929b0468a27ba3507"
+    },
+    {
+      "path": "telos-compiler-artifact/src/semantic/type_store.rs",
+      "mode": "100644",
+      "bytes": 118564,
+      "sha256": "4cf446a53ec47e0393259bb47c0af9634acad5e2cf8f6d466a62d28b43439345",
+      "blob": "bcdf270af557837d80853b59f6b7d77fa26c0bad"
+    },
+    {
+      "path": "telos-compiler-artifact/src/semantic/world.rs",
+      "mode": "100644",
+      "bytes": 590279,
+      "sha256": "689b5f2af0802dd12cbd141f02ffc95e790b9a2b5f1e39eb8284e493b81d31ff",
+      "blob": "a231534a0c020354c1ab06474f3b84179e8c4a59"
+    },
+    {
+      "path": "telos-compiler-artifact/tests/executable_image_codec_test.rs",
+      "mode": "100644",
+      "bytes": 123029,
+      "sha256": "4a7cbfe7749eac8c09d007336b0473c14262dd8c2bca3396416850588d54288b",
+      "blob": "41e0fcf0c61009030c4d79cf519e1012d48fbe3f"
+    },
+    {
+      "path": "telos-compiler-artifact/tests/round_trip_test.rs",
+      "mode": "100644",
+      "bytes": 97844,
+      "sha256": "0e570445a9d66a0843be157a5ca56953acf0bc18cc6640236e70785973e19608",
+      "blob": "23a9086f151c396ca7f3879dd42d5fe225f646fc"
+    },
+    {
+      "path": "telos-compiler-artifact/tests/stable_tuple_hostile_matrix.rs",
+      "mode": "100644",
+      "bytes": 38993,
+      "sha256": "67249166b446f55693d5d607d0cad5f91d5052fa50bb905047eb1d9bc6231b9f",
+      "blob": "35c923143c34d892645fbc87b458f139f360529d"
+    },
+    {
+      "path": "telos-compiler-artifact/tests/static_value_test.rs",
+      "mode": "100644",
+      "bytes": 6931,
+      "sha256": "ee5a6a8d06ea27236212ed81e1d210254aa0887667b77ce5cc31a49ad408abf4",
+      "blob": "d4e055fa1c8e1beb7127e541e6c389dda9396a18"
+    },
+    {
+      "path": "telos-core/Cargo.toml",
+      "mode": "100644",
+      "bytes": 4923,
+      "sha256": "f4d4dd1d1ba18c61260920b3077e0d4815a76f95624a72d9bdb17981aca964b2",
+      "blob": "36d03e93626154ec19175bacecd25d7700845399"
+    },
+    {
+      "path": "telos-core/src/artifact/capture.rs",
+      "mode": "100644",
+      "bytes": 134517,
+      "sha256": "6d3511308ae52d9652181d18c037056f509aed68e83e65ea030b69ad51c03694",
+      "blob": "74a0ac9bc6e913cce2ae6dd15703629139818398"
+    },
+    {
+      "path": "telos-core/src/artifact/instruction.rs",
+      "mode": "100644",
+      "bytes": 48550,
+      "sha256": "3bc8968a6ed2e286ed233263e97ca82272ce67ce3343e87bdd82be651dd2dfae",
+      "blob": "303bae61830ad79be77239eeacf7acfec644c976"
+    },
+    {
+      "path": "telos-core/src/artifact/materialize.rs",
+      "mode": "100644",
+      "bytes": 88823,
+      "sha256": "c9d224ca062e2151268c6730d7018cfa9c42ba8096c3564f7c8505ee565ed089",
+      "blob": "a6a594888ca9c215c26200759f03c53b8b6e2e04"
+    },
+    {
+      "path": "telos-core/src/artifact/mod.rs",
+      "mode": "100644",
+      "bytes": 1994,
+      "sha256": "5887cc224dbf1fc5f4342fac99f876ece7ecc0b9b224f4f23f11b396261970c9",
+      "blob": "22b80ba7513478da9dc3d68e89d5fc6c88360735"
+    },
+    {
+      "path": "telos-core/src/artifact/project.rs",
+      "mode": "100644",
+      "bytes": 17201,
+      "sha256": "26cc078dbfe2404e5a4b1764a1e2aa9359b7dd55709a914fcbdb37eaf4560106",
+      "blob": "bdb5bd0430c5bb4755e4f1cb3e5e635d9407f9ee"
+    },
+    {
+      "path": "telos-core/src/artifact/semantic.rs",
+      "mode": "100644",
+      "bytes": 197037,
+      "sha256": "b7cf6cc1ec9c5b7db59d8119c474cd6aa3f8d9ebefd7d9ec2cf6525a3f8ebec7",
+      "blob": "99694625fe1c2c027d8379bcc2420b48049a0654"
+    },
+    {
+      "path": "telos-core/src/artifact/validate.rs",
+      "mode": "100644",
+      "bytes": 751120,
+      "sha256": "99aabac9e4b946af53fb2dec6381af3a2b79ef20f176fbdf26b2d52935b6dbc6",
+      "blob": "431c6b4732b1e7c2fe0e52a3952be38d2fe2db55"
+    },
+    {
+      "path": "telos-core/src/artifact/validate/pack_flow.rs",
+      "mode": "100644",
+      "bytes": 11792,
+      "sha256": "f4dfa72f9c2ca7345a7b2c87009f658eb4b94dac2f4964215fccb2c85dde143d",
+      "blob": "bd95c76aae42a765146c75294668bcefbe9666ca"
+    },
+    {
+      "path": "telos-core/src/artifact/validate/tuple_flow.rs",
+      "mode": "100644",
+      "bytes": 39069,
+      "sha256": "e49e39412df8b1b87a46c9a657e07c25eeb6f88965a76fc954128e4c9c73b8d2",
+      "blob": "8d6bc0bdd68631234df9069bff66ff7ce18c4bc5"
+    },
+    {
+      "path": "telos-core/src/bytecode.rs",
+      "mode": "100644",
+      "bytes": 61668,
+      "sha256": "d90573d9364a681c80bed2d3892935be0d1106177ba82973bf6aae7030e84fee",
+      "blob": "0dbfce05bb0a29571d67243f9bbb6b0f5602d10f"
+    },
+    {
+      "path": "telos-core/src/chunk.rs",
+      "mode": "100644",
+      "bytes": 114515,
+      "sha256": "faae11d689f2e74210838ea3c629b00f8be1e963a857073152720ea4fbea2dfa",
+      "blob": "4d16b26adc93bde7dbb2d59e5a540a81feb960db"
+    },
+    {
+      "path": "telos-core/src/chunk/tuple_key.rs",
+      "mode": "100644",
+      "bytes": 4459,
+      "sha256": "b301ed4ce5558548caa406e24dc47ae2af82c1973074b2463f1bfce2cf97dc79",
+      "blob": "c958580cd6b4b2b3f5714baef1cb70ad26f8869e"
+    },
+    {
+      "path": "telos-core/src/compiler/lib/expr.rs",
+      "mode": "100644",
+      "bytes": 329116,
+      "sha256": "bef633b1ee1a2b6ad649cafe099586e9c4b82adfddc38d72a4f7fdb316a80244",
+      "blob": "0387cc5fa248f72629b07958d2c2f12d8e2c99b2"
+    },
+    {
+      "path": "telos-core/src/compiler/lib/mod.rs",
+      "mode": "100644",
+      "bytes": 80212,
+      "sha256": "954567650dbb7b23f1081d27353e46f992fa168fbc14960aa8aa8a24545467f2",
+      "blob": "05a0bba0b4af664559e69cbe4b85047d5a11803e"
+    },
+    {
+      "path": "telos-core/src/compiler/lib/scope.rs",
+      "mode": "100644",
+      "bytes": 76776,
+      "sha256": "3e44983711b052d2876bb06a27feabab99cd12c5c47cbbbbd5833f939b53521f",
+      "blob": "1b7d62c0e5a4d7bee4fe8c02e32e6b76e39dc7d8"
+    },
+    {
+      "path": "telos-core/src/heap/interception.rs",
+      "mode": "100644",
+      "bytes": 8481,
+      "sha256": "0058e0f35380f0871e188a02b09801b087ab7441d8475295002740cb8425596a",
+      "blob": "13df74fab26cf372948b34e86b8fe8905e44ad6c"
+    },
+    {
+      "path": "telos-core/src/heap/mod.rs",
+      "mode": "100644",
+      "bytes": 45922,
+      "sha256": "a53877ce411041a00fbc126716094618960e83a19ba7cad73fbd2b093042738a",
+      "blob": "645902b373b08052a0db79c88616f1e245fbb169"
+    },
+    {
+      "path": "telos-core/src/heap/pack_builder.rs",
+      "mode": "100644",
+      "bytes": 8775,
+      "sha256": "44565aff6fe9ccddb4c6b3bee3fd4b8197e5cb59a8bd8fecf66484256020a507",
+      "blob": "c393a2fe1aea069e3adbfc026734a8d7c67419e9"
+    },
+    {
+      "path": "telos-core/src/heap/trace.rs",
+      "mode": "100644",
+      "bytes": 28413,
+      "sha256": "7cbe4c9f06c3877a81dbed2a1d8b97a57fd5989de014a3b49e9d41a5c22d4056",
+      "blob": "4826eb4f34120db70d1de23b03dc3fb01b71f2ce"
+    },
+    {
+      "path": "telos-core/src/interpret.rs",
+      "mode": "100644",
+      "bytes": 14331,
+      "sha256": "263ffabc1806a6f460c77b4b5db374bd7e4ab09b529dd8f0ef25efead1cb6407",
+      "blob": "a32c5f4eeba39aaf8e02d75eb0e811d7e28e8309"
+    },
+    {
+      "path": "telos-core/src/method/object.rs",
+      "mode": "100644",
+      "bytes": 47498,
+      "sha256": "e0bc55ab742ba5845cd6d19d8ba87fd801a433a90c3db359d47a5262170b6821",
+      "blob": "8f56c3141f98643d479a434c5805525c31e3d42f"
+    },
+    {
+      "path": "telos-core/src/modules/compile.rs",
+      "mode": "100644",
+      "bytes": 274852,
+      "sha256": "4d17a226b60c08e878964e6ea4860bc0d37039f3f4f125bb552bb0c3a3a11d5c",
+      "blob": "d505d91892dbe64ea2d5c0fd6e50ea24b6adece7"
+    },
+    {
+      "path": "telos-core/src/modules/materialize.rs",
+      "mode": "100644",
+      "bytes": 119225,
+      "sha256": "9cc2bebb3927577abb89a3432ab2290b8860e94aa6a852504592333afb55c594",
+      "blob": "70d5d02022b4a168dbad0e1020d9f62d4eb5c7f0"
+    },
+    {
+      "path": "telos-core/src/modules/package_executable.rs",
+      "mode": "100644",
+      "bytes": 141060,
+      "sha256": "b45418efae0540a7bbb7ca898c926e7190f0f4a3d3b913df9039cd3e70ca31db",
+      "blob": "3ba8c8bbedd1f15cef04c62f07db4177254b3625"
+    },
+    {
+      "path": "telos-core/src/modules/semantic_lowering.rs",
+      "mode": "100644",
+      "bytes": 693429,
+      "sha256": "efd859f329e74d3887b7a6e1dc085ffd88884d82087d69941851da0c1b1ce8b6",
+      "blob": "5d8704cab8ad829a9705c676682a412e3ebf52df"
+    },
+    {
+      "path": "telos-core/src/modules/static_constant.rs",
+      "mode": "100644",
+      "bytes": 44310,
+      "sha256": "936f4c517bbb78324790e0f6b96808092efafe3b9f9315853f63f67e91b2df1a",
+      "blob": "9682b9fa7265f1b734a19df1cf2c9a4716aa4598"
+    },
+    {
+      "path": "telos-core/src/primitive/interception.rs",
+      "mode": "100644",
+      "bytes": 6488,
+      "sha256": "84c5b1852a5a28276c4ececb413a609ad2331f9246890ee8be3d2a115ae1d745",
+      "blob": "86bb861a8caa444a351b9fe736391c1d4aaea4b8"
+    },
+    {
+      "path": "telos-core/src/primitive/proxy.rs",
+      "mode": "100644",
+      "bytes": 7104,
+      "sha256": "65747d60f004e6f564329ef8e8ccb8cb3f6761ff46370b1b395d632e4063fd20",
+      "blob": "4e1c9a940965c46f98f0de7a5c4035a33f32f4b6"
+    },
+    {
+      "path": "telos-core/src/primitive/tuple.rs",
+      "mode": "100644",
+      "bytes": 63020,
+      "sha256": "0703ffa2a70eaf56df47110759f197c102b9dd55a933d6654eb1403e839643b4",
+      "blob": "abe3ec78c8ca3d187a745c0c8fc8a0cb92798402"
+    },
+    {
+      "path": "telos-core/src/product/mod.rs",
+      "mode": "100644",
+      "bytes": 42559,
+      "sha256": "a83ebf3ce66fc4484a5f1167e0c5a3c9a8990e64268ac580dcc14b36a27bf544",
+      "blob": "ac4245e45ba64c7fcb94c9aaefe8baea1b8af6c7"
+    },
+    {
+      "path": "telos-core/src/typing/descriptor_plan.rs",
+      "mode": "100644",
+      "bytes": 84141,
+      "sha256": "f0c093219de6b7e8ed31f56244200e28df2e71404dd48c17035eaa5e13d4cc46",
+      "blob": "0855207d340b4527c77185a902b78760721c7418"
+    },
+    {
+      "path": "telos-core/src/typing/environment.rs",
+      "mode": "100644",
+      "bytes": 249743,
+      "sha256": "7da7ed3a51098e0c81e9a120be02b6adfb3dac1d4fa4865925062046d3c19a11",
+      "blob": "4e0828e37a81dedaaadd9aa0a7fd59ae50424b49"
+    },
+    {
+      "path": "telos-core/src/typing/inspect.rs",
+      "mode": "100644",
+      "bytes": 90148,
+      "sha256": "88090b0bca6466958259673805deb4a699d72ef81a42ef11141264f86d37aede",
+      "blob": "c5c0ac723276bf4a629fb17fabf57dc815937978"
+    },
+    {
+      "path": "telos-core/src/typing/membership.rs",
+      "mode": "100644",
+      "bytes": 285445,
+      "sha256": "8d2fac95bb6ef528cb3c6034e5ba57b5d426d53b41bc84d1b81ff01cc161aec3",
+      "blob": "527ce695c179fddd77badcf47927bbb14038c305"
+    },
+    {
+      "path": "telos-core/src/typing/reify.rs",
+      "mode": "100644",
+      "bytes": 22219,
+      "sha256": "39dcd6106fb856cbdbd67325b195b0c9032f6917e6d9a515937a67e8d8e01b11",
+      "blob": "aa17097b567b1e80904b02101187bd31acd1c461"
+    },
+    {
+      "path": "telos-core/src/typing/relation.rs",
+      "mode": "100644",
+      "bytes": 216621,
+      "sha256": "7b9234c8e5a477208d72f0d0bc3d7a7be18f8ddd96605b51da7527fc8de5da3c",
+      "blob": "7ff6b14a025dd5c6c5c3b19cbba499687143a093"
+    },
+    {
+      "path": "telos-core/src/universe/core_classes.rs",
+      "mode": "100644",
+      "bytes": 53187,
+      "sha256": "c3cb802e32167f13edfe5ca3ffae49083039e2963efbff3d73c946109015461a",
+      "blob": "7b231397eaee1cb3ac815000e5018ed30d8dba99"
+    },
+    {
+      "path": "telos-core/src/vm/argument_lowering.rs",
+      "mode": "100644",
+      "bytes": 17508,
+      "sha256": "b9b585036fd4c7971b1561212964bed54cbe3674ea70233992d00160d3a9d09f",
+      "blob": "47e58c0b94ccdb3bcac3ae592e357e372996c80c"
+    },
+    {
+      "path": "telos-core/src/vm/attribute.rs",
+      "mode": "100644",
+      "bytes": 144543,
+      "sha256": "559ba7e2f4d642d6510ff69424f17fa03b7c221d99334a675aee935ca187b767",
+      "blob": "301301faba5b7ba019cab8efecc445c854bb73fc"
+    },
+    {
+      "path": "telos-core/src/vm/bootstrap.rs",
+      "mode": "100644",
+      "bytes": 77375,
+      "sha256": "dc12a76013900d45cc79da4ac9e383f51691b56df36287d2c4ab72d627f3cfc2",
+      "blob": "6f53fb765bf4b3ec606b316e34fe4d28fb5f22db"
+    },
+    {
+      "path": "telos-core/src/vm/control.rs",
+      "mode": "100644",
+      "bytes": 78667,
+      "sha256": "e989f05b16c0f664027d984a5aeb180c25943facbcbe764ea50a3505eb37093c",
+      "blob": "47b047da54af00d223c3b8f29c869c6f520fd951"
+    },
+    {
+      "path": "telos-core/src/vm/dispatch.rs",
+      "mode": "100644",
+      "bytes": 490356,
+      "sha256": "16ebdbd4fff6063dab0f4a5a778baf83eddd1f49e2be1471e17abb9696b0b003",
+      "blob": "5eb7085a8c7400f51e00c2f803c4638df8699139"
+    },
+    {
+      "path": "telos-core/src/vm/expectation_observer.rs",
+      "mode": "100644",
+      "bytes": 16206,
+      "sha256": "ce4e72be0c44807152445872a75d666c6641399346068df4a3e4d1cb461d7904",
+      "blob": "963ea5dd2d10935d04872c3d9a1cc3dc6b6d86ba"
+    },
+    {
+      "path": "telos-core/src/vm/gc.rs",
+      "mode": "100644",
+      "bytes": 17248,
+      "sha256": "36e553a6ca68f5025c7a9a32a33d48424dde2162385a1e5b7eae710ef637fddc",
+      "blob": "1c41b08ff0ac4eb3ab10764fbb95a3f6db66175e"
+    },
+    {
+      "path": "telos-core/src/vm/interception.rs",
+      "mode": "100644",
+      "bytes": 159876,
+      "sha256": "43ba4dac03354e52c03ceab927c17f3c0ac74f801e11adfab7975ec92c8d41f2",
+      "blob": "030f65b2cfd0defd47c7f9db3edd7f2b67b9e0c8"
+    },
+    {
+      "path": "telos-core/src/vm/mod.rs",
+      "mode": "100644",
+      "bytes": 61569,
+      "sha256": "41a8a2c127ef59aecc7857134429bdcda46636562317c746abd661ebbe87b3c0",
+      "blob": "2c8cb0bc18ae5812b97c8c28e26730d92a4eca4e"
+    },
+    {
+      "path": "telos-core/src/vm/proxy.rs",
+      "mode": "100644",
+      "bytes": 144662,
+      "sha256": "34e6b88ede3b1bc2ed22ba2e371c78dcefb4362d33618e1745d301d6a62d0c1a",
+      "blob": "13e8968c92cb74ccd341ed18ffb1622c63090a10"
+    },
+    {
+      "path": "telos-core/src/vm/send.rs",
+      "mode": "100644",
+      "bytes": 277740,
+      "sha256": "5c38801463a24cd241931b6176656ae7d844025c28516cb76102fcb9cdb0b369",
+      "blob": "665df862652e649090d9fc00a728b3515c89d643"
+    },
+    {
+      "path": "telos-core/tests/core/language/typed_interception.rs",
+      "mode": "100644",
+      "bytes": 177959,
+      "sha256": "19fe98c85d44279271dcd04b985f91b29d798e69a68ad643ce68685878787cdf",
+      "blob": "5e4912d28fe7e8dc2398841ecdb7cf8873e586f3"
+    },
+    {
+      "path": "telos-core/tests/core/mod.rs",
+      "mode": "100644",
+      "bytes": 6012,
+      "sha256": "3dd28a807c0f2d149cbe1e3f4a1c0d9f031d7b8b165ec0a32707295cdc8b6201",
+      "blob": "91519ada9a3d637201011b2811656b36d13c28cf"
+    },
+    {
+      "path": "telos-core/tests/core/modules/package_chain.rs",
+      "mode": "100644",
+      "bytes": 246419,
+      "sha256": "3eaed3d511cf6b61fefeb57396d38571749edd6d8dc40b3d47ab5e49a45b915f",
+      "blob": "fc1c80ee5c73391e0867504c441889a1c64e0968"
+    },
+    {
+      "path": "telos-core/tests/core/modules/stable_tuple_qualification.rs",
+      "mode": "100644",
+      "bytes": 18022,
+      "sha256": "9c1675a97cce6a987661f66d577d0ecebe58a1cdf5817bb181856f2e4afcbbb6",
+      "blob": "a6e922db8f6f4b44a6574ba65c153d1044d014fe"
+    },
+    {
+      "path": "telos-core/tests/stable_tuples_corpus.rs",
+      "mode": "100644",
+      "bytes": 20104,
+      "sha256": "612f985be48f1bda2e29d59184f253e1ffa94acc0fede54c8e27c046d5e852f1",
+      "blob": "7ed69da331076e7435731b66b409dc90215d0d2e"
+    },
+    {
+      "path": "telos-doc/src/diagnostic.rs",
+      "mode": "100644",
+      "bytes": 2696,
+      "sha256": "0a5cbe4195fab689a9a9347d4975a32b71b0d135cf2f150f52f16b2ef48b3165",
+      "blob": "7b3d4407011573c6ecb1174ae8cec7623dd392b3"
+    },
+    {
+      "path": "telos-doc/src/directive.rs",
+      "mode": "100644",
+      "bytes": 4037,
+      "sha256": "fcfa3fe475d3cb6acdc1c72ec7854608b72fa724074fb4adec0de0332845e420",
+      "blob": "2ef19ca3e7c454d356b2c1cf38c3dac5e473cd56"
+    },
+    {
+      "path": "telos-doc/src/lib.rs",
+      "mode": "100644",
+      "bytes": 746,
+      "sha256": "9dff5fb0a99509aa1f1294f40ae5bb976432ad50a88356d954956b59dd72af5f",
+      "blob": "780177168e7377d2efb1186e0bdd36c3402beb5b"
+    },
+    {
+      "path": "telos-doc/src/parser.rs",
+      "mode": "100644",
+      "bytes": 40006,
+      "sha256": "6db77e2c20f63e0796bc6262068d2cec5c9b2bf4adcae70ccdbbae33d410cd2b",
+      "blob": "bc5ee64f4ca846edaf701cc23cd2919adf50aac5"
+    },
+    {
+      "path": "telos-native-meta/src/universe.rs",
+      "mode": "100644",
+      "bytes": 60660,
+      "sha256": "9596ac3177760cbe9822b1d052a4881cdb7ec1c354c8f843f733241c2881448a",
+      "blob": "5e15eb948be1ee962b162ad2293462f0bfbf24ad"
+    },
+    {
+      "path": "telos-native-surface/src/generated.rs",
+      "mode": "100644",
+      "bytes": 1238229,
+      "sha256": "f34fcb7a8c1f00aa2ad099a1828f5abb4d1d27ebd616704c63ed2b6a182c2aad",
+      "blob": "99e99c0e72afa4a4325645e1970907b636ab6457"
+    },
+    {
+      "path": "telos-semantic/src/artifact/attribute_export.rs",
+      "mode": "100644",
+      "bytes": 28253,
+      "sha256": "72468a4245850f07fbc22c637276fb4e98de03fcfefa95069778fad5242e9669",
+      "blob": "aa45087dcce17f21f1cfdefe1a29251533dc3c4b"
+    },
+    {
+      "path": "telos-semantic/src/artifact/export.rs",
+      "mode": "100644",
+      "bytes": 665575,
+      "sha256": "e7285e66a63154b16c8b4db2f90d880f8ea4445920838f14cb41ef524ae804c2",
+      "blob": "a7896ccb113c5eca57ebe156c2b5ab1bc153c2ea"
+    },
+    {
+      "path": "telos-semantic/src/artifact/identity.rs",
+      "mode": "100644",
+      "bytes": 17992,
+      "sha256": "ba5147ebab6d38cf1d1afa0107319f62e1bb5d06555bf6d96871197c75369dc4",
+      "blob": "69f411432951f7f6be8e5866a708c8a350939a52"
+    },
+    {
+      "path": "telos-semantic/src/artifact/import.rs",
+      "mode": "100644",
+      "bytes": 713726,
+      "sha256": "a23a8275529806c57fdd5c87c1aed4c9211faba6ac646bbf28b3675501f8497f",
+      "blob": "793f69c738491396fbfa219e529806a6985ca0f6"
+    },
+    {
+      "path": "telos-semantic/src/artifact/roots.rs",
+      "mode": "100644",
+      "bytes": 194162,
+      "sha256": "f6288152700c53be052ee5a3282661ead42840730d1bd8dd324646c671bf2b26",
+      "blob": "4361cb304ded2acd01be640dddf8a26ecebd6a07"
+    },
+    {
+      "path": "telos-semantic/src/artifact/static_import.rs",
+      "mode": "100644",
+      "bytes": 27994,
+      "sha256": "b3bdb21571a9c96beaab89f2c2373b6eb314eb3f9d66e17d4f2b7ee30128ebde",
+      "blob": "6f5d5922b56fb9ee14221fb50ea0e3a3247bfe96"
+    },
+    {
+      "path": "telos-semantic/src/attribute_analysis.rs",
+      "mode": "100644",
+      "bytes": 38165,
+      "sha256": "6bcd736f76ec7966d6340179375021d2c9c568826642a460c124355e0483add6",
+      "blob": "cb384ddb2977d551332154d5504df23ac02b8bb1"
+    },
+    {
+      "path": "telos-semantic/src/attribute_publication.rs",
+      "mode": "100644",
+      "bytes": 26679,
+      "sha256": "1cb00b11a2900e7b465eb13c2cc90ada2e2f088071fcd4f5aea2ab820ab72871",
+      "blob": "fed30d1d02d1879cbc1d7da0977c215cbdef739c"
+    },
+    {
+      "path": "telos-semantic/src/caller_contract.rs",
+      "mode": "100644",
+      "bytes": 10365,
+      "sha256": "84b477ade389c74171138cd1448382c58ccd42b00f00329f29b95250471bd403",
+      "blob": "6dc3c6eedde043414173868d1983f4b9fac16ef0"
+    },
+    {
+      "path": "telos-semantic/src/checker/analysis.rs",
+      "mode": "100644",
+      "bytes": 73625,
+      "sha256": "8d617c880ded5ff47c23f888a42e5f37db6a2cb048f0f800e69d98c4ee4f1bb0",
+      "blob": "d3d9e30f7364dddab4f09a6177a4242ddd25c915"
+    },
+    {
+      "path": "telos-semantic/src/checker/associated.rs",
+      "mode": "100644",
+      "bytes": 96948,
+      "sha256": "997198c0c2965551165e07a3472f532d500c4461967d7e26eb23a93c547dc368",
+      "blob": "5103f569d6a02905c2f0468eb70bc8cb0c802449"
+    },
+    {
+      "path": "telos-semantic/src/checker/call.rs",
+      "mode": "100644",
+      "bytes": 441575,
+      "sha256": "11a683aa7839af1646a4e6deb4f57ac8c29565ac8bd907d5a6b39b8c30bd7f52",
+      "blob": "39bacb689cc5bb11e1b71d36c05b517ab2a71d95"
+    },
+    {
+      "path": "telos-semantic/src/checker/context.rs",
+      "mode": "100644",
+      "bytes": 521129,
+      "sha256": "828b808f48ffcf7096a5056c1f9ecdb6d5bc6ed09af870ddc9474fbeb5e86a7e",
+      "blob": "8672d53619d7cd2cb783fd6e7a2745be131b0c03"
+    },
+    {
+      "path": "telos-semantic/src/checker/enum_behavior.rs",
+      "mode": "100644",
+      "bytes": 12437,
+      "sha256": "d30a1fc153bf6a0c91bc453da77c332d292b7ee22dca1ff631ca2d6c3c72af10",
+      "blob": "e8e354b5ef795531da7d391c9d04fea5d6f5b64a"
+    },
+    {
+      "path": "telos-semantic/src/checker/expression.rs",
+      "mode": "100644",
+      "bytes": 570850,
+      "sha256": "e6ace1f16a14077bdc4b96364323a1945e91c64ec11d2dc2548e64177303be50",
+      "blob": "796c5ac564caebde237c313a6f8ed0cbf031c495"
+    },
+    {
+      "path": "telos-semantic/src/checker/provenance.rs",
+      "mode": "100644",
+      "bytes": 28866,
+      "sha256": "887b2e9a959cbf683ed02a8560ddb50df9a57526f0774c0fe7eeb91170d7897c",
+      "blob": "7452c44aefd0a67048c003dda31b13529f06e49e"
+    },
+    {
+      "path": "telos-semantic/src/checker/static_key_read.rs",
+      "mode": "100644",
+      "bytes": 35156,
+      "sha256": "e9658a16342a760a69d450224bdb8f8673ff06b2de0fd3f25a5b5e516bdcff21",
+      "blob": "9f33078d652a0989d28d45762b39063b3a3c3a72"
+    },
+    {
+      "path": "telos-semantic/src/conformance_identity.rs",
+      "mode": "100644",
+      "bytes": 98397,
+      "sha256": "e796979bda9bc9cdc5513a1b391d84a77ce5da7b04dcd416fcb094f1065f7a73",
+      "blob": "6df395ca62be85e63455dd65bcd44292dd4ebf9b"
+    },
+    {
+      "path": "telos-semantic/src/const_native.rs",
+      "mode": "100644",
+      "bytes": 25368,
+      "sha256": "5407ff7ac600f9929e76202f20c0f964d34692190fa4b1bc03220fb32b61fc9d",
+      "blob": "d70ca4049561227b3d20fd672c5a7f63262b9f8e"
+    },
+    {
+      "path": "telos-semantic/src/core_surface/identity.rs",
+      "mode": "100644",
+      "bytes": 28371,
+      "sha256": "b7cfb4c32d25d847e6f4990c643e163a0b2e64eb301c98ea0dab28c79e0f67d2",
+      "blob": "9e3d969d1e577d92415837c8270fe9d21965dc21"
+    },
+    {
+      "path": "telos-semantic/src/core_surface/tuple_calls.rs",
+      "mode": "100644",
+      "bytes": 116383,
+      "sha256": "d8eaae802c4a945c4ee50c15c4eb2d2629d3556904280b08164f2a99e7515222",
+      "blob": "5f1db7143d2438c7c27164e5402e95e9d3ebc801"
+    },
+    {
+      "path": "telos-semantic/src/db/fingerprint.rs",
+      "mode": "100644",
+      "bytes": 316455,
+      "sha256": "ba446fba18822b986db606692ea2e3ce15d65f846d1242960da9a3a14157475c",
+      "blob": "69f11c03266a56874a6a3c5df43fc28ed9eafc72"
+    },
+    {
+      "path": "telos-semantic/src/db/static_fingerprint.rs",
+      "mode": "100644",
+      "bytes": 42262,
+      "sha256": "7585a103ced7c120dfcddb041686cd77be424f8f5aebc4372d1572f4a2982267",
+      "blob": "bdfd596e9c0a2336ee2b4082b7dcede00d8dfe67"
+    },
+    {
+      "path": "telos-semantic/src/documentation.rs",
+      "mode": "100644",
+      "bytes": 30010,
+      "sha256": "c1d4b2c32955fd75d9341965c22f5844790db32ceb03638324ed9daf752036f0",
+      "blob": "028d8ff156dc77fd4a75a19f6c1f112a9499ff5d"
+    },
+    {
+      "path": "telos-semantic/src/expectations.rs",
+      "mode": "100644",
+      "bytes": 61821,
+      "sha256": "dce7fe04110404e3b83c67aa44c3dd0159e1ee270a5ecdfb19b3d93c9678bbfd",
+      "blob": "fa16fa8be3a5436e0f741f9429e84fa91e662835"
+    },
+    {
+      "path": "telos-semantic/src/generic_evidence.rs",
+      "mode": "100644",
+      "bytes": 181914,
+      "sha256": "a5df921917e94e3eff2e378eba307f3134fe6b89a2c8c24087b231cf4fcad877",
+      "blob": "5f89c0b49e191ccd06adf82b39ae696c957f920a"
+    },
+    {
+      "path": "telos-semantic/src/identity.rs",
+      "mode": "100644",
+      "bytes": 37388,
+      "sha256": "9ba2b7e65df634c0b68c7874cdf05e3700f143ba1b2a09b611b97dc3c478419e",
+      "blob": "399156a5b51547bf1c14a4fd0dc7b1082e015b91"
+    },
+    {
+      "path": "telos-semantic/src/impls.rs",
+      "mode": "100644",
+      "bytes": 467653,
+      "sha256": "2ffece18707ff63c0532ebf6a6db30653944adf60367fa21b18f39467edd8bf1",
+      "blob": "5f2ac3a14830c0c5769e66e3403c95d8db6894b1"
+    },
+    {
+      "path": "telos-semantic/src/lib.rs",
+      "mode": "100644",
+      "bytes": 13821,
+      "sha256": "7be9140aebd57ca0d5528c2d5aeceeae7907712600bf6aa60f2c3af13d7c3b66",
+      "blob": "9ad5b22a093742f807bc1f40b816a71d704a19f9"
+    },
+    {
+      "path": "telos-semantic/src/materialization.rs",
+      "mode": "100644",
+      "bytes": 9621,
+      "sha256": "14b155436872811d1955b524d2461a1dd0e59b56d15efa5ddb69c5d160c7da21",
+      "blob": "e48b7f5829bb67b971e9ffbd94d45c7ead557425"
+    },
+    {
+      "path": "telos-semantic/src/metadata/import.rs",
+      "mode": "100644",
+      "bytes": 33086,
+      "sha256": "65ba1f2f0f7dc508ea35c2cff93609d915e8c6e43777028811b7c516e8e5b890",
+      "blob": "6dbd1159e13df29595adc690d64d8fa9e4cc2b9f"
+    },
+    {
+      "path": "telos-semantic/src/metadata/stable_identity.rs",
+      "mode": "100644",
+      "bytes": 39372,
+      "sha256": "85ad747c73cbc743d528e46b244b461c92e1366deaa26a5e259dd49f570ac800",
+      "blob": "6b0a767315133d0e0dfd86a1f5c2ea08dc2af788"
+    },
+    {
+      "path": "telos-semantic/src/metadata/static_value.rs",
+      "mode": "100644",
+      "bytes": 13650,
+      "sha256": "b5742d9b849bc8f33fc6e00d19f888bb80aa3e62c9d19ef3fe3a5b34106646d6",
+      "blob": "b95d38d5193bef9d5c964c75f05680414a781317"
+    },
+    {
+      "path": "telos-semantic/src/phase_evidence.rs",
+      "mode": "100644",
+      "bytes": 130807,
+      "sha256": "4ce8c9b726f2a83bce2d113026a86cfc617c1a132385fb5ff0952d009acc417a",
+      "blob": "484b27dcdc4b7cd263284dbf94e83ee7e68c2422"
+    },
+    {
+      "path": "telos-semantic/src/routes.rs",
+      "mode": "100644",
+      "bytes": 65467,
+      "sha256": "35334543043f4e21753d1c475428194eacca3844bec547ef8250ea651134fc26",
+      "blob": "111c508cfc0829ccb1592f7d2de5e3b520c60e77"
+    },
+    {
+      "path": "telos-semantic/src/session.rs",
+      "mode": "100644",
+      "bytes": 1293783,
+      "sha256": "336f61909268a7b33b9bcd88036511b2edc600f01cb65ceb4bbc8c84d6a3ae3f",
+      "blob": "49f7fb5c892c178ce02b66300f9af63cc9189ff8"
+    },
+    {
+      "path": "telos-semantic/src/stable_identity.rs",
+      "mode": "100644",
+      "bytes": 1610,
+      "sha256": "63ef728e6f76f1d5d914da5a005e4dea7011d7d3bc60b7f738cc96130351176d",
+      "blob": "647674a721c5cae2e4114302960012ffaa46387e"
+    },
+    {
+      "path": "telos-semantic/src/static_eval/const_native_cost.rs",
+      "mode": "100644",
+      "bytes": 28186,
+      "sha256": "e5108a057d5ea2529c0c3eed51757b77a4ddfbb1eb282855b2011b44199d0fc4",
+      "blob": "07e14f4306f71a1ad70dbe1612aa9c2fa2dab438"
+    },
+    {
+      "path": "telos-semantic/src/static_eval/machine.rs",
+      "mode": "100644",
+      "bytes": 604075,
+      "sha256": "5cedb27942a90c6aa0100f1dacea37359958e251417a28f6fd3842c845b78316",
+      "blob": "acc256bb42a4a07ed91fc466f48c83bc410fa7e3"
+    },
+    {
+      "path": "telos-semantic/src/static_eval/value_cost.rs",
+      "mode": "100644",
+      "bytes": 22423,
+      "sha256": "4e2243c01d127cc25b95ee6eba15a488ea735b259b99e10a6a0e401e9f62dbb1",
+      "blob": "d295b17dda5fa17de14b46cdc2df74d75a3fe58e"
+    },
+    {
+      "path": "telos-semantic/src/static_value/artifact.rs",
+      "mode": "100644",
+      "bytes": 143311,
+      "sha256": "5758fe2037971addd31af8abb596ae49e3b37ac13a21017bad82c9f3bee72107",
+      "blob": "af755497bf1ba019861ace28dad997650f5aa82c"
+    },
+    {
+      "path": "telos-semantic/src/static_value/store.rs",
+      "mode": "100644",
+      "bytes": 156540,
+      "sha256": "7bdd18fd5b24a25b6550ac938e86d176cdfab97306cdd9997068fa0740fb813b",
+      "blob": "010776b1243556b0eb21eda71bd66d18e642d3e5"
+    },
+    {
+      "path": "telos-semantic/src/static_value/testability.rs",
+      "mode": "100644",
+      "bytes": 16975,
+      "sha256": "22c222ebecb32644108eee2fba8b0979ce177523414c41d986445bd85e2441ee",
+      "blob": "c89272f3c0ec32681ae5403458949075053138d2"
+    },
+    {
+      "path": "telos-semantic/src/traits.rs",
+      "mode": "100644",
+      "bytes": 96001,
+      "sha256": "ea774315b68c0da3ba39f9ca278209b8f8f86476c09b088a31e7e98b0561ecb1",
+      "blob": "7a1602ff6c43e0eda4d225134ef6329746c92e2f"
+    },
+    {
+      "path": "telos-semantic/src/types/artifact.rs",
+      "mode": "100644",
+      "bytes": 290050,
+      "sha256": "6348f385f44177caac4dbaf72c1fa72bfd658aa8cb36dbffd9833aab8d7ee183",
+      "blob": "bd9a57a9db02ef2848cd23b962dbaad34f7ff9cc"
+    },
+    {
+      "path": "telos-semantic/src/types/fits.rs",
+      "mode": "100644",
+      "bytes": 29100,
+      "sha256": "d66f16b4dfe88443ae300f702850a0f0352192ea0916af4b3349882048ee9f2c",
+      "blob": "55c160c7f56954c359304ce024803831d540a0ac"
+    },
+    {
+      "path": "telos-semantic/src/types/outcome.rs",
+      "mode": "100644",
+      "bytes": 22481,
+      "sha256": "be2808867bb1890bad4fb91ef996ea6bb97190f146c5bfb3bb3da2ba176e83dc",
+      "blob": "691884c81bb58880a461d5db39aa89b0c4e02974"
+    },
+    {
+      "path": "telos-semantic/src/types/store.rs",
+      "mode": "100644",
+      "bytes": 246760,
+      "sha256": "4e766ac0139ea954680958f22b974630861b15e6141709a032ac879fe4145f51",
+      "blob": "4e89876f1fb4f7c3d14863c28d946fa4ccbb9f30"
+    },
+    {
+      "path": "telos-semantic/src/types/substitution.rs",
+      "mode": "100644",
+      "bytes": 110190,
+      "sha256": "caa95f38d5168bf458b49b148fe858544013a8712e7eff1120571bafe0e69c87",
+      "blob": "a53ef46ec90a0aea0d0fc5cdd2b726fd1cfdbbcc"
+    },
+    {
+      "path": "telos-semantic/src/types/tuple_calculus.rs",
+      "mode": "100644",
+      "bytes": 44914,
+      "sha256": "f7b0ec7f7dd94df54eecb32530c3322b5a0f3667044b86ff2f8a3919a0937a88",
+      "blob": "8daa7c158eb5c77e005884e297c15f967ef15079"
+    },
+    {
+      "path": "telos-semantic/src/types/type_lambda.rs",
+      "mode": "100644",
+      "bytes": 109801,
+      "sha256": "4e715debb52ebc85ab4012814962b009eaa5e6de4e3ee5ec5f2b1999f63ebbd0",
+      "blob": "cf3ab3039c133f3ce1be7c73b857793b47466871"
+    },
+    {
+      "path": "telos-semantic/tests/semantic/advanced/effects_control.rs",
+      "mode": "100644",
+      "bytes": 9206,
+      "sha256": "fb645ac568ff33b267e7148ffb6f3de39b33d83313a11d7487ee85be2fe1cb7a",
+      "blob": "8711edcec524b86e2666cb7b9c15d30c276c6bff"
+    },
+    {
+      "path": "telos-semantic/tests/semantic/advanced/integration_matrix.rs",
+      "mode": "100644",
+      "bytes": 18217,
+      "sha256": "25305fed21813bf48b526b794db023355b0e05162dc105a8c0834006a9bdcb59",
+      "blob": "ce6b15abedf6a7a6286ea035e6bf45e91a2aa5ed"
+    },
+    {
+      "path": "telos-semantic/tests/semantic/advanced/termination.rs",
+      "mode": "100644",
+      "bytes": 10198,
+      "sha256": "95441f9afc509cfc7d5d5c10345f0c2122cfeb040bf3dfbe078479a9cf7ba8b4",
+      "blob": "852611bb82deefcd1b0392a6d6a4b5f3421314f2"
+    },
+    {
+      "path": "telos-semantic/tests/semantic/capabilities/rest_contracts.rs",
+      "mode": "100644",
+      "bytes": 22002,
+      "sha256": "be632ab3a5e3db998a90e330635b7dec337df947ecb97d62a84d3380b4a8abb7",
+      "blob": "8188e315db0bcc92247dd400aa6625d7e878c53e"
+    },
+    {
+      "path": "telos-semantic/tests/semantic/families/values.rs",
+      "mode": "100644",
+      "bytes": 13805,
+      "sha256": "94d689620d3b39c9593fe82fa85e8e92b3bf94e0a463d155b3dce74ed06d99aa",
+      "blob": "81d24a66540c905274ff83d486c739cc469d5f42"
+    },
+    {
+      "path": "telos-semantic/tests/semantic/foundations/expression_composition.rs",
+      "mode": "100644",
+      "bytes": 53768,
+      "sha256": "43971c67bbb4c96eac7cda68ece9fceda7262b5924cea4ba2205c37ddc4888de",
+      "blob": "61b1e79a8080e6a7987e3ef3f75d2abf5e338ee0"
+    },
+    {
+      "path": "telos-semantic/tests/semantic/foundations/static_constants.rs",
+      "mode": "100644",
+      "bytes": 117529,
+      "sha256": "35b48c0d42f8079dcfece3743cda9e74259ecb944ddeb67d29273491e03e5c2a",
+      "blob": "4f54a9e62bb749075ef5b42a9fdc9c82adf1d01f"
+    },
+    {
+      "path": "telos-semantic/tests/semantic/incremental/mod.rs",
+      "mode": "100644",
+      "bytes": 675,
+      "sha256": "e18c0acffea03a7e254ab8fd298a0bc4df269c4fff6f6f6a592b2387dce3464c",
+      "blob": "f83cfdf54fbc3ce783491afb9030b17d7cd88a48"
+    },
+    {
+      "path": "telos-semantic/tests/semantic/incremental/stable_tuple_invalidation.rs",
+      "mode": "100644",
+      "bytes": 25328,
+      "sha256": "52af669c12a6d278b9dd1d04a9da3c419979225c062c129ce8865b3bc0587a4a",
+      "blob": "0a599a67e65462d1bf3294a35de4463f8983d456"
+    },
+    {
+      "path": "telos-semantic/tests/semantic/integration/advisory_analysis.rs",
+      "mode": "100644",
+      "bytes": 45780,
+      "sha256": "ee70c84ac2ede7e94e417f70c1c1d3175b0b45a651ca2b731f03227c79d3cc3b",
+      "blob": "6fc00615b224550cca2a38096aed4006493bb6bd"
+    },
+    {
+      "path": "telos-semantic/tests/semantic/integration/source_index.rs",
+      "mode": "100644",
+      "bytes": 95339,
+      "sha256": "3e53e916f6186f09aa5b033ab7288c8e411cc2c1225387f5b769143b12e20a5f",
+      "blob": "6f7fb1ef5e388d8c9336d679bafe3c7073230c32"
+    },
+    {
+      "path": "telos-type-meta/src/header.rs",
+      "mode": "100644",
+      "bytes": 5306,
+      "sha256": "5491469b14441e806381e2c33f59d65fb80f604e50a32b52c76a756c219559f7",
+      "blob": "ab117ef99682de4308e85ac6aa1a204829fc620f"
+    },
+    {
+      "path": "telos-type-meta/src/lib.rs",
+      "mode": "100644",
+      "bytes": 926,
+      "sha256": "7ad8a34db9d14caf8dd79654778578bfb73f6def248ded3c2576c179c14a359a",
+      "blob": "7ab7f1d208a86e8819b0168a57482e4e7a10e3ab"
+    },
+    {
+      "path": "telos-type-meta/src/range_value.rs",
+      "mode": "100644",
+      "bytes": 14709,
+      "sha256": "e5339b34b3eb205f67256c68f689632878dfbcdb1ba1e668c2faafea038934aa",
+      "blob": "92f6d55459e4b677b02cefee269cf7b8a8c20a3c"
+    },
+    {
+      "path": "telos-type-meta/src/static_value.rs",
+      "mode": "100644",
+      "bytes": 10398,
+      "sha256": "52772a3e128ff32f46042805ddaee5089393603bb9caf2e8c292ff0705e3a338",
+      "blob": "40c57a3325b6e4569105cd8fc6ca80ce8698ce06"
+    },
+    {
+      "path": "telos-type-meta/src/validate.rs",
+      "mode": "100644",
+      "bytes": 176266,
+      "sha256": "09fcaa4a8097c0a3d643eafc949c3c6b949501898da46676be28c44256e41046",
+      "blob": "49420e8f01bfd23f2b4c5aabb08f1ef01d1c2038"
+    },
+    {
+      "path": "telos-type-meta/tests/schema_compat.rs",
+      "mode": "100644",
+      "bytes": 100498,
+      "sha256": "d85cbfc214d6f956a1356a535203daa587ba1a4dbe8b00156b9ad57fb8d665a3",
+      "blob": "900314d6218b8a797df194fa39687b75cc645a06"
+    }
+  ]
+}

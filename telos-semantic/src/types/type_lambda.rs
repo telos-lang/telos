@@ -279,7 +279,9 @@ pub struct TypeLambdaProvenance {
 
 use std::sync::Arc;
 
-/// Frozen immutable prefix for type-lambda arena loaded from a compiler artifact.
+/// Immutable scoped-form and lambda arrays reconstructed from an artifact.
+/// Sorted coordinate indices preserve arena numbering. Provenance is stored
+/// separately from the canonical lambda key.
 #[derive(Debug, Eq, PartialEq)]
 pub struct FrozenTypeLambdaPrefix {
     pub scoped_types: Box<[ScopedTypeData]>,
@@ -302,6 +304,12 @@ impl FrozenTypeLambdaPrefix {
 }
 
 /// Arena managing scoped types and alpha-normalized type lambdas.
+///
+/// Live arenas extend the frozen coordinate ranges, with separate reverse
+/// indices for scoped nodes and lambda records. The lambda key includes binder
+/// kinds/modes, body and result kind, not presentation provenance.
+///
+/// Architecture: `docs/spec/arch/semantic/foundations/type-store-interning.md`.
 #[derive(Clone, Debug, Default)]
 pub struct TypeLambdaArena {
     frozen: Option<Arc<FrozenTypeLambdaPrefix>>,
@@ -320,6 +328,7 @@ impl TypeLambdaArena {
         (frozen_scoped + self.scoped_types.len(), frozen_lambdas + self.lambdas.len())
     }
 
+    /// Checks directional scoped/lambda record compatibility, excluding provenance.
     pub(crate) fn extends_prefix(&self, prefix: &Self) -> bool {
         let (self_scoped, self_lambdas) = self.artifact_counts();
         let (prefix_scoped, prefix_lambdas) = prefix.artifact_counts();
@@ -333,6 +342,7 @@ impl TypeLambdaArena {
         Self::default()
     }
 
+    /// Binds empty live suffixes to the established immutable lambda prefix.
     pub fn from_frozen(frozen: Arc<FrozenTypeLambdaPrefix>) -> Self {
         Self {
             frozen: Some(frozen),
@@ -359,6 +369,7 @@ impl TypeLambdaArena {
             && (self.provenance.is_empty() && other.provenance.is_empty() || self.provenance.ptr_eq(&other.provenance))
     }
 
+    /// Reuses a scoped form or appends after the frozen scoped-node count.
     pub fn intern_scoped(&mut self, data: ScopedTypeData) -> ScopedTypeId {
         if let Some(&id) = self.scoped_to_id.get(&data) {
             return id;
@@ -420,6 +431,7 @@ impl TypeLambdaArena {
     }
 
     /// Interns a lambda while preserving each source binder's application mode.
+    /// Provenance is appended on a miss and does not participate in the key.
     pub fn intern_lambda_with_modes(
         &mut self,
         parameter_kinds: Box<[KindId]>,

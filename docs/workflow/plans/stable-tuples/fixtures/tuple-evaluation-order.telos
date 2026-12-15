@@ -25,7 +25,7 @@ fn makeEmpty(_ trace: List<String>) -> () {
 let trace = List<String>()
 
 /// @expect 42
-/// @expect(type) Int
+/// @expect.type Int
 let projected = (markInt(trace, "first", 42), markText(trace, "second", "unused"))[0]
 
 /// @expect ("first", "second")
@@ -33,7 +33,7 @@ let projectedEffects = (trace[0], trace[1])
 
 // A folded impossible safe lookup must still evaluate its receiver.
 /// @expect None
-/// @expect(type) Option<Never>
+/// @expect.type Option<Never>
 let missing = makeEmpty(trace).at(0)
 
 /// @expect "receiver"
@@ -41,7 +41,7 @@ let receiverEffect = trace[2]
 
 // A runtime key must also be evaluated even when the receiver is empty.
 /// @expect None
-/// @expect(type) Option<Never>
+/// @expect.type Option<Never>
 let dynamicMissing = makeEmpty(trace).at(markInt(trace, "index", 1))
 
 /// @expect ("receiver", "index")

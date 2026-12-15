@@ -3707,6 +3707,8 @@ pub struct UnqualifiedCallExpr {
     pub name: String,
     /// The written callee name, if this call came from source syntax.
     pub name_range: Option<SourceRange>,
+    /// Explicit callable generic arguments, including an explicitly empty list.
+    pub type_arguments: Option<Vec<GenericArgumentSyntax>>,
     pub args: Vec<PackItem>,
     pub range: SourceRange,
 }

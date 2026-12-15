@@ -40,11 +40,11 @@ let c = complete(*p.positionals[0..2], **l)
 let emptyP = positional()
 
 /// @expect ()
-/// @expect.type (name: Symbol, ready: Bool)
+/// @expect.type ()
 let emptyL = labeled()
 
 /// @expect ()
-/// @expect.type (name: Symbol, ready: Bool)
+/// @expect.type ()
 let emptyC = complete()
 
 fn replay<***Es>(_ value: Tuple<***Es>) -> Tuple<***Es> {

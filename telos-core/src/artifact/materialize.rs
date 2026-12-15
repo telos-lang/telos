@@ -861,6 +861,18 @@ impl<'a> ExecutableMaterializer<'a> {
                     crate::chunk::ExecutableSendSite::Proven {
                         caller_surface,
                         caller_contract,
+                        actual_scalar_candidate: site.actual_scalar_arguments.as_ref().map(|row| -> PhResult<_> {
+                            let contributions = row.contributions.iter().map(|slot| {
+                                Ok(crate::chunk::ActualScalarSlotCandidate {
+                                    producer: slot.producer,
+                                    label: slot.label.as_deref().map(Box::from),
+                                    recipe: read_exact_recipe(slot.recipe, "actual scalar argument")?,
+                                })
+                            }).collect::<PhResult<Box<[_]>>>()?;
+                            Ok(std::sync::Arc::new(crate::chunk::ActualScalarSiteCandidate {
+                                expression: row.expression, contributions,
+                            }))
+                        }).transpose()?,
                     }
                 }
                 telos_compiler_artifact::executable::prototype::PortableSendSiteKindV1::Checked { construction } => {

@@ -78,6 +78,9 @@ pub struct RouteSlot {
 }
 
 /// Route-domain identity: alpha-normalized binder plus complete parameter pack.
+///
+/// Slot type operands are relative to the canonical type authority; raw
+/// equality is not a cross-store portable domain comparison.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct RouteDomainId {
     /// Alpha-normalized route binder.
@@ -87,7 +90,11 @@ pub struct RouteDomainId {
 }
 
 /// Semantic route-arm identity: entry plus canonical domain. The result type
-/// is deliberately excluded.
+/// is deliberately excluded. The source-callable local ordinal and provenance
+/// are also excluded; reordering contributions does not change the canonical
+/// domain under unchanged type authority.
+///
+/// Architecture: `docs/spec/arch/semantic/foundations/semantic-identity.md`.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct RouteArmId {
     /// Dispatch entry the arm belongs to.
@@ -341,25 +348,46 @@ pub enum SubOutcome {
     Proven,
     /// Subtype refuted.
     Refuted,
-    /// Not decidable within budget.
+    /// Static order is not established (including dynamic or blocked evidence).
     Undecided,
+}
+
+/// Preserve operational stops inside order reduction, even though the
+/// compatibility SubOutcome API projects them to Undecided.
+fn classify_route_subtype(outcome: RelationOutcome) -> Result<SubOutcome, ()> {
+    match outcome {
+        RelationOutcome::Proven { .. } => Ok(SubOutcome::Proven),
+        outcome if outcome.is_definitively_refuted() => Ok(SubOutcome::Refuted),
+        RelationOutcome::Cancelled | RelationOutcome::BudgetExceeded(_) | RelationOutcome::InternalFailure(_)
+        | RelationOutcome::Blocked(crate::types::outcome::BlockReason::BudgetExceeded(_)) => Err(()),
+        _ => Ok(SubOutcome::Undecided),
+    }
+}
+
+// Route ordering asks for two independent conjunctions of slot relations.
+// An unresolved slot cannot prove order, but another slot can refute it.
+fn conjoin_route_subtype(left: SubOutcome, right: SubOutcome) -> SubOutcome {
+    use SubOutcome::{Proven, Refuted, Undecided};
+    match (left, right) {
+        (Refuted, _) | (_, Refuted) => Refuted,
+        (Proven, Proven) => Proven,
+        _ => Undecided,
+    }
 }
 
 impl RouteRelationEnv<'_> {
     /// Bounded subtype query.
     pub fn subtype(&mut self, sub: TypeId, sup: TypeId) -> SubOutcome {
+        self.subtype_for_order(sub, sup).unwrap_or(SubOutcome::Undecided)
+    }
+
+    fn subtype_for_order(&mut self, sub: TypeId, sup: TypeId) -> Result<SubOutcome, ()> {
         if sub == sup {
-            return SubOutcome::Proven;
+            return Ok(SubOutcome::Proven);
         }
         let mut budget = QueryBudget::default();
         let cancellation = CancellationToken::new();
-        match relation::check_subtype_bounded(self.store, self.hierarchy, sub, sup, &mut budget, &cancellation) {
-            RelationOutcome::Proven { .. } => SubOutcome::Proven,
-            RelationOutcome::Refuted(_) | RelationOutcome::DynamicBoundary(_) => SubOutcome::Refuted,
-            RelationOutcome::Blocked(_) | RelationOutcome::Cancelled | RelationOutcome::BudgetExceeded(_) | RelationOutcome::InternalFailure(_) => {
-                SubOutcome::Undecided
-            }
-        }
+        classify_route_subtype(relation::check_subtype_bounded(self.store, self.hierarchy, sub, sup, &mut budget, &cancellation))
     }
 
     /// Result order with a `Self` result read through its upper bound.
@@ -394,8 +422,8 @@ impl RouteRelationEnv<'_> {
         {
             return Err(());
         }
-        let mut left_le = true;
-        let mut right_le = true;
+        let mut left_le = SubOutcome::Proven;
+        let mut right_le = SubOutcome::Proven;
         for (l, r) in left.parameters.iter().zip(right.parameters.iter()) {
             if l.rest != RestMode::None {
                 continue;
@@ -403,26 +431,20 @@ impl RouteRelationEnv<'_> {
             if self.disjoint(l.ty, r.ty) {
                 return Ok(DomainOrder::Disjoint);
             }
-            if left_le {
-                match self.subtype(l.ty, r.ty) {
-                    SubOutcome::Proven => {}
-                    SubOutcome::Refuted => left_le = false,
-                    SubOutcome::Undecided => return Err(()),
-                }
+            if left_le != SubOutcome::Refuted {
+                left_le = conjoin_route_subtype(left_le, self.subtype_for_order(l.ty, r.ty)?);
             }
-            if right_le {
-                match self.subtype(r.ty, l.ty) {
-                    SubOutcome::Proven => {}
-                    SubOutcome::Refuted => right_le = false,
-                    SubOutcome::Undecided => return Err(()),
-                }
+            if right_le != SubOutcome::Refuted {
+                right_le = conjoin_route_subtype(right_le, self.subtype_for_order(r.ty, l.ty)?);
             }
         }
+        use SubOutcome::{Proven, Refuted, Undecided};
         Ok(match (left_le, right_le) {
-            (true, true) => DomainOrder::Equivalent,
-            (true, false) => DomainOrder::LeftMoreSpecific,
-            (false, true) => DomainOrder::RightMoreSpecific,
-            (false, false) => DomainOrder::Unordered,
+            (Proven, Proven) => DomainOrder::Equivalent,
+            (Proven, Refuted) => DomainOrder::LeftMoreSpecific,
+            (Refuted, Proven) => DomainOrder::RightMoreSpecific,
+            (Refuted, Refuted) => DomainOrder::Unordered,
+            (Undecided, _) | (_, Undecided) => return Err(()),
         })
     }
 
@@ -1464,5 +1486,70 @@ mod rest_domain_identity_tests {
         assert_eq!(env.domain_order(&element, &lane), Err(()));
         assert_eq!(env.domain_order(&legacy, &legacy), Err(()));
         assert_eq!(env.domain_order(&lane, &unconstrained), Err(()));
+    }
+}
+
+#[cfg(test)]
+mod relation_authority_tests {
+    use super::*;
+    use crate::types::outcome::{BlockReason, BudgetKind, BudgetReport, DynamicBoundaryObligation, RelationFailure};
+
+    #[test]
+    fn route_subtype_requires_definitive_negative_authority() {
+        let mut store = TypeStore::new();
+        let actual = store.unit();
+        let expected = store.never();
+        assert_eq!(classify_route_subtype(RelationOutcome::proven(())), Ok(SubOutcome::Proven));
+        assert_eq!(classify_route_subtype(RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual, expected })), Ok(SubOutcome::Refuted));
+        for outcome in [
+            RelationOutcome::Refuted(RelationFailure::DepthExceeded),
+            RelationOutcome::Refuted(RelationFailure::Custom("opaque".into())),
+            RelationOutcome::DynamicBoundary(DynamicBoundaryObligation { reason: "runtime".into() }),
+            RelationOutcome::Blocked(BlockReason::RecursiveFixpoint),
+        ] {
+            assert_eq!(classify_route_subtype(outcome), Ok(SubOutcome::Undecided));
+        }
+        for outcome in [
+            RelationOutcome::Cancelled,
+            RelationOutcome::BudgetExceeded(BudgetReport::new(BudgetKind::Steps, 1, 2)),
+            RelationOutcome::Blocked(BlockReason::BudgetExceeded(BudgetReport::new(BudgetKind::Steps, 1, 2))),
+            RelationOutcome::InternalFailure("internal".into()),
+        ] {
+            assert_eq!(classify_route_subtype(outcome), Err(()));
+        }
+    }
+
+    #[test]
+    fn route_product_order_does_not_hide_later_refutation() {
+        use crate::identity::ModuleId;
+        use crate::traits::{AssociatedTypeRequirementId, TraitRef};
+        use crate::types::relation::MapTypeHierarchy;
+        let mut store = TypeStore::new();
+        let decl = |name: &str| DeclarationId::new(ModuleId::universe_root(), name.into());
+        let left = store.nominal(decl("Left"));
+        let right = store.nominal(decl("Right"));
+        let shared = store.nominal(decl("Shared"));
+        let left_union = store.union(&[left, shared]);
+        let right_union = store.union(&[right, shared]);
+        let owner = decl("ProjectionOwner");
+        let open = store.associated_projection(left, TraitRef::new(owner.clone(), vec![]), AssociatedTypeRequirementId::new(owner, 0));
+        let hierarchy = MapTypeHierarchy::new();
+        let mut env = RouteRelationEnv { store: &mut store, hierarchy: &hierarchy };
+        assert_eq!(env.subtype(open, left), SubOutcome::Undecided);
+        let domain = |types: &[TypeId]| RouteDomainId {
+            binder: RouteBinder::EMPTY,
+            parameters: types.iter().map(|&ty| RouteSlot { label: None, rest: RestMode::None, ty, rest_value: None }).collect::<Vec<_>>().into_boxed_slice(),
+        };
+        // These unions overlap at Shared but neither contains the other.
+        // The final pair refutes both ordering directions, independently
+        // of the unresolved first slot.
+        let a = domain(&[open, left_union]);
+        let b = domain(&[left, right_union]);
+        assert!(!env.disjoint(left_union, right_union));
+        assert_eq!(env.subtype(left_union, right_union), SubOutcome::Refuted);
+        assert_eq!(env.subtype(right_union, left_union), SubOutcome::Refuted);
+        assert_eq!(env.domain_order(&a, &b), Ok(DomainOrder::Unordered));
+        assert_eq!(env.domain_order(&b, &a), Ok(DomainOrder::Unordered));
+        assert_eq!(env.domain_order(&domain(&[open]), &domain(&[left])), Err(()));
     }
 }

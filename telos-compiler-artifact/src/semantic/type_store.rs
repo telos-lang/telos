@@ -666,6 +666,9 @@ impl TypeGraphV1 {
             return Err(invalid("type graph node budget exceeded"));
         }
         self.values.validate(limits)?;
+        if self.values.uses_range() {
+            return Err(invalid("native Range is not admitted as a type-graph value"));
+        }
         use telos_common::selector::SurfaceRestDomain;
         let declared = |encoded: &str| -> Result<Option<telos_common::selector::SelectorDomain>, ArtifactError> {
             if !encoded.starts_with(SurfaceRestDomain::DECLARED_PREFIX) {
