@@ -1,0 +1,6 @@
+batch 1 sources=4 blocked=0 diagnostics=0 identities=0
+telos://universe/diagnostic => ModuleId { project: Universe, path: diagnostic } Package linked=true blocked=false
+batch 2 sources=8 blocked=1 diagnostics=1 identities=6
+telos://universe/diagnostic => ModuleId { project: Universe, path: diagnostic } Package linked=true blocked=false
+telos://universe/diagnostic => ModuleId { project: Synthetic(SyntheticProjectId(1)), path: <root> } Module linked=false blocked=true
+ModuleId { project: Synthetic(SyntheticProjectId(1)), path: <root> } ModuleDiagnostic { module: ModuleId { project: Synthetic(SyntheticProjectId(1)), path: <root> }, kind: ExposeOutsidePackage, range: CopyRange { start: 598, end: 611 }, message: "Expose outside package: `expose` is only valid in .telos" }

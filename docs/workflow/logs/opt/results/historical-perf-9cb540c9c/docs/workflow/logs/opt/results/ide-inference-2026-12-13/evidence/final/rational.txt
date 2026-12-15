@@ -1,0 +1,15 @@
+rational baseline warm n 30 median/p95 ms
+  wall 344.48/364.61
+  to_start 154.28/155.89
+  start_to_refresh 191.63/208.80
+  refresh_to_response 0.23/0.29
+  session 1 open, first, warm median, burst ms 1209.58 371.1 346.23 454.08 whole process cpu s 4.528 burst started/cancelled/errors 2 1 1 nonempty diagnostic messages 0
+  session 2 open, first, warm median, burst ms 1212.28 369.98 344.29 407.98 whole process cpu s 4.513 burst started/cancelled/errors 2 1 1 nonempty diagnostic messages 0
+rational candidate warm n 30 median/p95 ms
+  wall 173.46/233.59
+  to_start 15.10/15.80
+  start_to_refresh 157.75/217.80
+  refresh_to_response 0.25/0.33
+  session 1 open, first, warm median, burst ms 1035.3 196.27 172.84 233.08 whole process cpu s 3.945 burst started/cancelled/errors 2 1 0 nonempty diagnostic messages 0
+  session 2 open, first, warm median, burst ms 1022.12 199.68 173.73 230.46 whole process cpu s 3.948 burst started/cancelled/errors 2 1 0 nonempty diagnostic messages 0
+median reduction ms 171.02 percent 49.65

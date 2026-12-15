@@ -1,0 +1,856 @@
+{
+  "binary_sha256": "44cba19743d0101ad3bcdbfbc6ae6a6e894139c5b20b8a7253ff8554a4ca65e4",
+  "cases": [
+    {
+      "open_documents": 1,
+      "calls_per_consumer": 0,
+      "change": "change Provider.value from Int to String",
+      "source_sha256": {
+        ".telos": "4b0f1cc7135545b18172dabb7f0d58b483af1a3ac7fde3c9ba8469c49acecde7",
+        "provider.telos": "a77def4b91c37a68baecd585d5762379843e827ef55c1cdc92e071fcd1ecff71"
+      },
+      "workspace_sha256": "c1a90a937915776b78c602897ce8cd9273c4b58187e97aecde4410fc915fd314",
+      "hint_capability": true,
+      "initial_sources_exact": true,
+      "initial_exact_by_uri": {
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-q7w4n1_4/provider.telos": true
+      },
+      "refresh_received": true,
+      "refresh_ms": 158.829834,
+      "edited_source_exact": true,
+      "events": [
+        {
+          "ms": 0.705,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-q7w4n1_4/provider.telos",
+            "version": 2,
+            "count": 0,
+            "codes": []
+          }
+        },
+        {
+          "ms": 19.004,
+          "kind": "semantic.batch.started",
+          "info": 3
+        },
+        {
+          "ms": 158.756,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-q7w4n1_4/provider.telos",
+            "version": 2,
+            "count": 0,
+            "codes": []
+          }
+        },
+        {
+          "ms": 158.819,
+          "kind": "snapshot.published",
+          "info": 3
+        },
+        {
+          "ms": 158.83,
+          "kind": "refresh",
+          "info": null
+        }
+      ],
+      "diagnostic_messages": 2,
+      "diagnostic_items": 0,
+      "consumer_diagnostic_messages": 0,
+      "returncode_before_shutdown": null,
+      "last_events": [
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-q7w4n1_4/provider.telos",
+            "version": 2,
+            "count": 0,
+            "codes": []
+          }
+        },
+        {
+          "kind": "semantic.batch.started",
+          "info": 3
+        },
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-q7w4n1_4/provider.telos",
+            "version": 2,
+            "count": 0,
+            "codes": []
+          }
+        },
+        {
+          "kind": "snapshot.published",
+          "info": 3
+        },
+        {
+          "kind": "refresh",
+          "info": null
+        }
+      ],
+      "returncode": 0
+    },
+    {
+      "open_documents": 5,
+      "calls_per_consumer": 1,
+      "change": "change Provider.value from Int to String",
+      "source_sha256": {
+        ".telos": "4b0f1cc7135545b18172dabb7f0d58b483af1a3ac7fde3c9ba8469c49acecde7",
+        "provider.telos": "a77def4b91c37a68baecd585d5762379843e827ef55c1cdc92e071fcd1ecff71",
+        "consumer0.telos": "7f7ca016688febe5b926daf5b0f68c513af5a8a2136aefd1b3397478694cce76",
+        "consumer1.telos": "5fbc87080fc1fc9531a0015e12024e86deea6d8f3e1d79d8db3b8d427257fde3",
+        "consumer2.telos": "b5834e7c2dbfb16ba38526d2eb0a2a344790e19aeeeaa3e99b38950786f4ae7c",
+        "consumer3.telos": "b93481003d9e2b942c1929e3acfe27c85449074c65cfe0455b4a0c9e75386c6c"
+      },
+      "workspace_sha256": "84d4d689b8fa4c900d616d5a28d8d011a102338f4c5d0228f7f7a5d9a45e5b60",
+      "hint_capability": true,
+      "initial_sources_exact": true,
+      "initial_exact_by_uri": {
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-cbpgtxv3/provider.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-cbpgtxv3/consumer0.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-cbpgtxv3/consumer1.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-cbpgtxv3/consumer2.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-cbpgtxv3/consumer3.telos": true
+      },
+      "refresh_received": true,
+      "refresh_ms": 165.91375,
+      "edited_source_exact": true,
+      "events": [
+        {
+          "ms": 0.983,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-cbpgtxv3/provider.telos",
+            "version": 6,
+            "count": 0,
+            "codes": []
+          }
+        },
+        {
+          "ms": 20.287,
+          "kind": "semantic.batch.started",
+          "info": 7
+        },
+        {
+          "ms": 165.847,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-cbpgtxv3/consumer0.telos",
+            "version": 2,
+            "count": 1,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "ms": 165.87,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-cbpgtxv3/consumer1.telos",
+            "version": 3,
+            "count": 1,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "ms": 165.892,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-cbpgtxv3/consumer2.telos",
+            "version": 4,
+            "count": 1,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "ms": 165.901,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-cbpgtxv3/consumer3.telos",
+            "version": 5,
+            "count": 1,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "ms": 165.905,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-cbpgtxv3/provider.telos",
+            "version": 6,
+            "count": 0,
+            "codes": []
+          }
+        },
+        {
+          "ms": 165.914,
+          "kind": "refresh",
+          "info": null
+        },
+        {
+          "ms": 165.927,
+          "kind": "snapshot.published",
+          "info": 7
+        }
+      ],
+      "diagnostic_messages": 6,
+      "diagnostic_items": 4,
+      "consumer_diagnostic_messages": 4,
+      "returncode_before_shutdown": null,
+      "last_events": [
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-cbpgtxv3/provider.telos",
+            "version": 6,
+            "count": 0,
+            "codes": []
+          }
+        },
+        {
+          "kind": "semantic.batch.started",
+          "info": 7
+        },
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-cbpgtxv3/consumer0.telos",
+            "version": 2,
+            "count": 1,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-cbpgtxv3/consumer1.telos",
+            "version": 3,
+            "count": 1,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-cbpgtxv3/consumer2.telos",
+            "version": 4,
+            "count": 1,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-cbpgtxv3/consumer3.telos",
+            "version": 5,
+            "count": 1,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-cbpgtxv3/provider.telos",
+            "version": 6,
+            "count": 0,
+            "codes": []
+          }
+        },
+        {
+          "kind": "refresh",
+          "info": null
+        },
+        {
+          "kind": "snapshot.published",
+          "info": 7
+        }
+      ],
+      "returncode": 0
+    },
+    {
+      "open_documents": 20,
+      "calls_per_consumer": 5,
+      "change": "change Provider.value from Int to String",
+      "source_sha256": {
+        ".telos": "4b0f1cc7135545b18172dabb7f0d58b483af1a3ac7fde3c9ba8469c49acecde7",
+        "provider.telos": "a77def4b91c37a68baecd585d5762379843e827ef55c1cdc92e071fcd1ecff71",
+        "consumer0.telos": "78ed9c9a81cdc941dad8549c3a40626a043cf65daaa263027b2e6a707124e1e6",
+        "consumer1.telos": "0690ca983dcbb6a6e847eb5aac3032fb792e211558933dbd1f81d8c4de456d0d",
+        "consumer2.telos": "a3c7139a611e92a1bd7cf2f075d454aa384ab9886e85f483c28e002d883d54b2",
+        "consumer3.telos": "078e9a59e9af9deb542f9c110d55b278dfeae82d7c967fc12421b17445e2db65",
+        "consumer4.telos": "36e705bd562879e8e21d8555433096efbd4d3ca54b0e4669f069ff12f332bd23",
+        "consumer5.telos": "c5a085fa9d3d3b94197d88c3d19d02dab1e9009bb28807dab0986f13d6c3545f",
+        "consumer6.telos": "bcbd2c1837c05503aea121ce3f4d99587c1dd89b81b35697fdf3bddf212f1219",
+        "consumer7.telos": "ad46536cf0c7ebb008b8cac732f03b11c40998465ba27caf30c7e41850d277ef",
+        "consumer8.telos": "5761eb29f7faa4a34c41fc9feb4ac901a880892b20d80aa707392d4829a8060b",
+        "consumer9.telos": "ba3666c56ae0e6170817723ce64c641c3127faec63d533614c849806871ace99",
+        "consumer10.telos": "c5396fd14fd4f5cc658a83deebead3e6ea5fa6934694186414cc2e7a02658736",
+        "consumer11.telos": "9e765867d713c94807deeec82fd4e61545d855e949bbe677029e842941454848",
+        "consumer12.telos": "a9d1bd99499f38b411d7deac19d01060045ecf4f27714892ece2700e1e809986",
+        "consumer13.telos": "9993fed0a707327d2735419884aa4c2118c865686b1998fee8907bc06f422ff9",
+        "consumer14.telos": "c9aa6edecce1e4d873258318a90f9d5b79388a410c543d5978a963d94bbd168c",
+        "consumer15.telos": "c791f6e7561edc387def19046fa8975a3099eb32d0d1395950cd27b9b21fda48",
+        "consumer16.telos": "0b91e4879df5e8ba5e3b8437dec7e1426167808dc0fddfe5bd3c5a7788992a95",
+        "consumer17.telos": "8e19e65aec2e3a489d72cdd7ca672b5d379c2a327f5c14723ea859bdc8f4030c",
+        "consumer18.telos": "04cd878f86cce68876722c23270f4d9e76f7f09a448c2234d2b2f265bbcde803"
+      },
+      "workspace_sha256": "18269c2146c6afb7789d3061ebcfa5cbf08e8143ade52beb6048e2631d5627e5",
+      "hint_capability": true,
+      "initial_sources_exact": true,
+      "initial_exact_by_uri": {
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/provider.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer0.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer1.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer2.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer3.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer4.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer5.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer6.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer7.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer8.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer9.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer10.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer11.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer12.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer13.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer14.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer15.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer16.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer17.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer18.telos": true
+      },
+      "refresh_received": true,
+      "refresh_ms": 214.046417,
+      "edited_source_exact": true,
+      "events": [
+        {
+          "ms": 0.303,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/provider.telos",
+            "version": 21,
+            "count": 0,
+            "codes": []
+          }
+        },
+        {
+          "ms": 16.767,
+          "kind": "semantic.batch.started",
+          "info": 22
+        },
+        {
+          "ms": 213.037,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer0.telos",
+            "version": 2,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "ms": 213.084,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer1.telos",
+            "version": 3,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "ms": 213.122,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer10.telos",
+            "version": 12,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "ms": 213.151,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer11.telos",
+            "version": 13,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "ms": 213.182,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer12.telos",
+            "version": 14,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "ms": 213.541,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer13.telos",
+            "version": 15,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "ms": 213.572,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer14.telos",
+            "version": 16,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "ms": 213.612,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer15.telos",
+            "version": 17,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "ms": 213.646,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer16.telos",
+            "version": 18,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "ms": 213.678,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer17.telos",
+            "version": 19,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "ms": 213.707,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer18.telos",
+            "version": 20,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "ms": 213.736,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer2.telos",
+            "version": 4,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "ms": 213.766,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer3.telos",
+            "version": 5,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "ms": 213.796,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer4.telos",
+            "version": 6,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "ms": 213.927,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer5.telos",
+            "version": 7,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "ms": 213.957,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer6.telos",
+            "version": 8,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "ms": 213.983,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer7.telos",
+            "version": 9,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "ms": 214.008,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer8.telos",
+            "version": 10,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "ms": 214.033,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer9.telos",
+            "version": 11,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "ms": 214.037,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/provider.telos",
+            "version": 21,
+            "count": 0,
+            "codes": []
+          }
+        },
+        {
+          "ms": 214.046,
+          "kind": "refresh",
+          "info": null
+        },
+        {
+          "ms": 214.058,
+          "kind": "snapshot.published",
+          "info": 22
+        }
+      ],
+      "diagnostic_messages": 21,
+      "diagnostic_items": 95,
+      "consumer_diagnostic_messages": 19,
+      "returncode_before_shutdown": null,
+      "last_events": [
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/provider.telos",
+            "version": 21,
+            "count": 0,
+            "codes": []
+          }
+        },
+        {
+          "kind": "semantic.batch.started",
+          "info": 22
+        },
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer0.telos",
+            "version": 2,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer1.telos",
+            "version": 3,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer10.telos",
+            "version": 12,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer11.telos",
+            "version": 13,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer12.telos",
+            "version": 14,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer13.telos",
+            "version": 15,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer14.telos",
+            "version": 16,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer15.telos",
+            "version": 17,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer16.telos",
+            "version": 18,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer17.telos",
+            "version": 19,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer18.telos",
+            "version": 20,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer2.telos",
+            "version": 4,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer3.telos",
+            "version": 5,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer4.telos",
+            "version": 6,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer5.telos",
+            "version": 7,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer6.telos",
+            "version": 8,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer7.telos",
+            "version": 9,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer8.telos",
+            "version": 10,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/consumer9.telos",
+            "version": 11,
+            "count": 5,
+            "codes": [
+              "type.return.mismatch"
+            ]
+          }
+        },
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-f_j12yfc/provider.telos",
+            "version": 21,
+            "count": 0,
+            "codes": []
+          }
+        },
+        {
+          "kind": "refresh",
+          "info": null
+        },
+        {
+          "kind": "snapshot.published",
+          "info": 22
+        }
+      ],
+      "returncode": 0
+    }
+  ]
+}

@@ -1,0 +1,228 @@
+{
+  "binary_sha256": "44cba19743d0101ad3bcdbfbc6ae6a6e894139c5b20b8a7253ff8554a4ca65e4",
+  "cases": [
+    {
+      "open_documents": 1,
+      "calls_per_consumer": 0,
+      "change": "remove the imported public Provider type",
+      "source_sha256": {
+        "provider.telos": "a77def4b91c37a68baecd585d5762379843e827ef55c1cdc92e071fcd1ecff71"
+      },
+      "workspace_sha256": "e75d27b1d55afe0072cebd47c8afea5d24a291cfc063a535bf4ac09f8522ee82",
+      "hint_capability": true,
+      "initial_sources_exact": true,
+      "initial_exact_by_uri": {
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-hc87dany/provider.telos": true
+      },
+      "refresh_received": true,
+      "refresh_ms": 159.393333,
+      "edited_source_exact": true,
+      "events": [
+        {
+          "ms": 0.659,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-hc87dany/provider.telos",
+            "version": 2,
+            "count": 0,
+            "codes": []
+          }
+        },
+        {
+          "ms": 17.782,
+          "kind": "semantic.batch.started",
+          "info": 3
+        },
+        {
+          "ms": 159.341,
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-hc87dany/provider.telos",
+            "version": 2,
+            "count": 0,
+            "codes": []
+          }
+        },
+        {
+          "ms": 159.393,
+          "kind": "refresh",
+          "info": null
+        },
+        {
+          "ms": 159.407,
+          "kind": "snapshot.published",
+          "info": 3
+        }
+      ],
+      "diagnostic_messages": 2,
+      "diagnostic_items": 0,
+      "consumer_diagnostic_messages": 0,
+      "returncode_before_shutdown": null,
+      "last_events": [
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-hc87dany/provider.telos",
+            "version": 2,
+            "count": 0,
+            "codes": []
+          }
+        },
+        {
+          "kind": "semantic.batch.started",
+          "info": 3
+        },
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-hc87dany/provider.telos",
+            "version": 2,
+            "count": 0,
+            "codes": []
+          }
+        },
+        {
+          "kind": "refresh",
+          "info": null
+        },
+        {
+          "kind": "snapshot.published",
+          "info": 3
+        }
+      ],
+      "returncode": 0
+    },
+    {
+      "open_documents": 5,
+      "calls_per_consumer": 1,
+      "change": "remove the imported public Provider type",
+      "source_sha256": {
+        "provider.telos": "a77def4b91c37a68baecd585d5762379843e827ef55c1cdc92e071fcd1ecff71",
+        "consumer0.telos": "044a7f64bcd91ce2dc84f485f9419de597b6ed2f78ba95b33a30397aa76d590d",
+        "consumer1.telos": "78df6afe97b153ed7c81f5b7f5993525f115566ba42106f4fed41b157544f00f",
+        "consumer2.telos": "355663177092f5bfea28349e7b826184ed50a7bf7d7e53284349f7ddee1a85df",
+        "consumer3.telos": "f5d6f14cca46ff63656f2c57480aa507e7a6e4dec557f3840bc46ce06214261d"
+      },
+      "workspace_sha256": "b8c45319c0f8ea28d5dabad516535d84e7a4bf51ffa836c4bc3983b856ba435f",
+      "hint_capability": true,
+      "initial_sources_exact": true,
+      "initial_exact_by_uri": {
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-96hhl8i8/provider.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-96hhl8i8/consumer0.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-96hhl8i8/consumer1.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-96hhl8i8/consumer2.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-96hhl8i8/consumer3.telos": true
+      },
+      "failure": "Empty()",
+      "last_events": [
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-96hhl8i8/provider.telos",
+            "version": 6,
+            "count": 0,
+            "codes": []
+          }
+        },
+        {
+          "kind": "semantic.batch.started",
+          "info": 7
+        },
+        {
+          "kind": "error",
+          "info": "module mutation application failed: Semantic(Blocked(SuppressedDependency))"
+        },
+        {
+          "kind": "semantic.batch.error",
+          "info": 7
+        },
+        {
+          "kind": "semantic.batch.cancelled",
+          "info": 7
+        }
+      ],
+      "returncode": 0
+    },
+    {
+      "open_documents": 20,
+      "calls_per_consumer": 5,
+      "change": "remove the imported public Provider type",
+      "source_sha256": {
+        "provider.telos": "a77def4b91c37a68baecd585d5762379843e827ef55c1cdc92e071fcd1ecff71",
+        "consumer0.telos": "615115b64201d429d3c72fb8034c74c81fa46c6f73ddd0c4dd577a2374c1d594",
+        "consumer1.telos": "13c71ac6cea786f00056cf532556b89ed6628299a7fb4817a7b8056f87657c3a",
+        "consumer2.telos": "557835cb4c66fb18d5464f8137772ab5c038b5f0c8801d3d2ffa1acbe5b0ec4b",
+        "consumer3.telos": "5377b104e9d3e342c9454cf2d9a060a4515e1c7b236deb09e889c81b0b3106a7",
+        "consumer4.telos": "2072a28bb0f11b1e759a7bf1436fb3833f6062b96a1b3171ed388002bc494566",
+        "consumer5.telos": "c5de8eeecab12e78d23e43b22b20f180331f88ac5a938bed0a9308c44aad2266",
+        "consumer6.telos": "27a6e212919cbf566a6ef40309ac8da6e48e1df6732318ddeb38f6fc64d6439b",
+        "consumer7.telos": "a5fc50c3ec9e36819557afa574dcb0c456dc2b0def430a6c01add8fd2f42d55a",
+        "consumer8.telos": "487e68c7e5829783dc6891e5543f93bebb10013f9069a31fb19beb97b450f7f7",
+        "consumer9.telos": "e8d366717c3101e459d595b426a2555878526061eef532f157539c97ca378bc5",
+        "consumer10.telos": "eb9ddd21dc007594a5a132e754df7da1b04278390c71ea95b3c6716176d88496",
+        "consumer11.telos": "129af826676f51221571bcac6ac30e78b8fabdf19ee14927e547e847f080dd21",
+        "consumer12.telos": "6138039d81b30f8f3da44f32880d551e8ae43c20e78c8a9eb7b44beae3bddfe4",
+        "consumer13.telos": "9d9f11e3a9460878776324a0d9750d70d3db116d879518b6b7d5aa36787b3fce",
+        "consumer14.telos": "4a2750efd50a1b5b923a6f48fae56728059295696de898dd20cc9e38f48ad884",
+        "consumer15.telos": "b5cf8889c0c79e98dddad5304722384f32a59b23d87f3d5930c887a1ab8d3a9a",
+        "consumer16.telos": "85cce78bfed1374854a92b771ce2147a18cf7eaf56b50cc4ffd09222c2d0bc93",
+        "consumer17.telos": "17266001936541c1d455a49ce9294b92b8bf519f5cd1107e04debb29eac78d5f",
+        "consumer18.telos": "0bdfe21a5781e4d318a0c680760e409619936c7ece54d4a3963d93885a609b28"
+      },
+      "workspace_sha256": "7ec0974e315b99309b420c7ad1b38d2b1946da2fa953026ba2691421f07e69c0",
+      "hint_capability": true,
+      "initial_sources_exact": true,
+      "initial_exact_by_uri": {
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-qulc2ppm/provider.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-qulc2ppm/consumer0.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-qulc2ppm/consumer1.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-qulc2ppm/consumer2.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-qulc2ppm/consumer3.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-qulc2ppm/consumer4.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-qulc2ppm/consumer5.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-qulc2ppm/consumer6.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-qulc2ppm/consumer7.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-qulc2ppm/consumer8.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-qulc2ppm/consumer9.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-qulc2ppm/consumer10.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-qulc2ppm/consumer11.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-qulc2ppm/consumer12.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-qulc2ppm/consumer13.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-qulc2ppm/consumer14.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-qulc2ppm/consumer15.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-qulc2ppm/consumer16.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-qulc2ppm/consumer17.telos": true,
+        "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-qulc2ppm/consumer18.telos": true
+      },
+      "failure": "Empty()",
+      "last_events": [
+        {
+          "kind": "diagnostics",
+          "info": {
+            "uri": "file:///private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/telos-hint-fanout-qulc2ppm/provider.telos",
+            "version": 21,
+            "count": 0,
+            "codes": []
+          }
+        },
+        {
+          "kind": "semantic.batch.started",
+          "info": 22
+        },
+        {
+          "kind": "error",
+          "info": "module mutation application failed: Semantic(Blocked(SuppressedDependency))"
+        },
+        {
+          "kind": "semantic.batch.error",
+          "info": 22
+        },
+        {
+          "kind": "semantic.batch.cancelled",
+          "info": 22
+        }
+      ],
+      "returncode": 0
+    }
+  ]
+}

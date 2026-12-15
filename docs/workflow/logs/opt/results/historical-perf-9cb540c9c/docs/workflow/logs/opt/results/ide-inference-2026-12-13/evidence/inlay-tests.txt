@@ -1,0 +1,252 @@
+   Compiling stable_deref_trait v1.2.1
+   Compiling writeable v0.6.3
+   Compiling synstructure v0.13.2
+   Compiling zerovec-derive v0.11.2
+   Compiling displaydoc v0.2.6
+   Compiling litemap v0.8.2
+   Compiling icu_properties_data v2.1.2
+   Compiling icu_normalizer_data v2.1.1
+   Compiling futures-macro v0.3.32
+   Compiling utf8_iter v1.0.4
+   Compiling futures-io v0.3.32
+   Compiling percent-encoding v2.3.2
+   Compiling futures-task v0.3.32
+   Compiling form_urlencoded v1.2.2
+   Compiling pin-project-internal v1.1.13
+   Compiling crossbeam-utils v0.8.22
+   Compiling hashbrown v0.14.5
+   Compiling serde_repr v0.1.20
+   Compiling tower-service v0.3.3
+   Compiling tower-layer v0.3.3
+   Compiling bitflags v1.3.2
+   Compiling dashmap v5.5.3
+   Compiling auto_impl v1.3.0
+   Compiling tower-lsp-macros v0.9.0
+   Compiling zerofrom-derive v0.1.6
+   Compiling yoke-derive v0.8.1
+   Compiling futures-util v0.3.32
+   Compiling futures v0.3.32
+   Compiling async-trait v0.1.89
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-semantic)
+   Compiling pin-project v1.1.13
+   Compiling tower v0.4.13
+warning: unused import: `SymbolLiteralKind`
+  --> telos-semantic/src/checker/expression.rs:42:45
+   |
+42 |     SetPropertyExpr, Statement, SymbolExpr, SymbolLiteralKind, TupleLiteralEntry, TypeAnnotation, TypeAnnotationExpr, UnaryExpr, Una...
+   |                                             ^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `QueryValue`
+ --> telos-semantic/src/db/query.rs:8:50
+  |
+8 | use crate::db::state::{QueryOutcome, QueryState, QueryValue};
+  |                                                  ^^^^^^^^^^
+
+warning: unused imports: `query_bootstrap_trait_header_with_dependencies`, `query_field_signature_with_inputs`, and `query_static_definition`
+  --> telos-semantic/src/session.rs:21:110
+   |
+21 | ...tstrap_declaration_surface, query_bootstrap_hierarchy_edge, query_bootstrap_trait_header_with_dependencies,
+   |                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+24 | ...ry_enum_requirements, query_field_signature_with_inputs, query_hierarchy_edge, query_linked_interface,
+   |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+25 | ...structure, query_static_case_signature, query_static_definition,
+   |                                            ^^^^^^^^^^^^^^^^^^^^^^^
+
+   Compiling dashmap v6.2.1
+   Compiling zerofrom v0.1.8
+   Compiling yoke v0.8.1
+   Compiling zerovec v0.11.5
+   Compiling zerotrie v0.2.3
+   Compiling tinystr v0.8.2
+   Compiling potential_utf v0.1.4
+   Compiling icu_locale_core v2.1.1
+   Compiling icu_collections v2.1.1
+   Compiling icu_provider v2.1.1
+   Compiling icu_properties v2.1.2
+   Compiling icu_normalizer v2.1.1
+   Compiling idna_adapter v1.2.1
+   Compiling idna v1.1.0
+   Compiling url v2.5.8
+   Compiling lsp-types v0.94.1
+warning: unused variable: `id`
+    --> telos-semantic/src/artifact/export.rs:2605:14
+     |
+2605 |         for (id, expression) in &analysis.expressions {
+     |              ^^ help: if this is intentional, prefix it with an underscore: `_id`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+   Compiling tower-lsp v0.20.0
+warning: unused variable: `member`
+    --> telos-semantic/src/session.rs:7920:18
+     |
+7920 |             for (member, identity) in class_def
+     |                  ^^^^^^ help: if this is intentional, prefix it with an underscore: `_member`
+
+warning: unused variable: `module`
+     --> telos-semantic/src/session.rs:12516:14
+      |
+12516 |         for (module, shard) in &self.semantic_structure_shards {
+      |              ^^^^^^ help: if this is intentional, prefix it with an underscore: `_module`
+
+warning: function `validate_relocated_conformance_evidence_fingerprint` is never used
+    --> telos-semantic/src/artifact/import.rs:2441:4
+     |
+2441 | fn validate_relocated_conformance_evidence_fingerprint(
+     |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `import_callable_resolution_authority` is never used
+    --> telos-semantic/src/artifact/import.rs:5893:15
+     |
+5893 | pub(super) fn import_callable_resolution_authority(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `has_record_row_parameters` is never used
+    --> telos-semantic/src/checker/call.rs:2472:8
+     |
+2463 | impl<'a> GenericApplicationDomains<'a> {
+     | -------------------------------------- method in this implementation
+...
+2472 |     fn has_record_row_parameters(&self, ctx: &CheckingContext<'_>) -> bool {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `project_tuple_elements` is never used
+  --> telos-semantic/src/checker/composition.rs:92:15
+   |
+92 | pub(crate) fn project_tuple_elements(store: &TypeStore, knowledge: &TypeKnowledge) -> Result<Vec<TypeKnowledge>, TypeKnowledge> {
+   |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_syntax` is never used
+   --> telos-semantic/src/checker/declaration_signature.rs:998:15
+    |
+998 | pub(crate) fn semantic_signature_for_syntax(
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_syntax_with_resolver` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1015:15
+     |
+1015 | pub(crate) fn semantic_signature_for_syntax_with_resolver(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_syntax_with_owner` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1067:15
+     |
+1067 | pub(crate) fn semantic_signature_for_syntax_with_owner(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_member` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1731:15
+     |
+1731 | pub(crate) fn semantic_signature_for_member(ctx: &mut CheckingContext<'_>, owner: &DeclarationId, member: &ClassMember) -> Option<...
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: enum `GraphSolveResult` is never used
+  --> telos-semantic/src/checker/flow/worklist.rs:42:17
+   |
+42 | pub(crate) enum GraphSolveResult<'solver> {
+   |                 ^^^^^^^^^^^^^^^^
+
+warning: methods `enqueue`, `pop_dirty`, `update_edge_state`, and `solve_graph_with_transfers` are never used
+   --> telos-semantic/src/checker/flow/worklist.rs:66:19
+    |
+ 61 | impl CfgWorklistSolver {
+    | ---------------------- methods in this implementation
+...
+ 66 |     pub(crate) fn enqueue(&mut self, node: FlowNodeId) {
+    |                   ^^^^^^^
+...
+ 72 |     pub(crate) fn pop_dirty(&mut self) -> Option<FlowNodeId> {
+    |                   ^^^^^^^^^
+...
+ 81 |     pub(crate) fn update_edge_state(
+    |                   ^^^^^^^^^^^^^^^^^
+...
+107 |     pub(crate) fn solve_graph_with_transfers<'ast>(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `conformance_evidence_identity_uncached` is never used
+    --> telos-semantic/src/conformance_identity.rs:2296:15
+     |
+2296 | pub(crate) fn conformance_evidence_identity_uncached(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `validate_observations_for_acquisition` is never used
+    --> telos-semantic/src/db/mod.rs:1217:19
+     |
+ 174 | impl SemanticDb {
+     | --------------- method in this implementation
+...
+1217 |     pub(crate) fn validate_observations_for_acquisition(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `conformance_evidence_fingerprint_uncached` is never used
+    --> telos-semantic/src/impls.rs:2887:15
+     |
+2887 | pub(crate) fn conformance_evidence_fingerprint_uncached(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `source_enum_signature_dependencies_ready` is never used
+     --> telos-semantic/src/session.rs:17200:4
+      |
+17200 | fn source_enum_signature_dependencies_ready(
+      |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: methods `intern_tuple_residual_node` and `intern_tuple_static_values` are never used
+    --> telos-semantic/src/static_eval/machine.rs:2433:19
+     |
+1162 | impl<'a> StaticEvaluator<'a> {
+     | ---------------------------- methods in this implementation
+...
+2433 |     pub(crate) fn intern_tuple_residual_node(&mut self, elements: Box<[StaticEvalTerm]>, result_type: TypeId) -> Result<StaticResi...
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+2465 |     pub(crate) fn intern_tuple_static_values(&mut self, elements: Vec<StaticValueRef>) -> Result<StaticValueRef, Stop> {
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: associated function `from_budgeted_entries` is never used
+  --> telos-semantic/src/types/substitution.rs:54:19
+   |
+40 | impl TypeSubstitution {
+   | --------------------- associated function in this implementation
+...
+54 |     pub(crate) fn from_budgeted_entries(entries: Vec<(TypeParameterId, TypeId)>, allocations: &mut AllocationBudget) -> Result<Self,...
+   |                   ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `scoped_type_known_kind` is never used
+   --> telos-semantic/src/types/type_member.rs:787:4
+    |
+787 | fn scoped_type_known_kind(store: &mut TypeStore, scoped: crate::types::id::ScopedTypeId) -> Option<KindId> {
+    |    ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `scoped_subject_intrinsic_owner_and_kind` is never used
+   --> telos-semantic/src/types/type_member.rs:826:4
+    |
+826 | fn scoped_subject_intrinsic_owner_and_kind(
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `resolve_scoped_intrinsic_projection_operation` is never used
+   --> telos-semantic/src/types/type_member.rs:882:15
+    |
+882 | pub(crate) fn resolve_scoped_intrinsic_projection_operation(
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+   Compiling telos-lsp v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-lsp)
+warning: `telos-semantic` (lib) generated 25 warnings (run `cargo fix --lib -p telos-semantic` to apply 6 suggestions)
+    Finished `test` profile [unoptimized] target(s) in 1m 12s
+     Running tests/integration.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/integration-ba48dc4a76b53e12)
+
+running 6 tests
+test inlay_hints::stable_runtime_shapes_are_exposed_as_inlay_hints ... ok
+test inlay_hints::unknown_parameter_does_not_get_a_fake_precise_hint ... ok
+test jsonrpc_inlay_hints::body_edit_refreshes_the_inferred_local_at_its_current_position ... ok
+test jsonrpc_inlay_hints::inlay_hint_returns_runtime_value_for_literal_binding ... ok
+test jsonrpc_inlay_hints::inlay_hint_skips_explicit_binding_annotation ... ok
+test semantic_consistency::completion_and_inlay_hints_share_the_same_semantic_fact ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 63 filtered out; finished in 14.45s
+

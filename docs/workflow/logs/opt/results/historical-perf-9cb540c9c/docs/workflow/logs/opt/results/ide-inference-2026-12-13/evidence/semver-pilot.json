@@ -1,0 +1,375 @@
+{
+  "binary": "2f99b3431d62da6da875632b6498fc5472580528c5c48f9067a83c3f1627844c",
+  "package": "semver",
+  "completed": true,
+  "samples": [
+    {
+      "phase": "open",
+      "index": 0,
+      "version": 1,
+      "expected": ": Int",
+      "text_sha": "7b60ab1977fc9ff9457d671f910bb3f4e2981a8e5755f4d4a6e560f6979078c4",
+      "label": ": Int",
+      "wall_ms": 2063.895542,
+      "refresh_ms": 2063.615792,
+      "after_refresh_ms": 0.27975,
+      "events": [
+        [
+          1.242,
+          "diagnostics",
+          [
+            1,
+            0
+          ]
+        ],
+        [
+          834.498,
+          "diagnostics",
+          [
+            1,
+            0
+          ]
+        ],
+        [
+          835.315,
+          "workspace.session.started",
+          2
+        ],
+        [
+          1447.414,
+          "diagnostics",
+          [
+            1,
+            0
+          ]
+        ],
+        [
+          1447.454,
+          "refresh",
+          null
+        ],
+        [
+          1602.673,
+          "semantic.batch.started",
+          2
+        ],
+        [
+          2063.586,
+          "diagnostics",
+          [
+            1,
+            0
+          ]
+        ],
+        [
+          2063.616,
+          "refresh",
+          null
+        ],
+        [
+          2063.629,
+          "snapshot.published",
+          2
+        ]
+      ]
+    },
+    {
+      "phase": "edit",
+      "index": 1,
+      "version": 2,
+      "expected": ": Bool",
+      "text_sha": "36a1e299a036746c4e42840a7577f269fa054b965dc7c10fefc6be2ad674afac",
+      "label": ": Bool",
+      "wall_ms": 391.890667,
+      "refresh_ms": 391.588,
+      "after_refresh_ms": 0.302667,
+      "events": [
+        [
+          0.816,
+          "diagnostics",
+          [
+            2,
+            0
+          ]
+        ],
+        [
+          152.581,
+          "semantic.batch.started",
+          3
+        ],
+        [
+          391.538,
+          "diagnostics",
+          [
+            2,
+            0
+          ]
+        ],
+        [
+          391.578,
+          "snapshot.published",
+          3
+        ],
+        [
+          391.588,
+          "refresh",
+          null
+        ]
+      ]
+    },
+    {
+      "phase": "burst",
+      "index": 2,
+      "version": 12,
+      "expected": ": Int",
+      "text_sha": "6378ce4075d49a63aa49e7ff4ebf7841e8554da6f4c6faf6e271d42930815798",
+      "label": ": Int",
+      "wall_ms": 505.1535,
+      "refresh_ms": 504.868541,
+      "after_refresh_ms": 0.284959,
+      "events": [
+        [
+          -53.387,
+          "diagnostics",
+          [
+            3,
+            0
+          ]
+        ],
+        [
+          -46.887,
+          "diagnostics",
+          [
+            4,
+            0
+          ]
+        ],
+        [
+          -46.862,
+          "semantic.batch.started",
+          5
+        ],
+        [
+          -41.733,
+          "diagnostics",
+          [
+            5,
+            0
+          ]
+        ],
+        [
+          -35.371,
+          "diagnostics",
+          [
+            6,
+            0
+          ]
+        ],
+        [
+          -29.931,
+          "diagnostics",
+          [
+            7,
+            0
+          ]
+        ],
+        [
+          -24.063,
+          "diagnostics",
+          [
+            8,
+            0
+          ]
+        ],
+        [
+          -18.277,
+          "diagnostics",
+          [
+            9,
+            0
+          ]
+        ],
+        [
+          -11.739,
+          "diagnostics",
+          [
+            10,
+            0
+          ]
+        ],
+        [
+          -5.385,
+          "diagnostics",
+          [
+            11,
+            0
+          ]
+        ],
+        [
+          0.74,
+          "diagnostics",
+          [
+            12,
+            0
+          ]
+        ],
+        [
+          72.897,
+          "error",
+          "module mutation application failed: Semantic(Cancelled)"
+        ],
+        [
+          72.926,
+          "semantic.batch.error",
+          5
+        ],
+        [
+          72.947,
+          "semantic.batch.cancelled",
+          5
+        ],
+        [
+          227.971,
+          "semantic.batch.started",
+          13
+        ],
+        [
+          504.835,
+          "diagnostics",
+          [
+            12,
+            0
+          ]
+        ],
+        [
+          504.869,
+          "refresh",
+          null
+        ],
+        [
+          504.882,
+          "snapshot.published",
+          13
+        ]
+      ]
+    }
+  ],
+  "fixture": {
+    "path": "packages/semver/src/version/version.telos",
+    "file_sha": "fbcb4b787e1f718473aa77dce3f8ef53b30095181972e6978f8c4671ad2bb836",
+    "position": {
+      "line": 48,
+      "character": 17
+    }
+  },
+  "inventory": "6b49f0d9c3b039f8148fba1d501875559ce26e66fd47e4e6335bc1c758ca1b4a",
+  "last_events": [
+    [
+      "diagnostics",
+      [
+        3,
+        0
+      ]
+    ],
+    [
+      "diagnostics",
+      [
+        4,
+        0
+      ]
+    ],
+    [
+      "semantic.batch.started",
+      5
+    ],
+    [
+      "diagnostics",
+      [
+        5,
+        0
+      ]
+    ],
+    [
+      "diagnostics",
+      [
+        6,
+        0
+      ]
+    ],
+    [
+      "diagnostics",
+      [
+        7,
+        0
+      ]
+    ],
+    [
+      "diagnostics",
+      [
+        8,
+        0
+      ]
+    ],
+    [
+      "diagnostics",
+      [
+        9,
+        0
+      ]
+    ],
+    [
+      "diagnostics",
+      [
+        10,
+        0
+      ]
+    ],
+    [
+      "diagnostics",
+      [
+        11,
+        0
+      ]
+    ],
+    [
+      "diagnostics",
+      [
+        12,
+        0
+      ]
+    ],
+    [
+      "error",
+      "module mutation application failed: Semantic(Cancelled)"
+    ],
+    [
+      "semantic.batch.error",
+      5
+    ],
+    [
+      "semantic.batch.cancelled",
+      5
+    ],
+    [
+      "semantic.batch.started",
+      13
+    ],
+    [
+      "diagnostics",
+      [
+        12,
+        0
+      ]
+    ],
+    [
+      "refresh",
+      null
+    ],
+    [
+      "snapshot.published",
+      13
+    ]
+  ],
+  "process_cpu_s": 2.6684039999999998,
+  "returncode": 0
+}

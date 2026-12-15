@@ -1,0 +1,70 @@
+{
+  "binary": "44cba19743d0101ad3bcdbfbc6ae6a6e894139c5b20b8a7253ff8554a4ca65e4",
+  "package": "measure",
+  "completed": false,
+  "samples": [
+    {
+      "phase": "open",
+      "index": 0,
+      "version": 1,
+      "expected": ": Int",
+      "text_sha": "a7a654a3620fc4e5810a7fabddb87b433600ba6cd71c636a8eb41348dd4f5108"
+    }
+  ],
+  "fixture": {
+    "path": "packages/measure/src/exact/rational.telos",
+    "file_sha": "677feea9d68661db28fda1b2e27604eaf38832c8aa321591e952523b7f3095cd",
+    "position": {
+      "line": 22,
+      "character": 17
+    }
+  },
+  "inventory": "c8b387e6257942e6d7cf8901fdd36812d3455cca71a582ce0861a5c8ab2ae794",
+  "last_events": [
+    [
+      "diagnostics",
+      [
+        1,
+        0
+      ]
+    ],
+    [
+      "diagnostics",
+      [
+        1,
+        0
+      ]
+    ],
+    [
+      "workspace.session.started",
+      2
+    ],
+    [
+      "error",
+      "workspace scan semantic publication failed: Semantic(Failed(\"linked module prerequisite is missing for semantic source ModuleId { project: Universe, path: any }\"))"
+    ],
+    [
+      "error",
+      "workspace scan semantic publication failed: Semantic(Failed(\"linked module prerequisite is missing for semantic source ModuleId { project: Universe, path: any }\"))"
+    ],
+    [
+      "semantic.batch.started",
+      2
+    ],
+    [
+      "error",
+      "module mutation application failed: Semantic(Failed(\"linked module prerequisite is missing for semantic source ModuleId { project: Universe, path: any }\"))"
+    ],
+    [
+      "semantic.batch.error",
+      2
+    ],
+    [
+      "semantic.batch.cancelled",
+      2
+    ]
+  ],
+  "process_cpu_s": 1.685922,
+  "returncode": 0,
+  "failure": "Empty()"
+}

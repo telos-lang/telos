@@ -1,0 +1,14 @@
+100b11f90: 9452d0b6    	bl	0x101fc6268 <__RNvMs1_NtCsiinhCRscQYS_14telos_semantic2dbNtB5_10SemanticDb21is_dependency_current>
+100b1249c: 944b92b9    	bl	0x101df6f80 <__RINvNtCseVfjEg9ib5b_4core3ptr9drop_glueINtNtNtNtB4_4iter8adapters7flatten7FlatMapINtNtBG_3rev3RevINtNtNtCs7ulwmf2BsjA_5
+100b12514: 9452ca0c    	bl	0x101fc4d44 <__RNvMs1_NtCsiinhCRscQYS_14telos_semantic2dbNtB5_10SemanticDb18is_canonical_query>
+100b1256c: 9452cf3f    	bl	0x101fc6268 <__RNvMs1_NtCsiinhCRscQYS_14telos_semantic2dbNtB5_10SemanticDb21is_dependency_current>
+100b1268c: 940d5ef8    	bl	0x100e6a26c <__RNvMs_NtNtCsiinhCRscQYS_14telos_semantic2db10dependencyNtB4_15DependencyIndex15dependencies_of>
+100b12840: 940d5e8b    	bl	0x100e6a26c <__RNvMs_NtNtCsiinhCRscQYS_14telos_semantic2db10dependencyNtB4_15DependencyIndex15dependencies_of>
+100b12888: 945ebd38    	bl	0x1022c1d68 <__RINvNtCsi88sNmqzaTP_3std3env6var_osReECs8wmTzdpFFtO_17telos_diagnostics>
+100b128dc: 9405d5ed    	bl	0x100c88090 <__RNvNtNtCsiinhCRscQYS_14telos_semantic2db5query34query_bootstrap_callable_signature>
+100b129dc: 945ebce3    	bl	0x1022c1d68 <__RINvNtCsi88sNmqzaTP_3std3env6var_osReECs8wmTzdpFFtO_17telos_diagnostics>
+100b12ecc: 9406b44a    	bl	0x100cbfff4 <__RNvMNtNtCsiinhCRscQYS_14telos_semantic2db7metricsNtB2_12QueryMetrics10record_hit>
+100b12fc0: 9406b40d    	bl	0x100cbfff4 <__RNvMNtNtCsiinhCRscQYS_14telos_semantic2db7metricsNtB2_12QueryMetrics10record_hit>
+100b131c4: 944b8f6a    	bl	0x101df6f6c <__RINvNtCseVfjEg9ib5b_4core3ptr9drop_glueINtNtNtNtB4_4iter8adapters7flatten7FlatMapINtNtBG_3rev3RevINtNtNtCs7ulwmf2BsjA_5
+100b1321c: 9452c6ca    	bl	0x101fc4d44 <__RNvMs1_NtCsiinhCRscQYS_14telos_semantic2dbNtB5_10SemanticDb18is_canonical_query>
+100b13274: 9452cbfd    	bl	0x101fc6268 <__RNvMs1_NtCsiinhCRscQYS_14telos_semantic2dbNtB5_10SemanticDb21is_dependency_current>

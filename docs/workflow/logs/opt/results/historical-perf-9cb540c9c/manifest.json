@@ -1,0 +1,1139 @@
+{
+  "source_commit": "9cb540c9c708c556ed11c090c4811e6bbb921ee6",
+  "files": [
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/01-report-evaluation.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/01-report-evaluation.md",
+      "sha256": "5589ad1ce9014d17b832c6d80c8e1343f176b75779779a7853316e5fc776e6b5",
+      "bytes": 4189
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/02-interactive-plan.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/02-interactive-plan.md",
+      "sha256": "a89e56d250e968eb127fcce8c439faf717b20bedcadd0be0b1c69003212d2b63",
+      "bytes": 3572
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/03-semantic-profile.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/03-semantic-profile.md",
+      "sha256": "67b1a99b9141977831c49e0d4cbb4b953de665e81db2fb28b0b6388c5da3151b",
+      "bytes": 2415
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/04-package-publication-incident.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/04-package-publication-incident.md",
+      "sha256": "dd491262652667361cc4ab3f198ca0ef44327ec68c7c3dc2246491efd0f336aa",
+      "bytes": 7075
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/05-implementation-and-verification.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/05-implementation-and-verification.md",
+      "sha256": "95964f76fac33464e2d49fa16363d54313d416ab0f758eb1654d8eb075df0b16",
+      "bytes": 5764
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/06-image-experiment-and-next-steps.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/06-image-experiment-and-next-steps.md",
+      "sha256": "a445f9e18f88b7e6786348ce9020639568b66426a2a4fc67c9e4aa17bb3e41a0",
+      "bytes": 4277
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/07-release-results.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/07-release-results.md",
+      "sha256": "2964771871c1f1153d356735057292e5843f436b849322d3bac5908e3d18ba08",
+      "bytes": 5069
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/README.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/README.md",
+      "sha256": "f3413d5549517dcc72495b761b3f66af29546ae7e7721533e73c2483748ecd82",
+      "bytes": 2931
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/SHA256SUMS",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/SHA256SUMS",
+      "sha256": "a5a569720a1d278b1241909840934928738f9aa14d896396717e57b17aabdeda",
+      "bytes": 11599
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/authority_probe.rs",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/authority_probe.rs",
+      "sha256": "43553eeb25d20c0834f27430dd980f8c1ba843e32d82c170b49b1c3edfb84a80",
+      "bytes": 3674
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/check_report.py",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/check_report.py",
+      "sha256": "e3bb4212603ff3d35d9c0d66fb7b43ac70c1433339f86577ad7bc65adce28956",
+      "bytes": 2377
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/authority-inputs.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/authority-inputs.txt",
+      "sha256": "6c03719cfd8eb9f0051de27d8b5de55155e8a8a9afe5016b98b0c415bedf72ca",
+      "bytes": 580
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/authority-measure-backtrace.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/authority-measure-backtrace.txt",
+      "sha256": "81345e399b67bdd14ab68f4ee61e30b579d3c5f9cf85e394c9a5cff7a76abdf6",
+      "bytes": 1466
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/authority-measure.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/authority-measure.txt",
+      "sha256": "bf0006bfcbe7b6b50f8a2a029d62f0ff33fafae6c6130740d300d79931abf6bd",
+      "bytes": 387
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/baseline-build.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/baseline-build.txt",
+      "sha256": "12078f63aa78a8c5ddbdbf6e1e1306d1250ccbea9e9dc35c137aae6d557a84fa",
+      "bytes": 10227
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/baseline-inputs.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/baseline-inputs.txt",
+      "sha256": "2605e0e5d187a8e1e7a69436539f53a02a1e0fbb7ef5ab4143ccb88369cacae8",
+      "bytes": 835
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/baseline.sha256",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/baseline.sha256",
+      "sha256": "36089f4166df3b579b0891627224ee6eb1b15293b05422fb4d03235398de2493",
+      "bytes": 100
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/caller.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/caller.txt",
+      "sha256": "abf7d444508e521e1d97527f5bc8e3b0f207614ccd5ccdddf40613185d9c99ad",
+      "bytes": 1828
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/candidate-build.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/candidate-build.txt",
+      "sha256": "24c7655028b554d035856e9b30d81d51c1a2ef131fa68c8f8014f4d72e1c45af",
+      "bytes": 8668
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/candidate-inputs.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/candidate-inputs.txt",
+      "sha256": "09cc42e5d2a7dee89539f445f7e380bde0de392fb3e945a46f9d18307ef194e1",
+      "bytes": 191
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/candidate.sha256",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/candidate.sha256",
+      "sha256": "551c640d37bf05795b9ae91f8fa5c6af0002d065c7a910872740ba579963eb4f",
+      "bytes": 101
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/debug-hot-stacks.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/debug-hot-stacks.txt",
+      "sha256": "06856f1edb28847a5d8771f6541a0f02794165c0f9f400d348c68ed3a13f2400",
+      "bytes": 698
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/diagnostic-debug.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/diagnostic-debug.json",
+      "sha256": "8eb69b7b18f87ef572bedd07a4aac1204b77a30395498c65f28ba65fcd32f50c",
+      "bytes": 12339
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/ecom-final.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/ecom-final.json",
+      "sha256": "93e7315e9583377f645ab49d2f8c32e06c515eaaec8fedb5e1f6575fd00c8873",
+      "bytes": 2256
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/ecom-pilot.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/ecom-pilot.json",
+      "sha256": "fd22183a08a443bb0eeecbe57dd0f5ac3b0cf637200a8f0ad654a6fb62834fda",
+      "bytes": 2184
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/ecom-src-pilot.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/ecom-src-pilot.json",
+      "sha256": "084dcfeda4716fe034d8c4628ac89c3aa7ee36858983b4bdab70da16afda34b6",
+      "bytes": 2260
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final-build.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final-build.txt",
+      "sha256": "5528002a5b97bd04b25aaa0082919c201a3adeb5e8cf616b3513b07691483d35",
+      "bytes": 8784
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final-inputs.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final-inputs.txt",
+      "sha256": "4642c06d7959bc29f7c64601672e28883367763e1f2bab1e1380991182ca787f",
+      "bytes": 504
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/baseline.sha256",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/baseline.sha256",
+      "sha256": "3d821f2b0da8953ab25a9e25d6523bb2a511f13a86523f718b5e425267643ac6",
+      "bytes": 106
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/candidate.sha256",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/candidate.sha256",
+      "sha256": "316c9f48739eac514db5c473b2d53949af8af29044990aa877a622a15fbb2268",
+      "bytes": 107
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/leaf-baseline-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/leaf-baseline-1.json",
+      "sha256": "06c55c210a0e6f4825a9320d7d7fc9dcbc606bab14feffe89d57719e7684926d",
+      "bytes": 18154
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/leaf-baseline-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/leaf-baseline-2.json",
+      "sha256": "ed5556de8a1dcb9b7b52756a1b27e9042cd1fe1e1e59fdee1d088f5b3f215a06",
+      "bytes": 18159
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/leaf-candidate-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/leaf-candidate-1.json",
+      "sha256": "e2d1bca90382da8932efc9f00b38a5e129ff82f5c969543bbd77d4a9bfeebbac",
+      "bytes": 18066
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/leaf-candidate-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/leaf-candidate-2.json",
+      "sha256": "6a513c2caaa77a260314cbe7625199ac8c2ecee41671436aad84e40d6d9d2f01",
+      "bytes": 17777
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/leaf.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/leaf.txt",
+      "sha256": "01e0aa9b7f8a5e632a4b74fc63536f032220ba3d145a37d19fd9480e908b7cfe",
+      "bytes": 1015
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/rational-baseline-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/rational-baseline-1.json",
+      "sha256": "deb783ad1db88065d751f1f9b0f23572ee63958a4a289b115ba1441b499a8fa6",
+      "bytes": 18156
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/rational-baseline-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/rational-baseline-2.json",
+      "sha256": "f31212b1961797a2daa457607a73bf3c71d59e48e6049645995b2a617bebfc7a",
+      "bytes": 18152
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/rational-candidate-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/rational-candidate-1.json",
+      "sha256": "22afe7e72e7177965f05de17244f3f1a16c613b3b7e132bd8277889b5530cfb1",
+      "bytes": 17799
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/rational-candidate-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/rational-candidate-2.json",
+      "sha256": "dd65fd8eb71885bcfcb892a985611ee2caebc0650ed4ecc0ddf94c65faa73b0d",
+      "bytes": 17785
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/rational.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/rational.txt",
+      "sha256": "55d501ce2488c4a252d55bff2863cb6c5ef82cbadfee96f2d302c47b99f688bd",
+      "bytes": 1024
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/semver-baseline-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/semver-baseline-1.json",
+      "sha256": "3173ff2b9fd038893583c42745cb87e20a5e303a4e1a4820794451ab6bb58778",
+      "bytes": 18298
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/semver-baseline-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/semver-baseline-2.json",
+      "sha256": "572c546039b3b2ecd58e6df624976ff66879d858ecaa9f7c1478baba08440a3c",
+      "bytes": 18301
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/semver-candidate-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/semver-candidate-1.json",
+      "sha256": "0537be6f303d00a471617cbb08f7b1421fc11167ae116ba26645b3e1658a6c36",
+      "bytes": 17910
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/semver-candidate-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/semver-candidate-2.json",
+      "sha256": "74e938832cba44536314a4003194d414cd184309fb53d29719fef1c182527191",
+      "bytes": 17940
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/semver.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/semver.txt",
+      "sha256": "edbe2aa0e946ba0b7b6aa22db65c1b26f6d69b2702b3f15a6ad5f5b52f4b4943",
+      "bytes": 1019
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/siblings-baseline-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/siblings-baseline-1.json",
+      "sha256": "8a7469d11baba0713871db78088d0e368f5923d6e1a38862a72cc1c2e3fb7e85",
+      "bytes": 18160
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/siblings-baseline-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/siblings-baseline-2.json",
+      "sha256": "ef83e3d964e0ac00d9abdfb63e6bfc8a54853f9c08e544091d41ebc2538b69ec",
+      "bytes": 18167
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/siblings-candidate-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/siblings-candidate-1.json",
+      "sha256": "c8fe640f672df6fbf181ec1f7c37c59cdd75e0663d5d2b56d2c3a6f7cb1b696c",
+      "bytes": 17783
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/siblings-candidate-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/siblings-candidate-2.json",
+      "sha256": "fe6daf152c8065e338d7d72845955582709826b5503f6adacf8fc08fc600e3b3",
+      "bytes": 17791
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/siblings.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/final/siblings.txt",
+      "sha256": "bf9b11140efaef236824a8d4951328d91718dd933f45e158b4e245ec74b53686",
+      "bytes": 1023
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/formatted-inputs.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/formatted-inputs.txt",
+      "sha256": "a3d79cb7fbe03ee69c0d3bda1ebb496ff53967d571f952dc933fa4a5a1e259d4",
+      "bytes": 504
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/hints-focused.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/hints-focused.txt",
+      "sha256": "b4ed85fe5ea7ed87b91ce01aed4241e1c9e541ede7f59013a0ac45e30e9fb82d",
+      "bytes": 9428
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/import-pilot.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/import-pilot.json",
+      "sha256": "9dab5e0df9339a988d2e6f026be0220c24efbfa396e9fd1192b9db4b638794d7",
+      "bytes": 5861
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/inlay-tests.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/inlay-tests.txt",
+      "sha256": "84dcff6ff4149029305a7f982e3a0a3735a86295c0b39a34b51e00555e9f52db",
+      "bytes": 11104
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/leaf-base-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/leaf-base-1.json",
+      "sha256": "2ecfcf321a048c6d2c4e79722225b9e8787731575c24064bd720542c5ec49b95",
+      "bytes": 18106
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/leaf-pilot.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/leaf-pilot.json",
+      "sha256": "ad08c93d38bfbdf37b12d52a429b3ffc1efca843fa9928c38418fa3e89c9f5ad",
+      "bytes": 6621
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/measure-final.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/measure-final.json",
+      "sha256": "7abd6af01dba7b0002c73d3b04adef8045c2048e09a65dfcd56d286a7051f501",
+      "bytes": 1678
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/measure-pilot.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/measure-pilot.json",
+      "sha256": "7c465cefabc559e30b76f6a37a686bb104c788223e54c83877667bdf09393772",
+      "bytes": 1606
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/measure-src-pilot.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/measure-src-pilot.json",
+      "sha256": "713c4e50806044c85ae75a2636c3a8cea994e6cd4084009e21b4e0583a375cd3",
+      "bytes": 1682
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/module-inputs.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/module-inputs.txt",
+      "sha256": "513fbe583a2ea24431addaeab85a4f5d64129800f9409db08fa6f6206420a245",
+      "bytes": 577
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/module-measure.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/module-measure.txt",
+      "sha256": "9db5ea8727c16c97903bf3c9c8eb077b326ead9207e366051f8a0cf07d64d0a0",
+      "bytes": 694
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/module-minimal.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/module-minimal.txt",
+      "sha256": "0d0d7ca1ffb216cea0b4c50fbfab42562b93dac11f4e3d14a9a6bb723f65a80a",
+      "bytes": 1357
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/module-rational.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/module-rational.txt",
+      "sha256": "610d5162175b8ddaffaf83089b64e459ce8a73e42c4270904cd7e93b9c9ec113",
+      "bytes": 778
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/baseline.sha256",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/baseline.sha256",
+      "sha256": "36089f4166df3b579b0891627224ee6eb1b15293b05422fb4d03235398de2493",
+      "bytes": 100
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/candidate.sha256",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/candidate.sha256",
+      "sha256": "551c640d37bf05795b9ae91f8fa5c6af0002d065c7a910872740ba579963eb4f",
+      "bytes": 101
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/leaf-baseline-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/leaf-baseline-1.json",
+      "sha256": "3f7aae92d6634af8c8fa2c11a48f04162dfcc5f0848847a0e52095ed1eabacf0",
+      "bytes": 18152
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/leaf-baseline-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/leaf-baseline-2.json",
+      "sha256": "19dc99480fdf5a4ab2e7d1ffaeb8a10e14c4c7c3123d526ffceacf4bf9129bff",
+      "bytes": 18152
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/leaf-candidate-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/leaf-candidate-1.json",
+      "sha256": "65151795f1459eb480d172c73a01ea49d552e09e26f54f1e241a1af091d101be",
+      "bytes": 17775
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/leaf-candidate-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/leaf-candidate-2.json",
+      "sha256": "8746fdddf5eff458ddb52125668eb5730716cb3c07fed1e497c40c7999696ed5",
+      "bytes": 17769
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/leaf.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/leaf.txt",
+      "sha256": "cbc63b2b3f0c96b9d9e686cf0d67327530d54e62428f7b830c9a649a08e5ae5b",
+      "bytes": 1014
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/rational-baseline-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/rational-baseline-1.json",
+      "sha256": "79ceb4a0f2d6abb57c4c1c6ffa0aac4c4957d81a412b14c194dd111fa80804e8",
+      "bytes": 18153
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/rational-baseline-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/rational-baseline-2.json",
+      "sha256": "6756226504268d6857bc70dccb4e8ca63252de946df9adabebfa39ff8268292e",
+      "bytes": 18152
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/rational-candidate-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/rational-candidate-1.json",
+      "sha256": "c7d4657c99e434f17c6804a42958be41af039f7134c40e1bc9b4f348d8b3bd07",
+      "bytes": 17798
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/rational-candidate-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/rational-candidate-2.json",
+      "sha256": "2d44a99cbe1b5ba1ed035504abc6a822c783fd8e9f4273e33de7b18f64191adf",
+      "bytes": 17785
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/rational.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/rational.txt",
+      "sha256": "d564082a6c32936861684aa91131adecda66c63d85d01b248daeda6419c008c8",
+      "bytes": 1026
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/siblings-baseline-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/siblings-baseline-1.json",
+      "sha256": "abe04c1b814ca74ca6c50f325dc4371f9965c815a6098dda3fed2e1f8e7a515f",
+      "bytes": 18174
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/siblings-baseline-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/siblings-baseline-2.json",
+      "sha256": "f3ffabf6a2b86bafbd9f56d186e2bfacb45797e52fb2e933c7d1932555376d8f",
+      "bytes": 18164
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/siblings-candidate-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/siblings-candidate-1.json",
+      "sha256": "fb33724ee172c95892485df8975387a26bd3cdd0c8e32d65027922d8d9578f6b",
+      "bytes": 17776
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/siblings-candidate-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/siblings-candidate-2.json",
+      "sha256": "1e5909bf575d2fb939075014c8ba135dca8f00e706fffe7c17bf02d48e2793d5",
+      "bytes": 17785
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/siblings.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/queue/siblings.txt",
+      "sha256": "0b96ca691d096a12a8eb2e80b07c369d94326ea0d9c9eea84943f78d2d55b52e",
+      "bytes": 1025
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/rational-pilot.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/rational-pilot.json",
+      "sha256": "8d0baf992c69f99d76aa432fa3d51eb4d0d42c0813bfe2c70caac900e91d6f14",
+      "bytes": 5869
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/report-check.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/report-check.txt",
+      "sha256": "7214e2c25af90bfe1ac4a07f44bc0034a4c47ba6c4e1fbe567c7a809c2544a87",
+      "bytes": 1070
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/retained-sibling-focused.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/retained-sibling-focused.txt",
+      "sha256": "2db5e552dc4baf9574b5c81ff1b851a9fe835ec6b886b2323cbefc81b83d73c0",
+      "bytes": 23074
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/baseline.sha256",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/baseline.sha256",
+      "sha256": "fafca3d6b65816a6b20a921cb5f262a8f8f870f781e62a0fbbf00fa3679f22c3",
+      "bytes": 106
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/candidate.sha256",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/candidate.sha256",
+      "sha256": "c5206c73db66d16d842943a7c97768cd9902e139d346a4995b99e7940b678a31",
+      "bytes": 107
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/leaf-baseline-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/leaf-baseline-1.json",
+      "sha256": "74335a81baf9939568dc71805dd1417f67a53997b5a8d4f33d0393a00a2dbdd1",
+      "bytes": 17786
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/leaf-baseline-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/leaf-baseline-2.json",
+      "sha256": "808f8fe3cc6f3da96325596bc0a09268a86c5d63dfe90a68e5224b91765f6789",
+      "bytes": 17785
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/leaf-candidate-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/leaf-candidate-1.json",
+      "sha256": "29d158c3f52fd48ecf74705651c5ca92a986e57f45b9131cb6ac24a72b10d7f5",
+      "bytes": 17785
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/leaf-candidate-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/leaf-candidate-2.json",
+      "sha256": "863dd372ddf57990225dda8849e27824c13187122455f47b560b0be6905bce33",
+      "bytes": 17786
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/leaf.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/leaf.txt",
+      "sha256": "81602cad328c04d8fd3c25a7c7161415326898b57ac6badef0b7bbdbadcf3002",
+      "bytes": 1012
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/rational-baseline-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/rational-baseline-1.json",
+      "sha256": "c147eee663ef2afee3136869d13989472bb34302c12a042f15665c2bf35da56b",
+      "bytes": 17798
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/rational-baseline-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/rational-baseline-2.json",
+      "sha256": "e17fc34cd1d497c10ce218b9cc8e6c1fe89b786b365c0dca98b411d9353ec51a",
+      "bytes": 17797
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/rational-candidate-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/rational-candidate-1.json",
+      "sha256": "2147d6891e85032649df9744e1ae82c227eb9805208b96ca35f01ecccfef9db7",
+      "bytes": 17798
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/rational-candidate-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/rational-candidate-2.json",
+      "sha256": "524d9675a0279e0991d9b08c56df86fd66b0c151de384c309a57349bcb6b0acd",
+      "bytes": 17787
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/rational.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/rational.txt",
+      "sha256": "d1d356202bf9bb5dacdb3b65cfc97db5f8c9f4035f6f65602ce0f51a07544c28",
+      "bytes": 1017
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/semver-baseline-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/semver-baseline-1.json",
+      "sha256": "3841d0e4561c7ac0b20546e4c1e02e2e4af6babb70a18cb4554a3cf86892acf8",
+      "bytes": 17945
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/semver-baseline-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/semver-baseline-2.json",
+      "sha256": "b3bf484918aa756c3e0bef8cf5b55a54dfbb47becf2710375331dbd400fd0ebb",
+      "bytes": 17937
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/semver-candidate-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/semver-candidate-1.json",
+      "sha256": "19b072c5f5c0944ba4910b505326e9061587535ed2e49c61b4df92be03e5bf43",
+      "bytes": 17945
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/semver-candidate-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/semver-candidate-2.json",
+      "sha256": "dbb9ca156f76a7a9bd9ceba6b5cfc23fb1973f0e105978ca0acb5fa1f2f7e0a5",
+      "bytes": 17924
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/semver.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/semver.txt",
+      "sha256": "8fd398e977184911ef076cb0fa73daa780a34d5574abf39dea8c2f545f7380d0",
+      "bytes": 1017
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/siblings-baseline-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/siblings-baseline-1.json",
+      "sha256": "c8ea8a7d649e519a22f34befa83c2fa424353b18349554664d09effea74ee9b0",
+      "bytes": 17787
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/siblings-baseline-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/siblings-baseline-2.json",
+      "sha256": "b5e31e4306effdac85c72feb60823284ea62031430f4272119fee32e06514e28",
+      "bytes": 17791
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/siblings-candidate-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/siblings-candidate-1.json",
+      "sha256": "e64d985e33ff3b40bde9c8bad1f2d095e592f1028593eb8d6406adccc8b18cb9",
+      "bytes": 17786
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/siblings-candidate-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/siblings-candidate-2.json",
+      "sha256": "bb57467392601c6de71f07c420804986f354045b2b46bb44a877bf842a08060c",
+      "bytes": 17779
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/siblings.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/reuse/siblings.txt",
+      "sha256": "23acd99c188aa622d87e38599a0464465a151cb333c2f30c6b72dda481049cc0",
+      "bytes": 1020
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/scratch.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/scratch.txt",
+      "sha256": "5a9121d1e29a6e5206be26b3cdff0ce24f0375b7aedba3faee35178188312039",
+      "bytes": 25
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/semantic-focused.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/semantic-focused.txt",
+      "sha256": "fd7c9d3f5eaa896b41ce6d61d419f0c276b40218ff41faa0657805672bd649a3",
+      "bytes": 9937
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/semver-pilot.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/semver-pilot.json",
+      "sha256": "401ee9c8cb7584be34aff83bbbe26b4a3b8fbc32e0e97bc6d4cbede2553bef23",
+      "bytes": 6024
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/semver-src-pilot.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/semver-src-pilot.json",
+      "sha256": "7abbe8f3539633490ab957abb84d2298873c00ec1c2fdd43e576bef662e9b05a",
+      "bytes": 6016
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/status-focused.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/status-focused.txt",
+      "sha256": "348cfdc768c442ca670049b5c564829a17a1820e86bb53822cd6acef016656bf",
+      "bytes": 9059
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/summary.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/summary.txt",
+      "sha256": "8efaf347a4b8c1bed2ef80cf5dc25499b811e02d1b725242d0ff09d75421f503",
+      "bytes": 4053
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/worker-focused.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/evidence/worker-focused.txt",
+      "sha256": "79e16d50a054721c226ec823ab3bdbb5869b14452383e32a98c4ae2b03ac2f5e",
+      "bytes": 9370
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/hints.py",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/hints.py",
+      "sha256": "a3232d2636e6c0b50c308086651119df80c47a8468d95b0e93bd84eef042cce4",
+      "bytes": 12589
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/module_probe.rs",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/module_probe.rs",
+      "sha256": "eaca4441fc02697ab6133dd8e376d31d0dba3ca3aae49094da6c986b90dfb777",
+      "bytes": 2067
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/paired.sh",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/paired.sh",
+      "sha256": "22a214a4a162ff87dbb275743f5d1129ed520919926cfe179e6c493a379b2abb",
+      "bytes": 536
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/reproduce-modules.sh",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/reproduce-modules.sh",
+      "sha256": "72c7a94a6bd993157b2986e4d343280830087b187d1b96e62812d213ac4f5a0e",
+      "bytes": 870
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/review.py",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/review.py",
+      "sha256": "2a31f1f291548c1a4513c03b9676cba208ffb33ced23f29dd46c8bbf3ac3e0ce",
+      "bytes": 3865
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-2026-12-13/summary.py",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-2026-12-13/summary.py",
+      "sha256": "b0e0f327f6ecfdfd06610ab956f5596ad6d6c6ffb2be1704f44803c04a44ea73",
+      "bytes": 2666
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-debug-2026-12-13/06-continuation-results.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-debug-2026-12-13/06-continuation-results.md",
+      "sha256": "94a6a376f458bac7b15604ecad58698b8bc99c0ffa16c6814faf5361d77a493e",
+      "bytes": 4800
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-debug-2026-12-13/README.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-debug-2026-12-13/README.md",
+      "sha256": "8c034adc821ceb81347c62376d9d49422736cd3ad5e0beed5c2d65745d1c6444",
+      "bytes": 6434
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-debug-2026-12-13/SHA256SUMS",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-debug-2026-12-13/SHA256SUMS",
+      "sha256": "7ce6e08da8f779091e1b78906214e438431b64320756a8868df5adc447797a9f",
+      "bytes": 771
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-debug-2026-12-13/SOURCE-SHA256SUMS",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-debug-2026-12-13/SOURCE-SHA256SUMS",
+      "sha256": "239a1bff8eee598c48b701915c79e114528607fb28b9eb557423cba734e91d75",
+      "bytes": 910
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/08-runtime-cycle-semantic-authority.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/08-runtime-cycle-semantic-authority.md",
+      "sha256": "3dc2bd148ce503e4c7df3320e1d1e5b187623cc0efa84b6f4ca7af563c9c68ee",
+      "bytes": 9826
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/README.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/README.md",
+      "sha256": "9a97dfa8418afc14418e3a56b2c3422e8ed61ff33023882c0c761615f469289d",
+      "bytes": 5343
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/SHA256SUMS",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/SHA256SUMS",
+      "sha256": "f45ef58dec59d65926fdd2471a2c8569d3e2db9c63a714ca6d220a4fd2962633",
+      "bytes": 2956
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/SOURCE-FILES.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/SOURCE-FILES.txt",
+      "sha256": "54a6f9d28fb77ca5dda4f85dea94971971de44b9696f4b38717ea22dbe799f10",
+      "bytes": 316
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/SOURCE-SHA256SUMS",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/SOURCE-SHA256SUMS",
+      "sha256": "239a1bff8eee598c48b701915c79e114528607fb28b9eb557423cba734e91d75",
+      "bytes": 910
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/VSCODE-SOURCE-SHA256SUMS",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/VSCODE-SOURCE-SHA256SUMS",
+      "sha256": "42a34743129ca3ed81fcf8e14c64971563a07e49214a2c61166fd3b93d9d709b",
+      "bytes": 323
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/baseline.sha256",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/baseline.sha256",
+      "sha256": "893361d8365a7ffd1a6945436c466a84886f766eb7fd9aee2a8c4e44b60c87d5",
+      "bytes": 108
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/candidate.sha256",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/candidate.sha256",
+      "sha256": "1ede5812d249117d1052cfec137ec08dead20e3dad72463ef6645b2182e64290",
+      "bytes": 109
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/continuation-audit.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/continuation-audit.md",
+      "sha256": "6778f8b0c2a3c70a094dd750b962ed3100306a464d69f8fe3bc5084bd4acd124",
+      "bytes": 4730
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/environment.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/environment.txt",
+      "sha256": "fadec083499214e4227a3aca18732a43f985cf30076fc855933d20dee4bac4f2",
+      "bytes": 465
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/hint-refresh-gap.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/hint-refresh-gap.md",
+      "sha256": "9b2b3021611c32466b2195c6eee33fef54d77cb5c9f5a27f75ab6734d90d40d8",
+      "bytes": 3925
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/leaf-baseline-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/leaf-baseline-1.json",
+      "sha256": "380576b42fc21db18c558663263867c3577b74e97865dfa3b7b846c4823bb190",
+      "bytes": 17769
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/leaf-baseline-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/leaf-baseline-2.json",
+      "sha256": "9958cfc1e4e29bbdd429a5b5f5cbcf0bca931100bf5233a1efafd82d6389b156",
+      "bytes": 17764
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/leaf-candidate-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/leaf-candidate-1.json",
+      "sha256": "4c90c14daf9fe23b3a017c7ad2a2550a84c6b943988af854db422e34440fb7a9",
+      "bytes": 18210
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/leaf-candidate-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/leaf-candidate-2.json",
+      "sha256": "1a677c07dc18c792de9914a66751757d6adde2fd09c4d997d25e081eb47af4c5",
+      "bytes": 17771
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/leaf.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/leaf.txt",
+      "sha256": "9016ac4cf44832cb800e1a289ccba96461b6f5d6fb69736005f439ac293516cd",
+      "bytes": 1006
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/provider-fix-package-pilots/README.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/provider-fix-package-pilots/README.md",
+      "sha256": "dac19db2726b02d2825b8aad2048077c06d4946f0b4283d79c3a1e9cef53cc09",
+      "bytes": 3251
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/provider-fix-package-pilots/SHA256SUMS",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/provider-fix-package-pilots/SHA256SUMS",
+      "sha256": "beef4d62402248f49c6e200d89114a32c1fc04b83d161f8a4d345f99b37304b5",
+      "bytes": 1136
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/provider-fix-package-pilots/SOURCE-FILES.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/provider-fix-package-pilots/SOURCE-FILES.txt",
+      "sha256": "18615c6e8fe3ca66ab2ae147ae3c12ab745e969d57ead3078c662e9d5ed3c92d",
+      "bytes": 441
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/provider-fix-package-pilots/SOURCE-SHA256SUMS",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/provider-fix-package-pilots/SOURCE-SHA256SUMS",
+      "sha256": "d23bc91a55caee7fff58e23d2f9e64e7043b85163ef4f61cb34cb6da65bf955b",
+      "bytes": 1233
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/provider-fix-package-pilots/candidate.sha256",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/provider-fix-package-pilots/candidate.sha256",
+      "sha256": "1ae8755bfd8bbc24d661bcf5f3e986bbffd18aabab79297647b9e665c587f570",
+      "bytes": 153
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/provider-fix-package-pilots/diagnostics-fanout-control.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/provider-fix-package-pilots/diagnostics-fanout-control.json",
+      "sha256": "fa32b7a6c8daa63a398ee579144e5095e0f5c2bbf315be6e4f7633e62087a095",
+      "bytes": 10525
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/provider-fix-package-pilots/diagnostics-fanout-type-change-candidate.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/provider-fix-package-pilots/diagnostics-fanout-type-change-candidate.json",
+      "sha256": "df83a9ab3d70c15b446fa226eeadfb1add0cb66aecb71eec7f2a6b8d1c6c6927",
+      "bytes": 29609
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/provider-fix-package-pilots/diagnostics-fanout-unresolved-imports.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/provider-fix-package-pilots/diagnostics-fanout-unresolved-imports.json",
+      "sha256": "54759147a57c55156df8a39f2f8b78188d0f43a799a5f3deac25f4c898099569",
+      "bytes": 10526
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/provider-fix-package-pilots/diagnostics-fanout.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/provider-fix-package-pilots/diagnostics-fanout.json",
+      "sha256": "8543550e1917a2895909cf76e0b8297e6dc76f9bc1fb2b2b32cc0c019b62b713",
+      "bytes": 26869
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/provider-fix-package-pilots/diagnostics_fanout_probe.py",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/provider-fix-package-pilots/diagnostics_fanout_probe.py",
+      "sha256": "3ab70b7c985e5c6762081a9f811d7dafd8b89d18a6044ea8bd2ec49b3ab1e5bc",
+      "bytes": 9796
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/provider-fix-package-pilots/ecom.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/provider-fix-package-pilots/ecom.json",
+      "sha256": "3fb1fa5201d613efb6569f935ce2045da30d10e9b0788fc7f3fec94a8d2a18ce",
+      "bytes": 2301
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/provider-fix-package-pilots/leaf.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/provider-fix-package-pilots/leaf.json",
+      "sha256": "5fa5f8ff52c8553f711302eee90693e80bb713e84fa70fd68c0b96212bdede48",
+      "bytes": 17767
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/provider-fix-package-pilots/measure.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/provider-fix-package-pilots/measure.json",
+      "sha256": "bb32a29ad9beba3493bd71be079e774fa79ab8e9b30c3ef5168deb58e0826e58",
+      "bytes": 1692
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/rational-baseline-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/rational-baseline-1.json",
+      "sha256": "c2fb2d91987c6b9fcdf6ff0ba6be696f73baed31c72470edc3ace76215b306b9",
+      "bytes": 17800
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/rational-baseline-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/rational-baseline-2.json",
+      "sha256": "0739eff54d52510002d62ddfcf62c1ff9de49ca85f6af5ee392d1617dae2d73c",
+      "bytes": 17784
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/rational-candidate-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/rational-candidate-1.json",
+      "sha256": "43362ce7a51cbba3fe91e2d06252d58941c807d16257d8aeda19e1e67ad634cc",
+      "bytes": 17791
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/rational-candidate-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/rational-candidate-2.json",
+      "sha256": "bd59aa71c89d30a4a44b8bfc1471a3b4d088239a865450a47c66c3d7d867f823",
+      "bytes": 17798
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/rational.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/rational.txt",
+      "sha256": "8461abdba4354b650cfd408a5e873b82fe5d3237b4f53afb3a919a0c6eac3b63",
+      "bytes": 1019
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/semver-baseline-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/semver-baseline-1.json",
+      "sha256": "88d980ce897ce93ab3bff817db58609f0fce17c1173bd542e7e50831e11c665b",
+      "bytes": 17940
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/semver-baseline-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/semver-baseline-2.json",
+      "sha256": "b7df4448da90af3038390b0df5e62a10d23b8aefdad3e38f1b71a3ddd3b75587",
+      "bytes": 17939
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/semver-candidate-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/semver-candidate-1.json",
+      "sha256": "35165b98e26542bac0da44128cc3cd5d3a30c2cf277f42ab944a5dfc512d169e",
+      "bytes": 18221
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/semver-candidate-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/semver-candidate-2.json",
+      "sha256": "58a270774a96f7c07bec93bee7850a881e897fb1b5765fc6206ee507e106ae4d",
+      "bytes": 17935
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/semver.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/semver.txt",
+      "sha256": "7aaf2664e5cb0888ff50a633e6962d6a8c5dd3ce0fb4f44a901ae926c45e66cc",
+      "bytes": 1014
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/siblings-baseline-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/siblings-baseline-1.json",
+      "sha256": "21997c3b0949cae1b5115acd52143a6ff4a3f977d908071f21065525c3b2396c",
+      "bytes": 17780
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/siblings-baseline-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/siblings-baseline-2.json",
+      "sha256": "4d7cd9b429ab7e12d6d936bcb3880c036a3c9b96ad542cd4e80848d691bf6faa",
+      "bytes": 17800
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/siblings-candidate-1.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/siblings-candidate-1.json",
+      "sha256": "c1e7bfadf8274cf2d0fb858fee11981a0501c96a7fb025be81c73e700eb7d7f8",
+      "bytes": 17786
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/siblings-candidate-2.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/siblings-candidate-2.json",
+      "sha256": "6c57c76f7c1473af6704f54c9d2cb430b1213ee14e3f19ad65d3ae13bda23656",
+      "bytes": 17780
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/siblings.txt",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/siblings.txt",
+      "sha256": "0d14f5dce4a726648365e2077ce3bccab7aaa16f53068253c4533cc474469949",
+      "bytes": 1019
+    },
+    {
+      "original": "docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/vscode-editor-host.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/logs/opt/results/ide-inference-next-release-2026-12-14/vscode-editor-host.md",
+      "sha256": "d75c2bda317baa511629c3c7f040ecd4a53e2c70b8eae83a9865a5b7736069cc",
+      "bytes": 2598
+    },
+    {
+      "original": "docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/README.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/README.md",
+      "sha256": "26be37ff87678eeecc6eff8f970317aa914860b96fedd11d2ce10d33cfaf0142",
+      "bytes": 5747
+    },
+    {
+      "original": "docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/opt13-digest-probe.rs",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/opt13-digest-probe.rs",
+      "sha256": "e86e26140265802d180bf29373c00c11fe6a6b617d2a5b33ba7987c36aea7e5c",
+      "bytes": 2661
+    },
+    {
+      "original": "docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/qualification/README.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/qualification/README.md",
+      "sha256": "49faf70914352c30f7d01f889fbbe8f2f1c0c8381299a9038390d1bdd7840ac0",
+      "bytes": 5093
+    },
+    {
+      "original": "docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/qualification/dependency-control/indexed-detailed.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/qualification/dependency-control/indexed-detailed.json",
+      "sha256": "9996c2c0eeba9a2ed4bd1ca99bbcea5a5dde70b3462e6d8dd1a89e0adafe0b72",
+      "bytes": 4900618
+    },
+    {
+      "original": "docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/qualification/dependency-control/projection-scan-detailed.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/qualification/dependency-control/projection-scan-detailed.json",
+      "sha256": "46286a9cca08bba388daaf07bec811d7a8ad26ee6622e98cef6cc8db7411b81a",
+      "bytes": 4901756
+    },
+    {
+      "original": "docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/qualification/dependency-control/samples.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/qualification/dependency-control/samples.json",
+      "sha256": "7a7bc8f96021ce7a924b93e770c56400b493843e212e324023b6139ffd68ed72",
+      "bytes": 83360
+    },
+    {
+      "original": "docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/qualification/dependency-control/scan-detailed.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/qualification/dependency-control/scan-detailed.json",
+      "sha256": "d0496d5a9f3d9000c7bd1895027456f5e335bb4004a43e6bb7c27b9ab9348910",
+      "bytes": 4900237
+    },
+    {
+      "original": "docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/qualification/dependency-control/vm-scan-detailed.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/qualification/dependency-control/vm-scan-detailed.json",
+      "sha256": "1c95dccb0dbf2d79cab13beb59e5493660c76346705b44607fc48d9c994fc2b0",
+      "bytes": 4903221
+    },
+    {
+      "original": "docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/qualification/dependency-repeat/samples.json",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/qualification/dependency-repeat/samples.json",
+      "sha256": "01096f30fc0ae0768643637f70ae03ef41d830f10d8d5a7a602f8110d4762158",
+      "bytes": 83146
+    },
+    {
+      "original": "docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/qualification/matched.py",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/qualification/matched.py",
+      "sha256": "cedf89a405c6e914e9f22bd2c7d0c30e6b4e5e1957a6a97011494240c4f42a29",
+      "bytes": 6711
+    },
+    {
+      "original": "docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/ticket-04.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/ticket-04.md",
+      "sha256": "3528e7b848ed0b3293adb1277252932c562020aed7c0ea61a778401c89847cf3",
+      "bytes": 5719
+    },
+    {
+      "original": "docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/ticket-06.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/ticket-06.md",
+      "sha256": "b5a3dfcdb9d9557c94ccc30e18605f3e93a69b6a8560a2aebcc2c5eda7cb4ea1",
+      "bytes": 4379
+    },
+    {
+      "original": "docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/ticket-13.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/ticket-13.md",
+      "sha256": "53d3fd0cb0c07118ec1b3cfddf28db698e7f0ec04aa4220102eb877b30ca19cc",
+      "bytes": 4766
+    },
+    {
+      "original": "docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/ticket-14.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/ticket-14.md",
+      "sha256": "1d5c70ac5a90dd7ac3cbd6f605631aa71b82c1aea7f23a4833392b708769f90a",
+      "bytes": 4506
+    },
+    {
+      "original": "docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/tickets-22-28.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/tickets-22-28.md",
+      "sha256": "b2498b959516e04ed61b14950e5bd121e4a88fe7c5630ce2995536830f0b39c1",
+      "bytes": 6591
+    },
+    {
+      "original": "docs/workflow/plans/ide-inference-next/README.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/plans/ide-inference-next/README.md",
+      "sha256": "4e7116ce901ef3e679d8a86df621006afcfc57b3554c6dc9d5a13e850159a33c",
+      "bytes": 6702
+    },
+    {
+      "original": "docs/workflow/plans/ide-inference-next/baseline-signatures.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/plans/ide-inference-next/baseline-signatures.md",
+      "sha256": "c024583400695d0a84990bcd83cb5ca754eb1a994f48d6db94949ca21adbb5c2",
+      "bytes": 7930
+    },
+    {
+      "original": "docs/workflow/plans/ide-inference-next/body-invalidation.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/plans/ide-inference-next/body-invalidation.md",
+      "sha256": "64cd5aa0208efd2558bab943b26afdba9c27a03e9393269a2a9ed6153683ff4e",
+      "bytes": 7732
+    },
+    {
+      "original": "docs/workflow/plans/ide-inference-next/hint-publication.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/plans/ide-inference-next/hint-publication.md",
+      "sha256": "d809ff3b4bff8aa9a6975512d5631a90e62ab30bd364e2f141fa22ebe68d0f2f",
+      "bytes": 7312
+    },
+    {
+      "original": "docs/workflow/plans/ide-inference-next/universe-publication.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/plans/ide-inference-next/universe-publication.md",
+      "sha256": "5f85c3806bd20f6a5c7227328bd13c2598324473d21fcb15fdaabacedc2e5eb3",
+      "bytes": 6909
+    },
+    {
+      "original": "docs/workflow/plans/ide-inference-next/verification.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/plans/ide-inference-next/verification.md",
+      "sha256": "d48d775992d5018dde61134da54d602e7ef00ee849b042edfa6d95f99b6da3e9",
+      "bytes": 8865
+    },
+    {
+      "original": "docs/workflow/plans/ide-inference-next/vscode-latency.md",
+      "archived": "docs/workflow/logs/opt/results/historical-perf-9cb540c9c/docs/workflow/plans/ide-inference-next/vscode-latency.md",
+      "sha256": "c4b9f52f5992f16e569defb28b62a2c30baa3eb34b8f9b03c90f93772ad7c9ac",
+      "bytes": 7196
+    }
+  ]
+}

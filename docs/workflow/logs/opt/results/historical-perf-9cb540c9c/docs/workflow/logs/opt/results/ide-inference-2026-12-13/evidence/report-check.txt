@@ -1,0 +1,16 @@
+telos_compiler_performance_report.md 365d2d62a63fd464367ed75e4ee359c20e59084cfb68b9a9e068c78eb9e9c4eb
+telos_compiler_speedup_blockers.md 872daee66d95cc3ebeda2d4be66b1caf5599ea336befd8a54ccbfbb3c657e9cc
+samples.json 5357eb3ae5efd2690c4948c05dc2d260192318b7077c2afeaaebc35123372658
+universe 3574271b8ee55421f75dcf127b86f2518b1771c961280ed87fe771ed266c799e
+definition ebce004996e74b6f4e180d5a6e68024273a7e5bc59abf13adcb3f059ab47fe05
+binary 47bec8feb55e7b9f1de9c6590646819e6f78ce2eae94167abd137bca5139065f
+rows 52 Counter({0: 35, 65: 17})
+http 8 1678.256 1629.987 new []
+cli 3 1726.065 1675.989 matches earlier ['type.tuple.invalid_projection']
+hypothesis 8 2902.839 2062.343 matches earlier []
+telos-parser 8 2700.372 2750.063 matches earlier []
+telos-semantic 3 10929.989 6591.248 new ['type.tuple.invalid_projection']
+weave-composable-api 3 2878.397 2921.449 matches earlier ['type.application.too_many_arguments']
+state 8 1352.906 1243.634 matches earlier []
+slotmap 8 1078.526 1038.772 matches earlier []
+parse 3 1163.1 1118.277 new ['type.generic.inference_conflict']

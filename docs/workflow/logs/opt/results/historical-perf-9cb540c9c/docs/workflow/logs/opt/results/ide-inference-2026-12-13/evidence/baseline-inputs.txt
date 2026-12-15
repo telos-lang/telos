@@ -1,0 +1,15 @@
+2419e4ca65bba68a88b657090739bd1ab9ddcf40
+rustc 1.99.0-nightly (af3d95584 2026-07-09)
+binary: rustc
+commit-hash: af3d95584dbddcae597890340995509a7fb47a50
+commit-date: 2026-07-09
+host: aarch64-apple-darwin
+release: 1.99.0-nightly
+LLVM version: 22.1.8
+cargo 1.99.0-nightly (59800466c 2026-07-07)
+a86e14d8de6a29b01ae4d676b9b6c9918c7c759e4fad4c2ec82ec386a5d591a8  telos-lsp/src/backend.rs
+77c220ff6ca286bc6c974af22b73b95e9e702daf7022977168815829cb6535f2  telos-lsp/src/analysis_service.rs
+5f187a1fb54e73c3c3626c7a718f1fcbc084d814e7fceb87b66c016d417c2d49  telos-lsp/src/inlay_hints.rs
+0879022558f25c5ab9b33567076b4e8fa5a92d158464c687df818b3e65025ed1  telos-semantic/src/session.rs
+3574271b8ee55421f75dcf127b86f2518b1771c961280ed87fe771ed266c799e  artifacts/universe.telosc
+97c87ed59a1a840e95d1e29619d1f46304a68ee3e7a7094d69383973593acc7b  -

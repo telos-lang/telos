@@ -1,0 +1,23 @@
+leaf queue original median p95 pre-batch batch-to-refresh post-refresh burst1 burst2 process_cpu_s1 process_cpu_s2 305.71 326.12 154.67 151.33 0.19 353.04 361.61 3.76 3.69
+leaf queue scheduled median p95 pre-batch batch-to-refresh post-refresh burst1 burst2 process_cpu_s1 process_cpu_s2 156.64 163.72 14.73 141.66 0.19 225.62 255.7 3.57 3.66
+leaf reuse scheduled median p95 pre-batch batch-to-refresh post-refresh burst1 burst2 process_cpu_s1 process_cpu_s2 161.36 183.69 14.72 146.49 0.19 226.43 231.02 3.74 3.63
+leaf reuse combined median p95 pre-batch batch-to-refresh post-refresh burst1 burst2 process_cpu_s1 process_cpu_s2 142.87 175.45 15.2 128.28 0.19 189.41 188.53 3.38 3.3
+leaf final original median p95 pre-batch batch-to-refresh post-refresh burst1 burst2 process_cpu_s1 process_cpu_s2 309.71 325.2 154.47 156.0 0.19 446.45 374.89 3.91 3.87
+leaf final combined median p95 pre-batch batch-to-refresh post-refresh burst1 burst2 process_cpu_s1 process_cpu_s2 141.75 147.73 14.92 126.94 0.19 204.34 204.2 3.31 3.29
+siblings queue original median p95 pre-batch batch-to-refresh post-refresh burst1 burst2 process_cpu_s1 process_cpu_s2 330.04 361.35 153.35 177.65 0.31 418.29 415.12 4.39 4.29
+siblings queue scheduled median p95 pre-batch batch-to-refresh post-refresh burst1 burst2 process_cpu_s1 process_cpu_s2 193.87 231.13 15.38 179.69 0.33 324.35 260.53 4.61 4.39
+siblings reuse scheduled median p95 pre-batch batch-to-refresh post-refresh burst1 burst2 process_cpu_s1 process_cpu_s2 187.6 215.22 14.78 172.17 0.32 255.7 261.99 4.18 4.22
+siblings reuse combined median p95 pre-batch batch-to-refresh post-refresh burst1 burst2 process_cpu_s1 process_cpu_s2 168.82 195.68 15.42 153.47 0.3 222.92 217.41 3.84 3.83
+siblings final original median p95 pre-batch batch-to-refresh post-refresh burst1 burst2 process_cpu_s1 process_cpu_s2 340.53 359.25 153.43 186.51 0.31 415.06 411.93 4.46 4.42
+siblings final combined median p95 pre-batch batch-to-refresh post-refresh burst1 burst2 process_cpu_s1 process_cpu_s2 167.74 196.38 14.79 152.66 0.3 216.62 218.5 3.83 3.85
+rational queue original median p95 pre-batch batch-to-refresh post-refresh burst1 burst2 process_cpu_s1 process_cpu_s2 334.25 369.2 154.57 180.03 0.25 396.52 424.95 4.27 4.5
+rational queue scheduled median p95 pre-batch batch-to-refresh post-refresh burst1 burst2 process_cpu_s1 process_cpu_s2 190.73 366.49 15.44 176.51 0.27 336.38 258.93 4.75 4.3
+rational reuse scheduled median p95 pre-batch batch-to-refresh post-refresh burst1 burst2 process_cpu_s1 process_cpu_s2 198.91 222.95 15.55 183.66 0.25 270.6 296.56 4.41 4.46
+rational reuse combined median p95 pre-batch batch-to-refresh post-refresh burst1 burst2 process_cpu_s1 process_cpu_s2 173.91 195.63 14.33 158.57 0.25 231.18 228.57 3.99 3.96
+rational final original median p95 pre-batch batch-to-refresh post-refresh burst1 burst2 process_cpu_s1 process_cpu_s2 344.48 364.61 154.28 191.63 0.23 454.08 407.98 4.53 4.51
+rational final combined median p95 pre-batch batch-to-refresh post-refresh burst1 burst2 process_cpu_s1 process_cpu_s2 173.46 233.59 15.1 157.75 0.25 233.08 230.46 3.94 3.95
+semver reuse scheduled median p95 pre-batch batch-to-refresh post-refresh burst1 burst2 process_cpu_s1 process_cpu_s2 271.97 405.12 15.19 257.22 0.3 349.69 460.93 6.54 6.95
+semver reuse combined median p95 pre-batch batch-to-refresh post-refresh burst1 burst2 process_cpu_s1 process_cpu_s2 253.56 381.06 15.64 239.16 0.29 325.45 309.32 6.15 6.4
+semver final original median p95 pre-batch batch-to-refresh post-refresh burst1 burst2 process_cpu_s1 process_cpu_s2 412.89 465.5 154.54 257.6 0.29 497.25 496.97 6.56 6.62
+semver final combined median p95 pre-batch batch-to-refresh post-refresh burst1 burst2 process_cpu_s1 process_cpu_s2 251.03 345.09 15.49 235.53 0.28 332.6 311.92 6.36 6.08
+{'original': '2f99b3431d62da6da875632b6498fc5472580528c5c48f9067a83c3f1627844c', 'scheduled': 'bae7c269e2e863b09560850cdc4cc15bf180cb7af256aede87338ae765923d80', 'combined': 'fda914555be2401ad3d55cb3b5a5d709dffda0c6a61fc0510a1bf67248f541d3'}

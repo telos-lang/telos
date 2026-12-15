@@ -1,0 +1,3 @@
+7143b413e7821611f885f31b3faf8b7bd9d31cffba297cb8bb8d9c194078714c  tools/telos-vscode/src/extension.ts
+86f73ae872eac14bed1bbe669f95c1d355fc7fc3ec522b58962c39c9b6adbbe1  tools/telos-vscode/src/test/runTest.ts
+2d9410ad3f80cc1af044333811b84e9ec028c70566286af567bb575be5fe9329  tools/telos-vscode/src/test/suite/lsp.e2e.test.ts

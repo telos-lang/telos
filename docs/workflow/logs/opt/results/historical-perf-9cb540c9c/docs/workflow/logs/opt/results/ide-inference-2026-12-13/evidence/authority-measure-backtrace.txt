@@ -1,0 +1,22 @@
+image=false files=38
+scan failed Semantic(Failed("linked module prerequisite is missing for semantic source ModuleId { project: Universe, path: any }"))
+image=true files=38
+scan diagnostics=41
+
+thread 'main' (2020728) panicked at telos-semantic/src/traits.rs:1888:9:
+cannot overwrite a canonical trait header
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/panicking.rs:679:5
+   1: core::panicking::panic_fmt
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/core/src/panicking.rs:80:14
+   2: <telos_semantic::traits::TraitHeaderTable>::insert::<alloc::sync::Arc<telos_semantic::traits::TraitHeader>>
+   3: <telos_semantic::resolver::LinkedTypeResolver>::publish_trait_header
+   4: <telos_semantic::session::SemanticWorkspaceSession>::update_candidate_with_budget_and_cancel_and_delta
+   5: <telos_semantic::session::SemanticWorkspaceSession>::update_with_budget_and_cancel_and_delta
+   6: <telos_semantic::session::SemanticWorkspaceSession>::update_with_delta
+   7: <telos_semantic::session::SemanticWorkspaceSession>::update_module_workspace
+   8: <telos_semantic::session::SemanticWorkspaceSession>::apply_module_mutations::<[telos_modules::session::WorkspaceSourceBatchMutation; 1]>
+   9: authority_probe::main
+  10: <fn() as core::ops::function::FnOnce<()>>::call_once
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.

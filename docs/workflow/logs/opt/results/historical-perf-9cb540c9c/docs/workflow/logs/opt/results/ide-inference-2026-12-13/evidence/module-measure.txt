@@ -1,0 +1,4 @@
+batch 1 sources=112 blocked=52 diagnostics=1 identities=0
+telos://universe/any => ModuleId { project: Universe, path: any } Module linked=false blocked=true
+telos://universe/diagnostic => ModuleId { project: Universe, path: diagnostic } Package linked=true blocked=false
+ModuleId { project: Universe, path: any } ModuleDiagnostic { module: ModuleId { project: Universe, path: any }, kind: RuntimeCycle { cycle: [ModuleId { project: Universe, path: any }, ModuleId { project: Universe, path: attribute }, ModuleId { project: Universe, path: behavior }, ModuleId { project: Universe, path: callable.dispatch }, ModuleId { project: Universe, path: callable.function }, ModuleId { project: Univers
