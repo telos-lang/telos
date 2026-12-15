@@ -2,6 +2,7 @@
 
 use super::id::{KindId, ScopedTypeId, TypeId, TypeLambdaId, TypeParameterId};
 use super::kind::KindData;
+use super::outcome::{DiscoveryControl, DiscoveryStop};
 use super::overlay::PersistentHashMapOverlay;
 use super::parameter::GenericParameterMode;
 use super::row::{RecordRowFormationError, RecordRowTail, SurfaceRestEntry, SurfaceRouteArm, SurfaceRowData, SurfaceRowEntry, SurfaceRowTail};
@@ -850,24 +851,53 @@ impl TypeLambdaArena {
     /// superclass passes a constructor lambda that closes over an owner
     /// parameter, for example `Either<E, X>`.
     pub fn substitute_free_types(&mut self, lambda_id: TypeLambdaId, substitution: &TypeSubstitution, store: &mut TypeStore) -> TypeLambdaId {
-        let lambda = self.get_lambda(lambda_id).clone();
-        let body = self.substitute_free_scoped(lambda.body, substitution, store);
-        self.intern_lambda_with_modes(lambda.parameter_kinds, lambda.parameter_modes, body, lambda.result_kind, None)
+        self.substitute_free_types_controlled(lambda_id, substitution, store, &mut DiscoveryControl::unbounded(), 0, &mut 0)
+            .expect("unbounded scoped substitution cannot stop")
     }
 
-    fn substitute_free_scoped(&mut self, scoped: ScopedTypeId, substitution: &TypeSubstitution, store: &mut TypeStore) -> ScopedTypeId {
-        match self.get_scoped(scoped).clone() {
+    /// Traverse the scoped body under the existing proof allowance. A
+    /// completed lambda is interned only after all its children complete.
+    pub(crate) fn substitute_free_types_controlled(
+        &mut self,
+        lambda_id: TypeLambdaId,
+        substitution: &TypeSubstitution,
+        store: &mut TypeStore,
+        control: &mut DiscoveryControl<'_>,
+        depth: u64,
+        peak: &mut u16,
+    ) -> Result<TypeLambdaId, DiscoveryStop> {
+        control.enter(depth, peak)?;
+        let lambda = self.get_lambda(lambda_id).clone();
+        for _ in lambda.parameter_kinds.iter() {
+            control.step()?;
+        }
+        let body = self.substitute_free_scoped(lambda.body, substitution, store, control, depth + 1, peak)?;
+        control.poll()?;
+        Ok(self.intern_lambda_with_modes(lambda.parameter_kinds, lambda.parameter_modes, body, lambda.result_kind, None))
+    }
+
+    fn substitute_free_scoped(
+        &mut self,
+        scoped: ScopedTypeId,
+        substitution: &TypeSubstitution,
+        store: &mut TypeStore,
+        control: &mut DiscoveryControl<'_>,
+        depth: u64,
+        peak: &mut u16,
+    ) -> Result<ScopedTypeId, DiscoveryStop> {
+        control.enter(depth, peak)?;
+        let result = match self.get_scoped(scoped).clone() {
             ScopedTypeData::Bound { .. } => scoped,
             ScopedTypeData::Free(ty) => {
-                let replacement = substitution.apply_with_arena(store, self, ty);
+                let replacement = substitution.apply_with_arena_controlled(store, self, ty, control, depth + 1, peak)?;
                 self.intern_scoped(ScopedTypeData::Free(replacement))
             }
             ScopedTypeData::Applied { origin, arguments } => {
-                let origin = self.substitute_free_scoped(origin, substitution, store);
+                let origin = self.substitute_free_scoped(origin, substitution, store, control, depth + 1, peak)?;
                 let arguments = arguments
                     .iter()
-                    .map(|&argument| self.substitute_free_scoped(argument, substitution, store))
-                    .collect::<Vec<_>>()
+                    .map(|&argument| Ok(self.substitute_free_scoped(argument, substitution, store, control, depth + 1, peak)?))
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?
                     .into_boxed_slice();
                 self.intern_scoped(ScopedTypeData::Applied { origin, arguments })
             }
@@ -878,11 +908,16 @@ impl TypeLambdaArena {
             } => {
                 let arguments = arguments
                     .iter()
-                    .map(|&argument| match argument {
-                        ScopedStaticArgument::Term(ty) => ScopedStaticArgument::Term(self.substitute_free_scoped(ty, substitution, store)),
-                        other => other,
+                    .map(|&argument| {
+                        control.step()?;
+                        Ok(match argument {
+                            ScopedStaticArgument::Term(ty) => {
+                                ScopedStaticArgument::Term(self.substitute_free_scoped(ty, substitution, store, control, depth + 1, peak)?)
+                            }
+                            other => other,
+                        })
                     })
-                    .collect::<Vec<_>>()
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?
                     .into_boxed_slice();
                 self.intern_scoped(ScopedTypeData::StaticApplication {
                     definition,
@@ -893,31 +928,35 @@ impl TypeLambdaArena {
             ScopedTypeData::Union(members) => {
                 let members = members
                     .iter()
-                    .map(|&member| self.substitute_free_scoped(member, substitution, store))
-                    .collect::<Vec<_>>()
+                    .map(|&member| Ok(self.substitute_free_scoped(member, substitution, store, control, depth + 1, peak)?))
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?
                     .into_boxed_slice();
                 self.intern_scoped(ScopedTypeData::Union(members))
             }
             ScopedTypeData::Tuple(elements) => {
                 let elements = elements
                     .iter()
-                    .map(|element| ScopedTupleElement {
-                        label: element.label.clone(),
-                        ty: self.substitute_free_scoped(element.ty, substitution, store),
+                    .map(|element| {
+                        Ok(ScopedTupleElement {
+                            label: element.label.clone(),
+                            ty: self.substitute_free_scoped(element.ty, substitution, store, control, depth + 1, peak)?,
+                        })
                     })
-                    .collect::<Vec<_>>()
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?
                     .into_boxed_slice();
                 self.intern_scoped(ScopedTypeData::Tuple(elements))
             }
             ScopedTypeData::Record(fields) => {
                 let fields = fields
                     .iter()
-                    .map(|field| ScopedRecordField {
-                        key: field.key.clone(),
-                        ty: self.substitute_free_scoped(field.ty, substitution, store),
-                        presence: field.presence,
+                    .map(|field| {
+                        Ok(ScopedRecordField {
+                            key: field.key.clone(),
+                            ty: self.substitute_free_scoped(field.ty, substitution, store, control, depth + 1, peak)?,
+                            presence: field.presence,
+                        })
                     })
-                    .collect::<Vec<_>>()
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?
                     .into_boxed_slice();
                 self.intern_scoped(ScopedTypeData::Record(fields))
             }
@@ -925,23 +964,25 @@ impl TypeLambdaArena {
                 let fields = record
                     .fields
                     .iter()
-                    .map(|field| ScopedRecordField {
-                        key: field.key.clone(),
-                        ty: self.substitute_free_scoped(field.ty, substitution, store),
-                        presence: field.presence,
+                    .map(|field| {
+                        Ok(ScopedRecordField {
+                            key: field.key.clone(),
+                            ty: self.substitute_free_scoped(field.ty, substitution, store, control, depth + 1, peak)?,
+                            presence: field.presence,
+                        })
                     })
-                    .collect::<Vec<_>>()
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?
                     .into_boxed_slice();
                 let tail = match record.tail {
                     ScopedRecordTail::Anonymous(ScopedAnonymousRecordRemainder::Unconstrained { key_type }) => {
                         ScopedRecordTail::Anonymous(ScopedAnonymousRecordRemainder::Unconstrained {
-                            key_type: self.substitute_free_scoped(key_type, substitution, store),
+                            key_type: self.substitute_free_scoped(key_type, substitution, store, control, depth + 1, peak)?,
                         })
                     }
                     ScopedRecordTail::Anonymous(ScopedAnonymousRecordRemainder::Typed { key_type, value_type }) => {
                         ScopedRecordTail::Anonymous(ScopedAnonymousRecordRemainder::Typed {
-                            key_type: self.substitute_free_scoped(key_type, substitution, store),
-                            value_type: self.substitute_free_scoped(value_type, substitution, store),
+                            key_type: self.substitute_free_scoped(key_type, substitution, store, control, depth + 1, peak)?,
+                            value_type: self.substitute_free_scoped(value_type, substitution, store, control, depth + 1, peak)?,
                         })
                     }
                     other => other,
@@ -952,24 +993,28 @@ impl TypeLambdaArena {
                 let fields = row
                     .fields
                     .iter()
-                    .map(|field| ScopedRecordField {
-                        key: field.key.clone(),
-                        ty: self.substitute_free_scoped(field.ty, substitution, store),
-                        presence: field.presence,
+                    .map(|field| {
+                        Ok(ScopedRecordField {
+                            key: field.key.clone(),
+                            ty: self.substitute_free_scoped(field.ty, substitution, store, control, depth + 1, peak)?,
+                            presence: field.presence,
+                        })
                     })
-                    .collect::<Vec<_>>()
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?
                     .into_boxed_slice();
                 let tail = match row.tail {
-                    ScopedRecordRowTail::Projection(projection) => ScopedRecordRowTail::Projection(substitution.apply_with_arena(store, self, projection)),
+                    ScopedRecordRowTail::Projection(projection) => {
+                        ScopedRecordRowTail::Projection(substitution.apply_with_arena_controlled(store, self, projection, control, depth + 1, peak)?)
+                    }
                     ScopedRecordRowTail::Anonymous(ScopedAnonymousRecordRemainder::Unconstrained { key_type }) => {
                         ScopedRecordRowTail::Anonymous(ScopedAnonymousRecordRemainder::Unconstrained {
-                            key_type: self.substitute_free_scoped(key_type, substitution, store),
+                            key_type: self.substitute_free_scoped(key_type, substitution, store, control, depth + 1, peak)?,
                         })
                     }
                     ScopedRecordRowTail::Anonymous(ScopedAnonymousRecordRemainder::Typed { key_type, value_type }) => {
                         ScopedRecordRowTail::Anonymous(ScopedAnonymousRecordRemainder::Typed {
-                            key_type: self.substitute_free_scoped(key_type, substitution, store),
-                            value_type: self.substitute_free_scoped(value_type, substitution, store),
+                            key_type: self.substitute_free_scoped(key_type, substitution, store, control, depth + 1, peak)?,
+                            value_type: self.substitute_free_scoped(value_type, substitution, store, control, depth + 1, peak)?,
                         })
                     }
                     tail => tail,
@@ -980,33 +1025,41 @@ impl TypeLambdaArena {
                 let parameters = callable
                     .parameters
                     .iter()
-                    .map(|parameter| ScopedCallableParameter {
-                        label: parameter.label.clone(),
-                        ty: self.substitute_free_scoped(parameter.ty, substitution, store),
-                        rest: parameter.rest,
-                        rest_value: parameter.rest_value,
+                    .map(|parameter| {
+                        Ok(ScopedCallableParameter {
+                            label: parameter.label.clone(),
+                            ty: self.substitute_free_scoped(parameter.ty, substitution, store, control, depth + 1, peak)?,
+                            rest: parameter.rest,
+                            rest_value: parameter.rest_value,
+                        })
                     })
-                    .collect::<Vec<_>>()
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?
                     .into_boxed_slice();
-                let return_type = self.substitute_free_scoped(callable.return_type, substitution, store);
+                let return_type = self.substitute_free_scoped(callable.return_type, substitution, store, control, depth + 1, peak)?;
                 self.intern_scoped(ScopedTypeData::Callable(ScopedCallableType { parameters, return_type }))
             }
             ScopedTypeData::OpenTuple(pack) => {
                 let elements = pack
                     .elements
                     .iter()
-                    .map(|element| ScopedTupleElement {
-                        label: element.label.clone(),
-                        ty: self.substitute_free_scoped(element.ty, substitution, store),
+                    .map(|element| {
+                        Ok(ScopedTupleElement {
+                            label: element.label.clone(),
+                            ty: self.substitute_free_scoped(element.ty, substitution, store, control, depth + 1, peak)?,
+                        })
                     })
-                    .collect::<Vec<_>>()
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?
                     .into_boxed_slice();
-                let mut substitute_remainder = |arena: &mut Self, remainder| match remainder {
-                    ScopedPackRemainder::Typed(ty) => ScopedPackRemainder::Typed(arena.substitute_free_scoped(ty, substitution, store)),
-                    remainder => remainder,
+                let mut substitute_remainder = |arena: &mut Self, remainder| -> Result<ScopedPackRemainder, DiscoveryStop> {
+                    Ok(match remainder {
+                        ScopedPackRemainder::Typed(ty) => {
+                            ScopedPackRemainder::Typed(arena.substitute_free_scoped(ty, substitution, store, control, depth + 1, peak)?)
+                        }
+                        remainder => remainder,
+                    })
                 };
-                let positional_remainder = substitute_remainder(self, pack.positional_remainder);
-                let labeled_remainder = substitute_remainder(self, pack.labeled_remainder);
+                let positional_remainder = substitute_remainder(self, pack.positional_remainder)?;
+                let labeled_remainder = substitute_remainder(self, pack.labeled_remainder)?;
                 self.intern_tuple_shape(
                     ScopedTupleType {
                         elements,
@@ -1021,18 +1074,24 @@ impl TypeLambdaArena {
                 let elements = pack
                     .elements
                     .iter()
-                    .map(|element| ScopedTupleElement {
-                        label: element.label.clone(),
-                        ty: self.substitute_free_scoped(element.ty, substitution, store),
+                    .map(|element| {
+                        Ok(ScopedTupleElement {
+                            label: element.label.clone(),
+                            ty: self.substitute_free_scoped(element.ty, substitution, store, control, depth + 1, peak)?,
+                        })
                     })
-                    .collect::<Vec<_>>()
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?
                     .into_boxed_slice();
-                let mut substitute_remainder = |arena: &mut Self, remainder| match remainder {
-                    ScopedPackRemainder::Typed(ty) => ScopedPackRemainder::Typed(arena.substitute_free_scoped(ty, substitution, store)),
-                    remainder => remainder,
+                let mut substitute_remainder = |arena: &mut Self, remainder| -> Result<ScopedPackRemainder, DiscoveryStop> {
+                    Ok(match remainder {
+                        ScopedPackRemainder::Typed(ty) => {
+                            ScopedPackRemainder::Typed(arena.substitute_free_scoped(ty, substitution, store, control, depth + 1, peak)?)
+                        }
+                        remainder => remainder,
+                    })
                 };
-                let positional_remainder = substitute_remainder(self, pack.positional_remainder);
-                let labeled_remainder = substitute_remainder(self, pack.labeled_remainder);
+                let positional_remainder = substitute_remainder(self, pack.positional_remainder)?;
+                let labeled_remainder = substitute_remainder(self, pack.labeled_remainder)?;
                 self.intern_scoped(ScopedTypeData::Pack(ScopedPackType {
                     elements,
                     positional_remainder,
@@ -1042,19 +1101,21 @@ impl TypeLambdaArena {
             ScopedTypeData::TypePack(elements) => {
                 let elements = elements
                     .iter()
-                    .map(|&element| self.substitute_free_scoped(element, substitution, store))
-                    .collect::<Vec<_>>()
+                    .map(|&element| Ok(self.substitute_free_scoped(element, substitution, store, control, depth + 1, peak)?))
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?
                     .into_boxed_slice();
                 self.intern_scoped(ScopedTypeData::TypePack(elements))
             }
             ScopedTypeData::OpenTypePack { fixed, remainder } => {
                 let fixed = fixed
                     .iter()
-                    .map(|&element| self.substitute_free_scoped(element, substitution, store))
-                    .collect::<Vec<_>>()
+                    .map(|&element| Ok(self.substitute_free_scoped(element, substitution, store, control, depth + 1, peak)?))
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?
                     .into_boxed_slice();
                 let remainder = match remainder {
-                    ScopedPackRemainder::Typed(ty) => ScopedPackRemainder::Typed(self.substitute_free_scoped(ty, substitution, store)),
+                    ScopedPackRemainder::Typed(ty) => {
+                        ScopedPackRemainder::Typed(self.substitute_free_scoped(ty, substitution, store, control, depth + 1, peak)?)
+                    }
                     remainder => remainder,
                 };
                 self.intern_scoped(ScopedTypeData::OpenTypePack { fixed, remainder })
@@ -1062,58 +1123,64 @@ impl TypeLambdaArena {
             ScopedTypeData::LabeledTypePack(elements) => {
                 let elements = elements
                     .iter()
-                    .map(|element| ScopedLabeledTypePackElement {
-                        label: element.label.clone(),
-                        element: self.substitute_free_scoped(element.element, substitution, store),
+                    .map(|element| {
+                        Ok(ScopedLabeledTypePackElement {
+                            label: element.label.clone(),
+                            element: self.substitute_free_scoped(element.element, substitution, store, control, depth + 1, peak)?,
+                        })
                     })
-                    .collect::<Vec<_>>()
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?
                     .into_boxed_slice();
                 self.intern_scoped(ScopedTypeData::LabeledTypePack(elements))
             }
             ScopedTypeData::OpenLabeledTypePack { fixed, remainder } => {
                 let fixed = fixed
                     .iter()
-                    .map(|element| ScopedLabeledTypePackElement {
-                        label: element.label.clone(),
-                        element: self.substitute_free_scoped(element.element, substitution, store),
+                    .map(|element| {
+                        Ok(ScopedLabeledTypePackElement {
+                            label: element.label.clone(),
+                            element: self.substitute_free_scoped(element.element, substitution, store, control, depth + 1, peak)?,
+                        })
                     })
-                    .collect::<Vec<_>>()
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?
                     .into_boxed_slice();
                 let remainder = match remainder {
-                    ScopedPackRemainder::Typed(ty) => ScopedPackRemainder::Typed(self.substitute_free_scoped(ty, substitution, store)),
+                    ScopedPackRemainder::Typed(ty) => {
+                        ScopedPackRemainder::Typed(self.substitute_free_scoped(ty, substitution, store, control, depth + 1, peak)?)
+                    }
                     remainder => remainder,
                 };
                 self.intern_scoped(ScopedTypeData::OpenLabeledTypePack { fixed, remainder })
             }
             ScopedTypeData::CompleteTypePack { positionals, labeled } => {
-                let positionals = self.substitute_free_scoped(positionals, substitution, store);
-                let labeled = self.substitute_free_scoped(labeled, substitution, store);
+                let positionals = self.substitute_free_scoped(positionals, substitution, store, control, depth + 1, peak)?;
+                let labeled = self.substitute_free_scoped(labeled, substitution, store, control, depth + 1, peak)?;
                 self.intern_scoped(ScopedTypeData::CompleteTypePack { positionals, labeled })
             }
             ScopedTypeData::TypePackConcat(segments) => {
                 let segments = segments
                     .iter()
-                    .map(|&segment| self.substitute_free_scoped(segment, substitution, store))
-                    .collect::<Vec<_>>()
+                    .map(|&segment| Ok(self.substitute_free_scoped(segment, substitution, store, control, depth + 1, peak)?))
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?
                     .into_boxed_slice();
                 self.intern_scoped(ScopedTypeData::TypePackConcat(segments))
             }
             ScopedTypeData::LabeledTypePackConcat(segments) => {
                 let segments = segments
                     .iter()
-                    .map(|&segment| self.substitute_free_scoped(segment, substitution, store))
-                    .collect::<Vec<_>>()
+                    .map(|&segment| Ok(self.substitute_free_scoped(segment, substitution, store, control, depth + 1, peak)?))
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?
                     .into_boxed_slice();
                 self.intern_scoped(ScopedTypeData::LabeledTypePackConcat(segments))
             }
             ScopedTypeData::TupleFromPacks { positionals, labeled } => {
-                let positionals = self.substitute_free_scoped(positionals, substitution, store);
-                let labeled = self.substitute_free_scoped(labeled, substitution, store);
+                let positionals = self.substitute_free_scoped(positionals, substitution, store, control, depth + 1, peak)?;
+                let labeled = self.substitute_free_scoped(labeled, substitution, store, control, depth + 1, peak)?;
                 self.intern_scoped(ScopedTypeData::TupleFromPacks { positionals, labeled })
             }
             ScopedTypeData::PackFromPacks { positionals, labeled } => {
-                let positionals = self.substitute_free_scoped(positionals, substitution, store);
-                let labeled = self.substitute_free_scoped(labeled, substitution, store);
+                let positionals = self.substitute_free_scoped(positionals, substitution, store, control, depth + 1, peak)?;
+                let labeled = self.substitute_free_scoped(labeled, substitution, store, control, depth + 1, peak)?;
                 self.intern_scoped(ScopedTypeData::PackFromPacks { positionals, labeled })
             }
             ScopedTypeData::CallableFromPacks {
@@ -1121,9 +1188,9 @@ impl TypeLambdaArena {
                 labeled,
                 return_type,
             } => {
-                let positionals = self.substitute_free_scoped(positionals, substitution, store);
-                let labeled = self.substitute_free_scoped(labeled, substitution, store);
-                let return_type = self.substitute_free_scoped(return_type, substitution, store);
+                let positionals = self.substitute_free_scoped(positionals, substitution, store, control, depth + 1, peak)?;
+                let labeled = self.substitute_free_scoped(labeled, substitution, store, control, depth + 1, peak)?;
+                let return_type = self.substitute_free_scoped(return_type, substitution, store, control, depth + 1, peak)?;
                 self.intern_scoped(ScopedTypeData::CallableFromPacks {
                     positionals,
                     labeled,
@@ -1131,23 +1198,34 @@ impl TypeLambdaArena {
                 })
             }
             ScopedTypeData::PackProjection { subject, lane } => {
-                let subject = self.substitute_free_scoped(subject, substitution, store);
+                let subject = self.substitute_free_scoped(subject, substitution, store, control, depth + 1, peak)?;
                 self.intern_scoped(ScopedTypeData::PackProjection { subject, lane })
             }
             ScopedTypeData::TypeMemberProjection(proj) => {
                 let subject = match proj.subject {
-                    ScopedProjectionSubject::Type(ty) => ScopedProjectionSubject::Type(self.substitute_free_scoped(ty, substitution, store)),
-                    ScopedProjectionSubject::RecordRow(row) => ScopedProjectionSubject::RecordRow(self.substitute_free_scoped(row, substitution, store)),
+                    ScopedProjectionSubject::Type(ty) => {
+                        ScopedProjectionSubject::Type(self.substitute_free_scoped(ty, substitution, store, control, depth + 1, peak)?)
+                    }
+                    ScopedProjectionSubject::RecordRow(row) => {
+                        ScopedProjectionSubject::RecordRow(self.substitute_free_scoped(row, substitution, store, control, depth + 1, peak)?)
+                    }
                 };
                 let arguments = proj
                     .arguments
                     .iter()
-                    .map(|arg| match arg {
-                        ScopedTypeMemberArgument::Type(ty) => ScopedTypeMemberArgument::Type(self.substitute_free_scoped(*ty, substitution, store)),
-                        ScopedTypeMemberArgument::RecordRow(row) => ScopedTypeMemberArgument::RecordRow(self.substitute_free_scoped(*row, substitution, store)),
-                        ScopedTypeMemberArgument::Const(c) => ScopedTypeMemberArgument::Const(c.clone()),
+                    .map(|arg| {
+                        control.step()?;
+                        Ok(match arg {
+                            ScopedTypeMemberArgument::Type(ty) => {
+                                ScopedTypeMemberArgument::Type(self.substitute_free_scoped(*ty, substitution, store, control, depth + 1, peak)?)
+                            }
+                            ScopedTypeMemberArgument::RecordRow(row) => {
+                                ScopedTypeMemberArgument::RecordRow(self.substitute_free_scoped(*row, substitution, store, control, depth + 1, peak)?)
+                            }
+                            ScopedTypeMemberArgument::Const(c) => ScopedTypeMemberArgument::Const(c.clone()),
+                        })
                     })
-                    .collect::<Vec<_>>()
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?
                     .into_boxed_slice();
                 self.intern_scoped(ScopedTypeData::TypeMemberProjection(Box::new(ScopedTypeMemberProjection {
                     subject,
@@ -1159,25 +1237,25 @@ impl TypeLambdaArena {
                 })))
             }
             ScopedTypeData::Surface(row) => {
-                let mapped = self.substitute_free_surface_row(&row, substitution, store);
+                let mapped = self.substitute_free_surface_row(&row, substitution, store, control, depth + 1, peak)?;
                 self.intern_scoped(ScopedTypeData::Surface(Box::new(mapped)))
             }
             ScopedTypeData::SurfaceRow(row) => {
-                let mapped = self.substitute_free_surface_row(&row, substitution, store);
+                let mapped = self.substitute_free_surface_row(&row, substitution, store, control, depth + 1, peak)?;
                 self.intern_scoped(ScopedTypeData::SurfaceRow(Box::new(mapped)))
             }
             ScopedTypeData::RecursiveSurface(row) => {
-                let mapped = self.substitute_free_surface_row(&row, substitution, store);
+                let mapped = self.substitute_free_surface_row(&row, substitution, store, control, depth + 1, peak)?;
                 self.intern_scoped(ScopedTypeData::RecursiveSurface(Box::new(mapped)))
             }
             ScopedTypeData::SurfaceSelf(binder) => self.intern_scoped(ScopedTypeData::SurfaceSelf(binder)),
             ScopedTypeData::Lambda(nested_id) => {
-                let nested = self.get_lambda(nested_id).clone();
-                let body = self.substitute_free_scoped(nested.body, substitution, store);
-                let nested_id = self.intern_lambda_with_modes(nested.parameter_kinds, nested.parameter_modes, body, nested.result_kind, None);
+                let nested_id = self.substitute_free_types_controlled(nested_id, substitution, store, control, depth, peak)?;
                 self.intern_scoped(ScopedTypeData::Lambda(nested_id))
             }
-        }
+        };
+        control.poll()?;
+        Ok(result)
     }
 
     fn subst_scoped_to_canonical(
@@ -1947,45 +2025,65 @@ impl TypeLambdaArena {
         }
     }
 
-    fn substitute_free_surface_row(&mut self, row: &ScopedSurfaceRow, substitution: &TypeSubstitution, store: &mut TypeStore) -> ScopedSurfaceRow {
+    fn substitute_free_surface_row(
+        &mut self,
+        row: &ScopedSurfaceRow,
+        substitution: &TypeSubstitution,
+        store: &mut TypeStore,
+        control: &mut DiscoveryControl<'_>,
+        depth: u64,
+        peak: &mut u16,
+    ) -> Result<ScopedSurfaceRow, DiscoveryStop> {
+        control.enter(depth, peak)?;
         let entries = row
             .entries
             .iter()
-            .map(|e| ScopedSurfaceRowEntry {
-                selector: e.selector.clone(),
-                optional: e.optional,
-                arms: e
-                    .arms
-                    .iter()
-                    .map(|a| ScopedSurfaceRouteArm {
-                        signature: self.substitute_free_scoped(a.signature, substitution, store),
-                        is_final: a.is_final,
-                        routable: a.routable,
-                    })
-                    .collect::<Vec<_>>()
-                    .into_boxed_slice(),
+            .map(|e| {
+                control.step()?;
+                Ok(ScopedSurfaceRowEntry {
+                    selector: e.selector.clone(),
+                    optional: e.optional,
+                    arms: e
+                        .arms
+                        .iter()
+                        .map(|a| {
+                            Ok(ScopedSurfaceRouteArm {
+                                signature: self.substitute_free_scoped(a.signature, substitution, store, control, depth + 1, peak)?,
+                                is_final: a.is_final,
+                                routable: a.routable,
+                            })
+                        })
+                        .collect::<Result<Vec<_>, DiscoveryStop>>()?
+                        .into_boxed_slice(),
+                })
             })
-            .collect::<Vec<_>>()
+            .collect::<Result<Vec<_>, DiscoveryStop>>()?
             .into_boxed_slice();
         let rest_entries = row
             .rest_entries
             .iter()
-            .map(|e| ScopedSurfaceRestEntry {
-                domain: e.domain.clone(),
-                optional: e.optional,
-                arms: e
-                    .arms
-                    .iter()
-                    .map(|a| ScopedSurfaceRouteArm {
-                        signature: self.substitute_free_scoped(a.signature, substitution, store),
-                        is_final: a.is_final,
-                        routable: a.routable,
-                    })
-                    .collect::<Vec<_>>()
-                    .into_boxed_slice(),
+            .map(|e| {
+                control.step()?;
+                Ok(ScopedSurfaceRestEntry {
+                    domain: e.domain.clone(),
+                    optional: e.optional,
+                    arms: e
+                        .arms
+                        .iter()
+                        .map(|a| {
+                            Ok(ScopedSurfaceRouteArm {
+                                signature: self.substitute_free_scoped(a.signature, substitution, store, control, depth + 1, peak)?,
+                                is_final: a.is_final,
+                                routable: a.routable,
+                            })
+                        })
+                        .collect::<Result<Vec<_>, DiscoveryStop>>()?
+                        .into_boxed_slice(),
+                })
             })
-            .collect::<Vec<_>>()
+            .collect::<Result<Vec<_>, DiscoveryStop>>()?
             .into_boxed_slice();
+        control.step()?;
         let tail = match row.tail {
             ScopedSurfaceRowTail::Closed => ScopedSurfaceRowTail::Closed,
             ScopedSurfaceRowTail::Open => ScopedSurfaceRowTail::Open,
@@ -1997,9 +2095,12 @@ impl TypeLambdaArena {
                 },
                 None => ScopedSurfaceRowTail::FreeParameter(p),
             },
-            ScopedSurfaceRowTail::Projection(ty) => ScopedSurfaceRowTail::Projection(self.substitute_free_scoped(ty, substitution, store)),
+            ScopedSurfaceRowTail::Projection(ty) => {
+                ScopedSurfaceRowTail::Projection(self.substitute_free_scoped(ty, substitution, store, control, depth + 1, peak)?)
+            }
         };
-        ScopedSurfaceRow { entries, rest_entries, tail }
+        control.poll()?;
+        Ok(ScopedSurfaceRow { entries, rest_entries, tail })
     }
 
     fn subst_surface_row_to_canonical(

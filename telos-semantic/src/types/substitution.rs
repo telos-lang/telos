@@ -687,12 +687,26 @@ impl TypeSubstitution {
     }
 
     pub(crate) fn apply_with_arena(&self, store: &mut TypeStore, arena: &mut TypeLambdaArena, ty: TypeId) -> TypeId {
-        if self.is_empty() {
-            return ty;
-        }
-        let mut memo = TypeSubstitutionMemo::default();
-        self.apply_with_arena_memo(store, arena, ty, &mut memo, &mut DiscoveryControl::unbounded(), 0, &mut 0)
+        self.apply_with_arena_controlled(store, arena, ty, &mut DiscoveryControl::unbounded(), 0, &mut 0)
             .expect("unbounded substitution cannot stop")
+    }
+
+    /// Preserve the legacy reconstruction policy when a scoped capture
+    /// re-enters canonical substitution, but retain its enclosing control.
+    pub(crate) fn apply_with_arena_controlled(
+        &self,
+        store: &mut TypeStore,
+        arena: &mut TypeLambdaArena,
+        ty: TypeId,
+        control: &mut DiscoveryControl<'_>,
+        depth: u64,
+        peak: &mut u16,
+    ) -> Result<TypeId, DiscoveryStop> {
+        control.poll()?;
+        if self.is_empty() {
+            return Ok(ty);
+        }
+        self.apply_with_arena_memo(store, arena, ty, &mut TypeSubstitutionMemo::default(), control, depth, peak)
     }
 
     fn apply_with_arena_memo(
@@ -1106,7 +1120,7 @@ impl TypeSubstitution {
                 }
             }
             TypeData::Lambda(lambda_id) => {
-                let specialized = arena.substitute_free_types(lambda_id, self, store);
+                let specialized = arena.substitute_free_types_controlled(lambda_id, self, store, control, depth, peak)?;
                 if specialized == lambda_id {
                     ty
                 } else {
@@ -1799,6 +1813,103 @@ mod analysis_map_tests {
     use std::collections::HashMap;
     use telos_modules::identity::ModuleId;
     use telos_type_meta::allocation::AllocationBudget;
+
+    #[test]
+    fn controlled_lambda_substitution_preserves_capture_and_enclosing_depth() {
+        use super::ControlledSubstitutionError as E;
+        use crate::types::outcome::{BudgetKind, BudgetReport, CancellationToken, DiscoveryControl, DiscoveryStop, QueryBudget};
+        use crate::types::store::TupleTypeElement;
+        use crate::types::type_lambda::{ScopedTupleElement, ScopedTypeData};
+
+        let mut store = TypeStore::new();
+        let module = ModuleId::universe_root();
+        let owner = TypeParameterOwner::Declaration(DeclarationId::new(module.clone(), "ControlledLambda".into()));
+        let parameter = store.intern_type_parameter(TypeParameterData::new(owner, 0, "T", KindId::TYPE));
+        let t = store.parameter_form(parameter);
+        let concrete = store.nominal(DeclarationId::new(module, "CapturedConcrete".into()));
+        let mut substitution = TypeSubstitution::new();
+        substitution.bind(parameter, concrete);
+        let capture = store.tuple(Box::new([TupleTypeElement { label: None, ty: t }]));
+        let expected_capture = substitution.apply(&mut store, capture);
+        let inner_kind = store.arrow_kind_from_kinds(&[KindId::TYPE], KindId::TYPE);
+        let arena = store.arena_mut();
+        let outer_bound = arena.intern_scoped(ScopedTypeData::Bound { depth: 1, index: 0 });
+        let inner_bound = arena.intern_scoped(ScopedTypeData::Bound { depth: 0, index: 0 });
+        let free = arena.intern_scoped(ScopedTypeData::Free(capture));
+        let inner_body = arena.intern_scoped(ScopedTypeData::Tuple(Box::new([
+            ScopedTupleElement { label: None, ty: outer_bound },
+            ScopedTupleElement { label: None, ty: inner_bound },
+            ScopedTupleElement { label: None, ty: free },
+        ])));
+        let inner_lambda = arena.intern_lambda(Box::new([KindId::TYPE]), inner_body, KindId::TYPE, None);
+        let outer_body = arena.intern_scoped(ScopedTypeData::Lambda(inner_lambda));
+        let input = store.lambda(Box::new([KindId::TYPE]), outer_body, inner_kind);
+        let cancel = CancellationToken::new();
+        // Measure on a fork so the insufficient allowances exercise cold
+        // reconstruction in the original arena, not just interning hits.
+        let mut fork = store.clone();
+        let mut budget = QueryBudget::default();
+        let mut peak = 0;
+        let expected = substitution
+            .try_apply_controlled(&mut fork, input, &mut DiscoveryControl::new(&mut budget, &cancel), 4, &mut peak)
+            .unwrap();
+        let consumed = budget.steps_taken;
+        assert!(consumed > 8);
+        assert!(peak >= 9);
+        assert_ne!(expected, input);
+        for limit in 0..consumed {
+            let mut budget = QueryBudget::new(limit);
+            assert_eq!(
+                substitution.try_apply_controlled(&mut store, input, &mut DiscoveryControl::new(&mut budget, &cancel), 4, &mut 0),
+                Err(E::Stopped(DiscoveryStop::BudgetExceeded(BudgetReport::new(
+                    BudgetKind::Steps,
+                    limit,
+                    limit + 1
+                ))))
+            );
+            assert_eq!(budget.steps_taken, limit + 1);
+        }
+        let mut budget = QueryBudget {
+            max_type_depth: peak - 1,
+            ..QueryBudget::default()
+        };
+        assert_eq!(
+            substitution.try_apply_controlled(&mut store, input, &mut DiscoveryControl::new(&mut budget, &cancel), 4, &mut 0),
+            Err(E::Stopped(DiscoveryStop::BudgetExceeded(BudgetReport::new(
+                BudgetKind::TypeDepth,
+                u64::from(peak - 1),
+                u64::from(peak)
+            ))))
+        );
+        let actual = substitution
+            .try_apply_controlled(&mut store, input, &mut DiscoveryControl::new(&mut QueryBudget::default(), &cancel), 4, &mut 0)
+            .unwrap();
+        assert_eq!(actual, substitution.try_apply(&mut store, input).unwrap());
+        let TypeData::Lambda(outer) = *store.get(actual) else {
+            panic!("expected lambda")
+        };
+        let outer = store.arena().get_lambda(outer);
+        assert_eq!(outer.parameter_kinds.as_ref(), &[KindId::TYPE]);
+        assert_eq!(outer.result_kind, inner_kind);
+        let ScopedTypeData::Lambda(inner) = *store.arena().get_scoped(outer.body) else {
+            panic!("expected nested lambda")
+        };
+        let inner = store.arena().get_lambda(inner);
+        assert_eq!(inner.parameter_kinds.as_ref(), &[KindId::TYPE]);
+        let ScopedTypeData::Tuple(elements) = store.arena().get_scoped(inner.body) else {
+            panic!("expected tuple")
+        };
+        assert_eq!(elements[0].ty, outer_bound);
+        assert_eq!(elements[1].ty, inner_bound);
+        assert_eq!(store.arena().get_scoped(elements[2].ty), &ScopedTypeData::Free(expected_capture));
+        cancel.cancel();
+        let mut budget = QueryBudget::default();
+        assert_eq!(
+            substitution.try_apply_controlled(&mut store, input, &mut DiscoveryControl::new(&mut budget, &cancel), 4, &mut 0),
+            Err(E::Stopped(DiscoveryStop::Cancelled))
+        );
+        assert_eq!(budget.steps_taken, 0);
+    }
 
     #[test]
     fn controlled_substitution_charges_recursive_rows_and_depth_sensitive_memo_reuse() {

@@ -3855,3 +3855,68 @@ unmetered free-parameter summary; cache representation and controlled
 traversal costs have not been benchmarked. The next slice should
 integrate the existing scoped-lambda traversal with the canonical
 substitution control rather than opening a separate allowance.
+
+
+## REL-GAP-05 — controlled scoped lambda substitution
+
+Continuation baseline `d1847940e` (including `c963a98bb`) plus
+shared worktree changes, 2026-12-15. Arena-level free-type lambda
+specialization now shares canonical substitution resource control
+across binder metadata, nested scoped nodes, static/projection
+argument lanes, pack remainders, records and surface signatures.
+Captured canonical free types and canonical row projections re-enter
+the controlled compatibility reconstruction policy with absolute
+depth and peak-depth continuity. Bound coordinates and binder
+metadata remain unchanged; completed child interning is not rolled
+back when an enclosing specialization stops.
+
+New unit witness:
+
+- `types::substitution::analysis_map_tests::controlled_lambda_substitution_preserves_capture_and_enclosing_depth`
+
+The witness checks nested binders, canonical tuple capture, each
+insufficient step allowance, absolute-depth exhaustion across the
+two representations, compatibility identity and pre-cancellation.
+
+### Executable qualification
+
+- Initial debug build failed at the scoped record-row projection
+  call site (incorrect argument placement); corrected without
+  modifying existing test assertions.
+- Fresh corrected debug library/integration build passed (38.45s).
+- Expanded unit selection: 190/190 passed (1.06s), including all
+  previous selected units, the new witness, and the existing
+  record-fields lambda application test.
+- Expanded integration selection: 207/208 passed (99.77s), including
+  the previous 188-test passing selection and 20 additional
+  lambda/capture tests.
+- One failing existing test:
+  `semantic::foundations::type_annotations::pack_type_remainder_constraints_substitute_through_type_lambdas`.
+  The failure is an unresolved proper `Pack` type at annotation
+  resolution (line 3237), before lambda substitution executes.
+  Independently reproduced the identical diagnostic and exit 101
+  on the retained pre-slice executable
+  `semantic-72f7307cefbaa030` and the new executable
+  `semantic-bbfc585e5feedf0d`, using the same shared worktree.
+  No claim of isolated historical source/environment reproduction.
+  The test and Pack semantics are left unchanged.
+- Targeted diff checks passed. No isolated-checkout, full-suite,
+  Rustdoc or performance-feature qualification is claimed.
+
+Receipts:
+
+- /tmp/telos-neg-lambda-control-build.jsonl
+- /tmp/telos-neg-lambda-control-final-build.jsonl
+- /tmp/telos-neg-lambda-control-unit.log
+- /tmp/telos-neg-lambda-control-integration.log
+- /tmp/telos-neg-lambda-baseline-pack.log
+- /tmp/telos-neg-lambda-current-pack.log
+
+Qualified scope: scoped free-type substitution traversal and canonical
+capture control, with the baseline-reproduced Pack annotation exception
+above. Scoped beta reduction, partial application, internal pack
+projection and canonical application/formation, row splicing, structural
+hashing, standalone comparisons and session-level discovery refresh
+remain outstanding. No full semantic formation or performance closure
+is claimed. The next implementation target is internal pack projection
+and application control, including scoped beta reduction.

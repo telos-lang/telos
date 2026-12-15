@@ -1328,6 +1328,38 @@ performance qualification is outstanding.
 
 See the [qualification receipt](../qualification.md#rel-gap-05--controlled-canonical-substitution-traversal).
 
+### 11.22 Controlled scoped lambda substitution
+
+The existing arena-level free-type specialization now propagates the
+canonical substitution caller's DiscoveryControl through lambda bodies,
+nested binders, scoped applications and projections, pack lanes and
+remainders, record fields and surface signatures. Lambda metadata,
+scoped nodes, static and projection argument lanes, surface entries
+and the surface tail charge the caller. Each captured canonical type
+and canonical record-row projection re-enters the controlled legacy
+reconstruction path at the enclosing absolute depth, not a new query
+allowance. The peak depth is shared across both representations.
+
+Free-type replacement remains simultaneous. Bound de Bruijn coordinates,
+binder modes, kinds and existing non-term argument treatment are
+preserved. Completed scoped nodes may be interned while constructing a
+lambda; operational interruption returns no completed enclosing
+specialization. Independently interned children are not rolled back.
+The public compatibility specialization API retains its unbounded
+policy through the same traversal. Captured canonical substitution
+retains its existing per-capture memo scope.
+
+This does not control scoped beta reduction, partial application,
+lambda interning's internal hashing, or the internal canonical
+formation called by reconstruction. In particular non-term scoped
+static arguments retain their existing representation and substitution
+policy; the new scan does not introduce record-row specialization
+where none was previously supported. Internal pack projection and
+application, standalone comparisons and session-level discovery-root
+refresh remain separate enforcement boundaries.
+
+See the [qualification receipt](../qualification.md#rel-gap-05--controlled-scoped-lambda-substitution).
+
 ## 12. Invariants and outstanding enforcement gaps
 
 | Contract | Current enforcement |
@@ -1365,7 +1397,7 @@ The following limitations are deliberately not promoted to guarantees:
   publication/record/existential corrections, collected-candidate uniqueness,
   route-order and inference projection, proof guard conjunctions, and
   derived associated-projection candidate selection and a scoped static
-  predicate and scoped discovery corrections implemented (sections 11.7–11.21). Broader
+  predicate and scoped discovery corrections implemented (sections 11.7–11.22). Broader
   discovery, exact-only projection authority and independent consumer
   audit remain open; executable qualification is recorded in the ledger.
 
