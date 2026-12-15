@@ -1,0 +1,3470 @@
+{
+  "foundation": "0f0170a4355dcc5cad8f1e990891e97168eb9d20",
+  "candidate": "fa7c58e39bc41ddc8c9824d20677aea52292a711",
+  "previous_recovery": "7a1087731",
+  "non_atomic": true,
+  "rows": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "owner": "spec-qualification",
+      "live": "0876ebcb05029465898bb6c880fe3e6525851fc3",
+      "candidate": "8f134eff9d5ffbeae62bd695dd04cba8dbe34329",
+      "recovery_r2": "0876ebcb05029465898bb6c880fe3e6525851fc3",
+      "state": "same-r2"
+    },
+    {
+      "path": "artifacts/universe.telosc",
+      "owner": "schema-native-artifact",
+      "live": "51059ed8601293dc14df071351c6e6118cceb0a6",
+      "candidate": "a73ffcc8713dbfe39b89efba6a1182c8c265d5a4",
+      "recovery_r2": "51059ed8601293dc14df071351c6e6118cceb0a6",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/decisions/README.md",
+      "owner": "spec-qualification",
+      "live": "3e5a956d87f835e17827cefb726f003153708b15",
+      "candidate": "de646dc9d4dc0b9530007b78b872ca890f64d19d",
+      "recovery_r2": "3e5a956d87f835e17827cefb726f003153708b15",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/decisions/accepted/0110-class-subclassability-is-opt-in.md",
+      "owner": "spec-qualification",
+      "live": "03b44442ca771a2eb35054fb21fe9580fc1ce5a5",
+      "candidate": null,
+      "recovery_r2": "03b44442ca771a2eb35054fb21fe9580fc1ce5a5",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/decisions/accepted/0111-stable-tuples-single-ordered-product.md",
+      "owner": "spec-qualification",
+      "live": "4573db78c449f1b33e256f78ac8ecfe419f79d56",
+      "candidate": null,
+      "recovery_r2": "4573db78c449f1b33e256f78ac8ecfe419f79d56",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/spec/decisions/0001-class-subclassability-is-opt-in.md",
+      "owner": "spec-qualification",
+      "live": null,
+      "candidate": "03b44442ca771a2eb35054fb21fe9580fc1ce5a5",
+      "recovery_r2": null,
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/spec/lang/callables/arguments.md",
+      "owner": "spec-qualification",
+      "live": "1ab78a69e45b093ad9af3fcd8ed7cd9eb0239f94",
+      "candidate": "68e2075b96b535bb4a6b444ccced55f362370c21",
+      "recovery_r2": "1ab78a69e45b093ad9af3fcd8ed7cd9eb0239f94",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/spec/lang/callables/closures.md",
+      "owner": "spec-qualification",
+      "live": "3c8220401eacca08d9a31de3f10690b3df3b8dd4",
+      "candidate": "6ffa9af7d19c33ed447b91f808ad96b3d23b1174",
+      "recovery_r2": "3c8220401eacca08d9a31de3f10690b3df3b8dd4",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/spec/lang/typing/tools/validate_registry.py",
+      "owner": "spec-qualification",
+      "live": "74c39026f2846eb442768d7f0b3a57a236cbca22",
+      "candidate": "343348eda2536ed04617fd02209c9e770348515c",
+      "recovery_r2": "74c39026f2846eb442768d7f0b3a57a236cbca22",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/artifact-roundtrip/consumer/src/main.telos",
+      "owner": "spec-qualification",
+      "live": "94895b8e0cfffc5d58c937d2d9973b394b811fb5",
+      "candidate": "445c70d31e676c487555aaa2700df6f6a49a3d05",
+      "recovery_r2": "94895b8e0cfffc5d58c937d2d9973b394b811fb5",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/negative/closed-target-extra-label.telos",
+      "owner": "spec-qualification",
+      "live": "0876a2e884a47ce9bd0af2e71346590b03d007f5",
+      "candidate": "95568c6f289196c27328709737273b531e713d43",
+      "recovery_r2": "0876a2e884a47ce9bd0af2e71346590b03d007f5",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/negative/duplicate-fixed-label.telos",
+      "owner": "spec-qualification",
+      "live": "5d3d7e0dff2b43d656aafefa6b690be28c9c487e",
+      "candidate": "8993cb5651ed5657b8ce72a36a091b2b037bb6e6",
+      "recovery_r2": "5d3d7e0dff2b43d656aafefa6b690be28c9c487e",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/negative/float-index.telos",
+      "owner": "spec-qualification",
+      "live": "05816823af8d40be215801f8ab5cb7d8062305f5",
+      "candidate": "62ae399bc7ac668d89d9cf1276056aa36d3ca238",
+      "recovery_r2": "05816823af8d40be215801f8ab5cb7d8062305f5",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/negative/immutable-ordinal.telos",
+      "owner": "spec-qualification",
+      "live": "854088cd777dab249a9726bad4c805208cc4540f",
+      "candidate": "ae5b75b76fe6e7af702e78f042c343f3d584a4e8",
+      "recovery_r2": "854088cd777dab249a9726bad4c805208cc4540f",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/negative/impossible-integer-lookup.telos",
+      "owner": "spec-qualification",
+      "live": "92c51d09762d89b071abce8d0eea718b210a9327",
+      "candidate": "f9ec34060bbbccf8275d6087fc222ecd792cf24a",
+      "recovery_r2": "92c51d09762d89b071abce8d0eea718b210a9327",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/negative/impossible-symbol-lookup.telos",
+      "owner": "spec-qualification",
+      "live": "3e455e08e45bf79eab1ba73951d62b0a10b5c222",
+      "candidate": "3d83facd68d5e0011678eec6ed2f628f10790090",
+      "recovery_r2": "3e455e08e45bf79eab1ba73951d62b0a10b5c222",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/negative/incompatible-tail-payload.telos",
+      "owner": "spec-qualification",
+      "live": "82523b2d916d49138b20e508921683546fdc1d1a",
+      "candidate": "ce3b6b9d9383b8790b091b3ea5d8f85ecce12e69",
+      "recovery_r2": "82523b2d916d49138b20e508921683546fdc1d1a",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/negative/missing-required-label.telos",
+      "owner": "spec-qualification",
+      "live": "beeaa49cdac28241d5d9c443c8efdd07a1294f1b",
+      "candidate": "d428ec118a32f4682f7c6e86198beee6bf322570",
+      "recovery_r2": "beeaa49cdac28241d5d9c443c8efdd07a1294f1b",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/negative/positional-projection-of-open-tail.telos",
+      "owner": "spec-qualification",
+      "live": "8e054ef28f2b354b000afba4c9bd42eb684f39f1",
+      "candidate": "68a30607f52b922cca1b1e1922dfd4ab582cadee",
+      "recovery_r2": "8e054ef28f2b354b000afba4c9bd42eb684f39f1",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/negative/reordered-label-subtyping.telos",
+      "owner": "spec-qualification",
+      "live": "8e2959b1ba01ea7ec01b0ebc95c36c47eb92edfb",
+      "candidate": "89f4441db80c74992a79b024e40db1941baf3fc4",
+      "recovery_r2": "8e2959b1ba01ea7ec01b0ebc95c36c47eb92edfb",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/negative/reordered-union-projection.telos",
+      "owner": "spec-qualification",
+      "live": "23e20fed31e7c7aa40bf67a73753a99787930491",
+      "candidate": "9cce7d757f93beca7edf17210eee673ef2140ed3",
+      "recovery_r2": "23e20fed31e7c7aa40bf67a73753a99787930491",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/negative/unknown-computed-label-prefix.telos",
+      "owner": "spec-qualification",
+      "live": "3c143116571d934b12c128dd38682a313d7cfe7a",
+      "candidate": "6e140999342c3b019fce198c82e9dd191d7614f6",
+      "recovery_r2": "3c143116571d934b12c128dd38682a313d7cfe7a",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/negative/unknown-expansion-prefix.telos",
+      "owner": "spec-qualification",
+      "live": "fb093d3c7be24c04fbe6a271bc0940efd1868f9f",
+      "candidate": "62417b3a309b0cc5f0c3a19fb5af8f9982ecb16f",
+      "recovery_r2": "fb093d3c7be24c04fbe6a271bc0940efd1868f9f",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/negative/unstable-ordinal.telos",
+      "owner": "spec-qualification",
+      "live": "70041d857c6ec5639b084b2dc04075f6598ad0f7",
+      "candidate": "713e467931525ae00db0a76935b855ca38e91c63",
+      "recovery_r2": "70041d857c6ec5639b084b2dc04075f6598ad0f7",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/optimization/tuple-fusion.telos",
+      "owner": "spec-qualification",
+      "live": "bd2450e1adbf4746680507144f3a5f8e45a9f219",
+      "candidate": "a492cdaa115e8e9f85c9700a610a39b2ce3bfb09",
+      "recovery_r2": "bd2450e1adbf4746680507144f3a5f8e45a9f219",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/runtime-failures/duplicate-computed-label.telos",
+      "owner": "spec-qualification",
+      "live": "cbfbe6efec53c302089855e408a04c7335be2571",
+      "candidate": "1330823aaecdce89a709d57a55a5802177ed0802",
+      "recovery_r2": "cbfbe6efec53c302089855e408a04c7335be2571",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/runtime-failures/duplicate-expansion-label.telos",
+      "owner": "spec-qualification",
+      "live": "7113d277c23099feef474a1e55a6fc9d6b5823b4",
+      "candidate": "4986999c964b2172efecf77fbd1e5538db2bcfb7",
+      "recovery_r2": "7113d277c23099feef474a1e55a6fc9d6b5823b4",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-construction.telos",
+      "owner": "spec-qualification",
+      "live": "7d569ea1e3bb50e80523baf67becd4ae538e8799",
+      "candidate": "30d203d3f5b7e055d0c3faf948c988d85333c4b1",
+      "recovery_r2": "7d569ea1e3bb50e80523baf67becd4ae538e8799",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-escape-and-forwarding.telos",
+      "owner": "spec-qualification",
+      "live": "bb215e6c175e8fa4b3701d65362d07d4223d661b",
+      "candidate": "64d40a48a53b86a3a2b7dd275eff30e787ef353b",
+      "recovery_r2": "bb215e6c175e8fa4b3701d65362d07d4223d661b",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-evaluation-order.telos",
+      "owner": "spec-qualification",
+      "live": "edb1690095935744694467b41d582b6a4c7d6970",
+      "candidate": "818a6ba1fcadf7819f084d3ea35c73761e780e1e",
+      "recovery_r2": "edb1690095935744694467b41d582b6a4c7d6970",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-extreme-coordinates.telos",
+      "owner": "spec-qualification",
+      "live": "30c79e2849684247512b25c1686e7bb653dd719c",
+      "candidate": "1619bb4c4b9532f0674404b0ee1eb7ec838046bc",
+      "recovery_r2": "30c79e2849684247512b25c1686e7bb653dd719c",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-key-authority.telos",
+      "owner": "spec-qualification",
+      "live": "a6168ae4970298e3896d791433bca09ac262a28e",
+      "candidate": "3e30faacb78e705f4b9a234ddb7199fafe53f8f7",
+      "recovery_r2": "a6168ae4970298e3896d791433bca09ac262a28e",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-lookup.telos",
+      "owner": "spec-qualification",
+      "live": "29dc90f0e1974f74d96163e6fa7edd9ede62c46e",
+      "candidate": "58e4d6e4abe625d29310ecf1ae9e68d2e684090e",
+      "recovery_r2": "29dc90f0e1974f74d96163e6fa7edd9ede62c46e",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-option-results.telos",
+      "owner": "spec-qualification",
+      "live": "770f01f800e39f1ec76f9e4d6728c9656f649a00",
+      "candidate": "d291c5f7d556d8f1efac4600c17243153c0f94bd",
+      "recovery_r2": "770f01f800e39f1ec76f9e4d6728c9656f649a00",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-reflection-sequences.telos",
+      "owner": "spec-qualification",
+      "live": "cc2f3a62f3b52a31cc9fd4d9143feaf567e4f716",
+      "candidate": "523197cf46938fcc59214301296df5a8268bd1d5",
+      "recovery_r2": "cc2f3a62f3b52a31cc9fd4d9143feaf567e4f716",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-rest-capture.telos",
+      "owner": "spec-qualification",
+      "live": "3c9cdde4c2f01a8ab92c56ba534f3799f38c833a",
+      "candidate": "246d38b5c347a1000e12d0f1dff8d9ae49fe5d2f",
+      "recovery_r2": "3c9cdde4c2f01a8ab92c56ba534f3799f38c833a",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-slicing.telos",
+      "owner": "spec-qualification",
+      "live": "83f38fcd6c17b865142c6507beebcee9f09a8542",
+      "candidate": "26c18b3f95923910fcfe950f6c61e671e01dd4cc",
+      "recovery_r2": "83f38fcd6c17b865142c6507beebcee9f09a8542",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-static-construction-keys.telos",
+      "owner": "spec-qualification",
+      "live": "133c113ff39f55c624a5b5eec02bdcaacada5bff",
+      "candidate": "1bed8e794ae779d0f3f87564949e453b18b25415",
+      "recovery_r2": "133c113ff39f55c624a5b5eec02bdcaacada5bff",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-static-evaluation.telos",
+      "owner": "spec-qualification",
+      "live": "2d831a74a07ae51c734acbbe3dc78b02b9c62f5f",
+      "candidate": "3dc41db7936f272e7e2bb8ff280d567da3167197",
+      "recovery_r2": "2d831a74a07ae51c734acbbe3dc78b02b9c62f5f",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-structural-projection.telos",
+      "owner": "spec-qualification",
+      "live": "ab447c484023b2829e35f05381710903dab91fbf",
+      "candidate": "d8cc81236ce4905eec7603d054aaf017ca8914b8",
+      "recovery_r2": "ab447c484023b2829e35f05381710903dab91fbf",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-subtyping.telos",
+      "owner": "spec-qualification",
+      "live": "7622c2d5ad096143f39974699364c0b152b8a05d",
+      "candidate": "ca69c5f3a6618b4df04ac5f6946172c5f9405dee",
+      "recovery_r2": "7622c2d5ad096143f39974699364c0b152b8a05d",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-union-receivers.telos",
+      "owner": "spec-qualification",
+      "live": "23626dad78d5157e5fa329c29312a18cdc8c6bf4",
+      "candidate": "d9abe1026ecb8e78fd42130814dfde20f3ec5921",
+      "recovery_r2": "23626dad78d5157e5fa329c29312a18cdc8c6bf4",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/fixtures/tuple-variadic-lanes.telos",
+      "owner": "spec-qualification",
+      "live": "68c302aa6b5c09fa06593c5350d2f97a1d943ff7",
+      "candidate": "b0122196c32c16489215db915752dc9f904c2aba",
+      "recovery_r2": "68c302aa6b5c09fa06593c5350d2f97a1d943ff7",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/impl-plan/stable_tuples_codebase_soundness_memory_retirement_plan.md",
+      "owner": "spec-qualification",
+      "live": "1b5411e269aa8d8b365d1ef8282a9111a5bf271d",
+      "candidate": null,
+      "recovery_r2": "1b5411e269aa8d8b365d1ef8282a9111a5bf271d",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/impl-plan/stable_tuples_integration_perf_schema_release_plan.md",
+      "owner": "spec-qualification",
+      "live": "2981c369ac06ee14b883c882c1bd41c2a58d0f57",
+      "candidate": null,
+      "recovery_r2": "2981c369ac06ee14b883c882c1bd41c2a58d0f57",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/impl-plan/stable_tuples_master_implementation_plan.md",
+      "owner": "spec-qualification",
+      "live": "484dfed935fc582c6d968d63ba64bae0f1b8a4e8",
+      "candidate": null,
+      "recovery_r2": "484dfed935fc582c6d968d63ba64bae0f1b8a4e8",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/impl-plan/stable_tuples_physical_runtime_fusion_optimizer_plan.md",
+      "owner": "spec-qualification",
+      "live": "8c3ba910d248898bc2a537aae035e3172b860470",
+      "candidate": null,
+      "recovery_r2": "8c3ba910d248898bc2a537aae035e3172b860470",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/impl-plan/stable_tuples_semantic_api_pack_qualification_plan.md",
+      "owner": "spec-qualification",
+      "live": "f9183ef08fec4ed0ab423fd66237dc9626b6f003",
+      "candidate": null,
+      "recovery_r2": "f9183ef08fec4ed0ab423fd66237dc9626b6f003",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-associated-domains-rest/README.md",
+      "owner": "spec-qualification",
+      "live": "344e2e08c347c0e038cef411023a6ce42ba2ae44",
+      "candidate": null,
+      "recovery_r2": "344e2e08c347c0e038cef411023a6ce42ba2ae44",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-associated-domains-rest/SHA256SUMS",
+      "owner": "spec-qualification",
+      "live": "ea061d426fdb991a28abb848e2ef52f4f4e7427d",
+      "candidate": null,
+      "recovery_r2": "ea061d426fdb991a28abb848e2ef52f4f4e7427d",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-caller-frame-provider/README.md",
+      "owner": "spec-qualification",
+      "live": "b81e3dc877b511d561c4c6125335aeac570eb00e",
+      "candidate": "5437dde072e3972217d6068881cca0c14400dc72",
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-caller-frame-provider/SHA256SUMS",
+      "owner": "spec-qualification",
+      "live": "cb6d3a0e1e3c092bbd4cdfb9cc9b3f05c2898296",
+      "candidate": "a2c0807981c52f0cc8f4915bd4feddca6ee33790",
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-caller-frame-provider/head.txt",
+      "owner": "spec-qualification",
+      "live": "496da5ab95d1cad179fd4e419ea2e5f0f0325141",
+      "candidate": "496da5ab95d1cad179fd4e419ea2e5f0f0325141",
+      "recovery_r2": null,
+      "state": "same-candidate"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-exact-pack-producers/README.md",
+      "owner": "spec-qualification",
+      "live": "8d8ab2e249c66c052d69bfcac6dedf7f802ee6aa",
+      "candidate": "8d8ab2e249c66c052d69bfcac6dedf7f802ee6aa",
+      "recovery_r2": null,
+      "state": "same-candidate"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-exact-pack-producers/SHA256SUMS",
+      "owner": "spec-qualification",
+      "live": "ab0239abfc27ef00405e69f73f6c39bbc8148e9c",
+      "candidate": "ab0239abfc27ef00405e69f73f6c39bbc8148e9c",
+      "recovery_r2": null,
+      "state": "same-candidate"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-explicit-static-generic-calls/README.md",
+      "owner": "spec-qualification",
+      "live": "fd9d74ee055162b63c4278c8e4beb99f6476a0d1",
+      "candidate": null,
+      "recovery_r2": "fd9d74ee055162b63c4278c8e4beb99f6476a0d1",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-explicit-static-generic-calls/SHA256SUMS",
+      "owner": "spec-qualification",
+      "live": "ef70097850af84645caacb1c5bc107e511e8d418",
+      "candidate": null,
+      "recovery_r2": "ef70097850af84645caacb1c5bc107e511e8d418",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-explicit-static-generic-calls/corpus-results.txt",
+      "owner": "spec-qualification",
+      "live": "330d4f8656dcf3fa70f0230f747e8e4c09b30c0f",
+      "candidate": null,
+      "recovery_r2": "330d4f8656dcf3fa70f0230f747e8e4c09b30c0f",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-mixed-expansion-provenance/README.md",
+      "owner": "spec-qualification",
+      "live": "f9302299468f338c8c9e199b98179fc43bedc75c",
+      "candidate": null,
+      "recovery_r2": "f9302299468f338c8c9e199b98179fc43bedc75c",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-mixed-expansion-provenance/SHA256SUMS",
+      "owner": "spec-qualification",
+      "live": "189b0142bd8723fd937570b923eedab2dacbd0d2",
+      "candidate": null,
+      "recovery_r2": "189b0142bd8723fd937570b923eedab2dacbd0d2",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-mixed-expansion-provenance/corpus-results.txt",
+      "owner": "spec-qualification",
+      "live": "b66bdeb20bd19406d8e2746110bf9b25d0d295d3",
+      "candidate": null,
+      "recovery_r2": "b66bdeb20bd19406d8e2746110bf9b25d0d295d3",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-mixed-expansion-provenance/mixed-expansion.telos",
+      "owner": "spec-qualification",
+      "live": "b77d4b7cd9c359ef715bcbe37c9ed7710262070b",
+      "candidate": null,
+      "recovery_r2": "b77d4b7cd9c359ef715bcbe37c9ed7710262070b",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-range-constant-authority/README.md",
+      "owner": "spec-qualification",
+      "live": "046cf71cc2f7dc7ba6368c60f6499cc7406cc168",
+      "candidate": null,
+      "recovery_r2": "046cf71cc2f7dc7ba6368c60f6499cc7406cc168",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-range-constant-authority/SHA256SUMS",
+      "owner": "spec-qualification",
+      "live": "c6daccba57ca287b4bdfdbd848790bd4ff75ac6d",
+      "candidate": null,
+      "recovery_r2": "c6daccba57ca287b4bdfdbd848790bd4ff75ac6d",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-range-constant-authority/scratch-path.txt",
+      "owner": "spec-qualification",
+      "live": "b6df0c86a597646676f14fc94eec944ff568054a",
+      "candidate": null,
+      "recovery_r2": "b6df0c86a597646676f14fc94eec944ff568054a",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-range-metadata-admission/README.md",
+      "owner": "spec-qualification",
+      "live": "3b683888b987ca1fd9dd0a64848cb5d304192a14",
+      "candidate": null,
+      "recovery_r2": "3b683888b987ca1fd9dd0a64848cb5d304192a14",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-range-metadata-admission/SHA256SUMS",
+      "owner": "spec-qualification",
+      "live": "09e4d94d622a603bfb7aeb7c331b151f559d1104",
+      "candidate": null,
+      "recovery_r2": "09e4d94d622a603bfb7aeb7c331b151f559d1104",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-range-metadata-admission/scratch-universe-path.txt",
+      "owner": "spec-qualification",
+      "live": "aa6eda32895880a7577779d6264b8ed0c6caa453",
+      "candidate": null,
+      "recovery_r2": "aa6eda32895880a7577779d6264b8ed0c6caa453",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-range-static-value-graph/README.md",
+      "owner": "spec-qualification",
+      "live": "8863a20295f5d4cff16400884fa2d9ffa9b19e9d",
+      "candidate": null,
+      "recovery_r2": "8863a20295f5d4cff16400884fa2d9ffa9b19e9d",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-range-static-value-graph/SHA256SUMS",
+      "owner": "spec-qualification",
+      "live": "58afa846a8ca04d6402eba3abe7e9b27320c4b2f",
+      "candidate": null,
+      "recovery_r2": "58afa846a8ca04d6402eba3abe7e9b27320c4b2f",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-range-value-kernel/README.md",
+      "owner": "spec-qualification",
+      "live": "c5f54915ef5dcafe88cb5d4f23dcec93983744e1",
+      "candidate": null,
+      "recovery_r2": "c5f54915ef5dcafe88cb5d4f23dcec93983744e1",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-range-value-kernel/SHA256SUMS",
+      "owner": "spec-qualification",
+      "live": "a6fb28f6ad1df4914cd50ece511c01c7a6a94f7c",
+      "candidate": null,
+      "recovery_r2": "a6fb28f6ad1df4914cd50ece511c01c7a6a94f7c",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-rest-expansion-runtime-key/README.md",
+      "owner": "spec-qualification",
+      "live": "5dcfdbdfc5472f745150209ed27e532b3ae20b3b",
+      "candidate": null,
+      "recovery_r2": "5dcfdbdfc5472f745150209ed27e532b3ae20b3b",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-rest-expansion-runtime-key/SHA256SUMS",
+      "owner": "spec-qualification",
+      "live": "81ce2827b0bbcda9493e2de9ceeac3bb74c7d14d",
+      "candidate": null,
+      "recovery_r2": "81ce2827b0bbcda9493e2de9ceeac3bb74c7d14d",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-rest-expansion-runtime-key/corpus-results.txt",
+      "owner": "spec-qualification",
+      "live": "b66bdeb20bd19406d8e2746110bf9b25d0d295d3",
+      "candidate": null,
+      "recovery_r2": "b66bdeb20bd19406d8e2746110bf9b25d0d295d3",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-sccache/README.md",
+      "owner": "spec-qualification",
+      "live": "73c5a5715c9901b8e0c1e8a1bee791eee291cfca",
+      "candidate": null,
+      "recovery_r2": "73c5a5715c9901b8e0c1e8a1bee791eee291cfca",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-sccache/SHA256SUMS",
+      "owner": "spec-qualification",
+      "live": "c4c44f953a76305ed9cc39a2d48f6cf1d07a32c2",
+      "candidate": null,
+      "recovery_r2": "c4c44f953a76305ed9cc39a2d48f6cf1d07a32c2",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-sccache/build-environment.txt",
+      "owner": "spec-qualification",
+      "live": "36ac25b7d9de862d67cf41390197f3dbefa71bfb",
+      "candidate": null,
+      "recovery_r2": "36ac25b7d9de862d67cf41390197f3dbefa71bfb",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-sccache/corpus-results.txt",
+      "owner": "spec-qualification",
+      "live": "37c042b7d626b6758d3b7c6418dd68ce6b9a1e42",
+      "candidate": null,
+      "recovery_r2": "37c042b7d626b6758d3b7c6418dd68ce6b9a1e42",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-static-lanes/README.md",
+      "owner": "spec-qualification",
+      "live": "fd21d649f61f65aad9203417f305d59f625fc794",
+      "candidate": null,
+      "recovery_r2": "fd21d649f61f65aad9203417f305d59f625fc794",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-static-lanes/SHA256SUMS",
+      "owner": "spec-qualification",
+      "live": "4470583bc78d020e81367e9e1ddf837c3441c4a2",
+      "candidate": null,
+      "recovery_r2": "4470583bc78d020e81367e9e1ddf837c3441c4a2",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-static-option-unions/README.md",
+      "owner": "spec-qualification",
+      "live": "21697f1f41f0c99984de8827a69aa9904ac6a3a5",
+      "candidate": null,
+      "recovery_r2": "21697f1f41f0c99984de8827a69aa9904ac6a3a5",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-static-option-unions/SHA256SUMS",
+      "owner": "spec-qualification",
+      "live": "fa83b3bb5b7b186af406dc015239baa5a51737ae",
+      "candidate": null,
+      "recovery_r2": "fa83b3bb5b7b186af406dc015239baa5a51737ae",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-static-option-unions/corpus-results.txt",
+      "owner": "spec-qualification",
+      "live": "413f47d60a667aec7dba42022377ff111d678b48",
+      "candidate": null,
+      "recovery_r2": "413f47d60a667aec7dba42022377ff111d678b48",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-static-option-unions/telos-stable-union-oracle-int.json",
+      "owner": "spec-qualification",
+      "live": "171ff9e593c3e368b0eccf500f13f0a4b0e0ec8f",
+      "candidate": null,
+      "recovery_r2": "171ff9e593c3e368b0eccf500f13f0a4b0e0ec8f",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-static-option-unions/telos-stable-union-oracle-symbol.json",
+      "owner": "spec-qualification",
+      "live": "ecb0ce82cad76b21c4abdb97a4106da6f07bb7ef",
+      "candidate": null,
+      "recovery_r2": "ecb0ce82cad76b21c4abdb97a4106da6f07bb7ef",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-static-option-unions/telos-stable-union-oracle.json",
+      "owner": "spec-qualification",
+      "live": "4d15049f87ad617f22f1d470e159092e30a2cb32",
+      "candidate": null,
+      "recovery_r2": "4d15049f87ad617f22f1d470e159092e30a2cb32",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15/README.md",
+      "owner": "spec-qualification",
+      "live": "3a33e1ace71f44647768fcee8965524734e151e8",
+      "candidate": null,
+      "recovery_r2": "3a33e1ace71f44647768fcee8965524734e151e8",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15/SHA256SUMS",
+      "owner": "spec-qualification",
+      "live": "d5dc78f94a3e18dbbf9c64c68616308dfec76370",
+      "candidate": null,
+      "recovery_r2": "d5dc78f94a3e18dbbf9c64c68616308dfec76370",
+      "state": "same-r2"
+    },
+    {
+      "path": "docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15/corpus-results.txt",
+      "owner": "spec-qualification",
+      "live": "1aa32241fb61934066cc739bc4f5b84ab1d9dfce",
+      "candidate": null,
+      "recovery_r2": "1aa32241fb61934066cc739bc4f5b84ab1d9dfce",
+      "state": "same-r2"
+    },
+    {
+      "path": "packages/telos-parser/verification/normalize-reference.rs",
+      "owner": "syntax",
+      "live": "58de2c492c5461e872f1c73ca1247c437a73984f",
+      "candidate": "a791b2c003509a4db01be9a3f0635d273c520876",
+      "recovery_r2": "58de2c492c5461e872f1c73ca1247c437a73984f",
+      "state": "same-r2"
+    },
+    {
+      "path": "packages/universe/src/callable/dispatch.telos",
+      "owner": "universe-source",
+      "live": "893928fba35f90a39b46c1fcefcf6f0bf0d226e9",
+      "candidate": "3482a042a39b2eb5765b795aedacde8ac93d8b73",
+      "recovery_r2": "893928fba35f90a39b46c1fcefcf6f0bf0d226e9",
+      "state": "same-r2"
+    },
+    {
+      "path": "packages/universe/src/tuple.telos",
+      "owner": "universe-source",
+      "live": "bda23bccda77f69b4a28ae9f2c1bb70b9e75b6ff",
+      "candidate": "59eb4509e6165ad6d69158a8aa81e382beafee01",
+      "recovery_r2": "bda23bccda77f69b4a28ae9f2c1bb70b9e75b6ff",
+      "state": "same-r2"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/.gitignore",
+      "owner": "research-excluded",
+      "live": "55bc75337e15fa7ed57bec8b937d536f255e2dc5",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/README.md",
+      "owner": "research-excluded",
+      "live": "eb60ab8a38678573f67cf09f42b26f3dcb643e60",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/ArgumentMapping.java",
+      "owner": "research-excluded",
+      "live": "9730ec3cc9c7f202166a1e61fd302630e6bd7f8d",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/ArgumentWitness.java",
+      "owner": "research-excluded",
+      "live": "e0a515ac7e77b4a92e925da2bdedf63d124839fc",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/CollapsedSurface.java",
+      "owner": "research-excluded",
+      "live": "43375c8fd0315db0d766efdc579db3e201dd9a19",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/README.md",
+      "owner": "research-excluded",
+      "live": "1b900ed7abe950974f82556c3c85f7e721c1d036",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/WrongLowering.java",
+      "owner": "research-excluded",
+      "live": "9d35e95a3ffe10f1eab73d6a80fb2595334b38de",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/WrongResult.java",
+      "owner": "research-excluded",
+      "live": "d7748e6e5c68ce26c649f9481ca5d8d1e71d50f5",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/argument_mapping.py",
+      "owner": "research-excluded",
+      "live": "5d53a6c4e08a677518d40b329546080ade1929c9",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/collapsed_surface.py",
+      "owner": "research-excluded",
+      "live": "f72e4a4d81c884f25c2ca2ffc3953ffb593dcdcc",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/evidence/inputs.json",
+      "owner": "research-excluded",
+      "live": "c238776d9c4948be0d5206a3c415473d432a9cd9",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/evidence/results.json",
+      "owner": "research-excluded",
+      "live": "f094e916328a7ee467342f898eb03904f2151175",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/qualify.py",
+      "owner": "research-excluded",
+      "live": "0c13b2485e094d7a1eb475f1698691b3c1b0999c",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/test_arguments.py",
+      "owner": "research-excluded",
+      "live": "156e3146a02f545f6bd8f8f33509138142411848",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/wrong_lowering.py",
+      "owner": "research-excluded",
+      "live": "a9dcc5e2807ffd4e4a61bd81e327e8bb078a5a65",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/wrong_result.py",
+      "owner": "research-excluded",
+      "live": "65651b9cdce4cb5b5c73547189ca905b44d74ab7",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/arguments/wrong_shape.py",
+      "owner": "research-excluded",
+      "live": "4413d36d33b8746d2a548c95e10b60acc7f9e234",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/ContinuationWitness.java",
+      "owner": "research-excluded",
+      "live": "aa5468dabeac90052ea21409d2d687e1262f0126",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/Continuations.java",
+      "owner": "research-excluded",
+      "live": "9ebd78b0be843b7e62704c68285d18580546f6f4",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/README.md",
+      "owner": "research-excluded",
+      "live": "ae9ad46f35bdea4c98fb9ae64889041a08c9d42b",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/WrongForward.java",
+      "owner": "research-excluded",
+      "live": "e6f456e5ecdebeeb51f12420655630df15a6d169",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/WrongKey.java",
+      "owner": "research-excluded",
+      "live": "6f03e7258d3224b82404a17bd93ce5fdf1fa0fb2",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/WrongNested.java",
+      "owner": "research-excluded",
+      "live": "92f4b1e732c3fce7a3a5799737f882c14b2650de",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/WrongReplacement.java",
+      "owner": "research-excluded",
+      "live": "12263ef78f9c51f1e71fda04e11978406f8c6644",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/continuations.py",
+      "owner": "research-excluded",
+      "live": "584b66b75f0a93e43092652d01ff7115e3675dd7",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/evidence/inputs.json",
+      "owner": "research-excluded",
+      "live": "468518891c18a80deb84429bdf64c8636e60d4ba",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/evidence/results.json",
+      "owner": "research-excluded",
+      "live": "fd303e23d01bb13df40ecdc7510e6c96b73c7800",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/qualify.py",
+      "owner": "research-excluded",
+      "live": "8434ea1d0c3bb58ffc184f0e79c209f51f54ed5f",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/test_continuations.py",
+      "owner": "research-excluded",
+      "live": "75f7bc0996fa9660234f96b3b56ad94a861115a0",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/wrong_forward.py",
+      "owner": "research-excluded",
+      "live": "250a746757fe808e8ff63a7094a45b756b52f529",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/wrong_key.py",
+      "owner": "research-excluded",
+      "live": "41eb1489f6ccf9b087f472d5d9eaf3cafefdefb7",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/wrong_nested.py",
+      "owner": "research-excluded",
+      "live": "d61283f4434361757ad696cb3001b2b90cf468fe",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/continuations/wrong_replacement.py",
+      "owner": "research-excluded",
+      "live": "ce98a683c91d12084949ac3f283882d6faa5f79a",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/extension/README.md",
+      "owner": "research-excluded",
+      "live": "d13fe4264139f98931cb9caea0bf23da073b840d",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/extension/VectorWitness.java",
+      "owner": "research-excluded",
+      "live": "e9d0f4ffe603698d1b666dfa95222c7e27200727",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/extension/evidence/changes.json",
+      "owner": "research-excluded",
+      "live": "1d1d60db8c8eb1343981d15fa487521bb0a7bd5d",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/extension/evidence/inputs.json",
+      "owner": "research-excluded",
+      "live": "978392af74ac4bbf72f1c65d81e31734cfb4c0dc",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/extension/evidence/java.patch",
+      "owner": "research-excluded",
+      "live": "505532dba6e927430b3e4617cc5d9a8d2bf9606c",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/extension/evidence/python.patch",
+      "owner": "research-excluded",
+      "live": "fea78cd0abceaf3199f4faaf486aa3dd4d1cb062",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/extension/extend.py",
+      "owner": "research-excluded",
+      "live": "13ce9c4c3ca817faa4ea61d935c846e959d96ff2",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/extension/test_vector.py",
+      "owner": "research-excluded",
+      "live": "396603be5fcb335e7de12dea4d9b62df1767c0c1",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/AmbiguousOverload.java",
+      "owner": "research-excluded",
+      "live": "78b997b178ef316c53d55a7a6b3a1f5137d86004",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/README.md",
+      "owner": "research-excluded",
+      "live": "77242329453ecc044de4c6b11053279e27093649",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/Scheduling.java",
+      "owner": "research-excluded",
+      "live": "7b51854c04ad57957df8b44822d55979687970e4",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/SchedulingWitness.java",
+      "owner": "research-excluded",
+      "live": "cea5267e4eaa97a41b56a703a8d4abf43ccac9d4",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/WrongArguments.java",
+      "owner": "research-excluded",
+      "live": "9c81c48e5a7e44dabe62e1ab2f6cc3682d79cfe9",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/WrongMeet.java",
+      "owner": "research-excluded",
+      "live": "cb5f081d34c8d2ed5a74157978d54cc3c9efde83",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/evidence/inputs.json",
+      "owner": "research-excluded",
+      "live": "978392af74ac4bbf72f1c65d81e31734cfb4c0dc",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/evidence/results.json",
+      "owner": "research-excluded",
+      "live": "360df60b48be1180b86b3dff2a7c6ea60dd68de5",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/mapped_diamond.py",
+      "owner": "research-excluded",
+      "live": "712bb7347432255f1cf04b60c98f630aa55f18f2",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/missing_meet.py",
+      "owner": "research-excluded",
+      "live": "2ea5c3e9e31e31eefae6e4cdddeafc29b095081b",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/qualify.py",
+      "owner": "research-excluded",
+      "live": "7b52787a25e6778a04a86c8fe0421c9221f8b009",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/scheduling.py",
+      "owner": "research-excluded",
+      "live": "c17cca8b11639e307ac8b5a866f2c19a568161f3",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/scheduling_core.py",
+      "owner": "research-excluded",
+      "live": "1554022cb4fc8628d95e18a638f5de37c64cbc71",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/scheduling_portable.py",
+      "owner": "research-excluded",
+      "live": "d0b7a4e7f8a7fb8ec318ffaddd92a27419c57c79",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/test_portable.py",
+      "owner": "research-excluded",
+      "live": "4c7417ad78462158db3c4ce961f9690a059f4d28",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/test_scheduling.py",
+      "owner": "research-excluded",
+      "live": "7e217a8877bd356b6b6aa62babf2b2b608b5a6b4",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/wrong_arguments.py",
+      "owner": "research-excluded",
+      "live": "8956b6e359f77001888c85a87268695d84d5f254",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/multidimensional/wrong_meet.py",
+      "owner": "research-excluded",
+      "live": "61c999de853cddd7cb6efc73f47da02adc2e6dda",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/surface/GenerateSurface.java",
+      "owner": "research-excluded",
+      "live": "af2c782fed4eaa5a309e5414d6dbf0081dfce4eb",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/surface/GeneratedNegative.java",
+      "owner": "research-excluded",
+      "live": "4fbd418e660d00700872d5fdc7a3cb0bce85b68c",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/surface/GeneratedVectorWitness.java",
+      "owner": "research-excluded",
+      "live": "8fa68525538da7a7d324bb2643311388507bff92",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/surface/GeneratedWitness.java",
+      "owner": "research-excluded",
+      "live": "672172b79a5ea727c64815e24b1aa598016de093",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/surface/README.md",
+      "owner": "research-excluded",
+      "live": "ad41d6dea8c4440c5ccca3023f03cf37cb2d8f5b",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/surface/evidence/inputs.json",
+      "owner": "research-excluded",
+      "live": "978392af74ac4bbf72f1c65d81e31734cfb4c0dc",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/surface/evidence/java-3/MappedDecorator.java",
+      "owner": "research-excluded",
+      "live": "1e2711ff740f8dea92b5bf7f0e3a6c745e61e9cc",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/surface/evidence/java-3/MappedService.java",
+      "owner": "research-excluded",
+      "live": "29534978533b61f012d9a50c2c12a23b1ff57e63",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/surface/evidence/java-4/MappedDecorator.java",
+      "owner": "research-excluded",
+      "live": "312d0c8836bee566d8de4fbc231a5d417c5b4c0f",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/surface/evidence/java-4/MappedService.java",
+      "owner": "research-excluded",
+      "live": "070b6d07b037eb7d8cadd664001322ff562f9af9",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/surface/evidence/results.json",
+      "owner": "research-excluded",
+      "live": "60baa3e991c08d00b62512599dfef1849ebb5ada",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/surface/inferred_surface.py",
+      "owner": "research-excluded",
+      "live": "e6327882f917532be8bafc2abe5b791ea8f35bd4",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/experiments/surface/qualify.py",
+      "owner": "research-excluded",
+      "live": "08b5b59e076807ec2f9d3ea3f73962f0d54070b4",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/.editorconfig",
+      "owner": "research-excluded",
+      "live": "2bade1bfd5e69b199bf935e9a1ed928e0c282257",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/.gitignore",
+      "owner": "research-excluded",
+      "live": "61a56f7e74225de8152e6c8b11150c32a10a9d50",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/README.md",
+      "owner": "research-excluded",
+      "live": "5fc41c36ee0ad0294833864eb4ab3443ac7d3adb",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/negative/BroadOverload.java",
+      "owner": "research-excluded",
+      "live": "7a2ee6664f6a2ac2faea05a543bc68b05ce2d12f",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/negative/MixedTypedResult.java",
+      "owner": "research-excluded",
+      "live": "7c52348b5da639f4ebac79913757789ed8a9f0f3",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/negative/WrongDeferredResult.java",
+      "owner": "research-excluded",
+      "live": "3084c4b44ebe5578ac68c698cedb7551425e4442",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/negative/WrongOperationResult.java",
+      "owner": "research-excluded",
+      "live": "4e5f102bc50f71dd49f14fa582004e46f3b1ee86",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/pom.xml",
+      "owner": "research-excluded",
+      "live": "3ee6f25d5db0249655af02a761a8688fe81b530c",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/src/main/java/aegis/Capabilities.java",
+      "owner": "research-excluded",
+      "live": "f3d5d69ba09373a2f0a756ceca0004cd41468e45",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/src/main/java/aegis/Domain.java",
+      "owner": "research-excluded",
+      "live": "2e113be00ad66139f580f7cd8a8f7263fcbb83c7",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/src/main/java/aegis/Main.java",
+      "owner": "research-excluded",
+      "live": "ec77f795056ff11dbd0b9a4099c36e647d5e7658",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/src/main/java/aegis/Reflective.java",
+      "owner": "research-excluded",
+      "live": "f4673b36629d0ae79ed7a48742bba7eafd8dd4b6",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/src/main/java/aegis/ReplicatedService.java",
+      "owner": "research-excluded",
+      "live": "5e67653fc1d633862d80fb8e304ee9491faec8bb",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/src/main/java/aegis/Typed.java",
+      "owner": "research-excluded",
+      "live": "5cbae510c79f01c92c6afd7c3b770025f7b8509f",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/src/main/java/aegis/package-info.java",
+      "owner": "research-excluded",
+      "live": "47d813688726e47027c9210126e7d7224c10995e",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/java/aegis/verify.sh",
+      "owner": "research-excluded",
+      "live": "b76dbdb5e0594793fafb54b9c391ab646844f8d9",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/.editorconfig",
+      "owner": "research-excluded",
+      "live": "ce71166aadc44d6fa301098070e2fceffd7a1673",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/.gitignore",
+      "owner": "research-excluded",
+      "live": "bc17cc6570216ab2ffae0572ba4b7be3209faead",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/README.md",
+      "owner": "research-excluded",
+      "live": "51246aa13c32e4ae4931305917b3a8b31a2aa602",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/evidence/README.md",
+      "owner": "research-excluded",
+      "live": "98be785ddb99a7630d159311803428b3df9ac7fe",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/pyproject.toml",
+      "owner": "research-excluded",
+      "live": "8a51b5c14fbf9bda79f18bac3e072c6b9d7baa3b",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/src/aegis/__init__.py",
+      "owner": "research-excluded",
+      "live": "dfbf84529c5529cbdca5d52fbcd6463e951e76a4",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/src/aegis/__main__.py",
+      "owner": "research-excluded",
+      "live": "b6ea8f264180bb4ab7c5c3c33baadcf6ff25db9f",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/src/aegis/capabilities.py",
+      "owner": "research-excluded",
+      "live": "371d4a0f77efd7ad8527a9170740fcb2949ff9fb",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/src/aegis/dispatch.py",
+      "owner": "research-excluded",
+      "live": "bfc40c38ce4df750d68eafd961a8403f8023fdda",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/src/aegis/domain.py",
+      "owner": "research-excluded",
+      "live": "ce3aa7333806824f697a41eb5e3d6ae646c8029d",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/src/aegis/mediation/__init__.py",
+      "owner": "research-excluded",
+      "live": "ea79fbe49fbee9011289379d0a4f2cfb88d83a3f",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/src/aegis/mediation/callable.py",
+      "owner": "research-excluded",
+      "live": "196f5f68b962cb0ab548a437923f3b5aecb14af5",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/src/aegis/mediation/correlated.py",
+      "owner": "research-excluded",
+      "live": "4e154e1dae8e5749307e4a8290f738f1ac4584f3",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/src/aegis/mediation/decorator.py",
+      "owner": "research-excluded",
+      "live": "924585e5877babc276c1b18753d01090450797a5",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/src/aegis/mediation/dynamic.py",
+      "owner": "research-excluded",
+      "live": "170c031b2aadc2fe1cc32605c3f8a0c203cbe74d",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/src/aegis/mediation/operations.py",
+      "owner": "research-excluded",
+      "live": "3d3d1f73de867a305eea947db9f1a5dd9555b4ec",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/src/aegis/mediation/validated.py",
+      "owner": "research-excluded",
+      "live": "394213e43dc69cb410b1bcb72b632dab8d22fa26",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/src/aegis/py.typed",
+      "owner": "research-excluded",
+      "live": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/src/aegis/services.py",
+      "owner": "research-excluded",
+      "live": "a7811f3c714d8fe8d09c840eafb40a419664c196",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/tests/test_aegis.py",
+      "owner": "research-excluded",
+      "live": "ec622338e053d35d3f2a1c1bb9ffd7d5cdfb1cf4",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/tools/verify_typing.py",
+      "owner": "research-excluded",
+      "live": "17022a7c7d7ed9a7fce47915bef3fda1564e2337",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/typing_tests/negative/mixed_pair.py",
+      "owner": "research-excluded",
+      "live": "8b3784478a02151ea44bd07a0bb22c310e0d66a7",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/typing_tests/negative/mixed_union.py",
+      "owner": "research-excluded",
+      "live": "89ea40e23c4262550fd6da70274aca0250e96623",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/typing_tests/negative/unsupported_job.py",
+      "owner": "research-excluded",
+      "live": "ba96af7ca778be44dd012d9e5d4075e6671031ac",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/typing_tests/negative/wrong_deferred.py",
+      "owner": "research-excluded",
+      "live": "c5b4552d81121491806f0de4a5eb1b73d6bac5ae",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/typing_tests/negative/wrong_operation.py",
+      "owner": "research-excluded",
+      "live": "0d73d41689c6225cc0856d9bc25e52681a42de49",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/typing_tests/positive/contracts.py",
+      "owner": "research-excluded",
+      "live": "b61de6ca7a0141b611c9bf5a3ff319730c450340",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/typing_tests/probes/inconsistent_overload.py",
+      "owner": "research-excluded",
+      "live": "91f48e374995f6089eb75616368d1cc01adffd77",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/typing_tests/probes/overloaded_callable.py",
+      "owner": "research-excluded",
+      "live": "be8a5da4a1d9c09053dec47715f747d5ddedd787",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/typing_tests/pyrightconfig.json",
+      "owner": "research-excluded",
+      "live": "9a78a376f0956e5939a6d943b724739baf7549da",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/uv.lock",
+      "owner": "research-excluded",
+      "live": "9e507f35b0d9e4494e333459e38c6292e24543e3",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/python/aegis/verify.sh",
+      "owner": "research-excluded",
+      "live": "5f4624e3cd109ce008f4b178d44012af40c06df7",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/.gitignore",
+      "owner": "research-excluded",
+      "live": "6203b3c77d51d4ddc040a754ab679629b6a6929f",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/Archon.toml",
+      "owner": "research-excluded",
+      "live": "b013b378039e01f46bd50422dca5892398dab321",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/README.md",
+      "owner": "research-excluded",
+      "live": "a0f06acf76b2f3bdbb2ed17903b57aee87caf1f6",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/application-fourth-arm-changes.json",
+      "owner": "research-excluded",
+      "live": "6a45bca829330f0b4e369e0448e49a6941510b8b",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/application-fourth-arm.patch",
+      "owner": "research-excluded",
+      "live": "7a23e9b37dc331aced92e19f5bd9f17dadc67c75",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/argument-map/README.md",
+      "owner": "research-excluded",
+      "live": "7b827ef2ab3c1fca4fad3b2823f784dcc9b27cff",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/argument-map/inputs-first.json",
+      "owner": "research-excluded",
+      "live": "f60ca5a2a2a3e008ab7d18dc043639cc3db42600",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/argument-map/inputs-modular.json",
+      "owner": "research-excluded",
+      "live": "b754d08c76fcfa1e9d57f6916c52c9b1043be510",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/argument-map/inputs-strict.json",
+      "owner": "research-excluded",
+      "live": "e6e60d38bb13d4e90a8aa8ca53b4a37ad495ed50",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/argument-map/results-first.json",
+      "owner": "research-excluded",
+      "live": "4eaf58c76647a87d195777ad61617918f531da49",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/argument-map/results-modular.json",
+      "owner": "research-excluded",
+      "live": "6d4d55b1fba3b39615f671e01113099230be05f8",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/argument-map/results-strict.json",
+      "owner": "research-excluded",
+      "live": "91dd5eb95254727721ff0dee8f0b99b15c5d348b",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/fourth-arm-changes.json",
+      "owner": "research-excluded",
+      "live": "15029b71acc1e4e5b07f07baa42a94734f420f64",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/fourth-arm.patch",
+      "owner": "research-excluded",
+      "live": "2fb8022eca4151addbc3069ff5dea2464814f0ea",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/initial-characterization/fourth-arm-changes.json",
+      "owner": "research-excluded",
+      "live": "15029b71acc1e4e5b07f07baa42a94734f420f64",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/initial-characterization/fourth-arm.patch",
+      "owner": "research-excluded",
+      "live": "2fb8022eca4151addbc3069ff5dea2464814f0ea",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/initial-characterization/inputs.json",
+      "owner": "research-excluded",
+      "live": "3f57f58c0e7bd72775c4b5bca03445009e3450ae",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/initial-characterization/main.telos",
+      "owner": "research-excluded",
+      "live": "d7e073a253f3c512a9b63da34b6a424025eb3f03",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/initial-characterization/qualify.py",
+      "owner": "research-excluded",
+      "live": "a99ce3c5c00bc3246daf5dfc8772f2cfcdb49eea",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/initial-characterization/results.json",
+      "owner": "research-excluded",
+      "live": "d1ea5c4b3249eb90ce3d5d7ae78226a88d82f7f4",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/inputs-application.json",
+      "owner": "research-excluded",
+      "live": "cff7feda6f601699c0ebcac209898938c4efe478",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/inputs-subset.json",
+      "owner": "research-excluded",
+      "live": "a6bdd4c6281d2f8f1441cdd39ebae7081123958f",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/inputs.json",
+      "owner": "research-excluded",
+      "live": "3f57f58c0e7bd72775c4b5bca03445009e3450ae",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/native-closure/inputs-characterization.json",
+      "owner": "research-excluded",
+      "live": "b209ab34463078c865f592c5ef7b53c38c75e3cf",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/native-closure/inputs-final-modular.json",
+      "owner": "research-excluded",
+      "live": "ae6bbbcce105a54058f6b0eaebbf94f1add460f4",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/native-closure/inputs-strict.json",
+      "owner": "research-excluded",
+      "live": "e05f9f4b2dcaa871444c146f188265f7e6aa4435",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/native-closure/results-characterization.json",
+      "owner": "research-excluded",
+      "live": "0d4ef167c7864474240eb180d0dbcdc5847382ab",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/native-closure/results-final-modular.json",
+      "owner": "research-excluded",
+      "live": "ef7662c6f7a5883b9ade6075a74db158e09b2ad9",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/native-closure/results-strict.json",
+      "owner": "research-excluded",
+      "live": "c12e404d93bc96b7783fdf5b39f3ea1564be35fa",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/results-application.json",
+      "owner": "research-excluded",
+      "live": "b440117d030264917ca00b91f2b6dbdcd3e34d93",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/results-subset.json",
+      "owner": "research-excluded",
+      "live": "948ad485538b7a92629d4691d95eb69f351bd13a",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/results.json",
+      "owner": "research-excluded",
+      "live": "d1ea5c4b3249eb90ce3d5d7ae78226a88d82f7f4",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/typed-lowering/README.md",
+      "owner": "research-excluded",
+      "live": "bd6f2f86cb8502b2114f69e9e9ecffad276ea428",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/typed-lowering/domain-inputs/inputs-subset.json",
+      "owner": "research-excluded",
+      "live": "eaaf08e894cf3383c585c841d22f91015f99718e",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/typed-lowering/domain-inputs/results-subset.json",
+      "owner": "research-excluded",
+      "live": "8e635f170a16fc27b441740c72004500aeb98717",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/typed-lowering/input-sha256.txt",
+      "owner": "research-excluded",
+      "live": "88a135b6f1090b7bb6169f93bc67df1cd164632c",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/typed-lowering/inputs-contract.json",
+      "owner": "research-excluded",
+      "live": "a6bdd4c6281d2f8f1441cdd39ebae7081123958f",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/typed-lowering/results-contract.json",
+      "owner": "research-excluded",
+      "live": "948ad485538b7a92629d4691d95eb69f351bd13a",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/typed-lowering/resume-toolchain-sha256.txt",
+      "owner": "research-excluded",
+      "live": "3820b97b0516a233dcc4ea87a716ea096029f13d",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/typed-lowering/source-native-check.jsonl",
+      "owner": "research-excluded",
+      "live": "8b3d6ce75844aaec42513c43a1f0bb40c741026a",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/typed-lowering/source-probe-check.jsonl",
+      "owner": "research-excluded",
+      "live": "1c0875ce1a883e369655a4785d8e1200c342ad4e",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/typed-lowering/source-probe-destructure.patch",
+      "owner": "research-excluded",
+      "live": "8ae3ec288f6850ecad53b477e9a3510af8cf7b08",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/evidence/typed-lowering/source-probe-universe.patch",
+      "owner": "research-excluded",
+      "live": "0415a195c5b741814f498bca5dfb05ed92aa7079",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/extend_application.py",
+      "owner": "research-excluded",
+      "live": "7cd6ed683bd0a7db1bc2971b3979419af8bfe448",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/README.md",
+      "owner": "research-excluded",
+      "live": "f18a9686423d558bd8062817ae340a70ed405533",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/app-fourth-native.telos",
+      "owner": "research-excluded",
+      "live": "b764449112166c6df8c58058569df94d8d4080af",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/app-fourth.telos",
+      "owner": "research-excluded",
+      "live": "4794ab673a6470b87fafa0890dbd7446f8bf9170",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/app-native-arguments.telos",
+      "owner": "research-excluded",
+      "live": "c3111b301e6c078e92d78cb65086e63530e6e9fa",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/app-native.telos",
+      "owner": "research-excluded",
+      "live": "e61f80de7e3b8c1f2df402ed4b2124dd3c390c65",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/app-typed-inputs.telos",
+      "owner": "research-excluded",
+      "live": "010508168247d57bb4ab83e11bc9eee7d9787a1c",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/app-wrong-forward.telos",
+      "owner": "research-excluded",
+      "live": "33a6ecf40f9bee61e50690466f24940fe47b7472",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/app-wrong-key.telos",
+      "owner": "research-excluded",
+      "live": "5b09d18553c2afbd3e9493508cd22047262d2169",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/app-wrong-lowering.telos",
+      "owner": "research-excluded",
+      "live": "7c4fc68efb56e199524adf15a0a4693a9ee6ce45",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/app-wrong-nested.telos",
+      "owner": "research-excluded",
+      "live": "8f9b963ea4a893ac8df9be43c205d3c9cc9322b6",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/app-wrong-replacement.telos",
+      "owner": "research-excluded",
+      "live": "973a346178db7abfe8b1bc6e0aa85e9dc86ce7ad",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/app-wrong-result.telos",
+      "owner": "research-excluded",
+      "live": "efb5667273e2a27b132f68a9d424aabe9bae1328",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/app-wrong-union.telos",
+      "owner": "research-excluded",
+      "live": "63c79a476895290ae8aaea17cd72535d1a2d8e8b",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/capability.telos",
+      "owner": "research-excluded",
+      "live": "b9c3a870068b28824b22ffac59b79528828e2510",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/continuation.telos",
+      "owner": "research-excluded",
+      "live": "7d7e5bd45068ca18a6dadae9f397fb20fb980fc6",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/diamond-structural.telos",
+      "owner": "research-excluded",
+      "live": "e30b7034a4e0c112c2bc914a930983f644c3cdb2",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/diamond.telos",
+      "owner": "research-excluded",
+      "live": "672d810cf0439362493a92a71a749135c91e3167",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/direct.telos",
+      "owner": "research-excluded",
+      "live": "bc49b13397848147409a5e48482fa4a9c81e37ec",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/fourth-arm.telos",
+      "owner": "research-excluded",
+      "live": "68f1e3a7c3f43a36db96beb611298cb5aaa2bab9",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/generic-lowering-contract.telos",
+      "owner": "research-excluded",
+      "live": "591a0213d5fd82b289948550d7ce2bde04228376",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/integrated-native.telos",
+      "owner": "research-excluded",
+      "live": "68d04e1694cb4be89ae2e8078ee7d9612a50361a",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/live-reselection.telos",
+      "owner": "research-excluded",
+      "live": "4e403f589df1c34169c4c8f54b290c444c6259f4",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/missing-meet.telos",
+      "owner": "research-excluded",
+      "live": "c98e82ccfcc5b1fdfdd89d5602d684c221791e1d",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/native-typed-lowering.telos",
+      "owner": "research-excluded",
+      "live": "b0a55e6cfe7e3a26e45434ba6a7d00e24348e170",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/nested-interception.telos",
+      "owner": "research-excluded",
+      "live": "b798b6318effb61c30e953768627b88c8c1abbf1",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/nested-transforming.telos",
+      "owner": "research-excluded",
+      "live": "d86390e1f01dec6265a0d5bf03b7668d10626424",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/nonidentity-fixed.telos",
+      "owner": "research-excluded",
+      "live": "b815a1c726188d93cd35dd9e4c59632e96d1386b",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/nonidentity-map.telos",
+      "owner": "research-excluded",
+      "live": "c78f8fd3ff0eaa45e8f74f7abbf6326b09ed3ab3",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/nonidentity-nested.telos",
+      "owner": "research-excluded",
+      "live": "deac5eee49770da3eb348b36bafaf826ad7794b6",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/transform-structural.telos",
+      "owner": "research-excluded",
+      "live": "3cca1c2bce9caa1a9a4fd710e4a11c0a6fabd9e4",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/upstream-transform-control.telos",
+      "owner": "research-excluded",
+      "live": "0811945b0009ecd2f4a604ff3ced3e7ac9cf8630",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/upstream-transform-wrong-result.telos",
+      "owner": "research-excluded",
+      "live": "e792a377d2bc6ba3b88ca7c27e1b7c8874cadd43",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/wrong-pair.telos",
+      "owner": "research-excluded",
+      "live": "da9ee215c6a79092ba777bcd63c68949abfc5376",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/fixtures/wrong-union.telos",
+      "owner": "research-excluded",
+      "live": "ac6dcaa5ef6afbb133eb6892534bd589288d9608",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/qualify.py",
+      "owner": "research-excluded",
+      "live": "a58458be3f6be48c3c4bd122d7e1910dacefa91d",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/run.sh",
+      "owner": "research-excluded",
+      "live": "4b2a64490911140f1b1890b72c3db647d9f2c0d4",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/.telos",
+      "owner": "research-excluded",
+      "live": "31a0b740c865274be2c885cbe6508fa0d2eab40f",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/assertions.telos",
+      "owner": "research-excluded",
+      "live": "33c520817aaa650964a3f0ad2ab441f9bb2955b5",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/authority.telos",
+      "owner": "research-excluded",
+      "live": "f0a7717db324341dfe98087d26b7f145e16522a3",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/broad_gateway.telos",
+      "owner": "research-excluded",
+      "live": "ee7e1998a88f7f482c6785335b20240cfb1faf8e",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/comparison_workload.telos",
+      "owner": "research-excluded",
+      "live": "ba8dc62f460abedc118a907c13026a5be097e388",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/domain.telos",
+      "owner": "research-excluded",
+      "live": "6d82e026e0d0049f21f46b4daafffa1eb243b745",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/gateway.telos",
+      "owner": "research-excluded",
+      "live": "cc21883dd7f168d0bea00a8f284dc0563f7d4c9e",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/interception.telos",
+      "owner": "research-excluded",
+      "live": "4338129a472819606f8c5e24578382a7efa4d318",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/main.telos",
+      "owner": "research-excluded",
+      "live": "1710a30ce8870647f3ae8b8209b3def64a059e10",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/native_arguments.telos",
+      "owner": "research-excluded",
+      "live": "613ea37fdfda120dcb023cc071869a867029b3a6",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/native_workload.telos",
+      "owner": "research-excluded",
+      "live": "f8a6a6a3404df71f31a831fd0319e34b9f9dc417",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/publication.telos",
+      "owner": "research-excluded",
+      "live": "f3d51f9f7a0351901303e898fee1e1c722556f50",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/replication.telos",
+      "owner": "research-excluded",
+      "live": "0c11eb2dbb4c3463c935acbb14aee323ca19cb3d",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/retained.telos",
+      "owner": "research-excluded",
+      "live": "e4639fdd6bbe4f6eb82de486f44e5ee50b7aebb9",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/scheduling.telos",
+      "owner": "research-excluded",
+      "live": "1a458ed469db879f798d289962349e7faeacb1e9",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "research/paper/typed-interception/resources/telos/aegis/src/transforming.telos",
+      "owner": "research-excluded",
+      "live": "e3981dd7afb1ffa3378ca527a746d1e46655f4c5",
+      "candidate": null,
+      "recovery_r2": null,
+      "state": "unreconciled"
+    },
+    {
+      "path": "scripts/migrate_stable_tuple_expectations.py",
+      "owner": "spec-qualification",
+      "live": "25a1de57d08d7467e63861bbe48d20cbaa77092d",
+      "candidate": null,
+      "recovery_r2": "25a1de57d08d7467e63861bbe48d20cbaa77092d",
+      "state": "same-r2"
+    },
+    {
+      "path": "scripts/requirements-release-gate.txt",
+      "owner": "spec-qualification",
+      "live": "3ee1ea1a4270a73d0a83859fefca415177450121",
+      "candidate": null,
+      "recovery_r2": "3ee1ea1a4270a73d0a83859fefca415177450121",
+      "state": "same-r2"
+    },
+    {
+      "path": "scripts/test_validate_release_gate.py",
+      "owner": "spec-qualification",
+      "live": "91fd24b530db2d2784d83eed94eb06150db322dc",
+      "candidate": null,
+      "recovery_r2": "91fd24b530db2d2784d83eed94eb06150db322dc",
+      "state": "same-r2"
+    },
+    {
+      "path": "scripts/validate_release_gate.py",
+      "owner": "spec-qualification",
+      "live": "361c2b7a1830e446ada6c218a3ac5d38d181e4c5",
+      "candidate": null,
+      "recovery_r2": "361c2b7a1830e446ada6c218a3ac5d38d181e4c5",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-ast/src/ast.rs",
+      "owner": "syntax",
+      "live": "0506c0c1c09737f36cdffb86f8f521d4aec34b85",
+      "candidate": "c0ce17d033704d0aa188106cfd97f66ae2ca80ae",
+      "recovery_r2": "0506c0c1c09737f36cdffb86f8f521d4aec34b85",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-ast/src/lib.rs",
+      "owner": "syntax",
+      "live": "391d2615acf9437714112fa3720e2f05d04b39db",
+      "candidate": "726ed1a6e2e7e98eca0de774a5d469773914898b",
+      "recovery_r2": "391d2615acf9437714112fa3720e2f05d04b39db",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-ast/src/parser.rs",
+      "owner": "syntax",
+      "live": "c8e50785a1e86a7a3c142f0be3a4be38671d715a",
+      "candidate": "c7baf965b2318355e287e013c55e0091afda754a",
+      "recovery_r2": "c8e50785a1e86a7a3c142f0be3a4be38671d715a",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-ast/src/structural_hash.rs",
+      "owner": "syntax",
+      "live": "4dc70c2b64bc7bf1536312ec79af570231f3cf6a",
+      "candidate": "b7945bd6f74d2abf28325208a04f8b5f9c541df7",
+      "recovery_r2": "4dc70c2b64bc7bf1536312ec79af570231f3cf6a",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-compiler-artifact/src/codec.rs",
+      "owner": "schema-native-artifact",
+      "live": "0014f1f210f59a5726a0895af0b3e4fecbb2627f",
+      "candidate": "0014f1f210f59a5726a0895af0b3e4fecbb2627f",
+      "recovery_r2": "9610ee099cfd194996aa36023dcd4bf27f6decd3",
+      "state": "same-candidate"
+    },
+    {
+      "path": "telos-compiler-artifact/src/semantic/static_value.rs",
+      "owner": "schema-native-artifact",
+      "live": "1a0f8b44435c9dd34556ddd929b0468a27ba3507",
+      "candidate": "43ea55d3592bb9a85327063a64f090919455c22c",
+      "recovery_r2": "1a0f8b44435c9dd34556ddd929b0468a27ba3507",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-compiler-artifact/src/semantic/type_store.rs",
+      "owner": "schema-native-artifact",
+      "live": "bcdf270af557837d80853b59f6b7d77fa26c0bad",
+      "candidate": "d5ca6494ff0697bc0a3a3bf1a6e5877dbf64cb1f",
+      "recovery_r2": "bcdf270af557837d80853b59f6b7d77fa26c0bad",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-compiler-artifact/src/semantic/world.rs",
+      "owner": "schema-native-artifact",
+      "live": "e6b8bbaa0a6c8c849150f831f052001f4ad57afb",
+      "candidate": "1873943fba3db665293ce4d81ebf893b94c98dca",
+      "recovery_r2": "a231534a0c020354c1ab06474f3b84179e8c4a59",
+      "state": "unreconciled"
+    },
+    {
+      "path": "telos-compiler-artifact/tests/round_trip_test.rs",
+      "owner": "schema-native-artifact",
+      "live": "23a9086f151c396ca7f3879dd42d5fe225f646fc",
+      "candidate": "a86f241b362653094aff5fc6b205c6bf375f1b86",
+      "recovery_r2": "23a9086f151c396ca7f3879dd42d5fe225f646fc",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-compiler-artifact/tests/stable_tuple_hostile_matrix.rs",
+      "owner": "schema-native-artifact",
+      "live": "35c923143c34d892645fbc87b458f139f360529d",
+      "candidate": null,
+      "recovery_r2": "35c923143c34d892645fbc87b458f139f360529d",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-compiler-artifact/tests/static_value_test.rs",
+      "owner": "schema-native-artifact",
+      "live": "d4e055fa1c8e1beb7127e541e6c389dda9396a18",
+      "candidate": "e5d6441b9947b8c63366de18e8ea4abe482b2db4",
+      "recovery_r2": "d4e055fa1c8e1beb7127e541e6c389dda9396a18",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/Cargo.toml",
+      "owner": "runtime-lowering-admission",
+      "live": "36d03e93626154ec19175bacecd25d7700845399",
+      "candidate": "8834f7e91a9ec23c253397cbc4d6aaa1f7ba82f7",
+      "recovery_r2": "36d03e93626154ec19175bacecd25d7700845399",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/artifact/capture.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "74a0ac9bc6e913cce2ae6dd15703629139818398",
+      "candidate": "26993d2450b2be86a6b2257d69e0d04959cc8fb3",
+      "recovery_r2": "74a0ac9bc6e913cce2ae6dd15703629139818398",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/artifact/instruction.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "303bae61830ad79be77239eeacf7acfec644c976",
+      "candidate": "c823190869fbb7484e80c113f4c0f6fe91c050e6",
+      "recovery_r2": "303bae61830ad79be77239eeacf7acfec644c976",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/artifact/validate.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "4a6ea36a45f62aa2bf7d724fa94adb2bb84c2771",
+      "candidate": "95ed074c23aa1127f77da3319b18a85b0966f750",
+      "recovery_r2": "431c6b4732b1e7c2fe0e52a3952be38d2fe2db55",
+      "state": "unreconciled"
+    },
+    {
+      "path": "telos-core/src/artifact/validate/pack_flow.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "3efeec537082be931acc7c6ab794edc835d91825",
+      "candidate": "3efeec537082be931acc7c6ab794edc835d91825",
+      "recovery_r2": "bd95c76aae42a765146c75294668bcefbe9666ca",
+      "state": "same-candidate"
+    },
+    {
+      "path": "telos-core/src/artifact/validate/tuple_flow.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "c5b4f35c3038a26f531bbcf880856b917f82d9a5",
+      "candidate": "2fea23d3c50f11c5e67ccf4cd6c0eac374597686",
+      "recovery_r2": "8d6bc0bdd68631234df9069bff66ff7ce18c4bc5",
+      "state": "unreconciled"
+    },
+    {
+      "path": "telos-core/src/bytecode.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "0dbfce05bb0a29571d67243f9bbb6b0f5602d10f",
+      "candidate": "9488317049ffa9610177e8c49dd58f7457e63fc1",
+      "recovery_r2": "0dbfce05bb0a29571d67243f9bbb6b0f5602d10f",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/chunk/tuple_key.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "c958580cd6b4b2b3f5714baef1cb70ad26f8869e",
+      "candidate": "8e0ea34308daf4cefc5690ee116ec706af1d911f",
+      "recovery_r2": "c958580cd6b4b2b3f5714baef1cb70ad26f8869e",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/compiler/lib/expr.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "62357381963dc6f1b50c4eb927361f7e01ed7020",
+      "candidate": "7519cf2a285f4964b265e28a12ea06877b57121d",
+      "recovery_r2": "0387cc5fa248f72629b07958d2c2f12d8e2c99b2",
+      "state": "unreconciled"
+    },
+    {
+      "path": "telos-core/src/compiler/lib/mod.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "05a0bba0b4af664559e69cbe4b85047d5a11803e",
+      "candidate": "06e28586b062c921251777ea5c680201550685e4",
+      "recovery_r2": "05a0bba0b4af664559e69cbe4b85047d5a11803e",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/compiler/lib/scope.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "1b7d62c0e5a4d7bee4fe8c02e32e6b76e39dc7d8",
+      "candidate": "1cac96b818a60751789cba2aefc3c59b4328a13a",
+      "recovery_r2": "1b7d62c0e5a4d7bee4fe8c02e32e6b76e39dc7d8",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/heap/interception.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "13df74fab26cf372948b34e86b8fe8905e44ad6c",
+      "candidate": "c49d50c8ebbb248a8e2fd6c4d25f86ff21995e0e",
+      "recovery_r2": "13df74fab26cf372948b34e86b8fe8905e44ad6c",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/heap/trace.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "4826eb4f34120db70d1de23b03dc3fb01b71f2ce",
+      "candidate": "fc379b3b70169dab66aff75005057d19be5916b6",
+      "recovery_r2": "4826eb4f34120db70d1de23b03dc3fb01b71f2ce",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/interpret.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "a32c5f4eeba39aaf8e02d75eb0e811d7e28e8309",
+      "candidate": "f1bd4e82eda142f2a565184f7f38bc723cc89191",
+      "recovery_r2": "a32c5f4eeba39aaf8e02d75eb0e811d7e28e8309",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/method/object.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "8f56c3141f98643d479a434c5805525c31e3d42f",
+      "candidate": "5fa07dfab3cb60816c794c730c0eae4944cd134d",
+      "recovery_r2": "8f56c3141f98643d479a434c5805525c31e3d42f",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/modules/compile.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "d505d91892dbe64ea2d5c0fd6e50ea24b6adece7",
+      "candidate": "c15d6b3b2d3e08256a2c062913669636c0f57ea1",
+      "recovery_r2": "d505d91892dbe64ea2d5c0fd6e50ea24b6adece7",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/modules/materialize.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "70d5d02022b4a168dbad0e1020d9f62d4eb5c7f0",
+      "candidate": "752a5f8fab8b0f7031e25bc38abaf7f9c3126fc2",
+      "recovery_r2": "70d5d02022b4a168dbad0e1020d9f62d4eb5c7f0",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/modules/package_executable.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "3ba8c8bbedd1f15cef04c62f07db4177254b3625",
+      "candidate": "8e25edd28ba1b2ba7c70c997189ef9dc664cf3e0",
+      "recovery_r2": "3ba8c8bbedd1f15cef04c62f07db4177254b3625",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/modules/semantic_lowering.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "5d8704cab8ad829a9705c676682a412e3ebf52df",
+      "candidate": "1a34e3ac2dcd8c7f0137fdecf38101be8469efb5",
+      "recovery_r2": "5d8704cab8ad829a9705c676682a412e3ebf52df",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/modules/static_constant.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "9682b9fa7265f1b734a19df1cf2c9a4716aa4598",
+      "candidate": "0a479934c47b390a88466c7df49f86e2a6917bda",
+      "recovery_r2": "9682b9fa7265f1b734a19df1cf2c9a4716aa4598",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/primitive/interception.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "86bb861a8caa444a351b9fe736391c1d4aaea4b8",
+      "candidate": "eba4a985ee3edf72a84661a3a94288dab912cfa5",
+      "recovery_r2": "86bb861a8caa444a351b9fe736391c1d4aaea4b8",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/primitive/proxy.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "4e1c9a940965c46f98f0de7a5c4035a33f32f4b6",
+      "candidate": "49cdb9393b883cd86652b836c5409b08d76884b7",
+      "recovery_r2": "4e1c9a940965c46f98f0de7a5c4035a33f32f4b6",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/primitive/tuple.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "abe3ec78c8ca3d187a745c0c8fc8a0cb92798402",
+      "candidate": "e6ea77ce631ddc1ce406a6527e9837aea72bea5e",
+      "recovery_r2": "abe3ec78c8ca3d187a745c0c8fc8a0cb92798402",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/typing/descriptor_plan.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "0855207d340b4527c77185a902b78760721c7418",
+      "candidate": "ef54736b1c906fadd50bbc14e4f035806bd1a477",
+      "recovery_r2": "0855207d340b4527c77185a902b78760721c7418",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/typing/environment.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "4e0828e37a81dedaaadd9aa0a7fd59ae50424b49",
+      "candidate": "6a9a91c9ffb82b18fb916d76dd25e696913158ba",
+      "recovery_r2": "4e0828e37a81dedaaadd9aa0a7fd59ae50424b49",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/typing/inspect.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "c5c0ac723276bf4a629fb17fabf57dc815937978",
+      "candidate": "6ee341b5d06b42a135150c30360d70c461c35eb7",
+      "recovery_r2": "c5c0ac723276bf4a629fb17fabf57dc815937978",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/typing/membership.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "527ce695c179fddd77badcf47927bbb14038c305",
+      "candidate": "e2b0f0a939ed91c621206d5a84786b4c33133710",
+      "recovery_r2": "527ce695c179fddd77badcf47927bbb14038c305",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/typing/relation.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "7ff6b14a025dd5c6c5c3b19cbba499687143a093",
+      "candidate": "6b8d5e76de6de61dbbba9eae4a5fa46d8b873328",
+      "recovery_r2": "7ff6b14a025dd5c6c5c3b19cbba499687143a093",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/universe/core_classes.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "7b231397eaee1cb3ac815000e5018ed30d8dba99",
+      "candidate": "fb225d37e0f7fc5131f55e5181ddf4657925418d",
+      "recovery_r2": "7b231397eaee1cb3ac815000e5018ed30d8dba99",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/vm/argument_lowering.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "47e58c0b94ccdb3bcac3ae592e357e372996c80c",
+      "candidate": null,
+      "recovery_r2": "47e58c0b94ccdb3bcac3ae592e357e372996c80c",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/vm/bootstrap.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "6f53fb765bf4b3ec606b316e34fe4d28fb5f22db",
+      "candidate": "9531ad105f8b564b08a4fcc8b6ff389b9a8b753a",
+      "recovery_r2": "6f53fb765bf4b3ec606b316e34fe4d28fb5f22db",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/vm/control.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "47b047da54af00d223c3b8f29c869c6f520fd951",
+      "candidate": "a24daf75b8792eef2488589998b16e3a37874a96",
+      "recovery_r2": "47b047da54af00d223c3b8f29c869c6f520fd951",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/vm/dispatch.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "bcda2153fc52eb1807b6aaf31dab86e7b0210bdc",
+      "candidate": "9102b87affd97790e29c312082e8c79afc2227bc",
+      "recovery_r2": "5eb7085a8c7400f51e00c2f803c4638df8699139",
+      "state": "unreconciled"
+    },
+    {
+      "path": "telos-core/src/vm/expectation_observer.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "963ea5dd2d10935d04872c3d9a1cc3dc6b6d86ba",
+      "candidate": null,
+      "recovery_r2": "963ea5dd2d10935d04872c3d9a1cc3dc6b6d86ba",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/vm/gc.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "1c41b08ff0ac4eb3ab10764fbb95a3f6db66175e",
+      "candidate": "6c785a00acb8ce5e4a6cbdb84908be405ed22672",
+      "recovery_r2": "1c41b08ff0ac4eb3ab10764fbb95a3f6db66175e",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/vm/interception.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "030f65b2cfd0defd47c7f9db3edd7f2b67b9e0c8",
+      "candidate": "2bac870b567e737103e50c4eb142eb6a722f8ea8",
+      "recovery_r2": "030f65b2cfd0defd47c7f9db3edd7f2b67b9e0c8",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/vm/mod.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "2c8cb0bc18ae5812b97c8c28e26730d92a4eca4e",
+      "candidate": "f27f6d49eb70059cc14ae87605492694fff51da2",
+      "recovery_r2": "2c8cb0bc18ae5812b97c8c28e26730d92a4eca4e",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/vm/proxy.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "13e8968c92cb74ccd341ed18ffb1622c63090a10",
+      "candidate": "e0ef2a42eaddf6b3927db33fa0dd455d19657d67",
+      "recovery_r2": "13e8968c92cb74ccd341ed18ffb1622c63090a10",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/src/vm/send.rs",
+      "owner": "runtime-lowering-admission",
+      "live": "665df862652e649090d9fc00a728b3515c89d643",
+      "candidate": "69facef4914bf3a01591787fdbf9823a1f6227d7",
+      "recovery_r2": "665df862652e649090d9fc00a728b3515c89d643",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/tests/core/language/typed_interception.rs",
+      "owner": "spec-qualification",
+      "live": "5e4912d28fe7e8dc2398841ecdb7cf8873e586f3",
+      "candidate": "55b0d3e0b1bc32b41b9ad94ad4626744a798ac1e",
+      "recovery_r2": "5e4912d28fe7e8dc2398841ecdb7cf8873e586f3",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/tests/core/mod.rs",
+      "owner": "spec-qualification",
+      "live": "91519ada9a3d637201011b2811656b36d13c28cf",
+      "candidate": "086c522d5253e2d0258f3b32f0efdedf8b4b747a",
+      "recovery_r2": "91519ada9a3d637201011b2811656b36d13c28cf",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/tests/core/modules/package_chain.rs",
+      "owner": "spec-qualification",
+      "live": "fc1c80ee5c73391e0867504c441889a1c64e0968",
+      "candidate": "f605101733515988ccb33a1249cda7b39292ea44",
+      "recovery_r2": "fc1c80ee5c73391e0867504c441889a1c64e0968",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/tests/core/modules/stable_tuple_qualification.rs",
+      "owner": "spec-qualification",
+      "live": "a6e922db8f6f4b44a6574ba65c153d1044d014fe",
+      "candidate": null,
+      "recovery_r2": "a6e922db8f6f4b44a6574ba65c153d1044d014fe",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-core/tests/stable_tuples_corpus.rs",
+      "owner": "spec-qualification",
+      "live": "7ed69da331076e7435731b66b409dc90215d0d2e",
+      "candidate": null,
+      "recovery_r2": "7ed69da331076e7435731b66b409dc90215d0d2e",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-doc/src/diagnostic.rs",
+      "owner": "spec-qualification",
+      "live": "7b3d4407011573c6ecb1174ae8cec7623dd392b3",
+      "candidate": "effe54b9c8e99b76105c9dc5df72ac2d9fe8efec",
+      "recovery_r2": "7b3d4407011573c6ecb1174ae8cec7623dd392b3",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-doc/src/directive.rs",
+      "owner": "spec-qualification",
+      "live": "2ef19ca3e7c454d356b2c1cf38c3dac5e473cd56",
+      "candidate": "b6d63f32dc868aa2d093c735d05b8920c9f14970",
+      "recovery_r2": "2ef19ca3e7c454d356b2c1cf38c3dac5e473cd56",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-doc/src/lib.rs",
+      "owner": "spec-qualification",
+      "live": "780177168e7377d2efb1186e0bdd36c3402beb5b",
+      "candidate": "461b421f4d49dc8c81244cc1e37e0d0c0cd05b57",
+      "recovery_r2": "780177168e7377d2efb1186e0bdd36c3402beb5b",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-doc/src/parser.rs",
+      "owner": "spec-qualification",
+      "live": "bc5ee64f4ca846edaf701cc23cd2919adf50aac5",
+      "candidate": "28adac972a2dfe7572ce76e1950d0bd1c0bf68c3",
+      "recovery_r2": "bc5ee64f4ca846edaf701cc23cd2919adf50aac5",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-native-meta/src/universe.rs",
+      "owner": "schema-native-artifact",
+      "live": "5e15eb948be1ee962b162ad2293462f0bfbf24ad",
+      "candidate": "c21916817e88b6ff78a529db260a978a6363e5c1",
+      "recovery_r2": "5e15eb948be1ee962b162ad2293462f0bfbf24ad",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-native-surface/src/generated.rs",
+      "owner": "schema-native-artifact",
+      "live": "99e99c0e72afa4a4325645e1970907b636ab6457",
+      "candidate": "78ff7e96ce8ea685313d0b4035d1faf74ee3221d",
+      "recovery_r2": "99e99c0e72afa4a4325645e1970907b636ab6457",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/artifact/attribute_export.rs",
+      "owner": "semantic-shared-review",
+      "live": "aa45087dcce17f21f1cfdefe1a29251533dc3c4b",
+      "candidate": "d0b8dc667fbc549e807a2a14ced62c3041b33bf9",
+      "recovery_r2": "aa45087dcce17f21f1cfdefe1a29251533dc3c4b",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/artifact/export.rs",
+      "owner": "semantic-shared-review",
+      "live": "1c9c3beda935cb7c22e5a06f2c78640dd6a01329",
+      "candidate": "921542225c9a7e04997963d715a8572fbe7265e4",
+      "recovery_r2": "a7896ccb113c5eca57ebe156c2b5ab1bc153c2ea",
+      "state": "unreconciled"
+    },
+    {
+      "path": "telos-semantic/src/artifact/identity.rs",
+      "owner": "semantic-shared-review",
+      "live": "69f411432951f7f6be8e5866a708c8a350939a52",
+      "candidate": "8ae6ab52e55f96697adc31427fa4da66d1cd7b1f",
+      "recovery_r2": "69f411432951f7f6be8e5866a708c8a350939a52",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/artifact/import.rs",
+      "owner": "semantic-shared-review",
+      "live": "10bf7ea101fe37e408f40b4bfcf8c11d89781836",
+      "candidate": "0fcb8e5677aebea620217b798865f3156d7e3c76",
+      "recovery_r2": "793f69c738491396fbfa219e529806a6985ca0f6",
+      "state": "unreconciled"
+    },
+    {
+      "path": "telos-semantic/src/artifact/roots.rs",
+      "owner": "semantic-shared-review",
+      "live": "4361cb304ded2acd01be640dddf8a26ecebd6a07",
+      "candidate": "6e9e42c4427c77a70f736e264b0a8ca95a47169f",
+      "recovery_r2": "4361cb304ded2acd01be640dddf8a26ecebd6a07",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/artifact/static_import.rs",
+      "owner": "semantic-shared-review",
+      "live": "6f5d5922b56fb9ee14221fb50ea0e3a3247bfe96",
+      "candidate": "3c8c259a9e3fbcaf45a79c81df7e3cc9f0915333",
+      "recovery_r2": "6f5d5922b56fb9ee14221fb50ea0e3a3247bfe96",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/attribute_analysis.rs",
+      "owner": "semantic-shared-review",
+      "live": "cb384ddb2977d551332154d5504df23ac02b8bb1",
+      "candidate": "913cfe9832a0e1f807921ac468ae751f2bbf6d74",
+      "recovery_r2": "cb384ddb2977d551332154d5504df23ac02b8bb1",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/attribute_publication.rs",
+      "owner": "semantic-shared-review",
+      "live": "fed30d1d02d1879cbc1d7da0977c215cbdef739c",
+      "candidate": "bc3fab0599bc40a8ce2a29398703436ed9c2b7a4",
+      "recovery_r2": "fed30d1d02d1879cbc1d7da0977c215cbdef739c",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/caller_contract.rs",
+      "owner": "semantic-shared-review",
+      "live": "d49c2ec9b50a459c0de93a6149d4442d1f9c5ddd",
+      "candidate": "b6ff2a9bd703f8f8bb5b242e5dd1b8569e4bc4c9",
+      "recovery_r2": "6dc3c6eedde043414173868d1983f4b9fac16ef0",
+      "state": "unreconciled"
+    },
+    {
+      "path": "telos-semantic/src/checker/associated.rs",
+      "owner": "semantic-shared-review",
+      "live": "5103f569d6a02905c2f0468eb70bc8cb0c802449",
+      "candidate": "8bd881e0764b12d8969c213219f0c2e4f76b8d99",
+      "recovery_r2": "5103f569d6a02905c2f0468eb70bc8cb0c802449",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/checker/call.rs",
+      "owner": "semantic-shared-review",
+      "live": "39bacb689cc5bb11e1b71d36c05b517ab2a71d95",
+      "candidate": "dc23374aa1974a0296b1b80cd957edf160e84ebd",
+      "recovery_r2": "39bacb689cc5bb11e1b71d36c05b517ab2a71d95",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/checker/context.rs",
+      "owner": "semantic-shared-review",
+      "live": "8672d53619d7cd2cb783fd6e7a2745be131b0c03",
+      "candidate": "f1a8f564e7c49b7e51f5ab57f2d3fc732c57484c",
+      "recovery_r2": "8672d53619d7cd2cb783fd6e7a2745be131b0c03",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/checker/enum_behavior.rs",
+      "owner": "semantic-shared-review",
+      "live": "e8e354b5ef795531da7d391c9d04fea5d6f5b64a",
+      "candidate": "19a586a53ea63413e237df104c133eaa27af369b",
+      "recovery_r2": "e8e354b5ef795531da7d391c9d04fea5d6f5b64a",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/checker/expression.rs",
+      "owner": "semantic-shared-review",
+      "live": "792e4d9166874e6688911cf0fc6e79f170b69f58",
+      "candidate": "5fcff4557822464e71777152dbae94f224cf641f",
+      "recovery_r2": "796c5ac564caebde237c313a6f8ed0cbf031c495",
+      "state": "unreconciled"
+    },
+    {
+      "path": "telos-semantic/src/checker/static_key_read.rs",
+      "owner": "semantic-shared-review",
+      "live": "9f33078d652a0989d28d45762b39063b3a3c3a72",
+      "candidate": "5828c28f5b28521a02415eb30e2b083380b9b4a3",
+      "recovery_r2": "9f33078d652a0989d28d45762b39063b3a3c3a72",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/conformance_identity.rs",
+      "owner": "semantic-shared-review",
+      "live": "6df395ca62be85e63455dd65bcd44292dd4ebf9b",
+      "candidate": "bf1d507a91f09a84eac26397996fc01ad71fb8e0",
+      "recovery_r2": "6df395ca62be85e63455dd65bcd44292dd4ebf9b",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/const_native.rs",
+      "owner": "semantic-shared-review",
+      "live": "d70ca4049561227b3d20fd672c5a7f63262b9f8e",
+      "candidate": "8b8f71cd36800c2f29ce510ded47941337e10f3f",
+      "recovery_r2": "d70ca4049561227b3d20fd672c5a7f63262b9f8e",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/core_surface/identity.rs",
+      "owner": "semantic-shared-review",
+      "live": "9e3d969d1e577d92415837c8270fe9d21965dc21",
+      "candidate": "f75135ab73d15e3b32bd433c2bf00e11a597d0a1",
+      "recovery_r2": "9e3d969d1e577d92415837c8270fe9d21965dc21",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/core_surface/tuple_calls.rs",
+      "owner": "semantic-shared-review",
+      "live": "5f1db7143d2438c7c27164e5402e95e9d3ebc801",
+      "candidate": "2fbb5ef6a56b13308f18f273cf2111e3d7e29ede",
+      "recovery_r2": "5f1db7143d2438c7c27164e5402e95e9d3ebc801",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/db/fingerprint.rs",
+      "owner": "semantic-shared-review",
+      "live": "693fc11b8b86d2b8ac46f7125776bb4eeb125cd9",
+      "candidate": "15bd0deb64695ae236c0e35ff5cd1a24dc86ed80",
+      "recovery_r2": "69f11c03266a56874a6a3c5df43fc28ed9eafc72",
+      "state": "unreconciled"
+    },
+    {
+      "path": "telos-semantic/src/db/static_fingerprint.rs",
+      "owner": "semantic-shared-review",
+      "live": "bdfd596e9c0a2336ee2b4082b7dcede00d8dfe67",
+      "candidate": "aeb7d49ba91e8f2f44d4bcb2908603e3e1391351",
+      "recovery_r2": "bdfd596e9c0a2336ee2b4082b7dcede00d8dfe67",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/documentation.rs",
+      "owner": "semantic-shared-review",
+      "live": "028d8ff156dc77fd4a75a19f6c1f112a9499ff5d",
+      "candidate": "fbf4f962a932ae4ee6c496749771f87aa219f589",
+      "recovery_r2": "028d8ff156dc77fd4a75a19f6c1f112a9499ff5d",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/expectations.rs",
+      "owner": "semantic-shared-review",
+      "live": "fa16fa8be3a5436e0f741f9429e84fa91e662835",
+      "candidate": null,
+      "recovery_r2": "fa16fa8be3a5436e0f741f9429e84fa91e662835",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/identity.rs",
+      "owner": "semantic-shared-review",
+      "live": "399156a5b51547bf1c14a4fd0dc7b1082e015b91",
+      "candidate": "040d983b2ae974fa7cf44cc0fbb0e65b99068b81",
+      "recovery_r2": "399156a5b51547bf1c14a4fd0dc7b1082e015b91",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/lib.rs",
+      "owner": "semantic-shared-review",
+      "live": "9ad5b22a093742f807bc1f40b816a71d704a19f9",
+      "candidate": "31ed6975c612b1c2abfc42dfc8157f52608de924",
+      "recovery_r2": "9ad5b22a093742f807bc1f40b816a71d704a19f9",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/materialization.rs",
+      "owner": "semantic-shared-review",
+      "live": "e48b7f5829bb67b971e9ffbd94d45c7ead557425",
+      "candidate": "1d1090f05f97ce340c3d6ed22a916daea5c46e4f",
+      "recovery_r2": "e48b7f5829bb67b971e9ffbd94d45c7ead557425",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/metadata/import.rs",
+      "owner": "semantic-shared-review",
+      "live": "6dbd1159e13df29595adc690d64d8fa9e4cc2b9f",
+      "candidate": "8d64d0de965334fa74934c8fe529fe12895bf3e4",
+      "recovery_r2": "6dbd1159e13df29595adc690d64d8fa9e4cc2b9f",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/metadata/stable_identity.rs",
+      "owner": "semantic-shared-review",
+      "live": "6b0a767315133d0e0dfd86a1f5c2ea08dc2af788",
+      "candidate": "705d1974c439b19798064ad7e216fc3efbfd1c42",
+      "recovery_r2": "6b0a767315133d0e0dfd86a1f5c2ea08dc2af788",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/metadata/static_value.rs",
+      "owner": "semantic-shared-review",
+      "live": "b95d38d5193bef9d5c964c75f05680414a781317",
+      "candidate": "6152d38a0a44351139c047e18508cc0ee1f0e34a",
+      "recovery_r2": "b95d38d5193bef9d5c964c75f05680414a781317",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/phase_evidence.rs",
+      "owner": "semantic-shared-review",
+      "live": "398f7af38bbc0db3f5654119b243d5c268b05a5b",
+      "candidate": "082bfc27196989f98d9f07813288aa01388f8003",
+      "recovery_r2": "484b27dcdc4b7cd263284dbf94e83ee7e68c2422",
+      "state": "unreconciled"
+    },
+    {
+      "path": "telos-semantic/src/routes.rs",
+      "owner": "semantic-shared-review",
+      "live": "111c508cfc0829ccb1592f7d2de5e3b520c60e77",
+      "candidate": "fe1258c0bbeb56dfc1c34f47cebcd081f24545dc",
+      "recovery_r2": "111c508cfc0829ccb1592f7d2de5e3b520c60e77",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/session.rs",
+      "owner": "semantic-shared-review",
+      "live": "49f7fb5c892c178ce02b66300f9af63cc9189ff8",
+      "candidate": "0131e835f57b7ccc8e62f71b9200e7968c1513fa",
+      "recovery_r2": "49f7fb5c892c178ce02b66300f9af63cc9189ff8",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/stable_identity.rs",
+      "owner": "semantic-shared-review",
+      "live": "647674a721c5cae2e4114302960012ffaa46387e",
+      "candidate": "1da97c6fec805f20b335c7494e787e0f7370bc2b",
+      "recovery_r2": "647674a721c5cae2e4114302960012ffaa46387e",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/static_eval/const_native_cost.rs",
+      "owner": "semantic-shared-review",
+      "live": "07e14f4306f71a1ad70dbe1612aa9c2fa2dab438",
+      "candidate": "988f490bf80189a6131854459c41f7a44e009c52",
+      "recovery_r2": "07e14f4306f71a1ad70dbe1612aa9c2fa2dab438",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/static_eval/machine.rs",
+      "owner": "semantic-shared-review",
+      "live": "acc256bb42a4a07ed91fc466f48c83bc410fa7e3",
+      "candidate": "e5c1b3391b8a0aa68ea938f4bf815d15e9ccfdf3",
+      "recovery_r2": "acc256bb42a4a07ed91fc466f48c83bc410fa7e3",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/static_eval/value_cost.rs",
+      "owner": "semantic-shared-review",
+      "live": "d295b17dda5fa17de14b46cdc2df74d75a3fe58e",
+      "candidate": "3358ee3a187c529c33d925624a5b776155b945cf",
+      "recovery_r2": "d295b17dda5fa17de14b46cdc2df74d75a3fe58e",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/static_value/artifact.rs",
+      "owner": "semantic-shared-review",
+      "live": "af755497bf1ba019861ace28dad997650f5aa82c",
+      "candidate": "91cba33a057669504b8f51b1a0cf7d2f6caeaf09",
+      "recovery_r2": "af755497bf1ba019861ace28dad997650f5aa82c",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/static_value/store.rs",
+      "owner": "semantic-shared-review",
+      "live": "010776b1243556b0eb21eda71bd66d18e642d3e5",
+      "candidate": "ee62a3b9ece75daf55d00c3d3ae00cb033f2a623",
+      "recovery_r2": "010776b1243556b0eb21eda71bd66d18e642d3e5",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/static_value/testability.rs",
+      "owner": "semantic-shared-review",
+      "live": "c89272f3c0ec32681ae5403458949075053138d2",
+      "candidate": "6d5aa7dd77e0c4bc2264c795444c78e390381077",
+      "recovery_r2": "c89272f3c0ec32681ae5403458949075053138d2",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/types/artifact.rs",
+      "owner": "semantic-shared-review",
+      "live": "a5ba980fe73167f7f60b2ad18dbc85f73a1a6286",
+      "candidate": "0e22d0db5a58f3efd85a14177c1c6a9e27c90e8e",
+      "recovery_r2": "bd9a57a9db02ef2848cd23b962dbaad34f7ff9cc",
+      "state": "unreconciled"
+    },
+    {
+      "path": "telos-semantic/src/types/store.rs",
+      "owner": "semantic-shared-review",
+      "live": "3b77dc537f3ffc1164940530dcb7eda7ef53c75b",
+      "candidate": "999b551c38991dfc7a2f9abd1d8f10eff45db089",
+      "recovery_r2": "4e89876f1fb4f7c3d14863c28d946fa4ccbb9f30",
+      "state": "unreconciled"
+    },
+    {
+      "path": "telos-semantic/src/types/tuple_calculus.rs",
+      "owner": "semantic-shared-review",
+      "live": "8daa7c158eb5c77e005884e297c15f967ef15079",
+      "candidate": "ac7b2f653a522602c865a51361c2eb4658f7a45a",
+      "recovery_r2": "8daa7c158eb5c77e005884e297c15f967ef15079",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/src/types/type_lambda.rs",
+      "owner": "semantic-shared-review",
+      "live": "349fbe054168a96fe03fbe11179395679e3aca79",
+      "candidate": "f0e49fb2dfdefa90e18c1039de6a7d5a03329824",
+      "recovery_r2": "cf3ab3039c133f3ce1be7c73b857793b47466871",
+      "state": "unreconciled"
+    },
+    {
+      "path": "telos-semantic/tests/semantic/families/values.rs",
+      "owner": "spec-qualification",
+      "live": "81d24a66540c905274ff83d486c739cc469d5f42",
+      "candidate": "89071b8bc0b409395d14581123f4456c50a7373f",
+      "recovery_r2": "81d24a66540c905274ff83d486c739cc469d5f42",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/tests/semantic/foundations/static_constants.rs",
+      "owner": "spec-qualification",
+      "live": "4f54a9e62bb749075ef5b42a9fdc9c82adf1d01f",
+      "candidate": "d730a86c2c177be7f556b8a17fed101a79865d12",
+      "recovery_r2": "4f54a9e62bb749075ef5b42a9fdc9c82adf1d01f",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/tests/semantic/incremental/mod.rs",
+      "owner": "spec-qualification",
+      "live": "f83cfdf54fbc3ce783491afb9030b17d7cd88a48",
+      "candidate": "1806326cbfb20c0608f1ef1429dbf878d3b62f76",
+      "recovery_r2": "f83cfdf54fbc3ce783491afb9030b17d7cd88a48",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/tests/semantic/incremental/module_functions.rs",
+      "owner": "spec-qualification",
+      "live": "c474265078a014be2801058b0d66aa60dfc07a87",
+      "candidate": "c474265078a014be2801058b0d66aa60dfc07a87",
+      "recovery_r2": "be33c5f9f06f0f47582ed08d18466a44e232e331",
+      "state": "same-candidate"
+    },
+    {
+      "path": "telos-semantic/tests/semantic/incremental/stable_tuple_invalidation.rs",
+      "owner": "spec-qualification",
+      "live": "0a599a67e65462d1bf3294a35de4463f8983d456",
+      "candidate": null,
+      "recovery_r2": "0a599a67e65462d1bf3294a35de4463f8983d456",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-semantic/tests/semantic/integration/advisory_analysis.rs",
+      "owner": "spec-qualification",
+      "live": "6fc00615b224550cca2a38096aed4006493bb6bd",
+      "candidate": "a21674921c2be123dbf4c5ae28c24dc767174289",
+      "recovery_r2": "6fc00615b224550cca2a38096aed4006493bb6bd",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-type-meta/src/header.rs",
+      "owner": "schema-native-artifact",
+      "live": "ab117ef99682de4308e85ac6aa1a204829fc620f",
+      "candidate": "ae5659d41873b0c1700346b02b2f51a90393ed99",
+      "recovery_r2": "ab117ef99682de4308e85ac6aa1a204829fc620f",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-type-meta/src/lib.rs",
+      "owner": "schema-native-artifact",
+      "live": "7ab7f1d208a86e8819b0168a57482e4e7a10e3ab",
+      "candidate": "97a33f0d94470b10f9132c1968eaf1010d09a3a0",
+      "recovery_r2": "7ab7f1d208a86e8819b0168a57482e4e7a10e3ab",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-type-meta/src/range_value.rs",
+      "owner": "schema-native-artifact",
+      "live": "92f6d55459e4b677b02cefee269cf7b8a8c20a3c",
+      "candidate": null,
+      "recovery_r2": "92f6d55459e4b677b02cefee269cf7b8a8c20a3c",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-type-meta/src/static_value.rs",
+      "owner": "schema-native-artifact",
+      "live": "40c57a3325b6e4569105cd8fc6ca80ce8698ce06",
+      "candidate": "c5478976ce785f79b566787403d2cdeeca0036df",
+      "recovery_r2": "40c57a3325b6e4569105cd8fc6ca80ce8698ce06",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-type-meta/src/validate.rs",
+      "owner": "schema-native-artifact",
+      "live": "49420e8f01bfd23f2b4c5aabb08f1ef01d1c2038",
+      "candidate": "2bf737d58b02224506aa3bcf9f3857fdfa2860b7",
+      "recovery_r2": "49420e8f01bfd23f2b4c5aabb08f1ef01d1c2038",
+      "state": "same-r2"
+    },
+    {
+      "path": "telos-type-meta/tests/schema_compat.rs",
+      "owner": "schema-native-artifact",
+      "live": "900314d6218b8a797df194fa39687b75cc645a06",
+      "candidate": "9fb51664cdf03bec2c7efe7812652dbacbab4efd",
+      "recovery_r2": "900314d6218b8a797df194fa39687b75cc645a06",
+      "state": "same-r2"
+    }
+  ],
+  "counts": {
+    "research-excluded": {
+      "unreconciled": 216
+    },
+    "runtime-lowering-admission": {
+      "same-r2": 34,
+      "unreconciled": 4,
+      "same-candidate": 1
+    },
+    "schema-native-artifact": {
+      "same-r2": 14,
+      "same-candidate": 1,
+      "unreconciled": 1
+    },
+    "semantic-shared-review": {
+      "same-r2": 34,
+      "unreconciled": 9
+    },
+    "spec-qualification": {
+      "same-r2": 102,
+      "unreconciled": 2,
+      "same-candidate": 4
+    },
+    "syntax": {
+      "same-r2": 5
+    },
+    "universe-source": {
+      "same-r2": 2
+    }
+  }
+}
