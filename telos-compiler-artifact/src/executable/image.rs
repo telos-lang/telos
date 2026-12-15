@@ -244,6 +244,21 @@ impl ExecutableImageV1 {
         })
     }
 
+    /// Foreign ownership is an admission-profile extension, not a new opcode.
+    /// Invalid coordinates remain the structural validator's responsibility.
+    pub fn requires_executable_schema_v48(&self) -> bool {
+        self.prototypes.iter().any(|prototype| {
+            let Some(source) = self.source_maps.get(prototype.source.0 as usize) else { return false; };
+            let Some(pool) = self.semantic_pools.get(prototype.semantics.0 as usize) else { return false; };
+            prototype.resolved_call_environments.iter().any(|site| {
+                matches!(prototype.code.get(site.instruction as usize), Some(PortableInstructionV1::InvokePack { .. }))
+                    && pool.call_environments.get(site.environment as usize).is_some_and(|environment|
+                        matches!(&environment.callable.owner, StableCallableOwnerRef::Declaration(owner)
+                            if owner.is_module_behavior() && owner.module != source.module))
+            })
+        })
+    }
+
     pub fn requires_executable_schema_v47(&self) -> bool {
         self.prototypes.iter().any(|prototype| prototype.has_checked_pack_call_environments())
     }
@@ -719,7 +734,7 @@ impl ExecutableImageV1 {
             super::EXECUTABLE_SCHEMA_V41 | super::EXECUTABLE_SCHEMA_V42 | super::EXECUTABLE_SCHEMA_V43 | super::EXECUTABLE_SCHEMA_V44 => {
                 self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V20
             }
-            super::EXECUTABLE_SCHEMA_V45 | super::EXECUTABLE_SCHEMA_V46 | super::EXECUTABLE_SCHEMA_V47 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V21,
+            super::EXECUTABLE_SCHEMA_V45 | super::EXECUTABLE_SCHEMA_V46 | super::EXECUTABLE_SCHEMA_V47 | super::EXECUTABLE_SCHEMA_V48 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V21,
             super::EXECUTABLE_SCHEMA_V22 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V12,
             _ => false,
         };
@@ -773,6 +788,9 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
             return Err(invalid("caller surfaces and specialized super sends require executable schema 14"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V48 && self.requires_executable_schema_v48() {
+            return Err(invalid("foreign-provider checked pack call environments require executable schema 48"));
         }
         if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V47 && self.requires_executable_schema_v47() {
             return Err(invalid("checked pack call environments require executable schema 47"));
@@ -1213,8 +1231,16 @@ impl ExecutableImageV1 {
                     let base = prototype.constants.get(*base_name as usize)
                         .and_then(|id| self.constants.get(id.0 as usize));
                     let [binding] = environment.bindings.as_slice() else { return Err(invalid("checked pack environment must bind one complete lane")); };
+                    // V47 retains its local-only contract. V48's structural
+                    // authority requires the canonical provider read in the
+                    // lexical module. P7 independently proves that the actual
+                    // receiver operand originates from this exact read.
                     let valid_owner = matches!(&environment.callable.owner, StableCallableOwnerRef::Declaration(owner)
-                        if owner.is_module_behavior() && owner.module == source.module);
+                        if owner.is_module_behavior() && (owner.module == source.module
+                            || (self.compatibility.executable_schema >= super::EXECUTABLE_SCHEMA_V48
+                                && self.has_module_or_upstream(&owner.module)
+                                && self.module(&source.module).is_some_and(|module| module.linked_reads.iter().any(|read|
+                                    matches!(read, super::module::PortableLinkedReadV1::Module { module } if *module == owner.module))))));
                     let selector = telos_common::selector::Selector::try_decode_exact(environment.callable.selector.as_ref())
                         .map_err(|_| invalid("checked pack declaration selector is invalid"))?;
                     if *kind != PortableSendKindV1::Method || *access != PortableAccessV1::Ordinary
@@ -1224,7 +1250,7 @@ impl ExecutableImageV1 {
                         || !environment.conformance_slots.is_empty()
                         || !matches!(&binding.parameter.owner, PortableTypeParameterOwnerV1::Callable { owner } if *owner == environment.callable)
                     {
-                        return Err(invalid("checked pack environment is outside the local complete-rest profile"));
+                        return Err(invalid("checked pack environment is outside the admitted complete-rest profile"));
                     }
                 }
                 if let Some(PortableInstructionV1::ConstructVariant { variant, .. }) = prototype.code.get(site.instruction as usize) {
@@ -1713,6 +1739,7 @@ fn decode_inner(
             | super::EXECUTABLE_SCHEMA_V45
             | super::EXECUTABLE_SCHEMA_V46
             | super::EXECUTABLE_SCHEMA_V47
+            | super::EXECUTABLE_SCHEMA_V48
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }

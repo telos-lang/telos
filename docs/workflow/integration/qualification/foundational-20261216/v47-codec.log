@@ -1,0 +1,11 @@
+   Compiling telos-common v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-common)
+   Compiling telos-type-meta v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-type-meta)
+   Compiling telos-compiler-artifact v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-compiler-artifact)
+    Finished `test` profile [unoptimized] target(s) in 56.82s
+     Running tests/executable_image_codec_test.rs (../interception-isolated/target/debug/deps/executable_image_codec_test-21a4ff8b57c91155)
+
+running 1 test
+test v47_checked_pack_environment_roundtrip_and_hostile_controls ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 58 filtered out; finished in 0.00s
+

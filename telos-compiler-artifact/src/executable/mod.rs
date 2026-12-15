@@ -118,6 +118,8 @@ pub const EXECUTABLE_SCHEMA_V45: u32 = 45;
 pub const EXECUTABLE_SCHEMA_V46: u32 = 46;
 /// Checked module-rest pack call environments (same bytecode ABI).
 pub const EXECUTABLE_SCHEMA_V47: u32 = 47;
+/// Foreign-provider checked pack calls through canonical linked module reads (ABI 21).
+pub const EXECUTABLE_SCHEMA_V48: u32 = 48;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.

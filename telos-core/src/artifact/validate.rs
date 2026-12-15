@@ -628,7 +628,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
         EXECUTABLE_SCHEMA_V23, EXECUTABLE_SCHEMA_V24, EXECUTABLE_SCHEMA_V25, EXECUTABLE_SCHEMA_V26, EXECUTABLE_SCHEMA_V27, EXECUTABLE_SCHEMA_V28,
         EXECUTABLE_SCHEMA_V29, EXECUTABLE_SCHEMA_V30, EXECUTABLE_SCHEMA_V31, EXECUTABLE_SCHEMA_V32, EXECUTABLE_SCHEMA_V33, EXECUTABLE_SCHEMA_V34,
         EXECUTABLE_SCHEMA_V35, EXECUTABLE_SCHEMA_V36, EXECUTABLE_SCHEMA_V37, EXECUTABLE_SCHEMA_V38, EXECUTABLE_SCHEMA_V39, EXECUTABLE_SCHEMA_V40,
-        EXECUTABLE_SCHEMA_V41, EXECUTABLE_SCHEMA_V42, EXECUTABLE_SCHEMA_V43, EXECUTABLE_SCHEMA_V44, EXECUTABLE_SCHEMA_V45, EXECUTABLE_SCHEMA_V46, EXECUTABLE_SCHEMA_V47,
+        EXECUTABLE_SCHEMA_V41, EXECUTABLE_SCHEMA_V42, EXECUTABLE_SCHEMA_V43, EXECUTABLE_SCHEMA_V44, EXECUTABLE_SCHEMA_V45, EXECUTABLE_SCHEMA_V46, EXECUTABLE_SCHEMA_V47, EXECUTABLE_SCHEMA_V48,
     };
     if !matches!(
         image.compatibility.executable_schema,
@@ -675,10 +675,12 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
             | EXECUTABLE_SCHEMA_V45
             | EXECUTABLE_SCHEMA_V46
             | EXECUTABLE_SCHEMA_V47
+            | EXECUTABLE_SCHEMA_V48
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
-    if (image.requires_executable_schema_v47() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V47)
+    if (image.requires_executable_schema_v48() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V48)
+        || (image.requires_executable_schema_v47() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V47)
         || (image.requires_executable_schema_v46() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V46)
         || (image.requires_executable_schema_v44()
         && (image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V44
@@ -1391,6 +1393,11 @@ fn validate_checked_pack_call_environments(
                 .map_err(|detail| fail(&detail))?;
             let specialization = call.call_specialization.as_ref().expect("checked above");
             let target = &specialization.callable;
+            if target.module() != body.callable.module()
+                && image.compatibility.executable_schema < telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V48
+            {
+                return Err(fail("foreign checked pack provider requires executable schema 48"));
+            }
             if !target.is_module_function() || !flow.proves_checked_pack_receiver(image, prototype, &body, ip, target) {
                 return Err(fail("checked module receiver differs from the canonical callable provider"));
             }
@@ -13290,6 +13297,9 @@ class Probe {
         };
         let mut image = empty_image();
         image.compatibility = ExecutableCompatibilityV1::current_v47(CompilationProfileV1::Debug, &[], &[]).unwrap();
+        if cross_module {
+            image.compatibility = ExecutableCompatibilityV1::current_v48(CompilationProfileV1::Debug, &[], &[]).unwrap();
+        }
         let stable_module = test_module();
         let stable_provider = to_stable_module(&provider);
         image.modules.push(PortableModuleV1 { identity: stable_module.clone(), initializer: PrototypeId(0),
@@ -13388,6 +13398,11 @@ class Probe {
         image.prototypes.push(prototype);
         image.semantic_pools.push(pool);
         validate_checked_pack_call_environments(&image, &snapshot).expect("valid checked pack attachment and producer flow");
+        if cross_module {
+            let mut legacy = image.clone();
+            legacy.compatibility = ExecutableCompatibilityV1::current_v47(CompilationProfileV1::Debug, &[], &[]).unwrap();
+            assert!(validate_checked_pack_call_environments(&legacy, &snapshot).is_err(), "V47 must reject foreign provider even in independent P7 validation");
+        }
         if local_alias {
             for mutation in 0..4 {
                 let mut changed = image.clone();
