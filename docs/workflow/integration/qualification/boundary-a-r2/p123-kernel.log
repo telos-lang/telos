@@ -1,0 +1,41 @@
+   Compiling telos-common v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-common)
+   Compiling telos-type-meta-derive v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-type-meta-derive)
+   Compiling telos-modules v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-modules)
+   Compiling telos-type-meta v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-type-meta)
+   Compiling telos-compiler-artifact v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-compiler-artifact)
+   Compiling telos-native-meta v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-native-meta)
+   Compiling telos-ast v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-ast)
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-producer-fingerprint)
+   Compiling telos-diagnostics v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-diagnostics)
+   Compiling telos-native-decl v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-native-decl)
+   Compiling telos-doc v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-doc)
+   Compiling telos-native-surface v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-native-surface)
+   Compiling telos-type-syntax v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-type-syntax)
+   Compiling telos-native-macros v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-native-macros)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-semantic)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 3m 09s
+     Running unittests src/lib.rs (/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/target/debug/deps/telos_core-cb0f88d51d06abf5)
+
+running 18 tests
+test typing::relation::tests::r07_runtime_relation_decision_never_refutes_non_definitive_outcomes ... ok
+test typing::relation::tests::relation_parameter_prefix_preserves_value_lineage_and_query_isolation ... ok
+test typing::relation::tests::relation_parameter_prefix_observes_live_edges_and_publications ... ok
+test typing::relation::tests::metadata_hierarchy_reuses_baseline_and_observes_live_edges ... ok
+test typing::relation::tests::relation_hierarchy_prefix_preserves_cycles_and_unavailable ... ok
+test typing::relation::tests::metadata_hierarchy_publications_invalidate_hierarchy_and_specializations ... ok
+test typing::relation::tests::metadata_hierarchy_static_values_survive_and_remain_local_to_forks ... ok
+test vm::interception::tests::interception_call_rejects_foreign_receivers ... ok
+test vm::interception::tests::live_interception_result_requires_published_refining_contract ... ok
+test typing::relation::tests::relation_hierarchy_prefix_preserves_ordered_duplicate_contributions ... ok
+test vm::interception::tests::mapped_capture_refinement_kernel_preserves_identity_and_relation_fallback ... ok
+test vm::interception::tests::subscript_set_replacement_pack_appends_assigned_value ... ok
+test vm::interception::tests::labeled_replacement_pack_maps_to_physical_selector_order ... ok
+test vm::proxy::tests::structural_stub_rejects_unowned_builtin_specialization_recipe ... ok
+test vm::interception::tests::structural_arm_admission_preserves_tuple_and_unique_least ... ok
+test vm::interception::tests::setter_replacement_pack_counts_assigned_value_without_underflow ... ok
+test typing::relation::tests::superclass_template_and_variance_drive_generic_subtyping ... ok
+test typing::relation::tests::exact_static_data_static_args_and_pack_tuple_forms_relate ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 748 filtered out; finished in 0.10s
+

@@ -1,0 +1,73 @@
+{
+  "foundation_recovery": "7a108773155fd33f737ceec52e7d81f4e3866af2",
+  "interception_recovery": "7014525eb0466cf03926f45541703807e5040bd7",
+  "candidate": "a2c94ead39740e3c9446c70cc3de53deb5f1b7a3",
+  "live_foundation_at_receipt": "358139474f2dadf21bf7d1740f4b75bc69886424",
+  "kernel_passed": 18,
+  "debug_cli": "passed",
+  "fresh_universe": "blocked: UnknownType(InferenceBlocked)",
+  "minimal_source": "blocked: Steps limit 10000 used 10011",
+  "source_denied": "not run; requires admitted fresh artifact",
+  "files": {
+    "bootstrap-query-trace.exit": {
+      "sha256": "39b8dc3fc8b44765c8e6f1adee04c5b465e555ab791cc42d0d9e810d5b64297c",
+      "bytes": 4
+    },
+    "bootstrap-query-trace.log": {
+      "sha256": "6cc3680574f9252f0c484828d6ac444c78d08ae57025c9a7d1a05f683280c0ea",
+      "bytes": 1339869
+    },
+    "candidate-head.txt": {
+      "sha256": "b3c048f5da6095985cc1172f1cd478b33160f280217ed0ae0ed6953fba9f8a3c",
+      "bytes": 41
+    },
+    "debug-build.log": {
+      "sha256": "274fb2571f663de2497dd7603b8313994d2c6c8162a7ed7c93219e476359d49b",
+      "bytes": 1863
+    },
+    "driver-version.log": {
+      "sha256": "126210bec7dbeebdd78a744e070617fede06cf3784c3aaf378973172775132f3",
+      "bytes": 58
+    },
+    "minimal-source-check.exit": {
+      "sha256": "979b894f2d91bf199766571d58024f020d1a44a417da5f48e1fa1cdf554a14f5",
+      "bytes": 3
+    },
+    "minimal-source-check.jsonl": {
+      "sha256": "6f2594e892a61b3411fd251c5f52ff8eeaa7932de8f8b37d3f355be1f8e58cc0",
+      "bytes": 102
+    },
+    "p123-kernel.log": {
+      "sha256": "5f0034f9f87ca5781dd1b308ace07b0db38d4cd42dae091a3bb9f966947029cd",
+      "bytes": 4061
+    },
+    "pinned-artifact-compatibility.log": {
+      "sha256": "c6c28b59fbb79eea4aa3042cea11becb03f662e1dbd9cc955fa497f6892acb54",
+      "bytes": 817
+    },
+    "postbuild-sha256.txt": {
+      "sha256": "248910d20f2f32a857136671b51df6adaaea8e5fd175c5fa7c816460b1f3d2f0",
+      "bytes": 241
+    },
+    "prebuild-sha256.txt": {
+      "sha256": "2bdd2f4aa969897d274f9e13ef1366e2bef736014b71fb55123af6b328a6daa7",
+      "bytes": 265
+    },
+    "qualify-source-denied.sh": {
+      "sha256": "1e3ca4b7e8dc71e823c3adbbb02841ac4cbb3703d0bc6c7fc8b070b25087f47f",
+      "bytes": 1668
+    },
+    "schema-inventory.md": {
+      "sha256": "be772707d218fdd9f6e55b2f82729d78f0e1cd772b9c6a6ea9581da40e49db9d",
+      "bytes": 2766
+    },
+    "universe-bootstrap.exit": {
+      "sha256": "7de1555df0c2700329e815b93b32c571c3ea54dc967b89e81ab73b9972b72d1d",
+      "bytes": 2
+    },
+    "universe-bootstrap.log": {
+      "sha256": "a9c6038d40e9fa83c6000d9c87caf5857af900069091c8c20f84f1c760a04c01",
+      "bytes": 295
+    }
+  }
+}

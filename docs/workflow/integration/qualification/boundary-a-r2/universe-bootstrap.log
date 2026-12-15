@@ -1,0 +1,1 @@
+{"code":"toolchain.error","context":["exit class: Artifact"],"family":"toolchain","message":"compilation failed: canonical Universe build failed: canonical Universe semantic analysis failed: semantic update blocked: UnknownType(InferenceBlocked)","primary":null,"related":[],"severity":"error"}

@@ -1,0 +1,2 @@
+206ecc3cd5538a3e76f377e9062a21669be197a995b9c00af4aa2c6414d60e8c  /Users/altunhasanli/telos-lang/.worktrees/interception-isolated/target/debug/telos-before-consolidation-r2
+b5ac6ea6828ccd9a981582b7465b093cad0036598f8a8536c26cee77ad0b02da  artifacts/universe.telosc

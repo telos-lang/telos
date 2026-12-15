@@ -1,0 +1,22 @@
+Compatibility
+
+                    ARTIFACT  CURRENT   
+  Container schema  telosc/2  telosc/2  ● compatible
+  Semantic model    2         2         ● compatible
+  Stable identity   1         1         ● compatible
+  Module ABI        3         3         ● compatible
+  Semantic ABI      5         5         ● compatible
+  Query ABI         6         6         ● compatible
+  Metadata schema   28        29        ● compatible
+
+Executable
+
+                         ARTIFACT  CURRENT  
+  Portable bytecode ABI  20        1        × incompatible
+  Emitter ABI            1         1        ● compatible
+  Native runtime ABI     1         1        ● compatible
+  VM operand ABI         1         1        ● compatible
+
+Result
+  ◐ compiler authority inspectable
+  × executable image incompatible 
