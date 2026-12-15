@@ -96,3 +96,13 @@ After preserving ordinary selective-import rest resolution:
 - final-artifact.log: 3/3 passed.
 All three commands exited successfully. The final artifact tests still
 exercise P7 directly; they do not bypass or change portable V47 admission.
+
+## Published integration candidate
+
+The Tuple-owned hunks were extracted without touching the shared index.
+Source checkpoint ea2038276e5f73b6af6a216bae9dc2771af5af7f and raw receipt
+commit 096f9f12759721fde5528fcba62735c055488dd3 were pushed to
+feat/stable-tuples-pack-authority-candidate. Both receipt manifests verify.
+The isolated candidate checkout passes cargo check -p telos-core --lib
+(see isolated-candidate-check.log). This is a compile check, not a rerun
+of the previous shared-worktree test receipts. V74 is still a proposal.
