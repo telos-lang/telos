@@ -152,6 +152,20 @@ pub struct PortableTupleAtSiteV1 {
     pub key_range: Option<PortableRangeKeyV1>,
 }
 
+/// Candidate evidence only; executable operand proof is a separate boundary.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PortableActualScalarArgumentsV1 {
+    pub expression: u32,
+    pub contributions: Vec<PortableActualScalarArgumentV1>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PortableActualScalarArgumentV1 {
+    pub producer: u32,
+    pub label: Option<String>,
+    pub recipe: Option<u32>,
+}
+
 /// One send-site boundary row of a prototype.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PortableSendSiteV2 {
@@ -166,6 +180,7 @@ pub struct PortableSendSiteV2 {
     /// Index into the prototype semantic pool's exact type recipes for `Site::Result` on a proven site.
     pub proven_result: Option<u32>,
     pub tuple_at: Option<PortableTupleAtSiteV1>,
+    pub actual_scalar_arguments: Option<PortableActualScalarArgumentsV1>,
 }
 
 /// One proxy-creation evidence row of a prototype.
@@ -529,7 +544,20 @@ impl PortablePrototypeV1 {
             .any(|anchor| matches!(anchor.kind, PortableCaseAnchorKindV1::BindingInitialization { .. }))
     }
 
+    pub fn has_checked_pack_call_environments(&self) -> bool {
+        self.resolved_call_environments.iter().any(|site| matches!(
+            self.code.get(site.instruction as usize),
+            Some(PortableInstructionV1::InvokePack { .. })
+        ))
+    }
+
     pub(crate) fn encode_for_schema(&self, schema: u32) -> Result<Vec<u8>, ArtifactError> {
+        if schema < super::EXECUTABLE_SCHEMA_V47 && self.has_checked_pack_call_environments() {
+            return Err(invalid("checked pack call environments require executable schema 47"));
+        }
+        if schema < super::EXECUTABLE_SCHEMA_V46 && self.send_sites.iter().any(|site| site.actual_scalar_arguments.is_some()) {
+            return Err(invalid("actual scalar argument candidates require executable schema 46"));
+        }
         if schema < super::EXECUTABLE_SCHEMA_V41 && self.code.iter().any(|op| matches!(op, PortableInstructionV1::GetTupleSlot { .. })) {
             return Err(invalid("Tuple projection requires schema 41"));
         }
@@ -784,6 +812,27 @@ impl PortablePrototypeV1 {
                                         }
                                         out.write_u8(u8::from(range.upper_inclusive));
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+                if schema >= super::EXECUTABLE_SCHEMA_V46 {
+                    match &site.actual_scalar_arguments {
+                        None => out.write_u8(0),
+                        Some(row) => {
+                            out.write_u8(1);
+                            out.write_u32(row.expression);
+                            put_count(row.contributions.len(), &mut out)?;
+                            for slot in &row.contributions {
+                                out.write_u32(slot.producer);
+                                match slot.label.as_deref() {
+                                    None => out.write_u8(0),
+                                    Some(label) => { out.write_u8(1); write_string(label, &mut out)?; }
+                                }
+                                match slot.recipe {
+                                    None => out.write_u8(0),
+                                    Some(recipe) => { out.write_u8(1); out.write_u32(recipe); }
                                 }
                             }
                         }
@@ -1078,6 +1127,32 @@ fn decode_inner(
             } else {
                 None
             };
+            let actual_scalar_arguments = if schema >= super::EXECUTABLE_SCHEMA_V46 {
+                match input.reader.read_u8()? {
+                    0 => None,
+                    1 => {
+                        let expression = input.reader.read_u32()?;
+                        let n = self::count(&mut input.reader, usize::from(u8::MAX), 6, "actual scalar argument slots")?;
+                        let mut contributions = input.allocations.vector(n)?;
+                        for _ in 0..n {
+                            let producer = input.reader.read_u32()?;
+                            let label = match input.reader.read_u8()? {
+                                0 => None,
+                                1 => Some(read_string(&mut input, caps.max_string_bytes)?),
+                                _ => return Err(invalid("invalid scalar argument label presence")),
+                            };
+                            let recipe = match input.reader.read_u8()? {
+                                0 => None,
+                                1 => Some(input.reader.read_u32()?),
+                                _ => return Err(invalid("invalid scalar argument recipe presence")),
+                            };
+                            contributions.push(PortableActualScalarArgumentV1 { producer, label, recipe });
+                        }
+                        Some(PortableActualScalarArgumentsV1 { expression, contributions })
+                    }
+                    _ => return Err(invalid("invalid actual scalar argument candidate presence")),
+                }
+            } else { None };
             sites.push(PortableSendSiteV2 {
                 instruction,
                 kind,
@@ -1085,6 +1160,7 @@ fn decode_inner(
                 proven_arguments,
                 proven_result,
                 tuple_at,
+                actual_scalar_arguments,
             });
         }
         sites
@@ -1102,6 +1178,7 @@ fn decode_inner(
                 proven_arguments: None,
                 proven_result: None,
                 tuple_at: None,
+                actual_scalar_arguments: None,
             });
         }
         sites
@@ -1309,6 +1386,33 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1,
         return Err(invalid("prototype send-site contract is attached to a non-send instruction"));
     }
     for site in &row.send_sites {
+        if let Some(actual) = &site.actual_scalar_arguments {
+            let arity = match row.code.get(site.instruction as usize) {
+                Some(PortableInstructionV1::Invoke { operand0, .. } | PortableInstructionV1::InvokeSpecialized { operand0, .. }) => usize::from(*operand0),
+                _ => return Err(invalid("actual scalar candidates require ordinary fixed-shape sends")),
+            };
+            if schema < super::EXECUTABLE_SCHEMA_V46 || site.kind != PortableSendSiteKindV1::Proven
+                || site.tuple_at.is_some() || arity != actual.contributions.len()
+            {
+                return Err(invalid("invalid actual scalar argument candidate profile"));
+            }
+            let mut producers = std::collections::BTreeSet::new();
+            let mut labels = std::collections::BTreeSet::new();
+            let mut saw_label = false;
+            for slot in &actual.contributions {
+                if slot.producer == actual.expression || !producers.insert(slot.producer) {
+                    return Err(invalid("duplicate or self-referential scalar argument producer"));
+                }
+                if let Some(label) = &slot.label {
+                    saw_label = true;
+                    if label.is_empty() || label.len() > caps.max_string_bytes || !labels.insert(label.as_str()) {
+                        return Err(invalid("invalid or duplicate scalar argument label"));
+                    }
+                } else if saw_label {
+                    return Err(invalid("scalar positional contribution follows labeled lane"));
+                }
+            }
+        }
         if let Some(at) = site.tuple_at.as_ref() {
             // This is only a structural admission profile. The semantic
             // validator separately proves the exact receiver expression,
@@ -1399,7 +1503,8 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1,
                     | PortableInstructionV1::SuperSend { .. }
                     | PortableInstructionV1::ConstructVariant { .. }
             )
-        )
+        ) && !(schema >= super::EXECUTABLE_SCHEMA_V47
+            && matches!(row.code.get(site.instruction as usize), Some(PortableInstructionV1::InvokePack { .. })))
     }) {
         return Err(invalid(
             "prototype resolved call-environment row must be attached to an invocation or direct variant construction",
@@ -1594,6 +1699,7 @@ mod tests {
                 caller_surface: Some(0),
                 proven_arguments: Some(1),
                 proven_result: Some(2),
+                actual_scalar_arguments: None,
                 tuple_at: Some(PortableTupleAtSiteV1 {
                     expression: 0,
                     receiver_slot: 0,

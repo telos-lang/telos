@@ -829,6 +829,7 @@ fn value_matches_static_value_node(vm: &mut VM, value: Value, pool: MetadataPool
                 None => ReflectedMembership::Unavailable,
             }
         }
+        StaticValueNode::Range(_) => ReflectedMembership::Unavailable,
         StaticValueNode::Tuple(expected_elems) => {
             let actual_pos = if let Some(id) = value.as_obj().filter(|id| vm.heap.as_metadata_tuple(*id).is_some()) {
                 let meta_len = vm.heap.as_metadata_tuple(id).unwrap().len as usize;
@@ -2169,7 +2170,7 @@ fn certify_total_static_value_node(vm: &VM, pool: MetadataPoolId, node_id: Stati
             }
             Ok(true)
         }
-        StaticValueNode::Type(_) | StaticValueNode::StaticTerm(_) => Ok(false),
+        StaticValueNode::Type(_) | StaticValueNode::StaticTerm(_) | StaticValueNode::Range(_) => Ok(false),
     }
 }
 

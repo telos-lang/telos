@@ -66,6 +66,95 @@ pub(super) struct TupleFlows {
     flows: Vec<Option<TupleFlow>>,
 }
 
+fn has_scalar_site(prototype: &PortablePrototypeV1) -> bool {
+    prototype.send_sites.iter().any(|site| site.actual_scalar_arguments.is_some())
+}
+
+/// An ordinary rest send uses the invocation's full selector, not just the
+/// declared fixed prefix. Resolve the extension through the independently
+/// checked signature and actual contribution census.
+pub(super) fn scalar_selector_matches(
+    snapshot: &telos_semantic::SemanticSnapshot,
+    expression: &ExpressionAnalysis,
+    selector: &str,
+) -> bool {
+    use telos_ast::ast::RestMode;
+    use telos_common::selector::{Selector, SelectorDomain, SelectorSlot};
+    let Some(candidate) = expression.actual_scalar_arguments.as_deref() else { return false };
+    if expression.callable.as_ref() != Some(&candidate.target) { return false; }
+    let Some(signature) = snapshot.callable_signatures.get(&candidate.target) else { return false };
+    let positional = signature.parameters.iter().any(|p| matches!(p.rest, RestMode::Positional | RestMode::Complete));
+    let labeled = signature.parameters.iter().any(|p| matches!(p.rest, RestMode::Labeled | RestMode::Complete));
+    if !(positional || labeled) { return false; }
+    let Ok(domain) = SelectorDomain::try_with_rest(signature.selector.clone(), positional, labeled) else { return false };
+    let Ok(actual) = Selector::try_decode_exact(selector) else { return false };
+    domain.contains(&actual)
+        && actual.slots.len() == candidate.contributions.len()
+        && actual.slots.iter().zip(candidate.contributions.iter()).all(|(physical, slot)| match physical {
+            SelectorSlot::Positional => slot.label.is_none(),
+            SelectorSlot::Label(label) => slot.label.as_deref() == Some(label.as_str()),
+        })
+}
+
+/// A primitive syntax fact records a broad proper type, not the exact
+/// source payload. This profile is intentionally independent of the formal
+/// rest parameter type and does not widen singleton types.
+pub(super) fn scalar_literal_source_key(
+    store: &telos_semantic::types::store::TypeStore,
+    expr: &ExpressionAnalysis,
+) -> Option<telos_native_meta::UniverseKey> {
+    use telos_native_meta::UniverseKey as K;
+    use telos_semantic::types::{evidence::{EvidenceOrigin, EvidenceStatus}, store::TypeData};
+    if expr.binding_read.is_some() || expr.callable.is_some() || expr.denotation.is_some()
+        || expr.knowledge.origin() != Some(EvidenceOrigin::Syntax)
+        || expr.knowledge.status() != Some(EvidenceStatus::Established)
+    { return None; }
+    let TypeData::Nominal { declaration } = store.get(expr.knowledge.ty()?) else { return None };
+    [K::Bool, K::Int, K::Float, K::Char, K::String, K::Symbol].into_iter()
+        .find(|key| declaration == &telos_semantic::core_surface::universe_declaration(*key))
+}
+
+/// Prove the canonical type independently from the producer's source span.
+/// This is a type certificate, not a value-equality proof.
+fn scalar_literal_type(
+    image: &ExecutableImageV1,
+    prototype: &PortablePrototypeV1,
+    ip: usize,
+    store: &telos_semantic::types::store::TypeStore,
+    expr: &ExpressionAnalysis,
+) -> bool {
+    use telos_native_meta::UniverseKey as K;
+    let key = match prototype.code.get(ip) {
+        Some(Op::True {} | Op::False {}) => K::Bool,
+        Some(Op::Constant { operand0 }) => match local_constant_index(prototype, *operand0).and_then(|index| image.constants.get(index)) {
+            Some(ConstantRecipeV1::Boolean { .. }) => K::Bool,
+            Some(ConstantRecipeV1::Integer { .. } | ConstantRecipeV1::BigInteger { .. }) => K::Int,
+            Some(ConstantRecipeV1::Float { .. }) => K::Float,
+            Some(ConstantRecipeV1::Character { .. }) => K::Char,
+            Some(ConstantRecipeV1::String { .. }) => K::String,
+            Some(ConstantRecipeV1::Symbol { .. }) => K::Symbol,
+            _ => return false,
+        },
+        _ => return false,
+    };
+    scalar_literal_source_key(store, expr) == Some(key)
+}
+
+pub(super) fn scalar_parameter_source_matches(
+    analysis: &CallableAnalysis,
+    signature: Option<&CallableSemanticSignature>,
+    expr: &ExpressionAnalysis,
+) -> bool {
+    let Some(binding) = expr.binding_read.and_then(|id| analysis.bindings.get(&id)) else { return false };
+    let Some(parameter) = binding.parameter.as_ref() else { return false };
+    let Some(formal) = signature.and_then(|signature| signature.parameters.get(parameter.index as usize)) else { return false };
+    !binding.mutable && parameter.callable == analysis.callable && formal.id == *parameter
+        && formal.rest == telos_ast::ast::RestMode::None
+        && binding.declared_type().is_some()
+        && binding.declared_type() == formal.declared_type.canonical_type()
+        && expr.knowledge.ty() == binding.declared_type()
+}
+
 impl TupleFlows {
     pub(super) fn collect(image: &ExecutableImageV1, snapshot: &telos_semantic::SemanticSnapshot) -> Result<Self, ExecutableValidationError> {
         let roles = classify_prototype_activation_roles(image)?;
@@ -81,7 +170,7 @@ impl TupleFlows {
         let mut needed = vec![false; image.prototypes.len()];
         for (index, prototype) in image.prototypes.iter().enumerate() {
             let has_tuple_site =
-                prototype.send_sites.iter().any(|site| site.tuple_at.is_some()) || prototype.code.iter().any(|op| matches!(op, Op::GetTupleSlot { .. }));
+                has_scalar_site(prototype) || prototype.send_sites.iter().any(|site| site.tuple_at.is_some()) || prototype.code.iter().any(|op| matches!(op, Op::GetTupleSlot { .. }));
             if !has_tuple_site {
                 continue;
             }
@@ -158,7 +247,7 @@ impl TupleFlows {
 
         for (index, prototype) in image.prototypes.iter().enumerate() {
             let has_tuple_site =
-                prototype.send_sites.iter().any(|site| site.tuple_at.is_some()) || prototype.code.iter().any(|op| matches!(op, Op::GetTupleSlot { .. }));
+                has_scalar_site(prototype) || prototype.send_sites.iter().any(|site| site.tuple_at.is_some()) || prototype.code.iter().any(|op| matches!(op, Op::GetTupleSlot { .. }));
             if has_tuple_site && flows[index].is_none() {
                 return Err(ExecutableValidationError::InvalidInstruction {
                     prototype: index,
@@ -234,6 +323,30 @@ impl TupleFlow {
 
     pub(super) fn proves(&self, ip: usize, depth: usize, id: ExpressionId) -> bool {
         self.producer(ip, depth).and_then(|producer| self.expression(producer)) == Some(id)
+    }
+
+    /// Initial scalar proof profile: immutable entry parameter reads whose
+    /// checked type equals the declared contract, or canonical primitive
+    /// literals. Local refinements, arbitrary calls, and templates require
+    /// independent evidence and cannot be admitted by a matching span alone.
+    pub(super) fn proves_scalar(
+        &self,
+        image: &ExecutableImageV1,
+        prototype: &PortablePrototypeV1,
+        snapshot: &telos_semantic::SemanticSnapshot,
+        body: &TupleBody<'_>,
+        ip: usize,
+        depth: usize,
+        id: ExpressionId,
+    ) -> bool {
+        let Some(producer) = self.producer(ip, depth) else { return false };
+        if self.expression(producer) != Some(id) { return false; }
+        let Some(expr) = body.analysis.expressions.get(&id) else { return false };
+        if scalar_literal_type(image, prototype, producer, &snapshot.store, expr) { return true; }
+        if !matches!(prototype.code.get(producer), Some(Op::GetLocal { .. } | Op::GetLocalChecked { .. } | Op::GetUpvalue { .. } | Op::GetUpvalueChecked { .. })) {
+            return false;
+        }
+        scalar_parameter_source_matches(body.analysis, body.signature, expr)
     }
 
     fn analyze_activation(
@@ -412,10 +525,15 @@ impl TupleFlow {
                     .associated_resolutions
                     .get(&expr.id)
                     .is_some_and(|row| matches!(row.kind, telos_semantic::checker::AssociatedResolutionKind::TupleProjection { .. })),
-                Op::Invoke { operand1, .. } | Op::InvokeSpecialized { operand1, .. } => expr
-                    .callable
-                    .as_ref()
-                    .is_some_and(|id| local_symbol(prototype, image, *operand1) == Some(id.selector.encode().as_str())),
+                Op::Invoke { operand1, .. } | Op::InvokeSpecialized { operand1, .. } => {
+                    local_symbol(prototype, image, *operand1).is_some_and(|selector| {
+                        expr.callable.as_ref().is_some_and(|id| selector == id.selector.encode())
+                            || (prototype.send_sites.binary_search_by_key(&(ip as u32), |site| site.instruction).ok()
+                                .is_some_and(|index| prototype.send_sites[index].actual_scalar_arguments.is_some())
+                                && scalar_selector_matches(snapshot, expr, selector))
+                    })
+                }
+                Op::True {} | Op::False {} => scalar_literal_type(image, prototype, ip, &snapshot.store, expr),
                 Op::InvokeLocal {
                     operand1: arity,
                     operand2: selector,
@@ -447,6 +565,15 @@ impl TupleFlow {
                             )
                         })
                 }
+                Op::GetLinked { operand0 } => expr.binding_read.is_some_and(|binding| {
+                    let Some(telos_semantic::checker::analysis::CallableBindingOrigin::ModuleValue { symbol, .. }) =
+                        analysis.binding_origins.get(&binding) else { return false; };
+                    let Ok(owner) = prototype_module(image, index) else { return false; };
+                    image.modules.iter().find(|module| &module.identity == owner)
+                        .and_then(|module| module.linked_reads.get(*operand0 as usize))
+                        .is_some_and(|read| matches!(read, PortableLinkedReadV1::StaticConstant { module, name }
+                            if *module == to_stable_module(&symbol.module) && name == symbol.name.as_ref()))
+                }),
                 Op::Constant { .. } | Op::LoadStaticConstant { .. } | Op::LoadTypeParameterClass { .. } => true,
                 _ => false,
             });
@@ -594,7 +721,7 @@ impl TupleFlow {
                     || prototype
                         .send_sites
                         .iter()
-                        .any(|site| site.instruction as usize == ip && site.tuple_at.is_some()))
+                        .any(|site| site.instruction as usize == ip && (site.tuple_at.is_some() || site.actual_scalar_arguments.is_some())))
             {
                 return Err(fail(ip, "checked instruction is unreachable"));
             }

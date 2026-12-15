@@ -114,6 +114,11 @@ pub(super) fn register_callable_analysis_roots(
                     roots.ty(endpoint.term)?;
                 }
             }
+            if let crate::core_surface::tuple_calls::TupleAtSourceKey::RangeConstant { lower_term, upper_term, .. } = observation.key() {
+                for term in [*lower_term, *upper_term].into_iter().flatten() {
+                    roots.ty(term)?;
+                }
+            }
             match observation.observed_result() {
                 Some(crate::types::tuple_calculus::Observation::Resolved(crate::core_surface::tuple_calls::TupleObservedResult::Lookup(result))) => {
                     roots.ty(result.payload())?;
@@ -132,6 +137,11 @@ pub(super) fn register_callable_analysis_roots(
         }
         if let Some(dispatch) = expression.case_trait_dispatch.as_deref() {
             roots.parameter(dispatch.constructor_parameter)?;
+        }
+        if let Some(shape) = &expression.actual_scalar_arguments {
+            for ty in shape.contributions.iter().filter_map(|slot| slot.ty) {
+                roots.ty(ty)?;
+            }
         }
         if let Some(transfer) = &expression.checked_case_call_transfer {
             roots.parameter(transfer.binder)?;
@@ -2121,6 +2131,7 @@ fn register_static_value_type_roots(
         | StaticValueData::Char(_)
         | StaticValueData::Int(_)
         | StaticValueData::Float(_)
+        | StaticValueData::Range(_)
         | StaticValueData::String(_)
         | StaticValueData::Symbol(_)
         | StaticValueData::SelectorPattern(_) => {}

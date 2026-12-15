@@ -284,6 +284,7 @@ impl StaticExportContext {
                 | StaticValueData::Char(_)
                 | StaticValueData::Int(_)
                 | StaticValueData::Float(_)
+                | StaticValueData::Range(_)
                 | StaticValueData::String(_)
                 | StaticValueData::Symbol(_)
                 | StaticValueData::SelectorPattern(_) => {}
@@ -367,6 +368,7 @@ impl StaticExportContext {
                     .ok_or_else(|| referential(format!("unknown static value id {}", val_id.raw())))?;
 
                 match data {
+                    StaticValueData::Range(_) => {},
                     StaticValueData::Unit | StaticValueData::Bool(_) | StaticValueData::Char(_) | StaticValueData::Int(_) | StaticValueData::Float(_) => {}
                     StaticValueData::String(sid) => {
                         if !self.context.string_ids.contains_key(sid) {
@@ -722,6 +724,11 @@ impl StaticExportContext {
                     StaticValueData::Char(c) => StaticValueV1::Char { scalar: *c as u32 },
                     StaticValueData::Int(i) => StaticValueV1::Int { decimal: i.to_string() },
                     StaticValueData::Float(f) => StaticValueV1::Float { bits: f.bits() },
+                    StaticValueData::Range(range) => StaticValueV1::Range {
+                        lower: range.lower().map(Into::into),
+                        upper: range.upper().map(Into::into),
+                        inclusive: range.upper_inclusive(),
+                    },
                     StaticValueData::String(sid) => StaticValueV1::String {
                         id: *self.string_ids.get(sid).ok_or_else(|| referential("missing string id"))?,
                     },
@@ -1272,6 +1279,10 @@ pub(crate) fn relocate_static_value_graph_for_semantic_world(
                 StaticValueData::Int(value)
             }
             StaticValueV1::Float { bits } => StaticValueData::Float(StaticFloat::from_bits(*bits)),
+            StaticValueV1::Range { lower, upper, inclusive } => {
+                let range = decode_static_range(lower.as_ref(), upper.as_ref(), *inclusive, limits, allocations)?;
+                StaticValueData::Range(allocations.boxed(range).map_err(ArtifactError::Allocation)?)
+            },
             StaticValueV1::String { id } => StaticValueData::String(StaticStringId(id.0)),
             StaticValueV1::Symbol { id } => StaticValueData::Symbol(StaticSymbolId(id.0)),
             StaticValueV1::SelectorPattern { encoded } => {
@@ -1512,6 +1523,11 @@ pub(crate) fn relocate_static_value_graph_into_store_for_semantic_world(
                 candidate.intern_int(value.to_bigint())
             }
             StaticValueV1::Float { bits } => candidate.intern_float(StaticFloat::from_bits(*bits)),
+            StaticValueV1::Range { lower, upper, inclusive } => {
+                let range = decode_static_range(lower.as_ref(), upper.as_ref(), *inclusive, limits, allocations)?;
+                allocations.reserve_array::<telos_type_meta::range_value::StaticRange>(1).map_err(ArtifactError::Allocation)?;
+                candidate.intern_range(range)
+            },
             StaticValueV1::String { id } => {
                 let spelling = graph
                     .strings
@@ -1828,6 +1844,7 @@ pub(crate) fn reconstruct_paired_value(
             source.paired_store().intern_int(value.to_bigint())
         }
         StaticValueV1::Float { bits } => source.paired_store().intern_float(StaticFloat::from_bits(*bits)),
+        StaticValueV1::Range { .. } => return Err(referential("native Range is not admitted as a paired type value")),
         StaticValueV1::String { id } => {
             let spelling = row(&graph.strings, id.0, "string")?;
             source.paired_store().intern_string(spelling)
@@ -2562,6 +2579,81 @@ const alias = first
     }
 
     #[test]
+    fn static_range_sv6_relocates_and_reuses_exact_payload() {
+        use telos_compiler_artifact::semantic::static_value::{StaticRangeBoundV1, StaticTupleLaneRowsV1};
+        use telos_type_meta::range_value::{StaticRange, StaticRangeBound};
+        let limits = ValidationLimits::default();
+        let mut allocations = AllocationBudget::new(16 * 1024 * 1024);
+        let (mut types, relocation) = shared_types(&limits, &mut allocations);
+        let range_ty = types.nominal_type(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Range));
+        let decimal = "-184467440737095516160000";
+        let payload = StaticRange::try_new(
+            Some(StaticRangeBound::Int(decimal.parse().unwrap())),
+            Some(StaticRangeBound::FloatBits((-0.0f64).to_bits())), true,
+        ).unwrap();
+        let graph = StaticValueGraphV1 {
+            values: vec![StaticValueV1::Range {
+                lower: Some(StaticRangeBoundV1::Int { decimal: decimal.into() }),
+                upper: Some(StaticRangeBoundV1::Float { bits: (-0.0f64).to_bits() }),
+                inclusive: true,
+            }],
+            tuple_lanes: StaticTupleLaneRowsV1 { rows: vec![], present: true },
+            ..Default::default()
+        };
+        let graph = StaticValueGraphV1::decode(&graph.encode().unwrap(), &limits).unwrap();
+        let mut receiver = StaticValueStore::new();
+        let data = DataSemanticTable::new();
+        let enums = EnumSemanticTable::new();
+        let load = |receiver: &mut StaticValueStore, graph: &StaticValueGraphV1, budget: &mut AllocationBudget| {
+            import_static_value_graph_into_store_with_allocation_budget(
+                receiver, graph, &types, &relocation, &data, &enums,
+                &no_declaration, &no_variant, &limits, budget,
+            )
+        };
+        let first = load(&mut receiver, &graph, &mut allocations).unwrap().value(ArtifactStaticValueId(0)).unwrap();
+        assert_eq!(receiver.get(first).unwrap(), &StaticValueData::Range(Box::new(payload.clone())));
+        let second = load(&mut receiver, &graph, &mut allocations).unwrap().value(ArtifactStaticValueId(0)).unwrap();
+        assert_eq!(first, second);
+        let before = receiver.value_count();
+        let mut hostile = graph.clone();
+        hostile.values[0] = StaticValueV1::Range { lower: None, upper: None, inclusive: true };
+        assert!(load(&mut receiver, &hostile, &mut allocations).is_err());
+        assert_eq!(receiver.value_count(), before);
+        let mut zero = AllocationBudget::new(0);
+        assert!(load(&mut receiver, &graph, &mut zero).is_err());
+        assert_eq!(receiver.value_count(), before);
+        assert_eq!(receiver.static_value_type(first, &mut types, &data, &enums).unwrap(), range_ty);
+        assert_eq!(types.value_argument(&receiver, first), Err(StaticValueStoreError::NotATypeArgument));
+        assert_eq!(types.exact(&receiver, first), Err(StaticValueStoreError::NotATypeArgument));
+
+        // Re-export the relocated leaf through the production graph root
+        // census rather than relying solely on synthetic wire rows.
+        let projects = telos_modules::ProjectUniverse::new();
+        let identity = crate::metadata::stable_identity::StableIdentityContext::new(&projects);
+        let owner = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Range);
+        let mut type_export = TypeExportContext::new(&types, identity);
+        let mut static_export = StaticExportContext::new(&receiver);
+        static_export.register_root(
+            CanonicalTypeRootKey {
+                family_tag: CanonicalRootFamilyTag::StaticValue,
+                owner: StableOwnerRef::Declaration(to_stable_declaration_with_context(&owner, &identity)),
+                product_subkey: 0,
+            },
+            first,
+        ).unwrap();
+        static_export.register_type_roots(&receiver, &mut type_export, &limits).unwrap();
+        type_export.close_graph(&types, &limits).unwrap();
+        static_export.close_graph(&receiver, &type_export, &limits).unwrap();
+        let exported = static_export.project_graph(&receiver, &type_export, &limits).unwrap();
+        assert_eq!(exported, graph);
+        let (frozen, mapping) = import_static_value_graph_with_allocation_budget(
+            &exported, &types, &relocation, &data, &enums, &no_declaration, &no_variant, &limits, &mut allocations,
+        ).unwrap();
+        assert_eq!(frozen.get(mapping.value(ArtifactStaticValueId(0)).unwrap()).unwrap(),
+            &StaticValueData::Range(Box::new(payload)));
+    }
+
+    #[test]
     fn shared_static_receiver_reuses_native_values_on_reimport() {
         let limits = ValidationLimits::default();
         let mut allocations = AllocationBudget::new(16 * 1024 * 1024);
@@ -2836,4 +2928,29 @@ const alias = first
         .unwrap_err();
         assert!(error.to_string().contains("static variant has no loaded contract"));
     }
+}
+
+
+// Decode ordinary static Range rows using the same bounded integer relocation
+// as the existing scalar Int domain. Presence and representation are retained.
+pub(crate) fn decode_static_range(
+    lower: Option<&telos_compiler_artifact::semantic::static_value::StaticRangeBoundV1>,
+    upper: Option<&telos_compiler_artifact::semantic::static_value::StaticRangeBoundV1>,
+    inclusive: bool,
+    limits: &ValidationLimits,
+    allocations: &mut AllocationBudget,
+) -> Result<telos_type_meta::range_value::StaticRange, ArtifactError> {
+    use telos_compiler_artifact::semantic::static_value::StaticRangeBoundV1;
+    use telos_type_meta::range_value::{StaticRange, StaticRangeBound};
+    let mut bound = |bound: &StaticRangeBoundV1| -> Result<StaticRangeBound, ArtifactError> {
+        Ok(match bound {
+            StaticRangeBoundV1::Int { decimal } => StaticRangeBound::Int(
+                crate::types::store::artifact::integer_in_with_allocation_budget(decimal, limits, allocations)?
+            ),
+            StaticRangeBoundV1::Float { bits } => StaticRangeBound::FloatBits(*bits),
+        })
+    };
+    let lower = lower.map(&mut bound).transpose()?;
+    let upper = upper.map(&mut bound).transpose()?;
+    StaticRange::try_new(lower, upper, inclusive).map_err(|e| referential(e.to_string()))
 }

@@ -673,12 +673,10 @@ pub(crate) enum CallKeyProjection {
 pub(crate) const CALL_REQUIREMENT_SEL: u32 = 0;
 /// `Call<S>::Generics`.
 pub(crate) const CALL_REQUIREMENT_GENERICS: u32 = 1;
-/// `Call<S>::Pack`.
-pub(crate) const CALL_REQUIREMENT_PACK: u32 = 2;
-/// `Call<S>::Arguments`, equal to `Pack`.
-pub(crate) const CALL_REQUIREMENT_ARGUMENTS: u32 = 3;
-/// `Call<S>::Result`.
-pub(crate) const CALL_REQUIREMENT_RESULT: u32 = 4;
+/// `CallSite<S>::Arguments` (the single ordered product after Pack retirement).
+pub(crate) const CALL_REQUIREMENT_ARGUMENTS: u32 = 2;
+/// `CallSite<S>::Result`.
+pub(crate) const CALL_REQUIREMENT_RESULT: u32 = 3;
 /// `MappedArmOf<S, FA, FR>::Source`.
 pub(crate) const MAPPED_ARM_REQUIREMENT_SOURCE: u32 = 0;
 
@@ -720,7 +718,7 @@ pub(crate) fn call_key_projection(
     }
     match (requirement.index, &key.pack) {
         (CALL_REQUIREMENT_RESULT, _) => CallKeyProjection::Reduced(key.result),
-        (CALL_REQUIREMENT_PACK | CALL_REQUIREMENT_ARGUMENTS, crate::typing::overlay::RuntimeCallKeyPack::Caller(pack)) => CallKeyProjection::Reduced(*pack),
+        (CALL_REQUIREMENT_ARGUMENTS, crate::typing::overlay::RuntimeCallKeyPack::Caller(pack)) => CallKeyProjection::Reduced(*pack),
         // `Sel` and `Generics` are value-level requirements with no runtime
         // type term; arm-lane packs have no overlay pack node yet.
         (CALL_REQUIREMENT_SEL | CALL_REQUIREMENT_GENERICS, _) => CallKeyProjection::Unrepresentable,
@@ -3144,6 +3142,7 @@ fn require_ground_static_value(
         | StaticValueNode::Char(_)
         | StaticValueNode::Int(_)
         | StaticValueNode::FloatBits(_)
+        | StaticValueNode::Range(_)
         | StaticValueNode::String(_)
         | StaticValueNode::Symbol(_)
         | StaticValueNode::SelectorPattern(_) => {}
@@ -4641,7 +4640,7 @@ mod tests {
     }
 
     /// `Arm::Result` reduces through a ground key; the caller pack reduces
-    /// for `Pack`/`Arguments`, and arm lanes stay unrepresentable.
+    /// for `Arguments`, and arm lanes stay unrepresentable.
     #[test]
     fn call_key_projection_reduces_call_requirements() {
         let mut context = TypingContextData::new(Box::new([]));
@@ -4666,9 +4665,36 @@ mod tests {
         ));
         let (arm, _) = call_key(&mut context, crate::typing::overlay::RuntimeCallKeyPack::Lanes(Box::new([caller_pack])));
         assert!(matches!(
-            call_key_projection(&context, arm, &call_requirement("Call", &dispatch, CALL_REQUIREMENT_PACK)),
+            call_key_projection(&context, arm, &call_requirement("Call", &dispatch, CALL_REQUIREMENT_ARGUMENTS)),
             CallKeyProjection::Unrepresentable
         ));
+    }
+
+    /// Compare literal stable coordinates against the live Universe declaration,
+    /// rather than constructing both the recipe and expectation from the same
+    /// constants (which concealed the retired Pack slot).
+    #[test]
+    fn call_site_projection_matches_universe_declaration_order() {
+        let source = include_str!("../../../packages/universe/src/callable/dispatch.telos");
+        let declaration = source.split_once("export trait CallSite<S> {").unwrap().1.split_once('}').unwrap().0;
+        let names = declaration
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("type "))
+            .map(|line| line.split(':').next().unwrap().trim())
+            .collect::<Vec<_>>();
+        assert_eq!(names, ["Sel", "Generics", "Arguments", "Result"]);
+        let mut context = TypingContextData::new(Box::new([]));
+        let pack = context.overlay.type_ref(RuntimeOverlayTypeNode::Special("CallerPack".into()));
+        let (key, result) = call_key(&mut context, crate::typing::overlay::RuntimeCallKeyPack::Caller(pack));
+        for owner in ["CallSite", "Call", "ArmOf", "Intercepted"] {
+            let requirement = |index| call_requirement(owner, &["callable", "dispatch"], index);
+            assert!(matches!(call_key_projection(&context, key, &requirement(2)), CallKeyProjection::Reduced(ty) if ty == pack));
+            assert!(matches!(call_key_projection(&context, key, &requirement(3)), CallKeyProjection::Reduced(ty) if ty == result));
+            assert!(matches!(
+                call_key_projection(&context, key, &requirement(4)),
+                CallKeyProjection::Unrepresentable
+            ));
+        }
     }
 
     /// Requirements of other traits, or non-key subjects, are left alone.

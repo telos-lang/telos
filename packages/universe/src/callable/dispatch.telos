@@ -151,6 +151,15 @@ export trait Intercept<S> {
   ) -> Arm::Result
 }
 
+/// Typed value-level lowering for a uniform argument type constructor.
+export trait LowerArguments<FA: Type -> Type> {
+  /// Lowers one mapped lane using its original source type.
+  /// @typeparam T — Original source argument type, fixed by the selected arm.
+  /// @param value — Evaluated argument in the mapped domain.
+  /// @returns The corresponding source-domain value.
+  lower<T>(_ value: FA<T>) -> T
+}
+
 /// Uniform transforming handler for source protocol `S`, argument map `FA`
 /// and result map `FR`.
 export trait TransformSend<S, FA: Type -> Type, FR: Type -> Type> {
@@ -229,6 +238,17 @@ export class Transformation<S, FA: Type -> Type, FR: Type -> Type, Site, Exposed
 
   /// Caller-site message projection on the exposed surface.
   message -> Message<Selector, Site::Arguments, Site::Result> { _site.message }
+
+  /// Lowers each evaluated exposed argument at its retained source type.
+  ///
+  /// Preserves the exact selector's positional and labeled lanes. Each mapper
+  /// activation is checked against the retained source slot before proceeding
+  /// to the next. Does not invoke either target or forwarding receiver.
+  /// @typeparam M — Mapper with a proven LowerArguments conformance for FA.
+  /// @param mapper — Typed lowering operation, invoked once per lane.
+  /// @returns The complete selected source-arm arguments.
+  native lowered<M>(using mapper: M) -> <ExposedArm::Source as CallSite<S>>::Arguments
+    where M |= LowerArguments<FA>
 
   /// First-class repeatable continuation for the source arm.
   continuation -> Proceed<S, ExposedArm::Source> { _source.continuation }

@@ -11,7 +11,7 @@
 //! published [`CallerSendContract`] and never re-derives `A` or `R` from
 //! runtime values.
 
-use crate::identity::DeclarationId;
+use crate::identity::{CallableId, DeclarationId, ExpressionId};
 use crate::types::id::TypeId;
 
 /// Source name of the canonical message declaration in `universe.message`.
@@ -61,6 +61,61 @@ impl CallerArgumentSlots {
     /// Statically shaped slots, or `None` when the pack shape is dynamic.
     pub fn static_slots(&self) -> Option<&[CallerArgumentSlot]> {
         (!self.dynamic_shape).then_some(self.slots.as_slice())
+    }
+}
+
+/// One actual scalar contribution in source evaluation order. Its type is
+/// the checked producer's type, never the corresponding formal parameter.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct ActualScalarArgument {
+    pub producer: ExpressionId,
+    pub label: Option<Box<str>>,
+    /// None is explicitly unavailable authority, distinct from checked Any.
+    pub ty: Option<TypeId>,
+}
+
+/// Checked semantic candidate for a directly resolved scalar rest call.
+/// Relocation does not confer executable authority.
+/// Dynamic labels, expansions, and generic/replayed applications need their
+/// own contribution admission before this shape can describe them.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ActualScalarArguments {
+    pub target: CallableId,
+    pub contributions: Box<[ActualScalarArgument]>,
+}
+
+impl ActualScalarArguments {
+    /// Revalidate against the owning expression table before any lowering.
+    /// A stale producer, changed type, or different owner invalidates the row.
+    pub fn matches_producers(
+        &self,
+        call: ExpressionId,
+        range: telos_common::range::SourceRange,
+        expressions: &crate::checker::analysis::ExpressionAnalysisIndex,
+    ) -> bool {
+        use crate::checker::causal::CausalInvalidity;
+        let mut seen = std::collections::HashSet::new();
+        let mut previous_end = range.start;
+        let mut labels = std::collections::BTreeSet::new();
+        let mut saw_label = false;
+        self.contributions.iter().all(|slot| {
+            if slot.producer.owner != call.owner || slot.producer == call || !seen.insert(slot.producer) {
+                return false;
+            }
+            let Some(producer) = expressions.get(&slot.producer) else { return false };
+            if !range.contains_range(&producer.range) || producer.range.start < previous_end
+                || producer.range.is_empty() || producer.range == range
+            {
+                return false;
+            }
+            previous_end = producer.range.end;
+            if let Some(label) = &slot.label {
+                saw_label = true;
+                if label.is_empty() || !labels.insert(label.as_ref()) { return false; }
+            } else if saw_label { return false; }
+            producer.status.is_ready() && producer.causal_invalidity == CausalInvalidity::Clean
+                && slot.ty.is_none_or(|ty| producer.knowledge.ty() == Some(ty))
+        })
     }
 }
 

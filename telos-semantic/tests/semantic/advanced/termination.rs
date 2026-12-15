@@ -87,6 +87,7 @@ fn test_interprocedural_effect_propagation() {
             bottom_intrinsic: None,
             bilateral_dispatch: None,
             caller_surface: None,
+            actual_scalar_arguments: None,
             tuple_at_source_observation: None,
             knowledge: TypeKnowledge::Dynamic(DynamicReason::DynamicRestPack),
             callable: None,

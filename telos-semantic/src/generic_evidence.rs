@@ -1830,6 +1830,7 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                         &key.trait_ref,
                         context.contextual_reads.as_mut().map(|reads| &mut reads.discovery),
                         &mut DiscoveryControl::new(&mut context.budget, &context.cancellation),
+                        discovery_depth, &mut context.relation_peak_depth,
                     ) {
                         Ok(discovery) => discovery,
                         Err(stop) => return stop.into(),
@@ -1848,6 +1849,7 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                             let discovery = match index.query_target_controlled(
                                 store, target_type, context.contextual_reads.as_mut().map(|reads| &mut reads.discovery),
                                 &mut DiscoveryControl::new(&mut context.budget, &context.cancellation),
+                                discovery_depth, &mut context.relation_peak_depth,
                             ) {
                                 Ok(discovery) => discovery,
                                 Err(stop) => return stop.into(),

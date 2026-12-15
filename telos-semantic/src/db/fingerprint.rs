@@ -3472,11 +3472,22 @@ fn hash_expression_analysis(
         binding_write,
         call_boundary,
         caller_surface,
+        actual_scalar_arguments,
         tuple_at_source_observation,
     } = expression;
     expression_id.hash(hasher);
     hash_call_boundary(call_boundary.as_ref(), identity, hasher);
     caller_surface.map(|surface| identity.ty(surface)).hash(hasher);
+    if let Some(shape) = actual_scalar_arguments {
+        "actual-scalar-arguments-v1".hash(hasher);
+        shape.target.hash(hasher);
+        shape.contributions.len().hash(hasher);
+        for slot in shape.contributions.iter() {
+            slot.producer.local.hash(hasher);
+            slot.label.hash(hasher);
+            slot.ty.map(|ty| identity.ty(ty)).hash(hasher);
+        }
+    }
     bottom_intrinsic.hash(hasher);
     hash_bilateral_dispatch(bilateral_dispatch.as_deref(), identity, hasher);
     hash_type_knowledge(knowledge, false, identity, hasher);
@@ -3546,6 +3557,13 @@ fn hash_expression_analysis(
                         identity.ty(*term).hash(hasher);
                     }
                 }
+            }
+            K::RangeConstant { id, value, lower_term, upper_term } => {
+                6u8.hash(hasher);
+                id.hash(hasher);
+                value.hash(hasher);
+                lower_term.map(|term| identity.ty(term)).hash(hasher);
+                upper_term.map(|term| identity.ty(term)).hash(hasher);
             }
             K::ExactRange { lower, upper, inclusive } => {
                 5u8.hash(hasher);

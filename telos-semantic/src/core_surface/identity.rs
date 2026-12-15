@@ -461,6 +461,8 @@ pub struct DispatchUniverseIds {
     /// This trait is user-implementable and therefore is not a sealed
     /// compiler-derived dispatch capability.
     pub transformer: DeclarationId,
+    /// User-implementable slotwise lowering capability.
+    pub lower_arguments: DeclarationId,
 }
 
 impl Default for DispatchUniverseIds {
@@ -488,7 +490,8 @@ impl DispatchUniverseIds {
             mapped_arm_of: DeclarationId::new(module.clone(), "MappedArmOf".into()),
             transformation: DeclarationId::new(module.clone(), "Transformation".into()),
             interceptor: DeclarationId::new(module.clone(), "Intercept".into()),
-            transformer: DeclarationId::new(module, "TransformSend".into()),
+            transformer: DeclarationId::new(module.clone(), "TransformSend".into()),
+            lower_arguments: DeclarationId::new(module, "LowerArguments".into()),
         }
     }
 

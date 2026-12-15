@@ -815,6 +815,7 @@ impl CoreClasses {
             UniverseKey::DispatchRoute => panic!("source-owned Universe data DispatchRoute has no primordial class slot"),
             UniverseKey::ImplementationKind => panic!("source-owned Universe data ImplementationKind has no primordial class slot"),
             UniverseKey::Invocation => panic!("source-owned Universe class Invocation has no primordial class slot"),
+            UniverseKey::Transformation => panic!("source-owned Universe class Transformation has no primordial class slot"),
             UniverseKey::Proceed => panic!("source-owned Universe class Proceed has no primordial class slot"),
             UniverseKey::Proxy => panic!("source-owned Universe class Proxy has no primordial class slot"),
             UniverseKey::Capability => panic!("source-owned Universe class Capability has no primordial class slot"),

@@ -26,8 +26,13 @@ pub struct InterceptionCall {
     pub(crate) arguments: Box<[Value]>,
     /// Call `G`, fixed before arm selection and shared by `Site` and `Arm`.
     pub(crate) type_arguments: Box<[RuntimeTypeRef]>,
-    /// Exact arm the VM selected for the evaluated arguments.
-    pub(crate) arm: ObjRef,
+    /// Selected executable arm for identity/ordinary capture. Nonidentity
+    /// capture retains declared-arm keys and does not select a live source body.
+    pub(crate) arm: Option<ObjRef>,
+    /// Evaluated values belong to the exposed pack and cannot be resumed as A.
+    pub(crate) requires_lowering: bool,
+    /// Closed nonidentity map retained from certified proxy construction.
+    pub(crate) argument_map: Option<RuntimeTypeRef>,
     /// `Arm::Arguments` by physical slot; `None` lanes are entry-checked only.
     pub(crate) argument_types: Box<[Option<RuntimeTypeRef>]>,
     /// `Arm::Result`. At a proven site it refines `Site::Result`; at a checked
@@ -92,6 +97,8 @@ pub enum InterceptionPayload {
     Invocation {
         /// Shared captured call.
         call: Arc<InterceptionCall>,
+        /// True only for the hidden source invocation of nonidentity mapping.
+        source_view: bool,
         /// Lazily materialized caller message (INT-MESSAGE-LAZY).
         message: Option<Value>,
     },

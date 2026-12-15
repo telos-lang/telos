@@ -361,6 +361,16 @@ fn display_value(
         StaticValueNode::String(value) => format!("{value:?}"),
         StaticValueNode::Symbol(value) => format!("#{value}"),
         StaticValueNode::SelectorPattern(encoded) => format!("#{encoded}"),
+        StaticValueNode::Range(range) => {
+            let fmt_bound = |bound: &telos_type_meta::range_value::StaticRangeBound| match bound {
+                telos_type_meta::range_value::StaticRangeBound::Int(i) => i.to_string(),
+                telos_type_meta::range_value::StaticRangeBound::FloatBits(bits) => f64::from_bits(*bits).to_string(),
+            };
+            let lower = range.lower().map(fmt_bound).unwrap_or_default();
+            let upper = range.upper().map(fmt_bound).unwrap_or_default();
+            let op = if range.upper_inclusive() { "..=" } else { ".." };
+            format!("{lower}{op}{upper}")
+        }
         _ => "<value>".to_string(),
     }
 }
@@ -415,7 +425,10 @@ fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                 "({})",
                 elements
                     .iter()
-                    .map(|element| display_inner(context, registry, heap, element.ty, depth + 1))
+                    .map(|element| {
+                        let ty = display_inner(context, registry, heap, element.ty, depth + 1);
+                        element.label.as_ref().map_or_else(|| ty.clone(), |label| format!("{label}: {ty}"))
+                    })
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
@@ -636,7 +649,10 @@ fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                     "({})",
                     elements
                         .iter()
-                        .map(|element| display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: element.ty }, depth + 1))
+                        .map(|element| {
+                            let ty = display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: element.ty }, depth + 1);
+                            element.label.as_ref().map_or_else(|| ty.clone(), |label| format!("{label}: {ty}"))
+                        })
                         .collect::<Vec<_>>()
                         .join(", ")
                 ),

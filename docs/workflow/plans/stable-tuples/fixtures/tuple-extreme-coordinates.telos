@@ -12,40 +12,40 @@ const small = -18446744073709551616
 const min64 = -9223372036854775808
 
 /// @expect None
-/// @expect(type) Option<Never>
-/// @expect(tuple.lookup.presence) Impossible
+/// @expect.type Option<Never>
+/// @expect.tuple.lookup.presence Impossible
 let high = t.at(large)
 
 /// @expect None
-/// @expect(type) Option<Never>
+/// @expect.type Option<Never>
 let low = t.at(small)
 
 /// @expect None
-/// @expect(type) Option<Never>
+/// @expect.type Option<Never>
 let minimum = t.at(min64)
 
 /// @expect Some(11)
-/// @expect(type) Option<Int>
+/// @expect.type Option<Int>
 let lowerEdge = t.at(-3)
 
 /// @expect None
-/// @expect(type) Option<Never>
+/// @expect.type Option<Never>
 let belowEdge = t.at(-4)
 
 /// @expect (11, "end", name: #n)
-/// @expect(type) (Int, String, name: Symbol)
+/// @expect.type (Int, String, name: Symbol)
 let clamped = t[small..large]
 
 /// @expect ()
-/// @expect(type) ()
+/// @expect.type ()
 let after = t[large..]
 
 /// @expect ()
-/// @expect(type) ()
+/// @expect.type ()
 let before = t[..=small]
 
 /// @expect (11,)
-/// @expect(type) (Int,)
+/// @expect.type (Int,)
 let inclusiveEdge = t[..=-3]
 
 fn runtimeOutside(_ value: (Int, String, name: Symbol), _ index: Int) -> Bool {

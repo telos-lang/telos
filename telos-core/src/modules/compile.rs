@@ -1560,6 +1560,7 @@ pub(super) fn runtime_metadata_type_requirements(
                 let mut carrier_roots = BTreeSet::new();
                 super::semantic_lowering::collect_runtime_test_carrier_roots(&snapshot.store, expression, &mut carrier_roots);
                 super::semantic_lowering::collect_tuple_at_literal_roots(&snapshot.store, analysis, expression, &mut carrier_roots);
+                super::semantic_lowering::collect_actual_scalar_argument_roots(analysis, expression, &mut carrier_roots);
                 roots.extend(carrier_roots.into_iter().map(|ty| (module.clone(), expression.range, ty)));
             }
             for literal in analysis.sequence_literals.values() {
@@ -2004,6 +2005,8 @@ pub struct CompiledProgram {
     pub semantic_metadata: Option<Arc<telos_type_meta::SemanticMetadataBundle>>,
     /// Immutable semantic snapshot carrying conformance and trait authority.
     pub semantic_snapshot: Option<Arc<telos_semantic::SemanticSnapshot>>,
+    /// Test-only opt-in expectation observation flag.
+    pub(crate) observe_expectations: bool,
 }
 
 impl CompiledProgram {
@@ -3163,6 +3166,9 @@ pub struct ProgramCompilationOptions {
     /// Whether certified source-wrapper intrinsics (`opt.runtime.source-wrapper-intrinsics`) may be emitted
     /// when authenticated Universe wrapper authority is available.
     pub enable_certified_wrapper_intrinsics: bool,
+    /// Opt-in test-only expectation instrumentation (`Bytecode::ObserveSite`).
+    /// Must remain `false` for ordinary compilation and `.telosc` artifacts.
+    pub observe_expectations: bool,
     pub(crate) certified_wrappers: BTreeMap<CallableId, super::semantic_lowering::CertifiedWrapperLoweringEntry>,
 }
 
@@ -3171,6 +3177,7 @@ impl Default for ProgramCompilationOptions {
         Self {
             metadata_profile: telos_type_meta::header::MetadataProfile::RuntimePublic,
             enable_certified_wrapper_intrinsics: true,
+            observe_expectations: false,
             certified_wrappers: BTreeMap::new(),
         }
     }
@@ -3441,6 +3448,7 @@ impl ProgramCompiler {
                     }
                     super::semantic_lowering::collect_runtime_test_carrier_roots(&analyzed.semantic.store, expression, &mut type_test_targets);
                     super::semantic_lowering::collect_tuple_at_literal_roots(&analyzed.semantic.store, analysis, expression, &mut type_test_targets);
+                    super::semantic_lowering::collect_actual_scalar_argument_roots(analysis, expression, &mut type_test_targets);
                 }
             }
             if let Some(source) = analyzed.sources.get(id) {
@@ -4739,6 +4747,7 @@ impl ProgramCompiler {
                 .collect(),
             semantic_metadata: Some(metadata_bundle),
             semantic_snapshot: Some(Arc::clone(&analyzed.semantic)),
+            observe_expectations: options.observe_expectations,
         })
     }
 

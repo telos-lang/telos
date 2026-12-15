@@ -849,7 +849,9 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                     None => true,
                     Some(info) => {
                         let is_mutable = ctx.flow.get_binding(info.id).is_some_and(|state| state.mutable);
-                        let is_module_level = ctx.seeded_module_value_origins.contains_key(&info.id) || ctx.scopes.len() <= 1;
+                        let is_module_level = ctx.seeded_module_value_origins.contains_key(&info.id)
+                            || ctx.module_initializer_constant_ids.contains_key(&info.id)
+                            || ctx.scopes.len() <= 1;
                         !is_mutable && is_module_level
                     }
                 };
@@ -3227,6 +3229,43 @@ fn behavioral_family_spec(_name: &str, selector: &telos_ast::ast::SelectorSpecSy
 /// strongest unambiguous case: one exact acquired operation with one callable
 /// route. Broader single-selector route-set conversion is added only when the
 /// expected callable can be proven to cover the complete route set.
+/// Erase an exact, ordinary canonical Tuple lookup to its broad callable
+/// contract. This is contextual acquisition, not a Family <: Callable rule:
+/// no call-site literal/dependent result authority survives the conversion.
+fn contextual_tuple_bound_callable_type(
+    ctx: &mut CheckingContext<'_>,
+    spec: &BehavioralFamilySpec,
+    members: &[super::associated::BoundBehavioralMember],
+    expected: &ExpectedType,
+) -> Option<TypeId> {
+    let expected_type = expected.ty()?;
+    if !matches!(ctx.store.get(expected_type), TypeData::Callable(_)) {
+        return None;
+    }
+    let BehavioralFamilySpec::Exact(selector) = spec else { return None; };
+    let [member] = members else { return None; };
+    let InvocationTargetId::Behavioral(selected) = &member.target else { return None; };
+    if &selected.selector != selector
+        || member.conditional.is_some()
+        || member.conditional_capability.is_some()
+        || member.trait_dispatch.is_some()
+        || !matches!(ctx.store.get(member.callable_type), TypeData::Callable(_))
+    {
+        return None;
+    }
+    use crate::core_surface::tuple_calls::{self, CanonicalTupleCallOperation};
+    let signature = ctx.resolve_callable_signature(selected)?.clone();
+    let contract = tuple_calls::tuple_callable_contract(ctx.store, selected, &signature)?;
+    if !matches!(contract.operation(), CanonicalTupleCallOperation::SafeIntegerLookup | CanonicalTupleCallOperation::SafeSymbolLookup) {
+        return None;
+    }
+    // Resolve the receiver-specialized Element projection before checking
+    // ordinary callable variance. An unresolved projection is not evidence.
+    let crate::types::ProjectionNormalizationResult::Normalized(callable) =
+        super::iteration::normalize_projection(ctx, member.callable_type) else { return None; };
+    ctx.check_subtype_with_control(callable, expected_type).is_proven().then_some(callable)
+}
+
 fn contextual_unbound_family_callable_type(
     ctx: &mut CheckingContext<'_>,
     receiver_type: TypeId,
@@ -3293,6 +3332,7 @@ fn synthesize_callable_reference(ctx: &mut CheckingContext<'_>, reference: &Call
                 return TypedExpression::unknown(UnknownReason::UncheckedExpression);
             };
             let family_type = super::associated::nominal_bound_family_type(ctx, &acquisition).unwrap_or(acquisition.legacy_family_type);
+            let contextual_callable = contextual_tuple_bound_callable_type(ctx, &spec, &acquisition.members, expected);
             let captured = acquisition
                 .members
                 .iter()
@@ -3314,7 +3354,9 @@ fn synthesize_callable_reference(ctx: &mut CheckingContext<'_>, reference: &Call
                     },
                 );
             }
-            let value_type = if expected.ty().is_some() {
+            let value_type = if let Some(callable) = contextual_callable {
+                callable
+            } else if expected.ty().is_some() {
                 let Ok(value_type) = check_reification_underconstrained(ctx, family_type, expected, reference.range) else {
                     return TypedExpression::unknown(UnknownReason::UncheckedExpression);
                 };
@@ -5497,7 +5539,7 @@ fn independent_callable_return_type(ctx: &CheckingContext<'_>, callable_type: Ty
     (!contains_any_type_parameter(ctx.store, callable.return_type)).then_some(callable.return_type)
 }
 
-/// Activates a nominal Family<P> using only the visible fragment.
+/// Activates a nominal `Family<P>` using only the visible fragment.
 /// Selector bases remain in P, while the activation syntax supplies its kind
 /// and slots. An open tail, an optional entry, or an ambiguous base does not
 /// establish an additional typed operation.
@@ -6015,6 +6057,96 @@ fn record_explicit_method_type_arguments(ctx: &mut CheckingContext<'_>, call: &M
     ctx.explicit_method_type_arguments.insert(call.range, arguments.clone());
 }
 
+/// A single immutable closed Tuple binding supplies a complete argument
+/// shape, including the fixed slots of a rest declaration. Preflight the
+/// ordinary selector using the binding's current shape; only the checked
+/// source read may authorize the projected component facts. Do not invent
+/// child expression identities or traverse the expansion more than once.
+fn apply_closed_tuple_binding_expansion(
+    ctx: &mut CheckingContext<'_>,
+    call: &MethodCallExpr,
+    receiver: &TypedExpression,
+    premise: &CallPremise,
+    expected: &ExpectedType,
+) -> Option<TypedExpression> {
+    use telos_ast::ast::ExpansionMode;
+    let [PackItem::Expand { expr, mode: ExpansionMode::Complete, range }] = call.args.as_slice() else { return None };
+    let Expr::Var { value, .. } = expr else { return None };
+    if call.type_arguments.is_some() || !premise.status.is_ready() || premise.causal_invalidity != CausalInvalidity::Clean
+        || !ctx.sequence_dependencies().is_empty()
+    {
+        return None;
+    }
+    let receiver_ty = receiver.knowledge.ty()?;
+    if matches!(ctx.store.get(receiver_ty), TypeData::Union(_)) {
+        return None;
+    }
+    let binding = ctx.lookup_binding_info(value)?.id;
+    let state = ctx.flow.get_binding(binding)?;
+    if state.mutable || state.causal_invalidity != CausalInvalidity::Clean {
+        return None;
+    }
+    let tuple_ty = state.current.ty()?;
+    let shape = ctx.store.tuple_shape(tuple_ty)?;
+    if !shape.is_closed() {
+        return None;
+    }
+    let entries = shape.positional_fixed.iter().chain(shape.labeled_fixed).cloned().collect::<Vec<_>>();
+    let slots: Vec<_> = entries.iter().map(|e| match &e.label {
+        Some(label) => SelectorSlot::Label(label.to_string()),
+        None => SelectorSlot::Positional,
+    }).collect();
+    let selector = Selector::method(&call.method, slots).ok()?;
+    let ResolvedDispatchResult::Found(resolved) = ctx.resolve_dispatch_target_with_specialization(
+        receiver_ty,
+        receiver_type_form(receiver),
+        receiver_trait_dispatch_side(receiver),
+        &selector,
+        receiver.dispatch_lookup.clone(),
+    ) else { return None };
+    let target = specialize_class_side_target(ctx, CallableApplicationTarget::from_dispatch(resolved), receiver_type_form(receiver));
+    if target.authority != CallTargetAuthority::ExactDispatch || target.access_denied
+        || target.signature.route.is_some()
+        || !target.signature.parameters.iter().any(|p| p.is_rest())
+        || super::call::target_has_generic_domains(ctx, &target)
+    {
+        return None;
+    }
+    let checked = analyze_expression(ctx, expr, &ExpectedType::None);
+    let explanation = checked.expression_id.and_then(|id| ctx.explanation_for_expression(id));
+    if !checked.status.is_ready() || checked.causal_invalidity != CausalInvalidity::Clean
+        || checked.binding_read != Some(binding) || checked.knowledge.ty() != Some(tuple_ty)
+        || checked.local_type.is_some() || checked.symbolic_result.is_some()
+        || checked.contextual_realization.is_some() || !checked.publication_dependencies.is_empty()
+    {
+        // The preflight is not authority. Preserve the already checked
+        // operand and the ordinary dynamic-shape boundary on refusal.
+        let argument = ApplicationArgument::PreAnalyzed {
+            label: None, typed: &checked, source_expression: Some(expr), range: *range,
+        };
+        let result = analyze_unresolved_application(ctx, premise, &[argument],
+            UnresolvedApplicationReason::DynamicShape(DynamicReason::DynamicRestPack));
+        let mut slots = crate::caller_contract::CallerArgumentSlots::default();
+        slots.mark_dynamic_shape();
+        ctx.stage_caller_arguments(slots);
+        return Some(result.into());
+    }
+    let components = entries.iter().map(|entry| {
+        let mut typed = TypedExpression::new(checked.knowledge.clone().map_type(|_| entry.ty));
+        typed.explanation_parents.extend(explanation);
+        typed.proof_dependencies.extend(&checked.proof_dependencies);
+        typed
+    }).collect::<Vec<_>>();
+    let arguments = entries.iter().zip(&components).map(|(entry, typed)| ApplicationArgument::PreAnalyzed {
+        label: entry.label.as_deref(), typed, source_expression: None, range: *range,
+    }).collect::<Vec<_>>();
+    // The source expansion is the only evaluated child, and the ordinary
+    // application still validates each fixed/residual slot and its contract.
+    let mut result = apply_resolved_callable(ctx, &target, premise, &arguments, expected, call.range);
+    result.explanation_parents.extend(explanation);
+    Some(result.into())
+}
+
 fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, expected: &ExpectedType) -> TypedExpression {
     if call.method == "call"
         && call.method_range.is_none()
@@ -6247,6 +6379,9 @@ fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, 
             expected,
             call.range,
         );
+    }
+    if let Some(result) = apply_closed_tuple_binding_expansion(ctx, call, &recv_typed, &premise, expected) {
+        return result;
     }
     let receiver_form = receiver_type_form(&recv_typed);
 
@@ -7241,7 +7376,80 @@ fn synthesize_implicit_self_getter(ctx: &mut CheckingContext<'_>, name: &str, ex
     }
 }
 
+/// Resolve a scalar rest extension of a missing exact module selector.
+/// A declared minimum is the independent prefix of each lane, not a prefix
+/// of the flattened physical selector. Probe only these possible minima so
+/// both positive and negative discovery remain selector-scoped dependencies.
+/// Imported capabilities still retain their existing exact precedence.
+fn resolve_local_module_rest_extension(
+    ctx: &mut CheckingContext<'_>,
+    actual: &Selector,
+) -> Result<Option<CallableApplicationTarget>, UnresolvedApplicationReason> {
+    use crate::trait_dispatch::TraitDispatchTerminal;
+    use crate::types::outcome::BlockReason;
+    let module = ctx.current_module.clone();
+    // No rest extension can be smaller than an empty exact selector.
+    if actual.slots.is_empty()
+        || !matches!(ctx.resolve_internal_module_route(&module, actual), ModuleRouteResolution::AvailableAbsent)
+    {
+        return Ok(None);
+    }
+    let positional = actual.slots.iter().take_while(|slot| **slot == SelectorSlot::Positional).count();
+    let labels = &actual.slots[positional..];
+    let mut selected = None;
+    for fixed_pos in 0..=positional {
+        for fixed_labels in 0..=labels.len() {
+            if fixed_pos == positional && fixed_labels == labels.len() {
+                continue;
+            }
+            ctx.control.relation(|budget, cancel| {
+                if cancel.is_cancelled() {
+                    return Err(UnresolvedApplicationReason::TraitTerminal(TraitDispatchTerminal::Cancelled));
+                }
+                budget.charge_step().map_err(|report|
+                    UnresolvedApplicationReason::TraitTerminal(TraitDispatchTerminal::BudgetExceeded(report)))
+            })?;
+            let Ok(minimum) = Selector::new(
+                actual.base.clone(), actual.kind,
+                actual.slots[..fixed_pos].iter().chain(&labels[..fixed_labels]).cloned().collect::<Vec<_>>().into_boxed_slice(),
+            ) else { continue; };
+            let route = match ctx.resolve_internal_module_route(&module, &minimum) {
+                ModuleRouteResolution::AvailableAbsent => continue,
+                ModuleRouteResolution::AvailablePresent(route) => route,
+                ModuleRouteResolution::Unavailable => return Err(UnresolvedApplicationReason::TraitTerminal(
+                    TraitDispatchTerminal::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(
+                        crate::db::QueryKey::ModuleBehaviorRoute(module.clone(), minimum),
+                    )))
+                )),
+            };
+            let Some(callable) = route.callable().cloned() else { continue; };
+            let Some(signature) = ctx.resolve_callable_signature(&callable) else {
+                return Err(UnresolvedApplicationReason::TraitTerminal(TraitDispatchTerminal::Blocked(
+                    BlockReason::UnavailableSemanticOwner(Box::new(crate::db::QueryKey::CallableSignature(callable))),
+                )));
+            };
+            let signature = crate::checker::declaration_signature::project_semantic_signature(signature);
+            if !signature.parameters.iter().any(|parameter| parameter.is_rest()) || !signature.accepts_selector(actual) {
+                continue;
+            }
+            if selected.is_some() {
+                // The runtime permits only one rest family per module/base.
+                // Do not choose an arbitrary candidate if the source table is
+                // temporarily inconsistent.
+                return Err(UnresolvedApplicationReason::DispatchAmbiguous(SourceRange::default()));
+            }
+            selected = Some(CallableApplicationTarget::exact(callable, signature));
+        }
+    }
+    Ok(selected)
+}
+
 fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &UnqualifiedCallExpr, expected: &ExpectedType) -> TypedExpression {
+    // Resolve the explicit generic list against the selected callable, not
+    // against a type declaration with the same spelling.
+    if let Some(arguments) = &call.type_arguments {
+        ctx.explicit_method_type_arguments.insert(call.range, arguments.clone());
+    }
     if let Some(intrinsic) = crate::bottom_intrinsic::BottomIntrinsic::from_name(&call.name) {
         if !intrinsic.accepts_arity(call.args.len()) {
             ctx.emit_diagnostic(SemanticDiagnostic::error_in(
@@ -7406,6 +7614,26 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
                         let premise = module_call_premise(ctx, &provider);
                         return apply_resolved_callable(ctx, &target, &premise, &arguments, expected, call.range).into();
                     }
+                }
+            }
+        }
+
+        if !module_expansion_fallback {
+            match resolve_local_module_rest_extension(ctx, &selector) {
+                Ok(Some(target)) => {
+                    let current_mod = ctx.current_module.clone();
+                    let premise = module_call_premise(ctx, &current_mod);
+                    return apply_resolved_callable(ctx, &target, &premise, &arguments, expected, call.range).into();
+                }
+                Ok(None) => {}
+                Err(reason) => {
+                    let reason = match reason {
+                        UnresolvedApplicationReason::DispatchAmbiguous(_) => UnresolvedApplicationReason::DispatchAmbiguous(call.range),
+                        reason => reason,
+                    };
+                    let current_mod = ctx.current_module.clone();
+                    let premise = module_call_premise(ctx, &current_mod);
+                    return analyze_unresolved_application(ctx, &premise, &arguments, reason).into();
                 }
             }
         }

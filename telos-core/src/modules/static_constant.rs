@@ -259,6 +259,29 @@ impl VM {
             MaterializationDescriptor::Int(StaticInt::Small(value)) => Value::int(*value),
             MaterializationDescriptor::Int(StaticInt::Large(value)) => Value::obj(self.heap.alloc(Object::LargeInt(value.as_ref().clone()))),
             MaterializationDescriptor::Float(value) => Value::float(value.to_f64()),
+            MaterializationDescriptor::Range(range) => {
+                use telos_type_meta::range_value::StaticRangeBound;
+                let materialize_bound = |vm: &mut VM, bound: Option<&StaticRangeBound>| -> Option<Value> {
+                    let bound = bound?;
+                    let value = match bound {
+                        StaticRangeBound::Int(StaticInt::Small(i)) => Value::int(*i),
+                        StaticRangeBound::Int(StaticInt::Large(big)) => {
+                            let obj = vm.heap.alloc(Object::LargeInt(big.as_ref().clone()));
+                            let val = Value::obj(obj);
+                            vm.push_temp_root(val);
+                            val
+                        }
+                        StaticRangeBound::FloatBits(bits) => Value::float(f64::from_bits(*bits)),
+                    };
+                    Some(value)
+                };
+                let depth = self.temp_root_depth();
+                let lower = materialize_bound(self, range.lower());
+                let upper = materialize_bound(self, range.upper());
+                let obj = self.heap.alloc(Object::Range(crate::heap::RangeObject::new(lower, upper, range.upper_inclusive())));
+                self.truncate_temp_roots(depth);
+                Value::obj(obj)
+            }
             MaterializationDescriptor::String(value) => {
                 let mut string = String::new();
                 string.try_reserve_exact(value.len()).map_err(|_| RuntimeError::ResourceLimit)?;
@@ -444,6 +467,38 @@ mod tests {
     use telos_semantic::materialization::{DeferredStructuralKind, SequenceMaterializationKind};
     use telos_semantic::scalar::StaticInt;
     use telos_semantic::static_constant::StaticConstantId;
+
+    #[test]
+    fn static_range_native_kernel_materialization_and_gc() {
+        use telos_type_meta::range_value::{StaticRange, StaticRangeBound};
+        let mut vm = VM::new_kernel();
+        let lower: num_bigint::BigInt = "-184467440737095516160001".parse().unwrap();
+        let upper: num_bigint::BigInt = "184467440737095516160002".parse().unwrap();
+        let payload = StaticRange::try_new(
+            Some(StaticRangeBound::Int(StaticInt::new(lower.clone()))),
+            Some(StaticRangeBound::Int(StaticInt::new(upper.clone()))),
+            true,
+        ).unwrap();
+        let depth = vm.temp_root_depth();
+        let value = vm.materialize_descriptor(&MaterializationDescriptor::Range(payload), &"range kernel witness").unwrap();
+        assert_eq!(vm.temp_root_depth(), depth + 1, "descriptor retains only the returned Range root");
+        let object = value.as_obj().unwrap();
+        let range = *vm.heap.as_range(object).expect("native Range heap identity");
+        let first = range.lower().unwrap().as_obj().unwrap();
+        let last = range.upper().unwrap().as_obj().unwrap();
+        assert!(range.upper_inclusive());
+        vm.force_gc();
+        assert_eq!(vm.heap.as_large_int(first), Some(&lower));
+        assert_eq!(vm.heap.as_large_int(last), Some(&upper));
+        assert_eq!(vm.heap.as_range(object), Some(&range));
+        let float = StaticRange::try_new(None, Some(StaticRangeBound::FloatBits((-0.0f64).to_bits())), true).unwrap();
+        let float = vm.materialize_descriptor(&MaterializationDescriptor::Range(float), &"open Range").unwrap();
+        let float = vm.heap.as_range(float.as_obj().unwrap()).unwrap();
+        assert_eq!(float.lower(), None);
+        assert_eq!(float.upper().unwrap().as_float().unwrap().to_bits(), (-0.0f64).to_bits());
+        assert!(float.upper_inclusive());
+        vm.truncate_temp_roots(depth);
+    }
 
     #[test]
     fn option_variant_constants_materialize_as_immediates() {

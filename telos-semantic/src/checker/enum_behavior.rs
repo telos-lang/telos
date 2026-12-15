@@ -30,7 +30,7 @@ pub struct EnumBehaviorProduct {
     pub diagnostics: Box<[SemanticDiagnostic]>,
 }
 
-/// Builds the canonical [`EnumBehaviorProduct`] from [`InherentImplContribution`]s.
+/// Builds the canonical [`EnumBehaviorProduct`] from [`crate::impls::InherentImplContribution`]s.
 pub fn build_enum_behavior(
     ctx: &mut CheckingContext<'_>,
     owner: &DeclarationId,

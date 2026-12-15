@@ -207,7 +207,46 @@ fn unique(entries: &[(Symbol, Value)]) -> Result<(), ProductBuildError> {
 /// other construction route: no heap-allocated empty [`TupleObject`] may
 /// exist. Bytecode passes positional values first, followed by labeled values;
 /// `labels` describes that labeled suffix only.
-pub(crate) fn finish_tuple(vm: &mut VM, mut positionals: Vec<Value>, labeled: Vec<(Symbol, Value)>) -> Result<Value, ProductBuildError> {
+pub(crate) fn finish_tuple(vm: &mut VM, positionals: Vec<Value>, labeled: Vec<(Symbol, Value)>) -> Result<Value, ProductBuildError> {
+    finish_tuple_with_exact_type(vm, positionals, labeled, None)
+}
+
+/// Materialize only the residual lane's type. The caller supplies checked
+/// actual component authority, never formal rest bounds; missing components
+/// retain the ordinary runtime value-derived type.
+pub(crate) fn finish_tuple_with_component_types(
+    vm: &mut VM,
+    positionals: Vec<Value>,
+    labeled: Vec<(Symbol, Value)>,
+    types: &[Option<RuntimeTypeRef>],
+) -> Result<Value, ProductBuildError> {
+    use crate::typing::overlay::{RuntimeOverlayTypeNode, RuntimeTupleElement};
+    if positionals.len().checked_add(labeled.len()) != Some(types.len()) {
+        return Err(ProductBuildError::InvalidSpec);
+    }
+    if types.iter().all(Option::is_none) {
+        return finish_tuple(vm, positionals, labeled);
+    }
+    let mut elements = Vec::with_capacity(types.len());
+    for (i, &value) in positionals.iter().enumerate() {
+        let ty = types[i].unwrap_or_else(|| crate::typing::reify::runtime_type_of_value(vm, value));
+        elements.push(RuntimeTupleElement { label: None, ty });
+    }
+    for (i, &(label, value)) in labeled.iter().enumerate() {
+        let label = Some(Box::from(vm.resolve_symbol(label)));
+        let ty = types[positionals.len() + i].unwrap_or_else(|| crate::typing::reify::runtime_type_of_value(vm, value));
+        elements.push(RuntimeTupleElement { label, ty });
+    }
+    let exact = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Tuple(elements.into_boxed_slice()));
+    finish_tuple_with_exact_type(vm, positionals, labeled, Some(exact))
+}
+
+fn finish_tuple_with_exact_type(
+    vm: &mut VM,
+    mut positionals: Vec<Value>,
+    labeled: Vec<(Symbol, Value)>,
+    exact_type: Option<RuntimeTypeRef>,
+) -> Result<Value, ProductBuildError> {
     unique(&labeled)?;
     if positionals.is_empty() && labeled.is_empty() {
         return Ok(Value::unit());
@@ -229,8 +268,13 @@ pub(crate) fn finish_tuple(vm: &mut VM, mut positionals: Vec<Value>, labeled: Ve
     let storage = ProductStorage::from_values(layout_id, layout, &positionals).map_err(ProductBuildError::Storage)?;
     let descriptor = vm
         .anonymous_product_descriptors
-        .register(AnonymousProductKind::Tuple, shape_id, layout_id, None);
-    Ok(Value::obj(vm.heap.alloc_tuple_nonempty(descriptor, storage)))
+        .register(AnonymousProductKind::Tuple, shape_id, layout_id, exact_type);
+    let value = Value::obj(vm.heap.alloc_tuple_nonempty(descriptor, storage));
+    if let Some(exact) = exact_type {
+        // Keep the nominal roots live immediately, not only after reflection.
+        vm.retain_value_runtime_type(value, exact);
+    }
+    Ok(value)
 }
 
 /// Finalizes a Tuple directly from sealed [`CompletedArguments`] without
@@ -363,8 +407,12 @@ pub(crate) fn finish_tuple_slice(
     lab_offset: u32,
     lab_len: u32,
 ) -> Result<Value, ProductBuildError> {
-    if pos_len == 0 && lab_len == 0 {
-        return Ok(Value::unit());
+    if tuple_val.is_unit() {
+        return if pos_offset == 0 && pos_len == 0 && lab_offset == 0 && lab_len == 0 {
+            Ok(Value::unit())
+        } else {
+            Err(ProductBuildError::InvalidSpec)
+        };
     }
     let Some(obj_ref) = tuple_val.as_obj() else {
         return Err(ProductBuildError::InvalidSpec);
@@ -388,6 +436,11 @@ pub(crate) fn finish_tuple_slice(
         return Err(ProductBuildError::InvalidSpec);
     }
 
+    // Validate source and both lane coordinates even for an empty result.
+    // Unit normalization must not disguise an invalid physical slice.
+    if pos_len == 0 && lab_len == 0 {
+        return Ok(Value::unit());
+    }
     if pos_offset == 0 && pos_len == avail_pos && lab_offset == 0 && lab_len == avail_lab {
         return Ok(tuple_val);
     }
@@ -738,6 +791,60 @@ mod tests {
         );
         assert_eq!(vm.heap.tuple(id).storage().word_len(), 2);
         assert_eq!(vm.tuple_view(id).expect("tuple view").values(), vec![Value::float(1.5), Value::bool(true)]);
+    }
+
+    #[test]
+    fn stable_tuple_descriptor_type_preserves_checked_components_and_visible_slice() {
+        use crate::typing::overlay::{RuntimeOverlayTypeNode, RuntimeTupleElement};
+        use crate::typing::{RuntimeTypeRecipe, inspect, reify};
+
+        let mut vm = VM::new_kernel();
+        let int_class = vm.universe.classes.int_class;
+        let bool_class = vm.universe.classes.bool_class;
+        let int_ty = inspect::nominal_overlay(&mut vm.runtime_typing_context, int_class);
+        let bool_ty = inspect::nominal_overlay(&mut vm.runtime_typing_context, bool_class);
+        let root_ty = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Tuple(Box::new([
+            RuntimeTupleElement { label: None, ty: int_ty },
+            RuntimeTupleElement { label: Some("ready".into()), ty: bool_ty },
+        ])));
+        let spec = AnonymousProductConstructionLoweringSpec {
+            kind: AnonymousProductConstructionKind::Tuple {
+                positional_len: 1,
+                labels: Box::new(["ready".into()]),
+            },
+            layout: super::layout::ProductLayoutSpec::new(vec![
+                super::layout::ProductComponentSpec { logical_index: 0, repr: ProductSlotRepr::Int64 },
+                super::layout::ProductComponentSpec { logical_index: 1, repr: ProductSlotRepr::Bool },
+            ]),
+            type_recipe: RuntimeTypeRecipe::Closed(root_ty),
+        };
+        let root = finish_tuple_from_spec(&mut vm, &spec, vec![Value::int(7), Value::bool(true)]).unwrap();
+        assert_eq!(reify::runtime_type_of_value(&mut vm, root), root_ty);
+        let slice = super::finish_tuple_slice(&mut vm, root, 1, 0, 0, 1).unwrap();
+        let expected = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Tuple(Box::new([
+            RuntimeTupleElement { label: Some("ready".into()), ty: bool_ty },
+        ])));
+        assert_eq!(reify::runtime_type_of_value(&mut vm, slice), expected);
+        // A root without a checked recipe must still derive its type from values.
+        let ready = vm.interner.intern("ready");
+        let dynamic = finish_tuple(&mut vm, vec![], vec![(ready, Value::bool(true))]).unwrap();
+        let dynamic_ty = reify::runtime_type_of_value(&mut vm, dynamic);
+        assert_ne!(dynamic_ty, expected);
+    }
+
+    #[test]
+    fn stable_tuple_empty_slice_checks_source_and_lane_bounds_before_unit() {
+        let mut vm = VM::new_kernel();
+        let ready = vm.interner.intern("ready");
+        let root = finish_tuple(&mut vm, vec![Value::int(7)], vec![(ready, Value::bool(true))]).unwrap();
+        assert_eq!(super::finish_tuple_slice(&mut vm, root, 1, 0, 1, 0).unwrap(), Value::unit());
+        assert!(super::finish_tuple_slice(&mut vm, root, 2, 0, 1, 0).is_err());
+        assert!(super::finish_tuple_slice(&mut vm, root, 1, 0, 2, 0).is_err());
+        assert!(super::finish_tuple_slice(&mut vm, Value::int(1), 0, 0, 0, 0).is_err());
+        assert!(super::finish_tuple_slice(&mut vm, Value::unit(), 1, 0, 0, 0).is_err());
+        assert_eq!(super::finish_tuple_slice(&mut vm, Value::unit(), 0, 0, 0, 0).unwrap(), Value::unit());
+        let view = super::finish_tuple_slice(&mut vm, root, 0, 0, 0, 1).unwrap();
+        assert!(super::finish_tuple_slice(&mut vm, view, 1, 0, 0, 0).is_err());
     }
 
     #[test]

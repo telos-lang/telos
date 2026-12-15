@@ -556,6 +556,24 @@ impl ExecutableCompatibilityV1 {
         )
     }
 
+    /// Schema 47 permits a checked call environment on a module-rest pack send.
+    pub fn current_v47(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(compilation_profile, native_anchors, primordial_roles, super::EXECUTABLE_SCHEMA_V47, super::PORTABLE_BYTECODE_ABI_V21)
+    }
+
+    /// Schema 46 carries scalar argument candidates under ABI 21.
+    pub fn current_v46(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(compilation_profile, native_anchors, primordial_roles, super::EXECUTABLE_SCHEMA_V46, super::PORTABLE_BYTECODE_ABI_V21)
+    }
+
     /// Schema 45 retires proper Pack identities and adds `160..=167` under portable bytecode ABI 21.
     pub fn current_v45(
         compilation_profile: CompilationProfileV1,

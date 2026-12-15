@@ -9,7 +9,7 @@ from universe.reflect.type_descriptor import TypeDescriptor
 fn scalar(_ value: Int, _ text: String) -> Int = (value, text)[0]
 
 /// @expect 42
-/// @expect(type) Int
+/// @expect.type Int
 let scalarResult = scalar(42, "unused")
 
 // Guaranteed presence does not require a single fixed coordinate.
@@ -18,11 +18,11 @@ fn guaranteed(_ value: (Int, *: String, ready: Bool)) -> String | Bool {
 }
 
 /// @expect true
-/// @expect(type) String | Bool
+/// @expect.type String | Bool
 let guaranteed0 = guaranteed((1, ready: true))
 
 /// @expect "a"
-/// @expect(type) String | Bool
+/// @expect.type String | Bool
 let guaranteed1 = guaranteed((2, "a", ready: false))
 
 // Slice coordinates compose without exposing a materialization boundary.

@@ -218,6 +218,10 @@ pub(crate) struct Compiler<'vm> {
     source_id: u32,
     /// Whether this compilation unit is a whole file or a single REPL cell.
     pub(crate) unit_kind: UnitKind,
+    /// Opt-in expectation instrumentation flag (false in ordinary compilation).
+    pub(crate) observe_expectations: bool,
+    /// Active expression ranges mapped to dense runtime observation site IDs.
+    pub(crate) observation_sites_by_range: BTreeMap<SourceRange, u32>,
     /// Optional semantic lowering projected from formal analysis.
     pub(crate) lowering: Option<std::sync::Arc<crate::modules::semantic_lowering::ModuleLoweringSemantics>>,
     /// Accepted inherent impl fragments indexed by their canonical target.
@@ -297,7 +301,15 @@ impl<'vm> Compiler<'vm> {
             static_const_scopes: vec![std::collections::HashSet::new()],
             global_static_constants: std::collections::HashSet::new(),
             predeclared_static_constants: std::collections::HashSet::new(),
+            observe_expectations: false,
+            observation_sites_by_range: BTreeMap::new(),
         }
+    }
+
+    /// Enables opt-in runtime expectation observation for the given expression ranges.
+    pub(crate) fn enable_observation_sites(&mut self, sites: BTreeMap<SourceRange, u32>) {
+        self.observe_expectations = true;
+        self.observation_sites_by_range = sites;
     }
 
     /// Reports whether `name` was declared as a static compile-time constant
@@ -1112,7 +1124,10 @@ impl<'vm> Compiler<'vm> {
                 // popped is an "unused" position (U-CORE-2): pass that
                 // through so a one-armed sacred conditional can skip its
                 // immediate `Some` wrap — see `compile_expr_want`.
-                self.compile_expr_want(expr, !emit_pop)?;
+                // When an active expectation observes this expression, demand
+                // the full value before `Pop`.
+                let observed = self.observe_expectations && self.observation_sites_by_range.contains_key(&expr.range());
+                self.compile_expr_want(expr, !emit_pop || observed)?;
                 if emit_pop {
                     // println!("[Compiler] Emitting Pop");
                     self.emit(Bytecode::Pop, range);

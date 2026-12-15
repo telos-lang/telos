@@ -17,6 +17,7 @@ pub const STATIC_VALUE_GRAPH_SCHEMA_V2: u32 = 2;
 pub const STATIC_VALUE_GRAPH_SCHEMA_V3: u32 = 3;
 pub const STATIC_VALUE_GRAPH_SCHEMA_V4: u32 = 4;
 pub const STATIC_VALUE_GRAPH_SCHEMA_V5: u32 = 5;
+pub const STATIC_VALUE_GRAPH_SCHEMA_V6: u32 = 6;
 
 macro_rules! graph_id {
     ($($name:ident),* $(,)?) => { $(
@@ -142,6 +143,23 @@ record!(
     }
 );
 
+// Native numeric endpoints are leaf payloads, not graph edges. Retain
+// canonical decimal Int and exact binary64 bits with independent tags.
+tagged!(#[derive(serde::Serialize)] StaticRangeBoundV1 {
+    0 => Int { decimal: String },
+    1 => Float { bits: u64 },
+});
+
+impl From<&telos_type_meta::range_value::StaticRangeBound> for StaticRangeBoundV1 {
+    fn from(bound: &telos_type_meta::range_value::StaticRangeBound) -> Self {
+        use telos_type_meta::range_value::StaticRangeBound;
+        match bound {
+            StaticRangeBound::Int(value) => Self::Int { decimal: value.to_string() },
+            StaticRangeBound::FloatBits(bits) => Self::Float { bits: *bits },
+        }
+    }
+}
+
 tagged!(#[derive(serde::Serialize)] StaticValueV1 limit max_static_values {
     0 => Unit,
     1 => Bool { value: bool },
@@ -172,6 +190,11 @@ tagged!(#[derive(serde::Serialize)] StaticValueV1 limit max_static_values {
     },
     16 => SelectorPattern { encoded: String },
     17 => TestCarrier { ty: ArtifactTypeId },
+    18 => Range {
+        lower: Option<StaticRangeBoundV1>,
+        upper: Option<StaticRangeBoundV1>,
+        inclusive: bool
+    },
 });
 
 record!(#[derive(serde::Serialize, Default)] StaticValueGraphV1 {
@@ -207,7 +230,7 @@ impl StaticValueGraphV1 {
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
-        out.write_u32(STATIC_VALUE_GRAPH_SCHEMA_V5);
+        out.write_u32(STATIC_VALUE_GRAPH_SCHEMA_V6);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -235,12 +258,16 @@ impl StaticValueGraphV1 {
             && schema != STATIC_VALUE_GRAPH_SCHEMA_V3
             && schema != STATIC_VALUE_GRAPH_SCHEMA_V4
             && schema != STATIC_VALUE_GRAPH_SCHEMA_V5
+            && schema != STATIC_VALUE_GRAPH_SCHEMA_V6
         {
             return Err(invalid("unsupported static-value graph schema"));
         }
         let graph = Self::read(&mut input)?;
         if schema >= STATIC_VALUE_GRAPH_SCHEMA_V4 && !graph.tuple_lanes.present {
             return Err(invalid("static-value graph V4 is missing Tuple lane authority"));
+        }
+        if schema < STATIC_VALUE_GRAPH_SCHEMA_V6 && graph.uses_range() {
+            return Err(invalid("native Range values require static-value graph schema V6"));
         }
         if schema < STATIC_VALUE_GRAPH_SCHEMA_V2 && graph.uses_bound_family() {
             return Err(invalid("static bound families require static-value graph schema V2"));
@@ -267,6 +294,10 @@ impl StaticValueGraphV1 {
 
     pub fn uses_selector_pattern(&self) -> bool {
         self.values.iter().any(|value| matches!(value, StaticValueV1::SelectorPattern { .. }))
+    }
+
+    pub fn uses_range(&self) -> bool {
+        self.values.iter().any(|value| matches!(value, StaticValueV1::Range { .. }))
     }
 
     pub fn uses_test_carrier(&self) -> bool {
@@ -418,6 +449,17 @@ impl StaticValueGraphV1 {
                 StaticValueV1::Int { decimal } => {
                     budget.text(decimal)?;
                     validate_decimal(decimal)?;
+                }
+                StaticValueV1::Range { lower, upper, inclusive } => {
+                    if *inclusive && upper.is_none() {
+                        return Err(malformed("inclusive static Range requires upper endpoint"));
+                    }
+                    for bound in [lower, upper].into_iter().flatten() {
+                        if let StaticRangeBoundV1::Int { decimal } = bound {
+                            budget.text(decimal)?;
+                            validate_decimal(decimal)?;
+                        }
+                    }
                 }
                 StaticValueV1::String { id } => check_index(id.0, self.strings.len(), "string")?,
                 StaticValueV1::Symbol { id } => check_index(id.0, self.symbols.len(), "symbol")?,
@@ -622,6 +664,7 @@ impl StaticValueGraphV1 {
                 | StaticValueV1::Char { .. }
                 | StaticValueV1::Int { .. }
                 | StaticValueV1::Float { .. }
+                | StaticValueV1::Range { .. }
                 | StaticValueV1::String { .. }
                 | StaticValueV1::Symbol { .. }
                 | StaticValueV1::SelectorPattern { .. } => {}
@@ -892,6 +935,11 @@ impl StaticValueGraphV1 {
                 StaticValueNode::Char(c) => StaticValueV1::Char { scalar: *c as u32 },
                 StaticValueNode::Int(i) => StaticValueV1::Int { decimal: i.to_string() },
                 StaticValueNode::FloatBits(bits) => StaticValueV1::Float { bits: *bits },
+                StaticValueNode::Range(range) => StaticValueV1::Range {
+                    lower: range.lower().map(StaticRangeBoundV1::from),
+                    upper: range.upper().map(StaticRangeBoundV1::from),
+                    inclusive: range.upper_inclusive(),
+                },
                 StaticValueNode::String(s) => {
                     let id = ArtifactStaticStringId(strings.len() as u32);
                     strings.push(s.to_string());
@@ -1058,6 +1106,22 @@ impl StaticValueGraphV1 {
                     StaticValueNode::Int(i)
                 }
                 StaticValueV1::Float { bits } => StaticValueNode::FloatBits(*bits),
+                StaticValueV1::Range { lower, upper, inclusive } => {
+                    let convert_bound = |bound: &StaticRangeBoundV1| -> Result<telos_type_meta::range_value::StaticRangeBound, ArtifactError> {
+                        match bound {
+                            StaticRangeBoundV1::Int { decimal } => {
+                                let value = decimal.parse::<StaticInt>().map_err(|_| invalid("invalid Range integer bound"))?;
+                                Ok(telos_type_meta::range_value::StaticRangeBound::Int(value))
+                            }
+                            StaticRangeBoundV1::Float { bits } => Ok(telos_type_meta::range_value::StaticRangeBound::FloatBits(*bits)),
+                        }
+                    };
+                    let lower = lower.as_ref().map(convert_bound).transpose()?;
+                    let upper = upper.as_ref().map(convert_bound).transpose()?;
+                    let range = telos_type_meta::range_value::StaticRange::try_new(lower, upper, *inclusive)
+                        .map_err(|err| invalid(err.to_string()))?;
+                    StaticValueNode::Range(Box::new(range))
+                }
                 StaticValueV1::String { id } => {
                     let s = self.strings.get(id.0 as usize).ok_or_else(|| invalid("invalid string id"))?;
                     StaticValueNode::String(s.as_str().into())

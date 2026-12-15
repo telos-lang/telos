@@ -9,22 +9,22 @@ fn buildTuple(_ xs: (*: String), _ fields: (**: Bool), _ key: Symbol) -> (
   (name: String, **: Bool), (**: String | Bool),
   (**: String | Bool), (name: String, **: Bool),
 ) {
-  /// @expect(type) (Int, *: String)
+  /// @expect.type (Int, *: String)
   let before = (42, *xs)
 
-  /// @expect(type) (*: String | Int)
+  /// @expect.type (*: String | Int)
   let after = (*xs, 42)
 
-  /// @expect(type) (name: String, **: Bool)
+  /// @expect.type (name: String, **: Bool)
   let labelBefore = (name: "A", **fields)
 
-  /// @expect(type) (**: String | Bool)
+  /// @expect.type (**: String | Bool)
   let labelAfter = (**fields, name: "B")
 
-  /// @expect(type) (**: String | Bool)
+  /// @expect.type (**: String | Bool)
   let computedBefore = ([key]: true, name: "C")
 
-  /// @expect(type) (name: String, **: Bool)
+  /// @expect.type (name: String, **: Bool)
   let computedAfter = (name: "D", [key]: false)
 
   return (before, after, labelBefore, labelAfter, computedBefore, computedAfter)
@@ -40,15 +40,15 @@ let positionalSource = (1, "a")
 let labeledSource = (ready: true, name: #n)
 
 /// @expect (1, "a", ready: true, name: #n)
-/// @expect(type) (Int, String, ready: Bool, name: Symbol)
+/// @expect.type (Int, String, ready: Bool, name: Symbol)
 let combined = (*positionalSource, **labeledSource)
 
 /// @expect (1, "a", ready: true, name: #n, extra: 2)
-/// @expect(type) (Int, String, ready: Bool, name: Symbol, extra: Int)
+/// @expect.type (Int, String, ready: Bool, name: Symbol, extra: Int)
 let completeExpansion = (***combined, extra: 2)
 
 fn independentLanes(_ xs: (*: String)) -> (*: String | Int, name: Symbol) {
-  /// @expect(type) (*: String | Int, name: Symbol)
+  /// @expect.type (*: String | Int, name: Symbol)
   let result = (*xs, 42, name: #n)
   return result
 }

@@ -14767,6 +14767,7 @@ impl SemanticWorkspaceSession {
                     }
                     _ => {
                         check_statement(&mut ctx, stmt);
+                        ctx.record_module_initializer_constant(stmt);
                     }
                 }
             }

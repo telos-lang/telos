@@ -244,6 +244,14 @@ impl ExecutableImageV1 {
         })
     }
 
+    pub fn requires_executable_schema_v47(&self) -> bool {
+        self.prototypes.iter().any(|prototype| prototype.has_checked_pack_call_environments())
+    }
+
+    pub fn requires_executable_schema_v46(&self) -> bool {
+        self.prototypes.iter().any(|prototype| prototype.send_sites.iter().any(|site| site.actual_scalar_arguments.is_some()))
+    }
+
     pub fn requires_executable_schema_v44(&self) -> bool {
         use super::prototype::PortableTupleOperationV1;
         self.prototypes.iter().any(|prototype| {
@@ -711,7 +719,7 @@ impl ExecutableImageV1 {
             super::EXECUTABLE_SCHEMA_V41 | super::EXECUTABLE_SCHEMA_V42 | super::EXECUTABLE_SCHEMA_V43 | super::EXECUTABLE_SCHEMA_V44 => {
                 self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V20
             }
-            super::EXECUTABLE_SCHEMA_V45 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V21,
+            super::EXECUTABLE_SCHEMA_V45 | super::EXECUTABLE_SCHEMA_V46 | super::EXECUTABLE_SCHEMA_V47 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V21,
             super::EXECUTABLE_SCHEMA_V22 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V12,
             _ => false,
         };
@@ -765,6 +773,12 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
             return Err(invalid("caller surfaces and specialized super sends require executable schema 14"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V47 && self.requires_executable_schema_v47() {
+            return Err(invalid("checked pack call environments require executable schema 47"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V46 && self.requires_executable_schema_v46() {
+            return Err(invalid("actual scalar argument candidates require executable schema 46"));
         }
         if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V44 && self.requires_executable_schema_v44() {
             return Err(invalid("executable image requires schema 44"));
@@ -1069,6 +1083,33 @@ impl ExecutableImageV1 {
                     }
                 }
             }
+            for site in &prototype.send_sites {
+                let Some(actual) = &site.actual_scalar_arguments else { continue };
+                let selector = match prototype.code.get(site.instruction as usize) {
+                    Some(PortableInstructionV1::Invoke { operand1, .. } | PortableInstructionV1::InvokeSpecialized { operand1, .. }) => *operand1,
+                    _ => return Err(invalid("actual scalar argument candidate is not attached to an ordinary send")),
+                };
+                let selector = prototype.constants.get(selector as usize)
+                    .and_then(|id| self.constants.get(id.0 as usize))
+                    .and_then(|constant| match constant {
+                        ConstantRecipeV1::Symbol { text } => telos_common::selector::Selector::try_decode_exact(text).ok(),
+                        _ => None,
+                    }).ok_or_else(|| invalid("actual scalar argument selector is absent or invalid"))?;
+                use telos_common::selector::{SelectorKind, SelectorSlot};
+                if selector.kind != SelectorKind::Method || selector.slots.len() != actual.contributions.len()
+                    || !selector.slots.iter().zip(&actual.contributions).all(|(physical, slot)| match physical {
+                        SelectorSlot::Positional => slot.label.is_none(),
+                        SelectorSlot::Label(label) => slot.label.as_deref() == Some(label.as_str()),
+                    })
+                {
+                    return Err(invalid("actual scalar argument labels disagree with selector"));
+                }
+                for recipe in actual.contributions.iter().filter_map(|slot| slot.recipe) {
+                    if semantic_pool.exact_value_types.get(recipe as usize).is_none() {
+                        return Err(invalid(format!("prototype row {index} scalar argument references absent recipe {recipe}")));
+                    }
+                }
+            }
             for site in prototype.send_sites.iter().filter_map(|site| site.tuple_at.as_ref()) {
                 for root in [site.receiver, site.key, site.payload, site.result] {
                     if semantic_pool.exact_value_types.get(root as usize).is_none() {
@@ -1165,6 +1206,27 @@ impl ExecutableImageV1 {
                         site.environment
                     )));
                 };
+                if let Some(PortableInstructionV1::InvokePack { base_name, kind, access }) = prototype.code.get(site.instruction as usize) {
+                    use super::instruction::{PortableAccessV1, PortableSendKindV1};
+                    use telos_type_meta::identity::StableDispatchSide;
+                    let source = self.source_maps.get(prototype.source.0 as usize).ok_or_else(|| invalid("checked pack source map is absent"))?;
+                    let base = prototype.constants.get(*base_name as usize)
+                        .and_then(|id| self.constants.get(id.0 as usize));
+                    let [binding] = environment.bindings.as_slice() else { return Err(invalid("checked pack environment must bind one complete lane")); };
+                    let valid_owner = matches!(&environment.callable.owner, StableCallableOwnerRef::Declaration(owner)
+                        if owner.is_module_behavior() && owner.module == source.module);
+                    let selector = telos_common::selector::Selector::try_decode_exact(environment.callable.selector.as_ref())
+                        .map_err(|_| invalid("checked pack declaration selector is invalid"))?;
+                    if *kind != PortableSendKindV1::Method || *access != PortableAccessV1::Ordinary
+                        || !valid_owner || environment.callable.side != StableDispatchSide::Instance
+                        || selector.kind != telos_common::selector::SelectorKind::Method || !selector.slots.is_empty()
+                        || !matches!((&selector.base, base), (telos_common::selector::SelectorBase::Named(name), Some(ConstantRecipeV1::Symbol { text })) if name == text)
+                        || !environment.conformance_slots.is_empty()
+                        || !matches!(&binding.parameter.owner, PortableTypeParameterOwnerV1::Callable { owner } if *owner == environment.callable)
+                    {
+                        return Err(invalid("checked pack environment is outside the local complete-rest profile"));
+                    }
+                }
                 if let Some(PortableInstructionV1::ConstructVariant { variant, .. }) = prototype.code.get(site.instruction as usize) {
                     let target = semantic_pool
                         .variant_targets
@@ -1649,6 +1711,8 @@ fn decode_inner(
             | super::EXECUTABLE_SCHEMA_V43
             | super::EXECUTABLE_SCHEMA_V44
             | super::EXECUTABLE_SCHEMA_V45
+            | super::EXECUTABLE_SCHEMA_V46
+            | super::EXECUTABLE_SCHEMA_V47
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }
