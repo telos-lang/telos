@@ -159,6 +159,8 @@ pub struct CheckedPackProjection {
 pub enum CheckedPackProducerProof {
     Literal(CheckedPackLiteral),
     Projection { root: ExpressionId, steps: Box<[CheckedPackProjection]> },
+    /// The actual initializer is a checked read of an immutable entry formal.
+    LocalAlias { initializer: ExpressionId },
 }
 
 pub const MAX_CHECKED_PACK_PROJECTION_DEPTH: usize = 16;
@@ -212,6 +214,15 @@ impl CheckedPackArguments {
                     { return false; }
                     child = step.expression;
                 }
+            }
+            if let Some(CheckedPackProducerProof::LocalAlias { initializer }) = &slot.proof {
+                let Some(init) = expressions.get(initializer) else { return false; };
+                if initializer.owner != call.owner || init.range.end > producer.range.start
+                    || !init.status.is_ready() || init.causal_invalidity != crate::checker::causal::CausalInvalidity::Clean
+                    || init.knowledge.ty() != producer.knowledge.ty()
+                    || init.binding_read.is_none() || producer.binding_read.is_none()
+                    || init.binding_read == producer.binding_read
+                { return false; }
             }
             match &slot.kind {
                 K::Labeled(label) if label.is_empty() || !labels.insert(label.as_ref()) => return false,

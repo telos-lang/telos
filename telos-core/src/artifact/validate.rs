@@ -13207,17 +13207,22 @@ class Compare {
 
     #[test]
     fn stable_tuple_checked_pack_attachment_and_producer_census() {
-        run_checked_pack_attachment_census(false);
+        run_checked_pack_attachment_census(false, false);
     }
 
     /// Exercise P7 directly: V47's portable image codec deliberately still
     /// rejects cross-module call environments until a schema is coordinated.
     #[test]
     fn stable_tuple_checked_pack_canonical_provider_flow() {
-        run_checked_pack_attachment_census(true);
+        run_checked_pack_attachment_census(true, false);
     }
 
-    fn run_checked_pack_attachment_census(cross_module: bool) {
+    #[test]
+    fn stable_tuple_checked_pack_immutable_local_alias() {
+        run_checked_pack_attachment_census(false, true);
+    }
+
+    fn run_checked_pack_attachment_census(cross_module: bool, local_alias: bool) {
         use telos_compiler_artifact::executable::instruction::{PortableInstructionV1 as I, PortableAccessV1, PortableSendKindV1};
         use telos_compiler_artifact::executable::compatibility::ExecutableCompatibilityV1;
         use telos_compiler_artifact::executable::module::{PortableLinkedReadV1, PortableModuleV1, PortableSourceMapV1};
@@ -13245,6 +13250,9 @@ class Probe {
     }
 }
 "# });
+        let source: Arc<str> = if local_alias {
+            Arc::from(source.replace("return complete(*p, **l)", "let saved = p\n        return complete(*saved, **l)"))
+        } else { source };
         let parsed = Arc::new(telos_ast::parse_source(&source, 0).unwrap());
         let snapshot = if cross_module {
             use telos_semantic::workspace::SemanticWorkspaceInput;
@@ -13289,7 +13297,7 @@ class Probe {
             source: SourceMapId(0), eager: false });
         image.source_maps.push(PortableSourceMapV1 { logical_uri: "universe://object.telos".into(), module: stable_module, line_starts: vec![0], source_span: None });
         image.constants = vec![ConstantRecipeV1::Symbol { text: "__module__".into() }, ConstantRecipeV1::Symbol { text: "complete".into() }];
-        let mut prototype = probe_prototype(vec![
+        let mut code = vec![
             I::ReserveScratchLocal { operand0: 4 },  // 0 receiver
             if cross_module { I::GetLinked { operand0: 0 } } else { I::GetGlobal { operand0: 0 } },
             I::SetLocal { operand0: 4 },
@@ -13319,16 +13327,46 @@ class Probe {
             I::ReleaseScratchLocal { operand0: 5 },
             I::ReleaseScratchLocal { operand0: 4 },
             I::Return {},
-        ]);
+        ];
+        let offset = if local_alias { 4 } else { 0 };
+        if local_alias {
+            // The source compiler evaluates the initializer, reserves the
+            // name slot, copies the value, and discards the expression copy.
+            for op in &mut code {
+                match op {
+                    I::ReserveScratchLocal { operand0 } | I::ReleaseScratchLocal { operand0 }
+                    | I::SetLocal { operand0 } | I::GetLocal { operand0 } if *operand0 >= 4 => *operand0 += 1,
+                    _ => {}
+                }
+            }
+            code[9] = I::GetLocal { operand0: 4 };
+            code.splice(0..0, [
+                I::GetLocal { operand0: 1 },
+                I::ReserveScratchLocal { operand0: 4 },
+                I::SetLocal { operand0: 4 },
+                I::Pop {},
+            ]);
+        }
+        let mut prototype = probe_prototype(code);
         prototype.owner = PrototypeOwnerV1::Callable { callable: to_stable_callable(owner) };
         prototype.arity = 3;
         prototype.parameters.fixed_positionals = 3;
-        prototype.max_slots = 10;
+        prototype.max_slots = if local_alias { 11 } else { 10 };
         prototype.constants = vec![ConstantId(0), ConstantId(1)];
-        prototype.spans[9] = span(&analysis.expressions[&shape.contributions[0].producer]);
-        prototype.spans[20] = span(&analysis.expressions[&shape.contributions[1].producer]);
-        prototype.spans[25] = span(call);
-        prototype.resolved_call_environments.push(PortableResolvedCallEnvironmentSiteV1 { instruction: 25, environment: 0 });
+        if local_alias {
+            use telos_semantic::caller_contract::CheckedPackProducerProof as P;
+            let Some(P::LocalAlias { initializer }) = &shape.contributions[0].proof else { panic!("missing local alias producer evidence"); };
+            let read = &analysis.expressions[&shape.contributions[0].producer];
+            let binding = &analysis.bindings[&read.binding_read.unwrap()];
+            prototype.spans[0] = span(&analysis.expressions[initializer]);
+            let declaration = SpanV1 { start: binding.range.start as u64, end: binding.range.end as u64 };
+            prototype.spans[1] = declaration.clone();
+            prototype.spans[2] = declaration;
+        }
+        prototype.spans[9 + offset] = span(&analysis.expressions[&shape.contributions[0].producer]);
+        prototype.spans[20 + offset] = span(&analysis.expressions[&shape.contributions[1].producer]);
+        prototype.spans[25 + offset] = span(call);
+        prototype.resolved_call_environments.push(PortableResolvedCallEnvironmentSiteV1 { instruction: (25 + offset) as u32, environment: 0 });
         let projects = telos_modules::ProjectUniverse::new();
         let mut exporter = telos_semantic::metadata::export::MetadataExporter::new(
             &snapshot.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic,
@@ -13350,6 +13388,21 @@ class Probe {
         image.prototypes.push(prototype);
         image.semantic_pools.push(pool);
         validate_checked_pack_call_environments(&image, &snapshot).expect("valid checked pack attachment and producer flow");
+        if local_alias {
+            for mutation in 0..4 {
+                let mut changed = image.clone();
+                let proto = &mut changed.prototypes[0];
+                match mutation {
+                    0 => proto.code[0] = I::GetLocal { operand0: 2 }, // forged initializer
+                    1 => proto.code[9 + offset] = I::GetLocal { operand0: 1 }, // bypass exact alias
+                    2 => proto.code[9 + offset] = I::GetLocal { operand0: 2 }, // same-typed spare
+                    3 => proto.spans[0] = proto.spans[9 + offset].clone(), // forged producer span
+                    _ => unreachable!(),
+                }
+                assert!(validate_checked_pack_call_environments(&changed, &snapshot).is_err(), "alias mutation {mutation} admitted");
+            }
+            return;
+        }
         for mutation in 0..if cross_module { 14 } else { 11 } {
             let mut changed = image.clone();
             let proto = &mut changed.prototypes[0];

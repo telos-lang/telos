@@ -1426,6 +1426,27 @@ pub(crate) fn check_let_binding(ctx: &mut CheckingContext<'_>, binding: LetBindi
         val_typed.expression_id.and_then(|id| ctx.explanation_for_expression(id)),
         val_typed.local_type.clone(),
     );
+    // Stage only a simple immutable alias of an actual immutable formal.
+    // Arbitrary expressions, patterns, mutable storage and nested closure
+    // activation do not establish this producer profile.
+    if let Some(id) = inserted_binding
+        && matches!(binding.kind, BindingKind::Let)
+        && matches!(binding.pattern, Pattern::Name { .. })
+        && matches!(binding.value, Some(Expr::Var { .. }))
+        && ctx.closure_capture_depth() == 0
+        && val_typed.status.is_ready()
+        && causal_invalidity == CausalInvalidity::Clean
+        && let Some(initializer) = val_typed.expression_id
+        && let Some(source) = ctx.expressions.get(&initializer)
+        && let Some(parameter) = source.binding_read.and_then(|id| ctx.flow.bindings.get(&id))
+        && !parameter.mutable
+        && parameter.parameter.as_ref().is_some_and(|p| ctx.current_callable.as_ref() == Some(&p.callable))
+        && source.knowledge.ty().is_some()
+        && source.knowledge.ty() == parameter.declared_type()
+        && source.knowledge.ty() == final_bound_knowledge.ty()
+    {
+        ctx.checked_pack_local_aliases.insert(id, initializer);
+    }
     if let Some(binding_id) = inserted_binding
         && let Some(relation) = checked_case_result_binding(ctx, binding, binding_id, init_state, &final_bound_knowledge, &val_typed, causal_invalidity)
     {

@@ -11262,6 +11262,13 @@ fn checked_pack_producer_proof(ctx: &CheckingContext<'_>, expr: &Expr) -> Option
         _ => None,
     };
     if let Some(literal) = literal { return Some(P::Literal(literal)); }
+    if matches!(expr, Expr::Var { .. }) && ctx.closure_capture_depth() == 0 {
+        let read = ctx.expressions.get(&ctx.expression_id_for_static_range(expr.range())?)?;
+        let binding = read.binding_read?;
+        if ctx.binding_is_live(binding) && let Some(initializer) = ctx.checked_pack_local_aliases.get(&binding) {
+            return Some(P::LocalAlias { initializer: *initializer });
+        }
+    }
     let mut current = expr;
     let mut steps = Vec::new();
     loop {

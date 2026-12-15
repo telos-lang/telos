@@ -3502,6 +3502,9 @@ fn hash_expression_analysis(
                 "checked-pack-producer-v1".hash(hasher);
                 match proof {
                     P::Literal(literal) => { 0u8.hash(hasher); literal.hash(hasher); }
+                    P::LocalAlias { initializer } => {
+                        2u8.hash(hasher); initializer.local.hash(hasher);
+                    }
                     P::Projection { root, steps } => {
                         1u8.hash(hasher);
                         root.local.hash(hasher);

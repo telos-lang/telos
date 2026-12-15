@@ -13,6 +13,8 @@ use telos_type_meta::identity::StableCallableRef;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Origin {
     Binding(BindingId),
+    // An immutable local initialized by one independently proved formal read.
+    LocalAlias(BindingId, usize),
     Reserved(BindingId),
     Scratch,
     ScratchValue(usize),
@@ -431,6 +433,24 @@ impl TupleFlow {
                 return scalar_literal_type(image, prototype, producer, &snapshot.store, expr)
                     && exact_pack_literal(image, prototype, producer, literal);
             }
+            Some(P::LocalAlias { initializer }) => {
+                let Some(read) = body.analysis.expressions.get(&root) else { return false; };
+                let Some(binding) = read.binding_read.and_then(|id| body.analysis.bindings.get(&id)) else { return false; };
+                let Some(init) = body.analysis.expressions.get(initializer) else { return false; };
+                let Some(Op::GetLocal { operand0 } | Op::GetLocalChecked { operand0, .. }) = prototype.code.get(producer) else { return false; };
+                let Some(Exact(Origin::LocalAlias(actual, init_ip))) = self.states.get(producer).and_then(|s| s.as_ref())
+                    .and_then(|s| s.values.get(*operand0 as usize)) else { return false; };
+                return *actual == binding.binding
+                    && !binding.mutable && binding.parameter.is_none() && binding.version == 0
+                    && binding.initialization == telos_semantic::checker::flow::InitializationState::DefinitelyInitialized
+                    && binding.causal_invalidity == telos_semantic::checker::causal::CausalInvalidity::Clean
+                    && matches!(body.analysis.binding_origins.get(&binding.binding), Some(telos_semantic::checker::analysis::CallableBindingOrigin::BodyLocal))
+                    && binding.range.end <= init.range.start && init.range.end <= read.range.start
+                    && binding.current.ty() == read.knowledge.ty()
+                    && init.knowledge.ty() == read.knowledge.ty()
+                    && self.expression(*init_ip) == Some(*initializer)
+                    && scalar_parameter_source_matches(body.analysis, body.signature, init);
+            }
             Some(P::Projection { root: leaf, steps }) => {
                 if steps.is_empty() || steps.len() > telos_semantic::caller_contract::MAX_CHECKED_PACK_PROJECTION_DEPTH { return false; }
                 for (index, step) in steps.iter().enumerate().rev() {
@@ -522,6 +542,18 @@ impl TupleFlow {
             },
         };
 
+        // Restrict the new checked-pack authority to noncaptured frame cells.
+        // A previous closure can otherwise mutate a slot through a live alias.
+        let mut captured_slots = BTreeSet::new();
+        if prototype.has_checked_pack_call_environments() {
+            children.for_each_child(image, index, |_, child| {
+                for capture in &child.upvalues {
+                    if let UpvalueCaptureV1::Local(slot) = capture {
+                        captured_slots.insert(*slot as usize);
+                    }
+                }
+            });
+        }
         let mut entry = vec![Unknown; prototype_entry_slots(index, prototype)?];
         match prototype.owner {
             PrototypeOwnerV1::Callable { .. } => {
@@ -544,6 +576,7 @@ impl TupleFlow {
                             continue;
                         }
                         let n = parameter.index as usize;
+                        if captured_slots.contains(&(n + 1)) { continue; }
                         if let Some(slot) = entry.get_mut(n + 1)
                             && let Some(formal) = signature.parameters.get(n)
                             && formal.id == *parameter
@@ -722,6 +755,7 @@ impl TupleFlow {
             let span = &prototype.spans[ip];
             let declaration = declarations.get(&(span.start, span.end)).copied().flatten();
             let result = match prototype.code[ip] {
+                Op::ReserveScratchLocal { operand0 } if captured_slots.contains(&(operand0 as usize)) => None,
                 Op::ReserveScratchLocal { .. } => declaration.map(|id| Exact(Origin::Reserved(id)))
                     .or_else(|| prototype.has_checked_pack_call_environments().then_some(Exact(Origin::Scratch))),
                 Op::SetLocal { operand0 } => {
@@ -749,7 +783,15 @@ impl TupleFlow {
                             if expression(producer).is_some_and(|init| {
                                 init.range.start >= binding.range.end && binding.declared_type().is_none_or(|ty| init.knowledge.ty() == Some(ty))
                             }) {
-                                Exact(Origin::Binding(actual))
+                                if prototype.has_checked_pack_call_environments()
+                                    && !captured_slots.contains(&slot) && !binding.mutable && binding.parameter.is_none()
+                                    && expression(producer).is_some_and(|init| scalar_parameter_source_matches(analysis, signature, init))
+                                    && matches!(prototype.code.get(producer), Some(Op::GetLocal { .. } | Op::GetLocalChecked { .. }))
+                                {
+                                    Exact(Origin::LocalAlias(actual, producer))
+                                } else {
+                                    Exact(Origin::Binding(actual))
+                                }
                             } else {
                                 Unknown
                             }
@@ -769,7 +811,7 @@ impl TupleFlow {
                         (ProvenanceFact::Conflict, _, _) if pattern_binding().is_some() => Exact(Origin::Binding(pattern_binding().unwrap())),
                         (Exact(Origin::Binding(actual)), _, _) if pattern_binding() == Some(*actual) => Exact(Origin::Binding(*actual)),
                         (Exact(Origin::Receiver), _, _) if strict_reads => return Err(fail(ip, "immutable slot overwritten")),
-                        (Exact(Origin::Binding(id)), _, _) if strict_reads && analysis.bindings.get(id).is_some_and(|b| !b.mutable) => {
+                        (Exact(Origin::Binding(id) | Origin::LocalAlias(id, _)), _, _) if strict_reads && analysis.bindings.get(id).is_some_and(|b| !b.mutable) => {
                             return Err(fail(ip, "immutable slot overwritten"));
                         }
                         _ => Unknown,
@@ -782,7 +824,8 @@ impl TupleFlow {
                         (None, Some(Exact(Origin::ScratchValue(producer)))) if prototype.has_checked_pack_call_environments() =>
                             Some(Exact(Origin::Produced(*producer))),
                         (Some(id), Some(Exact(Origin::Binding(actual)))) if id == *actual => Some(Exact(Origin::Produced(ip))),
-                        (Some(id), Some(Exact(Origin::Binding(_) | Origin::Receiver)))
+                        (Some(id), Some(Exact(Origin::LocalAlias(actual, _)))) if id == *actual => Some(Exact(Origin::Produced(ip))),
+                        (Some(id), Some(Exact(Origin::Binding(_) | Origin::LocalAlias(_, _) | Origin::Receiver)))
                             if strict_reads && analysis.bindings.get(&id).is_some_and(|b| !b.mutable) =>
                         {
                             return Err(fail(ip, "local does not identify the checked immutable binding"));
@@ -794,7 +837,8 @@ impl TupleFlow {
                     let captured = activation.upvalues.get(usize::from(operand0));
                     match (expression(ip).and_then(|e| e.binding_read), captured) {
                         (Some(id), Some(Exact(Origin::Binding(actual)))) if id == *actual => Some(Exact(Origin::Produced(ip))),
-                        (Some(id), Some(Exact(Origin::Binding(_) | Origin::Receiver)))
+                        (Some(id), Some(Exact(Origin::LocalAlias(actual, _)))) if id == *actual => Some(Exact(Origin::Produced(ip))),
+                        (Some(id), Some(Exact(Origin::Binding(_) | Origin::LocalAlias(_, _) | Origin::Receiver)))
                             if strict_reads && analysis.bindings.get(&id).is_some_and(|b| !b.mutable) =>
                         {
                             return Err(fail(ip, "upvalue does not identify the checked immutable binding"));

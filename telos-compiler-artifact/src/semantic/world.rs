@@ -2708,6 +2708,7 @@ record!(CallableCheckedPackProjectionV1 {
 tagged!(CallableCheckedPackProducerProofV1 {
     0 => Literal { literal: CallableCheckedPackLiteralV1 },
     1 => Projection { root: u32, steps: Vec<CallableCheckedPackProjectionV1> },
+    2 => LocalAlias { initializer: u32 },
 });
 /// V74 extension. V73 rows with no evidence retain their original encoding.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -7932,6 +7933,26 @@ fn validate_callable_checked_pack_arguments(
                         _ => true,
                     };
                     if !valid { return Err(invalid("noncanonical checked literal payload")); }
+                }
+                Some(P::LocalAlias { initializer }) => {
+                    let init = checked(*initializer)?;
+                    let binding = producer.binding_read.and_then(|id| analysis.bindings.get(id as usize));
+                    let source = init.binding_read.and_then(|id| analysis.bindings.get(id as usize));
+                    let (Some(binding), Some(source)) = (binding, source) else {
+                        return Err(invalid("checked pack alias lacks binding identity"));
+                    };
+                    let TypeKnowledgeV1::Known { ty, .. } = producer.knowledge else { unreachable!("checked knowledge"); };
+                    if binding.mutable || binding.parameter.is_some() || binding.version != 0
+                        || !matches!(binding.authority, CallableBindingAuthorityV1::BodyLocalSource { .. })
+                        || !matches!(binding.initialization, CallableInitializationStateV1::DefinitelyInitialized)
+                        || !matches!(binding.causal_invalidity, CallableCausalInvalidityV1::Clean)
+                        || source.mutable || source.parameter.as_ref().is_none_or(|p| p.callable != *analysis.callable)
+                        || source.ordinal == binding.ordinal
+                        || binding.range.end > init.range.start || init.range.end > producer.range.start
+                        || !matches!(init.knowledge, TypeKnowledgeV1::Known { ty: actual, .. } if actual == ty)
+                        || !matches!(binding.current, TypeKnowledgeV1::Known { ty: actual, .. } if actual == ty)
+                        || source.contract.as_ref().is_none_or(|contract| contract.ty != ty)
+                    { return Err(invalid("invalid checked pack local alias")); }
                 }
                 Some(P::Projection { root, steps }) => {
                     if steps.is_empty() || steps.len() > 16 || steps.last().map(|step| step.expression) != Some(slot.producer)
