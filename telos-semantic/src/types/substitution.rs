@@ -2,6 +2,7 @@
 
 use super::application::TypeApplicationError;
 use super::id::{KindId, RecordRowId, TypeId, TypeParameterId};
+use super::outcome::{DiscoveryControl, DiscoveryStop};
 use super::parameter::{GenericConstraint, TypeTerm};
 use super::row::{AnonymousRecordRemainder, RecordRowField, RecordRowTail, SurfaceRowTail};
 use super::store::{
@@ -31,10 +32,45 @@ pub enum TypeSubstitutionError {
     StaticData(#[from] StaticDataFormationError),
 }
 
+/// Formation failure and operational interruption are independent outcomes.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum ControlledSubstitutionError {
+    Formation(TypeSubstitutionError),
+    Stopped(DiscoveryStop),
+}
+
+impl From<DiscoveryStop> for ControlledSubstitutionError {
+    fn from(stop: DiscoveryStop) -> Self {
+        Self::Stopped(stop)
+    }
+}
+impl From<TypeSubstitutionError> for ControlledSubstitutionError {
+    fn from(error: TypeSubstitutionError) -> Self {
+        Self::Formation(error)
+    }
+}
+impl From<PackFormationError> for ControlledSubstitutionError {
+    fn from(error: PackFormationError) -> Self {
+        TypeSubstitutionError::from(error).into()
+    }
+}
+impl From<TypeApplicationError> for ControlledSubstitutionError {
+    fn from(error: TypeApplicationError) -> Self {
+        TypeSubstitutionError::from(error).into()
+    }
+}
+impl From<StaticDataFormationError> for ControlledSubstitutionError {
+    fn from(error: StaticDataFormationError) -> Self {
+        TypeSubstitutionError::from(error).into()
+    }
+}
+
 #[derive(Default)]
 struct TypeSubstitutionMemo {
-    types: HashMap<TypeId, TypeId>,
-    rows: HashMap<RecordRowId, RecordRowId>,
+    // Controlled reuse requires the same absolute depth and reconstruction
+    // policy. Compatibility callers retain the original shared cache.
+    types: HashMap<(TypeId, u64, bool), TypeId>,
+    rows: HashMap<(RecordRowId, u64), RecordRowId>,
 }
 
 impl TypeSubstitution {
@@ -126,14 +162,33 @@ impl TypeSubstitution {
     /// substitution. Unlike recursive lookup, this preserves simultaneous
     /// substitution semantics (including parameter permutations).
     pub fn specialize_bindings(&self, store: &mut TypeStore, later: &Self) -> Result<Self, TypeSubstitutionError> {
+        match self.specialize_bindings_controlled(store, later, &mut DiscoveryControl::unbounded(), 0, &mut 0) {
+            Ok(result) => Ok(result),
+            Err(ControlledSubstitutionError::Formation(error)) => Err(error),
+            Err(ControlledSubstitutionError::Stopped(_)) => unreachable!("unbounded specialization cannot stop"),
+        }
+    }
+
+    pub(crate) fn specialize_bindings_controlled(
+        &self,
+        store: &mut TypeStore,
+        later: &Self,
+        control: &mut DiscoveryControl<'_>,
+        depth: u64,
+        peak: &mut u16,
+    ) -> Result<Self, ControlledSubstitutionError> {
+        control.poll()?;
         let mut result = Self::new();
         for (&parameter, &term) in self.bindings.iter() {
-            let specialized = later.try_apply(store, term)?;
+            control.step()?;
+            let specialized = later.try_apply_controlled(store, term, control, depth, peak)?;
             result.bind_classified_term(store, parameter, specialized);
         }
         for (&parameter, &value) in self.value_bindings.iter() {
+            control.step()?;
             result.bind_value(parameter, value);
         }
+        control.poll()?;
         Ok(result)
     }
 
@@ -166,8 +221,38 @@ impl TypeSubstitution {
         if self.is_empty() {
             return Ok(ty);
         }
-        let mut memo = TypeSubstitutionMemo::default();
-        self.try_apply_with_arena_memo(store, arena, ty, &mut memo)
+        match self.try_apply_with_arena_memo(
+            store,
+            arena,
+            ty,
+            &mut TypeSubstitutionMemo::default(),
+            &mut DiscoveryControl::unbounded(),
+            0,
+            &mut 0,
+        ) {
+            Ok(result) => Ok(result),
+            Err(ControlledSubstitutionError::Formation(error)) => Err(error),
+            Err(ControlledSubstitutionError::Stopped(_)) => unreachable!("unbounded substitution cannot stop"),
+        }
+    }
+
+    /// Apply checked substitution under an enclosing proof's resource
+    /// authority. A stopped reconstruction never returns a partial result.
+    pub(crate) fn try_apply_controlled(
+        &self,
+        store: &mut TypeStore,
+        ty: TypeId,
+        control: &mut DiscoveryControl<'_>,
+        depth: u64,
+        peak: &mut u16,
+    ) -> Result<TypeId, ControlledSubstitutionError> {
+        control.poll()?;
+        if self.is_empty() {
+            return Ok(ty);
+        }
+        store.with_active_lambda_arena(|store, arena| {
+            self.try_apply_with_arena_memo(store, arena, ty, &mut TypeSubstitutionMemo::default(), control, depth, peak)
+        })
     }
 
     fn try_apply_with_arena_memo(
@@ -176,11 +261,16 @@ impl TypeSubstitution {
         arena: &mut TypeLambdaArena,
         ty: TypeId,
         memo: &mut TypeSubstitutionMemo,
-    ) -> Result<TypeId, TypeSubstitutionError> {
+        control: &mut DiscoveryControl<'_>,
+        depth: u64,
+        peak: &mut u16,
+    ) -> Result<TypeId, ControlledSubstitutionError> {
+        control.enter(depth, peak)?;
+        let memo_key = (ty, if control.is_metered() { depth } else { 0 }, control.is_metered());
         if self.is_empty() {
             return Ok(ty);
         }
-        if let Some(&cached) = memo.types.get(&ty) {
+        if let Some(&cached) = memo.types.get(&memo_key) {
             #[cfg(feature = "perf-observability")]
             telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionSubtreesSkipped, 1);
             return Ok(cached);
@@ -198,7 +288,7 @@ impl TypeSubstitution {
                 } else {
                     ty
                 };
-                memo.types.insert(ty, result);
+                memo.types.insert(memo_key, result);
                 return Ok(result);
             }
             TypeData::ConstInt(_)
@@ -212,7 +302,7 @@ impl TypeSubstitution {
             | TypeData::ClassObject { .. }
             | TypeData::TypeForm(_)
             | TypeData::BoundType(_) => {
-                memo.types.insert(ty, ty);
+                memo.types.insert(memo_key, ty);
                 return Ok(ty);
             }
             _ => {}
@@ -220,8 +310,8 @@ impl TypeSubstitution {
 
         let result = match store.get(ty).clone() {
             TypeData::CompleteTypePack { positionals, labeled } => {
-                let new_pos = self.try_apply_with_arena_memo(store, arena, positionals, memo)?;
-                let new_lab = self.try_apply_with_arena_memo(store, arena, labeled, memo)?;
+                let new_pos = self.try_apply_with_arena_memo(store, arena, positionals, memo, control, depth + 1, peak)?;
+                let new_lab = self.try_apply_with_arena_memo(store, arena, labeled, memo, control, depth + 1, peak)?;
                 if new_pos == positionals && new_lab == labeled {
                     ty
                 } else {
@@ -234,7 +324,7 @@ impl TypeSubstitution {
                 let mut changed = false;
                 let mut new_segments = Vec::with_capacity(segments.len());
                 for &segment in segments.iter() {
-                    let next = self.try_apply_with_arena_memo(store, arena, segment, memo)?;
+                    let next = self.try_apply_with_arena_memo(store, arena, segment, memo, control, depth + 1, peak)?;
                     changed |= next != segment;
                     new_segments.push(next);
                 }
@@ -250,7 +340,7 @@ impl TypeSubstitution {
                 let mut changed = false;
                 let mut new_segments = Vec::with_capacity(segments.len());
                 for &segment in segments.iter() {
-                    let next = self.try_apply_with_arena_memo(store, arena, segment, memo)?;
+                    let next = self.try_apply_with_arena_memo(store, arena, segment, memo, control, depth + 1, peak)?;
                     changed |= next != segment;
                     new_segments.push(next);
                 }
@@ -267,23 +357,26 @@ impl TypeSubstitution {
                 let arguments = term
                     .arguments
                     .iter()
-                    .map(|argument| match argument {
-                        super::store::StaticArgument::Term(argument) => {
-                            if let TypeData::Parameter(param_id) = store.get(*argument)
-                                && let Some(&value) = self.value_bindings.get(param_id)
-                            {
-                                changed = true;
-                                return Ok(super::store::StaticArgument::Value(value));
+                    .map(|argument| {
+                        control.step()?;
+                        match argument {
+                            super::store::StaticArgument::Term(argument) => {
+                                if let TypeData::Parameter(param_id) = store.get(*argument)
+                                    && let Some(&value) = self.value_bindings.get(param_id)
+                                {
+                                    changed = true;
+                                    return Ok(super::store::StaticArgument::Value(value));
+                                }
+                                let next = self.try_apply_with_arena_memo(store, arena, *argument, memo, control, depth + 1, peak)?;
+                                changed |= next != *argument;
+                                Ok(super::store::StaticArgument::Term(next))
                             }
-                            let next = self.try_apply_with_arena_memo(store, arena, *argument, memo)?;
-                            changed |= next != *argument;
-                            Ok(super::store::StaticArgument::Term(next))
+                            super::store::StaticArgument::RecordRow(row) => Ok(super::store::StaticArgument::RecordRow(*row)),
+                            super::store::StaticArgument::DynamicType => Ok(super::store::StaticArgument::DynamicType),
+                            super::store::StaticArgument::Value(value) => Ok(super::store::StaticArgument::Value(*value)),
                         }
-                        super::store::StaticArgument::RecordRow(row) => Ok(super::store::StaticArgument::RecordRow(*row)),
-                        super::store::StaticArgument::DynamicType => Ok(super::store::StaticArgument::DynamicType),
-                        super::store::StaticArgument::Value(value) => Ok(super::store::StaticArgument::Value(*value)),
                     })
-                    .collect::<Result<Vec<_>, TypeSubstitutionError>>()?;
+                    .collect::<Result<Vec<_>, ControlledSubstitutionError>>()?;
                 if !changed {
                     ty
                 } else {
@@ -293,8 +386,8 @@ impl TypeSubstitution {
                 }
             }
             TypeData::TupleFromPacks { positionals, labeled } => {
-                let new_pos = self.try_apply_with_arena_memo(store, arena, positionals, memo)?;
-                let new_lab = self.try_apply_with_arena_memo(store, arena, labeled, memo)?;
+                let new_pos = self.try_apply_with_arena_memo(store, arena, positionals, memo, control, depth + 1, peak)?;
+                let new_lab = self.try_apply_with_arena_memo(store, arena, labeled, memo, control, depth + 1, peak)?;
                 if new_pos == positionals && new_lab == labeled {
                     ty
                 } else {
@@ -308,9 +401,9 @@ impl TypeSubstitution {
                 labeled,
                 return_type,
             } => {
-                let new_pos = self.try_apply_with_arena_memo(store, arena, positionals, memo)?;
-                let new_lab = self.try_apply_with_arena_memo(store, arena, labeled, memo)?;
-                let new_ret = self.try_apply_with_arena_memo(store, arena, return_type, memo)?;
+                let new_pos = self.try_apply_with_arena_memo(store, arena, positionals, memo, control, depth + 1, peak)?;
+                let new_lab = self.try_apply_with_arena_memo(store, arena, labeled, memo, control, depth + 1, peak)?;
+                let new_ret = self.try_apply_with_arena_memo(store, arena, return_type, memo, control, depth + 1, peak)?;
                 if new_pos == positionals && new_lab == labeled && new_ret == return_type {
                     ty
                 } else {
@@ -320,31 +413,34 @@ impl TypeSubstitution {
                 }
             }
             TypeData::Applied { origin, arguments } => {
-                let subst_origin = self.try_apply_with_arena_memo(store, arena, origin, memo)?;
+                let subst_origin = self.try_apply_with_arena_memo(store, arena, origin, memo, control, depth + 1, peak)?;
                 let mut changed = subst_origin != origin;
                 let subst_args = arguments
                     .iter()
-                    .map(|argument| match argument {
-                        super::store::StaticArgument::Term(argument) => {
-                            if let TypeData::Parameter(param_id) = store.get(*argument)
-                                && let Some(&value) = self.value_bindings.get(param_id)
-                            {
-                                changed = true;
-                                return Ok(super::store::StaticArgument::Value(value));
+                    .map(|argument| {
+                        control.step()?;
+                        match argument {
+                            super::store::StaticArgument::Term(argument) => {
+                                if let TypeData::Parameter(param_id) = store.get(*argument)
+                                    && let Some(&value) = self.value_bindings.get(param_id)
+                                {
+                                    changed = true;
+                                    return Ok(super::store::StaticArgument::Value(value));
+                                }
+                                let next = self.try_apply_with_arena_memo(store, arena, *argument, memo, control, depth + 1, peak)?;
+                                changed |= next != *argument;
+                                Ok(super::store::StaticArgument::Term(next))
                             }
-                            let next = self.try_apply_with_arena_memo(store, arena, *argument, memo)?;
-                            changed |= next != *argument;
-                            Ok(super::store::StaticArgument::Term(next))
+                            super::store::StaticArgument::RecordRow(row) => {
+                                let next = self.apply_record_row_with_arena_memo(store, arena, *row, memo, control, depth + 1, peak)?;
+                                changed |= next != *row;
+                                Ok(super::store::StaticArgument::RecordRow(next))
+                            }
+                            super::store::StaticArgument::DynamicType => Ok(super::store::StaticArgument::DynamicType),
+                            super::store::StaticArgument::Value(value) => Ok(super::store::StaticArgument::Value(*value)),
                         }
-                        super::store::StaticArgument::RecordRow(row) => {
-                            let next = self.apply_record_row_with_arena_memo(store, arena, *row, memo);
-                            changed |= next != *row;
-                            Ok(super::store::StaticArgument::RecordRow(next))
-                        }
-                        super::store::StaticArgument::DynamicType => Ok(super::store::StaticArgument::DynamicType),
-                        super::store::StaticArgument::Value(value) => Ok(super::store::StaticArgument::Value(*value)),
                     })
-                    .collect::<Result<Vec<_>, TypeSubstitutionError>>()?;
+                    .collect::<Result<Vec<_>, ControlledSubstitutionError>>()?;
                 if !changed {
                     ty
                 } else {
@@ -361,27 +457,30 @@ impl TypeSubstitution {
                 let mut changed = false;
                 let arguments = arguments
                     .iter()
-                    .map(|argument| match argument {
-                        super::store::StaticArgument::Term(argument) => {
-                            if let TypeData::Parameter(param_id) = store.get(*argument)
-                                && let Some(&value) = self.value_bindings.get(param_id)
-                            {
-                                changed = true;
-                                return Ok(super::store::StaticArgument::Value(value));
+                    .map(|argument| {
+                        control.step()?;
+                        match argument {
+                            super::store::StaticArgument::Term(argument) => {
+                                if let TypeData::Parameter(param_id) = store.get(*argument)
+                                    && let Some(&value) = self.value_bindings.get(param_id)
+                                {
+                                    changed = true;
+                                    return Ok(super::store::StaticArgument::Value(value));
+                                }
+                                let next = self.try_apply_with_arena_memo(store, arena, *argument, memo, control, depth + 1, peak)?;
+                                changed |= next != *argument;
+                                Ok(super::store::StaticArgument::Term(next))
                             }
-                            let next = self.try_apply_with_arena_memo(store, arena, *argument, memo)?;
-                            changed |= next != *argument;
-                            Ok(super::store::StaticArgument::Term(next))
+                            super::store::StaticArgument::RecordRow(row) => {
+                                let next = self.apply_record_row_with_arena_memo(store, arena, *row, memo, control, depth + 1, peak)?;
+                                changed |= next != *row;
+                                Ok(super::store::StaticArgument::RecordRow(next))
+                            }
+                            super::store::StaticArgument::DynamicType => Ok(super::store::StaticArgument::DynamicType),
+                            super::store::StaticArgument::Value(value) => Ok(super::store::StaticArgument::Value(*value)),
                         }
-                        super::store::StaticArgument::RecordRow(row) => {
-                            let next = self.apply_record_row_with_arena_memo(store, arena, *row, memo);
-                            changed |= next != *row;
-                            Ok(super::store::StaticArgument::RecordRow(next))
-                        }
-                        super::store::StaticArgument::DynamicType => Ok(super::store::StaticArgument::DynamicType),
-                        super::store::StaticArgument::Value(value) => Ok(super::store::StaticArgument::Value(*value)),
                     })
-                    .collect::<Result<Vec<_>, TypeSubstitutionError>>()?;
+                    .collect::<Result<Vec<_>, ControlledSubstitutionError>>()?;
                 if !changed {
                     ty
                 } else {
@@ -403,17 +502,17 @@ impl TypeSubstitution {
                     .elements
                     .iter()
                     .map(|elem| {
-                        let next = self.try_apply_with_arena_memo(store, arena, elem.ty, memo)?;
+                        let next = self.try_apply_with_arena_memo(store, arena, elem.ty, memo, control, depth + 1, peak)?;
                         changed |= next != elem.ty;
                         Ok(TupleTypeElement {
                             label: elem.label.clone(),
                             ty: next,
                         })
                     })
-                    .collect::<Result<Vec<_>, TypeSubstitutionError>>()?;
+                    .collect::<Result<Vec<_>, ControlledSubstitutionError>>()?;
                 let pos_rem = match tuple.positional_remainder {
                     AnonymousTupleRemainder::Typed(t) => {
-                        let next = self.try_apply_with_arena_memo(store, arena, t, memo)?;
+                        let next = self.try_apply_with_arena_memo(store, arena, t, memo, control, depth + 1, peak)?;
                         changed |= next != t;
                         AnonymousTupleRemainder::Typed(next)
                     }
@@ -421,7 +520,7 @@ impl TypeSubstitution {
                 };
                 let lab_rem = match tuple.labeled_remainder {
                     AnonymousTupleRemainder::Typed(t) => {
-                        let next = self.try_apply_with_arena_memo(store, arena, t, memo)?;
+                        let next = self.try_apply_with_arena_memo(store, arena, t, memo, control, depth + 1, peak)?;
                         changed |= next != t;
                         AnonymousTupleRemainder::Typed(next)
                     }
@@ -441,7 +540,7 @@ impl TypeSubstitution {
                     .parameters
                     .iter()
                     .map(|p| {
-                        let next = self.try_apply_with_arena_memo(store, arena, p.ty, memo)?;
+                        let next = self.try_apply_with_arena_memo(store, arena, p.ty, memo, control, depth + 1, peak)?;
                         changed |= next != p.ty;
                         Ok(CallableParameterType {
                             label: p.label.clone(),
@@ -450,8 +549,8 @@ impl TypeSubstitution {
                             rest_value: p.rest_value,
                         })
                     })
-                    .collect::<Result<Vec<_>, TypeSubstitutionError>>()?;
-                let return_type = self.try_apply_with_arena_memo(store, arena, callable.return_type, memo)?;
+                    .collect::<Result<Vec<_>, ControlledSubstitutionError>>()?;
+                let return_type = self.try_apply_with_arena_memo(store, arena, callable.return_type, memo, control, depth + 1, peak)?;
                 changed |= return_type != callable.return_type;
                 if !changed {
                     ty
@@ -470,7 +569,7 @@ impl TypeSubstitution {
                 let super::type_member::ProjectionSubject::Type(subject) = projection.subject else {
                     unreachable!()
                 };
-                let new_subject = self.try_apply_with_arena_memo(store, arena, subject, memo)?;
+                let new_subject = self.try_apply_with_arena_memo(store, arena, subject, memo, control, depth + 1, peak)?;
                 if new_subject == subject {
                     ty
                 } else {
@@ -479,13 +578,14 @@ impl TypeSubstitution {
                     match projection.selector {
                         super::type_member::TypeMemberSelector::Named(name) if name.as_ref() == "Positionals" => store.project_positionals(new_subject)?,
                         super::type_member::TypeMemberSelector::Named(name) if name.as_ref() == "Labeled" => store.project_labeled(new_subject)?,
-                        _ => self.apply_with_arena_memo(store, arena, ty, memo),
+                        _ => self.apply_with_arena_memo(store, arena, ty, memo, control, depth, peak)?,
                     }
                 }
             }
-            _ => self.apply_with_arena_memo(store, arena, ty, memo),
+            _ => self.apply_with_arena_memo(store, arena, ty, memo, control, depth, peak)?,
         };
-        memo.types.insert(ty, result);
+        control.poll()?;
+        memo.types.insert(memo_key, result);
         Ok(result)
     }
 
@@ -504,7 +604,8 @@ impl TypeSubstitution {
         row_id: crate::types::id::RecordRowId,
     ) -> crate::types::id::RecordRowId {
         let mut memo = TypeSubstitutionMemo::default();
-        self.apply_record_row_with_arena_memo(store, arena, row_id, &mut memo)
+        self.apply_record_row_with_arena_memo(store, arena, row_id, &mut memo, &mut DiscoveryControl::unbounded(), 0, &mut 0)
+            .expect("unbounded row substitution cannot stop")
     }
 
     fn apply_record_row_with_arena_memo(
@@ -513,12 +614,17 @@ impl TypeSubstitution {
         arena: &mut TypeLambdaArena,
         row_id: crate::types::id::RecordRowId,
         memo: &mut TypeSubstitutionMemo,
-    ) -> crate::types::id::RecordRowId {
+        control: &mut DiscoveryControl<'_>,
+        depth: u64,
+        peak: &mut u16,
+    ) -> Result<RecordRowId, DiscoveryStop> {
+        control.enter(depth, peak)?;
+        let memo_key = (row_id, if control.is_metered() { depth } else { 0 });
         if self.is_empty() {
-            return row_id;
+            return Ok(row_id);
         }
-        if let Some(&cached) = memo.rows.get(&row_id) {
-            return cached;
+        if let Some(&cached) = memo.rows.get(&memo_key) {
+            return Ok(cached);
         }
         let (fields, tail) = {
             let row = store.record_row(row_id);
@@ -528,25 +634,25 @@ impl TypeSubstitution {
         let subst_fields: Vec<RecordRowField> = fields
             .into_iter()
             .map(|field| {
-                let next = self.apply_with_arena_memo(store, arena, field.ty, memo);
+                let next = self.apply_with_arena_memo(store, arena, field.ty, memo, control, depth + 1, peak)?;
                 changed |= next != field.ty;
-                RecordRowField {
+                Ok(RecordRowField {
                     key: field.key,
                     ty: next,
                     presence: field.presence,
-                }
+                })
             })
-            .collect();
+            .collect::<Result<Vec<_>, DiscoveryStop>>()?;
         let subst_tail = match tail {
             RecordRowTail::Closed => RecordRowTail::Closed,
             RecordRowTail::Anonymous(AnonymousRecordRemainder::Unconstrained { key_type }) => {
-                let next = self.apply_with_arena_memo(store, arena, key_type, memo);
+                let next = self.apply_with_arena_memo(store, arena, key_type, memo, control, depth + 1, peak)?;
                 changed |= next != key_type;
                 RecordRowTail::Anonymous(AnonymousRecordRemainder::Unconstrained { key_type: next })
             }
             RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed { key_type, value_type }) => {
-                let next_k = self.apply_with_arena_memo(store, arena, key_type, memo);
-                let next_v = self.apply_with_arena_memo(store, arena, value_type, memo);
+                let next_k = self.apply_with_arena_memo(store, arena, key_type, memo, control, depth + 1, peak)?;
+                let next_v = self.apply_with_arena_memo(store, arena, value_type, memo, control, depth + 1, peak)?;
                 changed |= next_k != key_type || next_v != value_type;
                 RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed {
                     key_type: next_k,
@@ -555,7 +661,7 @@ impl TypeSubstitution {
             }
             RecordRowTail::Parameter(param) => RecordRowTail::Parameter(param),
             RecordRowTail::Projection(proj) => {
-                let next = self.apply_with_arena_memo(store, arena, proj, memo);
+                let next = self.apply_with_arena_memo(store, arena, proj, memo, control, depth + 1, peak)?;
                 changed |= next != proj;
                 RecordRowTail::Projection(next)
             }
@@ -567,8 +673,9 @@ impl TypeSubstitution {
                 .record_row_checked(subst_fields, subst_tail)
                 .expect("type substitution must preserve canonical Record-row invariants")
         };
-        memo.rows.insert(row_id, result);
-        result
+        control.poll()?;
+        memo.rows.insert(memo_key, result);
+        Ok(result)
     }
 
     /// Recursively applies this substitution to `ty`.
@@ -584,17 +691,29 @@ impl TypeSubstitution {
             return ty;
         }
         let mut memo = TypeSubstitutionMemo::default();
-        self.apply_with_arena_memo(store, arena, ty, &mut memo)
+        self.apply_with_arena_memo(store, arena, ty, &mut memo, &mut DiscoveryControl::unbounded(), 0, &mut 0)
+            .expect("unbounded substitution cannot stop")
     }
 
-    fn apply_with_arena_memo(&self, store: &mut TypeStore, arena: &mut TypeLambdaArena, ty: TypeId, memo: &mut TypeSubstitutionMemo) -> TypeId {
+    fn apply_with_arena_memo(
+        &self,
+        store: &mut TypeStore,
+        arena: &mut TypeLambdaArena,
+        ty: TypeId,
+        memo: &mut TypeSubstitutionMemo,
+        control: &mut DiscoveryControl<'_>,
+        depth: u64,
+        peak: &mut u16,
+    ) -> Result<TypeId, DiscoveryStop> {
+        control.enter(depth, peak)?;
+        let memo_key = (ty, if control.is_metered() { depth } else { 0 }, false);
         if self.is_empty() {
-            return ty;
+            return Ok(ty);
         }
-        if let Some(&cached) = memo.types.get(&ty) {
+        if let Some(&cached) = memo.types.get(&memo_key) {
             #[cfg(feature = "perf-observability")]
             telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionSubtreesSkipped, 1);
-            return cached;
+            return Ok(cached);
         }
         #[cfg(feature = "perf-observability")]
         telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionNodesVisited, 1);
@@ -609,8 +728,8 @@ impl TypeSubstitution {
                 } else {
                     ty
                 };
-                memo.types.insert(ty, result);
-                return result;
+                memo.types.insert(memo_key, result);
+                return Ok(result);
             }
             TypeData::ConstInt(_)
             | TypeData::Exact(_)
@@ -623,13 +742,19 @@ impl TypeSubstitution {
             | TypeData::ClassObject { .. }
             | TypeData::TypeForm(_)
             | TypeData::BoundType(_) => {
-                memo.types.insert(ty, ty);
-                return ty;
+                memo.types.insert(memo_key, ty);
+                return Ok(ty);
             }
             _ => {}
         }
 
-        let free_deps = store.free_type_deps(ty);
+        // Computing a cold dependency summary recursively is not yet a
+        // controlled operation. The proof path traverses the actual terms.
+        let free_deps = if control.is_metered() {
+            super::store::FreeTypeDeps::Unknown
+        } else {
+            store.free_type_deps(ty)
+        };
         let is_disjoint = match &free_deps {
             super::store::FreeTypeDeps::Closed => true,
             super::store::FreeTypeDeps::Params(params) => params
@@ -640,37 +765,40 @@ impl TypeSubstitution {
         if is_disjoint {
             #[cfg(feature = "perf-observability")]
             telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeSubstitutionSummaryHits, 1);
-            memo.types.insert(ty, ty);
-            return ty;
+            memo.types.insert(memo_key, ty);
+            return Ok(ty);
         }
 
         let result = match store.get(ty).clone() {
             TypeData::Applied { origin, arguments } => {
-                let subst_origin = self.apply_with_arena_memo(store, arena, origin, memo);
+                let subst_origin = self.apply_with_arena_memo(store, arena, origin, memo, control, depth + 1, peak)?;
                 let mut changed = subst_origin != origin;
                 let subst_args = arguments
                     .iter()
-                    .map(|argument| match argument {
-                        super::store::StaticArgument::Term(argument) => {
-                            if let TypeData::Parameter(param_id) = store.get(*argument)
-                                && let Some(&value) = self.value_bindings.get(param_id)
-                            {
-                                changed = true;
-                                return super::store::StaticArgument::Value(value);
+                    .map(|argument| {
+                        control.step()?;
+                        Ok(match argument {
+                            super::store::StaticArgument::Term(argument) => {
+                                if let TypeData::Parameter(param_id) = store.get(*argument)
+                                    && let Some(&value) = self.value_bindings.get(param_id)
+                                {
+                                    changed = true;
+                                    return Ok(super::store::StaticArgument::Value(value));
+                                }
+                                let next = self.apply_with_arena_memo(store, arena, *argument, memo, control, depth + 1, peak)?;
+                                changed |= next != *argument;
+                                super::store::StaticArgument::Term(next)
                             }
-                            let next = self.apply_with_arena_memo(store, arena, *argument, memo);
-                            changed |= next != *argument;
-                            super::store::StaticArgument::Term(next)
-                        }
-                        super::store::StaticArgument::RecordRow(row) => {
-                            let next = self.apply_record_row_with_arena_memo(store, arena, *row, memo);
-                            changed |= next != *row;
-                            super::store::StaticArgument::RecordRow(next)
-                        }
-                        super::store::StaticArgument::DynamicType => super::store::StaticArgument::DynamicType,
-                        super::store::StaticArgument::Value(value) => super::store::StaticArgument::Value(*value),
+                            super::store::StaticArgument::RecordRow(row) => {
+                                let next = self.apply_record_row_with_arena_memo(store, arena, *row, memo, control, depth + 1, peak)?;
+                                changed |= next != *row;
+                                super::store::StaticArgument::RecordRow(next)
+                            }
+                            super::store::StaticArgument::DynamicType => super::store::StaticArgument::DynamicType,
+                            super::store::StaticArgument::Value(value) => super::store::StaticArgument::Value(*value),
+                        })
                     })
-                    .collect::<Vec<_>>();
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?;
                 if !changed {
                     ty
                 } else {
@@ -687,27 +815,30 @@ impl TypeSubstitution {
                 let mut changed = false;
                 let arguments = arguments
                     .iter()
-                    .map(|argument| match argument {
-                        super::store::StaticArgument::Term(argument) => {
-                            if let TypeData::Parameter(param_id) = store.get(*argument)
-                                && let Some(&value) = self.value_bindings.get(param_id)
-                            {
-                                changed = true;
-                                return super::store::StaticArgument::Value(value);
+                    .map(|argument| {
+                        control.step()?;
+                        Ok(match argument {
+                            super::store::StaticArgument::Term(argument) => {
+                                if let TypeData::Parameter(param_id) = store.get(*argument)
+                                    && let Some(&value) = self.value_bindings.get(param_id)
+                                {
+                                    changed = true;
+                                    return Ok(super::store::StaticArgument::Value(value));
+                                }
+                                let next = self.apply_with_arena_memo(store, arena, *argument, memo, control, depth + 1, peak)?;
+                                changed |= next != *argument;
+                                super::store::StaticArgument::Term(next)
                             }
-                            let next = self.apply_with_arena_memo(store, arena, *argument, memo);
-                            changed |= next != *argument;
-                            super::store::StaticArgument::Term(next)
-                        }
-                        super::store::StaticArgument::RecordRow(row) => {
-                            let next = self.apply_record_row_with_arena_memo(store, arena, *row, memo);
-                            changed |= next != *row;
-                            super::store::StaticArgument::RecordRow(next)
-                        }
-                        super::store::StaticArgument::DynamicType => super::store::StaticArgument::DynamicType,
-                        super::store::StaticArgument::Value(value) => super::store::StaticArgument::Value(*value),
+                            super::store::StaticArgument::RecordRow(row) => {
+                                let next = self.apply_record_row_with_arena_memo(store, arena, *row, memo, control, depth + 1, peak)?;
+                                changed |= next != *row;
+                                super::store::StaticArgument::RecordRow(next)
+                            }
+                            super::store::StaticArgument::DynamicType => super::store::StaticArgument::DynamicType,
+                            super::store::StaticArgument::Value(value) => super::store::StaticArgument::Value(*value),
+                        })
                     })
-                    .collect::<Vec<_>>();
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?;
                 if !changed {
                     ty
                 } else {
@@ -724,7 +855,7 @@ impl TypeSubstitution {
                 }
             }
             TypeData::ExactCase { variant, enum_type } => {
-                let subst_enum = self.apply_with_arena_memo(store, arena, enum_type, memo);
+                let subst_enum = self.apply_with_arena_memo(store, arena, enum_type, memo, control, depth + 1, peak)?;
                 if subst_enum == enum_type {
                     ty
                 } else {
@@ -739,11 +870,11 @@ impl TypeSubstitution {
                 let subst_members: Vec<TypeId> = members
                     .iter()
                     .map(|&m| {
-                        let next = self.apply_with_arena_memo(store, arena, m, memo);
+                        let next = self.apply_with_arena_memo(store, arena, m, memo, control, depth + 1, peak)?;
                         changed |= next != m;
-                        next
+                        Ok(next)
                     })
-                    .collect();
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?;
                 if !changed {
                     ty
                 } else {
@@ -757,11 +888,11 @@ impl TypeSubstitution {
                 let subst_members: Vec<TypeId> = members
                     .iter()
                     .map(|&m| {
-                        let next = self.apply_with_arena_memo(store, arena, m, memo);
+                        let next = self.apply_with_arena_memo(store, arena, m, memo, control, depth + 1, peak)?;
                         changed |= next != m;
-                        next
+                        Ok(next)
                     })
-                    .collect();
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?;
                 if !changed {
                     ty
                 } else {
@@ -776,17 +907,17 @@ impl TypeSubstitution {
                     .elements
                     .iter()
                     .map(|elem| {
-                        let next = self.apply_with_arena_memo(store, arena, elem.ty, memo);
+                        let next = self.apply_with_arena_memo(store, arena, elem.ty, memo, control, depth + 1, peak)?;
                         changed |= next != elem.ty;
-                        TupleTypeElement {
+                        Ok(TupleTypeElement {
                             label: elem.label.clone(),
                             ty: next,
-                        }
+                        })
                     })
-                    .collect();
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?;
                 let pos_rem = match tuple.positional_remainder {
                     AnonymousTupleRemainder::Typed(t) => {
-                        let next = self.apply_with_arena_memo(store, arena, t, memo);
+                        let next = self.apply_with_arena_memo(store, arena, t, memo, control, depth + 1, peak)?;
                         changed |= next != t;
                         AnonymousTupleRemainder::Typed(next)
                     }
@@ -794,7 +925,7 @@ impl TypeSubstitution {
                 };
                 let lab_rem = match tuple.labeled_remainder {
                     AnonymousTupleRemainder::Typed(t) => {
-                        let next = self.apply_with_arena_memo(store, arena, t, memo);
+                        let next = self.apply_with_arena_memo(store, arena, t, memo, control, depth + 1, peak)?;
                         changed |= next != t;
                         AnonymousTupleRemainder::Typed(next)
                     }
@@ -809,7 +940,7 @@ impl TypeSubstitution {
                 }
             }
             TypeData::Record(row_id) => {
-                let subst_row = self.apply_record_row_with_arena_memo(store, arena, row_id, memo);
+                let subst_row = self.apply_record_row_with_arena_memo(store, arena, row_id, memo, control, depth + 1, peak)?;
                 if subst_row == row_id {
                     ty
                 } else {
@@ -820,18 +951,16 @@ impl TypeSubstitution {
             }
             TypeData::Surface(row_id) | TypeData::SurfaceRow(row_id) | TypeData::RecursiveSurface(row_id) => {
                 let kind_tag = store.get(ty).clone();
-                let mapped = store
-                    .map_surface_row(
-                        row_id,
-                        |s, child| Ok::<TypeId, ()>(self.apply_with_arena_memo(s, arena, child, memo)),
-                        |_, param| {
-                            Ok(match self.bindings.get(&param) {
-                                Some(bound) => SurfaceRowTail::Projection(*bound),
-                                None => SurfaceRowTail::Parameter(param),
-                            })
-                        },
-                    )
-                    .expect("infallible substitution");
+                let mapped = store.map_surface_row(
+                    row_id,
+                    |s, child| self.apply_with_arena_memo(s, arena, child, memo, control, depth + 1, peak),
+                    |_, param| {
+                        Ok(match self.bindings.get(&param) {
+                            Some(bound) => SurfaceRowTail::Projection(*bound),
+                            None => SurfaceRowTail::Parameter(param),
+                        })
+                    },
+                )?;
                 if mapped == row_id {
                     ty
                 } else {
@@ -852,17 +981,17 @@ impl TypeSubstitution {
                     .parameters
                     .iter()
                     .map(|p| {
-                        let next = self.apply_with_arena_memo(store, arena, p.ty, memo);
+                        let next = self.apply_with_arena_memo(store, arena, p.ty, memo, control, depth + 1, peak)?;
                         changed |= next != p.ty;
-                        CallableParameterType {
+                        Ok(CallableParameterType {
                             label: p.label.clone(),
                             ty: next,
                             rest: p.rest,
                             rest_value: p.rest_value,
-                        }
+                        })
                     })
-                    .collect();
-                let return_type = self.apply_with_arena_memo(store, arena, callable.return_type, memo);
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?;
+                let return_type = self.apply_with_arena_memo(store, arena, callable.return_type, memo, control, depth + 1, peak)?;
                 changed |= return_type != callable.return_type;
                 if !changed {
                     ty
@@ -882,15 +1011,15 @@ impl TypeSubstitution {
                     .members
                     .iter()
                     .map(|m| {
-                        let next = self.apply_with_arena_memo(store, arena, m.ty, memo);
+                        let next = self.apply_with_arena_memo(store, arena, m.ty, memo, control, depth + 1, peak)?;
                         changed |= next != m.ty;
-                        crate::types::family::FamilyMemberType {
+                        Ok(crate::types::family::FamilyMemberType {
                             operation: m.operation.clone(),
                             member_kind: m.member_kind,
                             ty: next,
-                        }
+                        })
                     })
-                    .collect();
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?;
                 if !changed {
                     ty
                 } else {
@@ -900,18 +1029,18 @@ impl TypeSubstitution {
                 }
             }
             TypeData::AssociatedProjection(projection) => {
-                let subject = self.apply_with_arena_memo(store, arena, projection.subject, memo);
+                let subject = self.apply_with_arena_memo(store, arena, projection.subject, memo, control, depth + 1, peak)?;
                 let mut changed = subject != projection.subject;
                 let arguments = projection
                     .trait_ref
                     .arguments
                     .iter()
                     .map(|&argument| {
-                        let next = self.apply_with_arena_memo(store, arena, argument, memo);
+                        let next = self.apply_with_arena_memo(store, arena, argument, memo, control, depth + 1, peak)?;
                         changed |= next != argument;
-                        next
+                        Ok(next)
                     })
-                    .collect::<Vec<_>>();
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?;
                 if !changed {
                     ty
                 } else {
@@ -929,12 +1058,12 @@ impl TypeSubstitution {
                 let mut changed = false;
                 let subject = match &projection.subject {
                     super::type_member::ProjectionSubject::Type(sub_ty) => {
-                        let next = self.apply_with_arena_memo(store, arena, *sub_ty, memo);
+                        let next = self.apply_with_arena_memo(store, arena, *sub_ty, memo, control, depth + 1, peak)?;
                         changed |= next != *sub_ty;
                         super::type_member::ProjectionSubject::Type(next)
                     }
                     super::type_member::ProjectionSubject::RecordRow(row_id) => {
-                        let subst_row = self.apply_record_row_with_arena_memo(store, arena, *row_id, memo);
+                        let subst_row = self.apply_record_row_with_arena_memo(store, arena, *row_id, memo, control, depth + 1, peak)?;
                         changed |= subst_row != *row_id;
                         super::type_member::ProjectionSubject::RecordRow(subst_row)
                     }
@@ -942,20 +1071,23 @@ impl TypeSubstitution {
                 let arguments = projection
                     .arguments
                     .iter()
-                    .map(|arg| match arg {
-                        super::type_member::TypeMemberArgument::Type(arg_ty) => {
-                            let next = self.apply_with_arena_memo(store, arena, *arg_ty, memo);
-                            changed |= next != *arg_ty;
-                            super::type_member::TypeMemberArgument::Type(next)
-                        }
-                        super::type_member::TypeMemberArgument::Const(c) => super::type_member::TypeMemberArgument::Const(c.clone()),
-                        super::type_member::TypeMemberArgument::RecordRow(row_id) => {
-                            let subst_row = self.apply_record_row_with_arena_memo(store, arena, *row_id, memo);
-                            changed |= subst_row != *row_id;
-                            super::type_member::TypeMemberArgument::RecordRow(subst_row)
-                        }
+                    .map(|arg| {
+                        control.step()?;
+                        Ok(match arg {
+                            super::type_member::TypeMemberArgument::Type(arg_ty) => {
+                                let next = self.apply_with_arena_memo(store, arena, *arg_ty, memo, control, depth + 1, peak)?;
+                                changed |= next != *arg_ty;
+                                super::type_member::TypeMemberArgument::Type(next)
+                            }
+                            super::type_member::TypeMemberArgument::Const(c) => super::type_member::TypeMemberArgument::Const(c.clone()),
+                            super::type_member::TypeMemberArgument::RecordRow(row_id) => {
+                                let subst_row = self.apply_record_row_with_arena_memo(store, arena, *row_id, memo, control, depth + 1, peak)?;
+                                changed |= subst_row != *row_id;
+                                super::type_member::TypeMemberArgument::RecordRow(subst_row)
+                            }
+                        })
                     })
-                    .collect::<Vec<_>>();
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?;
                 if !changed {
                     ty
                 } else {
@@ -994,11 +1126,11 @@ impl TypeSubstitution {
                 let subst_elements: Vec<TypeId> = elements
                     .iter()
                     .map(|&elem| {
-                        let next = self.apply_with_arena_memo(store, arena, elem, memo);
+                        let next = self.apply_with_arena_memo(store, arena, elem, memo, control, depth + 1, peak)?;
                         changed |= next != elem;
-                        next
+                        Ok(next)
                     })
-                    .collect();
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?;
                 if !changed {
                     ty
                 } else {
@@ -1012,14 +1144,14 @@ impl TypeSubstitution {
                 let fixed = fixed
                     .iter()
                     .map(|&elem| {
-                        let next = self.apply_with_arena_memo(store, arena, elem, memo);
+                        let next = self.apply_with_arena_memo(store, arena, elem, memo, control, depth + 1, peak)?;
                         changed |= next != elem;
-                        next
+                        Ok(next)
                     })
-                    .collect::<Vec<_>>();
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?;
                 let remainder = match remainder {
                     AnonymousTupleRemainder::Typed(inner) => {
-                        let next = self.apply_with_arena_memo(store, arena, inner, memo);
+                        let next = self.apply_with_arena_memo(store, arena, inner, memo, control, depth + 1, peak)?;
                         changed |= next != inner;
                         AnonymousTupleRemainder::Typed(next)
                     }
@@ -1036,14 +1168,14 @@ impl TypeSubstitution {
                 let subst_elements: Vec<crate::types::store::LabeledTypePackElement> = elements
                     .iter()
                     .map(|elem| {
-                        let next = self.apply_with_arena_memo(store, arena, elem.element, memo);
+                        let next = self.apply_with_arena_memo(store, arena, elem.element, memo, control, depth + 1, peak)?;
                         changed |= next != elem.element;
-                        crate::types::store::LabeledTypePackElement {
+                        Ok(crate::types::store::LabeledTypePackElement {
                             label: elem.label.clone(),
                             element: next,
-                        }
+                        })
                     })
-                    .collect();
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?;
                 if !changed {
                     ty
                 } else {
@@ -1057,17 +1189,17 @@ impl TypeSubstitution {
                 let fixed = fixed
                     .iter()
                     .map(|elem| {
-                        let next = self.apply_with_arena_memo(store, arena, elem.element, memo);
+                        let next = self.apply_with_arena_memo(store, arena, elem.element, memo, control, depth + 1, peak)?;
                         changed |= next != elem.element;
-                        crate::types::store::LabeledTypePackElement {
+                        Ok(crate::types::store::LabeledTypePackElement {
                             label: elem.label.clone(),
                             element: next,
-                        }
+                        })
                     })
-                    .collect::<Vec<_>>();
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?;
                 let remainder = match remainder {
                     AnonymousTupleRemainder::Typed(inner) => {
-                        let next = self.apply_with_arena_memo(store, arena, inner, memo);
+                        let next = self.apply_with_arena_memo(store, arena, inner, memo, control, depth + 1, peak)?;
                         changed |= next != inner;
                         AnonymousTupleRemainder::Typed(next)
                     }
@@ -1085,17 +1217,17 @@ impl TypeSubstitution {
                     .elements
                     .iter()
                     .map(|elem| {
-                        let next = self.apply_with_arena_memo(store, arena, elem.ty, memo);
+                        let next = self.apply_with_arena_memo(store, arena, elem.ty, memo, control, depth + 1, peak)?;
                         changed |= next != elem.ty;
-                        super::store::PackTypeElement {
+                        Ok(super::store::PackTypeElement {
                             label: elem.label.clone(),
                             ty: next,
-                        }
+                        })
                     })
-                    .collect();
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?;
                 let pos_rem = match pack.positional_remainder {
                     AnonymousTupleRemainder::Typed(t) => {
-                        let next = self.apply_with_arena_memo(store, arena, t, memo);
+                        let next = self.apply_with_arena_memo(store, arena, t, memo, control, depth + 1, peak)?;
                         changed |= next != t;
                         AnonymousTupleRemainder::Typed(next)
                     }
@@ -1103,7 +1235,7 @@ impl TypeSubstitution {
                 };
                 let lab_rem = match pack.labeled_remainder {
                     AnonymousTupleRemainder::Typed(t) => {
-                        let next = self.apply_with_arena_memo(store, arena, t, memo);
+                        let next = self.apply_with_arena_memo(store, arena, t, memo, control, depth + 1, peak)?;
                         changed |= next != t;
                         AnonymousTupleRemainder::Typed(next)
                     }
@@ -1118,8 +1250,8 @@ impl TypeSubstitution {
                 }
             }
             TypeData::PackFromPacks { positionals, labeled } => {
-                let subst_pos = self.apply_with_arena_memo(store, arena, positionals, memo);
-                let subst_lab = self.apply_with_arena_memo(store, arena, labeled, memo);
+                let subst_pos = self.apply_with_arena_memo(store, arena, positionals, memo, control, depth + 1, peak)?;
+                let subst_lab = self.apply_with_arena_memo(store, arena, labeled, memo, control, depth + 1, peak)?;
                 if subst_pos == positionals && subst_lab == labeled {
                     ty
                 } else {
@@ -1129,8 +1261,8 @@ impl TypeSubstitution {
                 }
             }
             TypeData::TupleFromPacks { positionals, labeled } => {
-                let subst_pos = self.apply_with_arena_memo(store, arena, positionals, memo);
-                let subst_lab = self.apply_with_arena_memo(store, arena, labeled, memo);
+                let subst_pos = self.apply_with_arena_memo(store, arena, positionals, memo, control, depth + 1, peak)?;
+                let subst_lab = self.apply_with_arena_memo(store, arena, labeled, memo, control, depth + 1, peak)?;
                 if subst_pos == positionals && subst_lab == labeled {
                     ty
                 } else {
@@ -1144,9 +1276,9 @@ impl TypeSubstitution {
                 labeled,
                 return_type,
             } => {
-                let subst_pos = self.apply_with_arena_memo(store, arena, positionals, memo);
-                let subst_lab = self.apply_with_arena_memo(store, arena, labeled, memo);
-                let subst_ret = self.apply_with_arena_memo(store, arena, return_type, memo);
+                let subst_pos = self.apply_with_arena_memo(store, arena, positionals, memo, control, depth + 1, peak)?;
+                let subst_lab = self.apply_with_arena_memo(store, arena, labeled, memo, control, depth + 1, peak)?;
+                let subst_ret = self.apply_with_arena_memo(store, arena, return_type, memo, control, depth + 1, peak)?;
                 if subst_pos == positionals && subst_lab == labeled && subst_ret == return_type {
                     ty
                 } else {
@@ -1158,30 +1290,37 @@ impl TypeSubstitution {
             TypeData::CompleteTypePack { .. } | TypeData::TypePackConcat(_) | TypeData::LabeledTypePackConcat(_) => {
                 // C2 source forms must use `try_apply`; legacy callers retain
                 // their existing infallible precondition until P2 migrates them.
-                self.try_apply_with_arena_memo(store, arena, ty, memo).unwrap_or(ty)
+                match self.try_apply_with_arena_memo(store, arena, ty, memo, control, depth, peak) {
+                    Ok(result) => result,
+                    Err(ControlledSubstitutionError::Formation(_)) => ty,
+                    Err(ControlledSubstitutionError::Stopped(stop)) => return Err(stop),
+                }
             }
             TypeData::StaticData(term) => {
                 let mut changed = false;
                 let arguments = term
                     .arguments
                     .iter()
-                    .map(|argument| match argument {
-                        super::store::StaticArgument::Term(argument) => {
-                            if let TypeData::Parameter(param_id) = store.get(*argument)
-                                && let Some(&value) = self.value_bindings.get(param_id)
-                            {
-                                changed = true;
-                                return super::store::StaticArgument::Value(value);
+                    .map(|argument| {
+                        control.step()?;
+                        Ok(match argument {
+                            super::store::StaticArgument::Term(argument) => {
+                                if let TypeData::Parameter(param_id) = store.get(*argument)
+                                    && let Some(&value) = self.value_bindings.get(param_id)
+                                {
+                                    changed = true;
+                                    return Ok(super::store::StaticArgument::Value(value));
+                                }
+                                let next = self.apply_with_arena_memo(store, arena, *argument, memo, control, depth + 1, peak)?;
+                                changed |= next != *argument;
+                                super::store::StaticArgument::Term(next)
                             }
-                            let next = self.apply_with_arena_memo(store, arena, *argument, memo);
-                            changed |= next != *argument;
-                            super::store::StaticArgument::Term(next)
-                        }
-                        super::store::StaticArgument::RecordRow(row) => super::store::StaticArgument::RecordRow(*row),
-                        super::store::StaticArgument::DynamicType => super::store::StaticArgument::DynamicType,
-                        super::store::StaticArgument::Value(value) => super::store::StaticArgument::Value(*value),
+                            super::store::StaticArgument::RecordRow(row) => super::store::StaticArgument::RecordRow(*row),
+                            super::store::StaticArgument::DynamicType => super::store::StaticArgument::DynamicType,
+                            super::store::StaticArgument::Value(value) => super::store::StaticArgument::Value(*value),
+                        })
                     })
-                    .collect::<Vec<_>>();
+                    .collect::<Result<Vec<_>, DiscoveryStop>>()?;
                 if !changed {
                     ty
                 } else {
@@ -1191,7 +1330,18 @@ impl TypeSubstitution {
                 }
             }
             TypeData::Existential { trait_ref, associated } => {
-                store.map_existential(&trait_ref, &associated, |store, member| self.apply_with_arena_memo(store, arena, member, memo))
+                let mut arguments = Vec::with_capacity(trait_ref.arguments.len());
+                for &argument in trait_ref.arguments.iter() {
+                    arguments.push(self.apply_with_arena_memo(store, arena, argument, memo, control, depth + 1, peak)?);
+                }
+                let mut bindings = Vec::with_capacity(associated.len());
+                for (requirement, ty) in associated.iter() {
+                    bindings.push((
+                        requirement.clone(),
+                        self.apply_with_arena_memo(store, arena, *ty, memo, control, depth + 1, peak)?,
+                    ));
+                }
+                store.existential(crate::traits::TraitRef::new(trait_ref.declaration, arguments), bindings)
             }
             TypeData::Parameter(_)
             | TypeData::ConstInt(_)
@@ -1206,8 +1356,9 @@ impl TypeSubstitution {
             | TypeData::TypeForm(_)
             | TypeData::BoundType(_) => ty,
         };
-        memo.types.insert(ty, result);
-        result
+        control.poll()?;
+        memo.types.insert(memo_key, result);
+        Ok(result)
     }
 }
 
@@ -1648,6 +1799,150 @@ mod analysis_map_tests {
     use std::collections::HashMap;
     use telos_modules::identity::ModuleId;
     use telos_type_meta::allocation::AllocationBudget;
+
+    #[test]
+    fn controlled_substitution_charges_recursive_rows_and_depth_sensitive_memo_reuse() {
+        use super::ControlledSubstitutionError as E;
+        use crate::types::outcome::{BudgetKind, BudgetReport, CancellationToken, DiscoveryControl, DiscoveryStop, QueryBudget};
+        use crate::types::row::{RecordRowField, StructuralMemberPresence};
+        use crate::types::store::TupleTypeElement;
+
+        let mut store = TypeStore::new();
+        let module = ModuleId::universe_root();
+        let owner = TypeParameterOwner::Declaration(DeclarationId::new(module.clone(), "ControlledSubstitution".into()));
+        let p = store.intern_type_parameter(TypeParameterData::new(owner.clone(), 0, "T", KindId::TYPE));
+        let t = store.parameter_form(p);
+        let concrete = store.nominal(DeclarationId::new(module, "Concrete".into()));
+        let mut substitution = TypeSubstitution::new();
+        substitution.bind(p, concrete);
+        let shared = store.tuple(Box::new([TupleTypeElement { label: None, ty: t }]));
+        let nested = store.tuple(Box::new([TupleTypeElement { label: None, ty: shared }]));
+        let root = store.tuple(Box::new([
+            TupleTypeElement { label: None, ty: shared },
+            TupleTypeElement { label: None, ty: shared },
+            TupleTypeElement { label: None, ty: nested },
+        ]));
+        // Record fields use legacy reconstruction underneath checked
+        // substitution. Stopped children must cross that boundary too.
+        let record = store.record(Box::new([RecordRowField {
+            key: crate::field_key::FieldKey::symbol("value"),
+            ty: root,
+            presence: StructuralMemberPresence::Required,
+        }]));
+        let cancel = CancellationToken::new();
+        for input in [root, record] {
+            let expected = substitution.try_apply(&mut store, input).unwrap();
+            let mut run = |budget: &mut QueryBudget, peak: &mut u16| {
+                substitution.try_apply_controlled(&mut store, input, &mut DiscoveryControl::new(budget, &cancel), 4, peak)
+            };
+            let mut budget = QueryBudget::default();
+            let mut peak = 0;
+            assert_eq!(run(&mut budget, &mut peak), Ok(expected));
+            let consumed = budget.steps_taken;
+            assert!(consumed >= 7);
+            assert!(peak >= 7);
+            for limit in 0..consumed {
+                let mut budget = QueryBudget::new(limit);
+                assert_eq!(
+                    run(&mut budget, &mut 0),
+                    Err(E::Stopped(DiscoveryStop::BudgetExceeded(BudgetReport::new(
+                        BudgetKind::Steps,
+                        limit,
+                        limit + 1
+                    ))))
+                );
+                assert_eq!(budget.steps_taken, limit + 1);
+            }
+            // The shallower shared subtree has already completed when the
+            // nested occurrence crosses its permitted depth.
+            let mut budget = QueryBudget {
+                max_type_depth: peak - 1,
+                ..QueryBudget::default()
+            };
+            assert_eq!(
+                run(&mut budget, &mut 0),
+                Err(E::Stopped(DiscoveryStop::BudgetExceeded(BudgetReport::new(
+                    BudgetKind::TypeDepth,
+                    u64::from(peak - 1),
+                    u64::from(peak),
+                ))))
+            );
+        }
+        let q = store.intern_type_parameter(TypeParameterData::new(owner, 1, "U", KindId::TYPE));
+        let mut first = TypeSubstitution::new();
+        first.bind(q, root);
+        let expected = first.specialize_bindings(&mut store, &substitution).unwrap();
+        let mut budget = QueryBudget::default();
+        assert_eq!(
+            first.specialize_bindings_controlled(&mut store, &substitution, &mut DiscoveryControl::new(&mut budget, &cancel), 4, &mut 0),
+            Ok(expected)
+        );
+        let consumed = budget.steps_taken;
+        let mut budget = QueryBudget::new(consumed - 1);
+        assert_eq!(
+            first.specialize_bindings_controlled(&mut store, &substitution, &mut DiscoveryControl::new(&mut budget, &cancel), 4, &mut 0),
+            Err(E::Stopped(DiscoveryStop::BudgetExceeded(BudgetReport::new(
+                BudgetKind::Steps,
+                consumed - 1,
+                consumed
+            ))))
+        );
+        cancel.cancel();
+        let mut budget = QueryBudget::default();
+        assert_eq!(
+            substitution.try_apply_controlled(&mut store, record, &mut DiscoveryControl::new(&mut budget, &cancel), 4, &mut 0),
+            Err(E::Stopped(DiscoveryStop::Cancelled))
+        );
+        assert_eq!(budget.steps_taken, 0);
+        assert_eq!(
+            TypeSubstitution::new().try_apply_controlled(&mut store, record, &mut DiscoveryControl::new(&mut budget, &cancel), 4, &mut 0),
+            Err(E::Stopped(DiscoveryStop::Cancelled))
+        );
+    }
+
+    #[test]
+    fn controlled_substitution_separates_pack_formation_failure_from_resource_stop() {
+        use super::{ControlledSubstitutionError as E, TypeSubstitutionError};
+        use crate::types::outcome::{BudgetKind, BudgetReport, CancellationToken, DiscoveryControl, DiscoveryStop, QueryBudget};
+        use crate::types::store::LabeledTypePackElement;
+        let mut store = TypeStore::new();
+        let module = ModuleId::universe_root();
+        let owner = TypeParameterOwner::Declaration(DeclarationId::new(module.clone(), "ControlledConcat".into()));
+        let left = store.intern_type_parameter(TypeParameterData::new(owner.clone(), 0, "L", KindId::LABELED_TYPE_PACK));
+        let right = store.intern_type_parameter(TypeParameterData::new(owner, 1, "R", KindId::LABELED_TYPE_PACK));
+        let l = store.parameter_form(left);
+        let r = store.parameter_form(right);
+        let concat = store.labeled_type_pack_concat(&[l, r]).unwrap();
+        let element = store.nominal(DeclarationId::new(module, "Element".into()));
+        let pack = store
+            .labeled_type_pack(Box::new([LabeledTypePackElement {
+                label: "duplicate".into(),
+                element,
+            }]))
+            .unwrap();
+        let mut subst = TypeSubstitution::new();
+        subst.bind(left, pack);
+        subst.bind(right, pack);
+        let expected = subst.try_apply(&mut store, concat).unwrap_err();
+        assert!(matches!(&expected, TypeSubstitutionError::Pack(_)));
+        let cancel = CancellationToken::new();
+        let mut budget = QueryBudget::default();
+        assert_eq!(
+            subst.try_apply_controlled(&mut store, concat, &mut DiscoveryControl::new(&mut budget, &cancel), 0, &mut 0),
+            Err(E::Formation(expected))
+        );
+        let consumed = budget.steps_taken;
+        assert!(consumed >= 3);
+        let mut budget = QueryBudget::new(consumed - 1);
+        assert_eq!(
+            subst.try_apply_controlled(&mut store, concat, &mut DiscoveryControl::new(&mut budget, &cancel), 0, &mut 0),
+            Err(E::Stopped(DiscoveryStop::BudgetExceeded(BudgetReport::new(
+                BudgetKind::Steps,
+                consumed - 1,
+                consumed
+            ))))
+        );
+    }
 
     #[test]
     fn open_static_application_substitution_preserves_definition_and_result_kind() {

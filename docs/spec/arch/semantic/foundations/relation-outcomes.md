@@ -1291,6 +1291,43 @@ session-level discovery-root refresh.
 
 See the [qualification receipt](../qualification.md#rel-gap-05--controlled-directional-classifier-and-candidate-formation).
 
+### 11.21 Controlled canonical substitution traversal
+
+Checked substitution and the compatibility reconstruction to which it
+delegates now share the caller's discovery control across their actual
+recursive type and record-row operations. The controlled entry exposes
+formation errors separately from operational stops. A stopped child
+cannot be recovered to the original type by an infallible compatibility
+fallback. The existing semantic formation recovery policy of legacy
+constructor paths is otherwise unchanged.
+
+Controlled memo entries are scoped by absolute traversal depth and
+checked/compatibility reconstruction policy. A same-depth hit charges
+its entry and uses a completed local result; a deeper occurrence must
+perform its own traversal. A stopped operation never publishes its
+incomplete memo row. Compatibility callers retain depth-independent,
+shared-policy memo lookup. Controlled traversal bypasses the cold
+free-parameter summary shortcut, whose recursive computation does not
+yet have explicit resource authority.
+
+Candidate argument instantiation, instantiated supertrait arguments,
+generic obligation and guarded-rule specialization, and classified
+value telescope substitution use the controlled entry. Sequential
+substitution composition has a controlled counterpart and preserves
+simultaneous binding semantics. Record-row fields and remainders
+and surface signature callbacks propagate operational stops.
+
+This slice controls the existing canonical type/row traversal; it does
+not establish complete checked formation semantics for legacy recovery
+paths. Scoped lambda substitution still delegates to its compatibility
+arena traversal. Internal pack projection, type application, row
+splicing, canonical formation, free-dependency summary computation,
+standalone rigid comparisons and structural fingerprinting remain
+separate control boundaries. The cache key representation has changed;
+performance qualification is outstanding.
+
+See the [qualification receipt](../qualification.md#rel-gap-05--controlled-canonical-substitution-traversal).
+
 ## 12. Invariants and outstanding enforcement gaps
 
 | Contract | Current enforcement |
@@ -1328,7 +1365,7 @@ The following limitations are deliberately not promoted to guarantees:
   publication/record/existential corrections, collected-candidate uniqueness,
   route-order and inference projection, proof guard conjunctions, and
   derived associated-projection candidate selection and a scoped static
-  predicate and scoped discovery corrections implemented (sections 11.7–11.20). Broader
+  predicate and scoped discovery corrections implemented (sections 11.7–11.21). Broader
   discovery, exact-only projection authority and independent consumer
   audit remain open; executable qualification is recorded in the ledger.
 

@@ -3794,3 +3794,64 @@ recursive substitution is controlled by the outer argument charge.
 Internal pack projection, structural fingerprints, standalone rigid
 comparisons, candidate collection and session-level refresh remain
 separate boundaries.
+
+
+## REL-GAP-05 — controlled canonical substitution traversal
+
+Continuation baseline `f35a3c46d` plus shared worktree changes,
+2026-12-15. Checked and compatibility substitution traversals now
+propagate typed operational interruption without a separate preflight.
+Controlled memo reuse is scoped by absolute depth and reconstruction
+policy; completed same-depth hits are charged. Compatibility memo
+lookup retains depth-independent shared-policy semantics. Candidate
+argument instantiation, supertrait argument specialization, generic
+obligations, guarded-rule arguments and value classifier telescopes
+use controlled substitution. Sequential specialization also has a
+controlled entry point.
+
+New unit witnesses:
+
+- `types::substitution::analysis_map_tests::controlled_substitution_charges_recursive_rows_and_depth_sensitive_memo_reuse`
+- `types::substitution::analysis_map_tests::controlled_substitution_separates_pack_formation_failure_from_resource_stop`
+- `generic_evidence::refinement_tests::generic_obligation_specialization_preserves_operational_substitution_stops`
+
+The witnesses verify checked and legacy recursive traversal, row fields,
+depth-sensitive DAG reuse, step exhaustion at every insufficient
+allowance in the selected fixtures, sequential specialization,
+cancellation (including empty substitution), separation of duplicate-label
+pack formation failure from operational exhaustion, and propagation
+through generic equivalence specialization.
+
+### Executable qualification
+
+- Initial debug library/integration build passed (1m 11s).
+- Fresh build including regression witnesses passed (26.37s).
+- Expanded unit selection: 188/188 passed (2.13s), including the
+  previous 176-test selection, three new witnesses and existing
+  substitution, classifier and lambda tests.
+- Expanded integration selection: 188/188 passed (85.92s), including
+  the previous 187-test selection and the checked labeled-pack duplicate
+  regression.
+- Targeted diff validation passed.
+- Qualification used the shared development worktree and configured
+  debug compiler cache; no isolated-checkout, full-suite, Rustdoc or
+  performance-feature qualification is claimed.
+
+Receipts:
+
+- /tmp/telos-neg-substitution-control-build.jsonl
+- /tmp/telos-neg-substitution-control-final-build.jsonl
+- /tmp/telos-neg-substitution-control-unit.log
+- /tmp/telos-neg-substitution-control-integration.log
+
+Qualified scope: canonical type and row substitution recursion, local
+memo admission and selected proof consumers. Legacy formation recovery
+remains in compatibility reconstruction. Scoped lambda traversal,
+internal pack projection and application, surface row splicing,
+canonical formation internals, cold free-parameter summary computation,
+standalone rigid comparison and structural fingerprinting remain
+separate control boundaries. Controlled traversal avoids computing the
+unmetered free-parameter summary; cache representation and controlled
+traversal costs have not been benchmarked. The next slice should
+integrate the existing scoped-lambda traversal with the canonical
+substitution control rather than opening a separate allowance.

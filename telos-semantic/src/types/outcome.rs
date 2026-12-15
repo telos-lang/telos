@@ -115,6 +115,11 @@ impl<'a> DiscoveryControl<'a> {
         Self { budget: None, cancellation: None }
     }
 
+    /// Whether this traversal has explicit caller resource authority.
+    pub(crate) fn is_metered(&self) -> bool {
+        self.budget.is_some()
+    }
+
     /// Borrow the existing allowance for a nested controlled semantic
     /// engine. Compatibility callers deliberately have no such authority.
     pub(crate) fn resources(&mut self) -> Option<(&mut QueryBudget, &CancellationToken)> {
