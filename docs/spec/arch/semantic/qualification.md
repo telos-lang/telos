@@ -3746,3 +3746,51 @@ separate allowance; substitution, internal pack projection, behavioral
 surface collapse, candidate collection, standalone rigid comparisons,
 structural fingerprints and session-level discovery refresh remain
 separate control boundaries.
+
+
+## REL-GAP-05 — controlled directional classifier and candidate formation
+
+Continuation baseline `ca173b4b6` plus shared worktree changes,
+2026-12-15. Directional value classifier evaluation now borrows the
+caller budget, cancellation token, relation-pair allowance and depth
+coordinates. Classifier internal failures propagate through DiscoveryStop
+to raw, generic and database proof outcomes. Compatibility matching
+retains its existing residual-fit policy. Candidate formation charges
+binding construction, argument instantiation boundaries and declared
+parameter completeness checks. Exact discovery controls behavioral
+surface collapse.
+
+New unit witness:
+
+- `impls::completeness_tests::directional_classifier_uses_caller_resource_authority`
+
+The witness checks compound-classifier value capture, every insufficient
+step allowance before completion, depth exhaustion, mismatching values
+and pre-cancellation. It does not independently inject internal relation
+failure or exercise every candidate formation constructor.
+
+### Executable qualification
+
+- Fresh debug library/integration build passed (2m 01s).
+- Cumulative unit selection: 176/176 passed (1.10s).
+- Cumulative integration selection: 187/187 passed (67.25s).
+- Targeted diff and whitespace checks passed.
+- Qualification used the shared development worktree and configured
+  debug compiler cache. No isolated-checkout, full-suite, Rustdoc or
+  performance-feature qualification is claimed.
+
+Receipts:
+
+- /tmp/telos-neg-classifier-control-build.jsonl
+- /tmp/telos-neg-classifier-control-unit.log
+- /tmp/telos-neg-classifier-control-integration.log
+
+Qualified scope: directional classifier control and outer candidate
+formation. Recursive substitution internals remain uncontrolled; the
+fallible path delegates to legacy reconstruction for several
+constructors and record rows. The next slice must reconcile these
+traversals with typed operational interruption, rather than claiming
+recursive substitution is controlled by the outer argument charge.
+Internal pack projection, structural fingerprints, standalone rigid
+comparisons, candidate collection and session-level refresh remain
+separate boundaries.

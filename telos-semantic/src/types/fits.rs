@@ -119,6 +119,33 @@ pub fn argument_fits(store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, argum
     }, 0).unwrap_or(Fit::Unknown)
 }
 
+/// Directional discovery uses the same resource authority as the
+/// surrounding proof, including its accumulated relation-pair allowance.
+pub(crate) fn argument_fits_for_discovery(
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    argument: StaticArgument,
+    classifier: TypeId,
+    discovery: &mut super::outcome::DiscoveryControl<'_>,
+    depth: u64,
+    peak: &mut u16,
+) -> Result<Fit, super::outcome::DiscoveryStop> {
+    use super::outcome::DiscoveryStop;
+    discovery.poll()?;
+    let Some((budget, cancellation)) = discovery.resources() else {
+        // Preserve the preexisting compatibility policy, including residual
+        // membership on operational failure, for non-proof matching.
+        return Ok(argument_fits(store, hierarchy, argument, classifier));
+    };
+    argument_fits_controlled(store, hierarchy, argument, classifier, &mut FitControl {
+        budget, cancellation, peak, preserve_relation_pairs: true,
+    }, depth).map_err(|stop| match stop {
+        FitStop::Cancelled => DiscoveryStop::Cancelled,
+        FitStop::BudgetExceeded(report) => DiscoveryStop::BudgetExceeded(report),
+        FitStop::InternalFailure(message) => DiscoveryStop::InternalFailure(message),
+    })
+}
+
 fn argument_fits_controlled(
     store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, argument: StaticArgument, classifier: TypeId,
     control: &mut FitControl<'_>, depth: u64,

@@ -96,6 +96,7 @@ pub struct QueryBudget {
 pub(crate) enum DiscoveryStop {
     Cancelled,
     BudgetExceeded(BudgetReport),
+    InternalFailure(String),
 }
 
 /// Shared control for discovery scans. Compatibility callers can explicitly
@@ -112,6 +113,15 @@ impl<'a> DiscoveryControl<'a> {
 
     pub(crate) fn unbounded() -> Self {
         Self { budget: None, cancellation: None }
+    }
+
+    /// Borrow the existing allowance for a nested controlled semantic
+    /// engine. Compatibility callers deliberately have no such authority.
+    pub(crate) fn resources(&mut self) -> Option<(&mut QueryBudget, &CancellationToken)> {
+        match (&mut self.budget, self.cancellation) {
+            (Some(budget), Some(cancellation)) => Some((&mut **budget, cancellation)),
+            _ => None,
+        }
     }
 
     pub(crate) fn poll(&self) -> Result<(), DiscoveryStop> {

@@ -1258,6 +1258,39 @@ comparisons remain separate accounting boundaries.
 
 See the [qualification receipt](../qualification.md#rel-gap-05--controlled-recursive-positive-matching).
 
+### 11.20 Controlled directional classifier and candidate formation boundaries
+
+Directional value capture borrows the existing discovery budget and
+cancellation token for classifier evaluation, including nested relation
+pair accounting and the absolute depth and peak-depth observation.
+A classifier's operational stop propagates through DiscoveryStop
+rather than becoming residual membership or a Boolean mismatch.
+DiscoveryStop includes internal failure so nested relation failure
+cannot authorize an ordinary match or negative certificate. The
+existing hierarchy-free compatibility policy and residual-fit admission
+are unchanged for completed classifier comparisons. Uncontrolled
+formation clients retain the compatibility classifier entry point.
+
+Candidate formation charges each captured binding, each argument
+instantiation and each declared parameter inspected for binding
+completeness. Exact discovery uses controlled recursive behavioral
+surface collapse; target-wide discovery retains its existing
+instantiation semantics. Formation errors remain unresolved candidates,
+whereas operational stops propagate out of the entire inventory.
+The instantiation boundary checks cancellation before and after the
+existing substitution call; it does not yet meter recursive substitution
+internals. The fallible substitution implementation delegates several
+constructors and record rows to legacy infallible reconstruction,
+so full control requires reconciling those traversals rather than
+adding a second preflight walk.
+
+Remaining control boundaries include recursive substitution, internal
+pack projection and type application, standalone rigid comparisons,
+candidate-vector collection, structural fingerprints and the
+session-level discovery-root refresh.
+
+See the [qualification receipt](../qualification.md#rel-gap-05--controlled-directional-classifier-and-candidate-formation).
+
 ## 12. Invariants and outstanding enforcement gaps
 
 | Contract | Current enforcement |
@@ -1295,7 +1328,7 @@ The following limitations are deliberately not promoted to guarantees:
   publication/record/existential corrections, collected-candidate uniqueness,
   route-order and inference projection, proof guard conjunctions, and
   derived associated-projection candidate selection and a scoped static
-  predicate and scoped discovery corrections implemented (sections 11.7–11.19). Broader
+  predicate and scoped discovery corrections implemented (sections 11.7–11.20). Broader
   discovery, exact-only projection authority and independent consumer
   audit remain open; executable qualification is recorded in the ledger.
 

@@ -3133,6 +3133,7 @@ impl From<DiscoveryStop> for ConformanceResolution {
         match stop {
             DiscoveryStop::Cancelled => Self::Cancelled,
             DiscoveryStop::BudgetExceeded(report) => Self::BudgetExceeded(report),
+            DiscoveryStop::InternalFailure(message) => Self::InternalFailure(message.into_boxed_str()),
         }
     }
 }
@@ -4028,6 +4029,52 @@ impl ConformanceIndex {
             .unwrap_or_default()
     }
 
+    fn instantiate_discovered_arguments(
+        contribution: &ConformanceContribution,
+        store: &mut TypeStore,
+        bindings: &HashMap<TypeParameterId, TypeId>,
+        collapse_surface: bool,
+        control: &mut DiscoveryControl<'_>,
+        depth: u64,
+        peak: &mut u16,
+    ) -> Result<Option<Vec<TypeId>>, DiscoveryStop> {
+        let mut substitution = TypeSubstitution::new();
+        for (&parameter, &ty) in bindings {
+            control.step()?;
+            substitution.bind_classified_term(store, parameter, ty);
+        }
+        let mut arguments = Vec::with_capacity(contribution.trait_ref.arguments.len());
+        for &argument in contribution.trait_ref.arguments.iter() {
+            control.step()?;
+            let applied = substitution.try_apply(store, argument);
+            control.poll()?;
+            let Ok(applied) = applied else { return Ok(None) };
+            let result = if collapse_surface {
+                collapse_idempotent_behavioral_surface_controlled(store, applied, control, depth, peak)?
+            } else {
+                applied
+            };
+            arguments.push(result);
+        }
+        control.poll()?;
+        Ok(Some(arguments))
+    }
+
+    fn discovered_bindings_complete(
+        contribution: &ConformanceContribution, bindings: &HashMap<TypeParameterId, TypeId>,
+        control: &mut DiscoveryControl<'_>,
+    ) -> Result<bool, DiscoveryStop> {
+        if let Some(signature) = &contribution.generic_signature {
+            for parameter in signature.parameters.iter() {
+                control.step()?;
+                if !bindings.contains_key(parameter) {
+                    return Ok(false);
+                }
+            }
+        }
+        Ok(true)
+    }
+
     fn collect_exact_candidates(&self, trait_key: &(DeclarationId, usize), targets: Option<&[ConformanceTarget]>) -> Vec<&ConformanceContribution> {
         let mut head_ids = Vec::new();
         if let Some(parent) = &self.parent {
@@ -4142,20 +4189,7 @@ impl ConformanceIndex {
                 }
             };
             {
-                let substitution = bindings.iter().fold(TypeSubstitution::new(), |mut substitution, (&parameter, &ty)| {
-                    substitution.bind_classified_term(store, parameter, ty);
-                    substitution
-                });
-                let Ok(arguments) = contribution
-                    .trait_ref
-                    .arguments
-                    .iter()
-                    .map(|&argument| {
-                        let applied = substitution.try_apply(store, argument)?;
-                        Ok(collapse_idempotent_behavioral_surface(store, applied))
-                    })
-                    .collect::<Result<Vec<_>, crate::types::substitution::TypeSubstitutionError>>()
-                else {
+                let Some(arguments) = Self::instantiate_discovered_arguments(contribution, store, &bindings, true, control, depth, peak)? else {
                     discovery.unresolved.push(contribution.trait_ref.clone());
                     continue;
                 };
@@ -4167,7 +4201,7 @@ impl ConformanceIndex {
                     exact_trait_ref,
                     impl_bindings: bindings,
                 };
-                if self.unbound_impl_parameters(&head_match).is_empty() {
+                if Self::discovered_bindings_complete(contribution, &head_match.impl_bindings, control)? {
                     discovery.matches.push(head_match);
                 } else {
                     discovery.unresolved.push(contribution.trait_ref.clone());
@@ -4289,17 +4323,7 @@ impl ConformanceIndex {
                 continue;
             }
 
-            let substitution = bindings.iter().fold(TypeSubstitution::new(), |mut substitution, (&parameter, &ty)| {
-                substitution.bind_classified_term(store, parameter, ty);
-                substitution
-            });
-            let Ok(arguments) = contribution
-                .trait_ref
-                .arguments
-                .iter()
-                .map(|&argument| substitution.try_apply(store, argument))
-                .collect::<Result<Vec<_>, _>>()
-            else {
+            let Some(arguments) = Self::instantiate_discovered_arguments(contribution, store, &bindings, false, control, depth, peak)? else {
                 discovery.unresolved.push(contribution.trait_ref.clone());
                 continue;
             };
@@ -4311,7 +4335,7 @@ impl ConformanceIndex {
                 exact_trait_ref,
                 impl_bindings: bindings,
             };
-            if self.unbound_impl_parameters(&head_match).is_empty() {
+            if Self::discovered_bindings_complete(contribution, &head_match.impl_bindings, control)? {
                 discovery.matches.push(head_match);
             } else {
                 discovery.unresolved.push(contribution.trait_ref.clone());
@@ -4612,7 +4636,9 @@ fn match_conformance_head_controlled(
                             _ => StaticArgument::Term(right),
                         };
                         if matches!(
-                            crate::types::fits::argument_fits(store, &crate::types::fits::NoHierarchy, argument, classifier),
+                            crate::types::fits::argument_fits_for_discovery(
+                                store, &crate::types::fits::NoHierarchy, argument, classifier, control, depth + 1, peak,
+                            )?,
                             crate::types::fits::Fit::No(_)
                         ) {
                             return Ok(false);
@@ -4917,25 +4943,36 @@ pub(crate) fn behavioral_surface_subject(proj: &crate::types::type_member::TypeL
 }
 
 pub(crate) fn collapse_idempotent_behavioral_surface(store: &mut TypeStore, ty: TypeId) -> TypeId {
+    collapse_idempotent_behavioral_surface_controlled(store, ty, &mut DiscoveryControl::unbounded(), 0, &mut 0)
+        .expect("unbounded behavioral surface collapse cannot stop")
+}
+
+fn collapse_idempotent_behavioral_surface_controlled(
+    store: &mut TypeStore, ty: TypeId, control: &mut DiscoveryControl<'_>, depth: u64, peak: &mut u16,
+) -> Result<TypeId, DiscoveryStop> {
+    control.enter(depth, peak)?;
     let kind = store.kind_of(ty);
-    match store.get(ty).clone() {
+    Ok(match store.get(ty).clone() {
         TypeData::TypeMemberProjection(proj) => {
             let subject = match proj.subject {
                 crate::types::type_member::ProjectionSubject::Type(sub) => {
-                    crate::types::type_member::ProjectionSubject::Type(collapse_idempotent_behavioral_surface(store, sub))
+                    crate::types::type_member::ProjectionSubject::Type(collapse_idempotent_behavioral_surface_controlled(store, sub, control, depth + 1, peak)?)
                 }
                 crate::types::type_member::ProjectionSubject::RecordRow(r) => crate::types::type_member::ProjectionSubject::RecordRow(r),
             };
             let arguments = proj
                 .arguments
                 .iter()
-                .map(|arg| match arg {
+                .map(|arg| {
+                    control.step()?;
+                    Ok(match arg {
                     crate::types::type_member::TypeMemberArgument::Type(arg_ty) => {
-                        crate::types::type_member::TypeMemberArgument::Type(collapse_idempotent_behavioral_surface(store, *arg_ty))
+                        crate::types::type_member::TypeMemberArgument::Type(collapse_idempotent_behavioral_surface_controlled(store, *arg_ty, control, depth + 1, peak)?)
                     }
                     other => other.clone(),
+                    })
                 })
-                .collect::<Vec<_>>()
+                .collect::<Result<Vec<_>, DiscoveryStop>>()?
                 .into_boxed_slice();
             let rewritten_proj = crate::types::type_member::TypeLevelProjection {
                 subject,
@@ -4947,12 +4984,12 @@ pub(crate) fn collapse_idempotent_behavioral_surface(store: &mut TypeStore, ty: 
             if let Some(sub) = behavioral_surface_subject(&rewritten_proj)
                 && crate::types::projection::is_protocol_form(store, sub)
             {
-                return sub;
+                return Ok(sub);
             }
             store.type_member_projection(rewritten_proj, kind)
         }
         _ => ty,
-    }
+    })
 }
 
 fn unify_conformance_head(store: &mut TypeStore, left: TypeId, right: TypeId, bindings: &mut HashMap<TypeParameterId, TypeId>) -> bool {
@@ -9382,6 +9419,50 @@ mod completeness_tests {
             assert!(matches!(decide(&equations), M::Excluded), "{equations:?}");
         }
         assert!(matches!(decide(&[(t, a), (t, a)]), M::Matched(bindings) if bindings.get(&parameter) == Some(&a)));
+    }
+
+    #[test]
+    fn directional_classifier_uses_caller_resource_authority() {
+        use super::{DirectionalDiscoveryMatch as M, match_directional_discovery_controlled};
+        use crate::types::id::KindId;
+        use crate::types::outcome::{CancellationToken, DiscoveryControl, DiscoveryStop, QueryBudget};
+        use crate::types::parameter::{TypeParameterData, TypeParameterOwner};
+        use crate::types::store::TypeStore;
+        let mut store = TypeStore::new();
+        let id = impl_id();
+        let three = store.exact_int(3);
+        let four = store.exact_int(4);
+        let int = store.nominal(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
+        let classifier = store.intersection(&[three, int]);
+        let p = store.intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Impl(id.clone()), 0, "N", KindId::TYPE).with_value_classifier(classifier));
+        let n = store.parameter_form(p);
+        let cancel = CancellationToken::new();
+        let mut run = |actual, budget: &mut QueryBudget, peak: &mut u16| {
+            match_directional_discovery_controlled(&mut store, &id, std::iter::once((n, actual)), &mut DiscoveryControl::new(budget, &cancel), 4, peak)
+        };
+        let mut budget = QueryBudget::default();
+        let mut peak = 0;
+        assert!(matches!(run(three, &mut budget, &mut peak), Ok(M::Matched(bindings)) if bindings.get(&p) == Some(&three)));
+        let consumed = budget.steps_taken;
+        assert!(consumed >= 5);
+        assert!(peak >= 6);
+        for limit in 0..consumed {
+            let mut budget = QueryBudget::new(limit);
+            assert!(matches!(run(three, &mut budget, &mut 0), Err(DiscoveryStop::BudgetExceeded(report)) if report == BudgetReport::new(BudgetKind::Steps, limit, limit + 1)));
+            assert_eq!(budget.steps_taken, limit + 1);
+        }
+        // The fit's own depth is part of the caller's absolute coordinate.
+        let mut budget = QueryBudget { max_type_depth: 5, ..QueryBudget::default() };
+        assert!(matches!(run(three, &mut budget, &mut 0), Err(DiscoveryStop::BudgetExceeded(report)) if report == BudgetReport::new(BudgetKind::TypeDepth, 5, 6)));
+        // An exhausted fit does not fall through to ordinary candidate
+        // mismatch or retain a value binding, even for a mismatching value.
+        let mut budget = QueryBudget::new(1);
+        assert!(matches!(run(four, &mut budget, &mut 0), Err(DiscoveryStop::BudgetExceeded(report)) if report == BudgetReport::new(BudgetKind::Steps, 1, 2)));
+        assert!(!matches!(run(four, &mut QueryBudget::default(), &mut 0), Ok(M::Matched(_))));
+        cancel.cancel();
+        let mut budget = QueryBudget::default();
+        assert!(matches!(run(three, &mut budget, &mut 0), Err(DiscoveryStop::Cancelled)));
+        assert_eq!(budget.steps_taken, 0);
     }
 
     #[test]

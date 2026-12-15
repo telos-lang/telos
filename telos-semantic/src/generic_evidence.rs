@@ -1503,6 +1503,7 @@ impl From<crate::types::outcome::DiscoveryStop> for GenericConformanceProof {
         match stop {
             DiscoveryStop::Cancelled => Self::Cancelled,
             DiscoveryStop::BudgetExceeded(report) => Self::BudgetExceeded(report),
+            DiscoveryStop::InternalFailure(message) => Self::InternalFailure(message.into_boxed_str()),
         }
     }
 }
@@ -1513,6 +1514,7 @@ impl From<crate::types::outcome::DiscoveryStop> for GenericEquivalenceProof {
         match stop {
             DiscoveryStop::Cancelled => Self::Cancelled,
             DiscoveryStop::BudgetExceeded(report) => Self::BudgetExceeded(report),
+            DiscoveryStop::InternalFailure(message) => Self::InternalFailure(message.into_boxed_str()),
         }
     }
 }

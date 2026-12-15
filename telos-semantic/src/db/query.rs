@@ -3431,6 +3431,7 @@ fn discovery_stop_outcome(stop: DiscoveryStop) -> QueryOutcome<()> {
     match stop {
         DiscoveryStop::Cancelled => QueryOutcome::Cancelled,
         DiscoveryStop::BudgetExceeded(report) => QueryOutcome::BudgetExceeded(report),
+        DiscoveryStop::InternalFailure(message) => QueryOutcome::Failed(message),
     }
 }
 
@@ -3440,6 +3441,7 @@ fn finish_conformance_refresh_outcome(db: &mut SemanticDb, key: QueryKey, outcom
     match outcome {
         QueryOutcome::Cancelled => query_cancelled(db, key),
         QueryOutcome::BudgetExceeded(report) => query_budget_exceeded(db, key, report),
+        QueryOutcome::Failed(message) => query_failure(db, key, message),
         other => other,
     }
 }
