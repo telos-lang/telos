@@ -6141,8 +6141,14 @@ fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, 
     if let Some(SemanticDenotation::ModuleDescriptor(target_module)) = recv_typed.denotation.clone() {
         let arguments = application_arguments(&call.args);
         let slots = static_call_shape(&arguments);
+        // An expansion-only call can select the exact zero-prefix rest
+        // declaration through its module capability. Do not guess a family
+        // from expanded cardinality or admit mixed fixed-prefix candidates.
+        let module_expansion_fallback = matches!(slots, StaticCallShape::Dynamic(_));
         let exact_method_selector = match &slots {
             StaticCallShape::Exact(slots) => Selector::method(&call.method, slots.clone()).ok(),
+            StaticCallShape::Dynamic(_) if super::call::rest_expansion_candidate_slots(&arguments).is_some_and(|slots| slots.is_empty()) =>
+                Selector::method(&call.method, []).ok(),
             StaticCallShape::Dynamic(_) => None,
         };
         let mut exact_method_route_absent = false;
@@ -6156,9 +6162,18 @@ fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, 
                             && let Some(sig) = ctx.resolve_callable_signature(&callable)
                         {
                             let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
-                            let target = CallableApplicationTarget::exact(callable, projected);
-                            let premise = CallPremise::from_typed(ctx, &recv_typed);
-                            return apply_resolved_callable(ctx, &target, &premise, &arguments, expected, call.range).into();
+                            let checked_pack = module_expansion_fallback
+                                && crate::caller_contract::checked_complete_rest_parameter(ctx.store, sig).is_some()
+                                && super::call::bind_static_arguments(&arguments, &projected.parameters).is_ok();
+                            if !module_expansion_fallback || checked_pack {
+                                let target = CallableApplicationTarget::exact(callable.clone(), projected);
+                                let premise = CallPremise::from_typed(ctx, &recv_typed);
+                                let result: TypedExpression = apply_resolved_callable(ctx, &target, &premise, &arguments, expected, call.range).into();
+                                if checked_pack && result.status.is_ready() {
+                                    stage_checked_module_pack_arguments(ctx, callable, &arguments);
+                                }
+                                return result;
+                            }
                         }
                     }
                 }
@@ -6179,9 +6194,18 @@ fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, 
                             );
                             if let Some(sig) = ctx.resolve_callable_signature(&callable) {
                                 let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
-                                let target = CallableApplicationTarget::exact(callable, projected);
-                                let premise = CallPremise::from_typed(ctx, &recv_typed);
-                                return apply_resolved_callable(ctx, &target, &premise, &arguments, expected, call.range).into();
+                                let checked_pack = module_expansion_fallback
+                                    && crate::caller_contract::checked_complete_rest_parameter(ctx.store, sig).is_some()
+                                    && super::call::bind_static_arguments(&arguments, &projected.parameters).is_ok();
+                                if !module_expansion_fallback || checked_pack {
+                                    let target = CallableApplicationTarget::exact(callable.clone(), projected);
+                                    let premise = CallPremise::from_typed(ctx, &recv_typed);
+                                    let result: TypedExpression = apply_resolved_callable(ctx, &target, &premise, &arguments, expected, call.range).into();
+                                    if checked_pack && result.status.is_ready() {
+                                        stage_checked_module_pack_arguments(ctx, callable, &arguments);
+                                    }
+                                    return result;
+                                }
                             }
                         }
                     }
@@ -7547,27 +7571,7 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
                 let premise = module_call_premise(ctx, &current_mod);
                 let result: TypedExpression = apply_resolved_callable(ctx, &target, &premise, &arguments, expected, call.range).into();
                 if checked_pack && result.status.is_ready() {
-                    use crate::caller_contract::{CheckedPackArguments, CheckedPackContribution, CheckedPackContributionKind as K};
-                    use super::call::ApplicationArgument as A;
-                    let contributions = arguments.iter().map(|arg| {
-                        let kind = match arg {
-                            A::Positional { .. } => K::Positional,
-                            A::Labeled { label, .. } => K::Labeled((*label).into()),
-                            A::Expansion { mode, .. } => match mode {
-                                telos_ast::ast::ExpansionMode::Positional => K::ExpandPositionals,
-                                telos_ast::ast::ExpansionMode::Labeled => K::ExpandLabels,
-                                telos_ast::ast::ExpansionMode::Complete => K::ExpandComplete,
-                            },
-                            _ => return None,
-                        };
-                        let producer = ctx.expression_id_for_static_range(arg.expression()?.range())?;
-                        Some(CheckedPackContribution { producer, kind })
-                    }).collect::<Option<Vec<_>>>();
-                    if let Some(contributions) = contributions {
-                        ctx.stage_checked_pack_arguments(CheckedPackArguments { target: callable, contributions: contributions.into_boxed_slice() });
-                    } else {
-                        ctx.record_call_status(AnalysisStatus::Blocked(crate::types::outcome::BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
-                    }
+                    stage_checked_module_pack_arguments(ctx, callable, &arguments);
                 }
                 return result;
             }
@@ -7588,32 +7592,52 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
                 );
                 if let Some(sig) = ctx.resolve_callable_signature(&callable) {
                     let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
-                    if !module_expansion_fallback || super::call::bind_static_arguments(&arguments, &projected.parameters).is_ok() {
-                        let target = CallableApplicationTarget::exact(callable, projected);
+                    let expansion_binds = module_expansion_fallback
+                        && super::call::bind_static_arguments(&arguments, &projected.parameters).is_ok();
+                    let checked_pack = expansion_binds
+                        && crate::caller_contract::checked_complete_rest_parameter(ctx.store, sig).is_some();
+                    // Preserve existing selective-import resolution for ordinary
+                    // rest lanes; only complete-rest calls acquire pack authority.
+                    if !module_expansion_fallback || expansion_binds {
+                        let target = CallableApplicationTarget::exact(callable.clone(), projected);
                         let premise = module_call_premise(ctx, &provider);
-                        return apply_resolved_callable(ctx, &target, &premise, &arguments, expected, call.range).into();
+                        let result: TypedExpression = apply_resolved_callable(ctx, &target, &premise, &arguments, expected, call.range).into();
+                        if checked_pack && result.status.is_ready() {
+                            stage_checked_module_pack_arguments(ctx, callable, &arguments);
+                        }
+                        return result;
                     }
                 }
             }
         }
 
-        if !module_expansion_fallback {
-            match resolve_local_module_rest_extension(ctx, &selector) {
-                Ok(Some(target)) => {
+        // The scalar slots are only a lower bound on an expanded send.
+        // A zero-prefix complete-rest declaration can own those scalars too.
+        match resolve_local_module_rest_extension(ctx, &selector) {
+            Ok(Some(target)) => {
+                let checked_pack = module_expansion_fallback
+                    && target.callable.as_ref().and_then(|callable| ctx.resolve_callable_signature(callable))
+                        .is_some_and(|sig| crate::caller_contract::checked_complete_rest_parameter(ctx.store, sig).is_some())
+                    && super::call::bind_static_arguments(&arguments, &target.signature.parameters).is_ok();
+                if !module_expansion_fallback || checked_pack {
                     let current_mod = ctx.current_module.clone();
                     let premise = module_call_premise(ctx, &current_mod);
-                    return apply_resolved_callable(ctx, &target, &premise, &arguments, expected, call.range).into();
+                    let result: TypedExpression = apply_resolved_callable(ctx, &target, &premise, &arguments, expected, call.range).into();
+                    if checked_pack && result.status.is_ready() {
+                        stage_checked_module_pack_arguments(ctx, target.callable.expect("resolved module rest callable"), &arguments);
+                    }
+                    return result;
                 }
-                Ok(None) => {}
-                Err(reason) => {
-                    let reason = match reason {
-                        UnresolvedApplicationReason::DispatchAmbiguous(_) => UnresolvedApplicationReason::DispatchAmbiguous(call.range),
-                        reason => reason,
-                    };
-                    let current_mod = ctx.current_module.clone();
-                    let premise = module_call_premise(ctx, &current_mod);
-                    return analyze_unresolved_application(ctx, &premise, &arguments, reason).into();
-                }
+            }
+            Ok(None) => {}
+            Err(reason) => {
+                let reason = match reason {
+                    UnresolvedApplicationReason::DispatchAmbiguous(_) => UnresolvedApplicationReason::DispatchAmbiguous(call.range),
+                    reason => reason,
+                };
+                let current_mod = ctx.current_module.clone();
+                let premise = module_call_premise(ctx, &current_mod);
+                return analyze_unresolved_application(ctx, &premise, &arguments, reason).into();
             }
         }
     }
@@ -11192,4 +11216,83 @@ fn pattern_common_proof(
             .collect();
     }
     Ok(proof)
+}
+
+
+fn stage_checked_module_pack_arguments(
+    ctx: &mut CheckingContext<'_>,
+    callable: crate::identity::CallableId,
+    arguments: &[ApplicationArgument<'_>],
+) {
+    use crate::caller_contract::{CheckedPackArguments, CheckedPackContribution, CheckedPackContributionKind as K};
+    use super::call::ApplicationArgument as A;
+    let contributions = arguments.iter().map(|arg| {
+        let kind = match arg {
+            A::Positional { .. } => K::Positional,
+            A::Labeled { label, .. } => K::Labeled((*label).into()),
+            A::Expansion { mode, .. } => match mode {
+                telos_ast::ast::ExpansionMode::Positional => K::ExpandPositionals,
+                telos_ast::ast::ExpansionMode::Labeled => K::ExpandLabels,
+                telos_ast::ast::ExpansionMode::Complete => K::ExpandComplete,
+            },
+            _ => return None,
+        };
+        let producer = ctx.expression_id_for_static_range(arg.expression()?.range())?;
+        let proof = checked_pack_producer_proof(ctx, arg.expression()?);
+        Some(CheckedPackContribution { producer, kind, proof })
+    }).collect::<Option<Vec<_>>>();
+    if let Some(contributions) = contributions {
+        ctx.stage_checked_pack_arguments(CheckedPackArguments { target: callable, contributions: contributions.into_boxed_slice() });
+    } else {
+        ctx.record_call_status(AnalysisStatus::Blocked(crate::types::outcome::BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
+    }
+}
+
+/// Source syntax is available only here. Preserve the literal payload or
+/// explicit receiver chain before syntax is discarded by artifact export.
+fn checked_pack_producer_proof(ctx: &CheckingContext<'_>, expr: &Expr) -> Option<crate::caller_contract::CheckedPackProducerProof> {
+    use crate::caller_contract::{CheckedPackLiteral as L, CheckedPackProducerProof as P, CheckedPackProjection as Step, CheckedPackProjectionKind as K, MAX_CHECKED_PACK_PROJECTION_DEPTH};
+    let literal = match expr {
+        Expr::Boolean { value, .. } => Some(L::Bool(*value)),
+        Expr::Int { digits, radix, .. } => num_bigint::BigInt::parse_bytes(digits.replace('_', "").as_bytes(), *radix).map(|n| L::Int(n.to_string().into_boxed_str())),
+        Expr::Float { value, .. } => Some(L::Float(value.to_bits())),
+        Expr::Char { value, .. } => Some(L::Char(*value as u32)),
+        Expr::String { value, .. } => Some(L::String(value.as_str().into())),
+        Expr::Symbol(symbol) => telos_ast::selector::exact_symbol_spelling(&symbol.kind).ok().map(|text| L::Symbol(text.into_boxed_str())),
+        _ => None,
+    };
+    if let Some(literal) = literal { return Some(P::Literal(literal)); }
+    let mut current = expr;
+    let mut steps = Vec::new();
+    loop {
+        let (receiver, kind) = match current {
+            Expr::GetProperty(get) if get.interpolation_site.is_none() => {
+                let kind = match get.property.name()? {
+                    "positionals" => K::Positionals,
+                    "labeled" => K::Labeled,
+                    _ => return None,
+                };
+                (&get.object, kind)
+            }
+            Expr::Index(index) => {
+                let [PackItem::Positional { .. }] = index.args.as_slice() else { return None; };
+                let id = ctx.expression_id_for_static_range(current.range())?;
+                let observation = ctx.expressions.get(&id)?.tuple_at_source_observation.as_ref()?;
+                if observation.contract().operation() != crate::core_surface::tuple_calls::CanonicalTupleCallOperation::RangeSlice
+                    || observation.receiver_expression() != ctx.expression_id_for_static_range(index.object.range())?
+                { return None; }
+                (&index.object, K::RangeSlice)
+            }
+            Expr::Var { .. } if !steps.is_empty() => {
+                let root = ctx.expression_id_for_static_range(current.range())?;
+                if ctx.expressions.get(&root)?.binding_read.is_none() { return None; }
+                steps.reverse();
+                return Some(P::Projection { root, steps: steps.into_boxed_slice() });
+            }
+            _ => return None,
+        };
+        if steps.len() >= MAX_CHECKED_PACK_PROJECTION_DEPTH { return None; }
+        steps.push(Step { expression: ctx.expression_id_for_static_range(current.range())?, kind });
+        current = receiver;
+    }
 }

@@ -1677,6 +1677,20 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
                         push_declaration_read_requirement(module_id, declaration, expression.range, &mut generated_requirements);
                     }
 
+                    // Checked expanded calls execute with the canonical
+                    // provider's module object as receiver, even through an
+                    // imported alias or re-export. Reserve that read before
+                    // executable finalization; owner identity alone does not
+                    // authorize inventing a linked slot during lowering.
+                    if let Some(pack) = expression.checked_pack_arguments.as_ref() {
+                        let provider = pack.target.module();
+                        push_runtime_requirement(
+                            module_id, provider, expression.range,
+                            Some(LinkedReadSpec::Module(provider.clone())),
+                            RuntimeRequirementProducer::CompilerGeneratedRead,
+                            &mut generated_requirements,
+                        );
+                    }
                     if let Some(specialization) = expression.call_specialization.as_ref() {
                         push_callable_owner_requirement(module_id, specialization.callable.module(), expression.range, &mut generated_requirements);
                         if let Some(store) = type_store {

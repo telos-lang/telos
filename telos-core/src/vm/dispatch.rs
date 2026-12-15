@@ -3671,7 +3671,7 @@ impl VM {
         Some((positionals, labeled))
     }
 
-    /// Checked local complete-rest activation. A dynamically assembled window
+    /// Checked module complete-rest activation. A dynamically assembled window
     /// must still match the statically selected callable and its instantiated
     /// lane contract; never forward a checked environment through DNU or an
     /// unrelated exact overload.
@@ -3691,16 +3691,24 @@ impl VM {
         use telos_type_meta::generic::StableTypeParameterOwnerRef;
         let fail = |detail: &str| RuntimeError::Internal(format!("checked module pack call: {detail}"));
         let receiver = self.stack[receiver_idx];
-        let module = self.frames.last().map(|frame| self.heap.closure(frame.closure).module)
-            .ok_or_else(|| fail("no caller module"))?;
+        if self.frames.last().is_none() { return Err(fail("no caller frame").into()); }
         let [binding] = recipe.bindings.as_ref() else { return Err(fail("expected one generic lane binding").into()); };
-        if receiver != Value::obj(module)
-            || !matches!(&recipe.callable.owner, StableCallableOwnerRef::Declaration(owner) if owner.is_module_behavior())
+        let StableCallableOwnerRef::Declaration(owner) = &recipe.callable.owner else {
+            return Err(fail("invalid module callable owner").into());
+        };
+        // A foreign provider must resolve through the registered, complete
+        // stable module identity and the canonical live module registry.
+        // Never trust a receiver's name, class, or an import alias.
+        let canonical_provider = self.typing_registry.runtime_module_identity(&owner.module)
+            .and_then(|id| self.module_registry.get(id)).map(|record| record.object)
+            .ok_or_else(|| fail("canonical provider module is not registered"))?;
+        if receiver != Value::obj(canonical_provider)
+            || !owner.is_module_behavior()
             || recipe.callable.side != StableDispatchSide::Instance
             || !matches!(&binding.0.owner, StableTypeParameterOwnerRef::Callable(owner) if *owner == recipe.callable)
             || !recipe.conformance_slots.is_empty()
         {
-            return Err(fail("invalid local module or binder authority").into());
+            return Err(fail("invalid module receiver or binder authority").into());
         }
         layout.validate_window(receiver_idx, self.stack.len())?;
         let capture = self.capture_dispatch_world_for_send_site(source_range);
@@ -3712,7 +3720,8 @@ impl VM {
             return Err(fail("routed pack activation is outside the checked profile").into());
         };
         let object = self.heap.method(method);
-        if !matches!(object.kind, MethodKind::Closure(_)) || object.route.is_some()
+        if !matches!(object.kind, MethodKind::Closure(body) if Value::obj(self.heap.closure(body).module) == receiver)
+            || object.route.is_some()
             || object.attribute_chain.is_some() || object.inherited_alias.is_some()
             || !object.signature.rest.as_ref().is_some_and(|rest|
                 rest.fixed_positionals() == 0 && rest.fixed_labels().is_empty()

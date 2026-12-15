@@ -3265,7 +3265,7 @@ fn import_checked_case_operator(operator: &telos_compiler_artifact::semantic::wo
     }
 }
 
-fn import_checked_pack_arguments(
+pub(super) fn import_checked_pack_arguments(
     row: &telos_compiler_artifact::semantic::world::CallableCheckedPackArgumentsV1,
     body: crate::identity::BodyId,
     allocations: &mut AllocationBudget,
@@ -3281,9 +3281,31 @@ fn import_checked_pack_arguments(
             W::ExpandLabels => K::ExpandLabels,
             W::ExpandComplete => K::ExpandComplete,
         };
-        contributions.push(CheckedPackContribution {
-            producer: crate::identity::ExpressionId::new(body, crate::identity::LocalExpressionId(slot.producer)), kind,
-        });
+        use crate::caller_contract::{CheckedPackProducerProof as P, CheckedPackLiteral as L, CheckedPackProjection, CheckedPackProjectionKind as PK};
+        use telos_compiler_artifact::semantic::world::{CallableCheckedPackProducerProofV1 as WP, CallableCheckedPackLiteralV1 as WL, CallableCheckedPackProjectionKindV1 as WK};
+        let expr = |ordinal| crate::identity::ExpressionId::new(body, crate::identity::LocalExpressionId(ordinal));
+        let proof = match &slot.proof.0 {
+            Some(WP::Literal { literal }) => Some(P::Literal(match literal {
+                WL::Bool { value } => L::Bool(*value),
+                WL::Int { decimal } => L::Int(allocations.string(decimal).map_err(allocation_error)?.into_boxed_str()),
+                WL::Float { bits } => L::Float(*bits),
+                WL::Char { scalar } => L::Char(*scalar),
+                WL::String { text } => L::String(allocations.string(text).map_err(allocation_error)?.into_boxed_str()),
+                WL::Symbol { text } => L::Symbol(allocations.string(text).map_err(allocation_error)?.into_boxed_str()),
+            })),
+            Some(WP::Projection { root, steps }) => {
+                let mut imported = allocations.vector(steps.len()).map_err(allocation_error)?;
+                for step in steps {
+                    imported.push(CheckedPackProjection {
+                        expression: expr(step.expression),
+                        kind: match step.kind { WK::Positionals => PK::Positionals, WK::Labeled => PK::Labeled, WK::RangeSlice => PK::RangeSlice },
+                    });
+                }
+                Some(P::Projection { root: expr(*root), steps: allocations.boxed_slice(imported).map_err(allocation_error)? })
+            }
+            None => None,
+        };
+        contributions.push(CheckedPackContribution { producer: expr(slot.producer), kind, proof });
     }
     let target = import_stable_callable_with_allocation_budget(&row.target, allocations)?;
     let contributions = allocations.boxed_slice(contributions).map_err(allocation_error)?;
