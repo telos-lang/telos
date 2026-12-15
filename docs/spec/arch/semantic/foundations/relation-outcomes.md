@@ -1118,6 +1118,48 @@ roots and open-world global proof products from portable publication.
 
 See the [qualification receipt](../qualification.md#rel-gap-05--global-database-discovery-frontier).
 
+### 11.16 Lexical implication authority (NEG-DISCOVERY continuation)
+
+The contextual implication search distinguishes a proven match, a
+rigidly distinct implication and an unresolved comparison. A direct
+assumption or a materialized inherited/header implication that
+establishes the requested proposition retains its original assumed
+evidence identity. An open subject or trait argument disagreement is
+not a proof of exclusion. An independent rigid disagreement can
+exclude an implication even when another operand remains open. A
+bare assumed parameter is not a fresh matching binder: without a proven
+equality it does not supply evidence to a distinct closed nominal subject.
+That excludes a directional implication, not future specialization.
+
+An unavailable trait surface, failed supertrait closure, or mismatched
+header arity is retained as blockage rather than an empty implication
+set. The root assumed trait surface is recorded before lookup, and
+the existing observed supertrait traversal records inspected surfaces.
+Header constraints may concern subjects other than the assumed subject;
+a direct subject disagreement alone is not a reason to skip the header.
+Header equivalence considers both orientations and retains undecided
+comparisons rather than interpreting them as absence.
+
+Lexical implication is an existential search over established
+assumptions, not nominal witness selection. A separate positive
+implication can discharge the query; unresolved lexical possibilities
+do not introduce synthetic concrete witness competitors. If the
+independent structural or nominal proof search would otherwise return
+Missing, an unresolved lexical path prevents that negative judgment.
+Operational failures of the independent proof search retain their
+existing outcome precedence.
+
+The correction does not introduce evidence transport across rewritten
+trait arguments. Trait-header materialization still uses the existing
+Self/parameter substitution helper after arity checks; its recovery
+paths and complete fallible formation remain to be reconciled.
+The optional contextual read collector observes attempted surfaces
+when enabled, but not every proof consumer yet transports that collector
+through normalization or database publication. Lexical scans and
+supertrait expansion still need bounded resource accounting.
+
+See the [qualification receipt](../qualification.md#rel-gap-05--lexical-implication-authority).
+
 ## 12. Invariants and outstanding enforcement gaps
 
 | Contract | Current enforcement |
@@ -1155,7 +1197,7 @@ The following limitations are deliberately not promoted to guarantees:
   publication/record/existential corrections, collected-candidate uniqueness,
   route-order and inference projection, proof guard conjunctions, and
   derived associated-projection candidate selection and a scoped static
-  predicate and scoped discovery corrections implemented (sections 11.7–11.15). Broader
+  predicate and scoped discovery corrections implemented (sections 11.7–11.16). Broader
   discovery, exact-only projection authority and independent consumer
   audit remain open; executable qualification is recorded in the ledger.
 

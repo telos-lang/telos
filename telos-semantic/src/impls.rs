@@ -6544,6 +6544,11 @@ fn certify_directional_disagreement(
     false
 }
 
+/// A rigid identity disagreement between two already-instantiated terms.
+pub(crate) fn type_terms_definitively_distinct(store: &TypeStore, left: TypeId, right: TypeId) -> bool {
+    certify_directional_disagreement(store, None, std::iter::once((left, right)))
+}
+
 /// Instantiated trait applications have no fresh binders. Unequal
 /// canonical IDs alone do not refute an implication involving a projection
 /// or an open argument.

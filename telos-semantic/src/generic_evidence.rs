@@ -1193,30 +1193,7 @@ pub fn prove_constraint(constraint: &GenericConstraint, substitution: &TypeSubst
             if left == right {
                 return GenericObligationProof::Equivalent(GenericEquivalenceProof::Proven);
             }
-            if let Some(env) = context.lexical_evidence {
-                let proof = env.are_equivalent(&left, &right);
-                if proof.is_proven() {
-                    return GenericObligationProof::Equivalent(proof);
-                }
-                if let (Some(surfaces), Some(store)) = (context.trait_surfaces, context.store.as_deref_mut()) {
-                    for assumed_key in env.conformances().keys() {
-                        if let Some(surface) = surfaces.get(&assumed_key.trait_ref.declaration) {
-                            if let Some(signature) = &surface.generic_signature {
-                                let contract_constraints =
-                                    crate::traits::instantiate_trait_generic_contract_for_term(store, signature, &assumed_key.subject, &assumed_key.trait_ref);
-                                for constraint in contract_constraints {
-                                    if let GenericConstraint::Equivalent { left: cl, right: cr } = constraint {
-                                        if (cl == left && cr == right) || (cl == right && cr == left) {
-                                            return GenericObligationProof::Equivalent(GenericEquivalenceProof::Proven);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            GenericObligationProof::Equivalent(GenericEquivalenceProof::NotProven)
+            GenericObligationProof::Equivalent(lexical_header_equivalence(&left, &right, context))
         }
         GenericConstraint::Subtype { lower, upper } => {
             let lower = match normalize_term_in_context(&lower, context) {
@@ -1449,51 +1426,218 @@ fn map_subtype_outcome_to_conformance_proof(outcome: RelationOutcome<()>) -> Gen
     }
 }
 
-fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut ConformanceProofContext) -> GenericConformanceProof {
-    // 1. Check lexical assumptions in the environment
-    if let Some(env) = context.lexical_evidence {
-        if let Some(assumed) = env.assumed_conformance(key) {
-            return GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(assumed.clone()));
+/// Lexical implication is an existential search over assumed propositions,
+/// not a nominal witness uniqueness judgment. An unresolved implication
+/// prevents a negative judgment but is not a competing concrete witness.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum LexicalMatch {
+    Proven,
+    Distinct,
+    Unresolved,
+}
+
+impl LexicalMatch {
+    fn and(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Distinct, _) | (_, Self::Distinct) => Self::Distinct,
+            (Self::Proven, Self::Proven) => Self::Proven,
+            _ => Self::Unresolved,
         }
-        for equiv_subject in env.equivalent_terms(&key.subject) {
-            let equiv_key = GenericConformanceKey::new(equiv_subject, key.trait_ref.clone());
-            if let Some(assumed) = env.assumed_conformance(&equiv_key) {
-                return GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(assumed.clone()));
+    }
+}
+
+fn lexical_term_match(env: &GenericEvidenceEnvironment, store: Option<&TypeStore>, left: &TypeTerm, right: &TypeTerm) -> LexicalMatch {
+    if env.are_equivalent(left, right).is_proven() {
+        return LexicalMatch::Proven;
+    }
+    if let (Some(store), TypeTerm::Canonical(left), TypeTerm::Canonical(right)) = (store, left, right)
+        && crate::impls::type_terms_definitively_distinct(store, *left, *right)
+    {
+        return LexicalMatch::Distinct;
+    }
+    LexicalMatch::Unresolved
+}
+
+/// The source subject of an assumed proposition is rigid, not a pattern
+/// binder. A bare lexical parameter cannot contribute a witness to a closed
+/// nominal request without an established equality. This excludes only the
+/// implication route, not the semantic possibility of future specialization.
+/// A requested open subject, or a source projection requiring normalization,
+/// still retains uncertainty.
+fn lexical_subject_match(env: &GenericEvidenceEnvironment, store: Option<&TypeStore>, assumed: &TypeTerm, requested: &TypeTerm) -> LexicalMatch {
+    let comparison = lexical_term_match(env, store, assumed, requested);
+    if comparison == LexicalMatch::Unresolved
+        && let (Some(store), TypeTerm::Canonical(source), TypeTerm::Canonical(target)) = (store, assumed, requested)
+        && matches!(store.get(*source), crate::types::store::TypeData::Parameter(_))
+        && matches!(store.get(*target), crate::types::store::TypeData::Nominal { .. })
+    {
+        return LexicalMatch::Distinct;
+    }
+    comparison
+}
+
+fn lexical_trait_match(store: Option<&TypeStore>, left: &TraitRef, right: &TraitRef) -> LexicalMatch {
+    if left == right {
+        LexicalMatch::Proven
+    } else if left.declaration != right.declaration || left.arguments.len() != right.arguments.len()
+        || store.is_some_and(|store| crate::impls::trait_applications_definitively_distinct(store, left, right))
+    {
+        LexicalMatch::Distinct
+    } else {
+        // Do not manufacture a new executable assumed witness by rewriting
+        // its trait arguments. Argument normalization is a separate boundary.
+        LexicalMatch::Unresolved
+    }
+}
+
+fn retain_lexical_block(block: &mut Option<BlockReason>, reason: BlockReason) {
+    *block = Some(match block.take() {
+        Some(previous) => previous.join(reason),
+        None => reason,
+    });
+}
+
+fn lexical_conformance_implication(
+    key: &GenericConformanceKey,
+    context: &mut ConformanceProofContext,
+) -> Result<Option<AssumedConformanceEvidence>, BlockReason> {
+    let Some(env) = context.lexical_evidence else { return Ok(None) };
+    if let Some(assumed) = env.assumed_conformance(key) {
+        return Ok(Some(assumed.clone()));
+    }
+    for equiv_subject in env.equivalent_terms(&key.subject) {
+        let equiv_key = GenericConformanceKey::new(equiv_subject, key.trait_ref.clone());
+        if let Some(assumed) = env.assumed_conformance(&equiv_key) {
+            return Ok(Some(assumed.clone()));
+        }
+    }
+
+    let mut blocked = None;
+    let undecided = BlockReason::UnknownType(UnknownReason::InferenceBlocked);
+    for (assumed_key, evidence) in env.conformances() {
+        let subject = lexical_subject_match(env, context.store.as_deref(), &assumed_key.subject, &key.subject);
+        let direct = subject.and(lexical_trait_match(context.store.as_deref(), &assumed_key.trait_ref, &key.trait_ref));
+        match direct {
+            LexicalMatch::Proven => return Ok(Some(evidence.clone())),
+            LexicalMatch::Unresolved => retain_lexical_block(&mut blocked, undecided.clone()),
+            LexicalMatch::Distinct => {}
+        }
+
+        // Header obligations can concern an associated subject rather than
+        // the assumed subject itself. Observe this surface even when direct
+        // subject identity has been excluded.
+        if let Some(reads) = &mut context.contextual_reads {
+            reads.trait_surfaces.insert(assumed_key.trait_ref.declaration.clone());
+        }
+        let (Some(surfaces), Some(store)) = (context.trait_surfaces, context.store.as_deref_mut()) else {
+            retain_lexical_block(&mut blocked, BlockReason::SuppressedDependency);
+            continue;
+        };
+        let Some(surface) = surfaces.get(&assumed_key.trait_ref.declaration) else {
+            retain_lexical_block(&mut blocked, BlockReason::SuppressedDependency);
+            continue;
+        };
+        let arity = surface.generic_signature.as_ref().map_or(0, |signature| signature.parameters.len());
+        if arity != assumed_key.trait_ref.arguments.len() {
+            retain_lexical_block(&mut blocked, undecided.clone());
+            continue;
+        }
+        if subject != LexicalMatch::Distinct {
+            match crate::traits::instantiated_supertrait_closure_observed(
+                surfaces, &assumed_key.trait_ref, store,
+                context.contextual_reads.as_mut().map(|reads| &mut reads.trait_surfaces),
+            ) {
+                Some(closure) => for parent in closure {
+                    match subject.and(lexical_trait_match(Some(store), &parent, &key.trait_ref)) {
+                        LexicalMatch::Proven => return Ok(Some(evidence.clone())),
+                        LexicalMatch::Unresolved => retain_lexical_block(&mut blocked, undecided.clone()),
+                        LexicalMatch::Distinct => {}
+                    }
+                },
+                None => retain_lexical_block(&mut blocked, BlockReason::SuppressedDependency),
             }
         }
-        if let (Some(surfaces), Some(store)) = (context.trait_surfaces, context.store.as_deref_mut()) {
-            for (assumed_key, assumed_evidence) in env.conformances() {
-                if let Some(surface) = surfaces.get(&assumed_key.trait_ref.declaration) {
-                    if let Some(reads) = &mut context.contextual_reads {
-                        reads.trait_surfaces.insert(assumed_key.trait_ref.declaration.clone());
-                    }
-                    let same_subject = assumed_key.subject == key.subject || env.are_equivalent(&assumed_key.subject, &key.subject).is_proven();
-                    if same_subject
-                        && crate::traits::instantiated_supertrait_closure_observed(
-                            surfaces,
-                            &assumed_key.trait_ref,
-                            store,
-                            context.contextual_reads.as_mut().map(|reads| &mut reads.trait_surfaces),
-                        )
-                        .is_some_and(|supertraits| supertraits.iter().any(|supertrait| supertrait == &key.trait_ref))
-                    {
-                        return GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(assumed_evidence.clone()));
-                    }
-                    if let Some(signature) = &surface.generic_signature {
-                        let contract_constraints =
-                            crate::traits::instantiate_trait_generic_contract_for_term(store, signature, &assumed_key.subject, &assumed_key.trait_ref);
-                        for constraint in contract_constraints {
-                            if let GenericConstraint::Conforms { subject, trait_ref } = constraint {
-                                if trait_ref == key.trait_ref && (subject == key.subject || env.are_equivalent(&subject, &key.subject).is_proven()) {
-                                    return GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(assumed_evidence.clone()));
-                                }
-                            }
-                        }
+        if let Some(signature) = &surface.generic_signature {
+            if matches!(assumed_key.subject, TypeTerm::Infer(_)) && !signature.constraints.is_empty() {
+                retain_lexical_block(&mut blocked, undecided.clone());
+                continue;
+            }
+            for constraint in crate::traits::instantiate_trait_generic_contract_for_term(store, signature, &assumed_key.subject, &assumed_key.trait_ref) {
+                if let GenericConstraint::Conforms { subject, trait_ref } = constraint {
+                    match lexical_subject_match(env, Some(store), &subject, &key.subject).and(lexical_trait_match(Some(store), &trait_ref, &key.trait_ref)) {
+                        LexicalMatch::Proven => return Ok(Some(evidence.clone())),
+                        LexicalMatch::Unresolved => retain_lexical_block(&mut blocked, undecided.clone()),
+                        LexicalMatch::Distinct => {}
                     }
                 }
             }
         }
     }
+    match blocked {
+        Some(reason) => Err(reason),
+        None => Ok(None),
+    }
+}
+
+/// A lexical header equality search must distinguish absence of a matching
+/// implication from unavailable or undecided header authority.
+fn lexical_header_equivalence(
+    left: &TypeTerm, right: &TypeTerm, context: &mut ConformanceProofContext,
+) -> GenericEquivalenceProof {
+    let Some(env) = context.lexical_evidence else { return GenericEquivalenceProof::NotProven };
+    if env.are_equivalent(left, right).is_proven() {
+        return GenericEquivalenceProof::Proven;
+    }
+    let mut blocked = None;
+    for assumed in env.conformances().keys() {
+        if let Some(reads) = &mut context.contextual_reads {
+            reads.trait_surfaces.insert(assumed.trait_ref.declaration.clone());
+        }
+        let (Some(surfaces), Some(store)) = (context.trait_surfaces, context.store.as_deref_mut()) else {
+            retain_lexical_block(&mut blocked, BlockReason::SuppressedDependency);
+            continue;
+        };
+        let Some(surface) = surfaces.get(&assumed.trait_ref.declaration) else {
+            retain_lexical_block(&mut blocked, BlockReason::SuppressedDependency);
+            continue;
+        };
+        let arity = surface.generic_signature.as_ref().map_or(0, |signature| signature.parameters.len());
+        if arity != assumed.trait_ref.arguments.len() {
+            retain_lexical_block(&mut blocked, BlockReason::UnknownType(UnknownReason::InferenceBlocked));
+            continue;
+        }
+        let Some(signature) = &surface.generic_signature else { continue };
+        if matches!(assumed.subject, TypeTerm::Infer(_)) && !signature.constraints.is_empty() {
+            retain_lexical_block(&mut blocked, BlockReason::UnknownType(UnknownReason::InferenceBlocked));
+            continue;
+        }
+        for constraint in crate::traits::instantiate_trait_generic_contract_for_term(store, signature, &assumed.subject, &assumed.trait_ref) {
+            if let GenericConstraint::Equivalent { left: cl, right: cr } = constraint {
+                let compare = |a, b| lexical_term_match(env, Some(store), a, b);
+                let forward = compare(&cl, left).and(compare(&cr, right));
+                let reverse = compare(&cl, right).and(compare(&cr, left));
+                if forward == LexicalMatch::Proven || reverse == LexicalMatch::Proven {
+                    return GenericEquivalenceProof::Proven;
+                }
+                if forward == LexicalMatch::Unresolved || reverse == LexicalMatch::Unresolved {
+                    retain_lexical_block(&mut blocked, BlockReason::UnknownType(UnknownReason::InferenceBlocked));
+                }
+            }
+        }
+    }
+    blocked.map_or(GenericEquivalenceProof::NotProven, GenericEquivalenceProof::Blocked)
+}
+
+fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut ConformanceProofContext) -> GenericConformanceProof {
+    let lexical_block = match lexical_conformance_implication(key, context) {
+        Ok(Some(evidence)) => return GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(evidence)),
+        Ok(None) => None,
+        Err(reason) => Some(reason),
+    };
+
+    // Nominal/structural positive evidence is independent of failed lexical
+    // implication. Only negative authority is weakened by an undecided path.
+    let negative = || lexical_block.clone().map_or(GenericConformanceProof::Missing, GenericConformanceProof::Blocked);
 
     // 1B. Check compiler-derived structural capabilities for concrete canonical subjects
     if let TypeTerm::Canonical(target_type) = key.subject {
@@ -1513,7 +1657,7 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                 return GenericConformanceProof::Blocked(BlockReason::SuppressedDependency);
             };
             if !key.trait_ref.arguments.is_empty() || store.kind_of(target_type) != crate::types::id::KindId::TYPE {
-                return GenericConformanceProof::Missing;
+                return negative();
             }
             let satisfied = match kind {
                 CompilerDerivedConformanceKind::Behavioral => !matches!(
@@ -1523,7 +1667,7 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                 _ => crate::types::projection::is_protocol_form(store, target_type),
             };
             if !satisfied {
-                return GenericConformanceProof::Missing;
+                return negative();
             }
             return GenericConformanceProof::Proven(GenericConformanceEvidence::CompilerDerived(Arc::new(CompilerDerivedConformanceEvidence {
                 key: key.clone(),
@@ -1548,7 +1692,7 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
 
         if let Some(kind) = matching_kind {
             if !key.trait_ref.arguments.is_empty() {
-                return GenericConformanceProof::Missing;
+                return negative();
             }
 
             if context.store.is_none() {
@@ -1604,7 +1748,7 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                 {
                     return GenericConformanceProof::Blocked(BlockReason::SuppressedDependency);
                 }
-                return GenericConformanceProof::Missing;
+                return negative();
             }
         }
     }
@@ -1996,7 +2140,13 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
         }
     }
 
-    classify_conformance_candidates(successes, conflicting_impls, &failure_proofs, &context.cancellation)
+    match classify_conformance_candidates(successes, conflicting_impls, &failure_proofs, &context.cancellation) {
+        GenericConformanceProof::Missing => negative(),
+        GenericConformanceProof::Blocked(reason) if lexical_block.is_some() => {
+            GenericConformanceProof::Blocked(reason.join(lexical_block.unwrap()))
+        }
+        outcome => outcome,
+    }
 }
 
 /// A unique witness requires one success and exclusion of every examined
@@ -2334,6 +2484,124 @@ mod refinement_tests {
         assert_eq!(run(None, Some(&surfaces), Some(&rules)), blocked);
         assert_eq!(run(Some(&index), None, Some(&rules)), blocked);
         assert_eq!(run(Some(&index), Some(&surfaces), None), blocked);
+    }
+
+    #[test]
+    fn lexical_implication_retains_unresolved_paths_without_competing_with_positive_assumptions() {
+        use crate::types::parameter::GenericSignature;
+        let mut store = TypeStore::new();
+        let subject = store.nominal(declaration("LexicalSubject"));
+        let other = store.nominal(declaration("LexicalOther"));
+        let open_subject = parameter(&mut store, "LexicalOpenSubject", 0);
+        let open_arg = parameter(&mut store, "LexicalOpenArg", 0);
+        let a = store.nominal(declaration("LexicalA"));
+        let b = store.nominal(declaration("LexicalB"));
+        let parent = declaration("LexicalParent");
+        let child = declaration("LexicalChild");
+        let unrelated = declaration("LexicalUnrelated");
+        let missing = declaration("LexicalMissingSurface");
+        let owner = TypeParameterOwner::Declaration(parent.clone());
+        let params = (0..2).map(|i| store.intern_type_parameter(TypeParameterData::new(owner.clone(), i, format!("T{i}"), KindId::TYPE))).collect::<Vec<_>>();
+        let parent_ref = TraitRef::new(parent.clone(), vec![a, a]);
+        let mut child_surface = TraitSurface::new(child.clone(), None);
+        child_surface.direct_supertraits = Box::new([parent_ref.clone()]);
+        let mut surfaces = TraitSurfaceTable::new();
+        surfaces.insert(Arc::new(TraitSurface::new(parent.clone(), Some(GenericSignature::new(owner, params.into_boxed_slice())))));
+        surfaces.insert(Arc::new(child_surface));
+        surfaces.insert(Arc::new(TraitSurface::new(unrelated.clone(), None)));
+        let constraint = |subject, trait_ref| GenericConstraint::Conforms { subject: TypeTerm::Canonical(subject), trait_ref };
+        let child_assumption = constraint(subject, TraitRef::new(child.clone(), vec![]));
+        let missing_assumption = constraint(subject, TraitRef::new(missing.clone(), vec![]));
+        let index = ConformanceIndex::new();
+        let plans = crate::impls::ConformanceWitnessPlans::default();
+        let rules = crate::derived_conformance::DerivedConformanceRuleIndex::new();
+        let declarations = DeclarationTypeTable::new();
+        let hierarchy = crate::types::relation::MapTypeHierarchy::new();
+        let mut run = |constraints: &[GenericConstraint], goal_subject, goal_trait| {
+            let env = GenericEvidenceEnvironment::try_from_constraints(constraints, TypeParameterOwner::Declaration(declaration("LexicalScope")), &surfaces).unwrap();
+            let key = GenericConformanceKey::new(TypeTerm::Canonical(goal_subject), goal_trait);
+            let mut context = ConformanceProofContext::new(Some(&env), Some(&index), Some(&plans), Some(&surfaces), Some(&declarations), Some(&hierarchy), Some(&mut store))
+                .with_derived_rules(Some(&rules));
+            context.contextual_reads = Some(ContextualProofReads::default());
+            let proof = prove_conformance_with_context(&key, &mut context);
+            (proof, context.contextual_reads.take().unwrap().trait_surfaces)
+        };
+        let blocked = GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked));
+        let absent = GenericConformanceProof::Missing;
+        let goal = |args| TraitRef::new(parent.clone(), args);
+        // A direct same-trait assumption with an undecided argument or subject
+        // is not an excluded implication. An independent rigid mismatch is.
+        let direct = constraint(subject, parent_ref.clone());
+        assert_eq!(run(&[direct.clone()], subject, goal(vec![open_arg, a])).0, blocked);
+        assert_eq!(run(&[direct.clone()], open_subject, parent_ref.clone()).0, blocked);
+        assert_eq!(run(&[constraint(open_subject, parent_ref.clone())], subject, parent_ref.clone()).0, absent);
+        assert!(run(&[
+            constraint(open_subject, parent_ref.clone()),
+            GenericConstraint::Equivalent { left: TypeTerm::Canonical(open_subject), right: TypeTerm::Canonical(subject) },
+        ], subject, parent_ref.clone()).0.is_proven());
+        assert_eq!(run(&[direct.clone()], subject, goal(vec![open_arg, b])).0, absent);
+        assert_eq!(run(&[direct], other, parent_ref.clone()).0, absent);
+        // The inherited path follows the same rules.
+        assert!(run(&[child_assumption.clone()], subject, parent_ref.clone()).0.is_proven());
+        assert_eq!(run(&[child_assumption.clone()], subject, goal(vec![open_arg, a])).0, blocked);
+        assert_eq!(run(&[child_assumption.clone()], subject, goal(vec![open_arg, b])).0, absent);
+        assert_eq!(run(&[child_assumption.clone()], subject, TraitRef::new(unrelated.clone(), vec![])).0, absent);
+        // Missing surface is not absence; record the attempted owner even
+        // though it cannot be read. A separate positive implication wins.
+        let (proof, reads) = run(&[missing_assumption.clone()], subject, parent_ref.clone());
+        assert_eq!(proof, GenericConformanceProof::Blocked(BlockReason::SuppressedDependency));
+        assert!(reads.contains(&missing));
+        assert!(run(&[missing_assumption.clone(), child_assumption], subject, parent_ref.clone()).0.is_proven());
+        assert!(run(&[missing_assumption], subject, TraitRef::new(missing, vec![])).0.is_proven());
+    }
+
+    #[test]
+    fn lexical_header_equivalence_preserves_missing_surface_and_unresolved_arguments() {
+        use crate::types::parameter::GenericSignature;
+        let mut store = TypeStore::new();
+        let subject = store.nominal(declaration("LexicalEqSubject"));
+        let a = store.nominal(declaration("LexicalEqA"));
+        let b = store.nominal(declaration("LexicalEqB"));
+        let c = store.nominal(declaration("LexicalEqC"));
+        let open = parameter(&mut store, "LexicalEqOpen", 0);
+        let trait_decl = declaration("LexicalEqTrait");
+        let missing = declaration("LexicalEqMissing");
+        let owner = TypeParameterOwner::Declaration(trait_decl.clone());
+        let param = store.intern_type_parameter(TypeParameterData::new(owner.clone(), 0, "T", KindId::TYPE));
+        let param_form = store.parameter_form(param);
+        let mut signature = GenericSignature::new(owner, Box::new([param]));
+        signature.constraints = Box::new([GenericConstraint::Equivalent { left: TypeTerm::Canonical(param_form), right: TypeTerm::Canonical(b) }]);
+        let mut surfaces = TraitSurfaceTable::new();
+        surfaces.insert(Arc::new(TraitSurface::new(trait_decl.clone(), Some(signature))));
+        let assume = |trait_ref| GenericConstraint::Conforms { subject: TypeTerm::Canonical(subject), trait_ref };
+        let valid = assume(TraitRef::new(trait_decl.clone(), vec![a]));
+        let malformed = assume(TraitRef::new(trait_decl.clone(), vec![]));
+        let missing_assumption = assume(TraitRef::new(missing.clone(), vec![]));
+        let mut run = |constraints: &[GenericConstraint], left, right| {
+            // Build the source assumptions explicitly to exercise malformed
+            // authority without relying on parser/checker recovery.
+            let conformances = constraints.iter().map(|constraint| {
+                let GenericConstraint::Conforms { subject, trait_ref } = constraint else { unreachable!() };
+                let key = GenericConformanceKey::new(subject.clone(), trait_ref.clone());
+                (key.clone(), AssumedConformanceEvidence {
+                    key, origin: AssumedConformanceOrigin::GenericParameter { owner: TypeParameterOwner::Declaration(declaration("LexicalEqScope")) },
+                })
+            }).collect();
+            let env = GenericEvidenceEnvironment::new(constraints.into(), conformances, GenericEvidenceLayout::empty());
+            let mut context = ConformanceProofContext::new(Some(&env), None, None, Some(&surfaces), None, None, Some(&mut store));
+            context.contextual_reads = Some(ContextualProofReads::default());
+            let proof = prove_constraint(&GenericConstraint::Equivalent { left: TypeTerm::Canonical(left), right: TypeTerm::Canonical(right) }, &TypeSubstitution::new(), &mut context);
+            let GenericObligationProof::Equivalent(proof) = proof else { unreachable!() };
+            (proof, context.contextual_reads.take().unwrap().trait_surfaces)
+        };
+        assert_eq!(run(&[valid.clone()], a, b).0, GenericEquivalenceProof::Proven);
+        assert_eq!(run(&[valid.clone()], open, b).0, GenericEquivalenceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
+        assert_eq!(run(&[valid.clone()], c, b).0, GenericEquivalenceProof::NotProven);
+        assert_eq!(run(&[malformed], a, b).0, GenericEquivalenceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
+        let (proof, reads) = run(&[missing_assumption.clone()], a, b);
+        assert_eq!(proof, GenericEquivalenceProof::Blocked(BlockReason::SuppressedDependency));
+        assert!(reads.contains(&missing));
+        assert_eq!(run(&[missing_assumption, valid], b, a).0, GenericEquivalenceProof::Proven);
     }
 
     #[test]

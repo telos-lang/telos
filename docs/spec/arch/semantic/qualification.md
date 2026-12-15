@@ -3541,3 +3541,60 @@ Qualified scope: typed preflight discovery identity and selected
 session-local membership/surface invalidation. This does not certify
 all nested normalization or lexical implication observations, fully
 metered discovery, or cross-engine completed proof identity.
+
+
+## REL-GAP-05 — lexical implication authority
+
+Continuation baseline `eef880046` plus shared worktree changes,
+2026-12-15. Lexical conformance and header-equivalence searches now
+retain unresolved implication routes and unavailable surface authority.
+Rigid disagreement excludes a candidate without conflating an open
+comparison with a negative proposition. Direct source parameters
+remain rigid rather than fresh matching variables. Independent positive
+assumed or nominal evidence retains its existing authority.
+
+New unit witnesses:
+
+- `generic_evidence::refinement_tests::lexical_implication_retains_unresolved_paths_without_competing_with_positive_assumptions`
+- `generic_evidence::refinement_tests::lexical_header_equivalence_preserves_missing_surface_and_unresolved_arguments`
+
+The first verifies open requested subjects and trait arguments,
+independent rigid exclusion, directional source parameter rigidity,
+explicit lexical equality transport, inherited implication, missing
+surface observations, and independent positive assumptions. The
+second verifies both equality orientations, malformed arity,
+unresolved comparisons, missing header surfaces, and successful
+independent implication.
+
+### Executable qualification
+
+- Initial fresh debug library/integration build passed (1m 52s,
+  including shared Cargo lock wait).
+- Initial cumulative unit selection: 171/171 passed.
+- Initial integration selection: 186/187 passed. The existing
+  `direct_conformance_proof_preserves_exact_and_terminal_outcomes`
+  witness exposed an overly conservative blockage for a closed
+  nominal query against an unrelated rigid lexical parameter.
+  Corrected directional implication exclusion, added reverse-direction
+  and explicit-equality cases, and retained the existing assertion.
+- Final fresh debug build passed (16.65s).
+- Final cumulative unit selection: 171/171 passed (1.10s).
+- Final cumulative integration selection: 187/187 passed (79.21s).
+- Qualification used the shared worktree and debug profile with the
+  configured build flags/cache. No isolated-checkout, full-suite,
+  Rustdoc, or performance-feature qualification is claimed.
+
+Receipts:
+
+- /tmp/telos-neg-lexical-build.jsonl
+- /tmp/telos-neg-lexical-unit.log
+- /tmp/telos-neg-lexical-integration.log
+- /tmp/telos-neg-lexical-final-build.jsonl
+- /tmp/telos-neg-lexical-final-unit.log
+- /tmp/telos-neg-lexical-final-integration.log
+
+Qualified scope: typed lexical implication admission and exclusion,
+including observed missing surfaces when the contextual collector is
+enabled. Full fallible Self/parameter header formation, complete
+cross-consumer observation transport, trait argument normalization,
+and controlled discovery traversal remain open.
