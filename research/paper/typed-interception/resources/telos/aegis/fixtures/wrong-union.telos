@@ -1,0 +1,79 @@
+//! Aegis native baseline: disjoint overloaded build arms, typed replication,
+//! and generic retrieval. The workers are deterministic synthetic producers.
+
+from universe.system import System
+from universe.diagnostic.argument import ArgumentError
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercepted, MappedArmOf, Transformation, TransformedSurface, TransformSend
+
+class Expression {
+  text: String
+  init Self(_ value: String) { _text = value }
+}
+class Statement {
+  text: String
+  init Self(_ value: String) { _text = value }
+}
+class ModuleJob {
+  text: String
+  init Self(_ value: String) { _text = value }
+}
+
+class ExpressionArtifact {
+  worker: String
+  source: String
+  init Self(_ id: String, _ text: String) { _worker = id; _source = text }
+}
+class StatementArtifact {
+  worker: String
+  source: String
+  init Self(_ id: String, _ text: String) { _worker = id; _source = text }
+}
+class ModuleArtifact {
+  worker: String
+  source: String
+  init Self(_ id: String, _ text: String) { _worker = id; _source = text }
+}
+
+type Job = Expression | Statement | ModuleJob
+type Artifact = ExpressionArtifact | StatementArtifact | ModuleArtifact
+
+class Key<+T> {
+  value: T
+  init Self(_ item: T) { _value = item }
+}
+
+class Pair<+T> {
+  first: T
+  second: T
+  init Self(_ a: T, _ b: T) { _first = a; _second = b }
+}
+
+type Same<T> = T
+
+
+class Worker {
+  _name: String
+  mut _calls: Int
+  init Self(_ name: String) { _name = name; _calls = 0 }
+  calls -> Int { _calls }
+  note() -> Unit { _calls = _calls + 1 }
+  build(_ job: Expression, on backend: String) -> ExpressionArtifact {
+    self.note()
+    ExpressionArtifact(_name, backend + ":" + job.text)
+  }
+  build(_ job: Statement, on backend: String) -> StatementArtifact {
+    self.note()
+    StatementArtifact(_name, backend + ":" + job.text)
+  }
+  build(_ job: ModuleJob, on backend: String) -> ModuleArtifact {
+    self.note()
+    ModuleArtifact(_name, backend + ":" + job.text)
+  }
+  load<T>(_ key: Key<T>) -> T { self.note(); key.value }
+}
+
+type Correlated = Pair<ExpressionArtifact> | Pair<StatementArtifact> | Pair<ModuleArtifact>
+fn invalid(_ e: ExpressionArtifact, _ st: StatementArtifact) -> Correlated {
+  Pair<Artifact>(e, st)
+}

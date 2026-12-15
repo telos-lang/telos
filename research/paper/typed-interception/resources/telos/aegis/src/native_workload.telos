@@ -1,0 +1,67 @@
+//! Assertion-backed native dispatch and continuation witnesses.
+//!
+//! Returned values and invocation counts establish successful ordinary sends,
+//! generic retrieval, checked continuation replacement and receiver forwarding.
+//! The revocation witness distinguishes new admission from escaped activation.
+
+from universe.system import System
+from universe.proxy import Proxy, Capability
+from .domain import Expression, Statement, ModuleJob, ExpressionArtifact, StatementArtifact
+from .domain import ModuleArtifact, Job, Artifact, Key, Worker
+from .assertions import require(_, _)
+from .interception import Recorder
+
+/// Builds a union-typed request through the native overload family.
+///
+/// @param worker — Source receiver.
+/// @param job — Any source build request.
+/// @returns — Artifact selected by native overload resolution.
+fn buildBroad(_ worker: Worker, _ job: Job) -> Artifact {
+  worker.build(job, on: "LOCAL")
+}
+
+/// Verifies native overloads, generic retrieval and union-typed sends.
+///
+/// Each admitted operation is counted, including retrieval.
+export fn runDirect() -> Unit {
+  let a = Worker("A")
+  let e = a.build(Expression("1+2"), on: "LOCAL")
+  let st = a.build(Statement("return 1"), on: "LOCAL")
+  let m = a.build(ModuleJob("export main"), on: "REMOTE")
+  let loaded = a.load<ExpressionArtifact>(Key<ExpressionArtifact>(e))
+  require(e.worker == "A" and e.source == "LOCAL:1+2", "expression")
+  require(st.source == "LOCAL:return 1" and m.source == "REMOTE:export main", "statement and module")
+  require(loaded.source == e.source and a.calls == 4, "generic load")
+  let selected = buildBroad(a, Statement("return 2"))
+  require(selected is StatementArtifact and a.calls == 5, "broad disjoint dispatch")
+  System.print("PASS T01 native build family")
+}
+
+/// Verifies native capture, argument replacement, forwarding and revocation.
+///
+/// Wrong-arm replacement and incompatible receivers must not execute workers. A revoked recorder
+/// denies new sends but a previously escaped continuation still executes.
+export fn runNativeContinuations() -> Unit {
+  let a = Worker("A")
+  let b = Worker("B")
+  let recorder = Recorder()
+  let proxy = Proxy(of: a, via: recorder)
+  let first: ExpressionArtifact = proxy.build(Expression("1+2"), on: "LOCAL")
+  let again: ExpressionArtifact = recorder.replay()
+  let replacement: ExpressionArtifact = recorder.replace((Expression("y"), on: "REMOTE"))
+  let forwarded: ExpressionArtifact = recorder.redirect(b, with: (Expression("z"), on: "REMOTE"))
+  require(first.source == "LOCAL:1+2" and again.source == first.source, "replay")
+  require(
+    replacement.source == "REMOTE:y" and forwarded.worker == "B" and forwarded.source == "REMOTE:z",
+    "replacement and forward",
+  )
+  let wrong = (|| { recorder.replace((Statement("wrong"), on: "LOCAL")) }).attempt().isErr
+  let wrongTarget = (|| { recorder.redirect(1, with: (Expression("z"), on: "REMOTE")) }).attempt().isErr
+  require(wrong and wrongTarget and a.calls == 3 and b.calls == 1, "retained contract rejection")
+  System.print("PASS T06 T07 retained proceed and forwarding")
+  recorder.revoke()
+  let denied = (|| { proxy.build(Expression("x"), on: "LOCAL") }).attempt().isErr
+  let admitted: ExpressionArtifact = recorder.replay()
+  require(denied and admitted.worker == "A" and a.calls == 4, "captured below gate")
+  System.print("PASS T09 revocation placement")
+}

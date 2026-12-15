@@ -1,0 +1,9 @@
+{
+  "telos-core/src/vm/argument_lowering.rs": "verified snapshot baseline; selective patch emitted",
+  "telos-core/src/vm/proxy.rs": "verified snapshot baseline; selective patch emitted",
+  "telos-core/src/method/object.rs": "verified snapshot baseline; selective patch emitted",
+  "telos-semantic/src/checker/call.rs": "verified snapshot baseline; selective patch emitted",
+  "research/paper/typed-interception/resources/python/aegis/src/aegis/services.py": "verified snapshot baseline; selective patch emitted",
+  "research/paper/typed-interception/resources/telos/aegis/qualify.py": "verified snapshot baseline; selective patch emitted",
+  "research/paper/typed-interception/resources/telos/aegis/fixtures/nonidentity-map.telos": "verified snapshot baseline; selective patch emitted"
+}

@@ -1,0 +1,32 @@
+//! Probe actual nonidentity MapArguments using a unary wrapper.
+from universe.system import System
+from universe.diagnostic.argument import ArgumentError
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercepted, MappedArmOf, Transformation, TransformedSurface, TransformSend
+class Wrapped<+T> {
+  _value: T
+  init Self(_ v: T) { _value = v }
+  value -> T { _value }
+}
+type Same<T> = T
+class Target {
+  load<T>(_ value: T) -> T { value }
+  compute(_ value: Int) -> Int { value + 1 }
+}
+class Handler {}
+impl<S> TransformSend<S, Wrapped, Same> for Handler {
+  transformSend<Site, ExposedArm>(around t: Transformation<S, Wrapped, Same, Site, ExposedArm>) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, Wrapped, Same>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, Wrapped, Same>>,
+          ExposedArm |= MappedArmOf<S, Wrapped, Same>
+  {
+    // No generic unpacking law is assumed: a concrete known argument is supplied
+    // to test whether the compiler accepts the source argument contract.
+    let args: <ExposedArm::Source as CallSite<S>>::Arguments = (7,)
+    t.proceed(with: args)
+  }
+}
+let p = Proxy.transforming<Target::Surface, Target, Wrapped, Same, Handler>(of: Target(), via: Handler())
+let out: Int = p.compute(Wrapped<Int>(7))
+if out != 8 { throw ArgumentError("wrong nominal mapped result") }
+System.print("PASS fixed nominal argument mapping")

@@ -1,0 +1,259 @@
+//! Domain model for the Aegis compilation-service experiment.
+//!
+//! Three disjoint source request types select three nominal artifact types. A
+//! worker generates deterministic backend-tagged text, not executable code.
+//! Use Key<T> for retrieval and Pair<T> for ordered replication. Correlated
+//! preserves the selected-arm association across both results.
+
+from universe.diagnostic.argument import ArgumentError
+
+/// Source request for compiling an expression.
+///
+/// Stores source text unchanged; normalization belongs to the exposed gateway.
+export class Expression {
+  /// Source text supplied to the worker, without normalization.
+  text: String
+
+  /// Creates a source request without interpreting its text.
+  ///
+  /// @param value — Source text to retain verbatim.
+  init Self(_ value: String) { _text = value }
+}
+
+/// Source request for compiling a statement.
+///
+/// Stores source text unchanged; normalization belongs to the exposed gateway.
+export class Statement {
+  /// Source text supplied to the worker, without normalization.
+  text: String
+
+  /// Creates a source request without interpreting its text.
+  ///
+  /// @param value — Source text to retain verbatim.
+  init Self(_ value: String) { _text = value }
+}
+
+/// Source request for compiling a module.
+///
+/// Stores source text unchanged; normalization belongs to the exposed gateway.
+export class ModuleJob {
+  /// Source text supplied to the worker, without normalization.
+  text: String
+
+  /// Creates a source request without interpreting its text.
+  ///
+  /// @param value — Source text to retain verbatim.
+  init Self(_ value: String) { _text = value }
+}
+
+/// Synthetic result of compiling an expression.
+///
+/// The nominal result type identifies the build arm. Producer identity and output are observations,
+/// not executable code.
+export class ExpressionArtifact {
+  /// Identifier of the producing worker.
+  worker: String
+
+  /// Synthetic output, normally a backend tag followed by a colon and source text.
+  source: String
+
+  /// Creates an artifact with explicit producer and output observations.
+  ///
+  /// @param id — Producer identifier.
+  /// @param text — Synthetic output.
+  init Self(_ id: String, _ text: String) {
+    _worker = id;
+    _source = text
+  }
+}
+
+/// Synthetic result of compiling a statement.
+///
+/// The nominal result type identifies the build arm. Producer identity and output are observations,
+/// not executable code.
+export class StatementArtifact {
+  /// Identifier of the producing worker.
+  worker: String
+
+  /// Synthetic output, normally a backend tag followed by a colon and source text.
+  source: String
+
+  /// Creates an artifact with explicit producer and output observations.
+  ///
+  /// @param id — Producer identifier.
+  /// @param text — Synthetic output.
+  init Self(_ id: String, _ text: String) {
+    _worker = id;
+    _source = text
+  }
+}
+
+/// Synthetic result of compiling a module.
+///
+/// The nominal result type identifies the build arm. Producer identity and output are observations,
+/// not executable code.
+export class ModuleArtifact {
+  /// Identifier of the producing worker.
+  worker: String
+
+  /// Synthetic output, normally a backend tag followed by a colon and source text.
+  source: String
+
+  /// Creates an artifact with explicit producer and output observations.
+  ///
+  /// @param id — Producer identifier.
+  /// @param text — Synthetic output.
+  init Self(_ id: String, _ text: String) {
+    _worker = id;
+    _source = text
+  }
+}
+
+/// Closed union of source request types.
+///
+/// A union-typed send can select the native overload at runtime without a broad fallback arm.
+export type Job = Expression | Statement | ModuleJob
+
+/// Union of concrete artifact types.
+///
+/// This broad contract forgets the association between the selected request and result.
+export type Artifact = ExpressionArtifact | StatementArtifact | ModuleArtifact
+
+/// Synthetic typed retrieval key carrying its value.
+///
+/// Retrieval returns the stored value, not a database lookup.
+///
+/// @typeparam T — Value type associated with the key.
+export class Key<+T> {
+  /// Value returned by synthetic retrieval.
+  value: T
+
+  /// Creates a key without performing retrieval.
+  ///
+  /// @param item — Value to retain.
+  init Self(_ item: T) { _value = item }
+}
+
+/// Ordered pair of results indexed by one covariant type.
+///
+/// A pair preserves primary and secondary order, not value equality or transactional execution. A
+/// broad Artifact index admits mixed concrete results; Correlated excludes those mixed-arm pairs.
+///
+/// @typeparam T — Common component type.
+export class Pair<+T> {
+  /// Primary result.
+  first: T
+
+  /// Secondary result.
+  second: T
+
+  /// Constructs a pair in primary-then-secondary order.
+  ///
+  /// @param a — Primary result.
+  /// @param b — Secondary result.
+  init Self(_ a: T, _ b: T) {
+    _first = a;
+    _second = b
+  }
+}
+
+/// Identity type mapping used for native result-only transformation.
+///
+/// @typeparam T — Type returned unchanged.
+export type Same<T> = T
+
+/// Exact union of arm-specific replicated result types.
+///
+/// Unlike Pair<Artifact>, this is the result of transforming each arm before joining the result
+/// types.
+export type Correlated = Pair<ExpressionArtifact> | Pair<StatementArtifact> | Pair<ModuleArtifact>
+
+/// Stateful deterministic compilation and retrieval producer.
+///
+/// Each admitted operation increments the invocation counter once. Shutdown rejects later
+/// operations without changing earlier observations. No actual compilation, storage access, or
+/// network I/O occurs.
+export class Worker {
+  _name: String
+  mut _calls: Int
+  mut _stopped: Bool
+
+  /// Creates an active worker with an empty invocation history.
+  ///
+  /// @param name — Identifier embedded in generated artifacts.
+  init Self(_ name: String) {
+    _name = name
+    _calls = 0
+    _stopped = false
+  }
+
+  /// Number of admitted build and retrieval operations.
+  ///
+  /// Reading this counter performs no work.
+  calls -> Int { _calls }
+
+  /// Stops future work without resetting the invocation counter.
+  shutdown() -> Unit { _stopped = true }
+
+  /// Admits and records one operation.
+  ///
+  /// Admission precedes accounting.
+  ///
+  /// @raises ArgumentError — The worker has been stopped.
+  note() -> Unit {
+    if _stopped {
+      throw ArgumentError("worker stopped")
+    }
+    _calls = _calls + 1
+  }
+
+  /// Produces an expression artifact and records one invocation.
+  ///
+  /// The source backend tag is retained verbatim; endpoint validation is a gateway responsibility.
+  ///
+  /// @param job — Source request.
+  /// @param backend — Synthetic backend tag, normally LOCAL or REMOTE.
+  /// @returns — Artifact with this worker's identity and backend-tagged text.
+  /// @raises ArgumentError — The worker has been stopped.
+  build(_ job: Expression, on backend: String) -> ExpressionArtifact {
+    self.note()
+    ExpressionArtifact(_name, backend + ":" + job.text)
+  }
+
+  /// Produces a statement artifact and records one invocation.
+  ///
+  /// The source backend tag is retained verbatim; endpoint validation is a gateway responsibility.
+  ///
+  /// @param job — Source request.
+  /// @param backend — Synthetic backend tag, normally LOCAL or REMOTE.
+  /// @returns — Artifact with this worker's identity and backend-tagged text.
+  /// @raises ArgumentError — The worker has been stopped.
+  build(_ job: Statement, on backend: String) -> StatementArtifact {
+    self.note()
+    StatementArtifact(_name, backend + ":" + job.text)
+  }
+
+  /// Produces a module artifact and records one invocation.
+  ///
+  /// The source backend tag is retained verbatim; endpoint validation is a gateway responsibility.
+  ///
+  /// @param job — Source request.
+  /// @param backend — Synthetic backend tag, normally LOCAL or REMOTE.
+  /// @returns — Artifact with this worker's identity and backend-tagged text.
+  /// @raises ArgumentError — The worker has been stopped.
+  build(_ job: ModuleJob, on backend: String) -> ModuleArtifact {
+    self.note()
+    ModuleArtifact(_name, backend + ":" + job.text)
+  }
+
+  /// Retrieves the key's stored value and records one invocation.
+  ///
+  /// @typeparam T — Retained key value type.
+  /// @param key — Synthetic retrieval key.
+  /// @returns — The stored value with its original type and identity.
+  /// @raises ArgumentError — The worker has been stopped.
+  load<T>(_ key: Key<T>) -> T {
+    self.note();
+    key.value
+  }
+}

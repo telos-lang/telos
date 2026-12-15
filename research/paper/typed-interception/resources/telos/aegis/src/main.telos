@@ -1,0 +1,27 @@
+//! Aegis application entry point.
+//!
+//! Runs native and explicitly typed comparison scenarios against fresh synthetic
+//! workers. Native transforming interception has a separate entry so its
+//! currently characterized VM failure remains visible. The default executable
+//! checks build, retrieval, replication, lowering, continuations, scheduling,
+//! authority, publication and cross-arm controls.
+
+from .native_workload import runDirect(), runNativeContinuations()
+
+from .comparison_workload import runReplication(), runGateway(), runRetained(), runFailures()
+
+from .scheduling import runScheduling()
+from .authority import runAuthority()
+from .publication import runPublication()
+from .broad_gateway import runBroadControls()
+
+runDirect()
+runReplication()
+runGateway()
+runRetained()
+runFailures()
+runNativeContinuations()
+runScheduling()
+runAuthority()
+runPublication()
+runBroadControls()

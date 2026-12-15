@@ -1,0 +1,80 @@
+{
+  "profile": "debug; runtime-counters disabled",
+  "scope": "synthetic subtype kernel; warm queries",
+  "rows": [
+    {
+      "unrelated_parameters": 0,
+      "queries_per_round": 32,
+      "cold_first_query_ns": 4823542,
+      "eager_round_ns": [
+        1320042,
+        1269208,
+        1099541,
+        1034791,
+        1055375
+      ],
+      "prefix_round_ns": [
+        1108042,
+        1306500,
+        1088041,
+        1082542,
+        1224666
+      ],
+      "eager_median_ns_per_query": 34360.65625,
+      "prefix_median_ns_per_query": 34626.3125,
+      "ratio": 0.9923279081478861
+    },
+    {
+      "unrelated_parameters": 128,
+      "queries_per_round": 32,
+      "cold_first_query_ns": 2880584,
+      "eager_round_ns": [
+        56951792,
+        59337500,
+        57751459,
+        54202542,
+        57490875
+      ],
+      "prefix_round_ns": [
+        4540875,
+        4898083,
+        5066875,
+        4507000,
+        4937959
+      ],
+      "eager_median_ns_per_query": 1796589.84375,
+      "prefix_median_ns_per_query": 153065.09375,
+      "ratio": 11.737423600212573
+    },
+    {
+      "unrelated_parameters": 1024,
+      "queries_per_round": 32,
+      "cold_first_query_ns": 14446333,
+      "eager_round_ns": [
+        444442041,
+        446904917,
+        445290875,
+        454534458,
+        452911125
+      ],
+      "prefix_round_ns": [
+        28615709,
+        28631000,
+        27942459,
+        27620333,
+        29576583
+      ],
+      "eager_median_ns_per_query": 13965778.65625,
+      "prefix_median_ns_per_query": 894240.90625,
+      "ratio": 15.617467908972655
+    }
+  ],
+  "differential_pairs": 245,
+  "normal_regression_passed": 18,
+  "counter_regression_passed": 3,
+  "source_sha256": {
+    "telos-core/src/typing/relation.rs": "9fa3defeefc669e1d92d9ea9c1cb57e4b173807f84ffa51c34510f89200009f1",
+    "telos-core/src/typing/registry.rs": "5488a6a24abb7a9478e63dd980c3ebca570c0a0a520d261b4fab9c0f8859b91d",
+    "telos-core/src/vm/interception.rs": "e4c1bf46b65c10efd883d6364f09ff90d887eb12419c47fdc13c9826ede8adce"
+  }
+}

@@ -1,0 +1,111 @@
+{
+  "base": "50f88bba8e49f0de6a3c2b875eaa6145cbc5a576",
+  "source": "/Users/altunhasanli/telos-lang/.worktrees/const-data",
+  "files": [
+    {
+      "path": "telos-compiler-artifact/src/semantic/world.rs",
+      "old": "d4bd933fada6afe6fe2e310d9f3bbb042224f6f28feadb7c7dfec331909fc4e0",
+      "new": "d5d4b7658b8639aac2346e0d8fe23c734e5fff8af157c93ffc0deb06d55a737d"
+    },
+    {
+      "path": "telos-core/src/artifact/capture.rs",
+      "old": "a8ddbc4cd087c5b76054ac6c7d1f13b7769e9cfb8e995e16a7ed5ea9496d47ed",
+      "new": "348d4a7c57036e0abf0790e2b2535f42550126c099258616aa504ae4da60f56f"
+    },
+    {
+      "path": "telos-core/src/artifact/validate.rs",
+      "old": "54daa1a3fd0755191ceb815b187e09ac7841c81413bf4b98223f0fc79651c64d",
+      "new": "caa24261c2a35421ca208a838bf69967d71ff5087469bf03488b2ea6c601c0ac"
+    },
+    {
+      "path": "telos-core/src/chunk/tuple_key.rs",
+      "old": "529266e8b75b342bc98b9025ba6a660de48846d544261b106efda7efecd52e74",
+      "new": "b301ed4ce5558548caa406e24dc47ae2af82c1973074b2463f1bfce2cf97dc79"
+    },
+    {
+      "path": "telos-core/src/compiler/lib/scope.rs",
+      "old": "278a7e72e7bb15993a3a83b2943b38d6209a0ddff55838ca2027bd77c977b59d",
+      "new": "a4d03dc4dceba7958129628429edaedc951b89dbe32380146f2aef7488837d74"
+    },
+    {
+      "path": "telos-core/src/modules/semantic_lowering.rs",
+      "old": "5f2cab8270a1d10d99233e4b3fb9fef91ade7f49b9a1871449f10a9fe4f2635c",
+      "new": "834635b2c491b47f05359d2f12d6eb217882bf1505f8dc94f97a5be738d117ea"
+    },
+    {
+      "path": "telos-core/tests/core/modules/stable_tuple_qualification.rs",
+      "old": "54832b5b31a5ae7bcb6224e3814f6a15ffc12b69ee93b5ba6ac582c8dd203e72",
+      "new": "4c6b9595ec167092d18afdb8a421d98143d95c6ded2c893bbe9ae9ddefaf358a"
+    },
+    {
+      "path": "telos-semantic/src/artifact/export.rs",
+      "old": "e5ad66202935101e13074806e8ff724eeef961099879634f7a1c2c8f6e88684d",
+      "new": "1684c8b54439bc47bc41e2ea8712b7f87980b39eb7bc7ba269fc965ffecc56bc"
+    },
+    {
+      "path": "telos-semantic/src/artifact/import.rs",
+      "old": "1ba07449385851d005019f83c659a7b97575963bcfb8e80694c27824f64c8f03",
+      "new": "0dc6fef0a3da2cbc37ebf921ace29d148fa18b3c3dd73403d74db86b5d50b4f2"
+    },
+    {
+      "path": "telos-semantic/src/artifact/roots.rs",
+      "old": "b7137596e7d9b1d82e15eaf89765d126e830c238220a2c433cfb55fbc7e40980",
+      "new": "f6288152700c53be052ee5a3282661ead42840730d1bd8dd324646c671bf2b26"
+    },
+    {
+      "path": "telos-semantic/src/checker/static_key_read.rs",
+      "old": "50a40b5f5b55e3e5c1d8d9c85807e198d43608c199d5416a99a221ad0656236c",
+      "new": "e9658a16342a760a69d450224bdb8f8673ff06b2de0fd3f25a5b5e516bdcff21"
+    },
+    {
+      "path": "telos-semantic/src/core_surface/tuple_calls.rs",
+      "old": "8fd3fe04eb6735feef7343584deecdcf7e481f063fb199d2bf5eff1696dacade",
+      "new": "dc7eab64afd09acd9c8181437b926e650e0a147e4ac3584dbf0d798d8602777f"
+    },
+    {
+      "path": "telos-semantic/src/db/fingerprint.rs",
+      "old": "8b882f532308448d770c918c87cc5a1f1e3a3e329123703833280633b7d6307e",
+      "new": "d384e249c6eafac6bb864e079a4ebb917ca9bd28e252bdc0348afbe9954f1661"
+    },
+    {
+      "path": "telos-semantic/src/generic_evidence.rs",
+      "old": "91943b54668eba05ef3bcb365d82e229c12dcef8876511e25e4622dd1b18c65f",
+      "new": "85b0e58a2870f71a5421a9dd300f89941c64dfe5cf4917c8d33aae97c656e97b"
+    },
+    {
+      "path": "telos-semantic/src/impls.rs",
+      "old": "3f6fd4efaf95e174221bfdb85e0fbbbb3d58f2bae216892010db6061d6789574",
+      "new": "81ed9a292bfa59cdf6fba7005d23c91f994bf71c9ccf00ff7dfbb1f0f917d6eb"
+    },
+    {
+      "path": "telos-semantic/src/types/store.rs",
+      "old": "4c3178c4b600a7524edd456c08402645a79528956255cc355b2065e4f6607500",
+      "new": "4e766ac0139ea954680958f22b974630861b15e6141709a032ac879fe4145f51"
+    },
+    {
+      "path": "telos-semantic/tests/semantic/capabilities/conditional_conformance.rs",
+      "old": "c80f23640784565beec049bfe65fa2d6f4cbdb6b1a2e2b4bb9987d165e2521d4",
+      "new": "c1ab97b19845f94c270c9c04d6be864893abbf544dfa5b2b7b8e9dcce6d52fbe"
+    },
+    {
+      "path": "telos-semantic/tests/semantic/capabilities/supertraits.rs",
+      "old": "6ea6555025691f08b55631efd4a01a77caac271dbe58e4a7e3a2256ac0734a90",
+      "new": "1807109fe9a4414dd96c28c8f17480705e92d6f862885d1ead5ccb15fa604377"
+    },
+    {
+      "path": "telos-semantic/tests/semantic/foundations/static_constants.rs",
+      "old": "b42efe98165df3707727ff63f1e1e67fa8a64a97bd281b463720b2b357713dba",
+      "new": "1b560bb30248f8cf8e547b59350d04c0a23b9ef1610dcb74fc655d93535465fc"
+    },
+    {
+      "path": "telos-type-meta/src/validate.rs",
+      "old": "d6a249be15b54a12ec17af36abc075ae33b81d78695d0b9e8587f1011f658edd",
+      "new": "7c23947eb8a628db7992a3bbedd170c3b1e6498e7c4ea27da1881a4deb79d8f8"
+    },
+    {
+      "path": "telos-type-meta/tests/schema_compat.rs",
+      "old": "31d5a563689b2f03e16423a14f97acd090a04fffd913cc064c687d73ba18ca7d",
+      "new": "96c4ea8ca261f5405f9635e2b08ae2a1fcddb19df65de01a8092ab7973efa8e0"
+    }
+  ]
+}

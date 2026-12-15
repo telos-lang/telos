@@ -1,0 +1,52 @@
+//! Independent generic lowering conformance witness.
+from universe.system import System
+from universe.diagnostic.argument import ArgumentError
+
+trait LowerArguments<FA: Type -> Type> {
+  lower<T>(_ value: FA<T>) -> T
+}
+
+class Input<+T> {
+  value: T
+  init Self(_ item: T) { _value = item }
+}
+
+class Lower {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  calls -> Int { _calls }
+  note() -> Unit { _calls = _calls + 1 }
+}
+
+impl LowerArguments<Input> for Lower {
+  lower<T>(_ value: Input<T>) -> T {
+    self.note()
+    value.value
+  }
+}
+
+class Lowering {
+  Self.lowerLane<FA: Type -> Type, T, M>(_ value: FA<T>, using mapper: M) -> T
+    where M |= LowerArguments<FA>
+  {
+    mapper.lower<T>(value)
+  }
+
+  Self.lowerFixed<FA: Type -> Type, A, B, M>(
+    _ first: FA<A>, flag second: FA<B>, using mapper: M,
+  ) -> (A, flag: B)
+    where M |= LowerArguments<FA>
+  {
+    (Lowering.lowerLane<FA, A, M>(first, using: mapper),
+     flag: Lowering.lowerLane<FA, B, M>(second, using: mapper))
+  }
+}
+
+let mapper = Lower()
+let result: (Int, flag: Bool) = Lowering.lowerFixed<Input, Int, Bool, Lower>(
+  Input<Int>(7), flag: Input<Bool>(true), using: mapper,
+)
+if result != (7, flag: true) or mapper.calls != 2 {
+  throw ArgumentError("generic lane lowering")
+}
+System.print("PASS generic LowerArguments conformance and fixed product")

@@ -1,0 +1,154 @@
+{
+  "nonidentity-fixed": {
+    "status": "pass",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 0
+      }
+    ],
+    "markers": [
+      "PASS T05 fixed native argument mapping and checked lowering"
+    ]
+  },
+  "nonidentity-nested": {
+    "status": "pass",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 0
+      }
+    ],
+    "markers": [
+      "PASS T05 T08 nested fixed argument and result mapping"
+    ]
+  },
+  "app-native": {
+    "status": "pass",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 0
+      }
+    ],
+    "markers": [
+      "PASS T02 T03 native transforming replication",
+      "PASS T08 native nested replication and enclosure"
+    ]
+  },
+  "nested-transforming": {
+    "status": "pass",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 0
+      }
+    ],
+    "markers": [
+      "PASS T08 nested transforming interception"
+    ]
+  },
+  "app-fourth-native": {
+    "status": "pass",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 0
+      }
+    ],
+    "markers": [
+      "PASS T12 native fourth-arm mapped surface"
+    ]
+  },
+  "main": {
+    "status": "pass",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 0
+      }
+    ],
+    "markers": [
+      "PASS T01 native build family",
+      "PASS application explicit replication and correlated union",
+      "PASS application nonidentity argument gateway",
+      "PASS application typed retained operations",
+      "PASS application failure boundaries",
+      "PASS T06 T07 retained proceed and forwarding",
+      "PASS T09 revocation placement",
+      "PASS T04 native dispatch diamond",
+      "PASS T10 native live reselection with replacement",
+      "PASS T09 native quota and closed worker capability",
+      "PASS application explicit publication and retained body replay",
+      "PASS application erased argument and result controls"
+    ]
+  },
+  "upstream-transform-wrong-result": {
+    "status": "expected-rejection",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 5
+      }
+    ],
+    "markers": [
+      "value does not satisfy the selected interception contract"
+    ]
+  }
+}

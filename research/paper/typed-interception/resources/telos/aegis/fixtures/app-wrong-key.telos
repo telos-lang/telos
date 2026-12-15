@@ -1,0 +1,6 @@
+//! Expected static rejection: generic replacement key differs from retained index.
+from .domain import Worker, Key, ExpressionArtifact, StatementArtifact
+from .retained import Retained
+fn invalid(_ retained: Retained<Worker, Key<ExpressionArtifact>, ExpressionArtifact>) -> Unit {
+  let _ = retained.withArguments(Key<StatementArtifact>(StatementArtifact("A", "wrong")))
+}

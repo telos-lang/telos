@@ -1,0 +1,192 @@
+//! Broad callback mediation and explicit selected-arm validation.
+//!
+//! Unchecked callbacks can produce valid values belonging to the wrong arm.
+//! Checked mode reconstructs and verifies the selected exposed contract.
+//! Argument validation precedes receiver effects; result validation follows
+//! execution and cannot roll back those effects.
+
+from universe.system import System
+from universe.diagnostic.argument import ArgumentError
+from .domain import Worker, Job, Artifact, Expression, Statement, ModuleJob, ExpressionArtifact
+from .domain import StatementArtifact, ModuleArtifact, Key, Pair
+from .gateway import Request, ExpressionText, StatementText, ModuleManifest, Ticket, TicketLowering
+from .gateway import backend(_), lowerExpression(_), lowerStatement(_), lowerModule(_)
+from .assertions import require(_, _)
+
+/// Native overload family used as the default broad lowering callback.
+class DefaultLowering {
+  /// Delegates an expression request to its typed lowerer.
+  ///
+  /// @param request — Exposed request.
+  /// @returns — Normalized source job.
+  Self.lower(_ request: ExpressionText) -> Expression
+    = lowerExpression(request)
+
+  /// Delegates a statement request to its typed lowerer.
+  ///
+  /// @param request — Exposed request.
+  /// @returns — Normalized source job.
+  Self.lower(_ request: StatementText) -> Statement
+    = lowerStatement(request)
+
+  /// Delegates a module manifest request to its typed lowerer.
+  ///
+  /// @param request — Exposed request.
+  /// @returns — Normalized source job.
+  Self.lower(_ request: ModuleManifest) -> ModuleJob
+    = lowerModule(request)
+}
+
+/// Checks whether a lowered job belongs to the selected exposed source arm.
+///
+/// @param request — Exposed request.
+/// @param job — Candidate lowered job.
+/// @returns — Whether the concrete arm identities correspond.
+fn acceptsJob(_ request: Request, _ job: Job) -> Bool
+  = (request is ExpressionText and job is Expression) or
+    (request is StatementText and job is Statement) or
+    (request is ModuleManifest and job is ModuleJob)
+
+/// Checks whether an artifact belongs to the selected exposed result arm.
+///
+/// @param request — Exposed request.
+/// @param artifact — Candidate result component.
+/// @returns — Whether the component satisfies the selected arm.
+fn acceptsResult(_ request: Request, _ artifact: Artifact) -> Bool {
+  (request is ExpressionText and artifact is ExpressionArtifact) or
+  (request is StatementText and artifact is StatementArtifact) or
+  (request is ModuleManifest and artifact is ModuleArtifact)
+}
+
+/// Checks retrieval correlation against the synthetic key payload.
+///
+/// A closed-domain runtime test, not generic type reification.
+///
+/// @param key — Value carried by the source key.
+/// @param result — Candidate returned value.
+/// @returns — Whether both values belong to the same artifact arm.
+fn sameArtifactKind(_ key: Artifact, _ result: Artifact) -> Bool {
+  (key is ExpressionArtifact and result is ExpressionArtifact) or
+  (key is StatementArtifact and result is StatementArtifact) or
+  (key is ModuleArtifact and result is ModuleArtifact)
+}
+
+/// Broadly typed mediator with optional selected-arm validation.
+///
+/// Callbacks can return any member of the respective unions. Even in checked mode the static result
+/// remains Pair<Artifact>; validation does not manufacture a narrower generic index.
+export class BroadGateway {
+  _first: Worker
+  _second: Worker
+  _lower: (Request) -> Job
+  _combine: (Artifact, Artifact) -> Pair<Artifact>
+  _checked: Bool
+
+  /// Creates a mediator retaining supplied callbacks.
+  ///
+  /// @param primary — First worker.
+  /// @param secondary — Second worker.
+  /// @param lower — Broad argument conversion.
+  /// @param combine — Broad result combiner.
+  /// @param checked — Whether to enforce runtime arm correlation.
+  init Self(
+    _ primary: Worker,
+    _ secondary: Worker,
+    _ lower: (Request) -> Job,
+    _ combine: (Artifact, Artifact) -> Pair<Artifact>,
+    checked: Bool,
+  ) {
+    _first = primary
+    _second = secondary
+    _lower = lower
+    _combine = combine
+    _checked = checked
+  }
+
+  /// Lowers, executes both workers and combines their results.
+  ///
+  /// Checked mode rejects wrong-arm arguments before execution and wrong-arm results after
+  /// execution.
+  ///
+  /// @param request — Exposed request selecting the expected domains.
+  /// @param endpoint — Exposed endpoint name.
+  /// @returns — Broad pair produced by the combiner.
+  /// @raises ArgumentError — Input, worker admission or enabled arm validation fails.
+  build(_ request: Request, on endpoint: String) -> Pair<Artifact> {
+    let target = backend(endpoint)
+    let job = _lower.call(request)
+    if _checked and not acceptsJob(request, job) {
+      throw ArgumentError("wrong lowered argument")
+    }
+    let result = _combine.call(_first.build(job, on: target), _second.build(job, on: target))
+    if _checked and not (acceptsResult(request, result.first) and acceptsResult(request, result.second)) {
+      throw ArgumentError("wrong mapped result")
+    }
+    result
+  }
+
+  /// Admits a broad ticket and combines the retrieved values.
+  ///
+  /// The synthetic key payload supplies the expected artifact kind. Checked mode verifies both
+  /// results after execution.
+  ///
+  /// @param ticket — Scoped artifact-valued key envelope.
+  /// @returns — Broad combined pair.
+  /// @raises ArgumentError — Scope, worker admission or enabled result validation fails.
+  load(_ ticket: Ticket<Artifact>) -> Pair<Artifact> {
+    let key = TicketLowering.lowerTicket<Artifact>(ticket)
+    let result = _combine.call(_first.load<Artifact>(key), _second.load<Artifact>(key))
+    if _checked and not (sameArtifactKind(key.value, result.first) and sameArtifactKind(key.value, result.second)) {
+      throw ArgumentError("wrong mapped result")
+    }
+    result
+  }
+}
+
+/// Verifies unchecked substitution and checked argument/result failure boundaries.
+///
+/// Worker counts distinguish rejection before execution from rejection after result combination.
+export fn runBroadControls() -> Unit {
+  let a = Worker("A")
+  let b = Worker("B")
+  let unchecked = BroadGateway(a, b,
+    |request| { Statement("wrong") },
+    |first, second| { Pair<Artifact>(first, second) },
+    checked: false,
+  )
+  let wrong = unchecked.build(ExpressionText("x"), on: "edge")
+  require(
+    wrong.first is StatementArtifact and wrong.second is StatementArtifact,
+    "erased lowering substitution",
+  )
+  require(a.calls == 1 and b.calls == 1, "wrong source arm effects")
+
+  let checked = BroadGateway(a, b,
+    |request| { Statement("wrong") },
+    |first, second| { Pair<Artifact>(first, second) },
+    checked: true,
+  )
+  let denied = (|| { checked.build(ExpressionText("x"), on: "edge") }).attempt().isErr
+  require(denied and a.calls == 1 and b.calls == 1, "reject lowering before execution")
+
+  let good = BroadGateway(a, b,
+    |request| { DefaultLowering.lower(request) },
+    |first, second| { Pair<Artifact>(first, second) },
+    checked: true,
+  )
+  let valid = good.build(ModuleManifest(" app ", " main "), on: "cloud")
+  require(valid.first is ModuleArtifact and valid.second is ModuleArtifact, "valid broad pair")
+  require(a.calls == 2 and b.calls == 2, "valid invocation")
+
+  let mixed = BroadGateway(a, b,
+    |request| { DefaultLowering.lower(request) },
+    |first, second| { Pair<Artifact>(first, StatementArtifact("B", "wrong")) },
+    checked: true,
+  )
+  let rejected = (|| { mixed.build(ExpressionText("x"), on: "edge") }).attempt().isErr
+  require(rejected and a.calls == 3 and b.calls == 3, "reject result after execution")
+  let ticket = Ticket<Artifact>("read", Key<Artifact>(ExpressionArtifact("A", "x")))
+  let wrongLoad = (|| { mixed.load(ticket) }).attempt().isErr
+  require(wrongLoad and a.calls == 4 and b.calls == 4, "reject generic result after execution")
+  System.print("PASS application erased argument and result controls")
+}

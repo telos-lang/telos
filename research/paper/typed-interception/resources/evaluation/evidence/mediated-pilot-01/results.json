@@ -1,0 +1,913 @@
+{
+  "parameters": {
+    "variant": "mediated",
+    "iterations": 100,
+    "warmup": 30,
+    "rounds": 3,
+    "processes": 2,
+    "languages": [
+      "java",
+      "python",
+      "telos"
+    ],
+    "compiler": "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/target/debug/telos-before-typed-lowering",
+    "universe": "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/artifacts/universe.telosc",
+    "output": "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/evaluation/evidence/mediated-pilot-01"
+  },
+  "platform": "macOS-26.5-arm64-arm-64bit",
+  "machine": "arm64",
+  "source_hashes": {
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/artifacts/universe.telosc": "b5ac6ea6828ccd9a981582b7465b093cad0036598f8a8536c26cee77ad0b02da",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/evaluation/benchmark.py": "0f031acec21f6955ecf7e8750a60f6f752bca5a3d72f7834b1221371e3dc7cee",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/evaluation/workloads/Matched.java": "a6da7ccded6cea52531f5267546fc639c6b6be2a469b40e1b25a42c95cc38404",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/evaluation/workloads/Mediated.java": "0356de427d97ba3843fc2251309dfb85c269e2f5b9686b3031804da70b5f9c99",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/evaluation/workloads/matched.py": "53d61477ee7db1e3129adc7a658de092879bf2c5025e9f3552369bf084a10330",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/evaluation/workloads/matched.telos": "4819ee67918cb9939a2c5e72419900dd2fb9388e18fa263e557f4fd2b937dbd9",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/evaluation/workloads/mediated.py": "5343e8b3c46fa2f4952915a50faa229e02ac59cb9ef42732d3d4179d5cda611f",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/evaluation/workloads/mediated.telos": "8530f48c310c37da2d00e4b8850a57f6f35b78957287010775b4b48d3711da49",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/java/aegis/src/main/java/aegis/Capabilities.java": "6edd1d5c33b6667d6e21187fc9a6cbc0ba15d3e3c3a46e2c225fb529be487353",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/java/aegis/src/main/java/aegis/Domain.java": "8fe004b706be7e190a8bfd935360d3a797fa5e8c69d09b2d9e292a1bdc42680c",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/java/aegis/src/main/java/aegis/Main.java": "45bfd7cf576016e568413cde18f23e66b3f54ee60068e982ad7864407d3f3462",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/java/aegis/src/main/java/aegis/Reflective.java": "e8fe2bddb983a49013af2bd5272d08b0a00c04e1512f93515689c4e469e08872",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/java/aegis/src/main/java/aegis/ReplicatedService.java": "a0a7c0cfb99ce9814de850a0265c7c21d2387d9f4d991f932f8caaa1a7a866af",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/java/aegis/src/main/java/aegis/Typed.java": "8d5141444935c3b7822b0a4b690d4215c775881ac12540945f350f662c89698b",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/java/aegis/src/main/java/aegis/package-info.java": "3db514880e5bd77b890353101d6e71533bae1e756ec7c5dc66f9ff937636f40e",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/src/aegis/__init__.py": "f5e3225fce873d4ba18e260f8217e2d80105ee3ed60f3a1819d4031ae27e4a99",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/src/aegis/__main__.py": "da3d2bac3749fc4e19d596646550ec787e70f1d94adc9b499f69ce98ebbfc731",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/src/aegis/capabilities.py": "4ef411ec5a7af4cccbea8d4ae9b6747b0405c96104bfb415db60f5918c459f99",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/src/aegis/dispatch.py": "ee212bc6d9ef6055936b73e6aa43bf0d474d7bc926206a1cc78912acff4c3238",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/src/aegis/domain.py": "22f172a1823a5b1359a2e2cddcb17a61b1011d436389330ad6b2425ea19deadd",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/src/aegis/mediation/__init__.py": "b0d06aa5ee001d9ec8cc40c53b38adbd981d99e099b660438af774f69cc246fe",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/src/aegis/mediation/callable.py": "09b1b33b1c329fc40378b57e3e073fd9a32129b54f237e0a8ebd573997fb8dab",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/src/aegis/mediation/correlated.py": "1150811db1ef85c39fd190e0ed967fa553dcf3915e4cc65de67df5bf3915bce8",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/src/aegis/mediation/decorator.py": "8ef72d2f3b1666765a0c84ab4806e014e50c7cabf1b87aa9748c732360b2b1f3",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/src/aegis/mediation/dynamic.py": "39b34c97dc2694793c5612aa67f4d82e9b1942d37f5fd6e0efd4448ab0dcb835",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/src/aegis/mediation/operations.py": "e266d673de4eb42d2f2ea23adcb48cfd54eecf074c0e274c1faf7f4f1af6dee9",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/src/aegis/mediation/validated.py": "2f921b6d3fff4667c7e4e20c1287121b19e2454858d40a52f86c313038a420c0",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/src/aegis/py.typed": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/src/aegis/services.py": "1e962f48f48b7da70c379153edbcb725830e83e9f135cc0ab9a445bdb66b20df",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/.telos": "3e5b61fbf5119cb5531987983a7a9b47ad86818c58bbc04a153c217b8ab17903",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/assertions.telos": "082b7d6fad3428b220a6b7daf6ca2253065307f9ef8aecc174e6dc5fe093fdd3",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/authority.telos": "127bbbdf3119d55975309355cd7b27d09ccbc7ebd8cb2b8cd1677956e15f0961",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/broad_gateway.telos": "8ae291f914891d9eab2ecbb995a48d84c1cf58f608c6131055c8b37d0bbe67e8",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/comparison_workload.telos": "55529d51da19d01462e3feea14cf159f21e7cc214ca2fbd38bb3014fa34039b3",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/domain.telos": "a63e627960cfefa4e0f64fece5f5b5eef6b30c1aecaae5aa46dcb015af1a8bd9",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/gateway.telos": "db006d1542c1c8c0cbba313b7228740dee64920eed993e3170bccb1abf215846",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/interception.telos": "c71512d38b41ff8e67e316eaac5e39e72f93844d187407b6846ee4ff0b89cc45",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/main.telos": "a287d83b29bca0279e025b0892ca8c373f1a84eb887df09918a19cc4270c218b",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/native_arguments.telos": "13c052feb38cb467e62a6242eace5a1ed6c6500afa33448757c3865c60d628f2",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/native_workload.telos": "30169cc6a880be56010f7d184f0cee0966cfb245c4e9d0370d4dcb4745ceb554",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/publication.telos": "1af4b4436f159044f78a62bd2df186d984da1ffbad8e1f6eeef7fe97e2ffd1f4",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/replication.telos": "5d7d021ad7d267953d567b8c8630b230e93ec0101d5d7ddbf4eca9f7a57927f4",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/retained.telos": "4400a4ddffe985f7461f31349eac0646fbf8b0862451f0eb6401ab7f6e5fd7f5",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/scheduling.telos": "4ab00d81061419dc2b0ebb8bc7b312ca6f63776485de05d7a4ed59f245edfb3b",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/transforming.telos": "ec8997ab41fd08096f5f38a027920149018a0f7514c084c93bf620ee0abfe09d",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/target/debug/telos-before-typed-lowering": "0361a855440252a9b13a4d72c839061e99b23d2defe49ef03820331a25bde827"
+  },
+  "versions": {
+    "java": "openjdk version \"17.0.15\" 2025-04-15 LTS\nOpenJDK Runtime Environment Zulu17.58+21-CA (build 17.0.15+6-LTS)\nOpenJDK 64-Bit Server VM Zulu17.58+21-CA (build 17.0.15+6-LTS, mixed mode, sharing)\n",
+    "python": "Python 3.12.11\n",
+    "telos": "telos 0.1.0\nBuilt at: 2026-12-14T23:06:58Z\nUniverse: live\n"
+  },
+  "build_ns": {
+    "java": 980223834,
+    "telos": 5750455875
+  },
+  "samples": [
+    {
+      "language": "java",
+      "process": 0,
+      "mode": "direct-pair",
+      "n": 100,
+      "ns": 188541,
+      "ns_per_operation": 1885.41,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 165872542
+    },
+    {
+      "language": "java",
+      "process": 0,
+      "mode": "typed-replication",
+      "n": 100,
+      "ns": 186708,
+      "ns_per_operation": 1867.08,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 165872542
+    },
+    {
+      "language": "java",
+      "process": 0,
+      "mode": "checked-reflective",
+      "n": 100,
+      "ns": 336958,
+      "ns_per_operation": 3369.58,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 165872542
+    },
+    {
+      "language": "java",
+      "process": 0,
+      "mode": "typed-replication",
+      "n": 100,
+      "ns": 131834,
+      "ns_per_operation": 1318.34,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 165872542
+    },
+    {
+      "language": "java",
+      "process": 0,
+      "mode": "checked-reflective",
+      "n": 100,
+      "ns": 297375,
+      "ns_per_operation": 2973.75,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 165872542
+    },
+    {
+      "language": "java",
+      "process": 0,
+      "mode": "direct-pair",
+      "n": 100,
+      "ns": 67292,
+      "ns_per_operation": 672.92,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 165872542
+    },
+    {
+      "language": "java",
+      "process": 0,
+      "mode": "checked-reflective",
+      "n": 100,
+      "ns": 232583,
+      "ns_per_operation": 2325.83,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 165872542
+    },
+    {
+      "language": "java",
+      "process": 0,
+      "mode": "direct-pair",
+      "n": 100,
+      "ns": 60333,
+      "ns_per_operation": 603.33,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 165872542
+    },
+    {
+      "language": "java",
+      "process": 0,
+      "mode": "typed-replication",
+      "n": 100,
+      "ns": 110917,
+      "ns_per_operation": 1109.17,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 165872542
+    },
+    {
+      "language": "python",
+      "process": 0,
+      "mode": "direct-pair",
+      "n": 100,
+      "ns": 169500,
+      "ns_per_operation": 1695.0,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 56923958
+    },
+    {
+      "language": "python",
+      "process": 0,
+      "mode": "typed-replication",
+      "n": 100,
+      "ns": 169042,
+      "ns_per_operation": 1690.42,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 56923958
+    },
+    {
+      "language": "python",
+      "process": 0,
+      "mode": "checked-dynamic",
+      "n": 100,
+      "ns": 506250,
+      "ns_per_operation": 5062.5,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 56923958
+    },
+    {
+      "language": "python",
+      "process": 0,
+      "mode": "typed-replication",
+      "n": 100,
+      "ns": 168583,
+      "ns_per_operation": 1685.83,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 56923958
+    },
+    {
+      "language": "python",
+      "process": 0,
+      "mode": "checked-dynamic",
+      "n": 100,
+      "ns": 480167,
+      "ns_per_operation": 4801.67,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 56923958
+    },
+    {
+      "language": "python",
+      "process": 0,
+      "mode": "direct-pair",
+      "n": 100,
+      "ns": 164375,
+      "ns_per_operation": 1643.75,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 56923958
+    },
+    {
+      "language": "python",
+      "process": 0,
+      "mode": "checked-dynamic",
+      "n": 100,
+      "ns": 496417,
+      "ns_per_operation": 4964.17,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 56923958
+    },
+    {
+      "language": "python",
+      "process": 0,
+      "mode": "direct-pair",
+      "n": 100,
+      "ns": 164208,
+      "ns_per_operation": 1642.08,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 56923958
+    },
+    {
+      "language": "python",
+      "process": 0,
+      "mode": "typed-replication",
+      "n": 100,
+      "ns": 176125,
+      "ns_per_operation": 1761.25,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 56923958
+    },
+    {
+      "language": "telos",
+      "process": 0,
+      "mode": "direct-pair",
+      "n": 100,
+      "ns": 37795709,
+      "ns_per_operation": 377957.09,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 12078424250
+    },
+    {
+      "language": "telos",
+      "process": 0,
+      "mode": "typed-replication",
+      "n": 100,
+      "ns": 43844958,
+      "ns_per_operation": 438449.58,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 12078424250
+    },
+    {
+      "language": "telos",
+      "process": 0,
+      "mode": "native-transform",
+      "n": 100,
+      "ns": 2099074917,
+      "ns_per_operation": 20990749.17,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 12078424250
+    },
+    {
+      "language": "telos",
+      "process": 0,
+      "mode": "typed-replication",
+      "n": 100,
+      "ns": 43731250,
+      "ns_per_operation": 437312.5,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 12078424250
+    },
+    {
+      "language": "telos",
+      "process": 0,
+      "mode": "native-transform",
+      "n": 100,
+      "ns": 2109279500,
+      "ns_per_operation": 21092795.0,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 12078424250
+    },
+    {
+      "language": "telos",
+      "process": 0,
+      "mode": "direct-pair",
+      "n": 100,
+      "ns": 36550209,
+      "ns_per_operation": 365502.09,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 12078424250
+    },
+    {
+      "language": "telos",
+      "process": 0,
+      "mode": "native-transform",
+      "n": 100,
+      "ns": 2076212167,
+      "ns_per_operation": 20762121.67,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 12078424250
+    },
+    {
+      "language": "telos",
+      "process": 0,
+      "mode": "direct-pair",
+      "n": 100,
+      "ns": 38066792,
+      "ns_per_operation": 380667.92,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 12078424250
+    },
+    {
+      "language": "telos",
+      "process": 0,
+      "mode": "typed-replication",
+      "n": 100,
+      "ns": 45194333,
+      "ns_per_operation": 451943.33,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 12078424250
+    },
+    {
+      "language": "telos",
+      "process": 1,
+      "mode": "direct-pair",
+      "n": 100,
+      "ns": 37661125,
+      "ns_per_operation": 376611.25,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 11823404375
+    },
+    {
+      "language": "telos",
+      "process": 1,
+      "mode": "typed-replication",
+      "n": 100,
+      "ns": 43298792,
+      "ns_per_operation": 432987.92,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 11823404375
+    },
+    {
+      "language": "telos",
+      "process": 1,
+      "mode": "native-transform",
+      "n": 100,
+      "ns": 2034702625,
+      "ns_per_operation": 20347026.25,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 11823404375
+    },
+    {
+      "language": "telos",
+      "process": 1,
+      "mode": "typed-replication",
+      "n": 100,
+      "ns": 43833708,
+      "ns_per_operation": 438337.08,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 11823404375
+    },
+    {
+      "language": "telos",
+      "process": 1,
+      "mode": "native-transform",
+      "n": 100,
+      "ns": 2058985250,
+      "ns_per_operation": 20589852.5,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 11823404375
+    },
+    {
+      "language": "telos",
+      "process": 1,
+      "mode": "direct-pair",
+      "n": 100,
+      "ns": 39607292,
+      "ns_per_operation": 396072.92,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 11823404375
+    },
+    {
+      "language": "telos",
+      "process": 1,
+      "mode": "native-transform",
+      "n": 100,
+      "ns": 2085985209,
+      "ns_per_operation": 20859852.09,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 11823404375
+    },
+    {
+      "language": "telos",
+      "process": 1,
+      "mode": "direct-pair",
+      "n": 100,
+      "ns": 36755167,
+      "ns_per_operation": 367551.67,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 11823404375
+    },
+    {
+      "language": "telos",
+      "process": 1,
+      "mode": "typed-replication",
+      "n": 100,
+      "ns": 43634083,
+      "ns_per_operation": 436340.83,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 11823404375
+    },
+    {
+      "language": "python",
+      "process": 1,
+      "mode": "direct-pair",
+      "n": 100,
+      "ns": 158333,
+      "ns_per_operation": 1583.33,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 58458334
+    },
+    {
+      "language": "python",
+      "process": 1,
+      "mode": "typed-replication",
+      "n": 100,
+      "ns": 167042,
+      "ns_per_operation": 1670.42,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 58458334
+    },
+    {
+      "language": "python",
+      "process": 1,
+      "mode": "checked-dynamic",
+      "n": 100,
+      "ns": 531583,
+      "ns_per_operation": 5315.83,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 58458334
+    },
+    {
+      "language": "python",
+      "process": 1,
+      "mode": "typed-replication",
+      "n": 100,
+      "ns": 164458,
+      "ns_per_operation": 1644.58,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 58458334
+    },
+    {
+      "language": "python",
+      "process": 1,
+      "mode": "checked-dynamic",
+      "n": 100,
+      "ns": 467250,
+      "ns_per_operation": 4672.5,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 58458334
+    },
+    {
+      "language": "python",
+      "process": 1,
+      "mode": "direct-pair",
+      "n": 100,
+      "ns": 154500,
+      "ns_per_operation": 1545.0,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 58458334
+    },
+    {
+      "language": "python",
+      "process": 1,
+      "mode": "checked-dynamic",
+      "n": 100,
+      "ns": 464291,
+      "ns_per_operation": 4642.91,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 58458334
+    },
+    {
+      "language": "python",
+      "process": 1,
+      "mode": "direct-pair",
+      "n": 100,
+      "ns": 155083,
+      "ns_per_operation": 1550.83,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 58458334
+    },
+    {
+      "language": "python",
+      "process": 1,
+      "mode": "typed-replication",
+      "n": 100,
+      "ns": 163708,
+      "ns_per_operation": 1637.08,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 58458334
+    },
+    {
+      "language": "java",
+      "process": 1,
+      "mode": "direct-pair",
+      "n": 100,
+      "ns": 179875,
+      "ns_per_operation": 1798.75,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 133168250
+    },
+    {
+      "language": "java",
+      "process": 1,
+      "mode": "typed-replication",
+      "n": 100,
+      "ns": 188667,
+      "ns_per_operation": 1886.67,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 133168250
+    },
+    {
+      "language": "java",
+      "process": 1,
+      "mode": "checked-reflective",
+      "n": 100,
+      "ns": 344584,
+      "ns_per_operation": 3445.84,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 133168250
+    },
+    {
+      "language": "java",
+      "process": 1,
+      "mode": "typed-replication",
+      "n": 100,
+      "ns": 128750,
+      "ns_per_operation": 1287.5,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 133168250
+    },
+    {
+      "language": "java",
+      "process": 1,
+      "mode": "checked-reflective",
+      "n": 100,
+      "ns": 297958,
+      "ns_per_operation": 2979.58,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 133168250
+    },
+    {
+      "language": "java",
+      "process": 1,
+      "mode": "direct-pair",
+      "n": 100,
+      "ns": 55792,
+      "ns_per_operation": 557.92,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 133168250
+    },
+    {
+      "language": "java",
+      "process": 1,
+      "mode": "checked-reflective",
+      "n": 100,
+      "ns": 211667,
+      "ns_per_operation": 2116.67,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 133168250
+    },
+    {
+      "language": "java",
+      "process": 1,
+      "mode": "direct-pair",
+      "n": 100,
+      "ns": 55750,
+      "ns_per_operation": 557.5,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 133168250
+    },
+    {
+      "language": "java",
+      "process": 1,
+      "mode": "typed-replication",
+      "n": 100,
+      "ns": 120250,
+      "ns_per_operation": 1202.5,
+      "checksum": 1700,
+      "calls": [
+        100,
+        100
+      ],
+      "process_wall_ns": 133168250
+    }
+  ],
+  "errors": {},
+  "summary": {
+    "java": {
+      "direct-pair": {
+        "median": 638.125,
+        "min": 557.5,
+        "max": 1885.41,
+        "count": 6
+      },
+      "typed-replication": {
+        "median": 1302.92,
+        "min": 1109.17,
+        "max": 1886.67,
+        "count": 6
+      },
+      "checked-reflective": {
+        "median": 2976.665,
+        "min": 2116.67,
+        "max": 3445.84,
+        "count": 6
+      },
+      "ratio": 2.041794319294809,
+      "ratios_to_direct": {
+        "typed-replication": 2.041794319294809,
+        "checked-reflective": 4.664705190989226
+      }
+    },
+    "python": {
+      "direct-pair": {
+        "median": 1612.705,
+        "min": 1545.0,
+        "max": 1695.0,
+        "count": 6
+      },
+      "typed-replication": {
+        "median": 1678.125,
+        "min": 1637.08,
+        "max": 1761.25,
+        "count": 6
+      },
+      "checked-dynamic": {
+        "median": 4882.92,
+        "min": 4642.91,
+        "max": 5315.83,
+        "count": 6
+      },
+      "ratio": 1.0405653854858763,
+      "ratios_to_direct": {
+        "typed-replication": 1.0405653854858763,
+        "checked-dynamic": 3.0277825144710286
+      }
+    },
+    "telos": {
+      "direct-pair": {
+        "median": 377284.17000000004,
+        "min": 365502.09,
+        "max": 396072.92,
+        "count": 6
+      },
+      "typed-replication": {
+        "median": 437824.79000000004,
+        "min": 432987.92,
+        "max": 451943.33,
+        "count": 6
+      },
+      "native-transform": {
+        "median": 20810986.880000003,
+        "min": 20347026.25,
+        "max": 21092795.0,
+        "count": 6
+      },
+      "ratio": 1.160464246353087,
+      "ratios_to_direct": {
+        "typed-replication": 1.160464246353087,
+        "native-transform": 55.15997896227663
+      }
+    }
+  },
+  "changed_inputs": []
+}

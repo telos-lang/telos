@@ -1,0 +1,95 @@
+//! Fixed structural nonidentity map with explicit checked lowering.
+//! The generic typed lowering helper is not used: the handler reconstructs
+//! this fixture's source product through an explicit Dynamic boundary.
+from universe.system import System
+from universe.diagnostic.argument import ArgumentError
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercepted, MappedArmOf, Transformation, TransformedSurface, TransformSend
+
+class Wrapped<+T> {
+  value: T
+  init Self(_ item: T) { _value = item }
+}
+class Pair<+T> {
+  first: T
+  second: T
+  init Self(_ a: T, _ b: T) { _first = a; _second = b }
+}
+protocol Compute {
+  compute(_ n: Int, flag: Bool) -> Int
+  ...
+}
+class Worker {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  calls -> Int { _calls }
+  compute(_ n: Int, flag: Bool) -> Int {
+    _calls = _calls + 1
+    if flag { n + 1 } else { n - 1 }
+  }
+}
+class Lower {
+  _secondary: Compute
+  mut _calls: Int
+  mut _wrong: Bool
+  mut _saved: Dynamic
+  init Self(_ secondary: Compute) {
+    _secondary = secondary
+    _calls = 0
+    _wrong = false
+    _saved = 0
+  }
+  secondary -> Compute { _secondary }
+  calls -> Int { _calls }
+  wrong() -> Unit { _wrong = true }
+  note() -> Unit { _calls = _calls + 1 }
+  keep(_ value: Dynamic) -> Unit { _saved = value }
+  replay(_ args: Dynamic) -> Dynamic { _saved.call(with: args) }
+  lower(_ raw: (Wrapped<Int>, flag: Wrapped<Bool>)) -> Dynamic {
+    let n: Wrapped<Int> = raw[0]
+    let flag: Wrapped<Bool> = raw[#flag]
+    if _wrong { return (n, flag: flag) }
+    (n.value, flag: flag.value)
+  }
+}
+impl<S> TransformSend<S, Wrapped, Pair> for Lower {
+  transformSend<Site, Arm>(around t: Transformation<S, Wrapped, Pair, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<TransformedSurface<S, Wrapped, Pair>>,
+          Arm |= Intercepted<TransformedSurface<S, Wrapped, Pair>>,
+          Arm |= MappedArmOf<S, Wrapped, Pair>
+  {
+    self.note()
+    self.keep(t.continuation)
+    let raw: Dynamic = t.arguments
+    let lowered: Dynamic = self.lower(raw)
+    let first = t.proceed(with: lowered)
+    let other: Dynamic = self.secondary
+    let second = t.forward(to: other, with: lowered)
+    Pair(first, second)
+  }
+}
+fn require(_ condition: Bool, _ message: String) -> Unit {
+  if not condition { throw ArgumentError(message) }
+}
+let a = Worker()
+let b = Worker()
+let handler = Lower(b)
+let proxy = Proxy.transforming<Compute, Worker, Wrapped, Pair, Lower>(of: a, via: handler)
+let pair: Pair<Int> = proxy.compute(Wrapped<Int>(7), flag: Wrapped<Bool>(true))
+require(pair.first == 8 and pair.second == 8, "first lowered values")
+let second: Pair<Int> = proxy.compute(Wrapped<Int>(21), flag: Wrapped<Bool>(false))
+require(second.first == 20 and second.second == 20, "second lowered values")
+require(a.calls == 2 and b.calls == 2 and handler.calls == 2, "replicated effects")
+let escaped: Int = handler.replay((9, flag: false))
+require(escaped == 8 and a.calls == 3 and b.calls == 2, "escaped source continuation")
+let badReplay = (|| { handler.replay((Wrapped<Int>(9), flag: Wrapped<Bool>(false))) }).attempt().isErr
+require(badReplay and a.calls == 3, "escaped continuation rejects exposed values")
+fn rejectUnmapped(_ erased: Dynamic) -> Bool {
+  (|| { erased.compute(7, flag: true) }).attempt().isErr
+}
+let wrongExposed = rejectUnmapped(proxy)
+require(wrongExposed and handler.calls == 2 and a.calls == 3 and b.calls == 2, "unmapped caller values rejected before handler")
+handler.wrong()
+let rejected = (|| { proxy.compute(Wrapped<Int>(1), flag: Wrapped<Bool>(true)) }).attempt().isErr
+require(rejected and a.calls == 3 and b.calls == 2 and handler.calls == 3, "wrong lowerer rejected before source effects")
+System.print("PASS T05 fixed native argument mapping and checked lowering")

@@ -1,0 +1,9 @@
+//! Expected static rejection: expression route lowers to a statement.
+from .domain import Worker, Expression, Statement, ExpressionArtifact
+from .gateway import ExpressionText, Route
+fn invalid() -> Route<ExpressionText, Expression, ExpressionArtifact> {
+  Route<ExpressionText, Expression, ExpressionArtifact>(
+    |request| { Statement(request.text) },
+    |worker, job, target| { worker.build(job, on: target) },
+  )
+}

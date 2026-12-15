@@ -1,0 +1,190 @@
+//! Explicit typed retained operations and deferred transformations.
+//!
+//! Unlike VM-owned Proceed, an explicit descriptor retains an ordinary
+//! callable body. Receiver, argument and result indices survive replacement,
+//! forwarding and composition. Replaying repeats effects; no suspended stack
+//! or immutable receiver state is captured.
+
+from .domain import Worker, Key, Pair
+from .gateway import Route, Ticket, backend(_), TicketLowering
+
+/// Immutable descriptor of a synchronous replayable operation.
+///
+/// The receiver and argument are retained by reference/value as ordinary Telos values; receiver
+/// state is not frozen. Replacement creates a descriptor with the same body. Forwarding supplies a
+/// compatible receiver already held by the caller.
+///
+/// ## Composition
+/// Result mapping preserves the input indices. Replication retains a secondary receiver. Argument
+/// adaptation changes the exposed index and defers lowering. Constructing any of these descriptors
+/// does not execute the body.
+///
+/// @typeparam S — Receiver type.
+/// @typeparam A — Retained argument type.
+/// @typeparam R — Result type.
+export class Retained<S, A, R> {
+  _receiver: S
+  _arguments: A
+  _body: (S, A) -> R
+
+  /// Retains a receiver, argument and operation without executing them.
+  ///
+  /// @param receiver — Default receiver.
+  /// @param arguments — Initial argument value.
+  /// @param body — Callable accepting receiver and argument.
+  init Self(_ receiver: S, _ arguments: A, _ body: (S, A) -> R) {
+    _receiver = receiver
+    _arguments = arguments
+    _body = body
+  }
+
+  /// Executes the retained body on the original receiver and argument.
+  ///
+  /// Every call repeats execution and its effects.
+  ///
+  /// @returns — Result of this invocation.
+  proceed() -> R { _body.call(_receiver, _arguments) }
+
+  /// Creates a new descriptor with replacement arguments.
+  ///
+  /// The original descriptor and its body are unchanged.
+  ///
+  /// @param replacement — New value under the retained argument contract.
+  /// @returns — Descriptor with the same receiver and result indices.
+  withArguments(_ replacement: A) -> Retained<S, A, R> {
+    Retained<S, A, R>(_receiver, replacement, _body)
+  }
+
+  /// Executes the retained body on another compatible receiver.
+  ///
+  /// Forwarding does not transfer a receiver-local gate to a separate receiver.
+  ///
+  /// @param target — Receiver already held by the caller.
+  /// @returns — Result under the retained contract.
+  forward(to target: S) -> R { _body.call(target, _arguments) }
+
+  /// Composes a deferred result transformation.
+  ///
+  /// The mapper runs only after successful source execution. Mapper failure cannot undo source
+  /// effects.
+  ///
+  /// @typeparam U — Mapped result type.
+  /// @param mapper — Callback applied to the source result.
+  /// @returns — Descriptor with the same input indices and new result index.
+  map<U>(_ mapper: (R) -> U) -> Retained<S, A, U> {
+    let body = _body
+    Retained<S, A, U>(_receiver, _arguments, |target, args| {
+      mapper.call(body.call(target, args))
+    })
+  }
+
+  /// Composes sequential replication with a fixed secondary receiver.
+  ///
+  /// Forwarding the returned descriptor changes only its primary receiver. Primary failure skips
+  /// the secondary; secondary failure preserves primary effects.
+  ///
+  /// @param secondary — Retained secondary receiver.
+  /// @returns — Descriptor producing an ordered pair of source results.
+  replicate(_ secondary: S) -> Retained<S, A, Pair<R>> {
+    let body = _body
+    Retained<S, A, Pair<R>>(_receiver, _arguments, |target, args| {
+      Pair<R>(body.call(target, args), body.call(secondary, args))
+    })
+  }
+
+  /// Adapts a new exposed argument type through deferred lowering.
+  ///
+  /// Lowering runs on every execution. When composed outside replication, a single lowering
+  /// supplies both receiver invocations.
+  ///
+  /// @typeparam E — New exposed argument type.
+  /// @param exposed — Initial exposed value.
+  /// @param lower — Conversion to the existing argument contract.
+  /// @returns — Descriptor with a new argument index and unchanged result index.
+  adapt<E>(_ exposed: E, using lower: (E) -> A) -> Retained<S, E, R> {
+    let body = _body
+    Retained<S, E, R>(_receiver, exposed, |target, args| {
+      body.call(target, lower.call(args))
+    })
+  }
+}
+
+/// Source argument pack containing an already lowered job and backend tag.
+///
+/// Replacement at this boundary does not revalidate an exposed request.
+///
+/// @typeparam J — Source job type.
+export class BuildArgs<+J> {
+  /// Already lowered job.
+  job: J
+
+  /// Source backend tag, not an exposed endpoint.
+  backend: String
+
+  /// Retains an already lowered argument pack.
+  ///
+  /// @param value — Source job.
+  /// @param target — Backend tag.
+  init Self(_ value: J, _ target: String) {
+    _job = value
+    _backend = target
+  }
+}
+
+/// Second result wrapper retaining the enclosed type index.
+///
+/// @typeparam T — Enclosed result type.
+export class Envelope<+T> {
+  /// Result of the inner transformation.
+  value: T
+
+  /// Wraps a result without executing another operation.
+  ///
+  /// @param item — Result to enclose.
+  init Self(_ item: T) { _value = item }
+}
+
+/// Factories for lowering exposed requests at capture time.
+export class Capture {
+  /// Captures a build after lowering its exposed argument once.
+  ///
+  /// Endpoint conversion and lowering happen before capture returns; no worker is executed until
+  /// activation.
+  ///
+  /// @typeparam E — Exposed argument type.
+  /// @typeparam J — Source job type.
+  /// @typeparam R — Source result type.
+  /// @param route — Typed lowering and source operation.
+  /// @param request — Exposed input.
+  /// @param endpoint — Exposed endpoint name.
+  /// @param receiver — Default receiver.
+  /// @returns — Descriptor retaining the lowered source argument pack.
+  /// @raises ArgumentError — Input or endpoint validation fails.
+  Self.capture<E, J, R>(
+    _ route: Route<E, J, R>,
+    _ request: E,
+    _ endpoint: String,
+    _ receiver: Worker,
+  ) -> Retained<Worker, BuildArgs<J>, R> {
+    let target = backend(endpoint)
+    let job = route.lower(request)
+    Retained<Worker, BuildArgs<J>, R>(receiver, BuildArgs<J>(job, target), |worker, args| {
+      route.invoke(worker, args.job, on: args.backend)
+    })
+  }
+
+  /// Admits a ticket and captures its typed retrieval.
+  ///
+  /// Scope is checked at capture. Later source-key replacement does not repeat that check or
+  /// provide per-resource authorization.
+  ///
+  /// @typeparam T — Key value type.
+  /// @param ticket — Scoped retrieval request.
+  /// @param receiver — Default receiver.
+  /// @returns — Descriptor retaining the key and its result index.
+  /// @raises ArgumentError — The ticket scope is not read.
+  Self.captureLoad<T>(_ ticket: Ticket<T>, _ receiver: Worker) -> Retained<Worker, Key<T>, T> {
+    let key = TicketLowering.lowerTicket<T>(ticket)
+    Retained<Worker, Key<T>, T>(receiver, key, |worker, item| { worker.load<T>(item) })
+  }
+}

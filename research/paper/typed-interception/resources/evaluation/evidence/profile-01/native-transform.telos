@@ -1,0 +1,48 @@
+//! Matched two-worker replication pilot; replace numeric constants at build.
+from universe.system import System
+from universe.proxy import Proxy
+from universe.time.clock import SystemClock
+from .domain import Worker, Expression, ExpressionArtifact, Pair, Same
+from .transforming import BuildService, Replicate
+from .replication import ReplicatedWorker
+from .assertions import require(_, _)
+
+fn measure(_ mode: String, _ n: Int, _ report: Bool) -> Unit {
+  let a = Worker("A")
+  let b = Worker("B")
+  let replica = ReplicatedWorker(a, b)
+  let handler = Replicate<BuildService>(b)
+  let nativeProxy = Proxy.transforming<BuildService, Worker, Same, Pair, Replicate<BuildService>>(of: a, via: handler)
+  let x = Expression("x")
+  let yy = Expression("yy")
+  let mut i = 0
+  let mut checksum = 0
+  if report { System.print("PROFILE_READY") }
+  let started = SystemClock.instance.now
+  while i < n {
+    let job = if i % 2 == 0 { x } else { yy }
+    let result: Pair<ExpressionArtifact> = if mode == "direct-pair" {
+      Pair(a.build(job, on: "LOCAL"), b.build(job, on: "LOCAL"))
+    } else if mode == "typed-replication" {
+      replica.build(job, on: "LOCAL")
+    } else {
+      nativeProxy.build(job, on: "LOCAL")
+    }
+    checksum = checksum + result.first.source.size + result.second.source.size + result.first.worker.size + result.second.worker.size
+    i = i + 1
+  }
+  let elapsed = started.elapsed.nanoseconds
+  require(a.calls == n and b.calls == n and checksum == 16 * n + 2 * (n / 2), "matched work")
+  if report {
+    System.print("RESULT " + mode)
+    System.print(n)
+    System.print(elapsed)
+    System.print(checksum)
+    System.print(a.calls)
+    System.print(b.calls)
+  }
+}
+
+
+measure("native-transform", 20, false)
+measure("native-transform", 500, true)

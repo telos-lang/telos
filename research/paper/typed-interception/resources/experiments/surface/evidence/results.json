@@ -1,0 +1,18 @@
+{
+  "3/mypy": {
+    "exit": 1,
+    "errors": 16
+  },
+  "3/pyright": {
+    "exit": 0,
+    "errors": 0
+  },
+  "4/mypy": {
+    "exit": 1,
+    "errors": 20
+  },
+  "4/pyright": {
+    "exit": 0,
+    "errors": 0
+  }
+}
