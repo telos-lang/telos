@@ -22,7 +22,7 @@ use crate::types::environment::TypeEnvironment;
 use crate::types::evidence::{TypeKnowledge, UnknownReason};
 use crate::types::id::{KindId, RecordRowId, TypeId, TypeParameterId};
 use crate::types::instantiation::{GenericInstantiation, RowMaterializationMode, TypeMaterializationError, materialize_type};
-use crate::types::outcome::{BlockReason, BudgetReport, CancellationToken, DynamicBoundaryObligation, QueryBudget, RelationOutcome};
+use crate::types::outcome::{BlockReason, BudgetReport, CancellationToken, DiscoveryControl, DiscoveryStop, DynamicBoundaryObligation, QueryBudget, RelationOutcome};
 use crate::types::parameter::{GenericConstraint, GenericParameterMode, GenericSignature, TypeParameterOwner, TypeTerm};
 use crate::types::row::RecordRowTail;
 use crate::types::store::{StaticArgument, TypeData, TypeStore};
@@ -3128,6 +3128,15 @@ pub(crate) fn resolve_conformance_evidence_with_control(
     }
 }
 
+impl From<DiscoveryStop> for ConformanceResolution {
+    fn from(stop: DiscoveryStop) -> Self {
+        match stop {
+            DiscoveryStop::Cancelled => Self::Cancelled,
+            DiscoveryStop::BudgetExceeded(report) => Self::BudgetExceeded(report),
+        }
+    }
+}
+
 fn resolve_conformance_evidence_inner(
     index: &ConformanceIndex,
     plans: &ConformanceWitnessPlans,
@@ -3167,7 +3176,9 @@ fn resolve_conformance_evidence_inner(
             Err(FitStop::InternalFailure(message)) => return ConformanceResolution::InternalFailure(message.into_boxed_str()),
         }
     }
-    let discovery = index.query_exact_observed(store, target, trait_ref, None);
+    let discovery = match index.query_exact_controlled(store, target, trait_ref, None, &mut DiscoveryControl::new(budget, cancellation)) {
+        Ok(discovery) => discovery, Err(stop) => return stop.into(),
+    };
     let exact_unresolved = !discovery.unresolved.is_empty();
     let matches = discovery.matches;
     let unresolved_match = || ConformanceResolution::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked));
@@ -3177,7 +3188,9 @@ fn resolve_conformance_evidence_inner(
         if exact_unresolved {
             return unresolved_match();
         }
-        let discovery = index.query_target_observed(store, target, None);
+        let discovery = match index.query_target_controlled(store, target, None, &mut DiscoveryControl::new(budget, cancellation)) {
+            Ok(discovery) => discovery, Err(stop) => return stop.into(),
+        };
         let mut derived = Vec::new();
         let mut failures = Vec::new();
         for unresolved in discovery.unresolved {
@@ -3187,7 +3200,13 @@ fn resolve_conformance_evidence_inner(
             if unresolved.declaration == trait_ref.declaration {
                 continue;
             }
-            match crate::traits::instantiated_supertrait_closure(trait_surfaces, &unresolved, store) {
+            let closure = match crate::traits::instantiated_supertrait_closure_controlled(
+                trait_surfaces, &unresolved, store, None, &mut DiscoveryControl::new(budget, cancellation), depth + 1, peak,
+            ) {
+                Ok(closure) => closure,
+                Err(stop) => return stop.into(),
+            };
+            match closure {
                 Some(closure) if closure.iter().all(|parent| trait_applications_definitively_distinct(store, parent, trait_ref)) => {}
                 Some(_) => failures.push(unresolved_match()),
                 None => failures.push(ConformanceResolution::Blocked(BlockReason::SuppressedDependency)),
@@ -3200,9 +3219,15 @@ fn resolve_conformance_evidence_inner(
             if head.exact_trait_ref.declaration == trait_ref.declaration {
                 continue;
             }
-            let Some(implied) = crate::traits::instantiated_supertrait_closure(trait_surfaces, &head.exact_trait_ref, store) else {
-                failures.push(ConformanceResolution::Blocked(BlockReason::SuppressedDependency));
-                continue;
+            let implied = match crate::traits::instantiated_supertrait_closure_controlled(
+                trait_surfaces, &head.exact_trait_ref, store, None, &mut DiscoveryControl::new(budget, cancellation), depth + 1, peak,
+            ) {
+                Ok(Some(implied)) => implied,
+                Ok(None) => {
+                    failures.push(ConformanceResolution::Blocked(BlockReason::SuppressedDependency));
+                    continue;
+                }
+                Err(stop) => return stop.into(),
             };
             if !implied.contains(trait_ref) {
                 if implied.iter().any(|parent| !trait_applications_definitively_distinct(store, parent, trait_ref)) {
@@ -3512,7 +3537,9 @@ fn instantiate_exact_conformance_head(
                     subject: TypeTerm::Canonical(target_ty),
                     trait_ref: prerequisite_trait,
                 } => {
-                    let discovery = index.query_exact_observed(store, *target_ty, prerequisite_trait, None);
+                    let discovery = match index.query_exact_controlled(store, *target_ty, prerequisite_trait, None, &mut DiscoveryControl::new(budget, cancellation)) {
+                        Ok(discovery) => discovery, Err(stop) => return stop.into(),
+                    };
                     if discovery.matches.is_empty() {
                         if !discovery.unresolved.is_empty() {
                             return ConformanceResolution::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked));
@@ -4070,6 +4097,18 @@ impl ConformanceIndex {
         trait_ref: &TraitRef,
         reads: Option<&mut BTreeSet<ConformanceDiscoveryKey>>,
     ) -> ConformanceDiscovery {
+        self.query_exact_controlled(store, target, trait_ref, reads, &mut DiscoveryControl::unbounded()).expect("unbounded discovery cannot stop")
+    }
+
+    pub(crate) fn query_exact_controlled(
+        &self,
+        store: &mut TypeStore,
+        target: TypeId,
+        trait_ref: &TraitRef,
+        reads: Option<&mut BTreeSet<ConformanceDiscoveryKey>>,
+        control: &mut DiscoveryControl<'_>,
+    ) -> Result<ConformanceDiscovery, DiscoveryStop> {
+        control.poll()?;
         let trait_key = (trait_ref.declaration.clone(), trait_ref.arguments.len());
         let target_classes = classify_conformance_query_targets(store, target);
         if let Some(reads) = reads {
@@ -4080,7 +4119,11 @@ impl ConformanceIndex {
         }
         let candidates = self.collect_exact_candidates(&trait_key, target_classes.as_deref());
         let mut discovery = ConformanceDiscovery::default();
-        for contribution in candidates.into_iter().filter(|contribution| contribution.is_lookup_eligible()) {
+        for contribution in candidates {
+            control.step()?;
+            if !contribution.is_lookup_eligible() {
+                continue;
+            }
             #[cfg(feature = "perf-observability")]
             telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::ConformanceContributionsExamined, 1);
             if contribution.trait_ref.declaration != trait_ref.declaration || contribution.trait_ref.arguments.len() != trait_ref.arguments.len() {
@@ -4088,7 +4131,7 @@ impl ConformanceIndex {
             }
             let equations = std::iter::once((contribution.target_head, target))
                 .chain(contribution.trait_ref.arguments.iter().copied().zip(trait_ref.arguments.iter().copied()));
-            let bindings = match match_directional_discovery(store, &contribution.impl_id, equations) {
+            let bindings = match match_directional_discovery_controlled(store, &contribution.impl_id, equations, control)? {
                 DirectionalDiscoveryMatch::Matched(bindings) => bindings,
                 DirectionalDiscoveryMatch::Excluded => continue,
                 DirectionalDiscoveryMatch::Unresolved => {
@@ -4129,7 +4172,8 @@ impl ConformanceIndex {
                 }
             }
         }
-        discovery
+        control.poll()?;
+        Ok(discovery)
     }
 
     #[cfg(test)]
@@ -4194,6 +4238,17 @@ impl ConformanceIndex {
         target: TypeId,
         reads: Option<&mut BTreeSet<ConformanceDiscoveryKey>>,
     ) -> ConformanceDiscovery {
+        self.query_target_controlled(store, target, reads, &mut DiscoveryControl::unbounded()).expect("unbounded discovery cannot stop")
+    }
+
+    pub(crate) fn query_target_controlled(
+        &self,
+        store: &mut TypeStore,
+        target: TypeId,
+        reads: Option<&mut BTreeSet<ConformanceDiscoveryKey>>,
+        control: &mut DiscoveryControl<'_>,
+    ) -> Result<ConformanceDiscovery, DiscoveryStop> {
+        control.poll()?;
         let target_classes = classify_conformance_query_targets(store, target);
         if let Some(reads) = reads {
             reads.insert(ConformanceDiscoveryKey::Target {
@@ -4205,10 +4260,14 @@ impl ConformanceIndex {
             None => self.iter().map(|(_, c)| c).collect(),
         };
         let mut discovery = ConformanceDiscovery::default();
-        for contribution in candidates.into_iter().filter(|contribution| contribution.is_lookup_eligible()) {
+        for contribution in candidates {
+            control.step()?;
+            if !contribution.is_lookup_eligible() {
+                continue;
+            }
             #[cfg(feature = "perf-observability")]
             telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::ConformanceContributionsExamined, 1);
-            let bindings = match match_directional_discovery(store, &contribution.impl_id, std::iter::once((contribution.target_head, target))) {
+            let bindings = match match_directional_discovery_controlled(store, &contribution.impl_id, std::iter::once((contribution.target_head, target)), control)? {
                 DirectionalDiscoveryMatch::Matched(bindings) => bindings,
                 DirectionalDiscoveryMatch::Excluded => continue,
                 DirectionalDiscoveryMatch::Unresolved => {
@@ -4254,7 +4313,8 @@ impl ConformanceIndex {
                 discovery.unresolved.push(contribution.trait_ref.clone());
             }
         }
-        discovery
+        control.poll()?;
+        Ok(discovery)
     }
 
     /// Fingerprint the exact discovery slice, including ineligible heads so
@@ -6424,20 +6484,40 @@ enum DirectionalDiscoveryMatch {
     Unresolved,
 }
 
+#[cfg(test)]
 fn match_directional_discovery(
     store: &mut TypeStore,
     impl_id: &ImplId,
     pairs: impl Iterator<Item = (TypeId, TypeId)> + Clone,
 ) -> DirectionalDiscoveryMatch {
+    match_directional_discovery_controlled(store, impl_id, pairs, &mut DiscoveryControl::unbounded())
+        .expect("unbounded discovery cannot stop")
+}
+
+fn match_directional_discovery_controlled(
+    store: &mut TypeStore,
+    impl_id: &ImplId,
+    pairs: impl Iterator<Item = (TypeId, TypeId)> + Clone,
+    control: &mut DiscoveryControl<'_>,
+) -> Result<DirectionalDiscoveryMatch, DiscoveryStop> {
     let mut bindings = HashMap::new();
     let mode = ConformanceMatchMode::Directional { impl_id, rigid_captures: true };
-    if pairs.clone().all(|(head, actual)| match_conformance_head_with_mode(store, head, actual, mode, &mut bindings)) {
-        return DirectionalDiscoveryMatch::Matched(bindings);
+    let mut matched = true;
+    for (head, actual) in pairs.clone() {
+        control.step()?;
+        if !match_conformance_head_with_mode(store, head, actual, mode, &mut bindings) {
+            matched = false;
+            break;
+        }
     }
-    if certify_directional_disagreement(store, Some(impl_id), pairs) {
-        DirectionalDiscoveryMatch::Excluded
+    control.poll()?;
+    if matched {
+        return Ok(DirectionalDiscoveryMatch::Matched(bindings));
+    }
+    if certify_directional_disagreement_controlled(store, Some(impl_id), pairs, control)? {
+        Ok(DirectionalDiscoveryMatch::Excluded)
     } else {
-        DirectionalDiscoveryMatch::Unresolved
+        Ok(DirectionalDiscoveryMatch::Unresolved)
     }
 }
 
@@ -6451,12 +6531,23 @@ fn certify_directional_disagreement(
     impl_id: Option<&ImplId>,
     pairs: impl Iterator<Item = (TypeId, TypeId)>,
 ) -> bool {
+    certify_directional_disagreement_controlled(store, impl_id, pairs, &mut DiscoveryControl::unbounded())
+        .expect("unbounded discovery cannot stop")
+}
+
+fn certify_directional_disagreement_controlled(
+    store: &TypeStore,
+    impl_id: Option<&ImplId>,
+    pairs: impl Iterator<Item = (TypeId, TypeId)>,
+    control: &mut DiscoveryControl<'_>,
+) -> Result<bool, DiscoveryStop> {
     use crate::static_value::StaticValueData;
     use StaticArgument::{Term, Value};
     let mut pending: Vec<_> = pairs.map(|(left, right)| (Term(left), Term(right), true)).collect();
     let mut seen = HashSet::new();
     let mut captured = HashMap::new();
     while let Some((left, right, bind)) = pending.pop() {
+        control.step()?;
         if !seen.insert((left, right, bind)) {
             continue;
         }
@@ -6484,11 +6575,11 @@ fn certify_directional_disagreement(
             // admitted here. Aggregate and type-form values may require
             // semantic normalization, even with unequal interned IDs.
             match (store.value_data(left), store.value_data(right)) {
-                (Some(StaticValueData::Int(a)), Some(StaticValueData::Int(b))) if a != b => return true,
-                (Some(StaticValueData::Bool(a)), Some(StaticValueData::Bool(b))) if a != b => return true,
-                (Some(StaticValueData::Char(a)), Some(StaticValueData::Char(b))) if a != b => return true,
-                (Some(StaticValueData::String(a)), Some(StaticValueData::String(b))) if a != b => return true,
-                (Some(StaticValueData::Symbol(a)), Some(StaticValueData::Symbol(b))) if a != b => return true,
+                (Some(StaticValueData::Int(a)), Some(StaticValueData::Int(b))) if a != b => return Ok(true),
+                (Some(StaticValueData::Bool(a)), Some(StaticValueData::Bool(b))) if a != b => return Ok(true),
+                (Some(StaticValueData::Char(a)), Some(StaticValueData::Char(b))) if a != b => return Ok(true),
+                (Some(StaticValueData::String(a)), Some(StaticValueData::String(b))) if a != b => return Ok(true),
+                (Some(StaticValueData::Symbol(a)), Some(StaticValueData::Symbol(b))) if a != b => return Ok(true),
                 _ => {}
             }
             continue;
@@ -6496,44 +6587,44 @@ fn certify_directional_disagreement(
         let (Term(left), Term(right)) = (left, right) else { continue };
         let push = |pending: &mut Vec<_>, left, right| pending.push((Term(left), Term(right), bind));
         match (store.get(left), store.get(right)) {
-            (TypeData::Nominal { declaration: a }, TypeData::Nominal { declaration: b }) if a != b => return true,
-            (TypeData::ConstInt(a), TypeData::ConstInt(b)) if a != b => return true,
+            (TypeData::Nominal { declaration: a }, TypeData::Nominal { declaration: b }) if a != b => return Ok(true),
+            (TypeData::ConstInt(a), TypeData::ConstInt(b)) if a != b => return Ok(true),
             (TypeData::ExactCase { variant: a, enum_type: at }, TypeData::ExactCase { variant: b, enum_type: bt }) => {
-                if a != b { return true; }
+                if a != b { return Ok(true); }
                 push(&mut pending, *at, *bt);
             }
             (TypeData::Applied { origin: a, arguments: aa }, TypeData::Applied { origin: b, arguments: ba }) => {
                 // Constructor injectivity is available for fixed nominal
                 // applications, not for arbitrary type-level functions.
                 if let (TypeData::Nominal { declaration: ad }, TypeData::Nominal { declaration: bd }) = (store.get(*a), store.get(*b)) {
-                    if ad != bd || aa.len() != ba.len() { return true; }
+                    if ad != bd || aa.len() != ba.len() { return Ok(true); }
                     pending.extend(aa.iter().zip(ba.iter()).map(|(&a, &b)| (a, b, bind)));
                 }
             }
             (TypeData::Tuple(a), TypeData::Tuple(b)) if a.is_closed() && b.is_closed() => {
-                if a.elements.len() != b.elements.len() { return true; }
+                if a.elements.len() != b.elements.len() { return Ok(true); }
                 for (a, b) in a.elements.iter().zip(b.elements.iter()) {
-                    if a.label != b.label { return true; }
+                    if a.label != b.label { return Ok(true); }
                     push(&mut pending, a.ty, b.ty);
                 }
             }
             (TypeData::TypePack(a), TypeData::TypePack(b)) => {
-                if a.len() != b.len() { return true; }
+                if a.len() != b.len() { return Ok(true); }
                 for (&a, &b) in a.iter().zip(b.iter()) { push(&mut pending, a, b); }
             }
             (TypeData::LabeledTypePack(a), TypeData::LabeledTypePack(b)) => {
-                if a.len() != b.len() { return true; }
+                if a.len() != b.len() { return Ok(true); }
                 for (a, b) in a.iter().zip(b.iter()) {
-                    if a.label != b.label { return true; }
+                    if a.label != b.label { return Ok(true); }
                     push(&mut pending, a.element, b.element);
                 }
             }
             (TypeData::Record(a), TypeData::Record(b)) => {
                 let (a, b) = (store.record_row(*a), store.record_row(*b));
                 if matches!(a.tail, RecordRowTail::Closed) && matches!(b.tail, RecordRowTail::Closed) {
-                    if a.fields.len() != b.fields.len() { return true; }
+                    if a.fields.len() != b.fields.len() { return Ok(true); }
                     for (a, b) in a.fields.iter().zip(b.fields.iter()) {
-                        if a.key != b.key { return true; }
+                        if a.key != b.key { return Ok(true); }
                         push(&mut pending, a.ty, b.ty);
                     }
                 }
@@ -6541,7 +6632,8 @@ fn certify_directional_disagreement(
             _ => {}
         }
     }
-    false
+    control.poll()?;
+    Ok(false)
 }
 
 /// A rigid identity disagreement between two already-instantiated terms.
@@ -9079,6 +9171,65 @@ mod completeness_tests {
         assert_eq!(classify_raw_conformance_candidates(Vec::new(), vec![R::Cancelled, R::InternalFailure("test".into())]), R::InternalFailure("test".into()));
         assert_eq!(classify_raw_conformance_candidates(Vec::new(), vec![blocked, R::CoherenceConflict(Box::new([impl_id()]))]), R::CoherenceConflict(Box::new([impl_id()])));
         assert_eq!(classify_raw_conformance_candidates(Vec::new(), vec![R::NotDeclared]), R::NotDeclared);
+    }
+
+    #[test]
+    fn controlled_discovery_does_not_publish_partial_candidate_inventory() {
+        use super::{ConformanceContribution, ConformanceIndex, ConformanceTarget, match_directional_discovery_controlled};
+        use crate::identity::ConformanceHeadId;
+        use crate::diagnostic::SemanticSourceSpan;
+        use crate::traits::TraitRef;
+        use crate::types::outcome::{CancellationToken, DiscoveryControl, DiscoveryStop, QueryBudget};
+        use crate::types::store::TypeStore;
+        use telos_common::range::SourceRange;
+        let mut store = TypeStore::new();
+        let base = impl_id();
+        let target_decl = DeclarationId::new(base.module.clone(), "ControlSubject".into());
+        let target = store.nominal(target_decl.clone());
+        let other = store.nominal(DeclarationId::new(base.module.clone(), "ControlOther".into()));
+        let tr = TraitRef::new(DeclarationId::new(base.module.clone(), "ControlTrait".into()), vec![]);
+        let mut index = ConformanceIndex::new();
+        for local in [4, 5] {
+            let id = ImplId::new(base.module.clone(), ImplLocalId(local));
+            index.insert(ConformanceContribution {
+                head_id: ConformanceHeadId::new(id.clone(), 0), impl_id: id,
+                source_module: base.module.clone(), trait_ref: tr.clone(),
+                target: ConformanceTarget::Declaration(target_decl.clone()), target_head: target,
+                generic_signature: None, authorized: true, eligible: true,
+                source: SemanticSourceSpan::new(base.module.clone(), SourceRange::default()), diagnostics: Box::new([]),
+            });
+        }
+        let cancellation = CancellationToken::new();
+        for exact in [true, false] {
+            let mut run = |budget: &mut QueryBudget| {
+                let mut control = DiscoveryControl::new(budget, &cancellation);
+                if exact {
+                    index.query_exact_controlled(&mut store, target, &tr, None, &mut control)
+                } else {
+                    index.query_target_controlled(&mut store, target, None, &mut control)
+                }
+            };
+            // First candidate would match after two steps. The second
+            // candidate must be inspected before any inventory is usable.
+            let mut budget = QueryBudget::new(2);
+            assert!(matches!(run(&mut budget), Err(DiscoveryStop::BudgetExceeded(report))
+                if report == BudgetReport::new(BudgetKind::Steps, 2, 3)));
+            assert_eq!(budget.steps_taken, 3);
+            let mut budget = QueryBudget::default();
+            let complete = run(&mut budget).unwrap();
+            assert_eq!(complete.matches.len(), 2);
+            assert!(complete.unresolved.is_empty());
+            assert_eq!(budget.steps_taken, 4);
+        }
+        let mut budget = QueryBudget::new(1);
+        assert!(matches!(
+            match_directional_discovery_controlled(&mut store, &base, std::iter::once((target, other)), &mut DiscoveryControl::new(&mut budget, &cancellation)),
+            Err(DiscoveryStop::BudgetExceeded(report)) if report == BudgetReport::new(BudgetKind::Steps, 1, 2)
+        ));
+        cancellation.cancel();
+        let mut budget = QueryBudget::default();
+        assert!(matches!(index.query_exact_controlled(&mut store, target, &tr, None, &mut DiscoveryControl::new(&mut budget, &cancellation)), Err(DiscoveryStop::Cancelled)));
+        assert_eq!(budget.steps_taken, 0);
     }
 
     #[test]

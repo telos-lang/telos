@@ -1160,6 +1160,39 @@ supertrait expansion still need bounded resource accounting.
 
 See the [qualification receipt](../qualification.md#rel-gap-05--lexical-implication-authority).
 
+### 11.17 Controlled candidate and implication traversal (NEG-DISCOVERY continuation)
+
+Discovery callers can borrow the active query budget and cancellation
+token through DiscoveryControl. The controlled exact and target-wide
+searches return a completed inventory or an explicit operational stop,
+never a truncated inventory. Every visited contribution, attempted
+top-level directional equation and popped rigid-contradiction worklist
+entry consumes one step. Ineligible contributions are not free to scan.
+The compatibility APIs retain their unbounded behavior for existing
+non-proof consumers.
+
+The raw resolver, raw prerequisite presence check and generic proof
+evaluator now use controlled candidate discovery. Instantiated
+supertrait traversal distinguishes an unavailable implication graph
+from operational interruption. It charges entered surfaces, edges,
+and argument instantiations and observes the inherited absolute depth
+limit. Lexical conformance and equality scans charge inspected
+assumptions; header obligation inventories are charged before
+materialization. Cancellation or budget exhaustion cannot be turned
+into Missing, unresolved candidate exclusion, or an admitted partial
+proof. The proof session discards operationally interrupted memo rows.
+
+The accounting boundary is deliberately narrower than full recursive
+formation. Candidate-vector collection, recursive positive head
+matching, parameter collection and substitution internals remain
+unmetered within each charged operation. Standalone rigid comparisons
+outside the controlled directional candidate matcher and the global
+database discovery preflight still use the compatibility control.
+The latter must be reconciled with root and nested publication budgets
+before the entire discovery pipeline can be called controlled.
+
+See the [qualification receipt](../qualification.md#rel-gap-05--controlled-candidate-and-implication-traversal).
+
 ## 12. Invariants and outstanding enforcement gaps
 
 | Contract | Current enforcement |
@@ -1197,7 +1230,7 @@ The following limitations are deliberately not promoted to guarantees:
   publication/record/existential corrections, collected-candidate uniqueness,
   route-order and inference projection, proof guard conjunctions, and
   derived associated-projection candidate selection and a scoped static
-  predicate and scoped discovery corrections implemented (sections 11.7–11.16). Broader
+  predicate and scoped discovery corrections implemented (sections 11.7–11.17). Broader
   discovery, exact-only projection authority and independent consumer
   audit remain open; executable qualification is recorded in the ledger.
 

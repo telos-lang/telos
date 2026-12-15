@@ -3598,3 +3598,54 @@ including observed missing surfaces when the contextual collector is
 enabled. Full fallible Self/parameter header formation, complete
 cross-consumer observation transport, trait argument normalization,
 and controlled discovery traversal remain open.
+
+
+## REL-GAP-05 — controlled candidate and implication traversal
+
+Continuation baseline `8598366f2` plus shared worktree changes,
+2026-12-15. Controlled candidate scans return complete inventories
+or explicit operational interruption. The raw resolver and generic
+proof evaluator share the caller budget across candidate visits,
+top-level directional equations, contradiction worklist entries,
+supertrait surface/edge traversal, lexical scans and lexical header
+obligation inventory charging. Supertrait expansion observes
+absolute depth and peak-depth accounting. Interrupted proof memo
+entries remain unpublished.
+
+New unit witnesses:
+
+- `impls::completeness_tests::controlled_discovery_does_not_publish_partial_candidate_inventory`
+- `generic_evidence::refinement_tests::controlled_supertrait_and_lexical_scans_share_budget_and_depth`
+
+The first checks exact and target-wide scans interrupted after an
+initial admitted head, complete scans, contradiction certification
+interrupted after a failed positive comparison, and pre-cancellation.
+The second checks inherited depth exhaustion and every insufficient
+step allowance before a successful lexical inherited proof, including
+removal of interrupted memo entries.
+
+### Executable qualification
+
+- Fresh debug library/integration build passed (2m 39s including
+  shared Cargo lock contention).
+- Cumulative unit selection: 173/173 passed (1.15s).
+- Cumulative integration selection: 187/187 passed (67.13s).
+- Targeted diff and whitespace checks passed.
+- Qualification used the shared development worktree and configured
+  debug build cache; no isolated-checkout, full-suite, Rustdoc or
+  performance-feature qualification is claimed.
+
+Receipts:
+
+- /tmp/telos-neg-control-build.jsonl
+- /tmp/telos-neg-control-unit.log
+- /tmp/telos-neg-control-integration.log
+
+Qualified scope: control of the candidate scan, top-level directional
+equations, candidate contradiction worklist, and observed supertrait
+and lexical traversal. Recursive positive matcher internals, candidate
+vector collection, parameter/substitution internals, standalone rigid
+comparisons and global database preflight/publication remain outstanding.
+The next slice must ensure the database frontier and nested publication
+borrow the existing resource authority rather than repeat unmetered
+discovery.

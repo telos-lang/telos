@@ -1497,15 +1497,40 @@ fn retain_lexical_block(block: &mut Option<BlockReason>, reason: BlockReason) {
     });
 }
 
+impl From<crate::types::outcome::DiscoveryStop> for GenericConformanceProof {
+    fn from(stop: crate::types::outcome::DiscoveryStop) -> Self {
+        use crate::types::outcome::DiscoveryStop;
+        match stop {
+            DiscoveryStop::Cancelled => Self::Cancelled,
+            DiscoveryStop::BudgetExceeded(report) => Self::BudgetExceeded(report),
+        }
+    }
+}
+
+impl From<crate::types::outcome::DiscoveryStop> for GenericEquivalenceProof {
+    fn from(stop: crate::types::outcome::DiscoveryStop) -> Self {
+        use crate::types::outcome::DiscoveryStop;
+        match stop {
+            DiscoveryStop::Cancelled => Self::Cancelled,
+            DiscoveryStop::BudgetExceeded(report) => Self::BudgetExceeded(report),
+        }
+    }
+}
+
 fn lexical_conformance_implication(
     key: &GenericConformanceKey,
     context: &mut ConformanceProofContext,
-) -> Result<Option<AssumedConformanceEvidence>, BlockReason> {
+) -> Result<Option<AssumedConformanceEvidence>, GenericConformanceProof> {
+    use crate::types::outcome::DiscoveryControl;
     let Some(env) = context.lexical_evidence else { return Ok(None) };
+    let depth = context.proof_depth_base + context.stack.len() as u64;
+    let mut control = DiscoveryControl::new(&mut context.budget, &context.cancellation);
+    control.poll()?;
     if let Some(assumed) = env.assumed_conformance(key) {
         return Ok(Some(assumed.clone()));
     }
     for equiv_subject in env.equivalent_terms(&key.subject) {
+        control.step()?;
         let equiv_key = GenericConformanceKey::new(equiv_subject, key.trait_ref.clone());
         if let Some(assumed) = env.assumed_conformance(&equiv_key) {
             return Ok(Some(assumed.clone()));
@@ -1515,6 +1540,7 @@ fn lexical_conformance_implication(
     let mut blocked = None;
     let undecided = BlockReason::UnknownType(UnknownReason::InferenceBlocked);
     for (assumed_key, evidence) in env.conformances() {
+        control.step()?;
         let subject = lexical_subject_match(env, context.store.as_deref(), &assumed_key.subject, &key.subject);
         let direct = subject.and(lexical_trait_match(context.store.as_deref(), &assumed_key.trait_ref, &key.trait_ref));
         match direct {
@@ -1543,10 +1569,11 @@ fn lexical_conformance_implication(
             continue;
         }
         if subject != LexicalMatch::Distinct {
-            match crate::traits::instantiated_supertrait_closure_observed(
+            match crate::traits::instantiated_supertrait_closure_controlled(
                 surfaces, &assumed_key.trait_ref, store,
                 context.contextual_reads.as_mut().map(|reads| &mut reads.trait_surfaces),
-            ) {
+                &mut control, depth, &mut context.relation_peak_depth,
+            )? {
                 Some(closure) => for parent in closure {
                     match subject.and(lexical_trait_match(Some(store), &parent, &key.trait_ref)) {
                         LexicalMatch::Proven => return Ok(Some(evidence.clone())),
@@ -1562,6 +1589,11 @@ fn lexical_conformance_implication(
                 retain_lexical_block(&mut blocked, undecided.clone());
                 continue;
             }
+            // Charge each header obligation before materialization, not
+            // after the unbounded helper has allocated the whole contract.
+            for _ in signature.constraints.iter() {
+                control.step()?;
+            }
             for constraint in crate::traits::instantiate_trait_generic_contract_for_term(store, signature, &assumed_key.subject, &assumed_key.trait_ref) {
                 if let GenericConstraint::Conforms { subject, trait_ref } = constraint {
                     match lexical_subject_match(env, Some(store), &subject, &key.subject).and(lexical_trait_match(Some(store), &trait_ref, &key.trait_ref)) {
@@ -1573,8 +1605,9 @@ fn lexical_conformance_implication(
             }
         }
     }
+    control.poll()?;
     match blocked {
-        Some(reason) => Err(reason),
+        Some(reason) => Err(GenericConformanceProof::Blocked(reason)),
         None => Ok(None),
     }
 }
@@ -1588,8 +1621,10 @@ fn lexical_header_equivalence(
     if env.are_equivalent(left, right).is_proven() {
         return GenericEquivalenceProof::Proven;
     }
+    let mut control = crate::types::outcome::DiscoveryControl::new(&mut context.budget, &context.cancellation);
     let mut blocked = None;
     for assumed in env.conformances().keys() {
+        if let Err(stop) = control.step() { return stop.into(); }
         if let Some(reads) = &mut context.contextual_reads {
             reads.trait_surfaces.insert(assumed.trait_ref.declaration.clone());
         }
@@ -1611,6 +1646,9 @@ fn lexical_header_equivalence(
             retain_lexical_block(&mut blocked, BlockReason::UnknownType(UnknownReason::InferenceBlocked));
             continue;
         }
+        for _ in signature.constraints.iter() {
+            if let Err(stop) = control.step() { return stop.into(); }
+        }
         for constraint in crate::traits::instantiate_trait_generic_contract_for_term(store, signature, &assumed.subject, &assumed.trait_ref) {
             if let GenericConstraint::Equivalent { left: cl, right: cr } = constraint {
                 let compare = |a, b| lexical_term_match(env, Some(store), a, b);
@@ -1625,6 +1663,7 @@ fn lexical_header_equivalence(
             }
         }
     }
+    if let Err(stop) = control.poll() { return stop.into(); }
     blocked.map_or(GenericEquivalenceProof::NotProven, GenericEquivalenceProof::Blocked)
 }
 
@@ -1632,7 +1671,8 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
     let lexical_block = match lexical_conformance_implication(key, context) {
         Ok(Some(evidence)) => return GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(evidence)),
         Ok(None) => None,
-        Err(reason) => Some(reason),
+        Err(GenericConformanceProof::Blocked(reason)) => Some(reason),
+        Err(stop) => return stop,
     };
 
     // Nominal/structural positive evidence is independent of failed lexical
@@ -1753,6 +1793,8 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
         }
     }
 
+    use crate::types::outcome::DiscoveryControl;
+    let discovery_depth = context.proof_depth_base + context.stack.len() as u64;
     // 2. Candidate collection across exact/conditional nominal sources and guarded derived rules
     let mut successes = Vec::new();
     let mut failure_proofs = Vec::new();
@@ -1782,12 +1824,16 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
         ) {
             if surfaces.contains(&key.trait_ref.declaration) {
                 if let Some(store) = context.store.as_deref_mut() {
-                    let discovery = index.query_exact_observed(
+                    let discovery = match index.query_exact_controlled(
                         store,
                         target_type,
                         &key.trait_ref,
                         context.contextual_reads.as_mut().map(|reads| &mut reads.discovery),
-                    );
+                        &mut DiscoveryControl::new(&mut context.budget, &context.cancellation),
+                    ) {
+                        Ok(discovery) => discovery,
+                        Err(stop) => return stop.into(),
+                    };
                     if !discovery.unresolved.is_empty() {
                         failure_proofs.push(GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
                     }
@@ -1799,7 +1845,13 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                             // proven in full first, so its impl constraints are
                             // discharged before the parent view is derived.
                             let mut child_refs: Vec<TraitRef> = Vec::new();
-                            let discovery = index.query_target_observed(store, target_type, context.contextual_reads.as_mut().map(|reads| &mut reads.discovery));
+                            let discovery = match index.query_target_controlled(
+                                store, target_type, context.contextual_reads.as_mut().map(|reads| &mut reads.discovery),
+                                &mut DiscoveryControl::new(&mut context.budget, &context.cancellation),
+                            ) {
+                                Ok(discovery) => discovery,
+                                Err(stop) => return stop.into(),
+                            };
                             for unresolved in discovery.unresolved {
                                 // Exact lookup already checked heads naming
                                 // this trait. An underdetermined subtrait head
@@ -1807,10 +1859,15 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                 if unresolved.declaration == key.trait_ref.declaration {
                                     continue;
                                 }
-                                let closure = crate::traits::instantiated_supertrait_closure_observed(
+                                let closure = match crate::traits::instantiated_supertrait_closure_controlled(
                                     surfaces, &unresolved, store,
                                     context.contextual_reads.as_mut().map(|reads| &mut reads.trait_surfaces),
-                                );
+                                    &mut DiscoveryControl::new(&mut context.budget, &context.cancellation),
+                                    discovery_depth, &mut context.relation_peak_depth,
+                                ) {
+                                    Ok(closure) => closure,
+                                    Err(stop) => return stop.into(),
+                                };
                                 if closure.as_ref().is_none_or(|closure| closure.iter().any(|parent| parent.declaration == key.trait_ref.declaration)) {
                                     failure_proofs.push(GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
                                 }
@@ -1819,12 +1876,16 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                 if head.exact_trait_ref.declaration == key.trait_ref.declaration || child_refs.contains(&head.exact_trait_ref) {
                                     continue;
                                 }
-                                match crate::traits::instantiated_supertrait_closure_observed(
-                                    surfaces,
-                                    &head.exact_trait_ref,
-                                    store,
+                                let closure = match crate::traits::instantiated_supertrait_closure_controlled(
+                                    surfaces, &head.exact_trait_ref, store,
                                     context.contextual_reads.as_mut().map(|reads| &mut reads.trait_surfaces),
+                                    &mut DiscoveryControl::new(&mut context.budget, &context.cancellation),
+                                    discovery_depth, &mut context.relation_peak_depth,
                                 ) {
+                                    Ok(closure) => closure,
+                                    Err(stop) => return stop.into(),
+                                };
+                                match closure {
                                     Some(closure) if closure.contains(&key.trait_ref) => child_refs.push(head.exact_trait_ref.clone()),
                                     Some(closure) => {
                                         if closure.iter().any(|parent| !crate::impls::trait_applications_definitively_distinct(store, parent, &key.trait_ref)) {
@@ -2484,6 +2545,48 @@ mod refinement_tests {
         assert_eq!(run(None, Some(&surfaces), Some(&rules)), blocked);
         assert_eq!(run(Some(&index), None, Some(&rules)), blocked);
         assert_eq!(run(Some(&index), Some(&surfaces), None), blocked);
+    }
+
+    #[test]
+    fn controlled_supertrait_and_lexical_scans_share_budget_and_depth() {
+        use crate::types::outcome::{BudgetKind, DiscoveryControl, DiscoveryStop};
+        let mut store = TypeStore::new();
+        let ty = store.nominal(declaration("ControlledLexicalSubject"));
+        let parent = declaration("ControlledLexicalParent");
+        let child = declaration("ControlledLexicalChild");
+        let parent_ref = TraitRef::new(parent.clone(), vec![]);
+        let child_ref = TraitRef::new(child.clone(), vec![]);
+        let mut surface = TraitSurface::new(child.clone(), None);
+        surface.direct_supertraits = Box::new([parent_ref.clone()]);
+        let mut surfaces = TraitSurfaceTable::new();
+        surfaces.insert(Arc::new(TraitSurface::new(parent.clone(), None)));
+        surfaces.insert(Arc::new(surface));
+        let cancel = CancellationToken::new();
+        let mut budget = QueryBudget { max_type_depth: 2, ..QueryBudget::default() };
+        let mut peak = 0;
+        assert_eq!(crate::traits::instantiated_supertrait_closure_controlled(
+            &surfaces, &child_ref, &mut store, None, &mut DiscoveryControl::new(&mut budget, &cancel), 2, &mut peak,
+        ), Err(DiscoveryStop::BudgetExceeded(BudgetReport::new(BudgetKind::TypeDepth, 2, 3))));
+        assert_eq!(peak, 2);
+        assert_eq!(budget.steps_taken, 2);
+        let env = GenericEvidenceEnvironment::try_from_constraints(
+            &[GenericConstraint::Conforms { subject: TypeTerm::Canonical(ty), trait_ref: child_ref.clone() }],
+            TypeParameterOwner::Declaration(declaration("ControlledLexicalScope")), &surfaces,
+        ).unwrap();
+        let goal = GenericConformanceKey::new(TypeTerm::Canonical(ty), parent_ref);
+        let mut run = |limit| {
+            let mut context = ConformanceProofContext::new(Some(&env), None, None, Some(&surfaces), None, None, Some(&mut store))
+                .with_budget_and_cancellation(QueryBudget::new(limit), cancel.clone());
+            let proof = prove_conformance_with_context(&goal, &mut context);
+            (proof, context.budget.steps_taken, context.memo.contains_key(&goal))
+        };
+        let (proof, consumed, memoized) = run(100);
+        assert!(proof.is_proven());
+        assert!(memoized);
+        assert!(consumed >= 5);
+        for limit in 1..consumed {
+            assert_eq!(run(limit), (GenericConformanceProof::BudgetExceeded(BudgetReport::new(BudgetKind::Steps, limit, limit + 1)), limit + 1, false));
+        }
     }
 
     #[test]

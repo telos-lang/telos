@@ -90,6 +90,60 @@ pub struct QueryBudget {
     pub activity_epoch: u64,
 }
 
+/// Operational interruption of candidate discovery. A stopped traversal
+/// has no completed inventory, even if some candidates were examined.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum DiscoveryStop {
+    Cancelled,
+    BudgetExceeded(BudgetReport),
+}
+
+/// Shared control for discovery scans. Compatibility callers can explicitly
+/// opt out of metering; proof callers borrow their existing allowance.
+pub(crate) struct DiscoveryControl<'a> {
+    budget: Option<&'a mut QueryBudget>,
+    cancellation: Option<&'a CancellationToken>,
+}
+
+impl<'a> DiscoveryControl<'a> {
+    pub(crate) fn new(budget: &'a mut QueryBudget, cancellation: &'a CancellationToken) -> Self {
+        Self { budget: Some(budget), cancellation: Some(cancellation) }
+    }
+
+    pub(crate) fn unbounded() -> Self {
+        Self { budget: None, cancellation: None }
+    }
+
+    pub(crate) fn poll(&self) -> Result<(), DiscoveryStop> {
+        if self.cancellation.is_some_and(CancellationToken::is_cancelled) {
+            Err(DiscoveryStop::Cancelled)
+        } else {
+            Ok(())
+        }
+    }
+
+    pub(crate) fn step(&mut self) -> Result<(), DiscoveryStop> {
+        self.poll()?;
+        if let Some(budget) = &mut self.budget {
+            budget.charge_step().map_err(DiscoveryStop::BudgetExceeded)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn enter(&mut self, depth: u64, peak: &mut u16) -> Result<(), DiscoveryStop> {
+        self.poll()?;
+        if let Some(budget) = &self.budget {
+            if depth > u64::from(budget.max_type_depth) {
+                return Err(DiscoveryStop::BudgetExceeded(BudgetReport::new(
+                    BudgetKind::TypeDepth, budget.max_type_depth.into(), depth,
+                )));
+            }
+            *peak = (*peak).max(depth as u16);
+        }
+        self.step()
+    }
+}
+
 /// Error returned when a cancellation token observes cancellation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CancellationError;

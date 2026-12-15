@@ -968,8 +968,27 @@ pub(crate) fn instantiated_supertrait_closure_observed(
     surfaces: &TraitSurfaceTable,
     trait_ref: &TraitRef,
     store: &mut TypeStore,
-    mut reads: Option<&mut std::collections::BTreeSet<DeclarationId>>,
+    reads: Option<&mut std::collections::BTreeSet<DeclarationId>>,
 ) -> Option<Vec<TraitRef>> {
+    instantiated_supertrait_closure_controlled(
+        surfaces, trait_ref, store, reads,
+        &mut crate::types::outcome::DiscoveryControl::unbounded(), 0, &mut 0,
+    ).expect("unbounded discovery cannot stop")
+}
+
+/// A complete closure, an unavailable implication graph, or an operational
+/// interruption. No partial closure is returned on either failure path.
+pub(crate) fn instantiated_supertrait_closure_controlled(
+    surfaces: &TraitSurfaceTable,
+    trait_ref: &TraitRef,
+    store: &mut TypeStore,
+    mut reads: Option<&mut std::collections::BTreeSet<DeclarationId>>,
+    control: &mut crate::types::outcome::DiscoveryControl<'_>,
+    depth: u64,
+    peak: &mut u16,
+) -> Result<Option<Vec<TraitRef>>, crate::types::outcome::DiscoveryStop> {
+    use crate::types::outcome::{DiscoveryControl, DiscoveryStop};
+    #[allow(clippy::too_many_arguments)]
     fn visit(
         surfaces: &TraitSurfaceTable,
         current: &TraitRef,
@@ -978,56 +997,66 @@ pub(crate) fn instantiated_supertrait_closure_observed(
         seen: &mut std::collections::BTreeSet<TraitRef>,
         closure: &mut Vec<TraitRef>,
         reads: &mut Option<&mut std::collections::BTreeSet<DeclarationId>>,
-    ) -> bool {
+        control: &mut DiscoveryControl<'_>,
+        depth: u64,
+        peak: &mut u16,
+    ) -> Result<bool, DiscoveryStop> {
+        control.enter(depth, peak)?;
         if path.contains(&current.declaration) {
-            return false;
+            return Ok(false);
         }
         if let Some(reads) = reads.as_deref_mut() {
             reads.insert(current.declaration.clone());
         }
         let Some(surface) = surfaces.get(&current.declaration) else {
-            return false;
+            return Ok(false);
         };
         let parameters = surface.generic_signature.as_ref().map_or(&[][..], |signature| signature.parameters.as_ref());
         if parameters.len() != current.arguments.len() {
-            return false;
+            return Ok(false);
         }
 
         let mut substitution = crate::types::substitution::TypeSubstitution::new();
         for (&parameter, &argument) in parameters.iter().zip(current.arguments.iter()) {
+            control.step()?;
             substitution.bind_classified_term(store, parameter, argument);
         }
 
         path.push(current.declaration.clone());
         for direct in surface.direct_supertraits.iter() {
-            let Ok(arguments) = direct.arguments.iter().map(|&argument| substitution.try_apply(store, argument)).collect::<Result<Vec<_>, _>>() else {
-                path.pop();
-                return false;
-            };
+            control.step()?;
+            let mut arguments = Vec::with_capacity(direct.arguments.len());
+            for &argument in direct.arguments.iter() {
+                control.step()?;
+                let Ok(instantiated) = substitution.try_apply(store, argument) else {
+                    path.pop();
+                    return Ok(false);
+                };
+                arguments.push(instantiated);
+            }
             let instantiated = TraitRef::new(direct.declaration.clone(), arguments);
             if path.contains(&instantiated.declaration) {
                 path.pop();
-                return false;
+                return Ok(false);
             }
             if seen.insert(instantiated.clone()) {
                 closure.push(instantiated.clone());
-                if !visit(surfaces, &instantiated, store, path, seen, closure, reads) {
+                if !visit(surfaces, &instantiated, store, path, seen, closure, reads, control, depth + 1, peak)? {
                     path.pop();
-                    return false;
+                    return Ok(false);
                 }
             }
         }
         path.pop();
-        true
+        Ok(true)
     }
 
-    if !surfaces.contains(&trait_ref.declaration) {
-        return None;
-    }
     let mut closure = Vec::new();
     let mut seen = std::collections::BTreeSet::new();
     let mut path = Vec::new();
-    visit(surfaces, trait_ref, store, &mut path, &mut seen, &mut closure, &mut reads).then_some(closure)
+    let complete = visit(surfaces, trait_ref, store, &mut path, &mut seen, &mut closure, &mut reads, control, depth, peak)?;
+    control.poll()?;
+    Ok(complete.then_some(closure))
 }
 
 impl TraitSurfaceTable {
