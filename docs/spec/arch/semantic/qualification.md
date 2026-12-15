@@ -3699,3 +3699,50 @@ The separate session-level discovery-root refresh is not changed.
 Preflight and proof evaluation still independently traverse and
 charge discovery; PROOF-SESSION must reconcile their identities
 and observation transport.
+
+
+## REL-GAP-05 — controlled recursive positive matching
+
+Continuation baseline `0897170f9` plus shared worktree changes,
+2026-12-15. Recursive positive head matching, heterogeneous arguments,
+occurs checking and impl-parameter collection propagate DiscoveryStop
+without collapsing interruption into a mismatch. Short-circuit semantics
+and speculative binding isolation are retained. Proof-facing exact and
+target-wide discovery use the enclosing absolute depth and update peak
+depth. Existing compatibility entry points retain unbounded traversal.
+
+New unit witness:
+
+- `impls::completeness_tests::recursive_directional_matching_preserves_stops_and_absolute_depth`
+
+The witness checks nested application matching, identical-composite
+parameter collection, occurs-check traversal, each insufficient step
+allowance, absolute-depth interruption, rigid mismatch certification
+after completed matching, and pre-cancellation. The existing partial
+inventory test retains its interruption assertion with revised exact
+step counts for recursive identity-parameter traversal.
+
+### Executable qualification
+
+- Initial debug library/integration build passed (93.02s).
+- Fresh rebuild after adding the witness passed (54.52s).
+- Cumulative unit selection: 175/175 passed (1.08s).
+- Cumulative integration selection: 187/187 passed (81.87s).
+- Targeted diff validation passed.
+- Qualification used the shared development worktree and configured
+  debug compiler cache; no isolated-checkout, full-suite, Rustdoc or
+  performance-feature qualification is claimed.
+
+Receipts:
+
+- /tmp/telos-neg-recursive-control-build.jsonl
+- /tmp/telos-neg-recursive-control-final-build.jsonl
+- /tmp/telos-neg-recursive-control-unit.log
+- /tmp/telos-neg-recursive-control-integration.log
+
+Qualified scope: recursive matching and existing parameter collection
+traversal. The legacy directional classifier shortcut still uses its
+separate allowance; substitution, internal pack projection, behavioral
+surface collapse, candidate collection, standalone rigid comparisons,
+structural fingerprints and session-level discovery refresh remain
+separate control boundaries.

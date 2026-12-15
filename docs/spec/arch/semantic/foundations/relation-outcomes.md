@@ -1227,6 +1227,37 @@ separate accounting boundary.
 
 See the [qualification receipt](../qualification.md#rel-gap-05--controlled-database-discovery-and-publication).
 
+### 11.19 Controlled recursive positive matching (NEG-DISCOVERY continuation)
+
+The internal positive head matcher, heterogeneous argument bridge,
+binding occurs check, and impl-parameter collector now return
+Result with DiscoveryStop as the operational error. Structural
+conjunction and disjunction preserve short-circuit order while
+propagating stopped children. Speculative projection matching may
+fall back after a completed mismatch, but not after cancellation
+or budget exhaustion. A stopped positive match cannot invoke the
+negative-certificate worklist.
+
+Exact and target-wide candidate queries borrow the enclosing
+absolute type depth and peak-depth observation. Entering a matched
+type coordinate, heterogeneous argument, occurs-check term or
+parameter-collection coordinate charges the caller. Identical
+composite matches still collect their impl-owned parameters, but
+that traversal is no longer free. Overlap binding chains charge
+each followed link when control is enabled. Compatibility wrappers
+for existing coherence, inherent-domain and parameter-collection
+clients retain their explicitly unbounded traversal policy.
+
+This preserves the existing matching and parameter traversal
+semantics; it does not introduce new type constructor support or
+new classifier authority. The classifier compatibility shortcut
+inside directional value binding still uses its own existing
+allowance. Internal pack projection, behavioral surface collapse,
+substitution, candidate-vector collection and standalone rigid
+comparisons remain separate accounting boundaries.
+
+See the [qualification receipt](../qualification.md#rel-gap-05--controlled-recursive-positive-matching).
+
 ## 12. Invariants and outstanding enforcement gaps
 
 | Contract | Current enforcement |
@@ -1264,7 +1295,7 @@ The following limitations are deliberately not promoted to guarantees:
   publication/record/existential corrections, collected-candidate uniqueness,
   route-order and inference projection, proof guard conjunctions, and
   derived associated-projection candidate selection and a scoped static
-  predicate and scoped discovery corrections implemented (sections 11.7–11.18). Broader
+  predicate and scoped discovery corrections implemented (sections 11.7–11.19). Broader
   discovery, exact-only projection authority and independent consumer
   audit remain open; executable qualification is recorded in the ledger.
 
