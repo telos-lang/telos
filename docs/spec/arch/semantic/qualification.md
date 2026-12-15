@@ -3649,3 +3649,53 @@ comparisons and global database preflight/publication remain outstanding.
 The next slice must ensure the database frontier and nested publication
 borrow the existing resource authority rather than repeat unmetered
 discovery.
+
+
+## REL-GAP-05 — controlled database discovery and publication
+
+Continuation baseline `565c8e577` plus shared worktree changes,
+2026-12-15. The global proof provider uses controlled discovery
+before input identity and reuse, during dependency capture, and
+during nested proof publication and suspension. Partition fingerprint
+traversal, candidate and guarded-rule input entries, and authority
+observation visits charge the same caller budget. Operational
+interruption of the root records a terminal state and preserves its
+previous dependency frontier without retaining a current Ready
+proof. Nested publication checks depth and cannot publish an
+interrupted parent; completed independent child products can remain
+published.
+
+New unit witness:
+
+- `db::query::generic_conformance_query_tests::database_discovery_controls_preflight_reuse_and_nested_publication`
+
+The witness exercises budget consumption on cold publication and
+cached reuse, insufficient preflight allowance, root currentness and
+dependency retention, recovery, nested completed-memo publication,
+insufficient nested allowance, graph depth and pre-cancellation.
+
+### Executable qualification
+
+- Fresh debug library/integration build passed (1m 03s, including
+  shared Cargo lock contention).
+- Cumulative unit selection: 174/174 passed (1.09s).
+- Cumulative integration selection: 187/187 passed (67.61s).
+- Targeted diff and whitespace checks passed.
+- Qualification used the shared development worktree and configured
+  debug compiler cache. No isolated-checkout, full-suite, Rustdoc,
+  or performance-feature qualification is claimed.
+
+Receipts:
+
+- /tmp/telos-neg-db-control-build.jsonl
+- /tmp/telos-neg-db-control-unit.log
+- /tmp/telos-neg-db-control-integration.log
+
+Qualified scope: controlled global database traversal boundaries.
+Structural hashing, positive matcher recursion, candidate-vector
+collection, parameter/substitution internals and standalone rigid
+comparisons remain unmetered within individual charged operations.
+The separate session-level discovery-root refresh is not changed.
+Preflight and proof evaluation still independently traverse and
+charge discovery; PROOF-SESSION must reconcile their identities
+and observation transport.

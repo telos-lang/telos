@@ -1193,6 +1193,40 @@ before the entire discovery pipeline can be called controlled.
 
 See the [qualification receipt](../qualification.md#rel-gap-05--controlled-candidate-and-implication-traversal).
 
+### 11.18 Controlled database discovery and publication (NEG-DISCOVERY continuation)
+
+Global generic conformance refresh borrows the caller budget and
+cancellation token before preparing its direct discovery frontier,
+including before cache reuse. The controlled frontier scans exact and
+inherited candidates, traverses instantiated supertraits, and charges
+partition and inspected-surface fingerprint production. Partition
+fingerprinting also charges each visited contribution; its identity
+algorithm is unchanged. Input fingerprinting charges candidate
+and guarded-rule entries. Dependency capture charges the partition,
+surface, catalog, witness and guarded-rule observations it visits.
+
+The same consumed budget is handed into proof execution, recovered
+from the proof session, and borrowed again for suspension frontier
+capture and nested memo publication. Nested publication checks its
+graph traversal depth and charges its own discovery and observations
+before admitting each completed proof product. An operational stop
+prevents publication of the interrupted parent. Independently
+completed child products are not rolled back merely because a later
+parent publication stops. Stopped root refresh records Cancelled or
+BudgetExceeded, retaining its prior dependency edges but not a
+current Ready proof product.
+
+This is bounded at the database traversal boundaries, not a fully
+metered structural hashing or matching engine. Recursive type
+fingerprints, vector collection, parameter and substitution internals,
+and other standalone comparisons remain outstanding. Preflight and
+proof execution still traverse separately and charge both executions;
+unifying their observations and computation belongs to PROOF-SESSION.
+The session-level discovery-root refresh outside this query remains a
+separate accounting boundary.
+
+See the [qualification receipt](../qualification.md#rel-gap-05--controlled-database-discovery-and-publication).
+
 ## 12. Invariants and outstanding enforcement gaps
 
 | Contract | Current enforcement |
@@ -1230,7 +1264,7 @@ The following limitations are deliberately not promoted to guarantees:
   publication/record/existential corrections, collected-candidate uniqueness,
   route-order and inference projection, proof guard conjunctions, and
   derived associated-projection candidate selection and a scoped static
-  predicate and scoped discovery corrections implemented (sections 11.7–11.17). Broader
+  predicate and scoped discovery corrections implemented (sections 11.7–11.18). Broader
   discovery, exact-only projection authority and independent consumer
   audit remain open; executable qualification is recorded in the ledger.
 

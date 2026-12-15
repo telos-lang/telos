@@ -18,7 +18,7 @@ use crate::source::ParsedModuleUnit;
 use crate::source_index::{CallableSourceAttachment, ModuleSourceIndex};
 use crate::surface::DeclarationSurface;
 use crate::types::annotation::TypeResolver;
-use crate::types::outcome::BlockReason;
+use crate::types::outcome::{BlockReason, DiscoveryControl, DiscoveryStop};
 use crate::types::relation::TypeHierarchy;
 use crate::types::store::TypeStore;
 use std::collections::{BTreeMap, BTreeSet};
@@ -3298,21 +3298,26 @@ fn prepare_generic_conformance_discovery(
     key: &crate::generic_evidence::GenericConformanceKey,
     view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
     store: &mut TypeStore,
-) -> GenericConformanceDiscoveryFrontier {
+    control: &mut DiscoveryControl<'_>,
+    depth: u64,
+) -> Result<GenericConformanceDiscoveryFrontier, DiscoveryStop> {
+    let mut peak = 0;
+    control.enter(depth, &mut peak)?;
     let mut frontier = GenericConformanceDiscoveryFrontier::default();
     let mut surface_reads = BTreeSet::from([key.trait_ref.declaration.clone()]);
     let mut discovery_reads = BTreeSet::new();
     if let crate::types::parameter::TypeTerm::Canonical(target) = key.subject {
-        frontier.exact = view.conformance_index.query_exact_observed(store, target, &key.trait_ref, Some(&mut discovery_reads));
+        frontier.exact = view.conformance_index.query_exact_controlled(store, target, &key.trait_ref, Some(&mut discovery_reads), control)?;
         if frontier.exact.matches.is_empty() {
-            let inherited = view.conformance_index.query_target_observed(store, target, Some(&mut discovery_reads));
+            let inherited = view.conformance_index.query_target_controlled(store, target, Some(&mut discovery_reads), control)?;
             for head in &inherited.matches {
+                control.step()?;
                 if head.exact_trait_ref.declaration == key.trait_ref.declaration {
                     continue;
                 }
-                let closure = crate::traits::instantiated_supertrait_closure_observed(
-                    view.trait_surfaces, &head.exact_trait_ref, store, Some(&mut surface_reads),
-                );
+                let closure = crate::traits::instantiated_supertrait_closure_controlled(
+                    view.trait_surfaces, &head.exact_trait_ref, store, Some(&mut surface_reads), control, depth + 1, &mut peak,
+                )?;
                 // Only heads that can actually supply a parent witness need
                 // exact plan authority. Undecided parent comparison is
                 // represented by the discovery and surface observations.
@@ -3321,25 +3326,29 @@ fn prepare_generic_conformance_discovery(
                 }
             }
             for unresolved in &inherited.unresolved {
+                control.step()?;
                 if unresolved.declaration != key.trait_ref.declaration {
-                    let _ = crate::traits::instantiated_supertrait_closure_observed(
-                        view.trait_surfaces, unresolved, store, Some(&mut surface_reads),
-                    );
+                    let _ = crate::traits::instantiated_supertrait_closure_controlled(
+                        view.trait_surfaces, unresolved, store, Some(&mut surface_reads), control, depth + 1, &mut peak,
+                    )?;
                 }
             }
             frontier.inherited = Some(inherited);
         }
     }
-    frontier.partitions = discovery_reads.into_iter().map(|partition| {
-        let fingerprint = view.conformance_index.discovery_fingerprint(&partition);
-        (partition, fingerprint)
-    }).collect();
-    frontier.surfaces = surface_reads.into_iter().map(|declaration| {
+    for partition in discovery_reads {
+        control.step()?;
+        let fingerprint = view.conformance_index.discovery_fingerprint_controlled(&partition, control)?;
+        frontier.partitions.insert(partition, fingerprint);
+    }
+    for declaration in surface_reads {
+        control.step()?;
         let fingerprint = view.trait_surfaces.get(&declaration)
             .map(|surface| crate::db::fingerprint::trait_surface_product_fingerprint(surface, store));
-        (declaration, fingerprint)
-    }).collect();
-    frontier
+        frontier.surfaces.insert(declaration, fingerprint);
+    }
+    control.poll()?;
+    Ok(frontier)
 }
 
 fn generic_conformance_input_fingerprint(
@@ -3347,7 +3356,9 @@ fn generic_conformance_input_fingerprint(
     view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
     _store: &TypeStore,
     frontier: &GenericConformanceDiscoveryFrontier,
-) -> InputFingerprint {
+    control: &mut DiscoveryControl<'_>,
+) -> Result<InputFingerprint, DiscoveryStop> {
+    control.poll()?;
     let mut hasher = telos_type_meta::stable_hash::StableHasher::new();
     "generic-conformance-discovery-frontier-v2".hash(&mut hasher);
     key.hash(&mut hasher);
@@ -3357,9 +3368,10 @@ fn generic_conformance_input_fingerprint(
     // Include exact substitutions and unresolved applications, not just
     // admitted head IDs. Partition identity also retains excluded/ineligible
     // source headers and catches the emergence of a third-module subtrait.
-    let hash_discovery = |discovery: &crate::impls::ConformanceDiscovery, hasher: &mut StableHasher| {
+    let mut hash_discovery = |discovery: &crate::impls::ConformanceDiscovery, hasher: &mut StableHasher| -> Result<(), DiscoveryStop> {
         discovery.matches.len().hash(hasher);
         for head in &discovery.matches {
+            control.step()?;
             head.head_id.hash(hasher);
             head.exact_target.hash(hasher);
             head.exact_trait_ref.hash(hasher);
@@ -3367,14 +3379,19 @@ fn generic_conformance_input_fingerprint(
             bindings.sort_unstable_by_key(|(parameter, _)| **parameter);
             bindings.hash(hasher);
         }
+        for _ in &discovery.unresolved {
+            control.step()?;
+        }
         discovery.unresolved.hash(hasher);
+        Ok(())
     };
-    hash_discovery(&frontier.exact, &mut hasher);
+    hash_discovery(&frontier.exact, &mut hasher)?;
     frontier.inherited.is_some().hash(&mut hasher);
     if let Some(inherited) = &frontier.inherited {
-        hash_discovery(inherited, &mut hasher);
+        hash_discovery(inherited, &mut hasher)?;
     }
     for head in frontier.exact.matches.iter().map(|head| &head.head_id).chain(frontier.inherited_heads.iter()) {
+        control.step()?;
         head.hash(&mut hasher);
         view.fingerprint_for(head).hash(&mut hasher);
     }
@@ -3385,10 +3402,12 @@ fn generic_conformance_input_fingerprint(
     let derived_rules = view.derived_conformance_rules.rules_for_trait(&key.trait_ref.declaration);
     derived_rules.len().hash(&mut hasher);
     for rule in derived_rules {
+        control.step()?;
         rule.fingerprint.hash(&mut hasher);
     }
 
-    InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
+    control.poll()?;
+    Ok(InputFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128())))
 }
 
 /// Builds the dependency frontier for one context-independent conformance
@@ -3402,9 +3421,27 @@ fn generic_conformance_direct_dependency_edges(
     view: &crate::trait_dispatch::ConformanceSemanticView<'_>,
     store: &mut TypeStore,
     dependent: &QueryKey,
+    control: &mut DiscoveryControl<'_>,
 ) -> Result<Vec<DependencyEdge>, QueryOutcome<()>> {
-    let frontier = prepare_generic_conformance_discovery(key, view, store);
-    generic_conformance_direct_dependency_edges_with_frontier(db, key, view, store, dependent, &frontier)
+    let frontier = prepare_generic_conformance_discovery(key, view, store, control, 0).map_err(discovery_stop_outcome)?;
+    generic_conformance_direct_dependency_edges_with_frontier(db, key, view, store, dependent, &frontier, control)
+}
+
+fn discovery_stop_outcome(stop: DiscoveryStop) -> QueryOutcome<()> {
+    match stop {
+        DiscoveryStop::Cancelled => QueryOutcome::Cancelled,
+        DiscoveryStop::BudgetExceeded(report) => QueryOutcome::BudgetExceeded(report),
+    }
+}
+
+/// A stopped refresh cannot leave a previously Ready root authorized as
+/// though the new discovery inventory were complete.
+fn finish_conformance_refresh_outcome(db: &mut SemanticDb, key: QueryKey, outcome: QueryOutcome<()>) -> QueryOutcome<()> {
+    match outcome {
+        QueryOutcome::Cancelled => query_cancelled(db, key),
+        QueryOutcome::BudgetExceeded(report) => query_budget_exceeded(db, key, report),
+        other => other,
+    }
 }
 
 fn generic_conformance_direct_dependency_edges_with_frontier(
@@ -3414,10 +3451,13 @@ fn generic_conformance_direct_dependency_edges_with_frontier(
     store: &mut TypeStore,
     dependent: &QueryKey,
     frontier: &GenericConformanceDiscoveryFrontier,
+    control: &mut DiscoveryControl<'_>,
 ) -> Result<Vec<DependencyEdge>, QueryOutcome<()>> {
+    control.poll().map_err(discovery_stop_outcome)?;
     let mut recorder = crate::db::DependencyRecorder::new(dependent.clone());
 
     for (partition, &fingerprint) in &frontier.partitions {
+        control.step().map_err(discovery_stop_outcome)?;
         match refresh_conformance_discovery_root(db, partition, fingerprint) {
             QueryOutcome::Ready(()) => {}
             other => return Err(other),
@@ -3430,6 +3470,7 @@ fn generic_conformance_direct_dependency_edges_with_frontier(
         recorder.record_observation(observation);
     }
     for (declaration, expected) in &frontier.surfaces {
+        control.step().map_err(discovery_stop_outcome)?;
         let Some(surface) = view.trait_surfaces.get(declaration) else {
             // No synthetic negative surface product. The proof evaluator
             // retains this missing provider as blockage; the input also
@@ -3455,6 +3496,7 @@ fn generic_conformance_direct_dependency_edges_with_frontier(
         candidate_source_modules.insert(declaration.module);
     }
     for module in candidate_source_modules {
+        control.step().map_err(discovery_stop_outcome)?;
         let catalog_key = QueryKey::ConformanceCandidateCatalog(module);
         // Local source modules publish this body-independent root before any
         // conformance proof runs. Imported/canonical modules intentionally have
@@ -3468,6 +3510,7 @@ fn generic_conformance_direct_dependency_edges_with_frontier(
     }
 
     for head in frontier.exact.matches.iter().map(|head| &head.head_id).chain(frontier.inherited_heads.iter()) {
+        control.step().map_err(discovery_stop_outcome)?;
         let dispatch_key = QueryKey::ConformanceDispatch(head.clone());
         let Some(expected_fingerprint) = view.fingerprint_for(head) else {
             return Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(Box::new(dispatch_key))));
@@ -3489,6 +3532,7 @@ fn generic_conformance_direct_dependency_edges_with_frontier(
     // dispatch roots; a newly introduced rule is caught by the trait module's
     // ConformanceCandidateCatalog edge above.
     for rule in view.derived_conformance_rules.rules_for_trait(&key.trait_ref.declaration) {
+        control.step().map_err(discovery_stop_outcome)?;
         match refresh_guarded_conformance_root(db, &rule.head_id, rule.fingerprint) {
             QueryOutcome::Ready(()) => {}
             QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
@@ -3504,6 +3548,7 @@ fn generic_conformance_direct_dependency_edges_with_frontier(
         recorder.record_observation(observation);
     }
 
+    control.poll().map_err(discovery_stop_outcome)?;
     Ok(recorder.finish())
 }
 
@@ -3603,7 +3648,10 @@ fn publish_memoized_generic_conformance_node(
     store: &mut TypeStore,
     published: &mut BTreeMap<crate::generic_evidence::GenericConformanceKey, ProductFingerprint>,
     visiting: &mut BTreeSet<crate::generic_evidence::GenericConformanceKey>,
+    control: &mut DiscoveryControl<'_>,
+    depth: u64,
 ) -> Result<Option<ProductFingerprint>, QueryOutcome<()>> {
+    control.enter(depth, &mut 0).map_err(discovery_stop_outcome)?;
     if let Some(fingerprint) = published.get(key).copied() {
         return Ok(Some(fingerprint));
     }
@@ -3618,11 +3666,11 @@ fn publish_memoized_generic_conformance_node(
     }
 
     let query_key = QueryKey::GenericConformance(key.clone());
-    let frontier = prepare_generic_conformance_discovery(key, view, store);
-    let mut dependencies = generic_conformance_direct_dependency_edges_with_frontier(db, key, view, store, &query_key, &frontier)?;
+    let frontier = prepare_generic_conformance_discovery(key, view, store, control, depth).map_err(discovery_stop_outcome)?;
+    let mut dependencies = generic_conformance_direct_dependency_edges_with_frontier(db, key, view, store, &query_key, &frontier, control)?;
     if let Some(children) = edges.get(key) {
         for child in children {
-            if let Some(observed_fingerprint) = publish_memoized_generic_conformance_node(db, child, root, memo, edges, view, store, published, visiting)? {
+            if let Some(observed_fingerprint) = publish_memoized_generic_conformance_node(db, child, root, memo, edges, view, store, published, visiting, control, depth + 1)? {
                 dependencies.push(DependencyEdge {
                     dependent: query_key.clone(),
                     dependency: QueryKey::GenericConformance(child.clone()),
@@ -3634,8 +3682,9 @@ fn publish_memoized_generic_conformance_node(
 
     dependencies.sort_by(|left, right| left.dependency.cmp(&right.dependency));
     let same_observations = db.index().dependencies_of(&query_key).is_some_and(|current| current == dependencies.as_slice());
-    let input_fingerprint = generic_conformance_input_fingerprint(key, view, store, &frontier);
+    let input_fingerprint = generic_conformance_input_fingerprint(key, view, store, &frontier, control).map_err(discovery_stop_outcome)?;
     let product_fingerprint = generic_conformance_proof_fingerprint(key, proof, store);
+    control.poll().map_err(discovery_stop_outcome)?;
     let already_current = same_observations
         && db.ready_product_fingerprint(&query_key) == Some(product_fingerprint)
         && db.validate_reuse(&query_key, input_fingerprint)
@@ -3711,8 +3760,18 @@ pub(crate) fn refresh_generic_conformance_root_for_settlement(
     if cancel.is_cancelled() {
         return query_cancelled(db, query_key);
     }
-    let frontier = prepare_generic_conformance_discovery(key, view, store);
-    let input_fingerprint = generic_conformance_input_fingerprint(key, view, store, &frontier);
+    let mut control = DiscoveryControl::new(budget, cancel);
+    let frontier = match prepare_generic_conformance_discovery(key, view, store, &mut control, 0) {
+        Ok(frontier) => frontier,
+        Err(stop) => return finish_conformance_refresh_outcome(db, query_key, discovery_stop_outcome(stop)),
+    };
+    let input_fingerprint = match generic_conformance_input_fingerprint(key, view, store, &frontier, &mut control) {
+        Ok(fingerprint) => fingerprint,
+        Err(stop) => return finish_conformance_refresh_outcome(db, query_key, discovery_stop_outcome(stop)),
+    };
+    if let Err(stop) = control.poll() {
+        return finish_conformance_refresh_outcome(db, query_key, discovery_stop_outcome(stop));
+    }
 
     if validate_reuse_timed(db, &query_key, input_fingerprint, query_start)
         && db.product(&query_key).and_then(|product| product.as_generic_conformance()).is_some()
@@ -3727,12 +3786,13 @@ pub(crate) fn refresh_generic_conformance_root_for_settlement(
     // Capture direct authority before proof execution. The prior dependency
     // frontier remains installed until this provider reaches a new terminal
     // state, so recursive suspension cannot erase the edges that wake it.
-    let mut dependencies = match generic_conformance_direct_dependency_edges_with_frontier(db, key, view, store, &query_key, &frontier) {
+    let mut dependencies = match generic_conformance_direct_dependency_edges_with_frontier(db, key, view, store, &query_key, &frontier, &mut control) {
         Ok(dependencies) => dependencies,
-        Err(outcome) => return outcome,
+        Err(outcome) => return finish_conformance_refresh_outcome(db, query_key, outcome),
     };
 
     drop(frontier);
+    drop(control);
     let mut proof_context = crate::generic_evidence::ConformanceProofContext::new(
         None,
         Some(view.conformance_index),
@@ -3752,6 +3812,7 @@ pub(crate) fn refresh_generic_conformance_root_for_settlement(
     let memo = std::mem::take(&mut proof_context.memo);
     drop(proof_context);
 
+    let mut control = DiscoveryControl::new(budget, cancel);
     use crate::generic_evidence::GenericConformanceProof as Proof;
     match &proof {
         Proof::Cancelled => return query_cancelled(db, query_key),
@@ -3764,9 +3825,9 @@ pub(crate) fn refresh_generic_conformance_root_for_settlement(
             // proposition it reached into the wake-up frontier; additionally
             // retain exact child proof products that are already publishable.
             for proposition in &observations.propositions {
-                let nested = match generic_conformance_direct_dependency_edges(db, proposition, view, store, &query_key) {
+                let nested = match generic_conformance_direct_dependency_edges(db, proposition, view, store, &query_key, &mut control) {
                     Ok(dependencies) => dependencies,
-                    Err(outcome) => return outcome,
+                    Err(outcome) => return finish_conformance_refresh_outcome(db, query_key, outcome),
                 };
                 dependencies.extend(nested);
                 let nested_key = QueryKey::GenericConformance(proposition.clone());
@@ -3777,6 +3838,9 @@ pub(crate) fn refresh_generic_conformance_root_for_settlement(
                         observed_fingerprint: observation.observed_fingerprint,
                     });
                 }
+            }
+            if let Err(stop) = control.poll() {
+                return finish_conformance_refresh_outcome(db, query_key, discovery_stop_outcome(stop));
             }
             return publish_generic_conformance_suspension(db, query_key, reason.clone(), dependencies);
         }
@@ -3801,19 +3865,24 @@ pub(crate) fn refresh_generic_conformance_root_for_settlement(
                 store,
                 &mut published,
                 &mut visiting,
+                &mut control,
+                1,
             ) {
                 Ok(fingerprint) => fingerprint,
                 Err(QueryOutcome::Blocked(BlockReason::RecursiveFixpoint)) => {
                     for proposition in &observations.propositions {
-                        let nested = match generic_conformance_direct_dependency_edges(db, proposition, view, store, &query_key) {
+                        let nested = match generic_conformance_direct_dependency_edges(db, proposition, view, store, &query_key, &mut control) {
                             Ok(dependencies) => dependencies,
-                            Err(outcome) => return outcome,
+                            Err(outcome) => return finish_conformance_refresh_outcome(db, query_key, outcome),
                         };
                         dependencies.extend(nested);
                     }
+                    if let Err(stop) = control.poll() {
+                        return finish_conformance_refresh_outcome(db, query_key, discovery_stop_outcome(stop));
+                    }
                     return publish_generic_conformance_suspension(db, query_key, BlockReason::RecursiveFixpoint, dependencies);
                 }
-                Err(other) => return other,
+                Err(other) => return finish_conformance_refresh_outcome(db, query_key, other),
             } {
                 dependencies.push(DependencyEdge {
                     dependent: query_key.clone(),
@@ -3825,6 +3894,9 @@ pub(crate) fn refresh_generic_conformance_root_for_settlement(
     }
 
     let proof_fingerprint = generic_conformance_proof_fingerprint(key, &proof, store);
+    if let Err(stop) = control.poll() {
+        return finish_conformance_refresh_outcome(db, query_key, discovery_stop_outcome(stop));
+    }
     let product = Arc::new(crate::db::product::GenericConformanceQueryProduct { key: key.clone(), proof });
     if let Err(error) = publish_current_product(
         db,
@@ -8940,6 +9012,110 @@ mod generic_conformance_query_tests {
     }
 
     #[test]
+    fn database_discovery_controls_preflight_reuse_and_nested_publication() {
+        use crate::generic_evidence::{GenericConformanceKey, GenericConformanceProof, ProofMemoState};
+        use crate::traits::{TraitHeader, TraitSurface};
+        use crate::types::outcome::{BudgetKind, BudgetReport};
+
+        let module = ModuleId::universe_root();
+        let trait_decl = DeclarationId::new(module.clone(), "ControlledDbTrait".into());
+        let mut store = TypeStore::new();
+        let root_target = store.nominal(DeclarationId::new(module.clone(), "ControlledDbRoot".into()));
+        let child_target = store.nominal(DeclarationId::new(module.clone(), "ControlledDbChild".into()));
+        let leaf_target = store.nominal(DeclarationId::new(module.clone(), "ControlledDbLeaf".into()));
+        let trait_ref = TraitRef::new(trait_decl.clone(), vec![]);
+        let root = GenericConformanceKey::new(TypeTerm::Canonical(root_target), trait_ref.clone());
+        let child = GenericConformanceKey::new(TypeTerm::Canonical(child_target), trait_ref.clone());
+        let leaf = GenericConformanceKey::new(TypeTerm::Canonical(leaf_target), trait_ref);
+        let root_query = QueryKey::GenericConformance(root.clone());
+        let child_query = QueryKey::GenericConformance(child.clone());
+        let leaf_query = QueryKey::GenericConformance(leaf.clone());
+        let header = Arc::new(TraitHeader {
+            declaration: trait_decl.clone(),
+            generic_signature: None,
+            source: crate::diagnostic::SemanticSourceSpan::new(module, SourceRange::default()),
+        });
+        let mut surfaces = TraitSurfaceTable::new();
+        surfaces.insert(Arc::new(TraitSurface::new(trait_decl, None)));
+        let dispatch = TraitDispatchIndex::default();
+        let index = ConformanceIndex::new();
+        let plans = ConformanceWitnessPlans::default();
+        let rules = DerivedConformanceRuleIndex::new();
+        let declarations = DeclarationTypeTable::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let view = ConformanceSemanticView {
+            trait_dispatch: &dispatch, conformance_index: &index, witness_plans: &plans,
+            trait_surfaces: &surfaces, derived_conformance_rules: &rules,
+            derived_candidates: None, callable_signatures: None,
+        };
+        let cancel = CancellationToken::new();
+        let mut db = SemanticDb::new();
+        db.begin_revision();
+        assert!(query_bootstrap_trait_header(&mut db, header.clone(), &store).is_ready());
+        let mut budget = QueryBudget::default();
+        assert_eq!(refresh_generic_conformance_root(&mut db, &root, &view, &declarations, &hierarchy, &mut store, &mut budget, &cancel), QueryOutcome::Ready(()));
+        let total = budget.steps_taken;
+        assert!(total > 4);
+        assert!(db.is_current(&root_query));
+        // A cache hit still has to authenticate its input frontier.
+        let mut reuse_budget = QueryBudget::default();
+        assert_eq!(refresh_generic_conformance_root(&mut db, &root, &view, &declarations, &hierarchy, &mut store, &mut reuse_budget, &cancel), QueryOutcome::Ready(()));
+        assert!(reuse_budget.steps_taken > 0 && reuse_budget.steps_taken < total);
+        let retained = db.index().dependencies_of(&root_query).unwrap().to_vec();
+        let limit = reuse_budget.steps_taken - 1;
+        let mut budget = QueryBudget::new(limit);
+        assert_eq!(refresh_generic_conformance_root(&mut db, &root, &view, &declarations, &hierarchy, &mut store, &mut budget, &cancel),
+            QueryOutcome::BudgetExceeded(BudgetReport::new(BudgetKind::Steps, limit, limit + 1)));
+        assert!(!db.is_current(&root_query));
+        assert!(db.product(&root_query).is_none());
+        assert_eq!(db.index().dependencies_of(&root_query).unwrap(), retained.as_slice());
+        assert_eq!(budget.steps_taken, limit + 1);
+        assert!(refresh_generic_conformance_root(&mut db, &root, &view, &declarations, &hierarchy, &mut store, &mut QueryBudget::default(), &cancel).is_ready());
+
+        // Exercise nested publication using completed memo entries. The
+        // child may publish only after its own frontier and descendant
+        // dependency are complete; an interrupted parent is never Ready.
+        let memo = BTreeMap::from([
+            (child.clone(), ProofMemoState::Completed(GenericConformanceProof::Missing)),
+            (leaf.clone(), ProofMemoState::Completed(GenericConformanceProof::Missing)),
+        ]);
+        let edges = BTreeMap::from([(child.clone(), BTreeSet::from([leaf.clone()]))]);
+        let mut publish = |db: &mut SemanticDb, budget: &mut QueryBudget, cancel: &CancellationToken| {
+            assert!(query_bootstrap_trait_header(db, header.clone(), &store).is_ready());
+            publish_memoized_generic_conformance_node(
+                db, &child, &root, &memo, &edges, &view, &mut store,
+                &mut BTreeMap::new(), &mut BTreeSet::new(),
+                &mut DiscoveryControl::new(budget, cancel), 1,
+            )
+        };
+        let mut budget = QueryBudget::default();
+        assert!(publish(&mut db, &mut budget, &cancel).unwrap().is_some());
+        let nested_total = budget.steps_taken;
+        assert!(db.is_current(&child_query));
+        assert!(db.is_current(&leaf_query));
+        assert!(db.index().dependencies_of(&child_query).unwrap().iter().any(|edge| edge.dependency == leaf_query));
+
+        for limit in [0, 1, nested_total - 1] {
+            let mut db = SemanticDb::new();
+            db.begin_revision();
+            let mut budget = QueryBudget::new(limit);
+            assert_eq!(publish(&mut db, &mut budget, &cancel), Err(QueryOutcome::BudgetExceeded(BudgetReport::new(BudgetKind::Steps, limit, limit + 1))));
+            assert_eq!(budget.steps_taken, limit + 1);
+            assert!(!db.is_current(&child_query));
+            assert!(db.product(&child_query).is_none());
+        }
+        let mut db = SemanticDb::new();
+        db.begin_revision();
+        let mut budget = QueryBudget { max_type_depth: 1, ..QueryBudget::default() };
+        assert_eq!(publish(&mut db, &mut budget, &cancel), Err(QueryOutcome::BudgetExceeded(BudgetReport::new(BudgetKind::TypeDepth, 1, 2))));
+        assert!(!db.is_current(&child_query));
+        cancel.cancel();
+        let mut budget = QueryBudget::default();
+        assert_eq!(publish(&mut db, &mut budget, &cancel), Err(QueryOutcome::Cancelled));
+        assert_eq!(budget.steps_taken, 0);
+    }
+
+    #[test]
     fn global_discovery_observes_unresolved_exact_head_and_retires_negative_proof() {
         use crate::generic_evidence::{GenericConformanceKey, GenericConformanceProof};
         use crate::identity::{ConformanceHeadId, ImplId, ImplLocalId};
@@ -9007,7 +9183,7 @@ mod generic_conformance_query_tests {
                 derived_candidates: None,
                 callable_signatures: None,
             };
-            let frontier = prepare_generic_conformance_discovery(&key, &view, &mut store);
+            let frontier = prepare_generic_conformance_discovery(&key, &view, &mut store, &mut DiscoveryControl::unbounded(), 0).unwrap();
             assert!(frontier.exact.matches.is_empty());
             assert_eq!(frontier.exact.unresolved.len(), usize::from(step == 1));
             let fingerprint = frontier.partitions[&partition];
@@ -9080,19 +9256,19 @@ mod generic_conformance_query_tests {
         db.begin_revision();
         let recorder = PerfRecorder::new(PerfRunMetadata::new("shared-exact-match-slice", ObservabilityLevel::Summary));
         let _guard = recorder.context().install_current_thread();
-        let frontier = prepare_generic_conformance_discovery(&key, &view, &mut store);
+        let frontier = prepare_generic_conformance_discovery(&key, &view, &mut store, &mut DiscoveryControl::unbounded(), 0).unwrap();
         assert_eq!(frontier.exact.matches.len(), 1);
         assert_eq!(frontier.exact.matches[0].head_id, head);
-        let fingerprint = generic_conformance_input_fingerprint(&key, &view, &store, &frontier);
+        let fingerprint = generic_conformance_input_fingerprint(&key, &view, &store, &frontier, &mut DiscoveryControl::unbounded()).unwrap();
         let before = recorder.report().counters;
         let dependent = QueryKey::GenericConformance(key.clone());
         // Matching head has no witness plan: preserve exact unavailability,
         // without rescanning the bucket or creating a synthetic proof.
         assert!(
-            matches!(generic_conformance_direct_dependency_edges_with_frontier(&mut db, &key, &view, &mut store, &dependent, &frontier),
+            matches!(generic_conformance_direct_dependency_edges_with_frontier(&mut db, &key, &view, &mut store, &dependent, &frontier, &mut DiscoveryControl::unbounded()),
             Err(QueryOutcome::Blocked(BlockReason::UnavailableSemanticOwner(owner))) if *owner == QueryKey::ConformanceDispatch(head))
         );
-        assert_eq!(generic_conformance_input_fingerprint(&key, &view, &store, &frontier), fingerprint);
+        assert_eq!(generic_conformance_input_fingerprint(&key, &view, &store, &frontier, &mut DiscoveryControl::unbounded()).unwrap(), fingerprint);
         let after = recorder.report().counters;
         assert_eq!(before.get(&PerfCounter::ConformanceContributionsExamined), Some(&1));
         assert_eq!(after.get(&PerfCounter::ConformanceContributionsExamined), Some(&1));
@@ -9102,7 +9278,7 @@ mod generic_conformance_query_tests {
         );
         // Independently matching for the older dependency capture boundary
         // would inspect the contribution a second time.
-        let _ = generic_conformance_direct_dependency_edges(&mut db, &key, &view, &mut store, &dependent);
+        let _ = generic_conformance_direct_dependency_edges(&mut db, &key, &view, &mut store, &dependent, &mut DiscoveryControl::unbounded());
         assert_eq!(recorder.report().counters.get(&PerfCounter::ConformanceContributionsExamined), Some(&2));
     }
 

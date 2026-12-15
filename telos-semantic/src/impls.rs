@@ -4322,6 +4322,14 @@ impl ConformanceIndex {
     /// Native type identities are valid only within the same session lineage.
     /// Witness plans, trait contracts and lexical inputs are separate authority.
     pub(crate) fn discovery_fingerprint(&self, key: &ConformanceDiscoveryKey) -> ProductFingerprint {
+        self.discovery_fingerprint_controlled(key, &mut DiscoveryControl::unbounded())
+            .expect("unbounded discovery fingerprint cannot stop")
+    }
+
+    pub(crate) fn discovery_fingerprint_controlled(
+        &self, key: &ConformanceDiscoveryKey, control: &mut DiscoveryControl<'_>,
+    ) -> Result<ProductFingerprint, DiscoveryStop> {
+        control.poll()?;
         let mut hasher = StableHasher::new();
         "conformance-discovery-v2".hash(&mut hasher);
         key.hash(&mut hasher);
@@ -4332,6 +4340,7 @@ impl ConformanceIndex {
         };
         candidates.len().hash(&mut hasher);
         for contribution in candidates {
+            control.step()?;
             contribution.head_id.hash(&mut hasher);
             contribution.target.hash(&mut hasher);
             contribution.target_head.hash(&mut hasher);
@@ -4342,7 +4351,8 @@ impl ConformanceIndex {
             // inventory, including parameters absent from the head terms.
             contribution.generic_signature.as_ref().map(|signature| &signature.parameters).hash(&mut hasher);
         }
-        ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128()))
+        control.poll()?;
+        Ok(ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(hasher.finish128())))
     }
 
     /// Returns pairs of eligible source heads whose joint target and trait
