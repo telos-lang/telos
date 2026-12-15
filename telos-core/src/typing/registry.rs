@@ -127,6 +127,11 @@ pub struct RuntimeTypingRegistry {
     binding_recipe_epoch: u64,
     artifact_receiver_authority: Option<ArtifactReceiverAuthority>,
     pub(crate) metadata_hierarchy: OnceLock<crate::typing::relation::RuntimeMetadataHierarchy>,
+    /// Eager parameter prefix for focused runtime subtype queries. No live
+    /// heap edges, query inputs or relation outcomes are retained.
+    pub(crate) relation_parameter_prefix: OnceLock<Option<Arc<crate::typing::relation::RuntimeRelationParameterPrefix>>>,
+    /// Ordered declaration contributions and their paired immutable type arena.
+    pub(crate) relation_hierarchy_prefix: OnceLock<Option<Arc<crate::typing::relation::RuntimeRelationHierarchyPrefix>>>,
     semantic_classes: HashMap<DeclarationId, ClassId>,
     class_semantic_declarations: HashMap<ClassId, DeclarationId>,
     stable_classes: HashMap<StableDeclarationRef, ClassId>,
@@ -146,6 +151,8 @@ impl RuntimeTypingRegistry {
     }
 
     pub fn register_pool(&mut self, pool: LoadedSemanticMetadata) -> MetadataPoolId {
+        self.relation_hierarchy_prefix.take();
+        self.relation_parameter_prefix.take();
         self.callable_specializations.clear();
         self.metadata_hierarchy.take();
         self.advance_binding_recipe_epoch();
@@ -387,6 +394,8 @@ impl RuntimeTypingRegistry {
     }
 
     pub fn register_nominal_binding(&mut self, decl: StableDeclarationRef, class: ClassId) {
+        self.relation_hierarchy_prefix.take();
+        self.relation_parameter_prefix.take();
         self.callable_specializations.clear();
         self.advance_binding_recipe_epoch();
         self.unindex_stable_declaration(&decl);
@@ -412,6 +421,8 @@ impl RuntimeTypingRegistry {
     /// This is independent of nominal declarations: a module containing only
     /// receiverless functions still needs to participate in reflection.
     pub fn register_module_identity(&mut self, module: telos_modules::ModuleId, stable_module: StableModuleRef) {
+        self.relation_hierarchy_prefix.take();
+        self.relation_parameter_prefix.take();
         self.callable_specializations.clear();
         self.metadata_hierarchy.take();
         self.advance_binding_recipe_epoch();
@@ -536,6 +547,12 @@ impl RuntimeTypingRegistry {
     /// identify this declaration.
     pub fn declaration_for_nominal(&self, class: ClassId) -> Option<&StableDeclarationRef> {
         self.runtime_declarations.get(&class)
+    }
+
+    /// Exact reverse-binding identities, including live classes without a
+    /// declaration record in an installed metadata pool.
+    pub(crate) fn nominal_declaration_bindings(&self) -> impl Iterator<Item = &StableDeclarationRef> {
+        self.runtime_declarations.values()
     }
 
     pub fn lookup_declaration_metadata(&self, decl: &StableDeclarationRef) -> Option<RuntimeDeclarationMetadataRef> {

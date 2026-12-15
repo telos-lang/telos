@@ -1,0 +1,32 @@
+{
+  "base": "7a108773155fd33f737ceec52e7d81f4e3866af2",
+  "archive": "7014525eb0466cf03926f45541703807e5040bd7",
+  "contract_sha256": {
+    "telos-semantic/src/types/store.rs": "4e766ac0139ea954680958f22b974630861b15e6141709a032ac879fe4145f51",
+    "telos-semantic/src/static_value/store.rs": "7bdd18fd5b24a25b6550ac938e86d176cdfab97306cdd9997068fa0740fb813b",
+    "telos-semantic/src/types/relation.rs": "b3ca7fc8ec03a3adce8b62eefe1d296fbb81a2565ec5270679154d07c8b29012"
+  },
+  "hunks": [
+    {
+      "path": "telos-core/src/typing/relation.rs",
+      "base_sha256": "7b9234c8e5a477208d72f0d0bc3d7a7be18f8ddd96605b51da7527fc8de5da3c",
+      "candidate_sha256": "c9419f6f7cdd9db0fd1d37c9c1f2ab558ed9021ac78f1ada78a4739c89739c62",
+      "hunks": 6,
+      "classification": "P2/P3 only; prefix construction, invalidation and focused tests"
+    },
+    {
+      "path": "telos-core/src/typing/registry.rs",
+      "base_sha256": "9275c1dc6a9e46a10f95aea32f8cc60fbd8670c2adf80cda794784e73a5560ea",
+      "candidate_sha256": "a186075374f460a9927c78103529460848bef91d89d09bf19960a26fdef6477a",
+      "hunks": 5,
+      "classification": "P2/P3 only; prefix construction, invalidation and focused tests"
+    },
+    {
+      "path": "telos-core/src/vm/interception.rs",
+      "base_sha256": "43ba4dac03354e52c03ceab927c17f3c0ac74f801e11adfab7975ec92c8d41f2",
+      "candidate_sha256": "de0cf7d6c0c2964b6ddf7b9ee1a225ef0fc4add2996f790d2a8c05b5cec2a69c",
+      "classification": "P1 exact mapped result, P2/P3 fallback and focused parity test only; no counters, nominal mapping, or other interception feature changes"
+    }
+  ],
+  "classification": "qualification-only; not merge target"
+}

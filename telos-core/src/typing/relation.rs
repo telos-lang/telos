@@ -224,14 +224,70 @@ fn relation_outcome_to_decision(outcome: telos_semantic::types::outcome::Relatio
 /// Decides the shared subtype judgment for runtime-representable ground forms.
 /// `None` retains an unsupported representation or incomplete proof explicitly.
 pub(crate) fn subtype(context: &TypingContextData, registry: &RuntimeTypingRegistry, heap: &Heap, left: RuntimeTypeRef, right: RuntimeTypeRef) -> Option<bool> {
-    let mut adapter = RuntimeTypes::new(context, registry);
-    let (hierarchy, _) = build_hierarchy(&mut adapter, heap);
+    decide_runtime_subtype(RuntimeTypes::new(context, registry), heap, left, right)
+}
 
+/// Scoped alternative for repeated mapped-result refinement. Only the eager
+/// metadata parameter prefix is reused. The same live hierarchy builder and
+/// bounded relation decision still execute in a fresh query-local arena.
+pub(crate) fn subtype_with_parameter_prefix(
+    context: &TypingContextData,
+    registry: &RuntimeTypingRegistry,
+    heap: &Heap,
+    left: RuntimeTypeRef,
+    right: RuntimeTypeRef,
+) -> Option<bool> {
+    // There is no parameter work to amortize in an empty registry.
+    if registry.parameter_order().is_empty() {
+        return subtype(context, registry, heap, left, right);
+    }
+    let prefix = registry
+        .relation_parameter_prefix
+        .get_or_init(|| RuntimeRelationParameterPrefix::capture(RuntimeTypes::new(context, registry)).map(std::sync::Arc::new));
+    // The prefix is produced before query inputs or heap observations enter
+    // the adapter. If that invariant ever changes, retain no invalid prefix
+    // and run the eager path.
+    let adapter = match prefix {
+        Some(prefix) => prefix.fork(context, registry),
+        None => RuntimeTypes::new(context, registry),
+    };
+    decide_runtime_subtype(adapter, heap, left, right)
+}
+
+/// Reuse ordered metadata contributions without caching any live parent
+/// edge or proof result. Only mapped-capture refinement uses this path.
+pub(crate) fn subtype_with_hierarchy_prefix(
+    context: &TypingContextData,
+    registry: &RuntimeTypingRegistry,
+    heap: &Heap,
+    left: RuntimeTypeRef,
+    right: RuntimeTypeRef,
+) -> Option<bool> {
+    if registry.pools().is_empty() {
+        return subtype_with_parameter_prefix(context, registry, heap, left, right);
+    }
+    let prefix = registry
+        .relation_hierarchy_prefix
+        .get_or_init(|| RuntimeRelationHierarchyPrefix::build(RuntimeTypes::new(context, registry)).map(std::sync::Arc::new));
+    let Some(prefix) = prefix else {
+        return subtype_with_parameter_prefix(context, registry, heap, left, right);
+    };
+    let mut adapter = prefix.arena.fork(context, registry);
+    let hierarchy = OrderedRelationHierarchy { prefix, registry, heap };
+    decide_subtype_in_hierarchy(&mut adapter, &hierarchy, left, right)
+}
+
+fn decide_runtime_subtype(mut adapter: RuntimeTypes<'_>, heap: &Heap, left: RuntimeTypeRef, right: RuntimeTypeRef) -> Option<bool> {
+    let (hierarchy, _) = build_hierarchy(&mut adapter, heap);
+    decide_subtype_in_hierarchy(&mut adapter, &hierarchy, left, right)
+}
+
+fn decide_subtype_in_hierarchy(adapter: &mut RuntimeTypes<'_>, hierarchy: &dyn TypeHierarchy, left: RuntimeTypeRef, right: RuntimeTypeRef) -> Option<bool> {
     let left = adapter.ty(left)?;
     let right = adapter.ty(right)?;
     let mut budget = telos_semantic::types::outcome::QueryBudget::default();
     let cancellation = telos_semantic::types::outcome::CancellationToken::new();
-    relation_outcome_to_decision(check_subtype_bounded(&mut adapter.store, &hierarchy, left, right, &mut budget, &cancellation))
+    relation_outcome_to_decision(check_subtype_bounded(&mut adapter.store, hierarchy, left, right, &mut budget, &cancellation))
 }
 
 /// Computes the bounded semantic union of two reified proper types and
@@ -1480,6 +1536,180 @@ pub(crate) struct RuntimeTypes<'a> {
     /// their identity from formatting/runtime classes.
     reverse_values: HashMap<StaticValueId, (MetadataPoolId, StaticValueNodeId)>,
     active_values: HashSet<(MetadataPoolId, StaticValueNodeId)>,
+}
+
+/// Parent contributions in the original pool/declaration visitation order.
+#[derive(Clone, Debug)]
+enum RelationParentContribution {
+    Live(StableDeclarationRef),
+    Metadata(DeclarationId),
+}
+
+/// Immutable, heap-independent reconstruction of build_hierarchy. Unlike
+/// RuntimeHierarchyView, a later live edge cannot override a metadata
+/// parent established by an earlier declaration contribution.
+#[derive(Clone, Debug)]
+pub(crate) struct RuntimeRelationHierarchyPrefix {
+    arena: RuntimeRelationParameterPrefix,
+    parents: HashMap<DeclarationId, Vec<RelationParentContribution>>,
+    templates: HashMap<DeclarationId, GenericSupertypeTemplate>,
+    live_identities: HashMap<StableDeclarationRef, DeclarationId>,
+}
+
+impl RuntimeRelationHierarchyPrefix {
+    fn build(mut adapter: RuntimeTypes<'_>) -> Option<Self> {
+        crate::perf_counter!(telos_observability::PerfCounter::RuntimeHierarchyBuilds, 1);
+        let mut parents: HashMap<DeclarationId, Vec<RelationParentContribution>> = HashMap::new();
+        let mut templates = HashMap::new();
+        for loaded in adapter.registry.pools() {
+            for declaration in loaded.bundle.declarations.iter() {
+                let Some(sub) = adapter.declaration(&declaration.declaration) else { continue };
+                // A live binding is resolved again at query time. Omitting
+                // unbound contributors is safe because binding publication
+                // invalidates this entire prefix.
+                if adapter.registry.resolve_nominal(&declaration.declaration).is_some() {
+                    parents
+                        .entry(sub.clone())
+                        .or_default()
+                        .push(RelationParentContribution::Live(declaration.declaration.clone()));
+                }
+                // Template import order is identical to build_hierarchy:
+                // independent of whether any live parent has been found.
+                if let Some(node) = declaration.superclass_template
+                    && !templates.contains_key(&sub)
+                    && let Some(supertype) = adapter.ty(RuntimeTypeRef::Base { pool: loaded.id, node })
+                {
+                    if let Some(parent) = adapter.store.nominal_origin_declaration(supertype).cloned()
+                        && parent != sub
+                    {
+                        parents.entry(sub.clone()).or_default().push(RelationParentContribution::Metadata(parent));
+                    }
+                    templates.insert(sub.clone(), GenericSupertypeTemplate::from_type(&adapter.store, sub, supertype));
+                }
+            }
+        }
+        let live_identities = adapter
+            .registry
+            .nominal_declaration_bindings()
+            .filter_map(|stable| Some((stable.clone(), adapter.declaration(stable)?)))
+            .collect();
+        Some(Self {
+            arena: RuntimeRelationParameterPrefix::capture(adapter)?,
+            parents,
+            templates,
+            live_identities,
+        })
+    }
+}
+
+struct OrderedRelationHierarchy<'a> {
+    prefix: &'a RuntimeRelationHierarchyPrefix,
+    registry: &'a RuntimeTypingRegistry,
+    heap: &'a Heap,
+}
+
+impl TypeHierarchy for OrderedRelationHierarchy<'_> {
+    fn superclass(&self, declaration: &DeclarationId) -> Option<&DeclarationId> {
+        self.prefix.parents.get(declaration)?.iter().find_map(|contribution| match contribution {
+            RelationParentContribution::Metadata(parent) => Some(parent),
+            RelationParentContribution::Live(stable) => {
+                let class = self.registry.resolve_nominal(stable)?;
+                let parent = self.heap.class(class).superclass?;
+                let stable_parent = self.registry.declaration_for_nominal(parent)?;
+                self.prefix.live_identities.get(stable_parent)
+            }
+        })
+    }
+
+    fn is_subclass(&self, sub: &DeclarationId, sup: &DeclarationId) -> bool {
+        let mut current = sub;
+        let mut visited = HashSet::new();
+        loop {
+            if current == sup {
+                return true;
+            }
+            if !visited.insert(current) {
+                return false;
+            }
+            current = match self.superclass(current) {
+                Some(parent) => parent,
+                None => return false,
+            };
+        }
+    }
+
+    fn supertype_template(&self, declaration: &DeclarationId) -> Option<&GenericSupertypeTemplate> {
+        self.prefix.templates.get(declaration)
+    }
+}
+
+/// Exact pre-query state of the existing eager RuntimeTypes constructor.
+/// Keep parameter order, variance and kind-dependent imports intact. A lazy
+/// declaration scan alone would lose variance of otherwise unvisited owners.
+/// This is separate from the specialization hierarchy cache: its template
+/// and live-edge precedence is deliberately not substituted here.
+#[derive(Clone, Debug)]
+pub(crate) struct RuntimeRelationParameterPrefix {
+    store: TypeStore,
+    value_store: StaticValueStore,
+    memo: HashMap<RuntimeTypeRef, TypeId>,
+    reverse_memo: HashMap<TypeId, RuntimeTypeRef>,
+    kind_memo: HashMap<(MetadataPoolId, KindNodeId), KindId>,
+    parameter_memo: HashMap<StableTypeParameterRef, TypeParameterId>,
+    reverse_parameters: HashMap<TypeParameterId, StableTypeParameterRef>,
+    reverse_declarations: HashMap<DeclarationId, StableDeclarationRef>,
+    value_memo: HashMap<(MetadataPoolId, StaticValueNodeId), StaticValueRef>,
+    reverse_values: HashMap<StaticValueId, (MetadataPoolId, StaticValueNodeId)>,
+}
+
+impl RuntimeRelationParameterPrefix {
+    fn capture(adapter: RuntimeTypes<'_>) -> Option<Self> {
+        let metadata_only = adapter
+            .memo
+            .keys()
+            .chain(adapter.reverse_memo.values())
+            .all(|ty| matches!(ty, RuntimeTypeRef::Base { .. }))
+            && adapter.active_types.is_empty()
+            && adapter.active_parameters.is_empty()
+            && adapter.active_kinds.is_empty()
+            && adapter.active_values.is_empty();
+        if !metadata_only {
+            return None;
+        }
+        Some(Self {
+            store: adapter.store,
+            value_store: adapter.value_store,
+            memo: adapter.memo,
+            reverse_memo: adapter.reverse_memo,
+            kind_memo: adapter.kind_memo,
+            parameter_memo: adapter.parameter_memo,
+            reverse_parameters: adapter.reverse_parameters,
+            reverse_declarations: adapter.reverse_declarations,
+            value_memo: adapter.value_memo,
+            reverse_values: adapter.reverse_values,
+        })
+    }
+
+    fn fork<'a>(&self, context: &'a TypingContextData, registry: &'a RuntimeTypingRegistry) -> RuntimeTypes<'a> {
+        let mut adapter = RuntimeTypes::new_lazy(context, registry);
+        adapter.store = self.store.fork_from_baseline();
+        adapter.value_store = self.value_store.fork_from_baseline();
+        adapter.memo = self.memo.clone();
+        adapter.reverse_memo = self.reverse_memo.clone();
+        adapter.kind_memo = self.kind_memo.clone();
+        adapter.parameter_memo = self.parameter_memo.clone();
+        adapter.reverse_parameters = self.reverse_parameters.clone();
+        adapter.reverse_declarations = self.reverse_declarations.clone();
+        // StaticValueRef is lineage-qualified. The fork preserves prefix
+        // coordinates, not the source store identity.
+        adapter.value_memo = self
+            .value_memo
+            .iter()
+            .map(|(&key, value)| (key, StaticValueRef::new(adapter.value_store.id(), value.value_id())))
+            .collect();
+        adapter.reverse_values = self.reverse_values.clone();
+        adapter
+    }
 }
 
 impl<'a> RuntimeTypes<'a> {
@@ -3735,6 +3965,409 @@ mod tests {
         assert_eq!(subtype(&context, &registry, &heap, r(cov_cat), r(inv_animal)), Some(false));
         assert_eq!(subtype(&context, &registry, &heap, r(inv_cat), r(inv_animal)), Some(false));
         assert_eq!(subtype(&context, &registry, &heap, r(inv_cat), r(inv_cat)), Some(true));
+
+        // Neither covariance nor invariant rejection may be lost by sharing
+        // the parameter prefix, including when an applied supertype projects
+        // a generic owner. Compare both orientations and reflexivity.
+        let forms = [animal, cat, child_cat, cov_cat, cov_animal, inv_cat, inv_animal];
+        for left in forms {
+            for right in forms {
+                assert_eq!(
+                    subtype_with_parameter_prefix(&context, &registry, &heap, r(left), r(right)),
+                    subtype(&context, &registry, &heap, r(left), r(right)),
+                    "parameter prefix changes generic subtype decision: {left:?} <: {right:?}",
+                );
+                assert_eq!(
+                    subtype_with_hierarchy_prefix(&context, &registry, &heap, r(left), r(right)),
+                    subtype(&context, &registry, &heap, r(left), r(right)),
+                    "hierarchy prefix changes generic subtype decision: {left:?} <: {right:?}",
+                );
+            }
+        }
+        let prefix = registry.relation_parameter_prefix.get().unwrap().as_ref().unwrap();
+        assert_eq!(prefix.parameter_memo.len(), 3);
+    }
+
+    #[test]
+    fn relation_parameter_prefix_observes_live_edges_and_publications() {
+        let mut b = BundleBuilder::new();
+        let parent = builtin_decl("PrefixParent");
+        let alternate = builtin_decl("PrefixAlternate");
+        let child = builtin_decl("PrefixChild");
+        let parent_type = b.decl(parent.clone(), None);
+        let alternate_type = b.decl(alternate.clone(), None);
+        let child_type = b.decl(child.clone(), None);
+        b.parameters.push(TypeParameterRecord {
+            id: StableTypeParameterRef {
+                owner: StableTypeParameterOwnerRef::Declaration(builtin_decl("PrefixUnrelated")),
+                index: 0,
+            },
+            name: "T".into(),
+            kind: KindNodeId(0),
+            variance: VarianceRef::Covariant,
+            mode: GenericParameterModeRef::Single,
+            source: None,
+        });
+        let mut registry = RuntimeTypingRegistry::new();
+        let pool = registry.register_pool(LoadedSemanticMetadata::new(MetadataPoolId(0), b.build()));
+        let mut context = TypingContextData::new(Box::new([]));
+        let mut heap = Heap::new();
+        let p = heap.alloc_class(crate::heap::ClassObject::bare("PrefixParent"));
+        let a = heap.alloc_class(crate::heap::ClassObject::bare("PrefixAlternate"));
+        let c = heap.alloc_class(crate::heap::ClassObject::bare("PrefixChild"));
+        heap.class_mut(c).set_superclass(Some(p));
+        registry.register_nominal_binding(parent.clone(), p);
+        registry.register_nominal_binding(alternate, a);
+        registry.register_nominal_binding(child.clone(), c);
+        let r = |node| RuntimeTypeRef::Base { pool, node };
+        assert_eq!(
+            subtype_with_parameter_prefix(&context, &registry, &heap, r(child_type), r(parent_type)),
+            Some(true)
+        );
+        let first = registry.relation_parameter_prefix.get().unwrap().as_ref().unwrap().clone();
+        heap.class_mut(c).set_superclass(Some(a));
+        assert_eq!(
+            subtype_with_parameter_prefix(&context, &registry, &heap, r(child_type), r(parent_type)),
+            Some(false)
+        );
+        assert_eq!(
+            subtype_with_parameter_prefix(&context, &registry, &heap, r(child_type), r(alternate_type)),
+            Some(true)
+        );
+        assert!(std::sync::Arc::ptr_eq(
+            &first,
+            registry.relation_parameter_prefix.get().unwrap().as_ref().unwrap()
+        ));
+        // A query-local unknown must not become a negative cached proof.
+        let unknown = context.overlay.type_ref(RuntimeOverlayTypeNode::Special("Unrepresented".into()));
+        assert_eq!(subtype_with_parameter_prefix(&context, &registry, &heap, unknown, r(parent_type)), None);
+        assert_eq!(
+            subtype_with_parameter_prefix(&context, &registry, &heap, r(child_type), r(alternate_type)),
+            Some(true)
+        );
+        registry.register_nominal_binding(child, c);
+        assert!(registry.relation_parameter_prefix.get().is_none());
+        assert_eq!(
+            subtype_with_parameter_prefix(&context, &registry, &heap, r(child_type), r(alternate_type)),
+            Some(true)
+        );
+        registry.register_module_identity(
+            telos_semantic::metadata::stable_identity::from_stable_module(&parent.module).unwrap(),
+            parent.module.clone(),
+        );
+        assert!(registry.relation_parameter_prefix.get().is_none());
+        assert_eq!(
+            subtype_with_parameter_prefix(&context, &registry, &heap, r(child_type), r(alternate_type)),
+            Some(true)
+        );
+        let mut extra = BundleBuilder::new();
+        extra.decl(builtin_decl("NewPool"), None);
+        registry.register_pool(LoadedSemanticMetadata::new(MetadataPoolId(0), extra.build()));
+        assert!(registry.relation_parameter_prefix.get().is_none());
+        assert_eq!(
+            subtype_with_parameter_prefix(&context, &registry, &heap, r(child_type), r(alternate_type)),
+            Some(true)
+        );
+    }
+
+    #[test]
+    fn relation_parameter_prefix_preserves_value_lineage_and_query_isolation() {
+        let mut b = BundleBuilder::new();
+        let owner = builtin_decl("ValueKindOwner");
+        let int = b.decl(to_stable_declaration(&universe_declaration(UniverseKey::Int)), None);
+        let v = b.val(StaticValueNode::Int(StaticInt::Small(3)));
+        let exact = b.ty(TypeNode::Exact(v));
+        let dependent_kind = b.kind(KindNode::Row { field: exact });
+        let param = StableTypeParameterRef {
+            owner: StableTypeParameterOwnerRef::Declaration(owner),
+            index: 0,
+        };
+        b.parameters.push(TypeParameterRecord {
+            id: param.clone(),
+            name: "R".into(),
+            kind: dependent_kind,
+            variance: VarianceRef::Invariant,
+            mode: GenericParameterModeRef::Single,
+            source: None,
+        });
+        let r_type = b.ty(TypeNode::Parameter(param));
+        let mut registry = RuntimeTypingRegistry::new();
+        let pool = registry.register_pool(LoadedSemanticMetadata::new(MetadataPoolId(0), b.build()));
+        let context = TypingContextData::new(Box::new([]));
+        let heap = Heap::new();
+        let r = |node| RuntimeTypeRef::Base { pool, node };
+        let prefix = RuntimeRelationParameterPrefix::capture(RuntimeTypes::new(&context, &registry)).expect("metadata-only prefix");
+        assert!(!prefix.value_memo.is_empty());
+        let mut first = prefix.fork(&context, &registry);
+        let mut second = prefix.fork(&context, &registry);
+        assert_ne!(first.store.id(), second.store.id());
+        let original = prefix.value_memo[&(pool, v)];
+        let v1 = first.static_value(pool, v).unwrap();
+        let v2 = second.static_value(pool, v).unwrap();
+        assert_ne!(v1.store_id(), original.store_id());
+        assert_ne!(v1.store_id(), v2.store_id());
+        assert_eq!(first.value_store.get(v1).unwrap(), prefix.value_store.get(original).unwrap());
+        assert_eq!(second.value_store.get(v2).unwrap(), prefix.value_store.get(original).unwrap());
+        let initial = prefix.value_store.value_count();
+        first.value_store.intern_int(987654);
+        assert_eq!(prefix.value_store.value_count(), initial);
+        assert_eq!(second.value_store.value_count(), initial);
+        assert_eq!(first.value_store.value_count(), initial + 1);
+        for (left, right) in [(exact, int), (exact, exact), (r_type, r_type), (int, exact)] {
+            assert_eq!(
+                subtype_with_parameter_prefix(&context, &registry, &heap, r(left), r(right)),
+                subtype(&context, &registry, &heap, r(left), r(right))
+            );
+        }
+    }
+
+    #[cfg(not(feature = "runtime-counters"))]
+    #[test]
+    #[ignore = "informational debug-only timing pilot; run explicitly"]
+    fn relation_parameter_prefix_scaling_pilot() {
+        use std::hint::black_box;
+        use std::time::Instant;
+        // Many unrelated metadata parameters, but one nonidentical query.
+        // Timing is an informational debug-only pilot; no timing threshold
+        // is a semantic test requirement.
+        for unrelated in [0, 128, 1024] {
+            let mut b = BundleBuilder::new();
+            let animal = b.decl(builtin_decl("PilotAnimal"), None);
+            let cat = b.decl(builtin_decl("PilotCat"), Some(animal));
+            for index in 0..unrelated {
+                let owner = builtin_decl(&format!("Unrelated{index}"));
+                b.parameters.push(TypeParameterRecord {
+                    id: StableTypeParameterRef {
+                        owner: StableTypeParameterOwnerRef::Declaration(owner),
+                        index: 0,
+                    },
+                    name: "T".into(),
+                    kind: KindNodeId(0),
+                    variance: VarianceRef::Covariant,
+                    mode: GenericParameterModeRef::Single,
+                    source: None,
+                });
+            }
+            let mut registry = RuntimeTypingRegistry::new();
+            let pool = registry.register_pool(LoadedSemanticMetadata::new(MetadataPoolId(0), b.build()));
+            let context = TypingContextData::new(Box::new([]));
+            let heap = Heap::new();
+            let r = |node| RuntimeTypeRef::Base { pool, node };
+            let start = Instant::now();
+            assert_eq!(subtype_with_parameter_prefix(&context, &registry, &heap, r(cat), r(animal)), Some(true));
+            let cold_ns = start.elapsed().as_nanos();
+            assert_eq!(registry.relation_parameter_prefix.get().is_some(), unrelated != 0);
+            let mut eager = Vec::new();
+            let mut prefix = Vec::new();
+            let run = |use_prefix: bool| {
+                let start = Instant::now();
+                for _ in 0..32 {
+                    let outcome = if use_prefix {
+                        subtype_with_parameter_prefix(&context, &registry, &heap, black_box(r(cat)), black_box(r(animal)))
+                    } else {
+                        subtype(&context, &registry, &heap, black_box(r(cat)), black_box(r(animal)))
+                    };
+                    assert_eq!(black_box(outcome), Some(true));
+                }
+                start.elapsed().as_nanos()
+            };
+            for i in 0..5 {
+                if i % 2 == 0 {
+                    eager.push(run(false));
+                    prefix.push(run(true));
+                } else {
+                    prefix.push(run(true));
+                    eager.push(run(false));
+                }
+            }
+            eprintln!("PREFIX_PILOT unrelated={unrelated} queries=32 cold_ns={cold_ns} eager_ns={eager:?} prefix_ns={prefix:?}");
+        }
+    }
+
+    #[test]
+    fn relation_hierarchy_prefix_preserves_ordered_duplicate_contributions() {
+        let mut b = BundleBuilder::new();
+        let parent = builtin_decl("OrderedParent");
+        let alternate = builtin_decl("OrderedAlternate");
+        let child = builtin_decl("OrderedChild");
+        let mut alias = child.clone();
+        alias.module.path = Box::new(["ordered_alias".into()]);
+        let parent_type = b.decl(parent.clone(), None);
+        let alternate_type = b.decl(alternate.clone(), None);
+        let child_type = b.decl(child.clone(), Some(parent_type));
+        let mut registry = RuntimeTypingRegistry::new();
+        let pool = registry.register_pool(LoadedSemanticMetadata::new(MetadataPoolId(0), b.build()));
+        let mut later = BundleBuilder::new();
+        let later_parent = later.decl(alternate.clone(), None);
+        later.decl(alias.clone(), Some(later_parent));
+        registry.register_pool(LoadedSemanticMetadata::new(MetadataPoolId(0), later.build()));
+        // Distinct stable declarations can resolve to one semantic owner.
+        let module = from_stable_module(&child.module).unwrap();
+        registry.register_module_identity(module, alias.module.clone());
+        let context = TypingContextData::new(Box::new([]));
+        let mut heap = Heap::new();
+        let p = heap.alloc_class(crate::heap::ClassObject::bare("OrderedParent"));
+        let a = heap.alloc_class(crate::heap::ClassObject::bare("OrderedAlternate"));
+        let c = heap.alloc_class(crate::heap::ClassObject::bare("OrderedChild"));
+        let d = heap.alloc_class(crate::heap::ClassObject::bare("OrderedAlias"));
+        registry.register_nominal_binding(parent.clone(), p);
+        registry.register_nominal_binding(alternate.clone(), a);
+        registry.register_nominal_binding(child.clone(), c);
+        registry.register_nominal_binding(alias.clone(), d);
+        heap.class_mut(d).set_superclass(Some(a));
+        let r = |node| RuntimeTypeRef::Base { pool, node };
+        let compare = |registry: &RuntimeTypingRegistry, heap: &Heap| {
+            let mut eager = RuntimeTypes::new(&context, registry);
+            let (old, _) = build_hierarchy(&mut eager, heap);
+            let prefix = registry
+                .relation_hierarchy_prefix
+                .get_or_init(|| RuntimeRelationHierarchyPrefix::build(RuntimeTypes::new(&context, registry)).map(std::sync::Arc::new))
+                .as_ref()
+                .unwrap();
+            let view = OrderedRelationHierarchy { prefix, registry, heap };
+            for node in [&parent, &alternate, &child] {
+                let decl = eager.declaration(node).unwrap();
+                assert_eq!(view.superclass(&decl), old.superclass(&decl));
+                assert_eq!(view.supertype_template(&decl), old.supertype_template(&decl));
+                for target in [&parent, &alternate, &child] {
+                    let target = eager.declaration(target).unwrap();
+                    assert_eq!(view.is_subclass(&decl, &target), old.is_subclass(&decl, &target));
+                }
+            }
+            for left in [parent_type, alternate_type, child_type] {
+                for right in [parent_type, alternate_type, child_type] {
+                    assert_eq!(
+                        subtype_with_hierarchy_prefix(&context, registry, heap, r(left), r(right)),
+                        subtype(&context, registry, heap, r(left), r(right))
+                    );
+                }
+            }
+            view.superclass(&eager.declaration(&child).unwrap()).cloned()
+        };
+        let parent_id = RuntimeTypes::declaration_identity(&registry, &parent).unwrap();
+        let alternate_id = RuntimeTypes::declaration_identity(&registry, &alternate).unwrap();
+        assert_eq!(compare(&registry, &heap), Some(parent_id.clone()));
+        let retained = registry.relation_hierarchy_prefix.get().unwrap().as_ref().unwrap().clone();
+        heap.class_mut(c).set_superclass(Some(a));
+        assert_eq!(compare(&registry, &heap), Some(alternate_id));
+        assert!(std::sync::Arc::ptr_eq(
+            &retained,
+            registry.relation_hierarchy_prefix.get().unwrap().as_ref().unwrap()
+        ));
+        let opaque = heap.alloc_class(crate::heap::ClassObject::bare("Opaque"));
+        heap.class_mut(c).set_superclass(Some(opaque));
+        assert_eq!(compare(&registry, &heap), Some(parent_id));
+        let foreign = builtin_decl("ForeignWithoutMetadata");
+        registry.register_nominal_binding(foreign.clone(), opaque);
+        assert!(registry.relation_hierarchy_prefix.get().is_none());
+        let foreign_id = RuntimeTypes::declaration_identity(&registry, &foreign).unwrap();
+        assert_eq!(compare(&registry, &heap), Some(foreign_id));
+        // Repeat the admitted module mapping; do not create a conflicting
+        // reverse module identity just to test invalidation.
+        registry.register_module_identity(from_stable_module(&child.module).unwrap(), alias.module.clone());
+        assert!(registry.relation_hierarchy_prefix.get().is_none());
+        compare(&registry, &heap);
+        let mut extra = BundleBuilder::new();
+        extra.decl(builtin_decl("OrderedAdditional"), None);
+        registry.register_pool(LoadedSemanticMetadata::new(MetadataPoolId(0), extra.build()));
+        assert!(registry.relation_hierarchy_prefix.get().is_none());
+        compare(&registry, &heap);
+    }
+
+    #[test]
+    fn relation_hierarchy_prefix_preserves_cycles_and_unavailable() {
+        let mut b = BundleBuilder::new();
+        let x = builtin_decl("CycleX");
+        let y = builtin_decl("CycleY");
+        let z = builtin_decl("CycleZ");
+        let xt = b.decl(x.clone(), None);
+        let yt = b.decl(y.clone(), None);
+        let zt = b.decl(z, None);
+        let mut registry = RuntimeTypingRegistry::new();
+        let pool = registry.register_pool(LoadedSemanticMetadata::new(MetadataPoolId(0), b.build()));
+        let mut context = TypingContextData::new(Box::new([]));
+        let mut heap = Heap::new();
+        let xc = heap.alloc_class(crate::heap::ClassObject::bare("CycleX"));
+        let yc = heap.alloc_class(crate::heap::ClassObject::bare("CycleY"));
+        registry.register_nominal_binding(x, xc);
+        registry.register_nominal_binding(y, yc);
+        heap.class_mut(xc).set_superclass(Some(yc));
+        heap.class_mut(yc).set_superclass(Some(xc));
+        let r = |node| RuntimeTypeRef::Base { pool, node };
+        let unknown = context.overlay.type_ref(RuntimeOverlayTypeNode::Special("Unrepresented".into()));
+        for left in [r(xt), r(yt), r(zt), unknown] {
+            for right in [r(xt), r(yt), r(zt), unknown] {
+                assert_eq!(
+                    subtype_with_hierarchy_prefix(&context, &registry, &heap, left, right),
+                    subtype(&context, &registry, &heap, left, right)
+                );
+            }
+        }
+        assert_eq!(subtype_with_hierarchy_prefix(&context, &registry, &heap, unknown, r(zt)), None);
+        heap.class_mut(yc).set_superclass(None);
+        assert_eq!(subtype_with_hierarchy_prefix(&context, &registry, &heap, r(yt), r(xt)), Some(false));
+    }
+
+    #[cfg(not(feature = "runtime-counters"))]
+    #[test]
+    #[ignore = "informational debug-only timing pilot; run explicitly"]
+    fn relation_hierarchy_prefix_scaling_pilot() {
+        use std::hint::black_box;
+        use std::time::Instant;
+        for unrelated in [0, 128, 1024] {
+            let mut b = BundleBuilder::new();
+            let animal = b.decl(builtin_decl("HierarchyPilotAnimal"), None);
+            let cat = b.decl(builtin_decl("HierarchyPilotCat"), Some(animal));
+            b.parameters.push(TypeParameterRecord {
+                id: StableTypeParameterRef {
+                    owner: StableTypeParameterOwnerRef::Declaration(builtin_decl("HierarchyPilotBinder")),
+                    index: 0,
+                },
+                name: "T".into(),
+                kind: KindNodeId(0),
+                variance: VarianceRef::Covariant,
+                mode: GenericParameterModeRef::Single,
+                source: None,
+            });
+            for index in 0..unrelated {
+                b.decl(builtin_decl(&format!("HierarchyUnrelated{index}")), Some(animal));
+            }
+            let mut registry = RuntimeTypingRegistry::new();
+            let pool = registry.register_pool(LoadedSemanticMetadata::new(MetadataPoolId(0), b.build()));
+            let context = TypingContextData::new(Box::new([]));
+            let heap = Heap::new();
+            let r = |node| RuntimeTypeRef::Base { pool, node };
+            let start = Instant::now();
+            assert_eq!(subtype_with_hierarchy_prefix(&context, &registry, &heap, r(cat), r(animal)), Some(true));
+            let cold_p3 = start.elapsed().as_nanos();
+            let start = Instant::now();
+            assert_eq!(subtype_with_parameter_prefix(&context, &registry, &heap, r(cat), r(animal)), Some(true));
+            let cold_p2 = start.elapsed().as_nanos();
+            let mut p2 = Vec::new();
+            let mut p3 = Vec::new();
+            let run = |ordered: bool| {
+                let start = Instant::now();
+                for _ in 0..32 {
+                    let result = if ordered {
+                        subtype_with_hierarchy_prefix(&context, &registry, &heap, black_box(r(cat)), black_box(r(animal)))
+                    } else {
+                        subtype_with_parameter_prefix(&context, &registry, &heap, black_box(r(cat)), black_box(r(animal)))
+                    };
+                    assert_eq!(black_box(result), Some(true));
+                }
+                start.elapsed().as_nanos()
+            };
+            for i in 0..5 {
+                if i % 2 == 0 {
+                    p2.push(run(false));
+                    p3.push(run(true));
+                } else {
+                    p3.push(run(true));
+                    p2.push(run(false));
+                }
+            }
+            eprintln!("HIERARCHY_PILOT unrelated={unrelated} queries=32 cold_p2_ns={cold_p2} cold_p3_ns={cold_p3} p2_ns={p2:?} p3_ns={p3:?}");
+        }
     }
 
     #[test]
@@ -3937,6 +4570,43 @@ mod tests {
         let receiver = second.ty(child_ref).unwrap();
         let projected = telos_semantic::types::specialization::project_direct_supertype(&mut second.store, &baseline.hierarchy, receiver).unwrap();
         assert_eq!(projected, second.ty(super_ref).unwrap());
+
+        // The ordered relation hierarchy imports value-dependent templates
+        // into its own paired prefix, not into the specialization cache.
+        let heap = Heap::new();
+        assert_eq!(
+            subtype_with_hierarchy_prefix(&context, &registry, &heap, child_ref, super_ref),
+            subtype(&context, &registry, &heap, child_ref, super_ref)
+        );
+        let prefix = registry.relation_hierarchy_prefix.get().unwrap().as_ref().unwrap();
+        let hierarchy = OrderedRelationHierarchy {
+            prefix,
+            registry: &registry,
+            heap: &heap,
+        };
+        let mut one = prefix.arena.fork(&context, &registry);
+        let mut two = prefix.arena.fork(&context, &registry);
+        let retained = prefix.arena.value_memo[&(pool, value)];
+        let first_value = one.static_value(pool, value).unwrap();
+        let second_value = two.static_value(pool, value).unwrap();
+        assert_ne!(first_value.store_id(), retained.store_id());
+        assert_ne!(first_value.store_id(), second_value.store_id());
+        assert_eq!(one.value_store.get(first_value).unwrap(), prefix.arena.value_store.get(retained).unwrap());
+        let receiver = one.ty(child_ref).unwrap();
+        let result = telos_semantic::types::specialization::project_direct_supertype(&mut one.store, &hierarchy, receiver).unwrap();
+        assert_eq!(result, one.ty(super_ref).unwrap());
+        let TypeData::Applied { arguments, .. } = one.store.get(result) else {
+            panic!("applied superclass")
+        };
+        let [StaticArgument::Value(id)] = arguments.as_ref() else {
+            panic!("retained value argument")
+        };
+        assert_eq!(one.store.value_data(*id), prefix.arena.store.value_data(*id));
+        let original_count = prefix.arena.store.values().value_count();
+        one.store.int_argument(StaticInt::Small(987654));
+        assert_eq!(one.store.values().value_count(), original_count + 1);
+        assert_eq!(two.store.values().value_count(), original_count);
+        assert_eq!(prefix.arena.store.values().value_count(), original_count);
     }
 
     #[test]
@@ -3950,6 +4620,17 @@ mod tests {
         let int_ty = b.decl(int_decl, None);
         let opt_ty = b.decl(opt_decl.clone(), None);
         let carrier = b.decl(carrier_decl, None);
+        b.parameters.push(TypeParameterRecord {
+            id: StableTypeParameterRef {
+                owner: StableTypeParameterOwnerRef::Declaration(builtin_decl("StaticFormUnrelated")),
+                index: 0,
+            },
+            name: "T".into(),
+            kind: KindNodeId(0),
+            variance: VarianceRef::Covariant,
+            mode: GenericParameterModeRef::Single,
+            source: None,
+        });
         let opt_int = b.ty(TypeNode::Applied {
             origin: opt_ty,
             arguments: Box::new([StaticArgumentRef::Term(int_ty)]),
@@ -4093,6 +4774,38 @@ mod tests {
         assert_eq!(subtype(&context, &registry, &heap, r(closed_rec), r(anon_rec)), Some(true));
         assert_eq!(subtype(&context, &registry, &heap, r(shape_carrier), r(shape_carrier)), Some(true));
         assert_eq!(subtype(&context, &registry, &heap, r(val_carrier), r(dyn_carrier)), Some(false));
+        // Include nonidentical exact values, row/pack forms, and Dynamic
+        // arguments in the eager-vs-prefix differential matrix.
+        let forms = [
+            int_ty,
+            exact_3,
+            exact_4,
+            exact_some,
+            opt_int,
+            tuple_from_packs,
+            open_tuple,
+            closed_pack,
+            open_pack,
+            closed_rec,
+            anon_rec,
+            shape_carrier,
+            val_carrier,
+            dyn_carrier,
+        ];
+        for left in forms {
+            for right in forms {
+                assert_eq!(
+                    subtype_with_parameter_prefix(&context, &registry, &heap, r(left), r(right)),
+                    subtype(&context, &registry, &heap, r(left), r(right)),
+                    "parameter prefix changes subtype decision: {left:?} <: {right:?}"
+                );
+                assert_eq!(
+                    subtype_with_hierarchy_prefix(&context, &registry, &heap, r(left), r(right)),
+                    subtype(&context, &registry, &heap, r(left), r(right)),
+                    "hierarchy prefix changes subtype decision: {left:?} <: {right:?}"
+                );
+            }
+        }
 
         let ov_dyn = context.overlay.type_ref(RuntimeOverlayTypeNode::Applied {
             origin: r(carrier),

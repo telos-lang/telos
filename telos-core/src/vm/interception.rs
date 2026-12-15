@@ -1331,22 +1331,7 @@ impl VM {
                             };
                             // Admitted mapped route monotonicity: the selected
                             // exposed arm refines the exposed Site.
-                            if !crate::typing::relation::subtype(
-                                &self.runtime_typing_context,
-                                &self.typing_registry,
-                                &self.heap,
-                                exposed_result,
-                                exposed_site_result,
-                            )
-                            .unwrap_or_else(|| {
-                                crate::typing::inspect::subtype(
-                                    &self.runtime_typing_context,
-                                    &self.typing_registry,
-                                    &self.heap,
-                                    exposed_result,
-                                    exposed_site_result,
-                                )
-                            }) {
+                            if !self.mapped_capture_result_refines(exposed_result, exposed_site_result) {
                                 let mut types = crate::typing::relation::RuntimeTypes::new(&self.runtime_typing_context, &self.typing_registry);
                                 let selected = types.ty(exposed_result).map(|id| types.store.format_type(id));
                                 let site = types.ty(exposed_site_result).map(|id| types.store.format_type(id));
@@ -2337,6 +2322,21 @@ impl VM {
         }
     }
 
+    /// Reflexivity of the closed mapped result contract is already an exact
+    /// proof. Do not rebuild the entire semantic relation adapter just to
+    /// rediscover it. The selected argument is the result of
+    /// ground_transformed_result, not a guest value or an untrusted handle.
+    /// Nonidentical forms retain the same semantic/inspection decision,
+    /// reusing immutable parameter and ordered metadata hierarchy prefixes. No dispatch-world,
+    /// value-membership, or negative result is cached.
+    fn mapped_capture_result_refines(&mut self, selected: RuntimeTypeRef, site: RuntimeTypeRef) -> bool {
+        if crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, selected, site) {
+            return true;
+        }
+        crate::typing::relation::subtype_with_hierarchy_prefix(&self.runtime_typing_context, &self.typing_registry, &self.heap, selected, site)
+            .unwrap_or_else(|| crate::typing::inspect::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, selected, site))
+    }
+
     /// A fresh target body may be selected only if its instantiated declared
     /// result refines the retained source arm. Post-return membership is a
     /// separate integrity check, not permission to execute an incompatible arm.
@@ -2979,6 +2979,32 @@ export let target = Target()
             vm.structural_proxy_route(source, selector, &raw, origin).is_err(),
             "incomplete source arms fail closed"
         );
+    }
+
+    #[test]
+    fn mapped_capture_refinement_kernel_preserves_identity_and_relation_fallback() {
+        let mut vm = VM::new_kernel();
+        let int = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, vm.universe.classes.int_class);
+        let boolean = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, vm.universe.classes.bool_class);
+        let object = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, vm.universe.classes.object_class);
+        let pair = vm
+            .runtime_typing_context
+            .overlay
+            .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Tuple(Box::new([
+                crate::typing::overlay::RuntimeTupleElement { label: None, ty: int },
+                crate::typing::overlay::RuntimeTupleElement {
+                    label: Some("second".into()),
+                    ty: int,
+                },
+            ])));
+        assert!(vm.mapped_capture_result_refines(int, int));
+        assert!(vm.mapped_capture_result_refines(pair, pair));
+        for (left, right) in [(int, boolean), (int, object), (object, int)] {
+            let baseline = crate::typing::relation::subtype(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, left, right)
+                .unwrap_or_else(|| crate::typing::inspect::subtype(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, left, right));
+            assert_eq!(vm.mapped_capture_result_refines(left, right), baseline);
+        }
+        assert!(!vm.mapped_capture_result_refines(boolean, int));
     }
 
     #[test]
