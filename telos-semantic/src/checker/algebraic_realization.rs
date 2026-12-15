@@ -513,7 +513,11 @@ fn classify_realization_candidate(
         return None;
     }
     let scalar_type = typed.knowledge.ty()?;
-    if scalar_type == target_type {
+    // Any is an admission type, not an algebraic construction target.
+    // Ordinary scalar values already satisfy it. Asking for Any: EmbedReal
+    // introduces a speculative global proof dependency that cannot authorize
+    // a class-side embedding and can suspend otherwise valid body checking.
+    if scalar_type == target_type || target_type == ctx.store.any() {
         return None;
     }
     if !expected_is_concrete(expected) && !realization_context_is_algebraic(ctx, expected, target_type) {
@@ -929,6 +933,17 @@ mod tests {
 
         let candidate = classify_realization_candidate(&mut ctx, &expression, &ExpectedType::proper(int_type), int_type, &typed);
         assert!(candidate.is_none(), "ordinary `Int` checking must stop before capability resolution");
+        let any = ctx.store.any();
+        let candidate = classify_realization_candidate(&mut ctx, &expression, &ExpectedType::proper(any), any, &typed);
+        assert!(candidate.is_none(), "Any admission must not demand EmbedReal for Any");
+
+        // Do not disable actual contextual target selection. A distinct
+        // proper target still reaches capability resolution, which must
+        // independently authenticate its conformance and signature.
+        let float_declaration = ctx.core_ids.float.clone();
+        let float_type = ctx.core_type(&float_declaration).expect("canonical Float type");
+        let candidate = classify_realization_candidate(&mut ctx, &expression, &ExpectedType::proper(float_type), float_type, &typed);
+        assert!(matches!(candidate, Some(super::RealizationCandidate::RealScalar { scalar_type }) if scalar_type == int_type));
     }
 
     #[test]
