@@ -26,3 +26,21 @@ V74 reserved centrally for the staged exact literal, lane projection, and direct
 4. Regenerate isolated canonical Universe strictly, then qualify source-denied Range and pack paths, compatibility, hostile controls and regression suites. Publish every coherent tranche and receipt. No qualification claim until executed on exact candidate.
 
 Debug only, configured Rust flags and sccache, reuse stopped interception target cache; CARGO_INCREMENTAL=0 as previous pack receipts to limit disk pressure. Do not overwrite original Universe or active feature target. Free space observed ~9 GiB.
+
+## Consolidation tranche results (fresh candidate evidence)
+
+- 6cee17b28: V48 admission profile, existing V47 compatibility retained. Executable codec suite 59/59, debug core library check passed.
+- 6495f2549: exact Range coordinate kernel and shared semantic/runtime arithmetic. Kernel 5/5. No static Range graph or metadata schema extension yet; archive contains the reviewed source for the remaining work.
+- 0e59f18a0: P1–P3 reconciled from a2c94ead3, with only registry, relation and mapped-capture invocation hunks. Runtime relation tests 13/13 (two timing pilots ignored), mapped refinement 1/1, P7 checked pack 4/4 and VM pack 5/5. No new timing claim or P4. All results are new against the combined candidate.
+- Fresh canonical Universe singleton test failed in semantic analysis with `SemanticAnalysisFailed(Blocked(UnknownType(InferenceBlocked)))` (exit 101). No fresh artifact produced; no source-denied qualification against stale Universe. Historical candidate trace identified Map.removingAll's header-implied Iterator projection as one blocked path; do not treat that historical trace as a new trace or proof of the only cause.
+
+## Remaining dependency gates
+
+1. Reconcile Range SV6/TM29, semantic World V71/V72, static constants and exact whole-constant producer authority from r3 by hunk. Preserve V74 producer fields and its codec and legacy gates, new V48 profile, all proof repairs, bounded graph validation and refusal of nested Range exact-type/generic arguments. Retain native getter identities and distinguish required catalog synchronization from unrelated LowerArguments/interception extensions.
+2. Resolve the current canonical semantic blocker. In checker/context.rs, resolve_assumed_trait_target enumerates direct generic evidence keys and existential keys; in generic_evidence.rs, GenericEvidenceLayout::build allocates slots only for transported conformance constraints. semantic_lowering.rs caller_evidence_slot_for and project_trait_requirement_invocation_for_site require exact existing slots. A header-implied conformance cannot be fixed by synthesizing a lexical direct slot. Derive the exact instantiated header proposition with provenance; carry the prerequisite witness through layout/projection, runtime environment and independent executable validation. Qualify positive projection and negative/unavailable/cyclic/incompatible witness cases; keep negative proof authority and budgets unchanged. Re-run canonical singleton test; do not presume only this path is blocked.
+3. Only after compatible fresh Universe production, run the explicit source-denied witnesses with isolated artifact path, pinned digest and strict flags. Extend package fixture coverage for V48 foreign provider (including independent substituted receiver rejection). Re-run integrated compiler/runtime regressions and Stable Tuples corpus; original corpus count is historical, not current.
+4. Obtain actual stopping-boundary acknowledgements before promotion or further shared-tree integration. Do not merge the archive; do not promote this candidate while canonical admission fails.
+
+## Final focused semantic qualification
+
+On the combined 0e59f18a0 source: semantic V74 producer evidence round trip 1/1, unavailable pattern subject 1/1, algebraic realization group 3/3. All 5 focused semantic tests passed. Combined fresh focused test count: 92 passed (59 executable codec + 5 Range kernel + 23 runtime/P7/VM + 5 semantic), 2 timing pilots ignored, canonical singleton 1 failed. Counts are for the named focused suites, not full workspace regression. Canonical bootstrap remains a blocking gate. No promotion or production Universe ratification.
