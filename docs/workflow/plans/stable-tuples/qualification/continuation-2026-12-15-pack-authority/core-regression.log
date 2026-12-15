@@ -1,0 +1,24 @@
+
+running 1 test
+test artifact::validate::tests::stable_tuple_checked_pack_attachment_and_producer_census ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 758 filtered out; finished in 3.14s
+
+
+running 1 test
+test artifact::validate::tests::stable_tuple_scalar_operand_flow_authenticates_rest_selector_and_recipe ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 758 filtered out; finished in 3.12s
+
+
+running 1 test
+test compiler::lib::expr::finalized_runtime_read_tests::local_module_rest_send_preserves_physical_argument_lanes ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 758 filtered out; finished in 0.01s
+
+
+running 1 test
+test product::tests::stable_tuple_descriptor_type_preserves_checked_components_and_visible_slice ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 758 filtered out; finished in 0.00s
+

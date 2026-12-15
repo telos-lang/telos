@@ -544,11 +544,26 @@ pub(crate) fn project_semantic_pool(
         } else {
             None
         };
+        let actual_scalar_arguments = if let Some(candidate) = site.actual_scalar_candidate()
+            && tuple_at.is_none()
+            && super::validate::scalar_candidate_source_eligible(snapshot, prototype_owner, candidate)
+        {
+            use telos_compiler_artifact::executable::prototype::{PortableActualScalarArgumentV1, PortableActualScalarArgumentsV1};
+            let contributions = candidate.contributions.iter().map(|slot| {
+                Ok(PortableActualScalarArgumentV1 {
+                    producer: slot.producer,
+                    label: slot.label.as_deref().map(str::to_owned),
+                    recipe: push_exact_recipe(slot.recipe, true, "actual scalar argument")?,
+                })
+            }).collect::<Result<Vec<_>, SemanticProjectionError>>()?;
+            Some(PortableActualScalarArgumentsV1 { expression: candidate.expression, contributions })
+        } else { None };
         portable_send_sites.push(PortableSendSiteV2 {
             caller_surface,
             proven_arguments,
             proven_result,
             tuple_at,
+            actual_scalar_arguments,
             instruction: u32::try_from(instruction).map_err(|_| SemanticProjectionError {
                 family: "send_sites",
                 reason: format!("send-site instruction {instruction} exceeds u32"),

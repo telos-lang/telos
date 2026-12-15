@@ -1512,6 +1512,71 @@ fn whole_pack_forwarded_argument<'a, 'b>(lane_args: &'b [(usize, ApplicationArgu
     matches.then_some(typed)
 }
 
+/// Infer a kinded variadic lane from checked expansion producers. A single
+/// whole-lane forward preserves a symbolic pack; multiple contributions must
+/// have closed, ordered shapes before concatenation. Never count an expansion
+/// operand as one scalar slot.
+fn expanded_kinded_lane_term(
+    ctx: &mut CheckingContext<'_>,
+    lane_args: &[(usize, ApplicationArgument<'_>, TypedExpression)],
+    mode: RestMode,
+    context: crate::checker::inference::InferenceContextId,
+    session: &std::rc::Rc<std::cell::RefCell<crate::checker::inference::InferenceCoordinator>>,
+) -> Option<InferenceTerm> {
+    if let Some(typed) = whole_pack_forwarded_argument(lane_args, mode) {
+        let ty = typed.knowledge.ty()?;
+        let lane = match mode {
+            RestMode::Positional => ctx.store.project_positionals(ty),
+            RestMode::Labeled => ctx.store.project_labeled(ty),
+            RestMode::Complete => ctx.store.project_complete(ty),
+            RestMode::None => return None,
+        }.ok()?;
+        return Some(session.borrow().type_id_to_inference(lane, &std::collections::HashMap::new(), ctx.store));
+    }
+    let mut positionals = Vec::new();
+    let mut labeled = Vec::new();
+    let mut labels = std::collections::BTreeSet::new();
+    for (_, argument, typed) in lane_args {
+        match argument {
+            ApplicationArgument::Expansion { mode: expansion, .. } => {
+                let (pos, lab) = extract_pack_expansion_elements(ctx.store, typed.knowledge.ty()?)?;
+                if matches!(expansion, ExpansionMode::Positional | ExpansionMode::Complete) {
+                    for ty in pos {
+                        positionals.push(session.borrow().type_id_to_inference(ty, &std::collections::HashMap::new(), ctx.store));
+                    }
+                }
+                if matches!(expansion, ExpansionMode::Labeled | ExpansionMode::Complete) {
+                    for (label, ty) in lab {
+                        if !labels.insert(label.clone()) { return None; }
+                        let term = session.borrow().type_id_to_inference(ty, &std::collections::HashMap::new(), ctx.store);
+                        labeled.push(InferenceLabeledTypePackElement { label, term });
+                    }
+                }
+            }
+            ApplicationArgument::DynamicLabel { .. } => return None,
+            _ => {
+                let term = lane_argument_term(ctx, typed, context, session)?;
+                if let Some(label) = argument.label() {
+                    let label: Box<str> = label.into();
+                    if !labels.insert(label.clone()) { return None; }
+                    labeled.push(InferenceLabeledTypePackElement { label, term });
+                } else {
+                    positionals.push(term);
+                }
+            }
+        }
+    }
+    match mode {
+        RestMode::Positional if labeled.is_empty() => Some(InferenceTerm::TypePack(positionals.into_boxed_slice())),
+        RestMode::Labeled if positionals.is_empty() => Some(InferenceTerm::LabeledTypePack(labeled.into_boxed_slice())),
+        RestMode::Complete => Some(InferenceTerm::CompleteTypePack {
+            positionals: Box::new(InferenceTerm::TypePack(positionals.into_boxed_slice())),
+            labeled: Box::new(InferenceTerm::LabeledTypePack(labeled.into_boxed_slice())),
+        }),
+        _ => None,
+    }
+}
+
 /// Relates the arguments captured by an abstract whole-pack rest lane to its
 /// proper Pack type: a forwarded `***pack` contributes its own type, and
 /// individual arguments contribute `Pack<positionals..., label: labeled...>`.
@@ -1996,6 +2061,48 @@ fn apply_non_generic_callable(
                     check_concrete_lane_conformance_non_generic(ctx, &lane_args, *lane_id, *mode, call_range);
                 }
             }
+        }
+    }
+
+    // Record only directly resolved ordinary scalar rest applications. The
+    // publication boundary verifies successful call and exact producer facts.
+    // PreAnalyzed operands can denote synthesized expansion projections or
+    // union-arm replay, so they cannot establish this source contribution map.
+    if plan.is_some()
+        && matches!(target.authority, CallTargetAuthority::ExactDispatch)
+        && target.signature.parameters.iter().any(|p| p.rest != RestMode::None)
+        && let Some(callable) = target.callable.clone()
+    {
+        use crate::caller_contract::{ActualScalarArgument, ActualScalarArguments};
+        let contributions = analyzed_arguments
+            .iter()
+            .map(|(_, arg, typed)| {
+                let label = match arg {
+                    ApplicationArgument::Positional { .. } => None,
+                    ApplicationArgument::Labeled { label, .. } => Some(Box::from(*label)),
+                    _ => return None,
+                };
+                if !typed.status.is_ready() || typed.causal_invalidity != CausalInvalidity::Clean {
+                    return None;
+                }
+                let ty = typed.knowledge.ty().filter(|ty| {
+                    typed.local_type.is_none()
+                        && typed.symbolic_result.is_none()
+                        && ctx.store.is_proper_type(*ty)
+                        && crate::metadata::export::MetadataExporter::is_type_form_exportable(ctx.store, *ty)
+                });
+                Some(ActualScalarArgument {
+                    producer: typed.expression_id?,
+                    label,
+                    ty,
+                })
+            })
+            .collect::<Option<Vec<_>>>();
+        if let Some(contributions) = contributions {
+            ctx.stage_actual_scalar_arguments(ActualScalarArguments {
+                target: callable,
+                contributions: contributions.into_boxed_slice(),
+            });
         }
     }
 
@@ -3297,7 +3404,14 @@ fn apply_generic_callable_in_context(
                 let whole_lane_variable =
                     matches!(&lane_param_term, InferenceTerm::Var(variable) if session_handle.borrow().variable_has_kind(*variable, lane_kind(*mode)));
                 if whole_lane_variable {
-                    let captured_lane_term = match mode {
+                    let has_expansion = lane_args.iter().any(|(_, argument, _)| matches!(argument, ApplicationArgument::Expansion { .. }));
+                    let captured_lane_term = if has_expansion {
+                        let captured = expanded_kinded_lane_term(ctx, lane_args, *mode, context, &session_handle);
+                        if captured.is_none() {
+                            ctx.record_call_status(AnalysisStatus::Blocked(crate::types::outcome::BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
+                        }
+                        captured
+                    } else { match mode {
                         RestMode::Positional => {
                             let mut pos_terms = Vec::with_capacity(lane_args.len());
                             let mut ready = true;
@@ -3344,7 +3458,7 @@ fn apply_generic_callable_in_context(
                             })
                         }
                         RestMode::None => unreachable!(),
-                    };
+                    }};
                     let Some(captured_lane_term) = captured_lane_term else {
                         continue;
                     };
@@ -5935,7 +6049,7 @@ fn canonical_callable_generics(ctx: &CheckingContext<'_>, callable: &CallableId)
         .and_then(|signature| signature.generics.clone())
 }
 
-fn target_has_generic_domains(ctx: &CheckingContext<'_>, target: &CallableApplicationTarget) -> bool {
+pub(crate) fn target_has_generic_domains(ctx: &CheckingContext<'_>, target: &CallableApplicationTarget) -> bool {
     effective_declaration_generics(ctx, target).is_some_and(|signature| !signature.parameters.is_empty())
         || target.signature.generics.as_ref().is_some_and(|signature| !signature.parameters.is_empty())
 }

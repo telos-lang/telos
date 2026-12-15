@@ -2161,6 +2161,8 @@ pub struct CheckingContext<'a> {
     /// Resolved boundary classifications formed for the next expression publication.
     call_boundaries: BTreeMap<ExpressionId, crate::caller_contract::CallBoundaryAnalysis>,
     staged_caller_surfaces: BTreeMap<ExpressionId, TypeId>,
+    staged_actual_scalar_arguments: BTreeMap<ExpressionId, crate::caller_contract::ActualScalarArguments>,
+    staged_checked_pack_arguments: BTreeMap<ExpressionId, crate::caller_contract::CheckedPackArguments>,
     pub(crate) consumed_proof_dependencies: RefCell<crate::proof_fact::ProofDependencySet>,
 }
 
@@ -2437,6 +2439,8 @@ impl<'a> CheckingContext<'a> {
             staged_call_boundaries: BTreeMap::new(),
             call_boundaries: BTreeMap::new(),
             staged_caller_surfaces: BTreeMap::new(),
+            staged_actual_scalar_arguments: BTreeMap::new(),
+            staged_checked_pack_arguments: BTreeMap::new(),
             consumed_proof_dependencies: RefCell::new(Default::default()),
         }
     }
@@ -2594,6 +2598,8 @@ impl<'a> CheckingContext<'a> {
             staged_call_boundaries: BTreeMap::new(),
             call_boundaries: BTreeMap::new(),
             staged_caller_surfaces: BTreeMap::new(),
+            staged_actual_scalar_arguments: BTreeMap::new(),
+            staged_checked_pack_arguments: BTreeMap::new(),
             consumed_proof_dependencies: RefCell::new(Default::default()),
         }
     }
@@ -2734,6 +2740,8 @@ impl<'a> CheckingContext<'a> {
             staged_call_boundaries: self.staged_call_boundaries.clone(),
             call_boundaries: self.call_boundaries.clone(),
             staged_caller_surfaces: self.staged_caller_surfaces.clone(),
+            staged_actual_scalar_arguments: self.staged_actual_scalar_arguments.clone(),
+            staged_checked_pack_arguments: self.staged_checked_pack_arguments.clone(),
             consumed_proof_dependencies: RefCell::new(self.consumed_proof_dependencies.borrow().clone()),
         }
     }
@@ -3466,6 +3474,8 @@ impl<'a> CheckingContext<'a> {
             .expect("checking context expression products are source mutable")
         {
             analysis.tuple_at_source_observation = None;
+            analysis.actual_scalar_arguments = None;
+            analysis.checked_pack_arguments = None;
         }
         self.sequence_literals
             .remove_source(&expression)
@@ -3486,7 +3496,7 @@ impl<'a> CheckingContext<'a> {
             .chain(
                 self.expressions
                     .iter()
-                    .filter_map(|(id, analysis)| analysis.tuple_at_source_observation.is_some().then_some(id)),
+                    .filter_map(|(id, analysis)| (analysis.tuple_at_source_observation.is_some() || analysis.actual_scalar_arguments.is_some() || analysis.checked_pack_arguments.is_some()).then_some(id)),
             )
             .copied()
             .collect::<std::collections::BTreeSet<_>>();
@@ -4898,6 +4908,23 @@ impl<'a> CheckingContext<'a> {
         analysis.call_boundary = self.call_boundaries.remove(&id);
         let caller_surface = self.staged_caller_surfaces.remove(&id);
         analysis.caller_surface = analysis.call_boundary.and(caller_surface);
+        let checked_pack_arguments = self.staged_checked_pack_arguments.remove(&id);
+        if typed.status.is_ready() && typed.causal_invalidity == crate::checker::causal::CausalInvalidity::Clean {
+            analysis.checked_pack_arguments = checked_pack_arguments
+                .filter(|shape| analysis.callable.as_ref() == Some(&shape.target)
+                    && analysis.call_specialization.as_ref().is_some_and(|spec| spec.callable == shape.target)
+                    && shape.matches_producers(id, range, &self.expressions))
+                .map(std::sync::Arc::new);
+        }
+        let actual_scalar_arguments = self.staged_actual_scalar_arguments.remove(&id);
+        if typed.status.is_ready() && typed.causal_invalidity == crate::checker::causal::CausalInvalidity::Clean
+            && analysis.call_boundary.is_some_and(|boundary| boundary.proven().is_some())
+        {
+            analysis.actual_scalar_arguments = actual_scalar_arguments
+                .filter(|shape| analysis.callable.as_ref() == Some(&shape.target)
+                    && shape.matches_producers(id, range, &self.expressions))
+                .map(std::sync::Arc::new);
+        }
         analysis.conditional_dispatch = self.resolved_conditional_dispatches.get(&id).cloned();
         analysis.conditional_capability = self.resolved_conditional_capabilities.get(&id).cloned();
         analysis.alternate_conditional_capability = self.resolved_alternate_conditional_capabilities.get(&id).cloned();
@@ -4950,6 +4977,8 @@ impl<'a> CheckingContext<'a> {
         if invalidated {
             self.checked_case_call_transfers.remove(&id);
             self.staged_case_call_arguments.remove(&id);
+            self.staged_actual_scalar_arguments.remove(&id);
+            self.staged_checked_pack_arguments.remove(&id);
         }
         let updated = {
             let Some(analysis) = self
@@ -4983,6 +5012,15 @@ impl<'a> CheckingContext<'a> {
             analysis.denotation = typed.denotation.clone();
             analysis.status = typed.status.clone();
             analysis.causal_invalidity = typed.causal_invalidity;
+            if invalidated || analysis.actual_scalar_arguments.as_ref().is_some_and(|shape| analysis.callable.as_ref() != Some(&shape.target)) {
+                analysis.actual_scalar_arguments = None;
+            }
+            if invalidated || analysis.checked_pack_arguments.as_ref().is_some_and(|shape|
+                analysis.callable.as_ref() != Some(&shape.target)
+                    || analysis.call_specialization.as_ref().is_none_or(|spec| spec.callable != shape.target))
+            {
+                analysis.checked_pack_arguments = None;
+            }
             if invalidated {
                 analysis.tuple_at_source_observation = None;
                 analysis.checked_case_call_transfer = None;
@@ -4994,6 +5032,18 @@ impl<'a> CheckingContext<'a> {
             analysis.clone()
         };
         self.capture_static_iteration_expression(id, updated);
+    }
+
+    pub(crate) fn stage_checked_pack_arguments(&mut self, shape: crate::caller_contract::CheckedPackArguments) {
+        if !self.is_flow_probe && let Some(owner) = self.current_expression_id() {
+            self.staged_checked_pack_arguments.insert(owner, shape);
+        }
+    }
+
+    pub(crate) fn stage_actual_scalar_arguments(&mut self, shape: crate::caller_contract::ActualScalarArguments) {
+        if !self.is_flow_probe && let Some(owner) = self.current_expression_id() {
+            self.staged_actual_scalar_arguments.insert(owner, shape);
+        }
     }
 
     /// Records the checked receiver surface for the enclosing send.

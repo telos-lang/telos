@@ -133,6 +133,11 @@ pub(super) fn register_callable_analysis_roots(
         if let Some(dispatch) = expression.case_trait_dispatch.as_deref() {
             roots.parameter(dispatch.constructor_parameter)?;
         }
+        if let Some(shape) = &expression.actual_scalar_arguments {
+            for ty in shape.contributions.iter().filter_map(|slot| slot.ty) {
+                roots.ty(ty)?;
+            }
+        }
         if let Some(transfer) = &expression.checked_case_call_transfer {
             roots.parameter(transfer.binder)?;
             roots.parameter(transfer.constructor_parameter)?;

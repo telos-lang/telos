@@ -1,0 +1,17 @@
+   Compiling telos-compiler-artifact v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-compiler-artifact)
+    Finished `test` profile [unoptimized] target(s) in 53.97s
+     Running tests/stable_tuple_hostile_matrix.rs (target/debug/deps/stable_tuple_hostile_matrix-cf61156d6f08880e)
+
+running 9 tests
+test retired_pack_identity_error_variant_and_codec_surface ... ok
+test target_5_runtime_recipe_forged_tuple_at_site_rejected_with_rollback ... ok
+test target_6_executable_v45_abi21_retired_instruction_and_oob_tuple_slot_rejected_with_rollback ... ok
+test target_4_static_graph_sv5_empty_tuple_rejected_with_rollback ... ok
+test target_8_dependencies_forged_query_product_and_family_rejected_with_rollback ... ok
+test target_2_scope_invalid_scoped_tuple_bounds_rejected_with_rollback ... ok
+test target_3_checked_site_tuple_at_impossible_presence_non_never_rejected_with_rollback ... ok
+test target_1_shape_duplicate_tuple_labels_and_overflow_rejected_with_rollback ... ok
+test target_7_compatibility_tm28_sv5_v69_v45_abi21_mismatches_rejected_with_rollback ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

@@ -1056,7 +1056,14 @@ impl ExecutableImageCapture {
                     .values()
                     .filter_map(|site| site.tuple_at())
                     .map(|site| site.owner)
-                    .chain(closure.callable.chunk.tuple_projection_owner.iter().cloned());
+                    .chain(closure.callable.chunk.tuple_projection_owner.iter().cloned())
+                    .chain(closure.callable.chunk.scalar_argument_owner.as_ref().and_then(|owner| {
+                        let stable = telos_semantic::metadata::stable_identity::to_stable_callable(owner);
+                        let profile = PrototypeOwnerV1::Callable { callable: stable.clone() };
+                        closure.callable.chunk.send_sites.values().filter_map(|site| site.actual_scalar_candidate())
+                            .any(|candidate| super::validate::scalar_candidate_source_eligible(&self.semantic_snapshot, Some(&profile), candidate))
+                            .then(|| std::sync::Arc::new(stable))
+                    }));
                 let tuple_owner = tuple_owners.next();
                 if let Some(owner) = tuple_owner.as_ref() {
                     if tuple_owners.any(|other| other != *owner) {
@@ -1585,7 +1592,17 @@ impl ExecutableImageCapture {
         self.image.bootstrap.native_runtime_roles = self.image.primordial_roles.iter().map(|role| role.role.clone()).collect();
         self.image.detached_methods.sort_by(|left, right| left.callable.cmp(&right.callable));
         // Each format extension selects the schema that carries all emitted products.
-        self.image.compatibility = if self.image.requires_executable_schema_v44() {
+        self.image.compatibility = if self.image.requires_executable_schema_v47() {
+            for site in self.image.prototypes.iter_mut().flat_map(|p| &mut p.send_sites) {
+                if let Some(at) = &mut site.tuple_at { at.literal_bits = 0; }
+            }
+            ExecutableCompatibilityV1::current_v47(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v46() {
+            for site in self.image.prototypes.iter_mut().flat_map(|p| &mut p.send_sites) {
+                if let Some(at) = &mut site.tuple_at { at.literal_bits = 0; }
+            }
+            ExecutableCompatibilityV1::current_v46(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v44() {
             for site in self.image.prototypes.iter_mut().flat_map(|p| &mut p.send_sites) {
                 if let Some(at) = &mut site.tuple_at {
                     at.literal_bits = 0;

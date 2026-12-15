@@ -415,7 +415,10 @@ fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                 "({})",
                 elements
                     .iter()
-                    .map(|element| display_inner(context, registry, heap, element.ty, depth + 1))
+                    .map(|element| {
+                        let ty = display_inner(context, registry, heap, element.ty, depth + 1);
+                        element.label.as_ref().map_or_else(|| ty.clone(), |label| format!("{label}: {ty}"))
+                    })
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
@@ -636,7 +639,10 @@ fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                     "({})",
                     elements
                         .iter()
-                        .map(|element| display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: element.ty }, depth + 1))
+                        .map(|element| {
+                            let ty = display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: element.ty }, depth + 1);
+                            element.label.as_ref().map_or_else(|| ty.clone(), |label| format!("{label}: {ty}"))
+                        })
                         .collect::<Vec<_>>()
                         .join(", ")
                 ),

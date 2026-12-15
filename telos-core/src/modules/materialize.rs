@@ -542,12 +542,23 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
     // A Checked send's caller `Message` contract is a data construction like
     // any other: its bundle-local base handle must name the program pool, or
     // portable capture would resolve it against Universe pool 0.
+    for spec in lowering.actual_scalar_arguments.values_mut() {
+        for slot in spec.contributions.iter_mut() {
+            slot.recipe = slot.recipe.map(|recipe| remap_runtime_type_recipe(recipe, pool_id));
+        }
+    }
     for site in lowering.send_sites.values_mut().chain(lowering.bilateral_send_sites.values_mut()) {
         match site {
             crate::chunk::ExecutableSendSite::Proven {
                 caller_surface,
                 caller_contract,
+                actual_scalar_candidate,
             } => {
+                if let Some(candidate) = actual_scalar_candidate {
+                    for slot in Arc::make_mut(candidate).contributions.iter_mut() {
+                        slot.recipe = slot.recipe.map(|recipe| remap_runtime_type_recipe(recipe, pool_id));
+                    }
+                }
                 *caller_surface = caller_surface.map(|recipe| remap_data_construction_type_recipe(recipe, pool_id));
                 if let Some(contract) = caller_contract.as_mut() {
                     contract.arguments = remap_data_construction_type_recipe(contract.arguments, pool_id);

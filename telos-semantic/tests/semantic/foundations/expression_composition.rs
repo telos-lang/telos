@@ -1348,3 +1348,95 @@ class Probe {
     }
     fixture.assert_no_internal_incidents();
 }
+
+#[test]
+fn stable_tuple_module_rest_extensions_preserve_independent_lanes() {
+    let fixture = Fixture::new(r#"
+fn positional<*Ts>(*values: *Ts) -> Tuple<*Ts> { values }
+fn labeled<**Ls>(**values: **Ls) -> Tuple<**Ls> { values }
+fn complete<***Es>(***values: ***Es) -> Tuple<***Es> { values }
+fn prefer(*values: Int) -> Int { 0 }
+fn prefer(_ value: String) -> String { value }
+class Probe {
+    Self.run() -> Unit {
+        let p = positional(1, "a", true)
+        let l = labeled(name: #n, ready: true)
+        let c = complete(1, "a", name: #n, ready: true)
+        let ep = positional()
+        let el = labeled()
+        let ec = complete()
+        let exact = prefer("exact")
+        let rest = prefer(1, 2)
+    }
+}
+"#);
+    let body = fixture.callable("Probe", "run", DispatchSide::Class);
+    let snapshot = &fixture.analysis.snapshot;
+    assert!(!snapshot.has_errors(), "{:#?}", snapshot.diagnostics);
+    for (syntax, base, slots, p, l) in [
+        (r#"positional(1, "a", true)"#, "positional", 0, 3, 0),
+        ("labeled(name: #n, ready: true)", "labeled", 0, 0, 2),
+        (r#"complete(1, "a", name: #n, ready: true)"#, "complete", 0, 2, 2),
+        ("positional()", "positional", 0, 0, 0),
+        ("labeled()", "labeled", 0, 0, 0),
+        ("complete()", "complete", 0, 0, 0),
+    ] {
+        let expression = fixture.expression(body, syntax);
+        let selected = expression.callable.as_ref().unwrap_or_else(|| panic!("no selected module route: {syntax}: {expression:?}"));
+        assert_eq!(selected.selector, telos_common::selector::Selector::method(base, vec![telos_common::selector::SelectorSlot::Positional; slots]).unwrap());
+        let result = expression.knowledge.ty().unwrap_or_else(|| panic!("missing result: {syntax}: {expression:?}"));
+        if p + l == 0 {
+            assert_eq!(result, snapshot.store.unit(), "{syntax}");
+        } else {
+            let shape = snapshot.store.tuple_shape(result).unwrap_or_else(|| panic!("not a Tuple: {syntax}: {}", snapshot.store.format_type(result)));
+            assert_eq!(shape.positional_fixed.len(), p, "{syntax}");
+            assert_eq!(shape.labeled_fixed.len(), l, "{syntax}");
+        }
+    }
+    for (syntax, expected_slots, expected_type) in [(r#"prefer("exact")"#, 1, "String"), ("prefer(1, 2)", 0, "Int")] {
+        let expression = fixture.expression(body, syntax);
+        assert_eq!(expression.callable.as_ref().unwrap().selector.slots.len(), expected_slots);
+        assert_eq!(snapshot.store.format_type(expression.knowledge.ty().unwrap()), expected_type);
+    }
+    fixture.assert_no_internal_incidents();
+}
+
+#[test]
+fn stable_tuple_module_rest_pack_forwarding_specialization() {
+    let fixture = Fixture::new(r#"
+fn complete<***Es>(***values: ***Es) -> Tuple<***Es> { values }
+class Probe {
+    Self.replay<***Es>(_ value: Tuple<***Es>) -> Tuple<***Es> {
+        return complete(***value)
+    }
+    Self.mixed(_ p: (Int, String, Bool), _ l: (name: Symbol, ready: Bool)) -> (Int, String, name: Symbol, ready: Bool) {
+        return complete(*p.positionals[0..2], **l)
+    }
+}
+"#);
+    let snapshot = &fixture.analysis.snapshot;
+    assert!(!snapshot.has_errors(), "{:#?}", snapshot.diagnostics);
+    for (name, syntax) in [("replay", "complete(***value)"), ("mixed", "complete(*p.positionals[0..2], **l)")] {
+        let body = fixture.callable("Probe", name, DispatchSide::Class);
+        let expression = fixture.expression(body, syntax);
+        let selected = expression.callable.as_ref().expect("exact module callable");
+        assert_eq!(selected.selector, telos_common::selector::Selector::method("complete", []).unwrap());
+        let specialization = expression.call_specialization.as_ref().expect("checked generic specialization");
+        assert_eq!(&specialization.callable, selected);
+        let obligation = expression.checked_pack_arguments.as_ref().expect("mandatory pack obligation");
+        assert_eq!(&obligation.target, selected);
+        assert!(obligation.matches_producers(expression.id, expression.range, &body.expressions));
+        use telos_semantic::caller_contract::CheckedPackContributionKind as K;
+        if name == "replay" {
+            assert_eq!(obligation.contributions.len(), 1);
+            assert_eq!(obligation.contributions[0].kind, K::ExpandComplete);
+        } else {
+            assert_eq!(obligation.contributions.len(), 2);
+            assert_eq!(obligation.contributions[0].kind, K::ExpandPositionals);
+            assert_eq!(obligation.contributions[1].kind, K::ExpandLabels);
+        }
+        assert!(expression.knowledge.ty().is_some(), "{expression:?}");
+        assert!(expression.status.is_ready(), "{expression:?}");
+    }
+    fixture.assert_no_internal_incidents();
+}

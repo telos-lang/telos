@@ -1,0 +1,94 @@
+   Compiling proc-macro2 v1.0.95
+   Compiling unicode-ident v1.0.18
+   Compiling serde_core v1.0.228
+   Compiling thiserror v2.0.12
+   Compiling serde v1.0.228
+   Compiling autocfg v1.5.0
+   Compiling shlex v1.3.0
+   Compiling zmij v1.0.23
+   Compiling cc v1.2.32
+   Compiling blake3 v1.8.7
+   Compiling serde_json v1.0.150
+   Compiling num-traits v0.2.19
+   Compiling quote v1.0.40
+   Compiling syn v2.0.104
+   Compiling cfg-if v1.0.4
+   Compiling constant_time_eq v0.4.2
+   Compiling arrayvec v0.7.8
+   Compiling libc v0.2.174
+   Compiling thiserror-impl v2.0.12
+   Compiling serde_derive v1.0.228
+   Compiling telos-type-meta-derive v0.1.0 (/private/tmp/telos-B-stage-rRD0e5/source/telos-type-meta-derive)
+   Compiling hashbrown v0.15.4
+   Compiling version_check v0.9.5
+   Compiling equivalent v1.0.2
+    Checking num-integer v0.1.46
+   Compiling indexmap v2.10.0
+   Compiling toml_write v0.1.2
+   Compiling itoa v1.0.18
+    Checking memchr v2.7.5
+   Compiling winnow v0.7.15
+    Checking utf8parse v0.2.2
+    Checking anstyle-parse v0.2.7
+   Compiling num-bigint v0.4.8
+    Checking colorchoice v1.0.4
+    Checking anstyle v1.0.11
+    Checking is_terminal_polyfill v1.70.1
+    Checking anstyle-query v1.1.3
+    Checking anstream v0.6.19
+   Compiling heck v0.5.0
+    Checking typenum v1.20.1
+    Checking strsim v0.11.1
+   Compiling bitflags v2.9.1
+    Checking clap_lex v0.7.5
+    Checking bitmaps v2.1.0
+   Compiling clap_derive v4.5.41
+    Checking clap_builder v4.5.42
+   Compiling im v15.1.0
+    Checking rand_core v0.6.4
+   Compiling getrandom v0.3.3
+   Compiling rustix v1.0.8
+    Checking once_cell v1.21.4
+   Compiling linkme-impl v0.3.37
+    Checking rand_xoshiro v0.6.0
+    Checking sized-chunks v0.6.5
+    Checking errno v0.3.13
+    Checking semver v1.0.28
+   Compiling slotmap v1.1.1
+   Compiling syn v3.0.3
+    Checking unicode-width v0.2.1
+   Compiling linkme v0.3.37
+    Checking tracing-core v0.1.34
+   Compiling tracing-attributes v0.1.30
+    Checking fastrand v2.4.1
+   Compiling telos-common v0.1.0 (/private/tmp/telos-B-stage-rRD0e5/source/telos-common)
+    Checking telos-ast v0.1.0 (/private/tmp/telos-B-stage-rRD0e5/source/telos-ast)
+    Checking telos-native-meta v0.1.0 (/private/tmp/telos-B-stage-rRD0e5/source/telos-native-meta)
+   Compiling telos-native-decl v0.1.0 (/private/tmp/telos-B-stage-rRD0e5/source/telos-native-decl)
+    Checking telos-native-surface v0.1.0 (/private/tmp/telos-B-stage-rRD0e5/source/telos-native-surface)
+    Checking telos-doc v0.1.0 (/private/tmp/telos-B-stage-rRD0e5/source/telos-doc)
+   Compiling telos-type-syntax v0.1.0 (/private/tmp/telos-B-stage-rRD0e5/source/telos-type-syntax)
+    Checking log v0.4.27
+    Checking jiff-core v0.1.1
+    Checking pin-project-lite v0.2.16
+    Checking jiff-tzdb v0.1.8
+   Compiling telos-native-macros v0.1.0 (/private/tmp/telos-B-stage-rRD0e5/source/telos-native-macros)
+    Checking jiff v0.2.37
+    Checking mio v1.0.4
+    Checking fs2 v0.4.3
+    Checking ryu v1.0.23
+    Checking clap v4.5.42
+    Checking telos-type-meta v0.1.0 (/private/tmp/telos-B-stage-rRD0e5/source/telos-type-meta)
+    Checking toml_datetime v0.6.11
+   Compiling serde_spanned v0.6.9
+   Compiling toml_edit v0.22.27
+    Checking telos-diagnostics v0.1.0 (/private/tmp/telos-B-stage-rRD0e5/source/telos-diagnostics)
+    Checking tempfile v3.23.0
+    Checking toml v0.8.23
+    Checking tracing v0.1.41
+    Checking telos-compiler-artifact v0.1.0 (/private/tmp/telos-B-stage-rRD0e5/source/telos-compiler-artifact)
+   Compiling telos-modules v0.1.0 (/private/tmp/telos-B-stage-rRD0e5/source/telos-modules)
+    Checking telos-semantic v0.1.0 (/private/tmp/telos-B-stage-rRD0e5/source/telos-semantic)
+   Compiling telos-producer-fingerprint v0.1.0 (/private/tmp/telos-B-stage-rRD0e5/source/telos-producer-fingerprint)
+    Checking telos-core v0.1.0 (/private/tmp/telos-B-stage-rRD0e5/source/telos-core)
+    Finished `dev` profile [unoptimized] target(s) in 1m 47s

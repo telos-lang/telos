@@ -117,6 +117,7 @@ pub fn project_callable_prototype(
         portable_case_metadata_owner: _,
         // Captured as the prototype owner.
         tuple_projection_owner: _,
+        scalar_argument_owner: _,
         // Compile-time lexical hint; reconstructed from the prototype owner on load.
         tuple_lexical_block: _,
         executable_semantics,

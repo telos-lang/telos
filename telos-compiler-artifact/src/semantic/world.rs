@@ -2642,6 +2642,81 @@ impl Wire for CallableTupleAtRowsV1 {
     }
 }
 
+/// Owner-local actual scalar operands, not an admitted parameter contract.
+/// These rows are semantic candidates; executable consumption requires
+/// separate instruction-level producer and label authentication.
+record!(CallableActualScalarArgumentV1 {
+    producer: u32,
+    label: Option<Box<str>>,
+    ty: Option<ArtifactTypeId>,
+});
+
+record!(CallableActualScalarArgumentsV1 {
+    expression: u32,
+    target: StableCallableRef,
+    contributions: Vec<CallableActualScalarArgumentV1>,
+});
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct CallableActualScalarArgumentRowsV1(pub Vec<CallableActualScalarArgumentsV1>);
+
+impl Wire for CallableActualScalarArgumentRowsV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        if out.legacy_pre_v70_world {
+            if !self.0.is_empty() {
+                return Err(invalid("pre-V70 world cannot encode actual scalar argument evidence"));
+            }
+            return Ok(());
+        }
+        self.0.write(out)
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        if input.semantic_world_schema.is_some_and(|schema| schema < SEMANTIC_WORLD_SCHEMA_V70) {
+            return Ok(Self::default());
+        }
+        Ok(Self(Vec::<CallableActualScalarArgumentsV1>::read(input)?))
+    }
+}
+
+/// V73 records the mandatory source call census separately from optional
+/// scalar type candidates. These are body-local checked operand identities.
+tagged!(CallableCheckedPackContributionKindV1 {
+    0 => Positional,
+    1 => Labeled { label: Box<str> },
+    2 => ExpandPositionals,
+    3 => ExpandLabels,
+    4 => ExpandComplete,
+});
+record!(CallableCheckedPackContributionV1 {
+    producer: u32,
+    kind: CallableCheckedPackContributionKindV1,
+});
+record!(CallableCheckedPackArgumentsV1 {
+    expression: u32,
+    target: StableCallableRef,
+    contributions: Vec<CallableCheckedPackContributionV1>,
+});
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct CallableCheckedPackArgumentRowsV1(pub Vec<CallableCheckedPackArgumentsV1>);
+impl Wire for CallableCheckedPackArgumentRowsV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        if out.legacy_pre_v73_world {
+            if !self.0.is_empty() {
+                return Err(invalid("pre-V73 world cannot encode checked pack obligations"));
+            }
+            return Ok(());
+        }
+        self.0.write(out)
+    }
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        if input.semantic_world_schema.is_some_and(|schema| schema < SEMANTIC_WORLD_SCHEMA_V73) {
+            return Ok(Self::default());
+        }
+        Ok(Self(Vec::<CallableCheckedPackArgumentsV1>::read(input)?))
+    }
+}
+
 record!(CallableAnalysisRecordV2 {
     callable: StableCallableRef,
     body_source_owner: Option<CallableAnalysisSourceOwnerV1>,
@@ -2683,6 +2758,8 @@ record!(CallableAnalysisRecordV2 {
     static_applications: CallableStaticApplicationRowsV1,
     tuple_constructions: CallableTupleConstructionRowsV1,
     tuple_at: CallableTupleAtRowsV1,
+    actual_scalar_arguments: CallableActualScalarArgumentRowsV1,
+    checked_pack_arguments: CallableCheckedPackArgumentRowsV1,
 });
 
 impl CallableAnalysisRecordV2 {
@@ -2730,6 +2807,8 @@ impl CallableAnalysisRecordV2 {
             static_applications: CallableStaticApplicationRowsV1::default(),
             tuple_constructions: CallableTupleConstructionRowsV1::default(),
             tuple_at: CallableTupleAtRowsV1::default(),
+            actual_scalar_arguments: CallableActualScalarArgumentRowsV1::default(),
+            checked_pack_arguments: CallableCheckedPackArgumentRowsV1::default(),
         }
     }
 
@@ -3805,6 +3884,8 @@ pub(super) struct CallableAnalysisValidationView<'a> {
     pub(super) static_applications: &'a [CallableStaticApplicationV1],
     pub(super) tuple_constructions: &'a [CallableTupleConstructionV1],
     pub(super) tuple_at: &'a [CallableTupleAtV1],
+    pub(super) actual_scalar_arguments: &'a [CallableActualScalarArgumentsV1],
+    pub(super) checked_pack_arguments: &'a [CallableCheckedPackArgumentsV1],
     pub(super) conformance_evidence: &'a [CallableConformanceEvidenceNodeV1],
     pub(super) bindings: &'a [CallableBindingRowV1],
     pub(super) for_iteration_lanes: &'a [CallableForIterationLaneV1],
@@ -3847,6 +3928,8 @@ impl<'a> From<&'a CallableAnalysisRecordV1> for CallableAnalysisValidationView<'
             static_applications: &[],
             tuple_constructions: &[],
             tuple_at: &[],
+            actual_scalar_arguments: &[],
+            checked_pack_arguments: &[],
             conformance_evidence: &record.conformance_evidence,
             bindings: &record.bindings,
             for_iteration_lanes: &record.for_iteration_lanes,
@@ -3891,6 +3974,8 @@ impl<'a> From<&'a CallableAnalysisRecordV2> for CallableAnalysisValidationView<'
             static_applications: &record.static_applications.0,
             tuple_constructions: &record.tuple_constructions.0,
             tuple_at: &record.tuple_at.0,
+            actual_scalar_arguments: &record.actual_scalar_arguments.0,
+            checked_pack_arguments: &record.checked_pack_arguments.0,
             conformance_evidence: &record.conformance_evidence,
             bindings: &record.bindings,
             for_iteration_lanes: &record.for_iteration_lanes,
@@ -4402,6 +4487,8 @@ impl SemanticWorldValidationView<'_> {
             validate_callable_static_applications(self, analysis, limits)?;
             validate_callable_tuple_constructions(self, analysis, limits)?;
             validate_callable_tuple_at(self, analysis, limits)?;
+            validate_callable_actual_scalar_arguments(self, analysis, limits)?;
+            validate_callable_checked_pack_arguments(analysis, limits)?;
             if analysis.case_trait_dispatches.len() > limits.max_semantic_entries_per_family
                 || analysis.case_trait_dispatches.windows(2).any(|pair| pair[0].expression >= pair[1].expression)
             {
@@ -6581,7 +6668,14 @@ pub const SEMANTIC_WORLD_SCHEMA_V67: u32 = 67;
 pub const SEMANTIC_WORLD_SCHEMA_V68: u32 = 68;
 /// Retires proper `Pack` identities and `Tuple::Entries` (`TM28`/`SV5`/`V69`/`V45`/`ABI21`).
 pub const SEMANTIC_WORLD_SCHEMA_V69: u32 = 69;
-pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V69;
+/// Owner-local actual scalar argument candidates for rest invocation.
+pub const SEMANTIC_WORLD_SCHEMA_V70: u32 = 70;
+/// Native Range leaf values in the ordinary static-value graph.
+pub const SEMANTIC_WORLD_SCHEMA_V71: u32 = 71;
+/// Authenticated whole-module-constant Range slice candidates.
+pub const SEMANTIC_WORLD_SCHEMA_V72: u32 = 72;
+pub const SEMANTIC_WORLD_SCHEMA_V73: u32 = 73;
+pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V73;
 
 /// The container directory and section decoder must accept the same versions.
 /// Field-level feature gates use their introduction version, not an exhaustive
@@ -6739,6 +6833,8 @@ impl SemanticWorldV4 {
         let mut out = BinaryWriter::new();
         out.legacy_pre_v58_world = true;
         out.legacy_v60_world = true;
+        out.legacy_pre_v70_world = true;
+        out.legacy_pre_v73_world = true;
         out.write_u32(SEMANTIC_WORLD_SCHEMA_V17);
         self.type_graph.write(&mut out)?;
         self.structural_contracts.write_legacy_pre_v21(&mut out)?;
@@ -6774,6 +6870,8 @@ impl SemanticWorldV4 {
         let mut out = BinaryWriter::new();
         out.legacy_pre_v58_world = schema < SEMANTIC_WORLD_SCHEMA_V58;
         out.legacy_v60_world = schema <= SEMANTIC_WORLD_SCHEMA_V60;
+        out.legacy_pre_v70_world = schema < SEMANTIC_WORLD_SCHEMA_V70;
+        out.legacy_pre_v73_world = schema < SEMANTIC_WORLD_SCHEMA_V73;
         out.write_u32(schema);
         self.write(&mut out)?;
         Ok(out.into_vec())
@@ -6788,6 +6886,8 @@ impl SemanticWorldV4 {
         self.structural_contracts.validate_current_algebraic_static_capability_coverage()?;
         let mut out = BinaryWriter::new();
         out.legacy_v60_world = true;
+        out.legacy_pre_v70_world = true;
+        out.legacy_pre_v73_world = true;
         out.write_u32(SEMANTIC_WORLD_SCHEMA_V60);
         self.write(&mut out)?;
         Ok(out.into_vec())
@@ -7732,6 +7832,120 @@ fn validate_callable_tuple_at(
                 }
             }
             _ => return Err(invalid("Tuple at result classification or Option payload is invalid")),
+        }
+    }
+    Ok(())
+}
+
+fn validate_callable_checked_pack_arguments(
+    analysis: CallableAnalysisValidationView<'_>,
+    limits: &ValidationLimits,
+) -> Result<(), ArtifactError> {
+    use CallableCheckedPackContributionKindV1 as K;
+    let rows = analysis.checked_pack_arguments;
+    if rows.len() > limits.max_semantic_entries_per_family
+        || rows.windows(2).any(|pair| pair[0].expression >= pair[1].expression)
+    { return Err(invalid("checked pack obligations are not canonical")); }
+    let checked = |ordinal: u32| -> Result<&CallableExpressionRowV1, ArtifactError> {
+        let expression = analysis.expressions.get(ordinal as usize)
+            .ok_or_else(|| invalid("checked pack obligation references absent expression"))?;
+        if expression.ordinal != ordinal
+            || !matches!(expression.status, CallableExpressionStatusV1::Ready)
+            || !matches!(expression.causal_invalidity, CallableCausalInvalidityV1::Clean)
+            || !matches!(expression.knowledge, TypeKnowledgeV1::Known { .. })
+        { return Err(invalid("checked pack obligation expression is not ready, clean and typed")); }
+        Ok(expression)
+    };
+    for row in rows {
+        let call = checked(row.expression)?;
+        if call.callable.as_ref() != Some(&row.target)
+            || !matches!(&call.call_specialization, Some(spec) if spec.callable == row.target && spec.bindings.len() == 1 && spec.conformances.is_empty())
+            || !matches!(&row.target.owner, StableCallableOwnerRef::Declaration(owner) if owner.is_module_behavior())
+            || row.contributions.len() > limits.max_semantic_entries_per_family
+        { return Err(invalid("checked pack call specialization disagrees")); }
+        let mut previous_end = call.range.start;
+        let mut labels = std::collections::BTreeSet::new();
+        let mut expansion = false;
+        for slot in &row.contributions {
+            let producer = checked(slot.producer)?;
+            if slot.producer == row.expression || producer.range.start < previous_end
+                || producer.range.start >= producer.range.end || producer.range.end > call.range.end
+                || producer.range == call.range
+            { return Err(invalid("checked pack contribution order or containment disagrees")); }
+            previous_end = producer.range.end;
+            match &slot.kind {
+                K::Labeled { label } if label.is_empty() || label.len() > limits.max_string_bytes || !labels.insert(label.as_ref()) =>
+                    return Err(invalid("checked pack label is invalid or duplicated")),
+                K::ExpandPositionals | K::ExpandLabels | K::ExpandComplete => expansion = true,
+                _ => {}
+            }
+        }
+        if !expansion { return Err(invalid("checked pack obligation has no expansion")); }
+    }
+    Ok(())
+}
+
+fn validate_callable_actual_scalar_arguments(
+    world: &SemanticWorldValidationView<'_>,
+    analysis: CallableAnalysisValidationView<'_>,
+    limits: &ValidationLimits,
+) -> Result<(), ArtifactError> {
+    use crate::semantic::type_store::KindV1;
+    let rows = analysis.actual_scalar_arguments;
+    if rows.len() > limits.max_semantic_entries_per_family
+        || rows.windows(2).any(|pair| pair[0].expression >= pair[1].expression)
+    {
+        return Err(invalid("actual scalar argument rows are not canonical"));
+    }
+    let checked = |ordinal: u32| -> Result<&CallableExpressionRowV1, ArtifactError> {
+        let row = analysis.expressions.get(ordinal as usize)
+            .ok_or_else(|| invalid("actual scalar argument references absent expression"))?;
+        if row.ordinal != ordinal
+            || !matches!(row.status, CallableExpressionStatusV1::Ready)
+            || !matches!(row.causal_invalidity, CallableCausalInvalidityV1::Clean)
+        {
+            return Err(invalid("actual scalar argument expression is not ready and clean"));
+        }
+        Ok(row)
+    };
+    for row in rows {
+        let call = checked(row.expression)?;
+        if call.callable.as_ref() != Some(&row.target)
+            || row.contributions.len() > limits.max_semantic_entries_per_family
+        {
+            return Err(invalid("actual scalar argument call target or census disagrees"));
+        }
+        let mut previous_end = call.range.start;
+        let mut saw_label = false;
+        let mut labels = std::collections::BTreeSet::new();
+        for slot in &row.contributions {
+            let producer = checked(slot.producer)?;
+            // Nonempty disjoint source intervals also exclude duplicate producers.
+            if slot.producer == row.expression
+                || producer.range.start < previous_end
+                || producer.range.start >= producer.range.end
+                || producer.range.end > call.range.end
+                || producer.range == call.range
+            {
+                return Err(invalid("actual scalar argument producer order or containment disagrees"));
+            }
+            previous_end = producer.range.end;
+            if let Some(label) = &slot.label {
+                saw_label = true;
+                if label.is_empty() || label.len() > limits.max_string_bytes || !labels.insert(label.as_ref()) {
+                    return Err(invalid("actual scalar argument label is invalid or duplicated"));
+                }
+            } else if saw_label {
+                return Err(invalid("actual scalar positional contribution follows labeled lane"));
+            }
+            if let Some(ty) = slot.ty {
+                if !matches!(&producer.knowledge, TypeKnowledgeV1::Known { ty: actual, .. } if *actual == ty)
+                    || !world.type_graph.types.get(ty.0 as usize)
+                        .is_some_and(|entry| matches!(world.type_graph.kinds.get(entry.kind.0 as usize), Some(KindV1::Type)))
+                {
+                    return Err(invalid("actual scalar argument type disagrees with checked producer"));
+                }
+            }
         }
     }
     Ok(())

@@ -153,6 +153,10 @@ pub struct ExpressionAnalysis {
     pub call_boundary: Option<crate::caller_contract::CallBoundaryAnalysis>,
     /// The receiver surface proved at the source send, before runtime dispatch.
     pub caller_surface: Option<TypeId>,
+    /// Checked scalar argument candidates, separate from the admitted contract.
+    pub actual_scalar_arguments: Option<Arc<crate::caller_contract::ActualScalarArguments>>,
+    /// Mandatory checked pack call contribution census.
+    pub checked_pack_arguments: Option<Arc<crate::caller_contract::CheckedPackArguments>>,
     /// Checked semantic lookup evidence, not an executable result contract.
     /// The ordinary result remains broad until native authority is admitted.
     pub tuple_at_source_observation: Option<Arc<crate::core_surface::tuple_calls::TupleAtSourceObservation>>,
@@ -188,6 +192,8 @@ impl ExpressionAnalysis {
             binding_write: None,
             call_boundary: None,
             caller_surface: None,
+            actual_scalar_arguments: None,
+            checked_pack_arguments: None,
             tuple_at_source_observation: None,
         }
     }
@@ -221,6 +227,8 @@ impl ExpressionAnalysis {
             binding_write: None,
             call_boundary: None,
             caller_surface: None,
+            actual_scalar_arguments: None,
+            checked_pack_arguments: None,
             tuple_at_source_observation: None,
         }
     }

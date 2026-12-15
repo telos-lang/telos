@@ -506,6 +506,9 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
         // `LargeInt` holds an arbitrary-precision integer, no `Value` handles.
         Object::LargeInt(_) => {}
         Object::PackBuilder(builder) => {
+            if let Some(source) = builder.complete_tuple_source() {
+                trace_value(source.value, push);
+            }
             for value in builder.positionals().iter().chain(builder.labeled_values()) {
                 trace_value(*value, push);
             }

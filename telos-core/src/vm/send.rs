@@ -1966,6 +1966,21 @@ impl VM {
         send_site: Option<crate::chunk::ExecutableSendSite>,
         capture: DispatchWorldCapture,
     ) -> VmDriveResult<CallOutcome> {
+        self.dispatch_shape_at_as_in_world_with_tuple_source(receiver_idx, selector, layout, source_range, caller_authority, send_site, capture, None)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn dispatch_shape_at_as_in_world_with_tuple_source(
+        &mut self,
+        receiver_idx: usize,
+        selector: Symbol,
+        layout: InvocationLayout,
+        source_range: SourceRange,
+        caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
+        send_site: Option<crate::chunk::ExecutableSendSite>,
+        capture: DispatchWorldCapture,
+        complete_tuple_source: Option<crate::heap::CompleteTupleSource>,
+    ) -> VmDriveResult<CallOutcome> {
         layout.validate_window(receiver_idx, self.stack.len())?;
         let receiver = self.stack[receiver_idx];
         let receiver_class = receiver.class(self);
@@ -2001,16 +2016,12 @@ impl VM {
                 None
             };
             if let Some(binding) = rest {
-                self.activate_rest_world_binding_as_at_site(
-                    &receiver,
-                    &binding,
-                    receiver_idx,
-                    layout.structural_positionals(),
-                    layout.labels(),
-                    selector,
-                    source_range,
-                    caller_authority,
-                    send_site,
+                self.activate_rest_world_binding_as_with_environment_and_source(
+                    &receiver, &binding, receiver_idx, layout.structural_positionals(), layout.labels(),
+                    selector, source_range, caller_authority,
+                    crate::typing::RuntimeTypeEnvironmentId::EMPTY,
+                    crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+                    send_site, complete_tuple_source,
                 )?;
             } else {
                 self.forward_does_not_understand_with_site_in_world(receiver_idx, selector, source_range, caller_authority, send_site, &capture)?;

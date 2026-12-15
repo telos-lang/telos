@@ -3472,11 +3472,32 @@ fn hash_expression_analysis(
         binding_write,
         call_boundary,
         caller_surface,
+        actual_scalar_arguments,
+        checked_pack_arguments,
         tuple_at_source_observation,
     } = expression;
     expression_id.hash(hasher);
     hash_call_boundary(call_boundary.as_ref(), identity, hasher);
     caller_surface.map(|surface| identity.ty(surface)).hash(hasher);
+    if let Some(shape) = actual_scalar_arguments {
+        "actual-scalar-arguments-v1".hash(hasher);
+        shape.target.hash(hasher);
+        shape.contributions.len().hash(hasher);
+        for slot in shape.contributions.iter() {
+            slot.producer.local.hash(hasher);
+            slot.label.hash(hasher);
+            slot.ty.map(|ty| identity.ty(ty)).hash(hasher);
+        }
+    }
+    if let Some(shape) = checked_pack_arguments {
+        "checked-pack-arguments-v1".hash(hasher);
+        shape.target.hash(hasher);
+        shape.contributions.len().hash(hasher);
+        for slot in &shape.contributions {
+            slot.producer.local.hash(hasher);
+            slot.kind.hash(hasher);
+        }
+    }
     bottom_intrinsic.hash(hasher);
     hash_bilateral_dispatch(bilateral_dispatch.as_deref(), identity, hasher);
     hash_type_knowledge(knowledge, false, identity, hasher);
