@@ -1,0 +1,21 @@
+    Finished `test` profile [unoptimized] target(s) in 0.11s
+     Running unittests src/lib.rs (../interception-isolated/target/debug/deps/telos_core-6f7bb476cf206c7e)
+
+running 1 test
+test modules::canonical_universe::tests::canonical_universe_program_is_process_singleton ... FAILED
+
+failures:
+
+---- modules::canonical_universe::tests::canonical_universe_program_is_process_singleton stdout ----
+
+thread 'modules::canonical_universe::tests::canonical_universe_program_is_process_singleton' (823168) panicked at telos-core/src/modules/canonical_universe.rs:936:50:
+canonical Universe compiler product: SemanticAnalysisFailed(Blocked(UnknownType(InferenceBlocked)))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    modules::canonical_universe::tests::canonical_universe_program_is_process_singleton
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 770 filtered out; finished in 8.12s
+
+error: test failed, to rerun pass `-p telos-core --lib`
