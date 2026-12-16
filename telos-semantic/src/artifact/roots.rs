@@ -2126,6 +2126,7 @@ fn register_static_value_type_roots(
         | StaticValueData::Char(_)
         | StaticValueData::Int(_)
         | StaticValueData::Float(_)
+        | StaticValueData::Range(_)
         | StaticValueData::String(_)
         | StaticValueData::Symbol(_)
         | StaticValueData::SelectorPattern(_) => {}

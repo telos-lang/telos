@@ -989,11 +989,12 @@ enum Work<'a> {
     PopOperationalStatement,
     PushUnit,
     FinishTuple(usize),
-    FinishStaticTupleSlice {
+    FinishRange {
         has_lower: bool,
         has_upper: bool,
         inclusive: bool,
     },
+    FinishStaticTupleSlice,
     FinishStaticTupleLookup {
         operation: crate::core_surface::tuple_calls::CanonicalTupleCallOperation,
         option_result: Option<TypeId>,
@@ -2559,20 +2560,8 @@ impl<'a> StaticEvaluator<'a> {
         let op = obs.contract().operation();
         match op {
             Op::RangeSlice => {
-                let Expr::Range(range_expr) = arg else {
-                    return Ok(false);
-                };
-                work.push(Work::FinishStaticTupleSlice {
-                    has_lower: range_expr.lower.is_some(),
-                    has_upper: range_expr.upper.is_some(),
-                    inclusive: range_expr.upper_inclusive,
-                });
-                if let Some(upper) = &range_expr.upper {
-                    work.push(Work::Evaluate(upper));
-                }
-                if let Some(lower) = &range_expr.lower {
-                    work.push(Work::Evaluate(lower));
-                }
+                work.push(Work::FinishStaticTupleSlice);
+                work.push(Work::Evaluate(arg));
                 work.push(Work::Evaluate(receiver));
                 Ok(true)
             }
@@ -4248,6 +4237,22 @@ impl<'a> StaticEvaluator<'a> {
                             work.push(Work::StoreAssignment(binding));
                             work.push(Work::EvaluateInLane(&assignment.value, SourceEvalLane::Value));
                         }
+                        Expr::Range(range_expr) => {
+                            if range_expr.upper_inclusive && range_expr.upper.is_none() {
+                                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                            }
+                            work.push(Work::FinishRange {
+                                has_lower: range_expr.lower.is_some(),
+                                has_upper: range_expr.upper.is_some(),
+                                inclusive: range_expr.upper_inclusive,
+                            });
+                            if let Some(upper) = &range_expr.upper {
+                                work.push(Work::Evaluate(upper));
+                            }
+                            if let Some(lower) = &range_expr.lower {
+                                work.push(Work::Evaluate(lower));
+                            }
+                        }
                         Expr::TupleLiteral(tuple) => {
                             let expression = self.expression_id(tuple.range)?;
                             let construction = self
@@ -5265,7 +5270,7 @@ impl<'a> StaticEvaluator<'a> {
                     let elements = stack.split_off(start);
                     stack.push(self.values.intern_tuple(elements).map_err(Stop::from)?);
                 }
-                Work::FinishStaticTupleSlice {
+                Work::FinishRange {
                     has_lower,
                     has_upper,
                     inclusive,
@@ -5283,7 +5288,23 @@ impl<'a> StaticEvaluator<'a> {
                     } else {
                         None
                     };
+                    let range = telos_type_meta::range_value::StaticRange::try_new(
+                        lower.map(|val| static_range_bound(&self.values, val)).transpose()?,
+                        upper.map(|val| static_range_bound(&self.values, val)).transpose()?,
+                        inclusive,
+                    )
+                    .map_err(|_| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    self.charge_value_size(crate::static_eval::value_cost::range_shallow_bytes(&range))?;
+                    let val = self.values.intern_range(range);
+                    stack.push(val);
+                }
+                Work::FinishStaticTupleSlice => {
+                    let range_val = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                     let receiver = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    let range = match self.values.get(range_val).map_err(Stop::from)? {
+                        StaticValueData::Range(range) => (**range).clone(),
+                        _ => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+                    };
                     let (pos_len, lab_len) = match *self.values.get(receiver).map_err(Stop::from)? {
                         StaticValueData::Unit => (0usize, 0usize),
                         StaticValueData::Tuple(id) => {
@@ -5293,14 +5314,8 @@ impl<'a> StaticEvaluator<'a> {
                         _ => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
                     };
                     let size = pos_len + lab_len;
-                    let start = match lower {
-                        Some(val) => static_range_bound_coord(&self.values, val, size, false)?,
-                        None => 0,
-                    };
-                    let end = match upper {
-                        Some(val) => static_range_bound_coord(&self.values, val, size, inclusive)?,
-                        None => size,
-                    };
+                    let (start, end) = range.raw_slice_bounds(size)
+                        .map_err(|_| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                     let end = end.max(start);
                     let pos_start = start.min(pos_len) as u32;
                     let pos_end = end.min(pos_len) as u32;
@@ -10730,39 +10745,14 @@ fn decide_const_native_type_relation(
     }
 }
 
-fn static_range_bound_coord(store: &StaticValueStore, value: StaticValueRef, size: usize, inclusive: bool) -> Result<usize, Stop> {
-    use num_bigint::{BigInt, Sign};
-    let data = store.get(value).map_err(Stop::from)?;
-    let bigint = match data {
-        StaticValueData::Int(int) => int.to_bigint(),
-        StaticValueData::Float(f) => {
-            let f = f.to_f64();
-            if !f.is_finite() || f.fract() != 0.0 {
-                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
-            }
-            format!("{f:.0}")
-                .parse::<BigInt>()
-                .map_err(|_| Stop::invalid(StaticEvalError::UnsupportedExpression))?
-        }
-        _ => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
-    };
-    let size_bi = BigInt::from(size);
-    let extra = BigInt::from(u8::from(inclusive));
-    let adjusted = if bigint.sign() == Sign::Minus {
-        let neg_size = -&size_bi;
-        if bigint < neg_size {
-            return Ok(0);
-        }
-        &size_bi + &bigint + &extra
-    } else {
-        &bigint + &extra
-    };
-    if adjusted >= size_bi {
-        Ok(size)
-    } else if adjusted.sign() == Sign::Minus {
-        Ok(0)
-    } else {
-        Ok(usize::try_from(&adjusted).unwrap_or(size))
+/// Preserve the evaluated numeric endpoint's representation. Slice validity
+/// is established separately by the canonical Range payload.
+fn static_range_bound(store: &StaticValueStore, value: StaticValueRef) -> Result<telos_type_meta::range_value::StaticRangeBound, Stop> {
+    use telos_type_meta::range_value::StaticRangeBound;
+    match store.get(value).map_err(Stop::from)? {
+        StaticValueData::Int(int) => Ok(StaticRangeBound::Int(int.clone())),
+        StaticValueData::Float(float) => Ok(StaticRangeBound::FloatBits(float.bits())),
+        _ => Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
     }
 }
 

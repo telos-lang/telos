@@ -3144,6 +3144,7 @@ fn require_ground_static_value(
         | StaticValueNode::Char(_)
         | StaticValueNode::Int(_)
         | StaticValueNode::FloatBits(_)
+        | StaticValueNode::Range(_)
         | StaticValueNode::String(_)
         | StaticValueNode::Symbol(_)
         | StaticValueNode::SelectorPattern(_) => {}

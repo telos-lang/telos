@@ -654,6 +654,10 @@ impl<'store> PortableIdentity<'store> {
                 4u8.hash(&mut hasher);
                 value.hash(&mut hasher);
             }
+            StaticValueData::Range(value) => {
+                18u8.hash(&mut hasher);
+                value.hash(&mut hasher);
+            }
             StaticValueData::String(sid) => match self.store.values().get_string(*sid) {
                 Some(text) => {
                     5u8.hash(&mut hasher);

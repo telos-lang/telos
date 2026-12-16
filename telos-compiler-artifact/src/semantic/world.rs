@@ -6872,6 +6872,9 @@ impl SemanticWorldV4 {
     /// `class_instantiations`).
     #[doc(hidden)]
     pub fn encode_legacy_v17_fixture(&self) -> Result<Vec<u8>, ArtifactError> {
+        if self.static_values.uses_range() || self.type_graph.values.uses_range() {
+            return Err(invalid("native Range requires semantic world schema V71"));
+        }
         let mut out = BinaryWriter::new();
         out.legacy_pre_v58_world = true;
         out.legacy_v60_world = true;
@@ -6910,6 +6913,9 @@ impl SemanticWorldV4 {
     /// when `schema < SEMANTIC_WORLD_SCHEMA_V58`.
     #[doc(hidden)]
     pub fn encode_for_legacy_schema_fixture(&self, schema: u32) -> Result<Vec<u8>, ArtifactError> {
+        if schema < SEMANTIC_WORLD_SCHEMA_V71 && (self.static_values.uses_range() || self.type_graph.values.uses_range()) {
+            return Err(invalid("native Range requires semantic world schema V71"));
+        }
         let mut out = BinaryWriter::new();
         out.legacy_pre_v58_world = schema < SEMANTIC_WORLD_SCHEMA_V58;
         out.legacy_v60_world = schema <= SEMANTIC_WORLD_SCHEMA_V60;
@@ -6925,6 +6931,9 @@ impl SemanticWorldV4 {
     /// silently discard any V61 authority.
     #[doc(hidden)]
     pub fn encode_v60_without_tuple_at(&self) -> Result<Vec<u8>, ArtifactError> {
+        if self.static_values.uses_range() || self.type_graph.values.uses_range() {
+            return Err(invalid("native Range requires semantic world schema V71"));
+        }
         self.validate(&ValidationLimits::default())?;
         self.structural_contracts.validate_current_hierarchy_policy_coverage()?;
         self.structural_contracts.validate_current_algebraic_static_capability_coverage()?;
@@ -6984,6 +6993,9 @@ impl SemanticWorldV4 {
             }
             input.semantic_world_schema = Some(schema);
             let mut world = Self::read(&mut input)?;
+            if schema < SEMANTIC_WORLD_SCHEMA_V71 && (world.static_values.uses_range() || world.type_graph.values.uses_range()) {
+                return Err(invalid("native Range requires semantic world schema V71"));
+            }
             if schema < SEMANTIC_WORLD_SCHEMA_V62
                 && world.callable_analyses.iter().any(|a| {
                     a.tuple_at

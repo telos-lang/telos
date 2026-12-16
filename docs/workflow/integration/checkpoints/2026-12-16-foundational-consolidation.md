@@ -44,3 +44,7 @@ Debug only, configured Rust flags and sccache, reuse stopped interception target
 ## Final focused semantic qualification
 
 On the combined 0e59f18a0 source: semantic V74 producer evidence round trip 1/1, unavailable pattern subject 1/1, algebraic realization group 3/3. All 5 focused semantic tests passed. Combined fresh focused test count: 92 passed (59 executable codec + 5 Range kernel + 23 runtime/P7/VM + 5 semantic), 2 timing pilots ignored, canonical singleton 1 failed. Counts are for the named focused suites, not full workspace regression. Canonical bootstrap remains a blocking gate. No promotion or production Universe ratification.
+
+## Range value and metadata tranche
+
+Recovered the already staged-in-source, uncommitted SV6/TM29 integration at 3fc5b6679; reviewed the tracked delta and preserved its existing receipts. Ordinary Range leaf export/import, allocation metering, exact payload and native materialization are implemented; paired type values and unsupported attribute/surface descriptors reject Range. Static evaluator now evaluates Range endpoints once and uses the shared coordinate kernel for slicing. V71 legacy gates added without removing V73/V74 gates; V48 and P1–P3 remain intact. Observed receipts: SV6 4/4, TM29 32/32, semantic unit 3/3, source Range constant 1/1, native GC witness 1/1, core debug check passed. Initial nonexhaustive Range match failure preserved; corrected check passed. Receipts are from the interrupted candidate work, not newly rerun in this continuation. Whole-constant V72 key authority remains separate.

@@ -6288,6 +6288,7 @@ fn static_value_contains_surface(
         | StaticValueData::Char(_)
         | StaticValueData::Int(_)
         | StaticValueData::Float(_)
+        | StaticValueData::Range(_)
         | StaticValueData::String(_)
         | StaticValueData::Symbol(_)
         | StaticValueData::SelectorPattern(_) => false,
@@ -6413,6 +6414,7 @@ fn collect_static_value_non_surface_roots(
         | StaticValueData::Char(_)
         | StaticValueData::Int(_)
         | StaticValueData::Float(_)
+        | StaticValueData::Range(_)
         | StaticValueData::String(_)
         | StaticValueData::Symbol(_)
         | StaticValueData::SelectorPattern(_) => {}
@@ -7065,6 +7067,7 @@ fn project_surface_static_value(
         StaticValueData::Char(c) => Ok(SurfaceStaticValueSpec::Char(*c)),
         StaticValueData::Int(i) => Ok(SurfaceStaticValueSpec::Int(i.clone())),
         StaticValueData::Float(f) => Ok(SurfaceStaticValueSpec::FloatBits(f.bits())),
+        StaticValueData::Range(_) => Err(ProjectionError::DataTypeMetadata("native Range surface value is not admitted".into())),
         StaticValueData::String(sid) => Ok(SurfaceStaticValueSpec::String(
             values
                 .get_string(*sid)
@@ -7584,6 +7587,7 @@ fn static_value_children(
         | StaticValueData::Char(_)
         | StaticValueData::Int(_)
         | StaticValueData::Float(_)
+        | StaticValueData::Range(_)
         | StaticValueData::String(_)
         | StaticValueData::Symbol(_)
         | StaticValueData::SelectorPattern(_)

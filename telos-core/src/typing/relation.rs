@@ -2185,6 +2185,7 @@ impl<'a> RuntimeTypes<'a> {
                 StaticValueNode::Char(value) => self.value_store.intern_char(value),
                 StaticValueNode::Int(value) => self.value_store.intern_int(value.to_bigint()),
                 StaticValueNode::FloatBits(bits) => self.value_store.intern_float(StaticFloat::from_bits(bits)),
+                StaticValueNode::Range(range) => self.value_store.intern_range((*range).clone()),
                 StaticValueNode::String(value) => self.value_store.intern_string(&value),
                 StaticValueNode::Symbol(value) => self.value_store.intern_symbol(&value),
                 StaticValueNode::SelectorPattern(encoded) => {

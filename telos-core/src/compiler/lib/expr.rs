@@ -3087,6 +3087,7 @@ impl<'vm> Compiler<'vm> {
                             | telos_semantic::materialization::MaterializationDescriptor::Tuple(_)
                             | telos_semantic::materialization::MaterializationDescriptor::Record(_)
                             | telos_semantic::materialization::MaterializationDescriptor::Pack { .. }
+                            | telos_semantic::materialization::MaterializationDescriptor::Range(_)
                             | telos_semantic::materialization::MaterializationDescriptor::NullaryVariant(_)
                             | telos_semantic::materialization::MaterializationDescriptor::Variant { .. } => {
                                 return self.emit_static_constant_read(&spec, range);
