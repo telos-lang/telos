@@ -1,0 +1,12 @@
+    Finished `test` profile [unoptimized] target(s) in 0.11s
+     Running unittests src/lib.rs (../interception-isolated/target/debug/deps/telos_core-6f7bb476cf206c7e)
+
+running 5 tests
+test compiler::lib::expr::finalized_runtime_read_tests::checked_module_pack_rejects_substituted_provider_receiver ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::checked_module_pack_send_preserves_physical_argument_lanes ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::checked_module_pack_substitutes_active_caller_frame ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::checked_module_pack_uses_canonical_provider_receiver ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::checked_module_pack_uses_immutable_local_alias ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 767 filtered out; finished in 3.48s
+

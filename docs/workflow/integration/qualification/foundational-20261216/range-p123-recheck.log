@@ -1,0 +1,22 @@
+    Finished `test` profile [unoptimized] target(s) in 0.23s
+     Running unittests src/lib.rs (../interception-isolated/target/debug/deps/telos_core-6f7bb476cf206c7e)
+
+running 15 tests
+test typing::relation::tests::exact_static_data_static_args_and_pack_tuple_forms_relate ... ok
+test typing::relation::tests::labeled_tuple_static_value_reconstruction_preserves_lanes ... ok
+test typing::relation::tests::metadata_hierarchy_publications_invalidate_hierarchy_and_specializations ... ok
+test typing::relation::tests::metadata_hierarchy_reuses_baseline_and_observes_live_edges ... ok
+test typing::relation::tests::metadata_hierarchy_static_values_survive_and_remain_local_to_forks ... ok
+test typing::relation::tests::pack_concat_callable_from_packs_and_open_records_relate ... ok
+test typing::relation::tests::r07_runtime_relation_decision_never_refutes_non_definitive_outcomes ... ok
+test typing::relation::tests::relation_hierarchy_prefix_preserves_cycles_and_unavailable ... ok
+test typing::relation::tests::relation_hierarchy_prefix_preserves_ordered_duplicate_contributions ... ok
+test typing::relation::tests::relation_hierarchy_prefix_scaling_pilot ... ignored, informational debug-only timing pilot; run explicitly
+test typing::relation::tests::relation_parameter_prefix_observes_live_edges_and_publications ... ok
+test typing::relation::tests::relation_parameter_prefix_preserves_value_lineage_and_query_isolation ... ok
+test typing::relation::tests::relation_parameter_prefix_scaling_pilot ... ignored, informational debug-only timing pilot; run explicitly
+test typing::relation::tests::stable_tuple_runtime_conversion_preserves_open_lanes_and_admission ... ok
+test typing::relation::tests::superclass_template_and_variance_drive_generic_subtyping ... ok
+
+test result: ok. 13 passed; 0 failed; 2 ignored; 0 measured; 757 filtered out; finished in 0.08s
+

@@ -1,0 +1,11 @@
+    Finished `test` profile [unoptimized] target(s) in 0.10s
+     Running unittests src/lib.rs (../interception-isolated/target/debug/deps/telos_core-6f7bb476cf206c7e)
+
+running 4 tests
+test artifact::validate::tests::stable_tuple_checked_pack_attachment_and_producer_census ... ok
+test artifact::validate::tests::stable_tuple_checked_pack_canonical_provider_flow ... ok
+test artifact::validate::tests::stable_tuple_checked_pack_exact_literal_and_lane_projection ... ok
+test artifact::validate::tests::stable_tuple_checked_pack_immutable_local_alias ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 768 filtered out; finished in 9.27s
+

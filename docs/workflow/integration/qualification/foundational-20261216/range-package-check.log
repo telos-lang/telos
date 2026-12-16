@@ -1,0 +1,6 @@
+   Compiling telos-compiler-artifact v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-compiler-artifact)
+    Checking telos-modules v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-modules)
+    Checking telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-semantic)
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-producer-fingerprint)
+    Checking telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-core)
+    Finished `dev` profile [unoptimized] target(s) in 1m 01s
