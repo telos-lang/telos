@@ -5539,6 +5539,9 @@ pub(super) fn collect_tuple_at_literal_roots(
             roots.insert(endpoint.term);
         }
     }
+    if let TupleAtSourceKey::RangeConstant { lower_term, upper_term, .. } = observation.key() {
+        roots.extend([*lower_term, *upper_term].into_iter().flatten());
+    }
     if observation.requires_executable_result()
         && let Some(arguments) = analysis
             .expressions

@@ -2095,6 +2095,9 @@ pub struct CheckingContext<'a> {
     /// Other binding handles are body-local and are materialized as such when
     /// the callable analysis is finalized.
     pub(crate) seeded_module_value_origins: BTreeMap<BindingId, crate::checker::analysis::CallableBindingOrigin>,
+    /// Direct module constants still own their source body-local storage.
+    /// Keep their checked static-read identity separate from imported aliases.
+    pub(crate) module_initializer_constant_ids: BTreeMap<BindingId, crate::static_constant::StaticConstantId>,
     field_signatures: Option<&'a FieldSignatureTable>,
     field_lifecycle: Option<&'a crate::checker::field_lifecycle::FieldLifecycleTable>,
     pub(crate) constructor_initializations: Option<&'a crate::signature::ConstructorInitializationTable>,
@@ -2323,6 +2326,7 @@ impl<'a> CheckingContext<'a> {
             phase: EvaluationPhase::Runtime,
             module_binding_dependencies: BTreeMap::new(),
             seeded_module_value_origins: BTreeMap::new(),
+            module_initializer_constant_ids: BTreeMap::new(),
             module_value_bindings: None,
             current_class: None,
             current_side: DispatchSide::Instance,
@@ -2484,6 +2488,7 @@ impl<'a> CheckingContext<'a> {
             phase: EvaluationPhase::Runtime,
             module_binding_dependencies: BTreeMap::new(),
             seeded_module_value_origins: BTreeMap::new(),
+            module_initializer_constant_ids: BTreeMap::new(),
             module_value_bindings: None,
             current_class: None,
             current_side: DispatchSide::Instance,
@@ -2625,6 +2630,7 @@ impl<'a> CheckingContext<'a> {
             phase: self.phase,
             module_binding_dependencies: self.module_binding_dependencies.clone(),
             seeded_module_value_origins: self.seeded_module_value_origins.clone(),
+            module_initializer_constant_ids: self.module_initializer_constant_ids.clone(),
             module_value_bindings: self.module_value_bindings,
             current_class: self.current_class.clone(),
             current_side: self.current_side,
@@ -3043,6 +3049,7 @@ impl<'a> CheckingContext<'a> {
         probe.static_iteration_products = Default::default();
         probe.module_binding_dependencies = self.module_binding_dependencies.clone();
         probe.seeded_module_value_origins = self.seeded_module_value_origins.clone();
+        probe.module_initializer_constant_ids = self.module_initializer_constant_ids.clone();
         probe.module_value_bindings = self.module_value_bindings;
         probe.current_class = self.current_class.clone();
         probe.current_side = self.current_side;
@@ -5383,6 +5390,33 @@ impl<'a> CheckingContext<'a> {
             },
         );
         BindingDeclarationResult::Inserted(binding_id)
+    }
+
+    /// Retains the linker identity of a simple module constant declared in
+    /// the module initializer itself. Unlike a seeded callable binding, this
+    /// binding was just checked from source, so no new lexical slot is needed.
+    ///
+    /// Called only for direct module statements, after static-owner reduction.
+    pub(crate) fn record_module_initializer_constant(&mut self, statement: &telos_ast::ast::Statement) {
+        use telos_ast::ast::{BindingKind, Pattern, Statement};
+        let Statement::Let(declaration) = statement else { return };
+        let Pattern::Name { name, range } = &declaration.pattern else { return };
+        if declaration.kind != BindingKind::Const {
+            return;
+        }
+        let Some(binding) = self.scopes.last().and_then(|scope| scope.get(name)).map(|info| info.id) else {
+            return;
+        };
+        if !self.is_static_binding(binding)
+            || !self.flow.get_binding(binding).is_some_and(|state| state.range == *range && !state.mutable)
+        {
+            return;
+        }
+        let symbol = telos_modules::linker::SymbolId {
+            module: self.current_module.clone(),
+            name: name.clone().into_boxed_str(),
+        };
+        self.module_initializer_constant_ids.insert(binding, crate::static_constant::StaticConstantId(symbol));
     }
 
     /// Imports a checked module value under a fresh local binding handle and

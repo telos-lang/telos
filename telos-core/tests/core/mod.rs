@@ -48,6 +48,8 @@ mod modules_package_chain;
 mod modules_package_chain_matrix;
 #[path = "modules/package_chain_support.rs"]
 mod modules_package_chain_support;
+#[path = "modules/range_qualification.rs"]
+mod modules_range_qualification;
 #[path = "modules/package_documentation.rs"]
 mod modules_package_documentation;
 #[path = "modules/package_info.rs"]

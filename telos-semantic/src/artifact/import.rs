@@ -6859,6 +6859,7 @@ fn import_tuple_at_observation(
     body: crate::identity::BodyId,
     relocation: &TypeRelocation,
     store: &TypeStore,
+    limits: &ValidationLimits,
     allocations: &mut AllocationBudget,
 ) -> Result<Arc<crate::core_surface::tuple_calls::TupleAtSourceObservation>, ArtifactError> {
     use crate::core_surface::tuple_calls::{
@@ -6913,6 +6914,20 @@ fn import_tuple_at_observation(
             K::ExactSymbol {
                 value: value.clone().into_boxed_str(),
                 origin: O::ModuleConstant(crate::static_constant::StaticConstantId(import_static_constant_symbol(symbol, allocations)?)),
+            },
+            None,
+        ),
+        WK::RangeModuleConstant { symbol, lower, upper, inclusive, lower_term, upper_term } => (
+            K::RangeConstant {
+                id: crate::static_constant::StaticConstantId(import_static_constant_symbol(symbol, allocations)?),
+                value: {
+                    let range = crate::static_value::artifact::decode_static_range(
+                        lower.as_ref(), upper.as_ref(), *inclusive, limits, allocations,
+                    )?;
+                    allocations.boxed(range).map_err(ArtifactError::Allocation)?
+                },
+                lower_term: lower_term.map(|term| relocation.ty(term)).transpose()?,
+                upper_term: upper_term.map(|term| relocation.ty(term)).transpose()?,
             },
             None,
         ),
@@ -7186,7 +7201,7 @@ fn import_callable_analysis_records_mapped(
                         .0
                         .binary_search_by_key(&wire.ordinal, |row| row.expression)
                         .ok()
-                        .map(|index| import_tuple_at_observation(&record.tuple_at.0[index], body, relocation, store, &mut child))
+                        .map(|index| import_tuple_at_observation(&record.tuple_at.0[index], body, relocation, store, limits, &mut child))
                         .transpose()?,
                 },
             ));
@@ -9958,7 +9973,7 @@ fn validate_and_import_semantic_world_inner_scoped(
                             _ => return Err(referential("Tuple Symbol candidate contradicts intrinsic lookup replay")),
                         }
                     }
-                    TupleAtSourceKey::ExactRange { .. } => {
+                    TupleAtSourceKey::ExactRange { .. } | TupleAtSourceKey::RangeConstant { .. } => {
                         let range = candidate
                             .key()
                             .integral_range()

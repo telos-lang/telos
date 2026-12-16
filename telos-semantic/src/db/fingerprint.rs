@@ -3585,6 +3585,13 @@ fn hash_expression_analysis(
                     }
                 }
             }
+            K::RangeConstant { id, value, lower_term, upper_term } => {
+                6u8.hash(hasher);
+                id.hash(hasher);
+                value.hash(hasher);
+                lower_term.map(|term| identity.ty(term)).hash(hasher);
+                upper_term.map(|term| identity.ty(term)).hash(hasher);
+            }
             K::ExactRange { lower, upper, inclusive } => {
                 5u8.hash(hasher);
                 inclusive.hash(hasher);

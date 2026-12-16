@@ -114,6 +114,11 @@ pub(super) fn register_callable_analysis_roots(
                     roots.ty(endpoint.term)?;
                 }
             }
+            if let crate::core_surface::tuple_calls::TupleAtSourceKey::RangeConstant { lower_term, upper_term, .. } = observation.key() {
+                for term in [*lower_term, *upper_term].into_iter().flatten() {
+                    roots.ty(term)?;
+                }
+            }
             match observation.observed_result() {
                 Some(crate::types::tuple_calculus::Observation::Resolved(crate::core_surface::tuple_calls::TupleObservedResult::Lookup(result))) => {
                     roots.ty(result.payload())?;

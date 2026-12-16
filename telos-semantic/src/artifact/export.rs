@@ -6864,6 +6864,17 @@ pub fn export_semantic_world_v4_scoped(
                     },
                     O::SignedLiteral(_) | O::StaticTerm(_) => return Err(referential("Tuple Symbol lookup has invalid exact-key origin")),
                 },
+                K::RangeConstant { id, value, lower_term, upper_term } => WK::RangeModuleConstant {
+                    symbol: wire::StaticConstantSymbolV1 {
+                        module: to_stable_module_with_context(&id.0.module, types.identity_context()),
+                        name: id.0.name.clone(),
+                    },
+                    lower: value.lower().map(telos_compiler_artifact::semantic::static_value::StaticRangeBoundV1::from),
+                    upper: value.upper().map(telos_compiler_artifact::semantic::static_value::StaticRangeBoundV1::from),
+                    inclusive: value.upper_inclusive(),
+                    lower_term: lower_term.map(|term| types.ty(term)).transpose()?,
+                    upper_term: upper_term.map(|term| types.ty(term)).transpose()?,
+                },
                 K::ExactRange { lower, upper, inclusive } => WK::RangeExact {
                     lower: lower.as_ref().map(export_range_endpoint).transpose()?,
                     upper: upper.as_ref().map(export_range_endpoint).transpose()?,
@@ -10262,6 +10273,80 @@ fn make_dynamic(value: Dynamic) -> Dynamic {
                 ..
             } if symbol.as_ref() == "name"
         ));
+    }
+
+    #[test]
+    fn v72_whole_range_constant_authority_roundtrip_and_reject_mutations() {
+        use crate::core_surface::tuple_calls::TupleAtSourceKey;
+        use telos_compiler_artifact::semantic::static_value::StaticRangeBoundV1;
+        use telos_compiler_artifact::semantic::world::{
+            CallableTupleAtKeyV1 as K, SEMANTIC_WORLD_SCHEMA_V71, SEMANTIC_WORLD_SCHEMA_V72, SEMANTIC_WORLD_SCHEMA_CURRENT, SemanticWorldV4,
+        };
+
+        let module = ModuleId::universe(ModulePath::from_components(vec![
+            ModuleComponent::from_identifier("tuple_range_v72_test").unwrap(),
+        ]));
+        let source: Arc<str> = Arc::from(r#"
+const bounds = 1.0..2
+const alias = bounds
+const other = 0..2
+fn probe(_ row: (Int, String, Bool)) -> (String,) { row[alias] }
+"#);
+        let parsed = telos_ast::parse_source(&source, 0).unwrap();
+        let snapshot = crate::workspace::try_analyze_single_module_with_request(
+            module.clone(), source, Arc::new(parsed),
+            crate::request::SemanticProductRequest::canonical_compiler_image(),
+        ).unwrap().snapshot;
+        assert!(!snapshot.has_errors(), "{:#?}", snapshot.diagnostics);
+        let projects = ProjectUniverse::new();
+        let identity = StableIdentityContext::new(&projects);
+        let scope = ArtifactProjectionScope::new([module]);
+        let projection = ArtifactSemanticProjection::new(&snapshot, &scope, identity);
+        let limits = ValidationLimits::default();
+        let mut types = TypeExportContext::new(&snapshot.store, identity);
+        let mut statics = StaticExportContext::new(&snapshot.static_values);
+        crate::artifact::roots::register_semantic_world_roots_scoped(projection, &mut types, &mut statics).unwrap();
+        types.close_graph(&snapshot.store, &limits).unwrap();
+        statics.close_graph(&snapshot.static_values, &types, &limits).unwrap();
+        let module_world = ModuleWorldV5 {
+            entry: ArtifactModuleId(0), initialization_order: vec![], modules: vec![],
+            semantic_rows: vec![], external_projects: vec![], external_modules: vec![],
+            topology_fingerprint: 0, availability_witnesses: vec![],
+            bootstrap_modules: vec![], bootstrap_availability: vec![],
+        };
+        let world = export_semantic_world_v4_scoped(projection, &types, &statics, &module_world, &[], &limits).unwrap();
+        let (owner, index) = world.callable_analyses.iter().enumerate().find_map(|(owner, analysis)|
+            analysis.tuple_at.0.iter().position(|row| matches!(row.key, K::RangeModuleConstant { .. })).map(|index| (owner, index))
+        ).expect("whole-constant Range evidence");
+        let row = &world.callable_analyses[owner].tuple_at.0[index];
+        assert!(matches!(&row.key, K::RangeModuleConstant { symbol, lower: Some(StaticRangeBoundV1::Float { bits }), .. }
+            if symbol.name.as_ref() == "alias" && *bits == 1.0f64.to_bits()));
+        let bytes = world.encode().unwrap();
+        assert_eq!(&bytes[..4], &SEMANTIC_WORLD_SCHEMA_CURRENT.to_le_bytes());
+        assert_eq!(SemanticWorldV4::decode(&bytes, &limits).unwrap(), world);
+        assert!(world.encode_for_legacy_schema_fixture(SEMANTIC_WORLD_SCHEMA_V71).is_err());
+        let mut mislabeled = bytes;
+        mislabeled[..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V71.to_le_bytes());
+        assert!(SemanticWorldV4::decode(&mislabeled, &limits).is_err());
+        let imported = crate::artifact::import::validate_and_import_semantic_world(world.clone(), &limits).unwrap();
+        assert!(imported.snapshot.callable_analyses.values().flat_map(|body| body.expressions.values())
+            .filter_map(|expression| expression.tuple_at_source_observation.as_ref())
+            .any(|observation| matches!(observation.key(), TupleAtSourceKey::RangeConstant { id, value, .. }
+                if id.name() == "alias" && value.lower() == Some(&telos_type_meta::range_value::StaticRangeBound::FloatBits(1.0f64.to_bits())))));
+        for mutation in 0..5 {
+            let mut hostile = world.clone();
+            let K::RangeModuleConstant { symbol, lower, upper, inclusive, lower_term, .. } =
+                &mut hostile.callable_analyses[owner].tuple_at.0[index].key else { unreachable!() };
+            match mutation {
+                0 => symbol.name = "other".into(),
+                1 => *lower = Some(StaticRangeBoundV1::Int { decimal: "1".into() }),
+                2 => *lower_term = None,
+                3 => *inclusive = !*inclusive,
+                4 => *upper = None,
+                _ => unreachable!(),
+            }
+            assert!(hostile.encode().is_err(), "accepted hostile whole Range mutation {mutation}");
+        }
     }
 
     #[test]

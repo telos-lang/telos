@@ -849,7 +849,9 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                     None => true,
                     Some(info) => {
                         let is_mutable = ctx.flow.get_binding(info.id).is_some_and(|state| state.mutable);
-                        let is_module_level = ctx.seeded_module_value_origins.contains_key(&info.id) || ctx.scopes.len() <= 1;
+                        let is_module_level = ctx.seeded_module_value_origins.contains_key(&info.id)
+                            || ctx.module_initializer_constant_ids.contains_key(&info.id)
+                            || ctx.scopes.len() <= 1;
                         !is_mutable && is_module_level
                     }
                 };

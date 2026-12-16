@@ -743,6 +743,15 @@ impl TupleFlow {
                             )
                         })
                 }
+                Op::GetLinked { operand0 } => expr.binding_read.is_some_and(|binding| {
+                    let Some(telos_semantic::checker::analysis::CallableBindingOrigin::ModuleValue { symbol, .. }) =
+                        analysis.binding_origins.get(&binding) else { return false; };
+                    let Ok(owner) = prototype_module(image, index) else { return false; };
+                    image.modules.iter().find(|module| &module.identity == owner)
+                        .and_then(|module| module.linked_reads.get(*operand0 as usize))
+                        .is_some_and(|read| matches!(read, PortableLinkedReadV1::StaticConstant { module, name }
+                            if *module == to_stable_module(&symbol.module) && name == symbol.name.as_ref()))
+                }),
                 Op::Constant { .. } | Op::LoadStaticConstant { .. } | Op::LoadTypeParameterClass { .. } => true,
                 _ => false,
             });

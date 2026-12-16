@@ -1732,6 +1732,17 @@ fn validate_tuple_at_literal_sites(image: &ExecutableImageV1, snapshot: &telos_s
                     TupleExecutableKey::Symbol(_) | TupleExecutableKey::Range { .. } => None,
                 };
                 match (&producer, &prototype.code[value_ip]) {
+                    (KeyProducer::RangeModule { id }, Op::LoadStaticConstant { operand0 }) => {
+                        id.module() == caller.module()
+                            && matches!(constant(*operand0), Some(ConstantRecipeV1::Symbol { text }) if text == id.name())
+                    }
+                    (KeyProducer::RangeModule { id }, Op::GetLinked { operand0 }) => {
+                        let owner = prototype_module(image, prototype_index)?;
+                        image.modules.iter().find(|module| &module.identity == owner)
+                            .and_then(|module| module.linked_reads.get(*operand0 as usize))
+                            .is_some_and(|read| matches!(read, PortableLinkedReadV1::StaticConstant { module, name }
+                                if *module == to_stable_module(id.module()) && name == id.name()))
+                    }
                     (KeyProducer::Module(name), Op::LoadStaticConstant { operand0 }) => {
                         matches!(constant(*operand0), Some(ConstantRecipeV1::Symbol { text }) if text == name)
                     }

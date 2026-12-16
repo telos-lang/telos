@@ -12,7 +12,7 @@ use crate::semantic::aggregates::{
     DeclaredTypeFactV1, GenericSignatureV1, StructuralPrimaryContractsV1, StructuralPrimaryContractsV2, TraitRefV1, TypeTermV1, UnknownReasonV1,
 };
 use crate::semantic::operational::OperationalOpV1;
-use crate::semantic::static_value::{ArtifactStaticValueId, StaticValueGraphV1, StaticValueV1};
+use crate::semantic::static_value::{ArtifactStaticValueId, StaticRangeBoundV1, StaticValueGraphV1, StaticValueV1};
 use crate::semantic::type_store::{
     ArtifactKindId, ArtifactStaticConstructorId, ArtifactStaticDomainId, ArtifactTypeId, ArtifactTypeParameterId, StaticArgumentV1, TypeGraphV1,
     TypeMemberSelectorV1,
@@ -2493,6 +2493,16 @@ tagged!(CallableTupleAtKeyV1 {
     },
     12 => RangeRuntime,
     13 => RangeUnavailableStatic,
+    // V72: one static constant read, with original representation and
+    // independently normalized integral coordinates.
+    14 => RangeModuleConstant {
+        symbol: StaticConstantSymbolV1,
+        lower: Option<StaticRangeBoundV1>,
+        upper: Option<StaticRangeBoundV1>,
+        inclusive: bool,
+        lower_term: Option<ArtifactTypeId>,
+        upper_term: Option<ArtifactTypeId>
+    },
 });
 tagged!(CallableTupleOperationV1 {
     0 => SafeIntegerLookup,
@@ -2637,6 +2647,9 @@ impl Wire for CallableTupleAtRowsV1 {
             })
         {
             return Err(invalid("RangeSlice Tuple observations require semantic world schema V68"));
+        }
+        if schema < SEMANTIC_WORLD_SCHEMA_V72 && rows.iter().any(|row| matches!(row.key, CallableTupleAtKeyV1::RangeModuleConstant { .. })) {
+            return Err(invalid("whole-constant Range keys require semantic world schema V72"));
         }
         Ok(Self(rows))
     }
@@ -6913,6 +6926,10 @@ impl SemanticWorldV4 {
     /// when `schema < SEMANTIC_WORLD_SCHEMA_V58`.
     #[doc(hidden)]
     pub fn encode_for_legacy_schema_fixture(&self, schema: u32) -> Result<Vec<u8>, ArtifactError> {
+        if schema < SEMANTIC_WORLD_SCHEMA_V72 && self.callable_analyses.iter().any(|analysis| analysis.tuple_at.0.iter()
+            .any(|row| matches!(row.key, CallableTupleAtKeyV1::RangeModuleConstant { .. }))) {
+            return Err(invalid("whole-constant Range keys require semantic world schema V72"));
+        }
         if schema < SEMANTIC_WORLD_SCHEMA_V71 && (self.static_values.uses_range() || self.type_graph.values.uses_range()) {
             return Err(invalid("native Range requires semantic world schema V71"));
         }
@@ -7572,6 +7589,32 @@ fn validate_callable_tuple_at(
         TypeKnowledgeV1::Known { ty, .. } => Some(*ty),
         _ => None,
     };
+    // Source module bindings own their body-local slots. Imported/seeded
+    // bindings are aliases. Both prove a constant read only through the
+    // exact checked ordinal and canonical symbol, never name lookup.
+    let exact_constant_binding = |ordinal: Option<u32>, symbol: &StaticConstantSymbolV1| {
+        let Some(ordinal) = ordinal else { return false };
+        let Some(binding) = analysis.bindings.get(ordinal as usize).filter(|row| row.ordinal == ordinal && !row.mutable) else {
+            return false;
+        };
+        match &binding.authority {
+            CallableBindingAuthorityV1::ModuleValue { module, name, .. } => module == &symbol.module && name == symbol.name.as_ref(),
+            CallableBindingAuthorityV1::BodyLocalSource { site_owner: CallableAnalysisSourceOwnerV1::Module { module }, .. }
+                if module == &symbol.module => {
+                world.module_static_bindings
+                    .binary_search_by(|index| index.module.cmp(&symbol.module)).ok()
+                    .and_then(|i| {
+                        let index = &world.module_static_bindings[i];
+                        index.bindings.binary_search_by(|row| (&row.symbol.module, &row.symbol.name).cmp(&(&symbol.module, &symbol.name)))
+                            .ok().map(|j| &index.bindings[j])
+                    })
+                    .is_some_and(|fact| fact.source_body == *analysis.callable
+                        && fact.source_binding_ordinal == ordinal
+                        && matches!(fact.phase, ModuleStaticBindingPhaseV1::StaticConstant))
+            }
+            _ => false,
+        }
+    };
     for row in analysis.tuple_at {
         let call = checked(row.expression)?;
         let receiver = checked(row.receiver_expression)?;
@@ -7600,7 +7643,7 @@ fn validate_callable_tuple_at(
                 row.key,
                 K::SymbolLiteral { .. } | K::SymbolModuleConstant { .. } | K::SymbolRuntime | K::SymbolUnavailableStatic
             ),
-            O::RangeSlice => matches!(row.key, K::RangeExact { .. } | K::RangeRuntime | K::RangeUnavailableStatic),
+            O::RangeSlice => matches!(row.key, K::RangeExact { .. } | K::RangeModuleConstant { .. } | K::RangeRuntime | K::RangeUnavailableStatic),
         };
         let callable_matches = if is_subscript {
             matches!(&row.callable.owner, StableCallableOwnerRef::Declaration(declaration) if canonical(declaration, &["tuple"], "Tuple"))
@@ -7668,11 +7711,7 @@ fn validate_callable_tuple_at(
                 let Some(decimal) = exact(*term) else {
                     return Err(invalid("Tuple at module constant is not exact Int"));
                 };
-                let binding = key.binding_read.and_then(|ordinal| analysis.bindings.get(ordinal as usize));
-                if !binding.is_some_and(|binding| {
-                    matches!(&binding.authority, CallableBindingAuthorityV1::ModuleValue { module, name, .. }
-                    if module == &symbol.module && name == symbol.name.as_ref())
-                }) || !analysis
+                if !exact_constant_binding(key.binding_read, symbol) || !analysis
                     .semantic_dependencies
                     .iter()
                     .any(|dependency| matches!(dependency, StaticSemanticDependencyV1::StaticConstant { symbol: selected } if selected == symbol))
@@ -7709,11 +7748,7 @@ fn validate_callable_tuple_at(
                 if value.is_empty() {
                     return Err(invalid("Tuple get module constant has empty Symbol spelling"));
                 }
-                let binding = key.binding_read.and_then(|ordinal| analysis.bindings.get(ordinal as usize));
-                if !binding.is_some_and(|binding| {
-                    matches!(&binding.authority, CallableBindingAuthorityV1::ModuleValue { module, name, .. }
-                    if module == &symbol.module && name == symbol.name.as_ref())
-                }) || !analysis
+                if !exact_constant_binding(key.binding_read, symbol) || !analysis
                     .semantic_dependencies
                     .iter()
                     .any(|dependency| matches!(dependency, StaticSemanticDependencyV1::StaticConstant { symbol: selected } if selected == symbol))
@@ -7727,6 +7762,43 @@ fn validate_callable_tuple_at(
                     };
                     if world.static_values.symbols.get(id.0 as usize).map(String::as_str) != Some(value.as_str()) {
                         return Err(invalid("Tuple get constant key differs from reduced owner value"));
+                    }
+                }
+                None
+            }
+            K::RangeModuleConstant { symbol, lower, upper, inclusive, lower_term, upper_term } => {
+                if (*inclusive && upper.is_none()) || key.callable.is_some()
+                    || !exact_constant_binding(key.binding_read, symbol)
+                    || !analysis.semantic_dependencies.iter().any(|dependency|
+                        matches!(dependency, StaticSemanticDependencyV1::StaticConstant { symbol: selected } if selected == symbol))
+                {
+                    return Err(invalid("whole-constant Range key lacks selected storage and dependency"));
+                }
+                let agrees = |bound: &Option<StaticRangeBoundV1>, term: Option<ArtifactTypeId>| -> Result<bool, ArtifactError> {
+                    Ok(match (bound, term) {
+                        (None, None) => true,
+                        (Some(StaticRangeBoundV1::Int { decimal }), Some(term)) => {
+                            if decimal.len() > limits.max_string_bytes {
+                                return Err(invalid("whole-constant Range endpoint exceeds text limit"));
+                            }
+                            crate::semantic::static_value::validate_decimal(decimal)?;
+                            exact(term) == Some(decimal.as_str())
+                        }
+                        (Some(StaticRangeBoundV1::Float { bits }), Some(term)) =>
+                            telos_type_meta::range_value::integral_float_coordinate(*bits)
+                                .is_some_and(|value| exact(term) == Some(value.to_string().as_str())),
+                        _ => false,
+                    })
+                };
+                if !agrees(lower, *lower_term)? || !agrees(upper, *upper_term)? {
+                    return Err(invalid("whole-constant Range key coordinates disagree with payload"));
+                }
+                if let Some(constant) = world.static_constants.iter().find(|constant| constant.symbol == *symbol) {
+                    let StaticConstantOutcomeV1::Reduced { value } = constant.outcome;
+                    if !matches!(world.static_values.values.get(value.0 as usize),
+                        Some(StaticValueV1::Range { lower: actual_lower, upper: actual_upper, inclusive: actual_inclusive })
+                            if actual_lower == lower && actual_upper == upper && actual_inclusive == inclusive) {
+                        return Err(invalid("whole-constant Range key differs from reduced owner value"));
                     }
                 }
                 None
@@ -7783,10 +7855,7 @@ fn validate_callable_tuple_at(
                         }
                         let matches_origin = match (expected_callable, expected_symbol) {
                             (Some(callable), None) => candidate.callable.as_ref() == Some(callable) && candidate.binding_read.is_none(),
-                            (None, Some(symbol)) => candidate.binding_read.and_then(|o| analysis.bindings.get(o as usize)).is_some_and(|binding| {
-                                matches!(&binding.authority, CallableBindingAuthorityV1::ModuleValue { module, name, .. }
-                                    if module == &symbol.module && name == symbol.name.as_ref())
-                            }),
+                            (None, Some(symbol)) => exact_constant_binding(candidate.binding_read, symbol),
                             (None, None) => candidate.binding_read.is_none() && candidate.callable.is_none(),
                             _ => false,
                         };
@@ -7829,9 +7898,9 @@ fn validate_callable_tuple_at(
         match (&row.key, &row.result) {
             (K::Runtime | K::UnavailableStatic | K::SymbolRuntime | K::SymbolUnavailableStatic, R::Absent) => {}
             (K::RangeRuntime | K::RangeUnavailableStatic, R::Absent | R::Uninhabited) => {}
-            (K::RangeExact { .. }, R::Uninhabited) => {}
-            (K::RangeExact { .. }, R::Slice { result }) if proper(*result) => {}
-            (K::RangeExact { .. }, R::RequiredSlice { result }) if proper(*result) && known_type(call) == Some(*result) => {}
+            (K::RangeExact { .. } | K::RangeModuleConstant { .. }, R::Uninhabited) => {}
+            (K::RangeExact { .. } | K::RangeModuleConstant { .. }, R::Slice { result }) if proper(*result) => {}
+            (K::RangeExact { .. } | K::RangeModuleConstant { .. }, R::RequiredSlice { result }) if proper(*result) && known_type(call) == Some(*result) => {}
             (
                 K::Literal { .. }
                 | K::SignedLiteral { .. }

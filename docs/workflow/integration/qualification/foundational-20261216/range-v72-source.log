@@ -1,0 +1,10 @@
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-semantic)
+    Finished `test` profile [unoptimized] target(s) in 57.72s
+     Running tests/semantic.rs (../interception-isolated/target/debug/deps/semantic-72f7307cefbaa030)
+
+running 2 tests
+test semantic::foundations::static_constants::whole_range_constant_import_tracks_provider_identity_and_dependency ... ok
+test semantic::foundations::static_constants::whole_range_constant_slice_tracks_selected_binding_and_dependency ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 2980 filtered out; finished in 5.58s
+

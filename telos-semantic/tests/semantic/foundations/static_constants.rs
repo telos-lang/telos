@@ -2374,3 +2374,108 @@ fn static_range_constants_preserve_payload_and_alias_invalidation() {
     let unrelated = StaticConstantId::new(module, "unrelated");
     assert!(Arc::ptr_eq(first.static_constant(&unrelated).unwrap(), second.static_constant(&unrelated).unwrap()));
 }
+
+#[test]
+fn whole_range_constant_slice_tracks_selected_binding_and_dependency() {
+    use telos_semantic::core_surface::tuple_calls::TupleAtSourceKey;
+    use telos_semantic::types::tuple_calculus::Observation;
+    use telos_type_meta::range_value::StaticRangeBound;
+    let module = test_module();
+    let mut session = SemanticWorkspaceSession::new();
+    let source = r#"
+const bounds = 1.0..2
+const alias = bounds
+const open = ..2
+const descending = 2..1
+const fractional = 0.5..2
+class Probe {
+  Self.pick(_ row: (Int, String, Bool)) -> Unit { let selected = row[alias] }
+  Self.open(_ row: (Int, String, Bool)) -> Unit { let selected = row[open] }
+  Self.empty(_ row: (Int, String, Bool)) -> Unit { let selected = row[descending] }
+  Self.bad(_ row: (Int, String, Bool)) -> Unit { let selected = row[fractional] }
+  Self.shadow(_ row: (Int, String, Bool), _ alias: Range) -> Unit { let selected = row[alias] }
+}
+"#;
+    let alias_id = StaticConstantId::new(module.clone(), "alias");
+    let owner = DeclarationId::new(module.clone(), "Probe".into());
+    let mut old_pick = None;
+    for (generation, source) in [(1, source.to_owned()), (2, source.replace("1.0..2", "0.0..2"))] {
+        let snapshot = session.update(single_module_input(module.clone(), &source, generation)).unwrap().snapshot;
+        assert!(!snapshot.has_errors(), "{:#?}", snapshot.diagnostics);
+        let body = |name: &str, count: usize| snapshot.callable_analyses.get(&telos_semantic::identity::CallableId::new(
+            owner.clone(), Selector::method(name, vec![SelectorSlot::Positional; count]).unwrap(), DispatchSide::Class,
+        )).unwrap();
+        let row = |name: &str, count| body(name, count).expressions.values()
+            .find_map(|expr| expr.tuple_at_source_observation.as_ref()).unwrap();
+        let pick = row("pick", 1);
+        let TupleAtSourceKey::RangeConstant { id, value, lower_term, upper_term } = pick.key() else {
+            panic!("expected whole constant authority: {:?}", pick.key());
+        };
+        assert_eq!(id, &alias_id);
+        assert_eq!(value.lower(), Some(&StaticRangeBound::FloatBits(if generation == 1 { 1.0f64 } else { 0.0f64 }.to_bits())));
+        assert_eq!(snapshot.store.exact_int_value(lower_term.unwrap()), Some(StaticInt::Small(if generation == 1 { 1 } else { 0 })));
+        assert_eq!(snapshot.store.exact_int_value(upper_term.unwrap()), Some(StaticInt::Small(2)));
+        let Some(Observation::Resolved(slice)) = pick.slice_result() else { panic!("missing slice result"); };
+        let shape = snapshot.store.tuple_shape(slice.result()).unwrap();
+        assert_eq!(shape.positional_fixed.len(), if generation == 1 { 1 } else { 2 });
+        assert!(pick.requires_executable_result());
+        assert!(body("pick", 1).semantic_dependencies.contains(&SemanticDependency::StaticConstant(alias_id.clone())));
+        assert!(matches!(row("open", 1).key(), TupleAtSourceKey::RangeConstant { lower_term: None, .. }));
+        assert!(matches!(row("empty", 1).slice_result(), Some(Observation::Resolved(slice)) if slice.result() == snapshot.store.unit()));
+        assert!(matches!(row("bad", 1).key(), TupleAtSourceKey::UnavailableStatic));
+        assert!(matches!(row("shadow", 2).key(), TupleAtSourceKey::Runtime));
+        if let Some(old) = old_pick.replace(body("pick", 1).clone()) {
+            assert!(!Arc::ptr_eq(&old, body("pick", 1)));
+        }
+    }
+}
+
+#[test]
+fn whole_range_constant_import_tracks_provider_identity_and_dependency() {
+    use telos_semantic::core_surface::tuple_calls::TupleAtSourceKey;
+    use telos_semantic::types::tuple_calculus::Observation;
+    use telos_type_meta::range_value::StaticRangeBound;
+    let module = |name| ModuleId::resolved(
+        ResolvedProjectId::from_raw(1),
+        ModulePath::from_components(vec![ModuleComponent::from_identifier(name).unwrap()]),
+    );
+    let provider = module("provider");
+    let consumer = module("consumer");
+    let constant = StaticConstantId::new(provider.clone(), "bounds");
+    let owner = DeclarationId::new(consumer.clone(), "Probe".into());
+    let callable = telos_semantic::identity::CallableId::new(
+        owner, Selector::method("pick", vec![SelectorSlot::Positional]).unwrap(), DispatchSide::Class,
+    );
+    let mut session = SemanticWorkspaceSession::new();
+    let mut previous = None;
+    for (generation, lower, expected_len) in [(1, 1, 1), (2, 0, 2)] {
+        let mut input = multi_module_input(vec![
+            (provider.clone(), format!("const bounds = {lower}.0..2\n")),
+            (consumer.clone(), "class Probe { Self.pick(_ row: (Int, String, Bool)) -> Unit { let selected = row[imported] } }\n".into()),
+        ], generation);
+        let mut linked = (*input.linked).clone();
+        let consumer_module = linked.modules.get_mut(&consumer).unwrap();
+        consumer_module.bindings.imports.insert("imported".into(), ImportBindingId(0));
+        consumer_module.linked_reads.push(LinkedReadSpec::Binding(SymbolId {
+            module: provider.clone(), name: "bounds".into(),
+        }));
+        consumer_module.runtime_dependencies.push(provider.clone());
+        input.linked = Arc::new(linked);
+        let snapshot = session.update(input).unwrap().snapshot;
+        assert!(!snapshot.has_errors(), "{:#?}", snapshot.diagnostics);
+        let body = snapshot.callable_analyses.get(&callable).unwrap();
+        let row = body.expressions.values().find_map(|expr| expr.tuple_at_source_observation.as_ref()).unwrap();
+        let TupleAtSourceKey::RangeConstant { id, value, .. } = row.key() else {
+            panic!("expected provider Range authority, got {:?}", row.key());
+        };
+        assert_eq!(id, &constant);
+        assert_eq!(value.lower(), Some(&StaticRangeBound::FloatBits((lower as f64).to_bits())));
+        assert!(body.semantic_dependencies.contains(&SemanticDependency::StaticConstant(constant.clone())));
+        assert!(row.requires_executable_result());
+        let Some(Observation::Resolved(slice)) = row.slice_result() else { panic!("missing slice result"); };
+        assert_eq!(snapshot.store.tuple_shape(slice.result()).unwrap().positional_fixed.len(), expected_len);
+        if let Some(old) = previous.replace(body.clone()) {
+            assert!(!Arc::ptr_eq(&old, body));
+        }
+    }
+}

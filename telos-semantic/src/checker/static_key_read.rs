@@ -32,6 +32,9 @@ pub(crate) fn acquire_module_static_key<T>(
         if !ctx.is_static_binding(binding) {
             return None;
         }
+        if let Some(id) = ctx.module_initializer_constant_ids.get(&binding) {
+            return Some(id.clone());
+        }
         match ctx.seeded_module_value_origins.get(&binding) {
             Some(CallableBindingOrigin::ModuleValue { symbol, .. }) => Some(StaticConstantId(symbol.clone())),
             _ => None,
@@ -257,6 +260,34 @@ fn classify_range_endpoint(ctx: &mut CheckingContext<'_>, syntax: &Expr) -> Resu
 }
 
 fn classify_range_key(ctx: &mut CheckingContext<'_>, argument: ApplicationArgument<'_>, typed: &TypedExpression) -> Result<TupleAtSourceKey, AnalysisStatus> {
+    use crate::types::outcome::BlockReason;
+    match acquire_module_static_key(ctx, typed, |_, value| match value {
+        StaticValueData::Range(value) => Some(value.clone()),
+        _ => None,
+    }) {
+        ModuleStaticKeyRead::Exact { id, value } => {
+            let coordinate = |bound: Option<&telos_type_meta::range_value::StaticRangeBound>| match bound {
+                None => Some(None),
+                Some(bound) => bound.integral_coordinate().map(Some),
+            };
+            let (Some(lower), Some(upper)) = (coordinate(value.lower()), coordinate(value.upper())) else {
+                // Fractional endpoints are legitimate Range values but do not
+                // establish an integral Tuple slice result.
+                return Ok(TupleAtSourceKey::UnavailableStatic);
+            };
+            return Ok(TupleAtSourceKey::RangeConstant {
+                id,
+                value,
+                lower_term: lower.map(|bound| ctx.store.exact_int(bound)),
+                upper_term: upper.map(|bound| ctx.store.exact_int(bound)),
+            });
+        }
+        ModuleStaticKeyRead::Awaiting(id) => return Err(AnalysisStatus::Blocked(BlockReason::UnavailableSemanticOwner(
+            Box::new(crate::db::QueryKey::StaticConstant(id)),
+        ))),
+        ModuleStaticKeyRead::InvalidReducedValue(_) => return Err(AnalysisStatus::Blocked(BlockReason::SuppressedDependency)),
+        ModuleStaticKeyRead::NotModuleStatic => {}
+    }
     if matches!(typed.denotation, Some(SemanticDenotation::StaticApplication(_)))
         || typed.binding_read.is_some_and(|binding| ctx.is_static_binding(binding))
         || typed.expression_id.is_some_and(|id| ctx.checked_callable_static_applications.contains_key(&id))
@@ -394,7 +425,7 @@ pub(crate) fn observe_tuple_at_key(
     }
     let evaluate_calculus = matches!(
         &key,
-        TupleAtSourceKey::Exact { .. } | TupleAtSourceKey::ExactSymbol { .. } | TupleAtSourceKey::ExactRange { .. }
+        TupleAtSourceKey::Exact { .. } | TupleAtSourceKey::ExactSymbol { .. } | TupleAtSourceKey::ExactRange { .. } | TupleAtSourceKey::RangeConstant { .. }
     ) || operation == crate::core_surface::tuple_calls::CanonicalTupleCallOperation::RangeSlice;
     let result = if evaluate_calculus {
         let control = ctx.control.clone();
@@ -436,7 +467,7 @@ pub(crate) fn observe_tuple_at_key(
                     crate::types::tuple_calculus::Observation::Uninhabited => Some(crate::types::tuple_calculus::Observation::Uninhabited),
                     crate::types::tuple_calculus::Observation::Symbolic => Some(crate::types::tuple_calculus::Observation::Symbolic),
                 }),
-                TupleAtSourceKey::ExactRange { .. } => {
+                TupleAtSourceKey::ExactRange { .. } | TupleAtSourceKey::RangeConstant { .. } => {
                     let Some(range) = key.integral_range() else {
                         return Ok(None);
                     };
