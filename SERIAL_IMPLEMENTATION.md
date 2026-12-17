@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-17 (after worktree cleanup)
 
-**Recorded source/checkpoint baseline:** `5c3faefd4bf45540173322a9f920ba32b6d3b2d7`
+**Recorded source/checkpoint baseline:** `b9d71abcead86d303be3d692f4939b37e5481c31`
 
 **Active owner:** A — foundational consolidation. **No handoff yet.**
 
@@ -94,6 +94,21 @@ Recent source commits:
 | `ba31b11a9` | Shared owner/receiver/domain/method composition; exact conditional callable lookup; generic evidence 31/31, fresh Universe and strict matrix 10/11 |
 
 | `5c3faefd4` | Complete header coordinate census including marker obligations; dispatch activation experiment preserved but withdrawn; fresh canonical production passes |
+
+| `b9d71abce` | Restricted nested header-associated equality refinement; exact authority, explicit-witness source and incremental tests pass; canonical safe candidate rebuilds |
+
+Latest header-associated result correction: restricted checker refinement
+reduces nested Iter item through the declared Iterate item equality to a
+rigid caller parameter. No witness authority created. Experimental activation
+now proves Option<T> in Bag.from, but the next canonical blocker is the
+MutSet<T> Collect conformance body (collection.mutable_set, ImplLocalId(5),
+collect(_), class side): global T |= EmbedReal query blocked. Investigate
+contextual realization demand and proof-root publication before activation.
+Recovery v2 patch supersedes the earlier activation patch; both remain
+retained, neither applied. Safe candidate canonical CLI artifact passes
+210/210, exact units 3/3, direct witness 1/1, cross-module edit 1/1.
+Associated constraints filter 22/23; orientation assertion unmatched,
+not changed. Strict matrix remains last measured at ba31b11a9 (10/11).
 
 Latest header coordinate census: 31/31 evidence units, source-backed exact
 materialization/entry 1/1, fresh 210-module CLI Universe passes, same artifact
