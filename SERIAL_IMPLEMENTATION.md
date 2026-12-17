@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-17 (after worktree cleanup)
 
-**Recorded source/checkpoint baseline:** `99618683df0d6053d3e6e2f553f45161c982b0e4`
+**Recorded source/checkpoint baseline:** `6e64cbd8b41b1da74334b11d8bcf72a5d4cae5f9`
 
 **Active owner:** A — foundational consolidation. **No handoff yet.**
 
@@ -88,6 +88,7 @@ Recent source commits:
 | `0fe9d197f` | Certified leaf exclusion in inherited discovery; focused 14/14 + incremental 3/3 |
 | `91a5e8fc1` | Restricted blocked projection fallback replay; unit 2/2, incremental 3/3, strict source-built canonical singleton 1/1 |
 | `99618683d` | Structural Tuple Self and owner-gated exact lookup publication; canonical diagnostics clean, focused 31/31, fresh artifact and source-denied SlotMap pass |
+| `6e64cbd8b` | Lane-aware static graph traversal, identity and materialization; source-denied matrix 9/11 |
 
 Latest evidence: materializer check passed, focused witness 1/1, derived
 conformance 47/47, algebraic candidate 1/1 and incremental algebraic 4/4 (53
@@ -121,7 +122,18 @@ Tuple projection 9/9, G4 17/17, publication 5/5. Fresh full capture/validation/l
 and independent source-denied SlotMap passed (1/1, 68.39s). External artifact:
 `.build/qualification/foundation-tuple-owner/universe.telosc`, SHA-256
 `40403cf8ac61678842128de5fbeb61f2ce5e27ca4946071b6118bc197e75f4cc`.
-The eleven-witness matrix has not been rerun on this artifact.
+The historical eleven-witness matrix was not rerun at that intermediate revision.
+At 6e64cbd8b, fresh artifact production/admission/SlotMap again passes (70.11s),
+canonical diagnostics 1/1 (20.46s), semantic structural tests 5/5 and two new
+core tests pass strictly with the explicit artifact. Full strict matrix 9/11,
+unchanged before/after digest; both labeled static failures resolved.
+Current artifact: `.build/qualification/foundation-labeled-static/universe.telosc`
+(same SHA-256 as above). Receipts: `source-denied-6e64cbd8b/` and
+`foundation-labeled-*`. V47 and Invocation remain at the same failure signatures.
+Independent legacy Pack/Tuple membership test fails (5/6 broader core filter);
+its premise conflicts with V69 finish_pack -> finish_tuple, not repaired here.
+Active attribute descriptor and surface-value labeled Tuple wire profiles remain
+unadmitted; passive composite fixture passes via existing semantic graph. No new schema.
 See qualification/foundational-20261216/fresh-artifact-20a1aeb93/.
 Header-implied executable transport, inherited semantic regressions and full
 acceptance remain outstanding. The nested untracked spec target was moved
@@ -129,10 +141,11 @@ without deletion to the external qualification directory; checkout clean.
 
 ### Next actions, in dependency order
 
-1. Resolve the shared labeled static-value census/publication blocker using
-   both lanes and preserving portable and runtime identity. Requalify the fresh full artifact and strict
-   matrix; keep V47 and Invocation failures tracked for the appropriate
-   serial owner. Never use pinned fallback.
+1. The shared labeled static-value blocker is resolved for both existing
+   witnesses. Reconcile the outstanding V47 receiver/provider identity (preserve
+   V48 foreign-provider and hostile controls), and track Invocation arity for
+   the appropriate serial owner. Do not add an attribute wire schema merely to
+   qualify the passive fixture. Never use pinned fallback.
 2. Connect `materialize_exact_header_witness` to a shared callable-entry
    layout; publish explicit header dispatch/forwarding coordinates through
    checker, lowering, compiler, runtime and portable metadata. Preserve the

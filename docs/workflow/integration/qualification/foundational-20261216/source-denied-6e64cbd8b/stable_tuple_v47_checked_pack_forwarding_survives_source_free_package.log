@@ -1,0 +1,21 @@
+    Finished `test` profile [unoptimized] target(s) in 0.12s
+     Running tests/core/mod.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/core-ce8f5ba42a838fa7)
+
+running 1 test
+test modules_package_chain::stable_tuple_v47_checked_pack_forwarding_survives_source_free_package ... FAILED
+
+failures:
+
+---- modules_package_chain::stable_tuple_v47_checked_pack_forwarding_survives_source_free_package stdout ----
+
+thread 'modules_package_chain::stable_tuple_v47_checked_pack_forwarding_survives_source_free_package' (1689925) panicked at telos-core/tests/core/modules/package_chain.rs:2766:78:
+publish checked pack sites: GeneratedExecutableValidation(ExecutableValidationFailure(InvalidInstruction { prototype: 4, instruction: 25, operand: "checked pack call environment", detail: "checked module receiver differs from the canonical callable provider" }))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    modules_package_chain::stable_tuple_v47_checked_pack_forwarding_survives_source_free_package
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1519 filtered out; finished in 3.16s
+
+error: test failed, to rerun pass `-p telos-core --test core`

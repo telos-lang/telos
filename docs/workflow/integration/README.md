@@ -17,3 +17,5 @@ Latest projection replay continuation: 91a5e8fc1 restores fresh source-built can
 Fresh artifact baseline at 20a1aeb93: cold full production and independent source-denied SlotMap admission pass. Eleven-witness matrix 7/11, source diagnostic gate 4 errors; see fresh-artifact-20a1aeb93 and full checkpoint.
 
 Latest canonical diagnostics continuation: 99618683d restores structural Tuple Self and gates exact literal lookup publication on accepted inference owners. Canonical source diagnostics clean, focused 31/31, fresh full artifact capture and separate source-denied SlotMap pass. Shared labeled static-value publication and current eleven-witness matrix remain open. Workstream A active.
+
+Latest lane-preserving static publication: 6e64cbd8b resolves both labeled static source-denied failures; full strict matrix 9/11, canonical diagnostics clean, fresh full artifact and independent SlotMap pass. V47 and Invocation retain prior failures, header executable transport remains open. See source-denied-6e64cbd8b and full checkpoint. Workstream A active.
