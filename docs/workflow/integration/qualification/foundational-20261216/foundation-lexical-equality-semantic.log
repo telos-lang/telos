@@ -1,0 +1,12 @@
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-semantic)
+    Finished `test` profile [unoptimized] target(s) in 1m 02s
+     Running tests/semantic.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/semantic-72f7307cefbaa030)
+
+running 5 tests
+test semantic::incremental::algebraic_realization::add_conformance_invalidates_negative_dispatch_bucket ... ok
+test semantic::incremental::algebraic_realization::generic_lexical_equality_does_not_demand_class_side_embedding ... ok
+test semantic::incremental::algebraic_realization::generic_union_admission_does_not_demand_class_side_embedding ... ok
+test semantic::incremental::algebraic_realization::remove_conformance_invalidates_positive_dispatch_bucket ... ok
+test semantic::incremental::algebraic_realization::unrelated_conformance_keeps_realization_consumer_reusable ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 2980 filtered out; finished in 17.71s

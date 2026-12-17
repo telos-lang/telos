@@ -1,0 +1,24 @@
+diff --git a/telos-semantic/src/checker/context.rs b/telos-semantic/src/checker/context.rs
+index 50d5e940e..92f90c919 100644
+--- a/telos-semantic/src/checker/context.rs
++++ b/telos-semantic/src/checker/context.rs
+@@ -5904,6 +5904,7 @@ impl<'a> CheckingContext<'a> {
+                 self.record_semantic_dependency(SemanticDependency::TraitSurface(coordinate.instantiated.trait_ref.declaration.clone()));
+             }
+         }
++        if matches!(proof, GenericConformanceProof::Blocked(_)) { eprintln!("FOUNDATION_NEXT caller={:?} key={key:?} proof={proof:?}", self.current_callable); }
+         let context_sensitive = matches!(
+             proof,
+             GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(_) | GenericConformanceEvidence::Derived(_))
+diff --git a/telos-semantic/src/db/mod.rs b/telos-semantic/src/db/mod.rs
+index 865d22625..27382ca28 100644
+--- a/telos-semantic/src/db/mod.rs
++++ b/telos-semantic/src/db/mod.rs
+@@ -1364,6 +1364,7 @@ impl SemanticDb {
+         reason: crate::types::outcome::BlockReason,
+         observations: impl IntoIterator<Item = SemanticObservation>,
+     ) -> Result<(), LivePublicationError> {
++        eprintln!("FOUNDATION_NEXT observed {key:?}: {reason:?}");
+         let edges = self.checked_observation_edges(&key, revision, observations)?;
+         self.remember_query_state(&key);
+         self.remember_query_products(&key);

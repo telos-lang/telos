@@ -4718,7 +4718,7 @@ impl<'a> CheckingContext<'a> {
         self.internal_failure_policy = policy;
     }
 
-    fn lexical_types_equivalent(&self, actual: TypeId, expected: TypeId) -> bool {
+    pub(crate) fn lexical_types_equivalent(&self, actual: TypeId, expected: TypeId) -> bool {
         if actual == expected || self.generic_evidence.are_types_equivalent(self.store, actual, expected).is_proven() {
             return true;
         }

@@ -235,6 +235,31 @@ class UnionAdmission {
 }
 
 #[test]
+fn generic_lexical_equality_does_not_demand_class_side_embedding() {
+    let module = module();
+    let mut source = source(true, false);
+    source.push_str(r#"
+class EqualityAdmission {
+    Self.admit<L, R>(_ value: R) -> L where L == R { value }
+}
+"#);
+    let result = update(&mut SemanticWorkspaceSession::new(), module.clone(), &source, 1);
+    let callable = CallableId::new(
+        DeclarationId::new(module.clone(), "EqualityAdmission".into()),
+        Selector::method("admit", [telos_common::selector::SelectorSlot::Positional]).unwrap(),
+        DispatchSide::Class,
+    );
+    let analysis = result.snapshot.callable_analyses.get(&callable).expect("published generic equality admission");
+    assert!(analysis.diagnostics.is_empty(), "equality admission diagnostics: {:?}", analysis.diagnostics);
+    assert!(analysis.internal_incidents.is_empty());
+    assert!(!analysis.semantic_dependencies.iter().any(|dep| matches!(
+        dep, telos_semantic::checker::analysis::SemanticDependency::GenericConformance(key)
+            if key.trait_ref.declaration.name.as_ref() == "EmbedReal"
+    )), "lexical equality must not publish a speculative global EmbedReal demand");
+    assert!(analysis.expressions.values().all(|expression| expression.contextual_realization.is_none()));
+}
+
+#[test]
 fn add_conformance_invalidates_negative_dispatch_bucket() {
     let module = module();
     let source_without = source(false, false);

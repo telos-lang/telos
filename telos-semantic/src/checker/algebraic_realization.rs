@@ -523,7 +523,9 @@ fn classify_realization_candidate(
     // Ordinary scalar values already satisfy it. Asking for Any: EmbedReal
     // introduces a speculative global proof dependency that cannot authorize
     // a class-side embedding and can suspend otherwise valid body checking.
-    if scalar_type == target_type || target_type == ctx.store.any() {
+    // An established lexical equality already admits the unchanged scalar.
+    // Do not request class-side evidence merely because its type ID differs.
+    if ctx.lexical_types_equivalent(scalar_type, target_type) || target_type == ctx.store.any() {
         return None;
     }
     if !expected_is_concrete(expected) && !realization_context_is_algebraic(ctx, expected, target_type) {
