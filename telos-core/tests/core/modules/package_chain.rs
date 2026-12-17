@@ -2801,6 +2801,105 @@ System.print(TypeDescriptor(of: mixed) == TypeDescriptor.reflect<(Int, String, n
     assert_eq!(captured.bytes(), b"true\ntrue\n");
 }
 
+/// V48 must authenticate the actual foreign receiver producer even if an
+/// alternative module exposes exactly the same selector and generic contract.
+#[test]
+fn stable_tuple_v48_foreign_provider_source_denied_and_receiver_substitution() {
+    use super::modules_package_chain_support::with_edited_executable;
+    use telos_compiler_artifact::executable::{
+        EXECUTABLE_SCHEMA_V48,
+        instruction::PortableInstructionV1 as I,
+        module::PortableLinkedReadV1,
+    };
+    use telos_type_meta::identity::StableCallableOwnerRef;
+
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = if let Some(path) = std::env::var_os("TELOS_TEST_FULL_TELOSC_PATH") {
+        telos_core::modules::canonical_artifact::load_universe_telosc(std::path::Path::new(&path), &limits)
+            .expect("load explicit qualification Universe")
+    } else {
+        assert!(std::env::var_os("TELOS_DENY_SOURCE_BOOTSTRAP").is_none(),
+            "source-denied qualification requires an explicit Universe artifact");
+        full_universe(&limits, scratch.path())
+    };
+    let provider_source = "export fn complete<***Es>(***values: ***Es) -> Tuple<***Es> { values }";
+    let project = package(&scratch.path().join("packages"), "foreignpacksite", &[], &[
+        (".telos", "expose .provider\nexpose .alternate\nexpose .main\n"),
+        ("provider.telos", provider_source),
+        ("alternate.telos", provider_source),
+        ("main.telos", r#"
+import .provider as api
+import .alternate as alternate
+from universe.reflect.type_descriptor import TypeDescriptor
+
+fn replay<***Es>(_ value: Tuple<***Es>) -> Tuple<***Es> {
+    return api.complete(***value)
+}
+fn alternateReplay<***Es>(_ value: Tuple<***Es>) -> Tuple<***Es> {
+    return alternate.complete(***value)
+}
+let mixed = (42, "tail", name: #key, ready: true)
+let forwarded = replay(mixed)
+let other = alternateReplay(mixed)
+System.print(forwarded == mixed and other == mixed)
+System.print(TypeDescriptor(of: forwarded) == TypeDescriptor.reflect<(Int, String, name: Symbol, ready: Bool)>())
+"#),
+    ]);
+    let built = build_full_package_telosc(&project, &universe, &[], &limits).expect("publish foreign checked pack sites");
+    let forged = with_edited_executable(&built.bytes, &limits, |image| {
+        assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V48);
+        assert!(image.requires_executable_schema_v48());
+        let mut sites = Vec::new();
+        for (index, prototype) in image.prototypes.iter().enumerate() {
+            let pool = &image.semantic_pools[prototype.semantics.0 as usize];
+            for site in &prototype.resolved_call_environments {
+                if !matches!(prototype.code.get(site.instruction as usize), Some(I::InvokePack { .. })) { continue; }
+                let environment = &pool.call_environments[site.environment as usize];
+                let StableCallableOwnerRef::Declaration(owner) = &environment.callable.owner else {
+                    panic!("checked module pack must select a declaration-owned provider");
+                };
+                sites.push((index, owner.module.clone()));
+            }
+        }
+        assert_eq!(sites.len(), 2, "one forwarded pack call per lexical provider");
+        let (index, provider) = sites.iter().find(|(_, module)| module.path.last().is_some_and(|name| name.as_ref() == "provider"))
+            .expect("checked provider call");
+        let (_, alternate) = sites.iter().find(|(_, module)| module.path.last().is_some_and(|name| name.as_ref() == "alternate"))
+            .expect("checked alternate call");
+        assert_ne!(provider, alternate);
+        let prototype = &image.prototypes[*index];
+        let source = &image.source_maps[prototype.source.0 as usize];
+        let module = image.modules.iter().find(|module| module.identity == source.module).expect("lexical module");
+        let linked_slot = |target| {
+            let index = module.linked_reads.iter().position(|read| matches!(read, PortableLinkedReadV1::Module { module } if module == target))
+                .expect("finalized module read");
+            u16::try_from(index).unwrap()
+        };
+        let provider_read = linked_slot(provider);
+        let alternate_read = linked_slot(alternate);
+        let prototype = &mut image.prototypes[*index];
+        let reads: Vec<_> = prototype.code.iter_mut().filter(|op|
+            matches!(op, I::GetLinked { operand0 } if *operand0 == provider_read)).collect();
+        assert_eq!(reads.len(), 1, "one actual provider receiver producer");
+        *reads.into_iter().next().unwrap() = I::GetLinked { operand0: alternate_read };
+        // Keep the original provider's linked-read row and semantic recipe:
+        // wire validation is structurally satisfied; P7 must reject the flow.
+    });
+    remove_package_source(&project);
+    let error = load_package_telosc_from_bytes(&forged, &universe, &[], &limits).err()
+        .expect("source-denied admission must reject a substituted provider receiver");
+    assert!(format!("{error:?}").contains("checked module receiver differs from the canonical callable provider"), "{error:?}");
+    let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits)
+        .expect("admit original source-free V48 package");
+    let mut vm = universe.new_vm().unwrap();
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute foreign pack forwarding without source");
+    assert_eq!(captured.bytes(), b"true\ntrue\n");
+}
+
 #[test]
 fn stable_tuple_v46_scalar_arguments_survive_source_free_package() {
     use telos_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
