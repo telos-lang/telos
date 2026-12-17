@@ -15,3 +15,5 @@ Latest inherited-discovery continuation: 0fe9d197f preserves guarded projection 
 Latest projection replay continuation: 91a5e8fc1 restores fresh source-built canonical singleton (1/1, 23.05s; unit 2/2 and incremental 3/3) without raising budget or changing schema. Explicit full artifact production/admission and source-denied matrix remain open; header-implied transport remains outstanding. See the full consolidation checkpoint.
 
 Fresh artifact baseline at 20a1aeb93: cold full production and independent source-denied SlotMap admission pass. Eleven-witness matrix 7/11, source diagnostic gate 4 errors; see fresh-artifact-20a1aeb93 and full checkpoint.
+
+Latest canonical diagnostics continuation: 99618683d restores structural Tuple Self and gates exact literal lookup publication on accepted inference owners. Canonical source diagnostics clean, focused 31/31, fresh full artifact capture and separate source-denied SlotMap pass. Shared labeled static-value publication and current eleven-witness matrix remain open. Workstream A active.
