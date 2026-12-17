@@ -1,4 +1,10 @@
 //! Type parameter identities and generic signatures.
+//!
+//! The logical owner/index coordinate is distinct from the store-local
+//! interned binder version. Semantic edits may select a new or historical
+//! version; source provenance alone need not change that version.
+//!
+//! Architecture: `docs/spec/arch/semantic/foundations/semantic-identity.md`.
 
 use super::id::{InferVarId, KindId, TypeId, TypeParameterId};
 use super::store::TypeStore;
@@ -7,6 +13,8 @@ use crate::diagnostic::SemanticSourceSpan;
 use crate::identity::{CallableId, DeclarationId, DispatchSide};
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 
+/// Logical source owner of generic binders, before specialization.
+/// Combined conformance heads retain the source implementation owner.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum TypeParameterOwner {
     Declaration(DeclarationId),
@@ -152,6 +160,10 @@ impl GenericBinderHeader {
     }
 }
 
+/// Binder coordinates, semantic representation and source provenance.
+///
+/// Store interning selects a version using owner/index and semantic fields;
+/// the source attachment is not part of that semantic interning key.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct TypeParameterData {
     pub owner: TypeParameterOwner,

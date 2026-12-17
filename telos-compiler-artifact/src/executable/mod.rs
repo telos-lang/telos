@@ -114,6 +114,8 @@ pub const EXECUTABLE_SCHEMA_V43: u32 = 43;
 pub const EXECUTABLE_SCHEMA_V44: u32 = 44;
 /// Stable Tuples closure: retires `Pack` opcodes, adds `TryGetTupleLabel` (`160`), `RestWindow` (`161..=165`), `ReflectTuple*` (`166..=167`).
 pub const EXECUTABLE_SCHEMA_V45: u32 = 45;
+/// Inert actual scalar argument candidates; bytecode ABI unchanged.
+pub const EXECUTABLE_SCHEMA_V46: u32 = 46;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.

@@ -1000,7 +1000,11 @@ pub(crate) fn instantiated_supertrait_closure_observed(
 
         path.push(current.declaration.clone());
         for direct in surface.direct_supertraits.iter() {
-            let instantiated = crate::generic_evidence::substitute_trait_ref(direct, &substitution, store);
+            let Ok(arguments) = direct.arguments.iter().map(|&argument| substitution.try_apply(store, argument)).collect::<Result<Vec<_>, _>>() else {
+                path.pop();
+                return false;
+            };
+            let instantiated = TraitRef::new(direct.declaration.clone(), arguments);
             if path.contains(&instantiated.declaration) {
                 path.pop();
                 return false;

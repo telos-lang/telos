@@ -1,0 +1,46 @@
+--- three-arm declarations
++++ four-arm declarations
+@@ -35,8 +35,21 @@
+   init Self(_ id: String, _ text: String) { _worker = id; _source = text }
+ }
+ 
+-type Job = Expression | Statement | ModuleJob
+-type Artifact = ExpressionArtifact | StatementArtifact | ModuleArtifact
++class VectorKernelJob {
++  _text: String
++  init Self(_ value: String) { _text = value }
++  text -> String { _text }
++}
++class VectorKernelArtifact {
++  _worker: String
++  _source: String
++  init Self(_ id: String, _ text: String) { _worker = id; _source = text }
++  worker -> String { _worker }
++  source -> String { _source }
++}
++
++type Job = Expression | Statement | ModuleJob | VectorKernelJob
++type Artifact = ExpressionArtifact | StatementArtifact | ModuleArtifact | VectorKernelArtifact
+ 
+ class Key<+T> {
+   value: T
+@@ -50,7 +63,7 @@
+ }
+ 
+ type Same<T> = T
+-type Correlated = Pair<ExpressionArtifact> | Pair<StatementArtifact> | Pair<ModuleArtifact>
++type Correlated = Pair<ExpressionArtifact> | Pair<StatementArtifact> | Pair<ModuleArtifact> | Pair<VectorKernelArtifact>
+ 
+ 
+ class Worker {
+@@ -70,6 +83,10 @@
+   build(_ job: ModuleJob, on backend: String) -> ModuleArtifact {
+     self.note()
+     ModuleArtifact(_name, backend + ":" + job.text)
++  }
++  build(_ job: VectorKernelJob, on backend: String) -> VectorKernelArtifact {
++    self.note()
++    VectorKernelArtifact(_name, backend + ":" + job.text)
+   }
+   load<T>(_ key: Key<T>) -> T { self.note(); key.value }
+ }

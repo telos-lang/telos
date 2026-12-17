@@ -501,12 +501,7 @@ impl IntegralRange {
 }
 
 fn boundary(k: &BigInt, n: &BigInt, inclusive: bool) -> BigInt {
-    let extra = u8::from(inclusive);
-    if k.sign() == Sign::Minus {
-        if k < &(-n) { BigInt::from(0u8) } else { n + k + extra }
-    } else {
-        (k + extra).min(n.clone())
-    }
+    telos_type_meta::range_value::integral_boundary(k, n, inclusive)
 }
 fn raw_bounds(r: &IntegralRange, n: &BigInt) -> (BigInt, BigInt) {
     (

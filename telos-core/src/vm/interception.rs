@@ -215,6 +215,10 @@ pub(crate) struct StructuralProxyRoute {
     pub(crate) selected_arguments: Vec<RuntimeTypeRef>,
     pub(crate) selected_result: RuntimeTypeRef,
     pub(crate) selected_exposed_result: Option<RuntimeTypeRef>,
+    /// Separate physical domains for the selected exposed arm and its route.
+    /// None means an ordinary source-only selection.
+    selected_exposed_arguments: Option<Vec<RuntimeTypeRef>>,
+    exposed_site_arguments: Option<Vec<RuntimeTypeRef>>,
     site_arguments: Vec<RuntimeTypeRef>,
     site_result: RuntimeTypeRef,
     // Preserve arm boundaries: FR<A | B> need not equal FR<A> | FR<B>.
@@ -438,6 +442,7 @@ impl VM {
         access_origin: RuntimeAccessOrigin,
         context: &str,
     ) -> PhResult<ResolvedTarget> {
+        crate::vm_counter!(self, interception.route_resolutions);
         let layout = self.invocation_layout_for_selector(selector, arguments.len())?;
         let target_class = match selection {
             ArmSelection::Receiver => target.class(self),
@@ -638,7 +643,7 @@ impl VM {
         arguments: &[Value],
         origin: RuntimeAccessOrigin,
     ) -> PhResult<Option<StructuralProxyRoute>> {
-        self.structural_proxy_route_with_arms(surface, selector, arguments, origin, None, None)
+        self.structural_proxy_route_with_arms(surface, selector, arguments, origin, None, None, None)
     }
 
     fn structural_proxy_route_with_arms(
@@ -649,6 +654,7 @@ impl VM {
         origin: RuntimeAccessOrigin,
         pre_specialized_arms: Option<PreSpecializedProxyArms<'_>>,
         transform_result_map: Option<RuntimeTypeRef>,
+        transform_argument_map: Option<RuntimeTypeRef>,
     ) -> PhResult<Option<StructuralProxyRoute>> {
         use telos_common::selector::Selector;
 
@@ -716,6 +722,9 @@ impl VM {
         }
         if let Some(result_map) = transform_result_map {
             let mut exposed = arms.to_vec();
+            if let Some(argument_map) = transform_argument_map {
+                self.map_structural_proxy_argument_arms(&mut exposed, argument_map)?;
+            }
             self.map_structural_proxy_result_arms(&mut exposed, result_map)?;
             return self
                 .select_mapped_structural_proxy_arms(&exact, &exposed, arms, arguments, origin)?
@@ -1013,6 +1022,8 @@ impl VM {
             selected_arguments,
             selected_result,
             selected_exposed_result: None,
+            selected_exposed_arguments: None,
+            exposed_site_arguments: None,
             site_arguments,
             site_result,
             site_arm_results,
@@ -1029,7 +1040,12 @@ impl VM {
         arguments: &[Value],
         origin: RuntimeAccessOrigin,
     ) -> PhResult<Option<StructuralProxyRoute>> {
-        if exposed_arms.len() != source_arms.len() {
+        if exposed_arms.len() != source_arms.len()
+            || exposed_arms
+                .iter()
+                .zip(source_arms)
+                .any(|(exposed, source)| exposed.routable != source.routable)
+        {
             return Err(RuntimeError::Internal("mapped structural proxy arms lost 1:1 alignment with source arms".into()).into());
         }
         let exposed_contracts = self.structural_proxy_contracts(exact, exposed_arms, arguments.len())?;
@@ -1040,7 +1056,10 @@ impl VM {
         let Some(selected) = self.select_least_admitted_index(&exposed_contracts, arguments, origin)? else {
             return Ok(None);
         };
-        let (_, selected_exposed_result) = exposed_contracts[selected];
+        let (selected_exposed_arguments, selected_exposed_result) = exposed_contracts[selected].clone();
+        let exposed_site_arguments = (0..arguments.len())
+            .map(|index| self.runtime_join(exposed_contracts.iter().map(|(lanes, _)| lanes[index]).collect()))
+            .collect();
         let (selected_arguments, selected_result) = source_contracts[selected].clone();
         let site_arguments = (0..arguments.len())
             .map(|index| self.runtime_join(source_contracts.iter().map(|(lanes, _)| lanes[index]).collect()))
@@ -1051,6 +1070,8 @@ impl VM {
             selected_arguments,
             selected_result,
             selected_exposed_result: Some(selected_exposed_result),
+            selected_exposed_arguments: Some(selected_exposed_arguments),
+            exposed_site_arguments: Some(exposed_site_arguments),
             site_arguments,
             site_result,
             site_arm_results,
@@ -1067,6 +1088,7 @@ impl VM {
     }
 
     fn capture_intercepted_call_inner(&mut self, request: InterceptionRequest, pre_specialized_arms: Option<PreSpecializedProxyArms<'_>>) -> PhResult<Value> {
+        crate::vm_counter!(self, interception.capture_entries);
         let roots = self.stack.len();
         let result = (|| {
             self.stack.push(request.target);
@@ -1079,7 +1101,9 @@ impl VM {
                 request.access_origin,
                 pre_specialized_arms,
                 request.transform.as_ref().map(|t| t.result_map),
+                request.transform.as_ref().and_then(|t| t.argument_map),
             )?;
+            let requires_lowering = request.transform.as_ref().is_some_and(|t| t.argument_map.is_some());
             // PROXY-ONE-SURFACE: a nominal `S` owns the route the source arm
             // is selected in. A structural `S` has no runtime class, so its
             // certified entries are resolved on the target that proved it.
@@ -1099,28 +1123,47 @@ impl VM {
             };
             // INT-G-PRESERVED: the caller's already-fixed `G` wins; a bound
             // generic send carries it in the callee environment it supplied.
-            let supply = match request.type_arguments.clone() {
-                Some(generics) => GenericSupply::Fixed(generics),
-                None => self
-                    .caller_fixed_generics(request.target, &selection, request.selector, request.caller_environment)
-                    .map_or(GenericSupply::Infer, GenericSupply::Fixed),
+            let resolved = if requires_lowering {
+                if structural_route.is_none() || request.type_arguments.as_ref().is_some_and(|args| !args.is_empty()) {
+                    return Err(RuntimeError::NotAllowed("nonidentity transformation requires fixed ground source-arm evidence".into()).into());
+                }
+                // XFORM-NO-SOURCE-PRESELECT: these values belong to FA<A>,
+                // not A. The declared source arm is already identified by
+                // the mapped family correspondence; G is empty for this slice.
+                None
+            } else {
+                let supply = match request.type_arguments.clone() {
+                    Some(generics) => GenericSupply::Fixed(generics),
+                    None => self
+                        .caller_fixed_generics(request.target, &selection, request.selector, request.caller_environment)
+                        .map_or(GenericSupply::Infer, GenericSupply::Fixed),
+                };
+                Some(self.resolve_interception_route(
+                    request.target,
+                    selection,
+                    request.selector,
+                    &request.arguments,
+                    supply,
+                    request.access_class,
+                    request.access_origin,
+                    "interception capture",
+                )?)
             };
-            let resolved = self.resolve_interception_route(
-                request.target,
-                selection,
-                request.selector,
-                &request.arguments,
-                supply,
-                request.access_class,
-                request.access_origin,
-                "interception capture",
-            )?;
+            let generics: &[RuntimeTypeRef] = resolved.as_ref().map_or(&[], |target| target.generics.as_ref());
             let result_type = match structural_route.as_ref() {
                 Some(route) => {
-                    self.require_interception_result_refinement(resolved.instantiated.result_type, route.selected_result, "structural interception capture")?;
+                    if let Some(resolved) = resolved.as_ref() {
+                        self.require_interception_result_refinement(
+                            resolved.instantiated.result_type,
+                            route.selected_result,
+                            "structural interception capture",
+                        )?;
+                    }
                     route.selected_result
                 }
                 None => resolved
+                    .as_ref()
+                    .ok_or_else(|| RuntimeError::Internal("missing resolved source arm".into()))?
                     .instantiated
                     .result_type
                     .ok_or_else(|| RuntimeError::Message("selected interception arm has no published result type".into()))?,
@@ -1131,6 +1174,8 @@ impl VM {
             let lanes = match structural_route.as_ref() {
                 Some(route) => route.selected_arguments.clone().into_boxed_slice(),
                 None => resolved
+                    .as_ref()
+                    .ok_or_else(|| RuntimeError::Internal("missing resolved source arm".into()))?
                     .instantiated
                     .argument_types
                     .iter()
@@ -1139,6 +1184,11 @@ impl VM {
                     .collect::<Box<[_]>>(),
             };
             let arm_pack = self.selector_pack_type(request.selector, &lanes);
+            let exposed_arm_pack = if let Some(exposed) = structural_route.as_ref().and_then(|route| route.selected_exposed_arguments.as_deref()) {
+                self.selector_pack_type(request.selector, exposed)
+            } else {
+                arm_pack
+            };
             let transform = request.transform.as_deref();
             let (site_pack, site_result, site_arm_results, contract, site_mode, site_contract_is_exposed) = match request.source_site.as_ref() {
                 Some(crate::chunk::ExecutableSendSite::Checked { caller_contract, .. }) => {
@@ -1199,11 +1249,18 @@ impl VM {
                     // structural implementation's wider overload table.
                     let (site_pack, site_result, site_arm_results) = match structural_route.as_ref() {
                         Some(route) => (
-                            self.selector_pack_type(request.selector, &route.site_arguments),
+                            self.selector_pack_type(request.selector, route.exposed_site_arguments.as_deref().unwrap_or(&route.site_arguments)),
                             route.site_result,
                             Some(route.site_arm_results.clone()),
                         ),
-                        None => self.surface_route_site(request.selector, surface_receiver_type, &resolved, &lanes)?,
+                        None => self.surface_route_site(
+                            request.selector,
+                            surface_receiver_type,
+                            resolved
+                                .as_ref()
+                                .ok_or_else(|| RuntimeError::Internal("missing resolved source route".into()))?,
+                            &lanes,
+                        )?,
                     };
                     (site_pack, site_result, site_arm_results, None, InterceptionSiteMode::Proven, false)
                 }
@@ -1225,7 +1282,7 @@ impl VM {
             let arm_key = self.call_key_type(
                 request.surface,
                 request.selector,
-                &resolved.generics,
+                generics,
                 crate::typing::overlay::RuntimeCallKeyPack::Caller(arm_pack),
                 result_type,
                 crate::typing::overlay::RuntimeCallEvidenceKind::InterceptedArm,
@@ -1236,7 +1293,7 @@ impl VM {
                     let site_key = self.call_key_type(
                         request.surface,
                         request.selector,
-                        &resolved.generics,
+                        generics,
                         crate::typing::overlay::RuntimeCallKeyPack::Caller(site_pack),
                         site_result,
                         site_kind,
@@ -1246,8 +1303,8 @@ impl VM {
                 }
                 Some(transform) => {
                     // XFORM-UNIFORM: the selected exposed arm is the source
-                    // arm rebuilt by the maps. With an identity `FA` its pack
-                    // is the source pack and its result is `FR<R>`.
+                    // arm rebuilt by the maps. Its pack is FA<A>; its
+                    // result is FR<R>, with the source key retained below.
                     let exposed_result = self.ground_transformed_result(transform, arm_key)?;
                     if let Some(expected_exposed) = structural_route.as_ref().and_then(|route| route.selected_exposed_result)
                         && !crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, exposed_result, expected_exposed)
@@ -1267,7 +1324,7 @@ impl VM {
                                 self.mapped_route_result(
                                     transform,
                                     request.selector,
-                                    &resolved.generics,
+                                    generics,
                                     site_pack,
                                     site_result,
                                     site_kind,
@@ -1276,23 +1333,15 @@ impl VM {
                             };
                             // Admitted mapped route monotonicity: the selected
                             // exposed arm refines the exposed Site.
-                            if !crate::typing::relation::subtype(
-                                &self.runtime_typing_context,
-                                &self.typing_registry,
-                                &self.heap,
-                                exposed_result,
-                                exposed_site_result,
-                            )
-                            .unwrap_or_else(|| {
-                                crate::typing::inspect::subtype(
-                                    &self.runtime_typing_context,
-                                    &self.typing_registry,
-                                    &self.heap,
-                                    exposed_result,
-                                    exposed_site_result,
-                                )
-                            }) {
-                                return Err(RuntimeError::Internal("selected exposed arm does not refine its exposed route result".into()).into());
+                            if !self.mapped_capture_result_refines(exposed_result, exposed_site_result) {
+                                let mut types = crate::typing::relation::RuntimeTypes::new(&self.runtime_typing_context, &self.typing_registry);
+                                let selected = types.ty(exposed_result).map(|id| types.store.format_type(id));
+                                let site = types.ty(exposed_site_result).map(|id| types.store.format_type(id));
+                                let source = types.ty(result_type).map(|id| types.store.format_type(id));
+                                return Err(RuntimeError::Internal(format!(
+                                    "selected exposed arm does not refine its exposed route result (selector={}, source={source:?}, selected={selected:?}, site={site:?}, caller_exposed={site_contract_is_exposed})",
+                                    self.resolve_symbol(request.selector),
+                                )).into());
                             }
                             exposed_site_result
                         }
@@ -1301,7 +1350,7 @@ impl VM {
                     let site_key = self.call_key_type(
                         transform.exposed_surface,
                         request.selector,
-                        &resolved.generics,
+                        generics,
                         crate::typing::overlay::RuntimeCallKeyPack::Caller(site_pack),
                         site_result,
                         site_kind,
@@ -1310,8 +1359,8 @@ impl VM {
                     let exposed_arm_key = self.call_key_type(
                         transform.exposed_surface,
                         request.selector,
-                        &resolved.generics,
-                        crate::typing::overlay::RuntimeCallKeyPack::Caller(arm_pack),
+                        generics,
+                        crate::typing::overlay::RuntimeCallKeyPack::Caller(exposed_arm_pack),
                         exposed_result,
                         crate::typing::overlay::RuntimeCallEvidenceKind::InterceptedArm,
                         Some(arm_key),
@@ -1323,11 +1372,18 @@ impl VM {
                 target: request.target,
                 selector: request.selector,
                 arguments: request.arguments.clone().into_boxed_slice(),
-                type_arguments: resolved.generics,
-                arm: resolved.arm,
+                type_arguments: generics.into(),
+                arm: resolved.as_ref().map(|target| target.arm),
+                requires_lowering,
+                argument_map: transform.and_then(|transform| transform.argument_map),
                 argument_types: match structural_route {
                     Some(route) => route.selected_arguments.into_iter().map(Some).collect(),
-                    None => resolved.instantiated.argument_types,
+                    None => {
+                        resolved
+                            .ok_or_else(|| RuntimeError::Internal("missing resolved source argument contract".into()))?
+                            .instantiated
+                            .argument_types
+                    }
                 },
                 result_type,
                 surface: request.surface,
@@ -1356,9 +1412,21 @@ impl VM {
             let class = self.interception_class(telos_native_meta::UniverseKey::Invocation)?;
             Ok(Value::obj(self.heap.alloc(Object::Interception(Box::new(InterceptionObject {
                 class,
-                indices: Box::new([call.surface, call.site_key, call.arm_key]),
+                indices: if requires_lowering {
+                    let exposed_surface = transform
+                        .ok_or_else(|| RuntimeError::Internal("missing argument transformation".into()))?
+                        .exposed_surface;
+                    Box::new([
+                        exposed_surface,
+                        call.site_key,
+                        call.exposed_arm_key.ok_or_else(|| RuntimeError::Internal("missing exposed arm".into()))?,
+                    ])
+                } else {
+                    Box::new([call.surface, call.site_key, call.arm_key])
+                },
                 payload: InterceptionPayload::Invocation {
                     call: Arc::new(call),
+                    source_view: false,
                     message: None,
                 },
             })))))
@@ -1658,6 +1726,7 @@ impl VM {
         access_class: Option<ClassId>,
         access_origin: RuntimeAccessOrigin,
     ) -> VmDriveResult<(ControlId, CallOutcome)> {
+        crate::vm_counter!(self, interception.handler_entries);
         let source_range = telos_common::range::SourceRange::default();
         let capture = self.capture_dispatch_world_for_send_site(source_range);
         // PROXY-HANDLER-LIVE: the nearest certified conformance on the
@@ -1864,6 +1933,7 @@ impl VM {
     /// against the selected arm's result authority, then the outer boundary of
     /// a checked site.
     pub(super) fn finish_interception_handler(&mut self, call: &InterceptionCall, expected: RuntimeTypeRef, value: Value) -> PhResult<()> {
+        crate::vm_counter!(self, interception.handler_result_checks);
         self.trace_value_event("handler_return", call, value, None);
         self.check_interception_value_as(value, expected, call.access_origin)?;
         // A checked exposed site keeps the outer check against its
@@ -1879,6 +1949,7 @@ impl VM {
         proceed_id: Option<String>,
         value: Value,
     ) -> PhResult<()> {
+        crate::vm_counter!(self, interception.proceed_result_checks);
         if let Some(proceed_id) = proceed_id {
             self.trace_target_return(call, token, proceed_id, value);
         }
@@ -1927,10 +1998,30 @@ impl VM {
             ))
             .into());
         }
+        let call = self.interception_call(invocation, false)?;
+        let roots = self.stack.len();
+        let source = if call.requires_lowering {
+            let invocation_class = self.interception_class(telos_native_meta::UniverseKey::Invocation)?;
+            let source = Value::obj(self.heap.alloc(Object::Interception(Box::new(InterceptionObject {
+                class: invocation_class,
+                indices: Box::new([call.surface, call.arm_key, call.arm_key]),
+                payload: InterceptionPayload::Invocation {
+                    call,
+                    source_view: true,
+                    message: None,
+                },
+            }))));
+            self.stack.push(source);
+            source
+        } else {
+            invocation
+        };
         let mut instance = crate::heap::InstanceObject::new(class, field_count);
         instance.slots[0] = invocation;
-        instance.slots[1] = invocation;
-        Ok(Value::obj(self.heap.alloc(Object::Instance(instance))))
+        instance.slots[1] = source;
+        let result = Value::obj(self.heap.alloc(Object::Instance(instance)));
+        self.truncate_native_roots(roots);
+        Ok(result)
     }
 
     /// The result index `R` of a Checked send's `Message<TSel, A, R>`
@@ -1961,6 +2052,19 @@ impl VM {
         }
     }
 
+    fn interception_source_view(&self, value: Value) -> bool {
+        matches!(value.as_obj().and_then(|id| self.heap.try_get(id)),
+            Some(Object::Interception(object)) if matches!(&object.payload, InterceptionPayload::Invocation { source_view: true, .. }))
+    }
+
+    pub(crate) fn interception_argument_view(&self, receiver: Value) -> Result<Arc<InterceptionCall>, RuntimeError> {
+        let call = self.interception_call(receiver, false)?;
+        if call.requires_lowering && self.interception_source_view(receiver) {
+            return Err(RuntimeError::NotAllowed("source argument values do not exist before lowering".into()));
+        }
+        Ok(call)
+    }
+
     /// Creates a repeatable continuation retaining the complete selected-arm contract.
     ///
     /// The continuation's declared-arm contract is registered as a persistent
@@ -1969,6 +2073,9 @@ impl VM {
     /// the `Proceed` is collected.
     pub fn capture_proceed(&mut self, invocation: Value) -> Result<Value, RuntimeError> {
         let call = self.interception_call(invocation, false)?;
+        if call.requires_lowering && !self.interception_source_view(invocation) {
+            return Err(RuntimeError::NotAllowed("exposed invocation cannot mint a source continuation".into()));
+        }
         let roots = self.stack.len();
         self.stack.push(invocation);
         let result = (|| {
@@ -2007,7 +2114,7 @@ impl VM {
     }
 
     pub(crate) fn interception_message(&mut self, receiver: Value) -> PhResult<Value> {
-        let call = self.interception_call(receiver, false)?;
+        let call = self.interception_argument_view(receiver)?;
         if let Some(Object::Interception(object)) = receiver.as_obj().and_then(|id| self.heap.try_get(id))
             && let InterceptionPayload::Invocation { message: Some(message), .. } = &object.payload
         {
@@ -2049,6 +2156,7 @@ impl VM {
         access_class: Option<ClassId>,
         origin: RuntimeAccessOrigin,
     ) -> Result<(), RuntimeError> {
+        crate::vm_counter!(self, interception.target_surface_checks);
         let construction_proves_source = value
             .as_obj()
             .and_then(|id| self.heap.try_get(id))
@@ -2075,7 +2183,8 @@ impl VM {
     /// RuntimeAccessOrigin may also represent project-only authority (for
     /// example Universe natives). There is no sound ModuleId to invent in that
     /// case, so this deliberately falls back to the existing no-viewer check.
-    fn check_interception_value_as(&mut self, value: Value, expected: RuntimeTypeRef, origin: RuntimeAccessOrigin) -> Result<(), RuntimeError> {
+    pub(super) fn check_interception_value_as(&mut self, value: Value, expected: RuntimeTypeRef, origin: RuntimeAccessOrigin) -> Result<(), RuntimeError> {
+        crate::vm_counter!(self, interception.value_contract_checks);
         match self.interception_membership_as(value, expected, origin) {
             ReflectedMembership::Member => Ok(()),
             ReflectedMembership::NotMember => Err(RuntimeError::Message("value does not satisfy the selected interception contract".into())),
@@ -2121,10 +2230,14 @@ impl VM {
         proceed: bool,
         explicit_target_authority: Option<(Option<ClassId>, RuntimeAccessOrigin)>,
     ) -> VmDriveResult<CallOutcome> {
+        crate::vm_counter!(self, interception.continuation_entries);
         if target.is_some() != explicit_target_authority.is_some() {
             return Err(RuntimeError::Internal("explicit interception target and forwarding authority must be supplied together".into()).into());
         }
         let call = self.interception_call(capability, proceed)?;
+        if call.requires_lowering && (replacement.is_none() || (!proceed && !self.interception_source_view(capability))) {
+            return Err(RuntimeError::NotAllowed("source activation requires explicitly lowered arguments and source authority".into()).into());
+        }
         let (target_membership_class, target_membership_origin) = explicit_target_authority.unwrap_or((call.access_class, call.access_origin));
         let target = match target {
             Some(target) => {
@@ -2215,6 +2328,24 @@ impl VM {
             Ok(CallOutcome::SwitchedFiber) => Ok(CallOutcome::SwitchedFiber),
             Ok(CallOutcome::EnteredFrame | CallOutcome::EnteredControl) => Ok(CallOutcome::EnteredControl),
         }
+    }
+
+    /// Reflexivity of the closed mapped result contract is already an exact
+    /// proof. Do not rebuild the entire semantic relation adapter just to
+    /// rediscover it. The selected argument is the result of
+    /// ground_transformed_result, not a guest value or an untrusted handle.
+    /// Nonidentical forms retain the same semantic/inspection decision,
+    /// reusing immutable parameter and ordered metadata hierarchy prefixes. No dispatch-world,
+    /// value-membership, or negative result is cached.
+    fn mapped_capture_result_refines(&mut self, selected: RuntimeTypeRef, site: RuntimeTypeRef) -> bool {
+        crate::vm_counter!(self, interception.mapped_refinement_checks);
+        if crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, selected, site) {
+            crate::vm_counter!(self, interception.mapped_refinement_identity_hits);
+            return true;
+        }
+        crate::vm_counter!(self, interception.mapped_refinement_relation_fallbacks);
+        crate::typing::relation::subtype_with_hierarchy_prefix(&self.runtime_typing_context, &self.typing_registry, &self.heap, selected, site)
+            .unwrap_or_else(|| crate::typing::inspect::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, selected, site))
     }
 
     /// A fresh target body may be selected only if its instantiated declared
@@ -2370,12 +2501,24 @@ impl VM {
             .filter(|lanes| lanes.len() == arm_lanes.len())
             .unwrap_or_else(|| arm_lanes.to_vec());
         let site = self.trace_key(call.selector, &call.type_arguments, &site_lanes, call.site_result, None);
-        let arm = self.trace_key(call.selector, &call.type_arguments, arm_lanes, call.result_type, Some(call.arm));
-        // A transforming call's exposed arm carries the mapped result; with
-        // an identity `FA` its lanes are the source lanes.
-        let exposed = call
-            .exposed_result
-            .map(|result| self.trace_key(call.selector, &call.type_arguments, arm_lanes, result, Some(call.arm)));
+        let arm = self.trace_key(call.selector, &call.type_arguments, arm_lanes, call.result_type, call.arm);
+        let exposed_lanes = call.exposed_arm_key.and_then(|key| {
+            use crate::typing::overlay::{RuntimeCallKeyPack, RuntimeOverlayTypeNode};
+            let Some(RuntimeOverlayTypeNode::CallKey(key)) = crate::typing::inspect::overlay_node(&self.runtime_typing_context, key) else {
+                return None;
+            };
+            let RuntimeCallKeyPack::Caller(pack) = key.pack else { return None };
+            crate::typing::inspect::children(&self.runtime_typing_context, &self.typing_registry, pack)
+        });
+        let exposed = call.exposed_result.map(|result| {
+            self.trace_key(
+                call.selector,
+                &call.type_arguments,
+                exposed_lanes.as_deref().unwrap_or(arm_lanes),
+                result,
+                call.arm,
+            )
+        });
         let exact = serde_json::json!({
             "receiver": self.trace_type(receiver),
             "selector": self.resolve_symbol(call.selector),
@@ -2850,6 +2993,41 @@ export let target = Target()
     }
 
     #[test]
+    fn mapped_capture_refinement_kernel_preserves_identity_and_relation_fallback() {
+        let mut vm = VM::new_kernel();
+        let int = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, vm.universe.classes.int_class);
+        let boolean = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, vm.universe.classes.bool_class);
+        let object = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, vm.universe.classes.object_class);
+        let pair = vm
+            .runtime_typing_context
+            .overlay
+            .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Tuple(Box::new([
+                crate::typing::overlay::RuntimeTupleElement { label: None, ty: int },
+                crate::typing::overlay::RuntimeTupleElement {
+                    label: Some("second".into()),
+                    ty: int,
+                },
+            ])));
+        assert!(vm.mapped_capture_result_refines(int, int));
+        assert!(vm.mapped_capture_result_refines(pair, pair));
+        for (left, right) in [(int, boolean), (int, object), (object, int)] {
+            let baseline = crate::typing::relation::subtype(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, left, right)
+                .unwrap_or_else(|| crate::typing::inspect::subtype(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, left, right));
+            assert_eq!(vm.mapped_capture_result_refines(left, right), baseline);
+        }
+        assert!(!vm.mapped_capture_result_refines(boolean, int));
+        #[cfg(feature = "runtime-counters")]
+        {
+            let c = &vm.runtime_counters.interception;
+            assert_eq!(c.mapped_refinement_checks, 6);
+            assert_eq!(c.mapped_refinement_identity_hits, 2);
+            assert_eq!(c.mapped_refinement_relation_fallbacks, 4);
+            vm.runtime_counters.reset();
+            assert_eq!(vm.runtime_counters.interception, Default::default());
+        }
+    }
+
+    #[test]
     fn live_interception_result_requires_published_refining_contract() {
         let mut vm = VM::new_kernel();
         let int = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, vm.universe.classes.int_class);
@@ -2977,6 +3155,83 @@ let reader = Reader()
         selector(vm, name, &[], SignatureKind::Method(0))
     }
 
+    /// Fixed nonidentity mapping must select in the exposed domain and
+    /// preserve its paired source declaration even when the raw value
+    /// would select a different source arm. Requires no Universe artifact.
+    #[test]
+    fn fixed_mapping_kernel_preserves_paired_source_contract() {
+        use crate::method::RuntimeAccessOrigin;
+        use crate::typing::overlay::{RuntimeCallableParameter, RuntimeOverlayTypeNode, RuntimeSurfaceRouteArm};
+        let mut vm = VM::new_kernel();
+        let int = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, vm.universe.classes.int_class);
+        let boolean = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, vm.universe.classes.bool_class);
+        let origin = RuntimeAccessOrigin::none();
+        let exact = telos_common::selector::Selector::try_decode_exact("pick(_,flag)").unwrap();
+        let arm = |vm: &mut VM, input, flag, result| RuntimeSurfaceRouteArm {
+            signature: vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Callable {
+                parameters: Box::new([
+                    RuntimeCallableParameter {
+                        label: None,
+                        ty: input,
+                        rest: false,
+                        rest_mode: None,
+                        rest_value: None,
+                    },
+                    RuntimeCallableParameter {
+                        label: Some("flag".into()),
+                        ty: flag,
+                        rest: false,
+                        rest_mode: None,
+                        rest_value: None,
+                    },
+                ]),
+                return_type: result,
+            }),
+            is_final: false,
+            routable: true,
+        };
+        let exposed = [arm(&mut vm, int, boolean, int), arm(&mut vm, boolean, int, boolean)];
+        let source = [arm(&mut vm, boolean, int, boolean), arm(&mut vm, int, boolean, int)];
+        for order in [[0, 1], [1, 0]] {
+            let e = [exposed[order[0]], exposed[order[1]]];
+            let s = [source[order[0]], source[order[1]]];
+            let selected = vm
+                .select_mapped_structural_proxy_arms(&exact, &e, &s, &[Value::int(7), Value::bool(true)], origin)
+                .expect("valid paired family")
+                .expect("one exposed arm");
+            assert_eq!(selected.selected_arguments, vec![boolean, int]);
+            assert_eq!(selected.selected_exposed_arguments.as_deref(), Some(&[int, boolean][..]));
+            assert_eq!(selected.selected_result, boolean);
+            assert_eq!(selected.selected_exposed_result, Some(int));
+            let selected = vm
+                .select_mapped_structural_proxy_arms(&exact, &e, &s, &[Value::bool(false), Value::int(8)], origin)
+                .expect("valid paired family")
+                .expect("other exposed arm");
+            assert_eq!(selected.selected_arguments, vec![int, boolean]);
+            assert_eq!(selected.selected_result, int);
+            assert_eq!(selected.selected_exposed_result, Some(boolean));
+            assert!(
+                vm.select_mapped_structural_proxy_arms(&exact, &e, &s, &[Value::int(1), Value::int(2)], origin)
+                    .expect("definite miss")
+                    .is_none()
+            );
+        }
+        assert!(
+            vm.select_mapped_structural_proxy_arms(&exact, &exposed, &source[..1], &[Value::int(7), Value::bool(true)], origin)
+                .is_err()
+        );
+        let mut mismatched = source;
+        mismatched[0].routable = false;
+        assert!(
+            vm.select_mapped_structural_proxy_arms(&exact, &exposed, &mismatched, &[Value::int(7), Value::bool(true)], origin)
+                .is_err()
+        );
+        assert!(
+            vm.select_mapped_structural_proxy_arms(&exact, &[exposed[0], exposed[0]], &source, &[Value::int(7), Value::bool(true)], origin)
+                .is_err()
+        );
+    }
+
     #[test]
     fn mapped_multi_arm_preserves_index_correspondence_and_arm_wise_site_union() {
         use super::{RuntimeAccessOrigin, RuntimeTypeRef};
@@ -3031,5 +3286,29 @@ let reader = Reader()
         ));
         assert_eq!(route.selected_exposed_result, Some(box_int));
         assert_eq!(route.site_arm_results.as_slice(), &[string, object]);
+        assert_eq!(route.selected_exposed_arguments.as_deref(), Some(&[int][..]));
+
+        // Exposed Int selects the first source declaration even though that
+        // declaration accepts String, not Int. Never preselect on source values.
+        let different_source = [mk_unary(&mut vm, string, string), mk_unary(&mut vm, object, object)];
+        let route = vm
+            .select_mapped_structural_proxy_arms(&exact, &exposed, &different_source, &[Value::int(7)], origin)
+            .expect("mapped domains select independently of source domains")
+            .expect("exposed Int admits first arm");
+        assert_eq!(route.selected_arguments, vec![string]);
+        assert_eq!(route.selected_exposed_arguments.as_deref(), Some(&[int][..]));
+        assert_eq!(route.selected_result, string);
+        assert_eq!(route.selected_exposed_result, Some(box_int));
+
+        // Independent filtering of unequal routability masks would silently
+        // rekey the remaining arm. Such a paired family is invalid.
+        let mut mismatched_exposed = exposed;
+        mismatched_exposed[0].routable = false;
+        let mut mismatched_source = different_source;
+        mismatched_source[1].routable = false;
+        assert!(
+            vm.select_mapped_structural_proxy_arms(&exact, &mismatched_exposed, &mismatched_source, &[Value::int(7)], origin)
+                .is_err()
+        );
     }
 }

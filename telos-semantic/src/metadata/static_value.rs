@@ -101,6 +101,7 @@ impl<'a> StaticValueTableExporter<'a> {
             StaticValueData::Char(c) => StaticValueNode::Char(*c),
             StaticValueData::Int(i) => StaticValueNode::Int(i.clone()),
             StaticValueData::Float(f) => StaticValueNode::FloatBits(f.bits()),
+            StaticValueData::Range(range) => StaticValueNode::Range(range.clone()),
             StaticValueData::String(id) => {
                 let s = self
                     .store

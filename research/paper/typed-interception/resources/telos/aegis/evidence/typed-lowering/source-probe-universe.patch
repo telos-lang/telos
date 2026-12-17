@@ -1,0 +1,34 @@
+--- canonical range_map.telos
++++ diagnostic copy range_map.telos
+@@ -261,6 +261,13 @@
+         Option::Some(_) => RangeMapNode.maximum(root.right)
+       }
+     }
++  }
++
++  // Diagnostic-only broad return boundary for the unbounded partition.
++  Self.partitionPair(
++    _ left: Option<RangeMapNode<K, V>>, _ right: Option<RangeMapNode<K, V>>
++  ) -> (Option<RangeMapNode<K, V>>, Option<RangeMapNode<K, V>>) {
++    (left, right)
+   }
+ 
+   /// Splits the tree at a lower-bound key: left keys are strictly less than pivot.
+@@ -480,7 +487,7 @@
+     // Split at the lower boundary. The greatest entry strictly to its left is
+     // the only left-side entry that can overlap `interval`.
+     let lowerSplit: (Option<RangeMapNode<K, V>>, Option<RangeMapNode<K, V>>) = match interval.lower {
+-      Unbounded => (Option::None, self._root)
++      Unbounded => RangeMapNode<K, V>.partitionPair(Option::None, self._root)
+       _ => RangeMapNode.splitByLower(self._root, interval.lower)
+     }
+     let leftEdit = RangeMapNode.removeLeftBoundary(lowerSplit[0], interval)
+@@ -490,7 +497,7 @@
+     // The complement of the range's upper bound is the first lower key that
+     // cannot overlap it. An unbounded upper range has no right partition.
+     let upperSplit: (Option<RangeMapNode<K, V>>, Option<RangeMapNode<K, V>>) = match interval.upper {
+-      Unbounded => (afterLower, Option::None)
++      Unbounded => RangeMapNode<K, V>.partitionPair(afterLower, Option::None)
+       Included(value) => RangeMapNode.splitByLower(afterLower, Bound<K>::Excluded(value))
+       Excluded(value) => RangeMapNode.splitByLower(afterLower, Bound<K>::Included(value))
+     }

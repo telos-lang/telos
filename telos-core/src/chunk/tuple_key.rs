@@ -37,6 +37,9 @@ pub(crate) enum KeyProducer {
         name: String,
         value: String,
     },
+    RangeModule {
+        id: telos_semantic::static_constant::StaticConstantId,
+    },
     Range {
         lower: Option<RangeEndpointProducer>,
         upper: Option<RangeEndpointProducer>,
@@ -75,6 +78,7 @@ impl KeyProducer {
                 }),
                 _ => None,
             },
+            TupleAtSourceKey::RangeConstant { id, .. } => Some(Self::RangeModule { id: id.clone() }),
             TupleAtSourceKey::ExactRange { lower, upper, inclusive } => {
                 let lower = match lower {
                     Some(endpoint) => Some(RangeEndpointProducer::from_endpoint(endpoint)?),

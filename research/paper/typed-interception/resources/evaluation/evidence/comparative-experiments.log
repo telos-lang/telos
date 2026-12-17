@@ -1,0 +1,136 @@
+=== extension/extend.py ===
+/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home/bin/javac ['--release', '17']: exit=0
+/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home/bin/java ['-cp', '/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/aegis-extension-s1xkds48/java/classes']: exit=0
+/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home/bin/java ['-cp', '/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/aegis-extension-s1xkds48/java/classes']: exit=0
+bash ['verify.sh']: exit=0
+/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/.venv/bin/python ['-m', 'aegis']: exit=0
+/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/.venv/bin/python ['-m', 'pytest']: exit=0
+/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/.venv/bin/python ['-m', 'mypy']: exit=0
+/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/.venv/bin/python ['-m', 'pyright']: exit=0
+/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/.venv/bin/python ['tools/verify_typing.py']: exit=0
+{
+  "java": {
+    "src/main/java/aegis/Capabilities.java": {
+      "added": 12,
+      "removed": 0
+    },
+    "src/main/java/aegis/Domain.java": {
+      "added": 17,
+      "removed": 2
+    },
+    "src/main/java/aegis/ReplicatedService.java": {
+      "added": 4,
+      "removed": 0
+    },
+    "src/main/java/aegis/Typed.java": {
+      "added": 22,
+      "removed": 0
+    }
+  },
+  "python": {
+    "src/aegis/capabilities.py": {
+      "added": 4,
+      "removed": 0
+    },
+    "src/aegis/dispatch.py": {
+      "added": 6,
+      "removed": 1
+    },
+    "src/aegis/domain.py": {
+      "added": 20,
+      "removed": 3
+    },
+    "src/aegis/mediation/correlated.py": {
+      "added": 9,
+      "removed": 0
+    },
+    "src/aegis/mediation/decorator.py": {
+      "added": 6,
+      "removed": 0
+    },
+    "src/aegis/mediation/operations.py": {
+      "added": 14,
+      "removed": 0
+    },
+    "src/aegis/mediation/validated.py": {
+      "added": 4,
+      "removed": 1
+    },
+    "src/aegis/services.py": {
+      "added": 10,
+      "removed": 0
+    }
+  }
+}
+=== surface/qualify.py ===
+/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home/bin/javac ['--release', '17']: exit=0
+/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home/bin/java ['-cp', '/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/aegis-surface-ktzf3vei/3/java/classes']: exit=0
+/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home/bin/javac ['--release', '17']: exit=0
+/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home/bin/java ['-cp', '/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/aegis-surface-ktzf3vei/3/java/classes']: exit=0
+/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/.venv/bin/python ['/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/aegis-surface-ktzf3vei/3/python/typing_tests/positive/inferred_surface.py']: exit=0
+PROBE 3 mypy: 16 errors
+PROBE 3 pyright: 0 errors
+/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home/bin/javac ['--release', '17']: exit=0
+/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home/bin/java ['-cp', '/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/aegis-surface-ktzf3vei/4/java/classes']: exit=0
+/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home/bin/javac ['--release', '17']: exit=0
+/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home/bin/java ['-cp', '/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/aegis-surface-ktzf3vei/4/java/classes']: exit=0
+/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home/bin/java ['-cp', '/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/aegis-surface-ktzf3vei/4/java/classes']: exit=0
+/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/.venv/bin/python ['/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/aegis-surface-ktzf3vei/4/python/typing_tests/positive/inferred_surface.py']: exit=0
+PROBE 4 mypy: 20 errors
+PROBE 4 pyright: 0 errors
+=== multidimensional/qualify.py ===
+/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home/bin/javac ['--release', '17']: exit=0
+/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home/bin/java ['-cp', '/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/aegis-diamond-tdxl0stb/java/classes']: exit=0
+EXPECTED REJECT javac: AmbiguousOverload.java
+EXPECTED REJECT javac: WrongMeet.java
+EXPECTED REJECT javac: WrongArguments.java
+/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/.venv/bin/python ['-m', 'pytest']: exit=0
+/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/.venv/bin/python ['-m', 'mypy']: exit=0
+/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/.venv/bin/python ['-m', 'pyright']: exit=0
+/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/.venv/bin/python ['-m', 'pytest']: exit=0
+PROBE mypy full diamond: 3 errors
+/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/.venv/bin/python ['-m', 'pyright']: exit=0
+EXPECTED REJECT mypy wrong_meet.py: 2 errors
+EXPECTED REJECT pyright wrong_meet.py: 1 errors
+EXPECTED REJECT mypy wrong_arguments.py: 2 errors
+EXPECTED REJECT pyright wrong_arguments.py: 1 errors
+PROBE mypy missing_meet.py: 1 errors
+PROBE pyright missing_meet.py: 0 errors
+PROBE mypy mapped_diamond.py: 7 errors
+PROBE pyright mapped_diamond.py: 0 errors
+=== arguments/qualify.py ===
+/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home/bin/javac ['--release', '17']: exit=0
+/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home/bin/java ['-cp', '/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/aegis-arguments-r878il9e/java/classes']: exit=0
+EXPECTED REJECT javac: WrongLowering.java
+EXPECTED REJECT javac: WrongResult.java
+EXPECTED REJECT javac: CollapsedSurface.java
+/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/.venv/bin/python ['-m', 'pytest']: exit=0
+/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/.venv/bin/python ['-m', 'mypy']: exit=0
+/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/.venv/bin/python ['-m', 'pyright']: exit=0
+EXPECTED REJECT mypy: wrong_lowering.py (1 errors)
+EXPECTED REJECT pyright: wrong_lowering.py (1 errors)
+EXPECTED REJECT mypy: wrong_result.py (1 errors)
+EXPECTED REJECT pyright: wrong_result.py (1 errors)
+EXPECTED REJECT mypy: wrong_shape.py (1 errors)
+EXPECTED REJECT pyright: wrong_shape.py (1 errors)
+EXPECTED REJECT mypy: collapsed_surface.py (1 errors)
+EXPECTED REJECT pyright: collapsed_surface.py (2 errors)
+=== continuations/qualify.py ===
+/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home/bin/javac ['--release', '17']: exit=0
+/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home/bin/java ['-cp', '/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/aegis-continuations-delmrsne/java/classes']: exit=0
+/Library/Java/JavaVirtualMachines/zulu-17.jdk/Contents/Home/bin/java ['-cp', '/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/aegis-continuations-delmrsne/java/classes']: exit=0
+EXPECTED REJECT javac: WrongReplacement.java
+EXPECTED REJECT javac: WrongForward.java
+EXPECTED REJECT javac: WrongNested.java
+EXPECTED REJECT javac: WrongKey.java
+/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/.venv/bin/python ['-m', 'pytest']: exit=0
+/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/.venv/bin/python ['-m', 'mypy']: exit=0
+/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis/.venv/bin/python ['-m', 'pyright']: exit=0
+EXPECTED REJECT mypy: wrong_replacement.py (1 errors)
+EXPECTED REJECT pyright: wrong_replacement.py (1 errors)
+EXPECTED REJECT mypy: wrong_forward.py (1 errors)
+EXPECTED REJECT pyright: wrong_forward.py (1 errors)
+EXPECTED REJECT mypy: wrong_nested.py (1 errors)
+EXPECTED REJECT pyright: wrong_nested.py (1 errors)
+EXPECTED REJECT mypy: wrong_key.py (1 errors)
+EXPECTED REJECT pyright: wrong_key.py (1 errors)

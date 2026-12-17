@@ -427,6 +427,7 @@ fn hash_static_value(value: StaticValueRef, store: &StaticValueStore, type_store
         StaticValueData::Char(c) => c.hash(hasher),
         StaticValueData::Int(i) => i.hash(hasher),
         StaticValueData::Float(f) => f.bits().hash(hasher),
+        StaticValueData::Range(range) => range.hash(hasher),
         StaticValueData::String(s) => store.get_string(*s).hash(hasher),
         StaticValueData::Symbol(s) => store.get_symbol(*s).hash(hasher),
         StaticValueData::SelectorPattern(pattern) => pattern.hash(hasher),

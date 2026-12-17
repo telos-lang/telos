@@ -146,7 +146,8 @@ impl Child<Int> for Carrier {
         Some(&snapshot.declarations),
         Some(snapshot.hierarchy.as_ref()),
         Some(&mut store),
-    );
+    )
+    .with_derived_rules(Some(&snapshot.derived_conformance_rules));
 
     let correct = telos_semantic::generic_evidence::prove_conformance_with_context(
         &telos_semantic::generic_evidence::GenericConformanceKey::new(telos_semantic::types::parameter::TypeTerm::Canonical(carrier), parent_int),

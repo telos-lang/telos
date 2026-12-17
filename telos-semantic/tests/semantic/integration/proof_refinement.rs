@@ -52,6 +52,7 @@ fn evaluate_type(fixture: &crate::semantic::support::WorkspaceAnalysisFixture, n
             &snapshot.trait_surfaces,
             &snapshot.declarations,
         )
+        .with_derived_rules(&snapshot.derived_conformance_rules)
         .with_static_definitions(snapshot.static_definitions())
         .with_static_constants(snapshot.static_constants());
     let outcome = evaluator.evaluate();
@@ -154,6 +155,7 @@ type Expected: Type = Output
                     &snapshot.trait_surfaces,
                     &snapshot.declarations,
                 )
+                .with_derived_rules(&snapshot.derived_conformance_rules)
                 .with_static_definitions(snapshot.static_definitions())
                 .with_static_constants(snapshot.static_constants());
             evaluator.evaluate()
@@ -167,6 +169,7 @@ type Expected: Type = Output
                     &snapshot.trait_surfaces,
                     &snapshot.declarations,
                 )
+                .with_derived_rules(&snapshot.derived_conformance_rules)
                 .with_static_definitions(snapshot.static_definitions())
                 .with_static_constants(snapshot.static_constants());
             evaluator.evaluate()
@@ -705,6 +708,7 @@ type Outer: Type {
                 &snapshot.trait_surfaces,
                 &snapshot.declarations,
             )
+            .with_derived_rules(&snapshot.derived_conformance_rules)
             .with_static_definitions(definitions)
             .with_static_constants(snapshot.static_constants());
         evaluator.evaluate()
@@ -756,6 +760,7 @@ type Outer: Type {
             &snapshot.trait_surfaces,
             &snapshot.declarations,
         )
+        .with_derived_rules(&snapshot.derived_conformance_rules)
         .with_static_definitions(&source_definitions)
         .with_static_constants(snapshot.static_constants());
     let source_result = source_evaluator.evaluate();
@@ -783,6 +788,7 @@ type Outer: Type {
             &snapshot.trait_surfaces,
             &snapshot.declarations,
         )
+        .with_derived_rules(&snapshot.derived_conformance_rules)
         .with_static_definitions(&imported_definitions)
         .with_static_constants(snapshot.static_constants());
     let imported_result = imported_evaluator.evaluate();
@@ -833,6 +839,7 @@ type Outer: Type {
                 &snapshot.trait_surfaces,
                 &snapshot.declarations,
             )
+            .with_derived_rules(&snapshot.derived_conformance_rules)
             .with_static_definitions(definitions)
             .with_static_constants(snapshot.static_constants())
             .with_residuals(residuals);
@@ -931,6 +938,7 @@ type Second: Int {
             &snapshot.trait_surfaces,
             &snapshot.declarations,
         )
+        .with_derived_rules(&snapshot.derived_conformance_rules)
         .with_static_definitions(&definitions)
         .with_static_constants(snapshot.static_constants());
 
@@ -963,6 +971,7 @@ type Second: Int {
             &snapshot.trait_surfaces,
             &snapshot.declarations,
         )
+        .with_derived_rules(&snapshot.derived_conformance_rules)
         .with_static_definitions(&definitions)
         .with_static_constants(snapshot.static_constants())
         .with_application_memo(memo);

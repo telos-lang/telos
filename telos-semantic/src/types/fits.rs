@@ -9,6 +9,7 @@
 
 use super::id::{KindId, StaticDomainId, TypeId};
 use super::kind::{KindApplicationError, KindData};
+use super::outcome::{BudgetKind, BudgetReport, CancellationToken, QueryBudget, RelationOutcome};
 use super::relation::TypeHierarchy;
 use super::store::{StaticArgument, StaticDomainData, TypeStore};
 use crate::identity::DeclarationId;
@@ -67,10 +68,63 @@ impl FitFailure {
     }
 }
 
+/// Operational interruption of classifier evaluation, distinct from residual
+/// membership and definitive incompatibility.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum FitStop {
+    /// The owning query was cancelled.
+    Cancelled,
+    /// The caller's resource limit was exceeded.
+    BudgetExceeded(BudgetReport),
+    /// A nested relation failed internally.
+    InternalFailure(String),
+}
+
+type FitResult = Result<Fit, FitStop>;
+
+/// Shared resource authority for one classifier traversal. Depth denotes
+/// entered classifier coordinates, not an expanded proof-tree height.
+struct FitControl<'a> {
+    budget: &'a mut QueryBudget,
+    cancellation: &'a CancellationToken,
+    peak: &'a mut u16,
+    preserve_relation_pairs: bool,
+}
+
+impl FitControl<'_> {
+    fn enter(&mut self, depth: u64) -> Result<(), FitStop> {
+        if self.cancellation.is_cancelled() {
+            return Err(FitStop::Cancelled);
+        }
+        if depth > u64::from(self.budget.max_type_depth) {
+            return Err(FitStop::BudgetExceeded(BudgetReport::new(
+                BudgetKind::TypeDepth, self.budget.max_type_depth.into(), depth,
+            )));
+        }
+        *self.peak = (*self.peak).max(depth as u16);
+        self.budget.charge_step().map_err(FitStop::BudgetExceeded)
+    }
+}
+
 /// Decides whether `argument` is a member of `classifier`.
+///
+/// Compatibility entry for formation callers without explicit resource
+/// authority. Operational interruption remains residual here; exact proof
+/// consumers must use the controlled entry instead.
 pub fn argument_fits(store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, argument: StaticArgument, classifier: TypeId) -> Fit {
-    match argument {
-        // A dynamic argument is a `Type`-kinded term: it fits `Type` as an open obligation and no other kind.
+    let mut budget = QueryBudget::default();
+    let cancellation = CancellationToken::new();
+    argument_fits_controlled(store, hierarchy, argument, classifier, &mut FitControl {
+        budget: &mut budget, cancellation: &cancellation, peak: &mut 0, preserve_relation_pairs: false,
+    }, 0).unwrap_or(Fit::Unknown)
+}
+
+fn argument_fits_controlled(
+    store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, argument: StaticArgument, classifier: TypeId,
+    control: &mut FitControl<'_>, depth: u64,
+) -> FitResult {
+    control.enter(depth)?;
+    Ok(match argument {
         StaticArgument::DynamicType => match store.split_classifier(classifier) {
             StaticValueDomain::Kind(expected) if expected != KindId::TYPE => Fit::No(FitFailure::KindMismatch {
                 expected,
@@ -86,23 +140,51 @@ pub fn argument_fits(store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, argum
             }),
             StaticValueDomain::ValueType(expected) => Fit::No(FitFailure::NotInClassifier { expected }),
         },
-        StaticArgument::Term(term) => term_fits(store, hierarchy, term, classifier),
-        StaticArgument::Value(value) => value_fits(store, hierarchy, value, classifier),
-    }
+        StaticArgument::Term(term) => term_fits(store, hierarchy, term, classifier, control, depth)?,
+        StaticArgument::Value(value) => value_fits(store, hierarchy, value, classifier, control, depth)?,
+    })
 }
 
 /// Checks classified value bindings against their specialized telescope using
 /// the proof site's hierarchy. Identity formation and candidate matching may
-/// retain residual obligations, but exact evidence must discharge them.
+/// retain residual obligations. This independent compatibility entry projects
+/// operational failures to residual membership.
 pub fn value_bindings_fit(
     store: &mut TypeStore,
     hierarchy: &dyn TypeHierarchy,
     parameters: &[super::id::TypeParameterId],
     substitution: &super::substitution::TypeSubstitution,
 ) -> Fit {
+    let mut budget = QueryBudget::default();
+    let cancellation = CancellationToken::new();
+    value_bindings_fit_with_control(
+        store, hierarchy, parameters, substitution, &mut budget, &cancellation, 0, &mut 0, false,
+    ).unwrap_or(Fit::Unknown)
+}
+
+/// Checks exact value binding obligations under the caller's resource
+/// authority. A terminal interruption is never a residual fit or mismatch.
+pub(crate) fn value_bindings_fit_with_control(
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    parameters: &[super::id::TypeParameterId],
+    substitution: &super::substitution::TypeSubstitution,
+    budget: &mut QueryBudget,
+    cancellation: &CancellationToken,
+    depth: u64,
+    peak: &mut u16,
+    preserve_relation_pairs: bool,
+) -> FitResult {
+    let mut control = FitControl { budget, cancellation, peak, preserve_relation_pairs };
+    if cancellation.is_cancelled() {
+        return Err(FitStop::Cancelled);
+    }
     let mut residual = false;
     let mut preceding = super::substitution::TypeSubstitution::new();
     for &parameter in parameters {
+        if control.cancellation.is_cancelled() {
+            return Err(FitStop::Cancelled);
+        }
         let classifier = store.type_parameter(parameter).value_classifier;
         let argument = if let Some(value) = substitution.get_value(parameter) {
             StaticArgument::Value(value)
@@ -110,18 +192,20 @@ pub fn value_bindings_fit(
             StaticArgument::Term(term)
         } else {
             if classifier.is_some() {
+                control.enter(depth)?;
                 residual = true;
             }
             continue;
         };
         if let Some(classifier) = classifier {
             let Ok(classifier) = preceding.try_apply(store, classifier) else {
-                return Fit::Unknown;
+                control.enter(depth)?;
+                return Ok(Fit::Unknown);
             };
-            match argument_fits(store, hierarchy, argument, classifier) {
+            match argument_fits_controlled(store, hierarchy, argument, classifier, &mut control, depth)? {
                 Fit::Yes => {}
                 Fit::Unknown => residual = true,
-                Fit::No(failure) => return Fit::No(failure),
+                Fit::No(failure) => return Ok(Fit::No(failure)),
             }
         }
         match argument {
@@ -130,67 +214,83 @@ pub fn value_bindings_fit(
             _ => unreachable!("type substitution has only term and value lanes"),
         }
     }
-    if residual { Fit::Unknown } else { Fit::Yes }
+    Ok(if residual { Fit::Unknown } else { Fit::Yes })
 }
 
-/// A static value of the paired store against `classifier` (P2 §5.1): a type-level value fits
-/// as its type-level entity; any other value fits a value classifier through its own type.
-fn value_fits(store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, value: StaticValueId, classifier: TypeId) -> Fit {
+/// Evaluate one static value at an already-admitted classifier coordinate.
+/// Compound classifiers admit each visited member at the next coordinate.
+fn value_fits(
+    store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, value: StaticValueId, classifier: TypeId,
+    control: &mut FitControl<'_>, depth: u64,
+) -> FitResult {
     if matches!(store.get(classifier), super::store::TypeData::Any) {
-        return Fit::Yes;
+        return Ok(Fit::Yes);
     }
     if let super::store::TypeData::Exact(expected) = store.get(classifier) {
-        return if *expected == value {
+        return Ok(if *expected == value {
             Fit::Yes
         } else {
             Fit::No(FitFailure::NotInClassifier { expected: classifier })
-        };
+        });
     }
     if let super::store::TypeData::Union(members) = store.get(classifier).clone() {
         let mut residual = false;
         for member in members.iter().copied() {
-            match value_fits(store, hierarchy, value, member) {
-                Fit::Yes => return Fit::Yes,
+            control.enter(depth + 1)?;
+            match value_fits(store, hierarchy, value, member, control, depth + 1)? {
+                Fit::Yes => return Ok(Fit::Yes),
                 Fit::Unknown => residual = true,
                 Fit::No(_) => {}
             }
         }
-        return if residual {
+        return Ok(if residual {
             Fit::Unknown
         } else {
             Fit::No(FitFailure::NotInClassifier { expected: classifier })
-        };
+        });
     }
     if let super::store::TypeData::Intersection(members) = store.get(classifier).clone() {
         let mut residual = false;
         for member in members.iter().copied() {
-            match value_fits(store, hierarchy, value, member) {
+            control.enter(depth + 1)?;
+            match value_fits(store, hierarchy, value, member, control, depth + 1)? {
                 Fit::Yes => {}
                 Fit::Unknown => residual = true,
-                Fit::No(_) => return Fit::No(FitFailure::NotInClassifier { expected: classifier }),
+                Fit::No(_) => return Ok(Fit::No(FitFailure::NotInClassifier { expected: classifier })),
             }
         }
-        return if residual { Fit::Unknown } else { Fit::Yes };
+        return Ok(if residual { Fit::Unknown } else { Fit::Yes });
     }
     if let Some(StaticValueData::Type(term)) = store.value_data(value).cloned() {
-        return term_fits(store, hierarchy, term, classifier);
+        return term_fits(store, hierarchy, term, classifier, control, depth);
     }
-    match store.split_classifier(classifier) {
+    Ok(match store.split_classifier(classifier) {
         StaticValueDomain::Kind(_) => Fit::No(FitFailure::NotInClassifier { expected: classifier }),
         StaticValueDomain::ValueType(expected) => match store.value_classifier(value) {
-            Some(actual) => value_domain_relation(store, hierarchy, actual, expected),
+            Some(actual) => value_domain_relation(store, hierarchy, actual, expected, control, depth + 1)?,
             None => Fit::Unknown,
         },
-    }
+    })
 }
 
-fn value_domain_relation(store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, actual: TypeId, expected: TypeId) -> Fit {
-    use super::outcome::{CancellationToken, QueryBudget, RelationOutcome};
-    let mut budget = QueryBudget::default();
-    let cancellation = CancellationToken::new();
-    match super::relation::check_subtype_bounded(store, hierarchy, actual, expected, &mut budget, &cancellation) {
+fn value_domain_relation(
+    store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, actual: TypeId, expected: TypeId,
+    control: &mut FitControl<'_>, depth: u64,
+) -> FitResult {
+    if control.cancellation.is_cancelled() {
+        return Err(FitStop::Cancelled);
+    }
+    if depth > u64::from(control.budget.max_type_depth) {
+        return Err(FitStop::BudgetExceeded(BudgetReport::new(
+            BudgetKind::TypeDepth, control.budget.max_type_depth.into(), depth,
+        )));
+    }
+    if !control.preserve_relation_pairs {
+        control.budget.begin_relation_query();
+    }
+    Ok(match super::relation::check_subtype_nested(store, hierarchy, actual, expected, control.budget, control.cancellation, depth as u16, control.peak) {
         RelationOutcome::Proven { .. } => Fit::Yes,
-        RelationOutcome::Refuted(_) => {
+        RelationOutcome::Refuted(failure) if super::relation::is_definitive_mismatch(&failure) => {
             use super::store::TypeData;
             if matches!(
                 store.get(actual),
@@ -204,25 +304,31 @@ fn value_domain_relation(store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, a
                 Fit::No(FitFailure::NotInClassifier { expected })
             }
         }
-        _ => Fit::Unknown,
-    }
+        RelationOutcome::Cancelled => return Err(FitStop::Cancelled),
+        RelationOutcome::BudgetExceeded(report) => return Err(FitStop::BudgetExceeded(report)),
+        RelationOutcome::InternalFailure(message) => return Err(FitStop::InternalFailure(message)),
+        RelationOutcome::Refuted(_) | RelationOutcome::Blocked(_) | RelationOutcome::DynamicBoundary(_) => Fit::Unknown,
+    })
 }
 
-fn term_fits(store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, term: TypeId, classifier: TypeId) -> Fit {
+fn term_fits(
+    store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, term: TypeId, classifier: TypeId,
+    control: &mut FitControl<'_>, depth: u64,
+) -> FitResult {
     if let super::store::TypeData::Parameter(param_id) = store.get(term)
         && let Some(actual_value_ty) = store.type_parameter(*param_id).value_classifier
     {
-        return match store.split_classifier(classifier) {
+        return Ok(match store.split_classifier(classifier) {
             StaticValueDomain::Kind(_) => Fit::No(FitFailure::NotInClassifier { expected: classifier }),
-            StaticValueDomain::ValueType(expected) => value_domain_relation(store, hierarchy, actual_value_ty, expected),
-        };
+            StaticValueDomain::ValueType(expected) => value_domain_relation(store, hierarchy, actual_value_ty, expected, control, depth + 1)?,
+        });
     }
     let actual = store.kind_of(term);
     let actual_data = store.get_kind(actual).clone();
     if matches!(actual_data, KindData::Parameter(_) | KindData::Bound { .. }) {
-        return Fit::Unknown;
+        return Ok(Fit::Unknown);
     }
-    match store.split_classifier(classifier) {
+    Ok(match store.split_classifier(classifier) {
         StaticValueDomain::Kind(expected) => {
             if expected == actual {
                 Fit::Yes
@@ -239,12 +345,12 @@ fn term_fits(store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, term: TypeId,
                 }
             }
             KindData::StaticDomain(domain) => match legacy_term_classifier(store, domain) {
-                Some(domain_type) => value_domain_relation(store, hierarchy, domain_type, expected),
+                Some(domain_type) => value_domain_relation(store, hierarchy, domain_type, expected, control, depth + 1)?,
                 None => Fit::Unknown,
             },
             _ => Fit::No(FitFailure::NotInClassifier { expected }),
         },
-    }
+    })
 }
 
 /// Phase-1 bridge from a legacy static domain to the proper type classifying its terms.
@@ -357,6 +463,98 @@ mod tests {
             argument_fits(&mut store, &hierarchy, four, classifier),
             Fit::No(FitFailure::NotInClassifier { expected: classifier })
         );
+    }
+
+    #[test]
+    fn controlled_value_fit_preserves_nested_relation_budget_and_depth() {
+        let mut store = TypeStore::new();
+        let hierarchy = MapTypeHierarchy::default();
+        let argument = StaticArgument::Term(store.const_int(3));
+        let int = store.nominal(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
+        let cancel = CancellationToken::new();
+        let mut budget = QueryBudget::new(1);
+        let mut peak = 0;
+        assert_eq!(argument_fits_controlled(&mut store, &hierarchy, argument, int, &mut FitControl {
+            budget: &mut budget, cancellation: &cancel, peak: &mut peak, preserve_relation_pairs: true,
+        }, 2), Err(FitStop::BudgetExceeded(BudgetReport::new(BudgetKind::Steps, 1, 2))));
+        assert_eq!(budget.steps_taken, 2);
+        let mut budget = QueryBudget { max_type_depth: 2, ..QueryBudget::default() };
+        assert_eq!(argument_fits_controlled(&mut store, &hierarchy, argument, int, &mut FitControl {
+            budget: &mut budget, cancellation: &cancel, peak: &mut peak, preserve_relation_pairs: true,
+        }, 2), Err(FitStop::BudgetExceeded(BudgetReport::new(BudgetKind::TypeDepth, 2, 3))));
+        let mut budget = QueryBudget::default();
+        assert_eq!(argument_fits_controlled(&mut store, &hierarchy, argument, int, &mut FitControl {
+            budget: &mut budget, cancellation: &cancel, peak: &mut peak, preserve_relation_pairs: true,
+        }, 2), Ok(Fit::Yes));
+        assert_eq!(peak, 3);
+        cancel.cancel();
+        let mut budget = QueryBudget::default();
+        assert_eq!(argument_fits_controlled(&mut store, &hierarchy, argument, int, &mut FitControl {
+            budget: &mut budget, cancellation: &cancel, peak: &mut peak, preserve_relation_pairs: true,
+        }, 2), Err(FitStop::Cancelled));
+        assert_eq!(budget.steps_taken, 0);
+    }
+
+    #[test]
+    fn controlled_classifier_compounds_do_not_mask_operational_failure() {
+        let mut store = TypeStore::new();
+        let hierarchy = MapTypeHierarchy::default();
+        let three = store.exact_int(3);
+        let four = store.exact_int(4);
+        let argument = store.int_argument(3);
+        let union = store.union(&[three, four]);
+        let int = store.nominal(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
+        let intersection = store.intersection(&[three, int]);
+        let cancellation = CancellationToken::new();
+        for classifier in [union, intersection] {
+            let mut budget = QueryBudget::new(1);
+            let mut peak = 0;
+            assert_eq!(argument_fits_controlled(&mut store, &hierarchy, argument, classifier, &mut FitControl {
+                budget: &mut budget, cancellation: &cancellation, peak: &mut peak, preserve_relation_pairs: false,
+            }, 0), Err(FitStop::BudgetExceeded(BudgetReport::new(BudgetKind::Steps, 1, 2))));
+            assert_eq!(peak, 1);
+            let mut budget = QueryBudget::default();
+            assert_eq!(argument_fits_controlled(&mut store, &hierarchy, argument, classifier, &mut FitControl {
+                budget: &mut budget, cancellation: &cancellation, peak: &mut peak, preserve_relation_pairs: false,
+            }, 0), Ok(Fit::Yes));
+        }
+    }
+
+    #[test]
+    fn controlled_telescope_retains_pair_allowance_and_cumulative_steps() {
+        use crate::types::parameter::{TypeParameterData, TypeParameterOwner};
+        use crate::types::substitution::TypeSubstitution;
+        let mut store = TypeStore::new();
+        let hierarchy = MapTypeHierarchy::default();
+        let module = crate::identity::ModuleId::universe_root();
+        let owner = TypeParameterOwner::Declaration(DeclarationId::new(module, "FitTelescope".into()));
+        let int = store.nominal(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
+        let a = store.intern_type_parameter(TypeParameterData::new(owner.clone(), 0, "A", KindId::TYPE).with_value_classifier(int));
+        let b = store.intern_type_parameter(TypeParameterData::new(owner, 1, "B", KindId::TYPE).with_value_classifier(int));
+        let StaticArgument::Value(value) = store.int_argument(3) else { panic!("expected static value"); };
+        let mut subst = TypeSubstitution::new();
+        subst.bind_value(a, value);
+        subst.bind_value(b, value);
+        let cancellation = CancellationToken::new();
+        let mut peak = 0;
+        let mut budget = QueryBudget::default();
+        assert_eq!(value_bindings_fit_with_control(&mut store, &hierarchy, &[a,b], &subst,
+            &mut budget, &cancellation, 0, &mut peak, true), Ok(Fit::Yes));
+        let total = budget.steps_taken;
+        assert!(total >= 4);
+        for limit in 0..total {
+            let mut budget = QueryBudget::new(limit);
+            assert_eq!(value_bindings_fit_with_control(&mut store, &hierarchy, &[a,b], &subst,
+                &mut budget, &cancellation, 0, &mut peak, true),
+                Err(FitStop::BudgetExceeded(BudgetReport::new(BudgetKind::Steps, limit, limit+1))));
+        }
+        let mut budget = QueryBudget { max_relation_pairs: 1, ..QueryBudget::default() };
+        // The incoming pair has already been consumed by the surrounding relation.
+        budget.charge_pair().unwrap();
+        assert_eq!(value_bindings_fit_with_control(&mut store, &hierarchy, &[a,b], &subst,
+            &mut budget, &cancellation, 0, &mut peak, true),
+            Err(FitStop::BudgetExceeded(BudgetReport::new(BudgetKind::RelationPairs, 1, 2))));
+        assert_eq!(budget.pairs_checked, 2);
     }
 
     #[test]

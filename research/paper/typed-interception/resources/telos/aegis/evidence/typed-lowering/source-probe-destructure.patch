@@ -1,0 +1,34 @@
+--- canonical range_map.telos
++++ diagnostic copy range_map.telos
+@@ -483,9 +483,8 @@
+       Unbounded => (Option::None, self._root)
+       _ => RangeMapNode.splitByLower(self._root, interval.lower)
+     }
+-    let leftEdit = RangeMapNode.removeLeftBoundary(lowerSplit[0], interval)
+-    let leftResult: Option<RangeMapNode<K, V>> = leftEdit[0]
+-    let afterLower: Option<RangeMapNode<K, V>> = lowerSplit[1]
++    let (beforeLower, afterLower) = lowerSplit
++    let (leftResult, leftBoundary, leftRemoved, leftAdded) = RangeMapNode<K, V>.removeLeftBoundary(beforeLower, interval)
+ 
+     // The complement of the range's upper bound is the first lower key that
+     // cannot overlap it. An unbounded upper range has no right partition.
+@@ -494,15 +493,12 @@
+       Included(value) => RangeMapNode.splitByLower(afterLower, Bound<K>::Excluded(value))
+       Excluded(value) => RangeMapNode.splitByLower(afterLower, Bound<K>::Included(value))
+     }
+-    let middle: Option<RangeMapNode<K, V>> = upperSplit[0]
+-    let right: Option<RangeMapNode<K, V>> = upperSplit[1]
+-    let middleEdit = RangeMapNode.removeMiddleBoundary(middle, leftResult, right, interval)
+-    let leftBoundary: Option<RangeMapNode<K, V>> = leftEdit[1]
+-    let middleRight: Option<RangeMapNode<K, V>> = middleEdit[1]
++    let (middle, right) = upperSplit
++    let (middleLeft, middleRight, middleRemoved, middleAdded) = RangeMapNode<K, V>.removeMiddleBoundary(middle, leftResult, right, interval)
+     let rightResult = RangeMapNode.join(leftBoundary, middleRight)
+ 
+-    let root = RangeMapNode.join(middleEdit[0], rightResult)
+-    let newSize = self._size - leftEdit[2] - middleEdit[2] + leftEdit[3] + middleEdit[3]
++    let root = RangeMapNode.join(middleLeft, rightResult)
++    let newSize = self._size - leftRemoved - middleRemoved + leftAdded + middleAdded
+     RangeMap<K, V>(root: root, size: newSize)
+   }
+ 

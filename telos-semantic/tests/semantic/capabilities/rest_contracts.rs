@@ -33,6 +33,52 @@ class C {
 }
 
 #[test]
+fn stable_tuple_closed_complete_expansion_checks_fixed_and_rest_slots_once() {
+    use telos_semantic::types::store::AnonymousTupleRemainder;
+    let f = Fixture::new(r#"
+class Capture {
+    complete(_ fixed: Int, timeout: Int, ***remaining: Any) -> (***: Any) = remaining
+}
+class Probe {
+    Self.run() -> Unit {
+        let args = (0, "text", timeout: 1, ready: true)
+        let result = Capture().complete(***args)
+    }
+}
+"#);
+    f.assert_no_error_diagnostics();
+    f.assert_no_internal_incidents();
+    let body = f.callable("Probe", "run", DispatchSide::Class);
+    let call = f.expression(body, "Capture().complete(***args)");
+    assert!(call.status.is_ready(), "{call:#?}");
+    assert!(call.callable.as_ref().is_some_and(|c| c.selector.name() == Some("complete")));
+    let store = &f.analysis.snapshot.store;
+    let result = call.knowledge.ty().unwrap();
+    let shape = store.tuple_shape(result).expect("checked open Tuple result");
+    assert!(shape.positional_fixed.is_empty() && shape.labeled_fixed.is_empty());
+    assert_eq!(shape.positional_tail, AnonymousTupleRemainder::Typed(store.any()));
+    assert_eq!(shape.labeled_tail, AnonymousTupleRemainder::Typed(store.any()));
+    let argument = f.expression(body, "args");
+    assert!(argument.binding_read.is_some());
+    assert_eq!(body.expressions.values().filter(|e| e.range == argument.range).count(), 1);
+
+    let bad = Fixture::new(r#"
+class Capture {
+    complete(_ fixed: Int, timeout: Int, ***remaining: Any) -> (***: Any) = remaining
+}
+class Probe {
+    Self.run() -> Unit {
+        let wrong = ("not Int", timeout: 1, ready: true)
+        let result = Capture().complete(***wrong)
+    }
+}
+"#);
+    bad.assert_no_internal_incidents();
+    assert!(!bad.diagnostics(telos_semantic::diagnostic::DiagnosticCode::ArgumentMismatch).is_empty(),
+        "closed expansion cannot bypass fixed parameter checks");
+}
+
+#[test]
 fn rest_argument_analysis_preserves_source_order() {
     let f = Fixture::new(
         r#"
@@ -640,4 +686,43 @@ class Test {
         panic!("expected empty Pack");
     };
     assert!(pack.elements.is_empty() && pack.is_closed());
+}
+
+
+#[test]
+fn stable_tuple_actual_scalar_arguments_are_distinct_from_formal_rest_contract() {
+    let f = Fixture::new(r#"
+class Capture {
+    capture(_ head: Int, ***tail: Any) -> (***: Any) = tail
+}
+class Probe {
+    Self.run(_ flag: Bool) -> Unit {
+        let result = Capture().capture(0, "text", ready: flag, name: #key)
+        let empty = Capture().capture(1)
+    }
+}
+"#);
+    f.assert_no_error_diagnostics();
+    f.assert_no_internal_incidents();
+    let body = f.callable("Probe", "run", DispatchSide::Class);
+    let call = f.expression(body, "Capture().capture(0, \"text\", ready: flag, name: #key)");
+    let shape = call.actual_scalar_arguments.as_ref().expect("checked actual scalar contribution authority");
+    assert!(shape.matches_producers(call.id, call.range, &body.expressions));
+    assert_eq!(shape.contributions.len(), 4);
+    let labels: Vec<_> = shape.contributions.iter().map(|slot| slot.label.as_deref()).collect();
+    assert_eq!(labels, vec![None, None, Some("ready"), Some("name")]);
+    let flag = f.expression(body, "flag");
+    assert_eq!(shape.contributions[2].producer, flag.id);
+    assert_eq!(shape.contributions[2].ty, flag.knowledge.ty());
+    assert_eq!(f.analysis.snapshot.store.format_type(shape.contributions[2].ty.unwrap()), "Bool");
+    let contract = call.call_boundary.as_ref().and_then(|boundary| boundary.proven()).unwrap();
+    assert_ne!(contract.arguments, shape.contributions[2].ty);
+    let mut stale = shape.as_ref().clone();
+    stale.contributions[2].producer = stale.contributions[1].producer;
+    assert!(!stale.matches_producers(call.id, call.range, &body.expressions));
+    let mut wrong_type = shape.as_ref().clone();
+    wrong_type.contributions[2].ty = wrong_type.contributions[1].ty;
+    assert!(!wrong_type.matches_producers(call.id, call.range, &body.expressions));
+    let empty = f.expression(body, "Capture().capture(1)");
+    assert_eq!(empty.actual_scalar_arguments.as_ref().unwrap().contributions.len(), 1);
 }

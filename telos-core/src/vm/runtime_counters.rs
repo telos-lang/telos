@@ -66,6 +66,24 @@ pub struct ProductCounters {
     pub data_object_alloc: u64,
 }
 
+/// Interception phase entries, not completed guest calls or wall-clock time.
+/// No type/receiver identity or guest value is retained by these counters.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct InterceptionCounters {
+    pub proxy_stub_entries: u64,
+    pub capture_entries: u64,
+    pub target_surface_checks: u64,
+    pub route_resolutions: u64,
+    pub value_contract_checks: u64,
+    pub handler_entries: u64,
+    pub continuation_entries: u64,
+    pub handler_result_checks: u64,
+    pub proceed_result_checks: u64,
+    pub mapped_refinement_checks: u64,
+    pub mapped_refinement_identity_hits: u64,
+    pub mapped_refinement_relation_fallbacks: u64,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct RouteCounters {
     pub route_selections: u64,
@@ -275,6 +293,7 @@ pub struct RuntimeCounters {
     pub callable: CallableCounters,
     pub product: ProductCounters,
     pub route: RouteCounters,
+    pub interception: InterceptionCounters,
     pub string: StringPrimitiveCounters,
     pub frame: FrameCounters,
     pub safepoint: SafepointCounters,
@@ -384,6 +403,22 @@ impl RuntimeCounters {
             self.send.invoke_total as f64 / iters as f64,
             self.send.selector_decode as f64 / iters as f64,
             heap.total_allocations as f64 / iters as f64,
+        );
+        let c = &self.interception;
+        eprintln!(
+            "[interception-counters] label={label} iterations={iterations} stub={} capture={} surface={} route={} value={} handler={} resume={} handler_result={} proceed_result={} mapped_refinement={} identity_hits={} relation_fallbacks={}",
+            c.proxy_stub_entries,
+            c.capture_entries,
+            c.target_surface_checks,
+            c.route_resolutions,
+            c.value_contract_checks,
+            c.handler_entries,
+            c.continuation_entries,
+            c.handler_result_checks,
+            c.proceed_result_checks,
+            c.mapped_refinement_checks,
+            c.mapped_refinement_identity_hits,
+            c.mapped_refinement_relation_fallbacks,
         );
     }
 }

@@ -1,0 +1,167 @@
+{
+  "app-native": {
+    "status": "pass",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 0
+      }
+    ],
+    "markers": [
+      "PASS T02 T03 native transforming replication"
+    ]
+  },
+  "app-fourth-native": {
+    "status": "pass",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 0
+      }
+    ],
+    "markers": [
+      "PASS T12 native fourth-arm mapped surface"
+    ]
+  },
+  "integrated-native": {
+    "status": "pass",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 0
+      }
+    ],
+    "markers": [
+      "PASS T01 direct overloaded build",
+      "PASS T03 typed replication and generic retrieval",
+      "PASS T02 exact correlated result union"
+    ]
+  },
+  "fourth-arm": {
+    "status": "pass",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 0
+      }
+    ],
+    "markers": [
+      "PASS T12 direct fourth arm",
+      "PASS T12 mapped fourth arm",
+      "PASS T03 typed replication and generic retrieval",
+      "PASS T02 exact correlated result union"
+    ]
+  },
+  "nested-interception": {
+    "status": "pass",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 0
+      }
+    ],
+    "markers": [
+      "PASS T08 nested ordinary interception"
+    ]
+  },
+  "nested-transforming": {
+    "status": "pass",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 0
+      }
+    ],
+    "markers": [
+      "PASS T08 nested transforming interception"
+    ]
+  },
+  "upstream-transform-control": {
+    "status": "pass",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 0
+      }
+    ],
+    "markers": [
+      "PASS upstream selected-arm transform"
+    ]
+  },
+  "upstream-transform-wrong-result": {
+    "status": "expected-rejection",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 5
+      }
+    ],
+    "markers": [
+      "value does not satisfy the selected interception contract"
+    ]
+  }
+}

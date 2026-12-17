@@ -1,4 +1,14 @@
-//! Canonical Type Store with interning and normalization.
+//! Canonical type storage, interning and representation formation.
+//!
+//! Each type key includes its structural data and kind. Live persistent arenas
+//! extend an optional immutable artifact prefix without renumbering inherited
+//! coordinates. Formation establishes representation-specific preconditions;
+//! raw interning does not prove semantic equivalence or subtype relations.
+//!
+//! Current binder selections are separate from historical binder meanings.
+//! Paired static values and the lambda arena have their own local coordinates.
+//!
+//! Architecture: `docs/spec/arch/semantic/foundations/type-store-interning.md`.
 
 use super::application::TypeApplicationError;
 use super::family::{FamilyMemberType, FamilyMemberTypeKind, FamilyType, FamilyTypeError, FamilyTypeId};
@@ -279,7 +289,10 @@ pub struct LabeledTypePackElement {
     pub element: TypeId,
 }
 
-/// Structural canonical type definition.
+/// Structural representation of a type-level form.
+///
+/// The interning key additionally includes its assigned kind. Embedded IDs
+/// refer to the owning store's arenas; the payload is not a portable type.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum TypeData {
     /// Canonical bottom type (inhabited by no values).
@@ -483,7 +496,12 @@ pub struct AlgebraicStaticConstructorData {
     pub parameter_kinds: Box<[KindId]>,
 }
 
-/// Frozen immutable prefix for TypeStore loaded from a compiler artifact.
+/// Immutable arena prefix reconstructed from a compiler artifact.
+///
+/// Payload arrays retain coordinate order. Reverse indices contain coordinates
+/// sorted by their record keys, so binary search does not renumber payloads.
+/// Current binder selection and historical binder lookup have separate indices.
+/// Construct through validated reconstruction, not unchecked wire data.
 #[derive(Debug)]
 pub struct FrozenTypeStorePrefix {
     pub id: TypeStoreId,
@@ -594,13 +612,16 @@ impl FrozenTypeStorePrefix {
     }
 }
 
-/// Central store for canonical type interning, hash-consing, and kind assignments.
+/// Complete structural key for a type form: payload and assigned kind.
+/// A changed kind selects a different identity rather than rewriting history.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 struct TypeInternKey {
     data: TypeData,
     kind: KindId,
 }
 
+/// Shared key projection for owned and borrowed interner probes.
+/// Equality and hashing must agree with the owned key on both components.
 trait TypeInternLookup {
     fn key_parts(&self) -> (&TypeData, KindId);
 }
@@ -644,6 +665,8 @@ impl<'a> std::borrow::Borrow<dyn TypeInternLookup + 'a> for TypeInternKey {
     }
 }
 
+/// Historical binder meaning, including logical owner/index but not source span.
+/// Keep this key aligned with the frozen history ordering and borrowed lookup.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 struct TypeParameterSemanticKey {
     owner: TypeParameterOwner,
@@ -669,6 +692,8 @@ impl From<&TypeParameterData> for TypeParameterSemanticKey {
     }
 }
 
+/// Shared semantic key projection for frozen history and live lookup.
+/// Source provenance is excluded; the value classifier and mode are included.
 pub(crate) fn parameter_semantic_key_parts(
     data: &TypeParameterData,
 ) -> (
@@ -767,6 +792,8 @@ impl<'a> std::borrow::Borrow<dyn TypeParameterSemanticLookup + 'a> for TypeParam
     }
 }
 
+/// Conservative substitution dependency summary of a canonical form.
+/// Unknown must not justify skipping substitution.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum FreeTypeDeps {
     Closed,
@@ -774,6 +801,17 @@ pub(crate) enum FreeTypeDeps {
     Unknown,
 }
 
+/// Canonical type-form authority and its supporting arenas.
+///
+/// Live persistent vectors and reverse indices extend an optional shared frozen
+/// prefix. Type records and kind assignments use aligned coordinates. Ordinary
+/// interning appends new keys; historical binder records retain their meaning
+/// independently of current owner/index selections.
+///
+/// Cloning retains the store ID and shares persistent backing; an independent
+/// baseline fork receives a fresh ID. Derived caches need not share backing.
+///
+/// Architecture: `docs/spec/arch/semantic/foundations/type-store-interning.md`.
 #[derive(Clone, Debug)]
 pub struct TypeStore {
     id: TypeStoreId,
@@ -963,6 +1001,8 @@ impl TypeStore {
         TypeStoreId(NEXT_TYPE_STORE_ID.fetch_add(1, Ordering::Relaxed))
     }
 
+    /// Creates a fresh store and establishes reserved kind/classifier coordinates.
+    /// Never, Unit, Any and the built-in static domain are cached after interning.
     pub fn new() -> Self {
         let mut store = Self {
             id: TypeStoreId(NEXT_TYPE_STORE_ID.fetch_add(1, Ordering::Relaxed)),
@@ -1048,6 +1088,10 @@ impl TypeStore {
         store
     }
 
+    /// Adopts an established immutable prefix and its store identity.
+    /// Live arenas and reverse indices start empty; inherited coordinates are
+    /// served directly by the prefix. This constructor does not validate an
+    /// arbitrary caller-constructed prefix.
     pub fn from_frozen(prefix: Arc<FrozenTypeStorePrefix>) -> Self {
         Self {
             id: prefix.id,
@@ -1092,9 +1136,13 @@ impl TypeStore {
     /// All node IDs allocated in `self` are preserved with identical numeric
     /// values in the fork. The fork receives a fresh `TypeStoreId` so that
     /// type references qualified by store identity remain unambiguous.
+    /// Coordinate preservation is not permission to treat the two stores as
+    /// one namespace.
     ///
     /// The fork starts fully independent: mutations to the fork do not affect
     /// `self` or any other fork derived from `self`.
+    ///
+    /// Architecture: `docs/spec/arch/semantic/foundations/semantic-identity.md`.
     pub fn fork_from_baseline(&self) -> Self {
         #[cfg(feature = "perf-observability")]
         {
@@ -1129,6 +1177,10 @@ impl TypeStore {
     /// This also accepts a persistent fork with a fresh store ID, but rejects
     /// changed generic variance or lambda meaning. It is a reader-binding check,
     /// not a hot-path substitute for query currentness.
+    ///
+    /// The check is directional and compares full parameter records, including
+    /// source attachment. It does not compare current binder selection maps or
+    /// independently validate the paired static-value prefix.
     pub fn extends_canonical_prefix(&self, prefix: &Self) -> bool {
         self.type_count() >= prefix.type_count()
             && (0..prefix.type_count()).all(|i| self.get(TypeId(i as u32)) == prefix.get(TypeId(i as u32)))
@@ -1183,6 +1235,9 @@ impl TypeStore {
         self.id
     }
 
+    /// Epoch of effective declaration variance changes, plus explicit setter calls.
+    /// Binder interning advances it when it changes the effective variance;
+    /// other store mutations do not generally advance this field.
     pub fn variance_epoch(&self) -> u64 {
         self.variance_epoch
     }
@@ -1234,6 +1289,8 @@ impl TypeStore {
         frozen_len + self.static_domains.len()
     }
 
+    /// Establishes the proper-type kind invariant for an existing type ID.
+    /// The input must already belong to this store and be available in it.
     pub fn proper_type(&self, id: TypeId) -> Result<ProperTypeId, KindId> {
         let kind = self.kind_of(id);
         if kind == KindId::TYPE { Ok(ProperTypeId(id)) } else { Err(kind) }
@@ -1249,11 +1306,16 @@ impl TypeStore {
     /// duplicate. Resumed sessions depend on this: bootstrap re-derives binders
     /// over a prior arena, and retained query products keep their original
     /// parameter ids, so the final meaning must resolve to the same id.
+    ///
+    /// Selection probes the current binder, frozen history, then live history.
+    /// Matching live records refresh source provenance locally; frozen records
+    /// remain immutable. Historical reselection updates the current slot.
     pub fn intern_type_parameter(&mut self, data: TypeParameterData) -> TypeParameterId {
         let key = (data.owner.clone(), data.index);
         if let TypeParameterOwner::Declaration(ref decl) = data.owner {
-            self.parameter_variances.insert((decl.clone(), data.index), data.variance);
-            self.record_post_fork_mutation(TypeStoreMutationCategory::Parameter);
+            if self.get_parameter_variance(decl, data.index) != Some(data.variance) {
+                self.set_parameter_variance(decl.clone(), data.index, data.variance);
+            }
         }
 
         let current = self.find_type_parameter_id(&data.owner, data.index);
@@ -1289,6 +1351,7 @@ impl TypeStore {
         id
     }
 
+    /// Updates the effective declaration variance and advances its explicit epoch.
     pub fn set_parameter_variance(&mut self, decl: DeclarationId, index: u32, variance: Variance) {
         self.parameter_variances.insert((decl, index), variance);
         self.variance_epoch = self.variance_epoch.wrapping_add(1);
@@ -1311,6 +1374,8 @@ impl TypeStore {
         None
     }
 
+    /// Looks up the current logical binder selection, not a historical meaning.
+    /// Live slot overrides take precedence over the frozen selection.
     pub fn find_type_parameter_id(&self, owner: &TypeParameterOwner, index: u32) -> Option<TypeParameterId> {
         // Artifact-loaded stores keep their canonical parameter index in the
         // frozen prefix and leave this overlay empty. Avoid cloning a
@@ -1328,6 +1393,7 @@ impl TypeStore {
         None
     }
 
+    /// Enumerates current binder selections, suppressing shadowed frozen slots.
     pub fn parameter_bindings(&self) -> impl Iterator<Item = (&TypeParameterOwner, u32, TypeParameterId)> {
         let frozen_bindings = self.frozen.as_ref().map(|f| {
             f.parameter_to_id.iter().filter_map(|&id| {
@@ -1343,8 +1409,14 @@ impl TypeStore {
         frozen_bindings.into_iter().flatten().chain(overlay_bindings)
     }
 
+    /// Enumerates effective variance bindings, suppressing shadowed frozen keys.
+    /// The result agrees with live-first `get_parameter_variance` lookup.
     pub fn parameter_variance_bindings(&self) -> impl Iterator<Item = ((DeclarationId, u32), Variance)> + '_ {
-        let frozen_iter = self.frozen.as_ref().map(|f| f.parameter_variances.iter().map(|(k, v)| (k.clone(), *v)));
+        let frozen_iter = self.frozen.as_ref().map(|f| {
+            f.parameter_variances.iter().filter_map(|(k, v)| {
+                self.parameter_variances.get(k).is_none().then(|| (k.clone(), *v))
+            })
+        });
         let overlay_iter = self.parameter_variances.iter().map(|(k, v)| (k.clone(), *v));
         frozen_iter.into_iter().flatten().chain(overlay_iter)
     }
@@ -1565,6 +1637,7 @@ impl TypeStore {
         }
     }
 
+    /// Hash-conses a kind record, reusing live or frozen identity before append.
     pub fn intern_kind(&mut self, data: KindData) -> KindId {
         if let Some(&id) = self.kind_to_id.get(&data) {
             return id;
@@ -1709,7 +1782,8 @@ impl TypeStore {
         }
     }
 
-    /// Find an already interned form without extending the published store.
+    /// Finds an already interned canonical key without extending the store.
+    /// The input payload must already be normalized (including ConstInt).
     pub fn find_interned_type(&self, data: &TypeData, kind: KindId) -> Option<TypeId> {
         self.frozen
             .as_ref()
@@ -1717,6 +1791,14 @@ impl TypeStore {
             .or_else(|| self.type_to_id.get_borrowed(&TypeInternKeyRef { data, kind } as &dyn TypeInternLookup).copied())
     }
 
+    /// Interns a structural type representation under its supplied kind.
+    ///
+    /// Normalizes ConstInt payloads, probes the frozen and live indices, then
+    /// appends aligned type/kind records only on a miss. Existing coordinates
+    /// retain their stored meaning. This low-level operation assumes established
+    /// operands and does not perform general checked formation or subtype proof.
+    ///
+    /// Architecture: `docs/spec/arch/semantic/foundations/type-store-interning.md`.
     pub fn intern_with_kind(&mut self, data: TypeData, kind: KindId) -> TypeId {
         #[cfg(feature = "perf-observability")]
         telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeStoreInternRequests, 1);
@@ -1754,6 +1836,8 @@ impl TypeStore {
     }
 
     #[inline]
+    /// Reads the kind aligned with an existing local type coordinate.
+    /// The input must belong to this store and be available in its state.
     pub fn kind_of(&self, ty: TypeId) -> KindId {
         let index = ty.index();
         if let Some(frozen) = &self.frozen {
@@ -2018,6 +2102,7 @@ impl TypeStore {
                     family.validate_shape(self)?;
                     self.values.get(family.receiver)?;
                 }
+                StaticValueData::Range(_) => return Err(StaticValueStoreError::NotATypeArgument),
                 StaticValueData::Unit
                 | StaticValueData::Bool(_)
                 | StaticValueData::Char(_)
@@ -2182,6 +2267,7 @@ impl TypeStore {
             StaticValueData::Char(_) => UniverseKey::Char,
             StaticValueData::Int(_) => UniverseKey::Int,
             StaticValueData::Float(_) => UniverseKey::Float,
+            StaticValueData::Range(_) => UniverseKey::Range,
             StaticValueData::String(_) => UniverseKey::String,
             StaticValueData::Symbol(_) => UniverseKey::Symbol,
             StaticValueData::SelectorPattern(_) => UniverseKey::SelectorPattern,
@@ -2240,7 +2326,34 @@ impl TypeStore {
         Some(self.nominal(crate::core_surface::universe_declaration(key)))
     }
 
+    /// Validates a same-lineage reference or relocates it into paired values.
     fn paired_value(&mut self, source: &StaticValueStore, value: StaticValueRef) -> Result<StaticValueId, StaticValueStoreError> {
+        // Ordinary static Range constants are supported, but the paired
+        // type graph does not yet admit Range, even inside a product value.
+        // Walk only composite roots; scalar arguments retain their fast path.
+        use crate::static_value::store::StaticValueEdgeRef;
+        match source.get(value)? {
+            StaticValueData::Range(_) => return Err(StaticValueStoreError::NotATypeArgument),
+            StaticValueData::Tuple(_) | StaticValueData::Record(_) | StaticValueData::Pack(_)
+            | StaticValueData::Sequence(_) | StaticValueData::Data(_) | StaticValueData::Variant(_)
+            | StaticValueData::BoundFamily(_) => {
+                let mut pending = vec![value.value_id()];
+                let mut seen = std::collections::HashSet::new();
+                while let Some(id) = pending.pop() {
+                    if !seen.insert(id) {
+                        continue;
+                    }
+                    if matches!(source.get_value(id), Some(StaticValueData::Range(_))) {
+                        return Err(StaticValueStoreError::NotATypeArgument);
+                    }
+                    pending.extend(source.value_edges(id)?.into_iter().filter_map(|edge| match edge {
+                        StaticValueEdgeRef::Value(child) => Some(child),
+                        StaticValueEdgeRef::Type(_) => None,
+                    }));
+                }
+            }
+            _ => {}
+        }
         if value.store_id() == self.values.id() {
             self.values.get(value)?;
             return Ok(value.value_id());
@@ -2256,6 +2369,14 @@ impl TypeStore {
             Some(StaticValueData::Char(value)) => format!("{value:?}"),
             Some(StaticValueData::Int(value)) => value.to_string(),
             Some(StaticValueData::Float(value)) => value.to_f64().to_string(),
+            Some(StaticValueData::Range(value)) => {
+                let bound = |bound: Option<&telos_type_meta::range_value::StaticRangeBound>| match bound {
+                    None => String::new(),
+                    Some(telos_type_meta::range_value::StaticRangeBound::Int(value)) => value.to_string(),
+                    Some(telos_type_meta::range_value::StaticRangeBound::FloatBits(bits)) => format!("{:?}", f64::from_bits(*bits)),
+                };
+                format!("{}{}{}", bound(value.lower()), if value.upper_inclusive() { "..=" } else { ".." }, bound(value.upper()))
+            },
             Some(StaticValueData::String(id)) => format!("{:?}", self.values.get_string(*id).unwrap_or_default()),
             Some(StaticValueData::Symbol(id)) => format!("#{}", self.values.get_symbol(*id).unwrap_or_default()),
             Some(StaticValueData::SelectorPattern(pattern)) => format!("#{pattern}"),
@@ -2333,6 +2454,8 @@ impl TypeStore {
     }
 
     #[inline]
+    /// Resolves a known local coordinate through prefix/suffix indexing.
+    /// Invalid indices panic; an in-range foreign coordinate is not detected.
     pub fn get(&self, id: TypeId) -> &TypeData {
         let index = id.index();
         if let Some(frozen) = &self.frozen {
@@ -2345,7 +2468,8 @@ impl TypeStore {
         }
     }
 
-    /// Returns the entry for `id`, or `None` when this store does not hold it.
+    /// Returns the entry for `id`, or `None` if the coordinate is unavailable.
+    /// This bounds check does not authenticate its originating store.
     pub fn try_get(&self, id: TypeId) -> Option<&TypeData> {
         let index = id.index();
         if let Some(frozen) = &self.frozen {
@@ -4201,6 +4325,8 @@ impl TypeStore {
         }
     }
 
+    /// Computes or reuses a local conservative free-parameter summary.
+    /// Unknown leaves substitution on its ordinary traversal path.
     pub(crate) fn free_type_deps(&mut self, ty: TypeId) -> FreeTypeDeps {
         if let Some(cached) = self.free_type_deps_cache.get(&ty) {
             return cached.clone();
@@ -4643,6 +4769,26 @@ mod tests {
     }
 
     #[test]
+    fn static_range_is_not_admitted_through_nested_value_arguments() {
+        use telos_type_meta::range_value::{StaticRange, StaticRangeBound};
+        let mut values = StaticValueStore::new();
+        let range = values.intern_range(StaticRange::try_new(
+            None, Some(StaticRangeBound::Int(StaticInt::Small(2))), false,
+        ).unwrap());
+        let integer = values.intern_int(1);
+        let inner = values.intern_tuple(vec![integer, range]).unwrap();
+        let outer = values.intern_tuple(vec![inner, inner]).unwrap();
+        let control = values.intern_tuple(vec![integer, integer]).unwrap();
+        let mut types = TypeStore::new();
+        for value in [range, inner, outer] {
+            assert_eq!(types.exact(&values, value), Err(StaticValueStoreError::NotATypeArgument));
+            assert_eq!(types.value_argument(&values, value), Err(StaticValueStoreError::NotATypeArgument));
+        }
+        assert!(types.exact(&values, control).is_ok());
+        assert!(types.value_argument(&values, control).is_ok());
+    }
+
+    #[test]
     fn reinterning_a_historical_parameter_meaning_reselects_its_binder() {
         let owner = TypeParameterOwner::Declaration(test_decl("ReselectedOwner"));
         let invariant = || TypeParameterData::new(owner.clone(), 0, "T", KindId::TYPE);
@@ -4721,6 +4867,30 @@ mod tests {
         assert_ne!(bool_parameter, int_parameter);
         assert_eq!(store.type_parameter(bool_parameter).value_classifier, Some(bool_));
         assert_ne!(store.parameter_form(int_parameter), store.parameter_form(bool_parameter));
+    }
+
+    #[test]
+    fn declaration_binder_variance_changes_advance_relation_authority() {
+        let mut store = TypeStore::new();
+        let declaration = test_decl("VarianceEpoch");
+        let owner = TypeParameterOwner::Declaration(declaration.clone());
+        let initial = TypeParameterData::new(owner, 0, "T", KindId::TYPE);
+        let original = store.intern_type_parameter(initial.clone());
+        let first_epoch = store.variance_epoch();
+        assert_eq!(store.intern_type_parameter(initial.clone()), original);
+        assert_eq!(store.variance_epoch(), first_epoch);
+        let mut changed = initial.clone();
+        changed.variance = Variance::Covariant;
+        let replacement = store.intern_type_parameter(changed.clone());
+        assert_ne!(replacement, original);
+        assert_ne!(store.variance_epoch(), first_epoch);
+        assert_eq!(store.get_parameter_variance(&declaration, 0), Some(Variance::Covariant));
+        let changed_epoch = store.variance_epoch();
+        assert_eq!(store.intern_type_parameter(changed), replacement);
+        assert_eq!(store.variance_epoch(), changed_epoch);
+        assert_eq!(store.intern_type_parameter(initial), original);
+        assert_ne!(store.variance_epoch(), changed_epoch);
+        assert_eq!(store.get_parameter_variance(&declaration, 0), Some(Variance::Invariant));
     }
 
     #[test]

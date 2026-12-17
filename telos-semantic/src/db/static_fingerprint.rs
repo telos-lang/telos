@@ -711,6 +711,10 @@ impl<'a> StaticSemanticFingerprinter<'a> {
                 hash.write_u8(4);
                 hash.write_u64(value.bits());
             }
+            StaticValueData::Range(value) => {
+                hash.write_u8(18);
+                value.write_fingerprint(&mut hash);
+            }
             StaticValueData::String(id) => {
                 hash.write_u8(5);
                 hash.write_str(self.values.get_string(id).ok_or("missing static String")?);

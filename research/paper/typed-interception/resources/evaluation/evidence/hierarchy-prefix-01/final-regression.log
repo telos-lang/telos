@@ -1,0 +1,25 @@
+
+running 20 tests
+test typing::relation::tests::r07_runtime_relation_decision_never_refutes_non_definitive_outcomes ... ok
+test typing::relation::tests::metadata_hierarchy_publications_invalidate_hierarchy_and_specializations ... ok
+test typing::relation::tests::relation_parameter_prefix_preserves_value_lineage_and_query_isolation ... ok
+test typing::relation::tests::metadata_hierarchy_reuses_baseline_and_observes_live_edges ... ok
+test typing::relation::tests::relation_hierarchy_prefix_preserves_cycles_and_unavailable ... ok
+test typing::relation::tests::relation_parameter_prefix_observes_live_edges_and_publications ... ok
+test typing::relation::tests::metadata_hierarchy_static_values_survive_and_remain_local_to_forks ... ok
+test typing::relation::tests::relation_hierarchy_prefix_preserves_ordered_duplicate_contributions ... ok
+test vm::interception::tests::mapped_capture_refinement_kernel_preserves_identity_and_relation_fallback ... ok
+test vm::interception::tests::interception_call_rejects_foreign_receivers ... ok
+test vm::interception::tests::live_interception_result_requires_published_refining_contract ... ok
+test vm::interception::tests::structural_arm_admission_preserves_tuple_and_unique_least ... ok
+test vm::interception::tests::fixed_mapping_kernel_preserves_paired_source_contract ... ok
+test vm::interception::tests::subscript_set_replacement_pack_appends_assigned_value ... ok
+test vm::proxy::tests::fixed_mapping_kernel_rejects_collapsed_domains ... ok
+test vm::interception::tests::setter_replacement_pack_counts_assigned_value_without_underflow ... ok
+test vm::interception::tests::labeled_replacement_pack_maps_to_physical_selector_order ... ok
+test vm::proxy::tests::structural_stub_rejects_unowned_builtin_specialization_recipe ... ok
+test typing::relation::tests::superclass_template_and_variance_drive_generic_subtyping ... ok
+test typing::relation::tests::exact_static_data_static_args_and_pack_tuple_forms_relate ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 744 filtered out; finished in 0.32s
+

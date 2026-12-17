@@ -1,0 +1,100 @@
+   Compiling libc v0.2.174
+   Compiling bitflags v2.9.1
+   Compiling memchr v2.7.5
+   Compiling num-traits v0.2.19
+   Compiling serde_json v1.0.150
+   Compiling num-integer v0.1.46
+   Compiling num-bigint v0.4.8
+   Compiling errno v0.3.13
+   Compiling utf8parse v0.2.2
+   Compiling log v0.4.27
+   Compiling anstyle-parse v0.2.7
+   Compiling anstyle-query v1.1.3
+   Compiling once_cell v1.21.4
+   Compiling jiff-tzdb v0.1.8
+   Compiling telos-type-meta v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/telos-type-meta)
+   Compiling colorchoice v1.0.4
+   Compiling anstyle v1.0.11
+   Compiling jiff-core v0.1.1
+   Compiling is_terminal_polyfill v1.70.1
+   Compiling anstream v0.6.19
+   Compiling jiff v0.2.37
+   Compiling telos-compiler-artifact v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/telos-compiler-artifact)
+   Compiling telos-ast v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/telos-ast)
+   Compiling strsim v0.11.1
+   Compiling typenum v1.20.1
+   Compiling clap_lex v0.7.5
+   Compiling clap_builder v4.5.42
+   Compiling bitmaps v2.1.0
+   Compiling rustix v1.0.8
+   Compiling tracing-core v0.1.34
+   Compiling mio v1.0.4
+   Compiling lock_api v0.4.13
+   Compiling rand_core v0.6.4
+   Compiling signal-hook v0.3.18
+   Compiling unicode-width v0.2.1
+   Compiling smallvec v1.15.1
+   Compiling parking_lot_core v0.9.11
+   Compiling rand_xoshiro v0.6.0
+   Compiling clap v4.5.42
+   Compiling sized-chunks v0.6.5
+   Compiling telos-doc v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/telos-doc)
+   Compiling signal-hook-registry v1.4.6
+   Compiling semver v1.0.28
+   Compiling rustix v0.38.44
+   Compiling rustversion v1.0.21
+   Compiling scopeguard v1.2.0
+   Compiling pin-project-lite v0.2.16
+   Compiling tracing v0.1.41
+   Compiling telos-modules v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/telos-modules)
+   Compiling im v15.1.0
+   Compiling telos-diagnostics v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/telos-diagnostics)
+   Compiling getrandom v0.3.3
+   Compiling telos-native-surface v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/telos-native-surface)
+   Compiling core-foundation-sys v0.8.7
+   Compiling fastrand v2.4.1
+   Compiling tempfile v3.23.0
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/telos-semantic)
+   Compiling iana-time-zone v0.1.63
+   Compiling parking_lot v0.12.4
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/telos-producer-fingerprint)
+   Compiling slotmap v1.1.1
+   Compiling signal-hook-mio v0.2.4
+   Compiling linkme v0.3.37
+   Compiling vte v0.14.1
+   Compiling fs2 v0.4.3
+   Compiling either v1.15.0
+   Compiling ryu v1.0.23
+   Compiling pulldown-cmark v0.13.5
+   Compiling nu-ansi-term v0.50.1
+   Compiling regex-syntax v0.8.5
+   Compiling regex-automata v0.4.9
+   Compiling itertools v0.13.0
+   Compiling strip-ansi-escapes v0.2.1
+   Compiling strum_macros v0.26.4
+   Compiling crossterm v0.28.1
+   Compiling chrono v0.4.41
+   Compiling fd-lock v4.0.4
+   Compiling telos-toolchain-info v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/telos-toolchain-info)
+   Compiling strum v0.26.3
+   Compiling anyhow v1.0.98
+   Compiling unicase v2.10.0
+   Compiling lazy_static v1.5.1
+   Compiling unicode-segmentation v1.12.0
+   Compiling reedline v0.41.0
+   Compiling sharded-slab v0.1.7
+   Compiling telos-cli v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/telos-cli)
+   Compiling matchers v0.2.0
+   Compiling tracing-log v0.2.0
+   Compiling thread_local v1.1.10
+   Compiling tracing-subscriber v0.3.20
+   Compiling telos-doc-site v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/telos-doc-site)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/telos-core)
+   Compiling telos-interactive v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/telos-interactive)
+   Compiling telos-repl v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/telos-repl)
+    Finished `dev` profile [unoptimized] target(s) in 4m 21s
+telos 0.1.0
+Built at: 2026-12-15T12:07:51Z
+Universe: live
+error[toolchain.error]: compilation failed: canonical Universe build failed: canonical Universe semantic analysis failed: semantic update blocked: UnknownType(InferenceBlocked)
+  note: exit class: Artifact

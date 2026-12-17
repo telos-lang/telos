@@ -54,8 +54,9 @@ class Probe {
 
     let first_id = first_expression.explanation.expect("first expression explanation");
     let second_id = second_expression.explanation.expect("second expression explanation");
-    assert_eq!(first_id, ExplanationId(0));
-    assert_eq!(second_id, ExplanationId(0));
+    // The expression's explanation need not be the first node allocated.
+    // Exercise actual expression references, then a shared local coordinate
+    // independently of allocation order.
 
     let first_ref = ExplanationRef::new(first.callable.clone(), first_id);
     let second_ref = ExplanationRef::new(second.callable.clone(), second_id);
@@ -65,6 +66,21 @@ class Probe {
 
     assert_ne!(first_ref.callable, second_ref.callable);
     assert_ne!(first_node.step, second_node.step);
+    assert!(std::ptr::eq(first_node, first.explanations.get(first_id).unwrap()));
+    assert!(std::ptr::eq(second_node, second.explanations.get(second_id).unwrap()));
+
+    let shared = first.explanations.iter()
+        .map(|(id, _)| *id)
+        .find(|id| second.explanations.get(*id).is_some())
+        .expect("independent callable arenas must share a local coordinate");
+    let first_shared = ExplanationRef::new(first.callable.clone(), shared);
+    let second_shared = ExplanationRef::new(second.callable.clone(), shared);
+    let first_shared_node = fixture.analysis.snapshot.explanation_node(&first_shared).unwrap();
+    let second_shared_node = fixture.analysis.snapshot.explanation_node(&second_shared).unwrap();
+    assert!(std::ptr::eq(first_shared_node, first.explanations.get(shared).unwrap()));
+    assert!(std::ptr::eq(second_shared_node, second.explanations.get(shared).unwrap()));
+    assert!(!std::ptr::eq(first_shared_node, second_shared_node));
+
     assert!(std::ptr::eq(
         fixture.analysis.snapshot.explanation_arena(&first_ref.callable).unwrap(),
         first.explanations.as_ref()

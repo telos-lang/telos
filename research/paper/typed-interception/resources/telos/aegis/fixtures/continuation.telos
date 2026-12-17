@@ -1,0 +1,134 @@
+//! Aegis native baseline: disjoint overloaded build arms, typed replication,
+//! and generic retrieval. The workers are deterministic synthetic producers.
+
+from universe.system import System
+from universe.diagnostic.argument import ArgumentError
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Invocation, Intercepted, MappedArmOf, Transformation, TransformedSurface, TransformSend
+
+class Expression {
+  text: String
+  init Self(_ value: String) { _text = value }
+}
+class Statement {
+  text: String
+  init Self(_ value: String) { _text = value }
+}
+class ModuleJob {
+  text: String
+  init Self(_ value: String) { _text = value }
+}
+
+class ExpressionArtifact {
+  worker: String
+  source: String
+  init Self(_ id: String, _ text: String) { _worker = id; _source = text }
+}
+class StatementArtifact {
+  worker: String
+  source: String
+  init Self(_ id: String, _ text: String) { _worker = id; _source = text }
+}
+class ModuleArtifact {
+  worker: String
+  source: String
+  init Self(_ id: String, _ text: String) { _worker = id; _source = text }
+}
+
+type Job = Expression | Statement | ModuleJob
+type Artifact = ExpressionArtifact | StatementArtifact | ModuleArtifact
+
+class Key<+T> {
+  value: T
+  init Self(_ item: T) { _value = item }
+}
+
+class Pair<+T> {
+  first: T
+  second: T
+  init Self(_ a: T, _ b: T) { _first = a; _second = b }
+}
+
+type Same<T> = T
+type Correlated = Pair<ExpressionArtifact> | Pair<StatementArtifact> | Pair<ModuleArtifact>
+
+
+class Worker {
+  _name: String
+  mut _calls: Int
+  init Self(_ name: String) { _name = name; _calls = 0 }
+  calls -> Int { _calls }
+  note() -> Unit { _calls = _calls + 1 }
+  build(_ job: Expression, on backend: String) -> ExpressionArtifact {
+    self.note()
+    ExpressionArtifact(_name, backend + ":" + job.text)
+  }
+  build(_ job: Statement, on backend: String) -> StatementArtifact {
+    self.note()
+    StatementArtifact(_name, backend + ":" + job.text)
+  }
+  build(_ job: ModuleJob, on backend: String) -> ModuleArtifact {
+    self.note()
+    ModuleArtifact(_name, backend + ":" + job.text)
+  }
+  load<T>(_ key: Key<T>) -> T { self.note(); key.value }
+}
+
+
+class Recorder {
+  mut _saved: Dynamic
+  mut _invocation: Dynamic
+  mut _arguments: Dynamic
+  mut _revoked: Bool
+  init Self() {
+    _saved = 0
+    _invocation = 0
+    _arguments = 0
+    _revoked = false
+  }
+  revoked -> Bool { _revoked }
+  revoke() -> Unit { _revoked = true }
+  keep(_ continuation: Dynamic, _ invocation: Dynamic, _ argumentsValue: Dynamic) -> Unit {
+    _saved = continuation
+    _invocation = invocation
+    _arguments = argumentsValue
+  }
+  replay() -> Dynamic { _saved.call(with: _arguments) }
+  replace(_ args: Dynamic) -> Dynamic { _saved.call(with: args) }
+  redirect(_ target: Dynamic, with args: Dynamic) -> Dynamic {
+    _invocation.forward(to: target, with: args)
+  }
+}
+impl<S> Intercept<S> for Recorder {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    if self.revoked { throw ArgumentError("revoked") }
+    self.keep(inv.continuation, inv, inv.arguments)
+    // Source-level activation retains the actual selected argument/result indices.
+    let selected = inv.continuation
+    selected.call(with: inv.arguments)
+  }
+}
+fn require(_ condition: Bool, _ label: String) -> Unit {
+  if not condition { throw ArgumentError(label) }
+}
+let a = Worker("A")
+let b = Worker("B")
+let recorder = Recorder()
+let proxy = Proxy(of: a, via: recorder)
+let first: ExpressionArtifact = proxy.build(Expression("1+2"), on: "LOCAL")
+let again: ExpressionArtifact = recorder.replay()
+let replacement: ExpressionArtifact = recorder.replace((Expression("y"), on: "REMOTE"))
+let forwarded: ExpressionArtifact = recorder.redirect(b, with: (Expression("z"), on: "REMOTE"))
+require(first.source == "LOCAL:1+2" and again.source == first.source, "replay")
+require(replacement.source == "REMOTE:y" and forwarded.worker == "B" and forwarded.source == "REMOTE:z", "replacement and forward")
+let wrong = (|| { recorder.replace((Statement("wrong"), on: "LOCAL")) }).attempt().isErr
+let wrongTarget = (|| { recorder.redirect(1, with: (Expression("z"), on: "REMOTE")) }).attempt().isErr
+require(wrong and wrongTarget and a.calls == 3 and b.calls == 1, "retained contract rejection")
+System.print("PASS T06 T07 retained proceed and forwarding")
+recorder.revoke()
+let denied = (|| { proxy.build(Expression("x"), on: "LOCAL") }).attempt().isErr
+let admitted: ExpressionArtifact = recorder.replay()
+require(denied and admitted.worker == "A" and a.calls == 4, "captured below gate")
+System.print("PASS T09 revocation placement")

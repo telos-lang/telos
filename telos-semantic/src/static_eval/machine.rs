@@ -466,6 +466,7 @@ pub struct StaticEvaluator<'a> {
         &'a crate::traits::TraitSurfaceTable,
         &'a crate::declarations::DeclarationTypeTable,
     )>,
+    derived_rules: Option<&'a crate::derived_conformance::DerivedConformanceRuleIndex>,
     saved_frames: Vec<SavedFrame<'a>>,
     pending_application_arguments: BTreeMap<StaticApplicationId, Vec<Option<StaticArgument>>>,
     completed_kinded_result: Option<TypeId>,
@@ -988,11 +989,12 @@ enum Work<'a> {
     PopOperationalStatement,
     PushUnit,
     FinishTuple(usize),
-    FinishStaticTupleSlice {
+    FinishRange {
         has_lower: bool,
         has_upper: bool,
         inclusive: bool,
     },
+    FinishStaticTupleSlice,
     FinishStaticTupleLookup {
         operation: crate::core_surface::tuple_calls::CanonicalTupleCallOperation,
         option_result: Option<TypeId>,
@@ -1300,6 +1302,7 @@ impl<'a> StaticEvaluator<'a> {
             hierarchy: None,
             declarations: None,
             conformance: None,
+            derived_rules: None,
             saved_frames: Vec::new(),
             pending_application_arguments: BTreeMap::new(),
             completed_kinded_result: None,
@@ -1401,6 +1404,7 @@ impl<'a> StaticEvaluator<'a> {
             hierarchy: None,
             declarations: None,
             conformance: None,
+            derived_rules: None,
             saved_frames: Vec::new(),
             pending_application_arguments: BTreeMap::new(),
             completed_kinded_result: None,
@@ -1479,6 +1483,7 @@ impl<'a> StaticEvaluator<'a> {
             hierarchy: None,
             declarations: None,
             conformance: None,
+            derived_rules: None,
             saved_frames: Vec::new(),
             pending_application_arguments: BTreeMap::new(),
             completed_kinded_result: None,
@@ -1552,6 +1557,7 @@ impl<'a> StaticEvaluator<'a> {
             hierarchy: None,
             declarations: None,
             conformance: None,
+            derived_rules: None,
             saved_frames: Vec::new(),
             pending_application_arguments: BTreeMap::new(),
             completed_kinded_result: None,
@@ -1762,6 +1768,13 @@ impl<'a> StaticEvaluator<'a> {
         self
     }
 
+    /// Supplies the guarded-rule discovery provider. An empty index is
+    /// authoritative; omitting the provider is not an empty search.
+    pub fn with_derived_rules(mut self, rules: &'a crate::derived_conformance::DerivedConformanceRuleIndex) -> Self {
+        self.derived_rules = Some(rules);
+        self
+    }
+
     /// Supplies an external residual store for accumulating residual nodes.
     pub fn with_residuals(mut self, residuals: &'a mut StaticResidualStore) -> Self {
         self.residuals = Some(residuals);
@@ -1925,6 +1938,7 @@ impl<'a> StaticEvaluator<'a> {
             self.hierarchy,
             Some(types),
         )
+        .with_derived_rules(self.derived_rules)
         .with_budget_and_cancellation(*self.budget, self.cancellation.clone());
         let proof = prove_constraint(
             &GenericConstraint::Equivalent {
@@ -2546,20 +2560,8 @@ impl<'a> StaticEvaluator<'a> {
         let op = obs.contract().operation();
         match op {
             Op::RangeSlice => {
-                let Expr::Range(range_expr) = arg else {
-                    return Ok(false);
-                };
-                work.push(Work::FinishStaticTupleSlice {
-                    has_lower: range_expr.lower.is_some(),
-                    has_upper: range_expr.upper.is_some(),
-                    inclusive: range_expr.upper_inclusive,
-                });
-                if let Some(upper) = &range_expr.upper {
-                    work.push(Work::Evaluate(upper));
-                }
-                if let Some(lower) = &range_expr.lower {
-                    work.push(Work::Evaluate(lower));
-                }
+                work.push(Work::FinishStaticTupleSlice);
+                work.push(Work::Evaluate(arg));
                 work.push(Work::Evaluate(receiver));
                 Ok(true)
             }
@@ -2580,37 +2582,25 @@ impl<'a> StaticEvaluator<'a> {
     }
 
     fn build_static_tuple_option_result(&mut self, result_type: TypeId, payload: Option<StaticValueRef>) -> Result<StaticValueRef, Stop> {
-        let (_, enums) = self.semantic_tables.ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
         let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-        let Some((option_decl, _)) = types.applied_nominal_parts(result_type) else {
+        let Some((option_decl, arguments)) = types.applied_nominal_parts(result_type) else {
             return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
         };
-        let enum_info = enums
-            .enum_info(&option_decl)
-            .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-        let target_name = if payload.is_some() { "Some" } else { "None" };
-        let variant = enum_info
-            .variants
-            .iter()
-            .find(|v| v.selector.name() == Some(target_name))
-            .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?
-            .clone();
+        if option_decl != crate::core_surface::CoreDeclarationIds::default().option || arguments.len() != 1 {
+            return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+        }
+        let selector = telos_common::selector::Selector::try_decode_exact(if payload.is_some() { "Some(_)" } else { "None" })
+            .map_err(|_| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        let variant = crate::identity::VariantId::new(option_decl, selector);
         let fields = match payload {
-            Some(value) => {
-                let vinfo = enums
-                    .variant_info(&variant)
-                    .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-                let field_id = vinfo
-                    .fields
-                    .first()
-                    .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?
-                    .id
-                    .clone();
-                vec![(field_id, value)]
-            }
+            Some(value) => vec![(crate::identity::VariantFieldId::new(variant.clone(), 0), value)],
             None => Vec::new(),
         };
-        self.intern_variant_static_value(&variant, result_type, fields)
+        // The observation determines Option<T>, while stored variant values
+        // require the exact case of that same specialization.
+        let types = evaluator_type_store_mut(&mut self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        let exact_case = types.exact_case_type(&variant, result_type).map_err(|_| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        self.intern_variant_static_value(&variant, exact_case, fields)
     }
 
     pub(crate) fn intern_tuple_static_lanes(
@@ -3278,6 +3268,9 @@ impl<'a> StaticEvaluator<'a> {
         }
         if let Some((ci, wp, ts, d)) = self.conformance {
             sub_evaluator = sub_evaluator.with_conformance(ci, wp, ts, d);
+        }
+        if let Some(rules) = self.derived_rules {
+            sub_evaluator = sub_evaluator.with_derived_rules(rules);
         }
         let res_store = if let Some(ref mut residuals) = self.residuals {
             residuals
@@ -4231,6 +4224,22 @@ impl<'a> StaticEvaluator<'a> {
                             }
                             work.push(Work::StoreAssignment(binding));
                             work.push(Work::EvaluateInLane(&assignment.value, SourceEvalLane::Value));
+                        }
+                        Expr::Range(range_expr) => {
+                            if range_expr.upper_inclusive && range_expr.upper.is_none() {
+                                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                            }
+                            work.push(Work::FinishRange {
+                                has_lower: range_expr.lower.is_some(),
+                                has_upper: range_expr.upper.is_some(),
+                                inclusive: range_expr.upper_inclusive,
+                            });
+                            if let Some(upper) = &range_expr.upper {
+                                work.push(Work::Evaluate(upper));
+                            }
+                            if let Some(lower) = &range_expr.lower {
+                                work.push(Work::Evaluate(lower));
+                            }
                         }
                         Expr::TupleLiteral(tuple) => {
                             let expression = self.expression_id(tuple.range)?;
@@ -5249,7 +5258,7 @@ impl<'a> StaticEvaluator<'a> {
                     let elements = stack.split_off(start);
                     stack.push(self.values.intern_tuple(elements).map_err(Stop::from)?);
                 }
-                Work::FinishStaticTupleSlice {
+                Work::FinishRange {
                     has_lower,
                     has_upper,
                     inclusive,
@@ -5267,7 +5276,23 @@ impl<'a> StaticEvaluator<'a> {
                     } else {
                         None
                     };
+                    let range = telos_type_meta::range_value::StaticRange::try_new(
+                        lower.map(|val| static_range_bound(&self.values, val)).transpose()?,
+                        upper.map(|val| static_range_bound(&self.values, val)).transpose()?,
+                        inclusive,
+                    )
+                    .map_err(|_| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    self.charge_value_size(crate::static_eval::value_cost::range_shallow_bytes(&range))?;
+                    let val = self.values.intern_range(range);
+                    stack.push(val);
+                }
+                Work::FinishStaticTupleSlice => {
+                    let range_val = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                     let receiver = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    let range = match self.values.get(range_val).map_err(Stop::from)? {
+                        StaticValueData::Range(range) => (**range).clone(),
+                        _ => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+                    };
                     let (pos_len, lab_len) = match *self.values.get(receiver).map_err(Stop::from)? {
                         StaticValueData::Unit => (0usize, 0usize),
                         StaticValueData::Tuple(id) => {
@@ -5277,14 +5302,8 @@ impl<'a> StaticEvaluator<'a> {
                         _ => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
                     };
                     let size = pos_len + lab_len;
-                    let start = match lower {
-                        Some(val) => static_range_bound_coord(&self.values, val, size, false)?,
-                        None => 0,
-                    };
-                    let end = match upper {
-                        Some(val) => static_range_bound_coord(&self.values, val, size, inclusive)?,
-                        None => size,
-                    };
+                    let (start, end) = range.raw_slice_bounds(size)
+                        .map_err(|_| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                     let end = end.max(start);
                     let pos_start = start.min(pos_len) as u32;
                     let pos_end = end.min(pos_len) as u32;
@@ -7529,7 +7548,7 @@ impl<'a> StaticEvaluator<'a> {
                 conformance_index: Some(conformance_index),
                 witness_plans: Some(witness_plans),
                 trait_surfaces,
-                derived_rules: None,
+                derived_rules: self.derived_rules,
                 declarations,
                 hierarchy,
             },
@@ -7537,7 +7556,7 @@ impl<'a> StaticEvaluator<'a> {
                 conformance_index,
                 witness_plans,
                 trait_surfaces,
-                derived_rules: None,
+                derived_rules: self.derived_rules,
                 declarations,
                 hierarchy,
             },
@@ -7577,7 +7596,7 @@ impl<'a> StaticEvaluator<'a> {
                 conformance_index,
                 witness_plans,
                 trait_surfaces,
-                derived_rules: None,
+                derived_rules: self.derived_rules,
                 declarations,
                 hierarchy,
             },
@@ -10222,6 +10241,7 @@ impl<'a> StaticEvaluator<'a> {
                     self.hierarchy,
                     Some(&mut local_types),
                 )
+                .with_derived_rules(self.derived_rules)
                 .with_budget_and_cancellation(*self.budget, self.cancellation.clone());
                 let constraint = GenericConstraint::Equivalent {
                     left: TypeTerm::from(left),
@@ -10243,7 +10263,11 @@ impl<'a> StaticEvaluator<'a> {
                         let r = self.intern_proof_residual(goal_for_res, res_type)?;
                         Err(Stop::Symbolic(r))
                     }
-                    GenericObligationProof::Equivalent(GenericEquivalenceProof::Ambiguous) => Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+                    GenericObligationProof::Equivalent(GenericEquivalenceProof::Ambiguous) => {
+                        Err(Stop::Blocked(crate::types::outcome::BlockReason::UnknownType(
+                            crate::types::evidence::UnknownReason::InferenceAmbiguous,
+                        )))
+                    }
                     GenericObligationProof::Equivalent(GenericEquivalenceProof::Blocked(reason)) => Err(Stop::Blocked(reason)),
                     GenericObligationProof::Equivalent(GenericEquivalenceProof::Dynamic(obligation)) => Err(Stop::Dynamic(obligation)),
                     GenericObligationProof::Equivalent(GenericEquivalenceProof::Recursive) => {
@@ -10251,6 +10275,9 @@ impl<'a> StaticEvaluator<'a> {
                     }
                     GenericObligationProof::Equivalent(GenericEquivalenceProof::Cancelled) => Err(Stop::Cancelled),
                     GenericObligationProof::Equivalent(GenericEquivalenceProof::BudgetExceeded(report)) => Err(Stop::Budget(report)),
+                    GenericObligationProof::Equivalent(GenericEquivalenceProof::InternalFailure(message)) => {
+                        Err(Stop::invalid(StaticEvalError::ProofInternalFailure(message)))
+                    }
                     _ => Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
                 }
             }
@@ -10261,15 +10288,9 @@ impl<'a> StaticEvaluator<'a> {
                     return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
                 };
                 let mut local_types = (*types).clone();
-                match check_subtype_bounded(&mut local_types, hierarchy, lower, upper, self.budget, self.cancellation) {
-                    RelationOutcome::Proven { .. } => Ok(true),
-                    RelationOutcome::Refuted(_) => Ok(false),
-                    RelationOutcome::Blocked(reason) => Err(Stop::Blocked(reason)),
-                    RelationOutcome::DynamicBoundary(obligation) => Err(Stop::Dynamic(obligation)),
-                    RelationOutcome::Cancelled => Err(Stop::Cancelled),
-                    RelationOutcome::BudgetExceeded(report) => Err(Stop::Budget(report)),
-                    RelationOutcome::InternalFailure(_) => Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
-                }
+                decide_static_subtype_outcome(check_subtype_bounded(
+                    &mut local_types, hierarchy, lower, upper, self.budget, self.cancellation,
+                ))
             }
             ProofPredicateGoal::Conforms { key } => {
                 let subject_term = match &key.subject {
@@ -10293,6 +10314,7 @@ impl<'a> StaticEvaluator<'a> {
                     None => (None, None, None, None),
                 };
                 let mut proof_context = ConformanceProofContext::new(None, conf_idx, witness_plans, trait_surfs, decls, self.hierarchy, Some(&mut local_types))
+                    .with_derived_rules(self.derived_rules)
                     .with_budget_and_cancellation(*self.budget, self.cancellation.clone());
                 if let Some((data_table, enum_table)) = self.semantic_tables {
                     let classifier = crate::structural::StructuralClassifier::new(data_table, enum_table);
@@ -10310,16 +10332,47 @@ impl<'a> StaticEvaluator<'a> {
                         self.latest_predicate_proof = Some((resolved_key, evidence));
                         Ok(true)
                     }
-                    GenericConformanceProof::Missing => Ok(false),
-                    GenericConformanceProof::Ambiguous(_) | GenericConformanceProof::Incomplete(_) | GenericConformanceProof::CoherenceConflict(_) => {
-                        Err(Stop::invalid(StaticEvalError::UnsupportedExpression))
+                    GenericConformanceProof::Missing => {
+                        // Compiler-derived structural predicates do not require
+                        // a nominal witness plan. Their negative classification
+                        // instead requires the structural provider tables.
+                        let trait_decl = &resolved_key.trait_ref.declaration;
+                        static STRUCTURAL_IDS: std::sync::OnceLock<crate::core_surface::identity::StructuralUniverseIds> = std::sync::OnceLock::new();
+                        let ids = STRUCTURAL_IDS.get_or_init(crate::core_surface::identity::StructuralUniverseIds::new);
+                        let structural = trait_decl == &ids.product
+                            || trait_decl == &ids.ordered_product
+                            || trait_decl == &ids.unordered_product
+                            || trait_decl == &ids.sum;
+                        static DISPATCH_IDS: std::sync::OnceLock<crate::core_surface::identity::DispatchUniverseIds> = std::sync::OnceLock::new();
+                        let dispatch_ids = DISPATCH_IDS.get_or_init(crate::core_surface::identity::DispatchUniverseIds::new);
+                        let dispatch = trait_decl == &dispatch_ids.behavioral || trait_decl == &dispatch_ids.protocol;
+                        let has_authority = if structural {
+                            self.semantic_tables.is_some()
+                        } else if dispatch {
+                            // These predicates classify the canonical subject
+                            // directly, without consulting nominal indexes.
+                            true
+                        } else {
+                            self.hierarchy.is_some()
+                                && self.conformance.is_some_and(|(_, _, surfaces, _)| surfaces.contains(trait_decl))
+                        };
+                        if !has_authority {
+                            return Err(Stop::Blocked(crate::types::outcome::BlockReason::SuppressedDependency));
+                        }
+                        Ok(false)
                     }
+                    GenericConformanceProof::Ambiguous(_) | GenericConformanceProof::CoherenceConflict(_) => {
+                        Err(Stop::Blocked(crate::types::outcome::BlockReason::UnknownType(
+                            crate::types::evidence::UnknownReason::InferenceAmbiguous,
+                        )))
+                    }
+                    GenericConformanceProof::Incomplete(_) => Err(Stop::Blocked(crate::types::outcome::BlockReason::SuppressedDependency)),
                     GenericConformanceProof::Unknown(reason) => Err(Stop::Unknown(reason)),
                     GenericConformanceProof::Blocked(reason) => Err(Stop::Blocked(reason)),
                     GenericConformanceProof::Dynamic(obligation) => Err(Stop::Dynamic(obligation)),
                     GenericConformanceProof::Cancelled => Err(Stop::Cancelled),
                     GenericConformanceProof::BudgetExceeded(report) => Err(Stop::Budget(report)),
-                    GenericConformanceProof::InternalFailure(_) => Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+                    GenericConformanceProof::InternalFailure(message) => Err(Stop::invalid(StaticEvalError::ProofInternalFailure(message))),
                 }
             }
         }
@@ -10624,6 +10677,20 @@ fn decide_const_native_type_intersection(
     }
 }
 
+/// Project a subtype judgment into a static Boolean only when decisive.
+fn decide_static_subtype_outcome(outcome: RelationOutcome) -> Result<bool, Stop> {
+    use crate::types::outcome::BlockReason;
+    match outcome.normalize_refutation() {
+        RelationOutcome::Proven { .. } => Ok(true),
+        RelationOutcome::Refuted(_) => Ok(false),
+        RelationOutcome::Blocked(BlockReason::BudgetExceeded(report)) | RelationOutcome::BudgetExceeded(report) => Err(Stop::Budget(report)),
+        RelationOutcome::Blocked(reason) => Err(Stop::Blocked(reason)),
+        RelationOutcome::DynamicBoundary(obligation) => Err(Stop::Dynamic(obligation)),
+        RelationOutcome::Cancelled => Err(Stop::Cancelled),
+        RelationOutcome::InternalFailure(message) => Err(Stop::invalid(StaticEvalError::ProofInternalFailure(message.into_boxed_str()))),
+    }
+}
+
 /// Decide a checked proper-type comparison without conflating incomplete
 /// relation evidence with a definitive negative answer.
 fn decide_const_native_type_relation(
@@ -10637,8 +10704,6 @@ fn decide_const_native_type_relation(
 ) -> Result<bool, Stop> {
     use crate::const_native::ConstNativeOperation as Op;
     use crate::static_value::membership::{StaticMembership, mentions_open_structure};
-    use crate::types::outcome::RelationFailure;
-
     for ty in [left, right] {
         if types.try_get(ty).is_none() || !types.is_proper_type(ty) {
             return Err(Stop::invalid(StaticEvalError::InvalidOperationOperands));
@@ -10653,20 +10718,9 @@ fn decide_const_native_type_relation(
             Err(_) => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
         }
     }
-    let mut subtype = |sub, sup| match check_subtype_bounded(types, hierarchy, sub, sup, budget, cancellation) {
-        RelationOutcome::Proven { .. } => Ok(true),
-        RelationOutcome::Refuted(
-            RelationFailure::TypeMismatch { .. } | RelationFailure::IncompatibleNominal { .. } | RelationFailure::UnionMemberMismatch { .. },
-        ) => Ok(false),
-        RelationOutcome::Refuted(_) => Err(Stop::Unknown(crate::types::evidence::UnknownReason::UnderconstrainedTypeVariable)),
-        RelationOutcome::Blocked(crate::types::outcome::BlockReason::BudgetExceeded(report)) | RelationOutcome::BudgetExceeded(report) => {
-            Err(Stop::Budget(report))
-        }
-        RelationOutcome::Blocked(reason) => Err(Stop::Blocked(reason)),
-        RelationOutcome::DynamicBoundary(obligation) => Err(Stop::Dynamic(obligation)),
-        RelationOutcome::Cancelled => Err(Stop::Cancelled),
-        RelationOutcome::InternalFailure(_) => Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
-    };
+    let mut subtype = |sub, sup| decide_static_subtype_outcome(
+        check_subtype_bounded(types, hierarchy, sub, sup, budget, cancellation),
+    );
     match operation {
         Op::TypeSubtype => subtype(left, right),
         Op::TypeEquivalent => {
@@ -10679,39 +10733,14 @@ fn decide_const_native_type_relation(
     }
 }
 
-fn static_range_bound_coord(store: &StaticValueStore, value: StaticValueRef, size: usize, inclusive: bool) -> Result<usize, Stop> {
-    use num_bigint::{BigInt, Sign};
-    let data = store.get(value).map_err(Stop::from)?;
-    let bigint = match data {
-        StaticValueData::Int(int) => int.to_bigint(),
-        StaticValueData::Float(f) => {
-            let f = f.to_f64();
-            if !f.is_finite() || f.fract() != 0.0 {
-                return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
-            }
-            format!("{f:.0}")
-                .parse::<BigInt>()
-                .map_err(|_| Stop::invalid(StaticEvalError::UnsupportedExpression))?
-        }
-        _ => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
-    };
-    let size_bi = BigInt::from(size);
-    let extra = BigInt::from(u8::from(inclusive));
-    let adjusted = if bigint.sign() == Sign::Minus {
-        let neg_size = -&size_bi;
-        if bigint < neg_size {
-            return Ok(0);
-        }
-        &size_bi + &bigint + &extra
-    } else {
-        &bigint + &extra
-    };
-    if adjusted >= size_bi {
-        Ok(size)
-    } else if adjusted.sign() == Sign::Minus {
-        Ok(0)
-    } else {
-        Ok(usize::try_from(&adjusted).unwrap_or(size))
+/// Preserve the evaluated numeric endpoint's representation. Slice validity
+/// is established separately by the canonical Range payload.
+fn static_range_bound(store: &StaticValueStore, value: StaticValueRef) -> Result<telos_type_meta::range_value::StaticRangeBound, Stop> {
+    use telos_type_meta::range_value::StaticRangeBound;
+    match store.get(value).map_err(Stop::from)? {
+        StaticValueData::Int(int) => Ok(StaticRangeBound::Int(int.clone())),
+        StaticValueData::Float(float) => Ok(StaticRangeBound::FloatBits(float.bits())),
+        _ => Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
     }
 }
 
@@ -10783,6 +10812,33 @@ mod terminal_outcome_tests {
             panic!("source type form failed")
         };
         assert!(matches!(evaluator.values.get(source_descriptor), Ok(StaticValueData::Type(ty)) if *ty == ordinary_form));
+    }
+
+    #[test]
+    fn static_subtype_predicate_requires_definitive_refutation() {
+        use crate::types::outcome::{BlockReason, RelationFailure};
+        let types = crate::types::TypeStore::new();
+        let sub = types.unit();
+        let sup = types.never();
+        assert!(matches!(
+            decide_static_subtype_outcome(RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup })),
+            Ok(false)
+        ));
+        for failure in [RelationFailure::CycleDetected { sub, sup }, RelationFailure::DepthExceeded] {
+            assert!(matches!(
+                decide_static_subtype_outcome(RelationOutcome::Refuted(failure)),
+                Err(Stop::Blocked(BlockReason::RecursiveFixpoint))
+            ));
+        }
+        assert!(matches!(
+            decide_static_subtype_outcome(RelationOutcome::Refuted(RelationFailure::Custom("unresolved".into()))),
+            Err(Stop::Blocked(BlockReason::OpaqueNative(_)))
+        ));
+        assert!(matches!(decide_static_subtype_outcome(RelationOutcome::Cancelled), Err(Stop::Cancelled)));
+        assert!(matches!(
+            decide_static_subtype_outcome(RelationOutcome::InternalFailure("proof failure".into())),
+            Err(Stop::Invalid(StaticEvalError::ProofInternalFailure(message))) if message.as_ref() == "proof failure"
+        ));
     }
 
     #[test]

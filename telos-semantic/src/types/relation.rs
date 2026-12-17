@@ -36,8 +36,8 @@ pub trait TypeHierarchy {
     /// existential types (`any Tr`), when the caller has one.
     ///
     /// Without an authority the relation engine still decides identity, bottom,
-    /// top, and class-hierarchy cases; every existential relation other than
-    /// identity is refuted because no conformance can be proven.
+    /// top, and class-hierarchy cases; an existential relation requiring
+    /// unavailable proof tables remains blocked, not definitively refuted.
     fn trait_authority(&self) -> Option<TraitAuthority<'_>> {
         None
     }
@@ -445,9 +445,14 @@ enum RelationMemoEntry {
     Refuted(RelationFailure),
 }
 
+/// One traversal's ordered-pair memo; no embedded authority or depth key.
+/// The caller must keep the store and environment compatible.
 #[derive(Clone, Debug, Default)]
 pub struct RelationMemo {
     entries: HashMap<(TypeId, TypeId), RelationMemoEntry>,
+    // Peak entered relation depth, independent of the retained memo width.
+    // Includes fast paths, memo hits and branches whose entries are removed.
+    max_depth_used: u16,
 }
 
 impl RelationMemo {
@@ -468,13 +473,16 @@ impl RelationMemo {
     }
 }
 
-/// Exact semantic authority key for a query-scoped definitive relation cache (`SCN-009`).
+/// Caller-supplied local authority key for definitive relation reuse (`SCN-009`).
+/// Not a portable identity or independent authentication of the environment.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct RelationAuthorityKey {
     pub store_id: crate::types::id::TypeStoreId,
     pub variance_epoch: u64,
+    /// Explicit generation of the checker hierarchy and attached read authority.
     pub hierarchy_token: u64,
-    pub assumptions_hash: u64,
+    /// Exact contextual constraint identity; zero denotes the bare path.
+    pub assumptions_token: u64,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -493,14 +501,17 @@ pub enum DefinitiveRelationValue {
 #[derive(Clone, Debug)]
 pub struct DefinitiveRelationEntry<D = ()> {
     pub value: DefinitiveRelationValue,
+    /// Greatest relation-entry depth reached by the successful traversal.
     pub max_depth_used: u16,
     pub extra: D,
 }
 
-/// Bounded per-callable definitive subtype cache (`SCN-009`).
+/// Bounded checker-control definitive subtype cache (`SCN-009`).
+/// The bounded wrapper admits final Proven or definitive mismatch outcomes;
+/// it does not independently track whether a blocked recursive branch was
+/// encountered. Caller-supplied authority and scope govern reuse.
 ///
-/// Stores only cycle-free `Proven` and `is_definitive_mismatch` `Refuted` outcomes
-/// under exact [`RelationAuthorityKey`]s. Never process-global.
+/// Architecture: `docs/spec/arch/semantic/foundations/relation-outcomes.md`.
 #[derive(Clone, Debug)]
 pub struct ScopedRelationCache<D = ()> {
     entries: HashMap<DefinitiveRelationKey, DefinitiveRelationEntry<D>>,
@@ -559,6 +570,13 @@ impl<D> ScopedRelationCache<D> {
         self.entries.insert(key, entry);
     }
 
+    /// Retires an entry rejected by its caller's evidence merge.
+    pub(crate) fn remove(&mut self, key: &DefinitiveRelationKey) {
+        if self.entries.remove(key).is_some() {
+            self.order.retain(|queued| queued != key);
+        }
+    }
+
     pub fn len(&self) -> usize {
         self.entries.len()
     }
@@ -576,13 +594,27 @@ pub fn check_subtype_bounded(
     telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeRelationSubtypeChecks, 1);
     let mut visited = RelationMemo::new();
     budget.begin_relation_query();
-    check_subtype_impl(store, hierarchy, sub, sup, budget, cancellation, &mut visited, 0)
+    check_subtype_impl(store, hierarchy, sub, sup, budget, cancellation, &mut visited, 0).normalize_refutation()
+}
+
+/// A subtype obligation inside an active relation/proof traversal. Do not
+/// reset the enclosing pair counter; report the entered depth to its owner.
+pub(crate) fn check_subtype_nested(
+    store: &mut TypeStore, hierarchy: &dyn TypeHierarchy,
+    sub: TypeId, sup: TypeId, budget: &mut QueryBudget,
+    cancellation: &CancellationToken, depth: u16, peak: &mut u16,
+) -> RelationOutcome {
+    let mut memo = RelationMemo::new();
+    let outcome = check_subtype_impl(store, hierarchy, sub, sup, budget, cancellation, &mut memo, depth);
+    *peak = (*peak).max(memo.max_depth_used);
+    outcome.normalize_refutation()
 }
 
 /// Checks `sub <: sup` using a query-scoped definitive relation cache (`SCN-009`).
 ///
-/// Preserves cancellation, lookup budget charging, and `max_type_depth` policy on hits.
-/// Only admits cycle-free `Proven` or definitive `Refuted` outcomes.
+/// Polls cancellation and charges one step on an accepted hit. The depth
+/// guard uses the greatest entered relation depth, including memo hits.
+/// Only admits final Proven or definitive Refuted outcomes.
 pub fn check_subtype_bounded_with_cache<D>(
     store: &mut TypeStore,
     hierarchy: &dyn TypeHierarchy,
@@ -621,7 +653,7 @@ pub fn check_subtype_bounded_with_cache<D>(
                     evidence: evidence.clone(),
                 }
             }
-            DefinitiveRelationValue::Refuted(failure) => RelationOutcome::Refuted(failure.clone()),
+            DefinitiveRelationValue::Refuted(failure) => RelationOutcome::Refuted(failure.clone()).normalize_refutation(),
         };
     }
 
@@ -630,8 +662,8 @@ pub fn check_subtype_bounded_with_cache<D>(
 
     let mut visited = RelationMemo::new();
     budget.begin_relation_query();
-    let outcome = check_subtype_impl(store, hierarchy, sub, sup, budget, cancellation, &mut visited, 0);
-    let max_depth_used = (visited.entries.len().min(u16::MAX as usize)) as u16;
+    let outcome = check_subtype_impl(store, hierarchy, sub, sup, budget, cancellation, &mut visited, 0).normalize_refutation();
+    let max_depth_used = visited.max_depth_used;
     let definitive = match &outcome {
         RelationOutcome::Proven { evidence, .. } => Some(DefinitiveRelationValue::Proven { evidence: evidence.clone() }),
         RelationOutcome::Refuted(failure) if is_definitive_mismatch(failure) => Some(DefinitiveRelationValue::Refuted(failure.clone())),
@@ -656,11 +688,8 @@ enum RelationConnective {
 
 /// Returns `true` only for definitive subtype refutations, never for
 /// non-definitive limits/cycles or opaque failures.
-fn is_definitive_mismatch(failure: &RelationFailure) -> bool {
-    matches!(
-        failure,
-        RelationFailure::TypeMismatch { .. } | RelationFailure::IncompatibleNominal { .. } | RelationFailure::UnionMemberMismatch { .. }
-    )
+pub(crate) fn is_definitive_mismatch(failure: &RelationFailure) -> bool {
+    failure.is_definitive_mismatch()
 }
 
 /// The single authority for folding branch outcomes of a quantified relation.
@@ -1000,7 +1029,19 @@ fn check_subtype_impl(
     if cancellation.is_cancelled() {
         return RelationOutcome::Cancelled;
     }
-    match visited.get(&(sub, sup)) {
+    visited.max_depth_used = visited.max_depth_used.max(depth);
+    let memo_entry = visited.get(&(sub, sup));
+    // Reuse is not another pair expansion, but it still occurs at a
+    // recursive relation entry and must respect the current depth cap.
+    // Preserve existing step/pair charge precedence on a cold miss.
+    if memo_entry.is_some() && depth > budget.max_type_depth {
+        return RelationOutcome::BudgetExceeded(BudgetReport::new(
+            crate::types::outcome::BudgetKind::TypeDepth,
+            budget.max_type_depth.into(),
+            depth.into(),
+        ));
+    }
+    match memo_entry {
         Some(RelationMemoEntry::InProgress) => return RelationOutcome::Blocked(BlockReason::RecursiveFixpoint),
         Some(RelationMemoEntry::Proven) => {
             #[cfg(feature = "perf-observability")]
@@ -1586,7 +1627,9 @@ fn check_subtype_impl(
                     associated: sup_associated,
                 },
             ) => check_existential_upcast(store, hierarchy, sub, sup, &sub_ref, &sub_associated, &sup_ref, &sup_associated),
-            (_, TypeData::Existential { trait_ref, associated }) => check_existential_pack(store, hierarchy, sub, sup, &trait_ref, &associated),
+            (_, TypeData::Existential { trait_ref, associated }) => check_existential_pack(
+                store, hierarchy, sub, sup, &trait_ref, &associated, budget, cancellation, visited, depth,
+            ),
             (TypeData::Unit, TypeData::Unit) => RelationOutcome::proven(()),
             (TypeData::Surface(sub_row) | TypeData::RecursiveSurface(sub_row), TypeData::Surface(sup_row) | TypeData::RecursiveSurface(sup_row)) => {
                 check_surface_row_subtype(store, hierarchy, sub_row, sup_row, sub, sup, budget, cancellation, visited, depth)
@@ -1965,11 +2008,12 @@ fn check_existential_upcast(
         return RelationOutcome::proven(());
     }
     let Some(authority) = hierarchy.trait_authority() else {
-        return mismatch;
+        return RelationOutcome::Blocked(BlockReason::UnknownType(super::evidence::UnknownReason::NoTypeEvidence));
     };
     match crate::traits::instantiated_supertrait_closure(authority.trait_surfaces, sub_ref, store) {
         Some(closure) if closure.contains(sup_ref) => RelationOutcome::proven(()),
-        _ => mismatch,
+        Some(_) => mismatch,
+        None => RelationOutcome::Blocked(BlockReason::UnknownType(super::evidence::UnknownReason::InferenceBlocked)),
     }
 }
 
@@ -1984,33 +2028,46 @@ fn check_existential_pack(
     sup: TypeId,
     trait_ref: &crate::traits::TraitRef,
     associated: &[(crate::traits::AssociatedTypeRequirementId, TypeId)],
+    budget: &mut QueryBudget,
+    cancellation: &CancellationToken,
+    visited: &mut RelationMemo,
+    depth: u16,
 ) -> RelationOutcome {
     use crate::generic_evidence::GenericConformanceProof as Proof;
     let mismatch = RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
     let Some(authority) = hierarchy.trait_authority() else {
-        return mismatch;
+        return RelationOutcome::Blocked(BlockReason::UnknownType(super::evidence::UnknownReason::NoTypeEvidence));
     };
     let Some(surface) = authority.trait_surfaces.get(&trait_ref.declaration) else {
-        return mismatch;
+        return RelationOutcome::Blocked(BlockReason::UnknownType(super::evidence::UnknownReason::NoTypeEvidence));
     };
     if !crate::traits::existential_dispatchability(surface, store, associated).is_empty() {
         return mismatch;
     }
-    let proof = crate::generic_evidence::query_generic_conformance_proof(
-        &crate::types::TypeTerm::Canonical(sub),
-        trait_ref,
-        None,
-        Some(authority.conformance_index),
-        Some(authority.witness_plans),
-        Some(authority.trait_surfaces),
-        Some(authority.derived_rules),
-        Some(authority.declarations),
-        Some(hierarchy),
-        Some(store),
+    let Some(proof_depth) = depth.checked_add(1) else {
+        return RelationOutcome::BudgetExceeded(BudgetReport::new(
+            crate::types::outcome::BudgetKind::TypeDepth, budget.max_type_depth.into(), u64::from(depth) + 1,
+        ));
+    };
+    let key = crate::generic_evidence::GenericConformanceKey::new(
+        crate::types::TypeTerm::Canonical(sub), trait_ref.clone(),
     );
+    let mut context = crate::generic_evidence::ConformanceProofContext::new(
+        None, Some(authority.conformance_index), Some(authority.witness_plans),
+        Some(authority.trait_surfaces), Some(authority.declarations), Some(hierarchy), Some(store),
+    )
+    .with_derived_rules(Some(authority.derived_rules))
+    .with_budget_and_cancellation(*budget, cancellation.clone())
+    .with_enclosing_relation_depth(proof_depth);
+    let proof = crate::generic_evidence::prove_conformance_with_context(&key, &mut context);
+    *budget = context.budget;
+    visited.max_depth_used = visited.max_depth_used.max(context.relation_peak_depth);
+
     match proof {
         Proof::Proven(_) => RelationOutcome::proven(()),
-        Proof::Missing | Proof::Ambiguous(_) | Proof::Incomplete(_) | Proof::CoherenceConflict(_) => mismatch,
+        Proof::Missing => mismatch,
+        Proof::Ambiguous(_) | Proof::CoherenceConflict(_) => RelationOutcome::Blocked(BlockReason::UnknownType(super::evidence::UnknownReason::InferenceAmbiguous)),
+        Proof::Incomplete(_) => RelationOutcome::Blocked(BlockReason::UnknownType(super::evidence::UnknownReason::InferenceBlocked)),
         Proof::Unknown(reason) => RelationOutcome::Blocked(BlockReason::UnknownType(reason)),
         Proof::Blocked(reason) => RelationOutcome::Blocked(reason),
         Proof::Dynamic(obligation) => RelationOutcome::DynamicBoundary(obligation),
@@ -2146,7 +2203,7 @@ pub fn check_knowledge_against_type_bounded(
     // `T <: Object`, `T <: T | U`) hold for open parameters. Only a canonical
     // refutation is softened: without contextual generic evidence the engine
     // cannot refute an open parameter relation, only fail to prove it.
-    match check_subtype_bounded(store, hierarchy, actual_evidence.ty(), expected, budget, cancellation) {
+    match check_subtype_bounded(store, hierarchy, actual_evidence.ty(), expected, budget, cancellation).normalize_refutation() {
         RelationOutcome::Refuted(_) if parameter_sensitive => RelationOutcome::Blocked(BlockReason::RecursiveFixpoint),
         outcome => outcome,
     }
@@ -2161,18 +2218,16 @@ pub fn check_knowledge_against_type(store: &mut TypeStore, hierarchy: &dyn TypeH
 }
 
 pub(crate) fn relation_to_assignability(outcome: RelationOutcome, actual: Option<TypeId>, expected: Option<TypeId>) -> Assignability {
-    match outcome {
+    match outcome.normalize_refutation() {
         RelationOutcome::Proven { .. } => Assignability::Assignable,
-        RelationOutcome::Refuted(RelationFailure::CycleDetected { .. } | RelationFailure::DepthExceeded) => {
-            Assignability::Blocked(BlockReason::RecursiveFixpoint)
-        }
         RelationOutcome::Refuted(failure) => {
             let (failure_actual, failure_expected, reason) = match failure {
                 RelationFailure::IncompatibleNominal { .. } => (actual, expected, RefutationReason::IncompatibleNominal),
                 RelationFailure::UnionMemberMismatch { actual, expected } => (Some(actual), Some(expected), RefutationReason::UnionMemberMismatch),
                 RelationFailure::TypeMismatch { actual, expected } => (Some(actual), Some(expected), RefutationReason::TypeMismatch),
-                RelationFailure::CycleDetected { .. } | RelationFailure::DepthExceeded => unreachable!("handled above"),
-                RelationFailure::Custom(_) => (actual, expected, RefutationReason::TypeMismatch),
+                RelationFailure::CycleDetected { .. } | RelationFailure::DepthExceeded | RelationFailure::Custom(_) => {
+                    unreachable!("legacy unresolved refutations normalized above")
+                }
             };
             let (Some(actual), Some(expected)) = (failure_actual, failure_expected) else {
                 return Assignability::Blocked(BlockReason::RecursiveFixpoint);
@@ -2214,6 +2269,7 @@ pub fn check_record_row_subtype(
 
     // Both fixed prefixes are stored in canonical FieldKey order. A single
     // merge walk classifies equal, source-only, and target-only keys.
+    let mut reducer = RelationReducer::new(RelationConnective::All, RelationFailure::TypeMismatch { actual: sub_ty, expected: sup_ty });
     let (mut sub_index, mut sup_index) = (0, 0);
     while sub_index < sub_row.fields.len() && sup_index < sup_row.fields.len() {
         let source_field = &sub_row.fields[sub_index];
@@ -2233,9 +2289,7 @@ pub fn check_record_row_subtype(
                     visited,
                     depth + 1,
                 );
-                if !outcome.is_proven() {
-                    return outcome;
-                }
+                observe_branch!(reducer, outcome);
                 sub_index += 1;
             }
             std::cmp::Ordering::Greater => {
@@ -2253,9 +2307,7 @@ pub fn check_record_row_subtype(
                     visited,
                     depth + 1,
                 );
-                if !outcome.is_proven() {
-                    return outcome;
-                }
+                observe_branch!(reducer, outcome);
                 sup_index += 1;
             }
             std::cmp::Ordering::Equal => {
@@ -2263,9 +2315,7 @@ pub fn check_record_row_subtype(
                     return record_row_mismatch(sub_ty, sup_ty);
                 }
                 let outcome = check_subtype_impl(store, hierarchy, source_field.ty, target_field.ty, budget, cancellation, visited, depth + 1);
-                if !outcome.is_proven() {
-                    return outcome;
-                }
+                observe_branch!(reducer, outcome);
                 sub_index += 1;
                 sup_index += 1;
             }
@@ -2286,9 +2336,7 @@ pub fn check_record_row_subtype(
             visited,
             depth + 1,
         );
-        if !outcome.is_proven() {
-            return outcome;
-        }
+        observe_branch!(reducer, outcome);
     }
     for target_field in sup_row.fields[sup_index..].iter() {
         let outcome = check_absent_optional_field(
@@ -2305,12 +2353,10 @@ pub fn check_record_row_subtype(
             visited,
             depth + 1,
         );
-        if !outcome.is_proven() {
-            return outcome;
-        }
+        observe_branch!(reducer, outcome);
     }
 
-    check_record_tail_subtype(
+    let tail = check_record_tail_subtype(
         store,
         hierarchy,
         sub_row.tail,
@@ -2321,7 +2367,9 @@ pub fn check_record_row_subtype(
         cancellation,
         visited,
         depth + 1,
-    )
+    );
+    observe_branch!(reducer, tail);
+    reducer.finish()
 }
 
 fn record_row_mismatch(sub_ty: TypeId, sup_ty: TypeId) -> RelationOutcome {
@@ -2351,7 +2399,7 @@ fn key_domain_contains_unresolved_parameter(store: &TypeStore, key_type: TypeId)
 }
 
 fn preserve_unknown_key_membership(store: &TypeStore, key_type: TypeId, outcome: RelationOutcome) -> RelationOutcome {
-    match outcome {
+    match outcome.normalize_refutation() {
         RelationOutcome::Refuted(_) if key_domain_contains_unresolved_parameter(store, key_type) => {
             RelationOutcome::Blocked(BlockReason::UnknownType(super::evidence::UnknownReason::InferenceBlocked))
         }
@@ -2443,7 +2491,7 @@ fn check_absent_optional_field(
         RecordRowTail::Closed => RelationOutcome::proven(()),
         RecordRowTail::Anonymous(remainder) => {
             let membership = check_field_key_domain_membership_impl(store, hierarchy, key, remainder.key_type(), budget, cancellation, visited, depth);
-            match membership {
+            match membership.normalize_refutation() {
                 RelationOutcome::Refuted(_) => RelationOutcome::proven(()),
                 RelationOutcome::Proven { .. } => match remainder {
                     AnonymousRecordRemainder::Typed { value_type, .. } => {
@@ -2489,17 +2537,18 @@ fn check_record_tail_subtype(
                     visited,
                     depth,
                 );
-                if !keys.is_proven() {
-                    return keys;
-                }
-                match (sub_remainder, sup_remainder) {
+                let mut reducer = RelationReducer::new(RelationConnective::All, RelationFailure::TypeMismatch { actual: sub_ty, expected: sup_ty });
+                observe_branch!(reducer, keys);
+                let values = match (sub_remainder, sup_remainder) {
                     (AnonymousRecordRemainder::Typed { value_type: sub_value, .. }, AnonymousRecordRemainder::Typed { value_type: sup_value, .. }) => {
                         check_subtype_impl(store, hierarchy, sub_value, sup_value, budget, cancellation, visited, depth + 1)
                     }
                     (AnonymousRecordRemainder::Typed { .. }, AnonymousRecordRemainder::Unconstrained { .. })
                     | (AnonymousRecordRemainder::Unconstrained { .. }, AnonymousRecordRemainder::Unconstrained { .. }) => RelationOutcome::proven(()),
                     (AnonymousRecordRemainder::Unconstrained { .. }, AnonymousRecordRemainder::Typed { .. }) => record_row_mismatch(sub_ty, sup_ty),
-                }
+                };
+                observe_branch!(reducer, values);
+                reducer.finish()
             }
             RecordRowTail::Parameter(_) | RecordRowTail::Projection(_) => RelationOutcome::Blocked(BlockReason::RecursiveFixpoint),
         },
@@ -2542,7 +2591,7 @@ pub fn lookup_unordered_field(
     }
     match row.tail {
         RecordRowTail::Closed => UnorderedFieldLookup::Absent,
-        RecordRowTail::Anonymous(remainder) => match check_field_key_domain_membership(store, hierarchy, key, remainder.key_type(), budget, cancellation) {
+        RecordRowTail::Anonymous(remainder) => match check_field_key_domain_membership(store, hierarchy, key, remainder.key_type(), budget, cancellation).normalize_refutation() {
             RelationOutcome::Refuted(_) => UnorderedFieldLookup::Absent,
             RelationOutcome::Proven { .. } => match remainder {
                 AnonymousRecordRemainder::Typed { value_type, .. } => UnorderedFieldLookup::Optional(value_type),
@@ -3177,6 +3226,55 @@ mod tests {
     }
 
     #[test]
+    fn existential_pack_charges_caller_and_preserves_depth_on_cache_hits() {
+        struct AuthorityHierarchy<'a>(TraitAuthority<'a>);
+        impl TypeHierarchy for AuthorityHierarchy<'_> {
+            fn superclass(&self, _: &DeclarationId) -> Option<&DeclarationId> { None }
+            fn is_subclass(&self, sub: &DeclarationId, sup: &DeclarationId) -> bool { sub == sup }
+            fn trait_authority(&self) -> Option<TraitAuthority<'_>> { Some(self.0) }
+        }
+        // A compiler-derived Behavioral proof requires no explicit impl
+        // fixture but still enters the generic conformance proof engine.
+        let trait_decl = crate::core_surface::identity::DispatchUniverseIds::new().behavioral;
+        let mut surfaces = crate::traits::TraitSurfaceTable::new();
+        surfaces.insert(Arc::new(crate::traits::TraitSurface::new(trait_decl.clone(), None)));
+        let index = crate::impls::ConformanceIndex::new();
+        let plans = crate::impls::ConformanceWitnessPlans::default();
+        let rules = crate::derived_conformance::DerivedConformanceRuleIndex::new();
+        let declarations = crate::declarations::DeclarationTypeTable::new();
+        let hierarchy = AuthorityHierarchy(TraitAuthority {
+            conformance_index: &index, witness_plans: &plans, trait_surfaces: &surfaces,
+            derived_rules: &rules, declarations: &declarations,
+        });
+        let mut store = TypeStore::new();
+        let sub = store.nominal(test_decl("PackSubject"));
+        let sup = store.existential(crate::traits::TraitRef::new(trait_decl, Vec::<TypeId>::new()), []);
+        let token = CancellationToken::new();
+        let mut budget = QueryBudget::new(1);
+        assert_eq!(check_subtype_bounded(&mut store, &hierarchy, sub, sup, &mut budget, &token),
+            RelationOutcome::BudgetExceeded(BudgetReport::new(crate::types::outcome::BudgetKind::Steps, 1, 2)));
+        assert_eq!(budget.steps_taken, 2);
+        assert_eq!(budget.pairs_checked, 1);
+        let authority = RelationAuthorityKey {
+            store_id: store.id(), variance_epoch: store.variance_epoch(), hierarchy_token: 1, assumptions_token: 0,
+        };
+        let mut cache = ScopedRelationCache::default();
+        let mut budget = QueryBudget::new(2);
+        assert!(check_subtype_bounded_with_cache(
+            &mut store, &hierarchy, sub, sup, &mut budget, &token, &mut cache, authority, || (), |_| {},
+        ).is_proven());
+        assert_eq!(budget.steps_taken, 2);
+        assert_eq!(cache.get(&DefinitiveRelationKey { authority, sub, sup }).unwrap().max_depth_used, 1);
+        let mut tight = QueryBudget { max_type_depth: 0, ..QueryBudget::default() };
+        assert_eq!(check_subtype_bounded_with_cache(
+            &mut store, &hierarchy, sub, sup, &mut tight, &token, &mut cache, authority,
+            || panic!("depth failure cannot be cached"), |_| panic!("nested proof exceeds cap"),
+        ), RelationOutcome::BudgetExceeded(BudgetReport::new(crate::types::outcome::BudgetKind::TypeDepth, 0, 1)));
+        token.cancel();
+        assert!(check_subtype_bounded(&mut store, &hierarchy, sub, sup, &mut tight, &token).is_cancelled());
+    }
+
+    #[test]
     fn bounded_relation_handles_budget_and_cancellation() {
         let mut store = TypeStore::new();
         let hier = MapTypeHierarchy::new();
@@ -3418,6 +3516,76 @@ mod tests {
     }
 
     #[test]
+    fn unavailable_existential_authority_is_not_a_definitive_refutation() {
+        let mut store = TypeStore::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let subject = store.nominal(test_decl("Subject"));
+        let target = store.existential(crate::traits::TraitRef::new(test_decl("Target"), vec![]), []);
+        let source = store.existential(crate::traits::TraitRef::new(test_decl("Source"), vec![]), []);
+        assert!(relate(&mut store, &hierarchy, subject, target).is_blocked());
+        assert!(relate(&mut store, &hierarchy, source, target).is_blocked());
+        assert!(relate(&mut store, &hierarchy, target, target).is_proven());
+        let authority = RelationAuthorityKey {
+            store_id: store.id(), variance_epoch: store.variance_epoch(),
+            hierarchy_token: 1, assumptions_token: 0,
+        };
+        let mut cache = ScopedRelationCache::default();
+        let mut budget = QueryBudget::default();
+        assert!(check_subtype_bounded_with_cache(
+            &mut store, &hierarchy, subject, target, &mut budget, &CancellationToken::new(),
+            &mut cache, authority, || (), |_| {},
+        ).is_blocked());
+        assert_eq!(cache.len(), 0);
+    }
+
+    #[test]
+    fn legacy_refutations_are_not_negative_authority() {
+        let mut store = TypeStore::new();
+        let actual = store.nominal(test_decl("Actual"));
+        let expected = store.nominal(test_decl("Expected"));
+        let opaque = "unresolved relation";
+        for (failure, reason) in [
+            (RelationFailure::CycleDetected { sub: actual, sup: expected }, BlockReason::RecursiveFixpoint),
+            (RelationFailure::DepthExceeded, BlockReason::RecursiveFixpoint),
+            (RelationFailure::Custom(opaque.into()), BlockReason::OpaqueNative(opaque.into())),
+        ] {
+            let raw = RelationOutcome::Refuted(failure);
+            assert!(raw.is_refuted());
+            assert!(!raw.is_definitively_refuted());
+            assert_eq!(raw.clone().normalize_refutation(), RelationOutcome::Blocked(reason.clone()));
+            assert_eq!(relation_to_assignability(raw, Some(actual), Some(expected)), Assignability::Blocked(reason));
+        }
+        let mismatch: RelationOutcome = RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual, expected });
+        assert!(mismatch.is_definitively_refuted());
+        assert_eq!(mismatch.clone().normalize_refutation(), mismatch);
+    }
+
+    #[test]
+    fn record_conjunction_preserves_later_definitive_mismatch_after_blocked_field() {
+        use crate::types::row::RecordRowField;
+        let mut store = TypeStore::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let int = store.nominal(test_decl("Int"));
+        let string = store.nominal(test_decl("String"));
+        let blocked = blocked_witness(&mut store, int);
+        let source = store.record_row_type_checked(vec![
+            RecordRowField::symbol_required("a", blocked),
+            RecordRowField::symbol_required("z", int),
+        ], RecordRowTail::Closed).unwrap();
+        let incompatible = store.record_row_type_checked(vec![
+            RecordRowField::symbol_required("a", int),
+            RecordRowField::symbol_required("z", string),
+        ], RecordRowTail::Closed).unwrap();
+        let unresolved = store.record_row_type_checked(vec![
+            RecordRowField::symbol_required("a", int),
+            RecordRowField::symbol_required("z", int),
+        ], RecordRowTail::Closed).unwrap();
+        assert!(relate(&mut store, &hierarchy, blocked, int).is_blocked());
+        assert!(relate(&mut store, &hierarchy, source, incompatible).is_definitively_refuted());
+        assert!(relate(&mut store, &hierarchy, source, unresolved).is_blocked());
+    }
+
+    #[test]
     fn r07_relation_reducer_preserves_non_definitive_failures() {
         let mut store = TypeStore::new();
         let int = store.nominal(test_decl("Int"));
@@ -3542,6 +3710,125 @@ mod tests {
     }
 
     #[test]
+    fn scoped_relation_cache_depth_tracks_shallow_width_and_rejects_deep_reuse() {
+        let mut store = TypeStore::new();
+        let mut hierarchy = MapTypeHierarchy::new();
+        let mut left = Vec::new();
+        let mut right = Vec::new();
+        for i in 0..16 {
+            let child = test_decl(&format!("Child{i}"));
+            let parent = test_decl(&format!("Parent{i}"));
+            hierarchy.insert(child.clone(), parent.clone());
+            left.push(TupleTypeElement::unlabeled(store.nominal(child)));
+            right.push(TupleTypeElement::unlabeled(store.nominal(parent)));
+        }
+        let wide = store.tuple(left.into_boxed_slice());
+        let wide_bound = store.tuple(right.into_boxed_slice());
+        let authority = RelationAuthorityKey {
+            store_id: store.id(), variance_epoch: store.variance_epoch(),
+            hierarchy_token: 1, assumptions_token: 0,
+        };
+        let cancellation = CancellationToken::new();
+        let mut cache = ScopedRelationCache::default();
+        let mut budget = QueryBudget { max_type_depth: 1, ..QueryBudget::default() };
+        assert!(check_subtype_bounded_with_cache(
+            &mut store, &hierarchy, wide, wide_bound, &mut budget, &cancellation,
+            &mut cache, authority, || (), |_| {},
+        ).is_proven());
+        let key = DefinitiveRelationKey { authority, sub: wide, sup: wide_bound };
+        assert_eq!(cache.get(&key).unwrap().max_depth_used, 1, "width is not depth");
+        let mut replayed = false;
+        assert!(check_subtype_bounded_with_cache(
+            &mut store, &hierarchy, wide, wide_bound, &mut budget, &cancellation,
+            &mut cache, authority, || panic!("shallow proof must be reused"),
+            |_| replayed = true,
+        ).is_proven());
+        assert!(replayed);
+
+        let mut deep = wide;
+        let mut deep_bound = wide_bound;
+        for _ in 0..3 {
+            deep = store.tuple(Box::new([TupleTypeElement::unlabeled(deep)]));
+            deep_bound = store.tuple(Box::new([TupleTypeElement::unlabeled(deep_bound)]));
+        }
+        let mut warm = QueryBudget::default();
+        assert!(check_subtype_bounded_with_cache(
+            &mut store, &hierarchy, deep, deep_bound, &mut warm, &cancellation,
+            &mut cache, authority, || (), |_| {},
+        ).is_proven());
+        let key = DefinitiveRelationKey { authority, sub: deep, sup: deep_bound };
+        assert_eq!(cache.get(&key).unwrap().max_depth_used, 4);
+        let mut cold = QueryBudget { max_type_depth: 3, ..QueryBudget::default() };
+        let mut cached = cold;
+        let expected = check_subtype_bounded(&mut store, &hierarchy, deep, deep_bound, &mut cold, &cancellation);
+        assert!(matches!(expected, RelationOutcome::BudgetExceeded(BudgetReport {
+            kind: crate::types::outcome::BudgetKind::TypeDepth, limit: 3, used: 4,
+        })));
+        assert_eq!(check_subtype_bounded_with_cache(
+            &mut store, &hierarchy, deep, deep_bound, &mut cached, &cancellation,
+            &mut cache, authority, || panic!("nondefinitive result must not be captured"),
+            |_| panic!("too-deep proof must not be replayed"),
+        ), expected);
+    }
+
+    #[test]
+    fn scoped_relation_cache_depth_includes_discarded_blocked_branches() {
+        let mut store = TypeStore::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let int = store.nominal(test_decl("DepthInt"));
+        let mut blocked_target = int;
+        for _ in 0..3 {
+            blocked_target = store.tuple(Box::new([TupleTypeElement::unlabeled(blocked_target)]));
+        }
+        let mut source = blocked_witness(&mut store, int);
+        for _ in 0..3 {
+            source = store.tuple(Box::new([TupleTypeElement::unlabeled(source)]));
+        }
+        assert!(blocked_target < source, "blocked alternative must precede identity");
+        assert!(relate(&mut store, &hierarchy, source, blocked_target).is_blocked());
+        let target = store.union(&[blocked_target, source]);
+        let authority = RelationAuthorityKey {
+            store_id: store.id(), variance_epoch: store.variance_epoch(),
+            hierarchy_token: 1, assumptions_token: 0,
+        };
+        let cancellation = CancellationToken::new();
+        let mut cache = ScopedRelationCache::default();
+        let mut warm = QueryBudget::default();
+        assert!(check_subtype_bounded_with_cache(
+            &mut store, &hierarchy, source, target, &mut warm, &cancellation,
+            &mut cache, authority, || (), |_| {},
+        ).is_proven());
+        let key = DefinitiveRelationKey { authority, sub: source, sup: target };
+        assert_eq!(cache.get(&key).unwrap().max_depth_used, 4);
+        let mut cold = QueryBudget { max_type_depth: 1, ..QueryBudget::default() };
+        let mut cached = cold;
+        let expected = check_subtype_bounded(&mut store, &hierarchy, source, target, &mut cold, &cancellation);
+        assert!(expected.is_budget_exceeded());
+        assert_eq!(check_subtype_bounded_with_cache(
+            &mut store, &hierarchy, source, target, &mut cached, &cancellation,
+            &mut cache, authority, || panic!("budget failure must not be cached"),
+            |_| panic!("discarded branch depth must prevent reuse"),
+        ), expected);
+    }
+
+    #[test]
+    fn relation_memo_hit_obeys_current_depth_cap() {
+        let mut store = TypeStore::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let sub = store.nominal(test_decl("MemoSub"));
+        let sup = store.nominal(test_decl("MemoSup"));
+        let mut memo = RelationMemo::new();
+        memo.insert((sub, sup), RelationMemoEntry::Proven);
+        let mut budget = QueryBudget { max_type_depth: 1, ..QueryBudget::default() };
+        let cancellation = CancellationToken::new();
+        let outcome = check_subtype_impl(&mut store, &hierarchy, sub, sup, &mut budget, &cancellation, &mut memo, 2);
+        assert_eq!(outcome, RelationOutcome::BudgetExceeded(BudgetReport::new(
+            crate::types::outcome::BudgetKind::TypeDepth, 1, 2,
+        )));
+        assert_eq!(budget.pairs_checked, 0, "memo hits do not expand a pair");
+    }
+
+    #[test]
     fn scoped_relation_cache_hit_replays_extra_without_cloning_entry() {
         struct NonCloneExtra(u32);
 
@@ -3555,7 +3842,7 @@ mod tests {
             store_id: store.id(),
             variance_epoch: store.variance_epoch(),
             hierarchy_token: 1,
-            assumptions_hash: 0,
+            assumptions_token: 0,
         };
 
         let mut replayed = 0u32;

@@ -1,0 +1,93 @@
+//! Aegis native baseline: disjoint overloaded build arms, typed replication,
+//! and generic retrieval. The workers are deterministic synthetic producers.
+
+from universe.system import System
+from universe.diagnostic.argument import ArgumentError
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercepted, MappedArmOf, Transformation, TransformedSurface, TransformSend
+
+class Expression {
+  text: String
+  init Self(_ value: String) { _text = value }
+}
+class Statement {
+  text: String
+  init Self(_ value: String) { _text = value }
+}
+class ModuleJob {
+  text: String
+  init Self(_ value: String) { _text = value }
+}
+
+class ExpressionArtifact {
+  worker: String
+  source: String
+  init Self(_ id: String, _ text: String) { _worker = id; _source = text }
+}
+class StatementArtifact {
+  worker: String
+  source: String
+  init Self(_ id: String, _ text: String) { _worker = id; _source = text }
+}
+class ModuleArtifact {
+  worker: String
+  source: String
+  init Self(_ id: String, _ text: String) { _worker = id; _source = text }
+}
+
+type Job = Expression | Statement | ModuleJob
+type Artifact = ExpressionArtifact | StatementArtifact | ModuleArtifact
+
+class Key<+T> {
+  value: T
+  init Self(_ item: T) { _value = item }
+}
+
+class Pair<+T> {
+  first: T
+  second: T
+  init Self(_ a: T, _ b: T) { _first = a; _second = b }
+}
+
+type Same<T> = T
+type Correlated = Pair<ExpressionArtifact> | Pair<StatementArtifact> | Pair<ModuleArtifact>
+
+
+class Worker {
+  _name: String
+  mut _calls: Int
+  init Self(_ name: String) { _name = name; _calls = 0 }
+  calls -> Int { _calls }
+  note() -> Unit { _calls = _calls + 1 }
+  build(_ job: Expression, on backend: String) -> ExpressionArtifact {
+    self.note()
+    ExpressionArtifact(_name, backend + ":" + job.text)
+  }
+  build(_ job: Statement, on backend: String) -> StatementArtifact {
+    self.note()
+    StatementArtifact(_name, backend + ":" + job.text)
+  }
+  build(_ job: ModuleJob, on backend: String) -> ModuleArtifact {
+    self.note()
+    ModuleArtifact(_name, backend + ":" + job.text)
+  }
+  load<T>(_ key: Key<T>) -> T { self.note(); key.value }
+}
+
+fn require(_ condition: Bool, _ label: String) -> Unit {
+  if not condition { throw ArgumentError(label) }
+}
+fn buildBroad(_ worker: Worker, _ job: Job) -> Artifact {
+  worker.build(job, on: "LOCAL")
+}
+let a = Worker("A")
+let e = a.build(Expression("1+2"), on: "LOCAL")
+let st = a.build(Statement("return 1"), on: "LOCAL")
+let m = a.build(ModuleJob("export main"), on: "REMOTE")
+let loaded = a.load<ExpressionArtifact>(Key<ExpressionArtifact>(e))
+require(e.worker == "A" and e.source == "LOCAL:1+2", "expression")
+require(st.source == "LOCAL:return 1" and m.source == "REMOTE:export main", "statement and module")
+require(loaded.source == e.source and a.calls == 4, "generic load")
+let selected = buildBroad(a, Statement("return 2"))
+require(selected is StatementArtifact and a.calls == 5, "broad disjoint dispatch")
+System.print("PASS T01 native build family")

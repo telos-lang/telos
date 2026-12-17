@@ -1,4 +1,9 @@
-//! Conversions from semantic/module identities to durable metadata stable identities.
+//! Converts native semantic/module coordinates into context-dependent references.
+//!
+//! Artifact publishing and in-process query fingerprints have different owner
+//! identity requirements. A session representation is not durable authority.
+//!
+//! Architecture: `docs/spec/arch/semantic/foundations/semantic-identity.md`.
 
 use crate::identity::{CallableId, CallableOwnerId, DeclarationId, DispatchSide, FieldId};
 use std::collections::BTreeMap;
@@ -12,6 +17,9 @@ use telos_type_meta::identity::{
     StableVariantRef,
 };
 
+/// Owner conversion context for artifact publishing or query fingerprinting.
+/// The project universe supplies exact project bindings; the conversion mode
+/// determines which representation is appropriate for the consumer.
 #[derive(Clone, Copy, Debug)]
 pub struct StableIdentityContext<'a> {
     pub projects: &'a ProjectUniverse,
@@ -197,6 +205,9 @@ pub mod artifact_scope {
     }
 }
 
+/// Converts a project through the available identity authority.
+/// Without a suitable context, a resolved project cannot be named here;
+/// synthetic projects produce session-scoped references.
 pub fn to_stable_project(proj: &ProjectIdentity) -> StableProjectRef {
     if let ProjectIdentity::Resolved(_) = proj
         && let Some(ambient) = artifact_scope::current()
@@ -224,6 +235,10 @@ pub fn to_stable_project(proj: &ProjectIdentity) -> StableProjectRef {
     }
 }
 
+/// Selects a project reference for the given conversion purpose.
+/// Publishing overrides and resolver-authorized package identities take
+/// precedence; query fingerprint mode can use a session or path-derived
+/// identity that does not establish durable artifact owner authority.
 pub fn to_stable_project_with_context(proj: &ProjectIdentity, context: &StableIdentityContext<'_>) -> StableProjectRef {
     match proj {
         ProjectIdentity::Resolved(id) => {
@@ -303,6 +318,7 @@ pub fn to_stable_declaration_with_context(decl: &DeclarationId, context: &Stable
     }
 }
 
+/// Encodes the exact owner, side, selector and source-contribution ordinal.
 pub fn to_stable_callable_with_context(callable: &CallableId, context: &StableIdentityContext<'_>) -> StableCallableRef {
     StableCallableRef {
         owner: stabilize_callable_owner(&callable.owner, |module| to_stable_module_with_context(module, context)),
@@ -459,11 +475,11 @@ pub fn to_stable_data_component(comp: &crate::identity::DataComponentId) -> telo
     }
 }
 
-/// Converts only the canonical built-in Universe project reference.
+/// Resolves the canonical built-in Universe or an exact binding in an active
+/// artifact identity scope. Without that scope, non-builtin owners fail closed.
 ///
-/// Artifact imports for persistent or package projects must use
-/// `artifact::identity::StableOwnerCatalog`; this narrow helper exists for
-/// legacy Universe-only codecs and fails closed for every other project kind.
+/// This helper does not establish module-world membership or an external
+/// allowlist; artifact owner validation belongs to `StableOwnerCatalog`.
 pub fn from_stable_project(project: &StableProjectRef) -> Result<ProjectIdentity, String> {
     match project {
         StableProjectRef::Builtin { namespace, version } if BUILTIN_UNIVERSE.matches_identity(namespace, version) => Ok(ProjectIdentity::Universe),
@@ -482,7 +498,8 @@ pub fn from_stable_project(project: &StableProjectRef) -> Result<ProjectIdentity
     }
 }
 
-/// Converts a module only when its project is the canonical built-in Universe.
+/// Reconstructs a module under the project conversion scope, validating path
+/// components. This is not a module-world membership check.
 pub fn from_stable_module(module: &StableModuleRef) -> Result<ModuleId, String> {
     let project = from_stable_project(&module.project)?;
     let components = module
@@ -496,7 +513,8 @@ pub fn from_stable_module(module: &StableModuleRef) -> Result<ModuleId, String> 
     })
 }
 
-/// Converts a declaration only when its module belongs to the built-in Universe.
+/// Reconstructs a single-component declaration under the module conversion
+/// scope; does not establish declaration existence.
 pub fn from_stable_declaration(declaration: &StableDeclarationRef) -> Result<DeclarationId, String> {
     if declaration.path.len() != 1 {
         return Err("stable declaration path must contain one component".into());
@@ -526,17 +544,23 @@ pub fn from_stable_impl(implementation: &StableImplRef) -> Result<crate::identit
     ))
 }
 
+/// Reconstructs the exact source-callable coordinate under the active owner scope.
+///
+/// The source-local suffix and canonical selector are decoded separately,
+/// preserving both primary and non-primary contributions.
 pub fn from_stable_callable(callable: &StableCallableRef) -> Result<CallableId, String> {
     let owner = match &callable.owner {
         StableCallableOwnerRef::Declaration(declaration) => CallableOwnerId::Declaration(from_stable_declaration(declaration)?),
         StableCallableOwnerRef::Variant(variant) => CallableOwnerId::Variant(from_stable_variant(variant)?),
         StableCallableOwnerRef::Conformance(implementation) => CallableOwnerId::Conformance(from_stable_impl(implementation)?),
     };
-    let selector = Selector::decode(&callable.selector);
-    if selector.encode() != callable.selector.as_ref() {
+    let (selector_text, local) =
+        crate::identity::split_source_callable_selector(&callable.selector).ok_or("callable source disambiguator is malformed")?;
+    let selector = Selector::decode(selector_text);
+    if selector.encode() != selector_text {
         return Err("stable callable selector is not canonical".into());
     }
-    Ok(CallableId::new(owner, selector, from_stable_dispatch_side(callable.side)))
+    Ok(CallableId::new(owner, selector, from_stable_dispatch_side(callable.side)).with_local(local))
 }
 
 pub fn to_field_key_ref(key: &crate::field_key::FieldKey) -> telos_type_meta::field_key::FieldKeyRef {
@@ -594,6 +618,66 @@ mod tests {
         assert!(projected[1].owner.try_declaration().is_none());
         assert!(projected[1].owner.enclosing_declaration().is_some());
         assert!(projected[3].owner.enclosing_declaration().is_none());
+    }
+
+    #[test]
+    fn source_callable_local_roundtrips_through_all_owner_codecs() {
+        use crate::artifact::{StableOwnerCatalog, empty_owner_inputs};
+        use crate::identity::{CallableLocalId, SOURCE_CALLABLE_LOCAL_SEPARATOR};
+        use telos_type_meta::allocation::AllocationBudget;
+
+        let module = ModuleId::universe_root();
+        let declaration = DeclarationId::new(module.clone(), "RouteOwner".into());
+        let owners = [
+            CallableOwnerId::Declaration(declaration.clone()),
+            CallableOwnerId::Variant(VariantId::new(declaration, Selector::getter("Case").unwrap())),
+            CallableOwnerId::Conformance(ImplId::new(module, ImplLocalId(3))),
+        ];
+        let (mut world, projects) = empty_owner_inputs();
+        world.external_projects.push(to_stable_module(&ModuleId::universe_root()).project);
+        let catalog = StableOwnerCatalog::new(&world, &projects).unwrap();
+        let context = StableIdentityContext::new(&projects);
+        for owner in owners {
+            for side in [DispatchSide::Instance, DispatchSide::Class] {
+                for ordinal in [0, 1, 7, u32::MAX] {
+                    let callable = CallableId::new(owner.clone(), Selector::getter("route").unwrap(), side)
+                        .with_local(CallableLocalId(ordinal));
+                    let stable = to_stable_callable(&callable);
+                    assert_eq!(stable, to_stable_callable_with_context(&callable, &context));
+                    if ordinal == 0 {
+                        assert_eq!(stable.selector.as_ref(), callable.selector.encode());
+                    }
+                    assert_eq!(from_stable_callable(&stable).unwrap(), callable);
+                    assert_eq!(catalog.callable(&stable).unwrap(), callable);
+                    assert_eq!(
+                        catalog.callable_with_allocation_budget(&stable, &mut AllocationBudget::new(1 << 20)).unwrap(),
+                        callable
+                    );
+                    assert_eq!(
+                        crate::artifact::import::import_stable_callable_with_allocation_budget(
+                            &stable, &mut AllocationBudget::new(1 << 20)
+                        ).unwrap(),
+                        callable
+                    );
+                }
+            }
+        }
+
+        let primary = CallableId::new(
+            DeclarationId::new(ModuleId::universe_root(), "RouteOwner".into()),
+            Selector::getter("route").unwrap(),
+            DispatchSide::Instance,
+        );
+        for suffix in ["", "0", "-1", "4294967296", "1x", "1\u{1f}2"] {
+            let mut stable = to_stable_callable(&primary);
+            stable.selector = format!("{}{}{}", primary.selector.encode(), SOURCE_CALLABLE_LOCAL_SEPARATOR, suffix).into_boxed_str();
+            assert!(from_stable_callable(&stable).is_err());
+            assert!(catalog.callable(&stable).is_err());
+            assert!(catalog.callable_with_allocation_budget(&stable, &mut AllocationBudget::new(1 << 20)).is_err());
+            assert!(crate::artifact::import::import_stable_callable_with_allocation_budget(
+                &stable, &mut AllocationBudget::new(1 << 20)
+            ).is_err());
+        }
     }
 
     #[test]

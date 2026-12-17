@@ -62,12 +62,12 @@ impl<***Es> Tuple<***Es> {
   /// Returns the positional elements as a tuple.
   ///
   /// @returns The positional elements in order.
-  native positionals -> Tuple<***Es>::Positionals
+  const native positionals -> Tuple<***Es>::Positionals
 
   /// Returns the labeled elements as a tuple.
   ///
   /// @returns The labeled elements in order.
-  native labeled -> Tuple<***Es>::Labeled
+  const native labeled -> Tuple<***Es>::Labeled
 
   /// Returns the label at insertion-ordered position `index`.
   ///

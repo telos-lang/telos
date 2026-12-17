@@ -1,0 +1,190 @@
+//! Native two-dimensional dispatch over jobs and execution targets.
+//!
+//! The vector and accelerator arms overlap without ordering. An explicit meet
+//! refines both independent parent result domains, represented by unions of
+//! nominal result classes. The native continuation witness replaces broad
+//! arguments to demonstrate fresh live selection of a more specific arm.
+
+from universe.system import System
+from universe.proxy import Proxy
+from .assertions import require(_, _)
+from .interception import Recorder
+
+/// General scheduling request dimension.
+export base class ScheduleJob {}
+
+/// Specialized vector scheduling request.
+export class VectorJob is ScheduleJob {}
+
+/// General execution-target dimension.
+export base class Target {}
+
+/// Specialized accelerated execution target.
+export class Accelerator is Target {}
+
+/// General result contract for every scheduling arm.
+///
+/// Each concrete plan identifies the producing scheduler.
+export base class Plan {
+  /// Identifier of the scheduler that produced this plan.
+  worker: String
+
+  /// Creates a plan with a producer identity.
+  ///
+  /// @param id — Scheduler identifier.
+  init Self(_ id: String) { _worker = id }
+}
+
+/// Result of the general scheduling arm.
+export class GeneralResult is Plan {}
+
+/// Result of the vector scheduling arm.
+export class VectorResult is Plan {}
+
+/// Result of the accelerated scheduling arm.
+export class AcceleratedResult is Plan {}
+
+/// Result of the vector-and-accelerator intersection arm.
+///
+/// Belongs to both independent parent result unions.
+export class IntersectionResult is Plan {}
+
+/// Result domain of the vector arm, including the intersection refinement.
+export type VectorPlan = VectorResult | IntersectionResult
+
+/// Result domain of the accelerated arm, including the intersection refinement.
+export type AcceleratedPlan = AcceleratedResult | IntersectionResult
+
+/// Deterministic scheduler with a native product-order overload diamond.
+///
+/// The explicit meet refines both incomparable parent arms. Named bodies support the separate
+/// publication baseline without native reselection.
+export class Scheduler {
+  _name: String
+  mut _calls: Int
+
+  /// Creates a scheduler with a zero invocation count.
+  ///
+  /// @param name — Producer identifier returned in plans.
+  init Self(_ name: String) {
+    _name = name
+    _calls = 0
+  }
+
+  /// Number of recorded scheduling body invocations.
+  calls -> Int { _calls }
+
+  /// Records one scheduling-body invocation.
+  note() -> Unit { _calls = _calls + 1 }
+
+  /// Executes the named general body and records one invocation.
+  ///
+  /// Does not perform overload selection.
+  ///
+  /// @returns — Concrete general result with this scheduler's identity.
+  general() -> GeneralResult {
+    self.note();
+    GeneralResult(_name)
+  }
+
+  /// Executes the named vector body and records one invocation.
+  ///
+  /// Does not perform overload selection.
+  ///
+  /// @returns — Concrete vector result with this scheduler's identity.
+  vector() -> VectorResult {
+    self.note();
+    VectorResult(_name)
+  }
+
+  /// Executes the named accelerated body and records one invocation.
+  ///
+  /// Does not perform overload selection.
+  ///
+  /// @returns — Concrete accelerated result with this scheduler's identity.
+  accelerated() -> AcceleratedResult {
+    self.note();
+    AcceleratedResult(_name)
+  }
+
+  /// Executes the named intersection body and records one invocation.
+  ///
+  /// Does not perform overload selection.
+  ///
+  /// @returns — Concrete intersection result with this scheduler's identity.
+  intersection() -> IntersectionResult {
+    self.note();
+    IntersectionResult(_name)
+  }
+
+  /// Declares the general arm of the native scheduling family.
+  ///
+  /// @param job — Request dimension.
+  /// @param target — Execution-target dimension.
+  /// @returns — Result satisfying the declared arm contract.
+  schedule(_ job: ScheduleJob, on target: Target) -> Plan { self.general() }
+
+  /// Declares the vector arm of the native scheduling family.
+  ///
+  /// @param job — Request dimension.
+  /// @param target — Execution-target dimension.
+  /// @returns — Result satisfying the declared arm contract.
+  schedule(_ job: VectorJob, on target: Target) -> VectorPlan { self.vector() }
+
+  /// Declares the accelerated arm of the native scheduling family.
+  ///
+  /// @param job — Request dimension.
+  /// @param target — Execution-target dimension.
+  /// @returns — Result satisfying the declared arm contract.
+  schedule(_ job: ScheduleJob, on target: Accelerator) -> AcceleratedPlan { self.accelerated() }
+
+  /// Declares the intersection arm of the native scheduling family.
+  ///
+  /// @param job — Request dimension.
+  /// @param target — Execution-target dimension.
+  /// @returns — Result satisfying the declared arm contract.
+  schedule(_ job: VectorJob, on target: Accelerator) -> IntersectionResult { self.intersection() }
+}
+
+/// Sends through the scheduler with both arguments statically broad.
+///
+/// Native selection may choose a narrower runtime arm.
+///
+/// @param scheduler — Source receiver.
+/// @param job — General or specialized request.
+/// @param target — General or specialized target.
+/// @returns — Plan satisfying the general contract.
+fn broad(_ scheduler: Scheduler, _ job: ScheduleJob, _ target: Target) -> Plan {
+  scheduler.schedule(job, on: target)
+}
+
+/// Verifies the native dispatch diamond and continuation reselection.
+///
+/// Checks all four domains, a broad send, replacement, forwarding and exact invocation counts.
+export fn runScheduling() -> Unit {
+  let a = Scheduler("A")
+  let b = Scheduler("B")
+  require(a.schedule(ScheduleJob(), on: Target()) is GeneralResult, "general")
+  require(a.schedule(VectorJob(), on: Target()) is VectorResult, "vector")
+  require(a.schedule(ScheduleJob(), on: Accelerator()) is AcceleratedResult, "accelerated")
+  let meet: IntersectionResult = a.schedule(VectorJob(), on: Accelerator())
+  require(meet.worker == "A", "intersection")
+  let selected = broad(a, VectorJob(), Accelerator())
+  require(
+    selected is IntersectionResult and selected.worker == "A" and a.calls == 5,
+    "broad runtime diamond",
+  )
+  System.print("PASS T04 native dispatch diamond")
+
+  let recorder = Recorder()
+  let proxy = Proxy(of: a, via: recorder)
+  let original: Plan = proxy.schedule(ScheduleJob(), on: Target())
+  let live: Plan = recorder.replace((VectorJob(), on: Accelerator()))
+  let other: Plan = recorder.redirect(b, with: (ScheduleJob(), on: Accelerator()))
+  let again: Plan = recorder.replay()
+  require(original is GeneralResult and live is IntersectionResult, "live selection")
+  require(other is AcceleratedResult and other.worker == "B", "forward and reselect")
+  require(again is GeneralResult and again.worker == "A", "original arguments")
+  require(a.calls == 8 and b.calls == 1, "diamond invocation counts")
+  System.print("PASS T10 native live reselection with replacement")
+}

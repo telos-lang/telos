@@ -752,14 +752,13 @@ with *rest:     P >= F and L == K
 ```
 
 Closure rest uses the positional-Pack specialization of the general
-Pack-native rest rule:
+Tuple-native rest rule:
 
 ```text
-Closure *rest -> positional Pack
+Closure *rest -> positional Tuple
 ```
 
-This includes the empty case: the bound value is `Pack()`. Closure rest never
-produces `Unit` or `Tuple`; `Pack() != Unit`.
+This includes the empty case: the bound value is `()` (`Tuple<> == Unit`).
 
 Detailed labeled-parameter syntax is authoritative in [Closure Labeled Parameters](closure-labels.md). Lexical-capture and execution semantics belong to [Closures](closures.md).
 

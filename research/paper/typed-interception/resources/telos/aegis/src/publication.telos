@@ -1,0 +1,373 @@
+//! Explicit application registry publication and retained-body replay.
+//!
+//! World snapshots contain immutable arm descriptors, not native VM dispatch
+//! worlds. Replay invokes a retained body; live execution selects in a supplied
+//! world and checks its result declaration against the retained contract. The
+//! domain and refinement lattice are specific to this scheduling fixture.
+
+from universe.system import System
+from universe.diagnostic.argument import ArgumentError
+from .assertions import require(_, _)
+from .scheduling import Scheduler, ScheduleJob, VectorJob, Target, Accelerator, Plan, GeneralResult
+from .scheduling import VectorResult, AcceleratedResult, IntersectionResult, VectorPlan, AcceleratedPlan
+
+/// Tests the fixture's result refinement relation.
+///
+/// Codes: 0 denotes Plan, 1 VectorPlan, 2 AcceleratedPlan, and 3 IntersectionResult. The
+/// intersection refines both parents, and both parents refine Plan.
+///
+/// @param child — Candidate result contract code.
+/// @param parent — Required result contract code.
+/// @returns — Whether the candidate refines the requirement.
+fn refines(_ child: Int, _ parent: Int) -> Bool {
+  child == parent or parent == 0 or child == 3
+}
+
+/// Immutable scheduling entry with explicit domain, result metadata and body.
+///
+/// The two Boolean requirements encode the product-order domain. The callable returns a broad Plan;
+/// invocation validates its actual output against the declared result code.
+export class PublishedArm {
+  /// Descriptive entry identity, including optional body revision.
+  name: String
+
+  /// Whether applicability requires a vector job.
+  vector: Bool
+
+  /// Whether applicability requires an accelerator.
+  accelerated: Bool
+
+  /// Result contract code in the fixture's four-element lattice.
+  resultKind: Int
+  _body: (Scheduler, ScheduleJob, Target) -> Plan
+
+  /// Creates an explicit entry without executing its body.
+  ///
+  /// The constructor validates the result code, not whole-registry coherence.
+  ///
+  /// @param nameValue — Descriptive entry identity.
+  /// @param requiresVector — Whether the job must be specialized.
+  /// @param requiresAccelerator — Whether the target must be specialized.
+  /// @param result — Result code from zero through three.
+  /// @param body — Body accepting receiver and both argument dimensions.
+  /// @raises ArgumentError — The result code is invalid.
+  init Self(
+    _ nameValue: String,
+    _ requiresVector: Bool,
+    _ requiresAccelerator: Bool,
+    _ result: Int,
+    _ body: (Scheduler, ScheduleJob, Target) -> Plan,
+  ) {
+    if result < 0 or result > 3 {
+      throw ArgumentError("invalid result contract")
+    }
+    _name = nameValue
+    _vector = requiresVector
+    _accelerated = requiresAccelerator
+    _resultKind = result
+    _body = body
+  }
+
+  /// Tests whether both argument dimensions satisfy this entry.
+  ///
+  /// @param job — Candidate request.
+  /// @param target — Candidate execution target.
+  /// @returns — Whether the entry is applicable.
+  applies(_ job: ScheduleJob, on target: Target) -> Bool {
+    (not vector or job is VectorJob) and (not accelerated or target is Accelerator)
+  }
+
+  /// Compares domain requirements independently of name, result or body.
+  ///
+  /// @param other — Entry to compare.
+  /// @returns — Whether both entries have identical applicability.
+  sameDomain(_ other: PublishedArm) -> Bool {
+    vector == other.vector and accelerated == other.accelerated
+  }
+
+  /// Tests strict product-order specificity.
+  ///
+  /// At least one dimension must be strictly more specific and neither may be less specific.
+  ///
+  /// @param other — Entry to compare.
+  /// @returns — Whether this entry strictly dominates the other.
+  dominates(_ other: PublishedArm) -> Bool {
+    (vector or not other.vector) and
+    (accelerated or not other.accelerated) and
+    not self.sameDomain(other)
+  }
+
+  /// Invokes the retained body and validates actual output.
+  ///
+  /// Applicability is checked before execution. Result failure occurs after effects.
+  ///
+  /// @param worker — Body receiver.
+  /// @param job — Source request.
+  /// @param target — Execution target.
+  /// @returns — Plan satisfying the declared result contract.
+  /// @raises ArgumentError — Arguments are inapplicable or the result violates its contract.
+  invoke(_ worker: Scheduler, _ job: ScheduleJob, on target: Target) -> Plan {
+    if not self.applies(job, on: target) {
+      throw ArgumentError("inapplicable published arm")
+    }
+    let value = _body.call(worker, job, target)
+    if resultKind == 1 and not (value is VectorPlan) {
+      throw ArgumentError("violates published result contract")
+    }
+    if resultKind == 2 and not (value is AcceleratedPlan) {
+      throw ArgumentError("violates published result contract")
+    }
+    if resultKind == 3 and not (value is IntersectionResult) {
+      throw ArgumentError("violates published result contract")
+    }
+    value
+  }
+}
+
+/// Independent snapshot of application-published arms.
+///
+/// Construction copies entry references and checks duplicate signatures and monotonicity. Ambiguous
+/// applicable maxima are rejected at resolution, not necessarily at publication. Version is
+/// descriptive rather than compatibility evidence.
+export class World {
+  /// Descriptive publication identifier.
+  version: Int
+  _arms: List<PublishedArm>
+
+  /// Copies and validates the explicit publication list.
+  ///
+  /// Later edits to the caller's list do not affect this world. Pairwise validation is quadratic in
+  /// entry count.
+  ///
+  /// @param id — Publication identifier.
+  /// @param entries — Arms to snapshot.
+  /// @raises ArgumentError — Duplicate signatures or nonmonotone result declarations.
+  init Self(_ id: Int, _ entries: List<PublishedArm>) {
+    _version = id
+    _arms = List<PublishedArm>()
+    for entry in entries { _arms.append(entry) }
+    let mut i = 0
+    while i < _arms.size {
+      let child = _arms[i]
+      let mut j = 0
+      while j < _arms.size {
+        if i != j {
+          let parent = _arms[j]
+          if child.sameDomain(parent) {
+            throw ArgumentError("duplicate arm signature")
+          }
+          if child.dominates(parent) and not refines(child.resultKind, parent.resultKind) {
+            throw ArgumentError("nonmonotone published result")
+          }
+        }
+        j = j + 1
+      }
+      i = i + 1
+    }
+  }
+
+  /// Selects the unique maximal applicable entry.
+  ///
+  /// Independent of insertion order; invokes no body. Pairwise maximality search is quadratic in
+  /// the number of arms.
+  ///
+  /// @param job — Request used for applicability.
+  /// @param target — Execution target used for applicability.
+  /// @returns — Unique maximal applicable entry.
+  /// @raises ArgumentError — No applicable entry or ambiguous maximal entries.
+  resolve(_ job: ScheduleJob, on target: Target) -> PublishedArm {
+    let maxima = List<PublishedArm>()
+    for candidate in _arms {
+      if candidate.applies(job, on: target) {
+        let mut dominated = false
+        for other in _arms {
+          if other.applies(job, on: target) and other.dominates(candidate) { dominated = true }
+        }
+        if not dominated { maxima.append(candidate) }
+      }
+    }
+    if maxima.size == 0 {
+      throw ArgumentError("no applicable published arm")
+    }
+    if maxima.size != 1 {
+      throw ArgumentError("ambiguous published arms")
+    }
+    maxima[0]
+  }
+}
+
+/// Runtime-selected entry retaining the original body and argument values.
+///
+/// Replay invokes the retained entry. Live execution consults a supplied world and checks
+/// compatibility before running the selected body. The static result is Plan; the precise
+/// obligation is application metadata.
+export class PublishedCapture {
+  _arm: PublishedArm
+  _worker: Scheduler
+  _job: ScheduleJob
+  _target: Target
+
+  /// Retains an entry, receiver and arguments without executing a body.
+  ///
+  /// Normally the entry is obtained from World.resolve.
+  ///
+  /// @param entry — Previously selected entry.
+  /// @param receiver — Default receiver.
+  /// @param job — Captured request.
+  /// @param target — Captured execution target.
+  init Self(_ entry: PublishedArm, _ receiver: Scheduler, _ job: ScheduleJob, _ target: Target) {
+    _arm = entry
+    _worker = receiver
+    _job = job
+    _target = target
+  }
+
+  /// Executes the retained entry without consulting another publication.
+  ///
+  /// @returns — Plan satisfying the captured contract.
+  replay() -> Plan { _arm.invoke(_worker, _job, on: _target) }
+
+  /// Reselects in a supplied publication while retaining the result obligation.
+  ///
+  /// Selection and declared-result compatibility precede execution; actual result validation
+  /// follows it.
+  ///
+  /// @param world — Publication to consult.
+  /// @param target — Receiver for the selected body.
+  /// @returns — Plan satisfying the retained contract.
+  /// @raises ArgumentError — Selection fails, the declaration widens or the result violates its
+  ///   contract.
+  live(_ world: World, to target: Scheduler) -> Plan {
+    let selected = world.resolve(_job, on: _target)
+    if not refines(selected.resultKind, _arm.resultKind) {
+      throw ArgumentError("incompatible live result contract")
+    }
+    selected.invoke(target, _job, on: _target)
+  }
+
+  /// Creates a capture with replacement arguments and the same old body.
+  ///
+  /// The original descriptor is unchanged.
+  ///
+  /// @param job — Replacement request.
+  /// @param target — Replacement execution target.
+  /// @returns — Descriptor retaining entry and default receiver.
+  /// @raises ArgumentError — Replacement arguments are inapplicable.
+  withArguments(_ job: ScheduleJob, on target: Target) -> PublishedCapture {
+    if not _arm.applies(job, on: target) {
+      throw ArgumentError("inapplicable replacement")
+    }
+    PublishedCapture(_arm, _worker, job, target)
+  }
+}
+
+/// Constructs the fixture's general entry without executing it.
+///
+/// @returns — Entry describing its input domain and result contract.
+fn generalArm() -> PublishedArm {
+  PublishedArm("general", false, false, 0, |worker, job, target| { worker.general() })
+}
+
+/// Constructs the fixture's vector entry without executing it.
+///
+/// @returns — Entry describing its input domain and result contract.
+fn vectorArm() -> PublishedArm {
+  PublishedArm("vector", true, false, 1, |worker, job, target| { worker.vector() })
+}
+
+/// Constructs the fixture's accelerated entry without executing it.
+///
+/// @returns — Entry describing its input domain and result contract.
+fn acceleratedArm() -> PublishedArm {
+  PublishedArm("accelerated", false, true, 2, |worker, job, target| { worker.accelerated() })
+}
+
+/// Constructs the fixture's intersection entry without executing it.
+///
+/// @returns — Entry describing its input domain and result contract.
+fn intersectionArm() -> PublishedArm {
+  PublishedArm("intersection", true, true, 3, |worker, job, target| { worker.intersection() })
+}
+
+/// Constructs a revised intersection body with the same domain and result contract.
+///
+/// The producer suffix -v2 makes revised execution observable.
+///
+/// @returns — Revised intersection entry.
+fn revisedArm() -> PublishedArm {
+  PublishedArm("intersection-v2", true, true, 3, |worker, job, target| {
+    let value = worker.intersection()
+    IntersectionResult(value.worker + "-v2")
+  })
+}
+
+/// Constructs publication input with the supplied intersection entry.
+///
+/// @param intersection — Intersection entry, possibly revised.
+/// @returns — Fresh four-arm construction list.
+fn complete(_ intersection: PublishedArm) -> List<PublishedArm> {
+  let entries = List<PublishedArm>()
+  entries.append(generalArm())
+  entries.append(vectorArm())
+  entries.append(acceleratedArm())
+  entries.append(intersection)
+  entries
+}
+
+/// Verifies explicit old-body replay and compatible live publication selection.
+///
+/// Checks refinement, widening, ambiguity, replacement, body revisions, dishonest results,
+/// nonmonotonic declarations and snapshot isolation. Worker counts distinguish admission failures
+/// from post-execution failures.
+export fn runPublication() -> Unit {
+  let a = Scheduler("A")
+  let b = Scheduler("B")
+  let job = VectorJob()
+  let target = Accelerator()
+  let originalEntries = List<PublishedArm>()
+  originalEntries.append(generalArm())
+  let initial = World(1, originalEntries)
+  let current = World(2, complete(intersectionArm()))
+  let broad = PublishedCapture(initial.resolve(job, on: target), a, job, target)
+  require(broad.replay() is GeneralResult, "old general body")
+  require(broad.live(current, to: b) is IntersectionResult, "compatible refinement")
+  require(broad.replay() is GeneralResult and a.calls == 2 and b.calls == 1, "old body unchanged")
+
+  let exact = PublishedCapture(current.resolve(job, on: target), a, job, target)
+  require(exact.live(current, to: b) is IntersectionResult, "current exact")
+  let widening = (|| { exact.live(initial, to: b) }).attempt().isErr
+  let ambiguousEntries = List<PublishedArm>()
+  ambiguousEntries.append(acceleratedArm())
+  ambiguousEntries.append(generalArm())
+  ambiguousEntries.append(vectorArm())
+  let ambiguous = World(3, ambiguousEntries)
+  let conflict = (|| { exact.live(ambiguous, to: b) }).attempt().isErr
+  require(widening and conflict and b.calls == 2, "admission before effects")
+  require(exact.replay() is IntersectionResult, "retained exact")
+
+  let updated = World(4, complete(revisedArm()))
+  require(exact.live(updated, to: b).worker == "B-v2", "new body")
+  require(exact.replay().worker == "A", "old body")
+  let newCapture = PublishedCapture(updated.resolve(job, on: target), a, job, target)
+  require(newCapture.replay().worker == "A-v2", "capture new body")
+  require(newCapture.live(current, to: b).worker == "B", "explicit old publication")
+  require(newCapture.replay().worker == "A-v2" and a.calls == 6 and b.calls == 4, "body replay counts")
+
+  let changed = broad.withArguments(ScheduleJob(), on: target)
+  require(changed.replay() is GeneralResult, "retained broad body")
+  require(changed.live(current, to: b) is AcceleratedResult, "replacement changes live applicability")
+  require(a.calls == 7 and b.calls == 5, "replacement counts")
+
+  let invalid = PublishedArm("bad", true, true, 3, |worker, request, destination| { worker.vector() })
+  let invalidWorld = World(5, complete(invalid))
+  let invalidResult = (|| { exact.live(invalidWorld, to: b) }).attempt().isErr
+  require(invalidResult and b.calls == 6, "dishonest result after execution")
+
+  let incoherent = PublishedArm("bad-meet", true, true, 1, |worker, request, destination| { worker.vector() })
+  let invalidDeclaration = (|| { World(6, complete(incoherent)) }).attempt().isErr
+  require(invalidDeclaration and a.calls == 7 and b.calls == 6, "nonmonotone declaration")
+  // The caller may mutate its construction list, not the frozen World.
+  originalEntries.append(intersectionArm())
+  require(initial.resolve(job, on: target).name == "general", "immutable publication")
+  System.print("PASS application explicit publication and retained body replay")
+}

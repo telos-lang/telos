@@ -735,6 +735,11 @@ fn collect_attribute_expr_roots(expression: &Expr, roots: &mut Vec<String>, comp
         Expr::Var { value, .. } => roots.push(value.clone()),
         Expr::UnqualifiedCall(call) => {
             roots.push(call.name.clone());
+            if let Some(arguments) = &call.type_arguments {
+                for argument in arguments {
+                    collect_generic_argument_roots(argument, roots);
+                }
+            }
             collect_attribute_pack_roots(&call.args, roots, complete);
         }
         Expr::TypeForm(annotation) => collect_type_annotation_roots(annotation, roots),

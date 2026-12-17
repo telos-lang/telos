@@ -18,12 +18,23 @@ pub enum BuilderLifecycle {
     Consumed,
 }
 
+/// A complete immutable Tuple copied into the suffix of each argument lane.
+/// Coordinates are recorded at assembly time, never inferred from value equality.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CompleteTupleSource {
+    pub value: Value,
+    pub positional_start: usize,
+    pub labeled_start: usize,
+}
+
 /// Sealed, label-unique argument lanes transferred out of an [`ArgumentPackBuilderObject`].
 #[derive(Debug, Clone)]
 pub struct CompletedArguments {
     pub positionals: Vec<Value>,
     pub labels: Vec<Symbol>,
     pub labeled_values: Vec<Value>,
+    /// Original immutable Tuple contributing the final suffix of both lanes.
+    pub(crate) complete_tuple_source: Option<CompleteTupleSource>,
 }
 
 const LABEL_INDEX_THRESHOLD: usize = 8;
@@ -37,6 +48,7 @@ pub struct ArgumentPackBuilderObject {
     label_index: Option<std::collections::HashSet<Symbol>>,
     pending_label: Option<usize>,
     lifecycle: BuilderLifecycle,
+    complete_tuple_source: Option<CompleteTupleSource>,
 }
 
 impl ArgumentPackBuilderObject {
@@ -45,6 +57,7 @@ impl ArgumentPackBuilderObject {
     }
 
     pub fn push_positional(&mut self, value: Value) {
+        self.complete_tuple_source = None;
         self.positionals.push(value);
     }
 
@@ -58,6 +71,7 @@ impl ArgumentPackBuilderObject {
     }
 
     fn record_label(&mut self, label: Symbol) {
+        self.complete_tuple_source = None;
         self.labels.push(label);
         if let Some(ref mut index) = self.label_index {
             index.insert(label);
@@ -99,6 +113,17 @@ impl ArgumentPackBuilderObject {
         Ok(())
     }
 
+    pub(crate) fn complete_tuple_source(&self) -> Option<CompleteTupleSource> {
+        self.complete_tuple_source
+    }
+
+    /// Called only after a complete Tuple expansion has copied every visible
+    /// slot successfully. Any later write invalidates this suffix identity.
+    pub(crate) fn retain_complete_tuple_source(&mut self, source: CompleteTupleSource) {
+        debug_assert!(!self.has_pending());
+        self.complete_tuple_source = Some(source);
+    }
+
     pub fn has_pending(&self) -> bool {
         self.pending_label.is_some()
     }
@@ -125,10 +150,12 @@ impl ArgumentPackBuilderObject {
             positionals: std::mem::take(&mut self.positionals),
             labels: std::mem::take(&mut self.labels),
             labeled_values: std::mem::take(&mut self.labeled_values),
+            complete_tuple_source: self.complete_tuple_source.take(),
         })
     }
 
     pub fn take_parts(&mut self) -> (Vec<Value>, Vec<Symbol>, Vec<Value>) {
+        self.complete_tuple_source = None;
         self.label_index = None;
         (
             std::mem::take(&mut self.positionals),
@@ -152,6 +179,45 @@ mod tests {
         pack.fill_reserved(Value::int(2)).unwrap();
         assert_eq!(pack.labeled_values(), &[Value::int(1), Value::int(2)]);
         assert_eq!(pack.append_labeled(a, Value::int(3)), Err(PackBuilderError::DuplicateLabel(a)));
+    }
+
+    #[test]
+    fn complete_tuple_source_is_transferred_once_and_revoked_on_writes() {
+        let source = CompleteTupleSource { value: Value::unit(), positional_start: 0, labeled_start: 0 };
+        let mut builder = ArgumentPackBuilderObject::new();
+        builder.retain_complete_tuple_source(source);
+        assert_eq!(builder.complete_tuple_source(), Some(source));
+        builder.push_positional(Value::int(1));
+        assert_eq!(builder.complete_tuple_source(), None);
+        builder.retain_complete_tuple_source(source);
+        builder.reserve_label(Symbol(9)).unwrap();
+        builder.fill_reserved(Value::bool(true)).unwrap();
+        assert_eq!(builder.complete_tuple_source(), None);
+        builder.retain_complete_tuple_source(source);
+        assert_eq!(builder.complete().unwrap().complete_tuple_source, Some(source));
+        assert_eq!(builder.complete_tuple_source(), None);
+        assert_eq!(builder.complete().unwrap_err(), PackBuilderError::AlreadyConsumed);
+        let mut builder = ArgumentPackBuilderObject::new();
+        builder.retain_complete_tuple_source(source);
+        builder.take_parts();
+        assert_eq!(builder.complete_tuple_source(), None);
+    }
+
+    #[test]
+    fn complete_tuple_suffix_preserves_independent_lane_offsets() {
+        let mut builder = ArgumentPackBuilderObject::new();
+        builder.push_positional(Value::int(1));
+        builder.append_labeled(Symbol(1), Value::int(2)).unwrap();
+        let source = CompleteTupleSource {
+            value: Value::unit(),
+            positional_start: builder.positionals().len(),
+            labeled_start: builder.labels().len(),
+        };
+        builder.retain_complete_tuple_source(source);
+        let completed = builder.complete().unwrap();
+        assert_eq!(completed.complete_tuple_source, Some(source));
+        assert_eq!(completed.positionals, vec![Value::int(1)]);
+        assert_eq!(completed.labels, vec![Symbol(1)]);
     }
 
     #[test]

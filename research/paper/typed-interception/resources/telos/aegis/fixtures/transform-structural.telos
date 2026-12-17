@@ -1,0 +1,122 @@
+//! Aegis native baseline: disjoint overloaded build arms, typed replication,
+//! and generic retrieval. The workers are deterministic synthetic producers.
+
+from universe.system import System
+from universe.diagnostic.argument import ArgumentError
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercepted, MappedArmOf, Transformation, TransformedSurface, TransformSend
+
+class Expression {
+  text: String
+  init Self(_ value: String) { _text = value }
+}
+class Statement {
+  text: String
+  init Self(_ value: String) { _text = value }
+}
+class ModuleJob {
+  text: String
+  init Self(_ value: String) { _text = value }
+}
+
+class ExpressionArtifact {
+  worker: String
+  source: String
+  init Self(_ id: String, _ text: String) { _worker = id; _source = text }
+}
+class StatementArtifact {
+  worker: String
+  source: String
+  init Self(_ id: String, _ text: String) { _worker = id; _source = text }
+}
+class ModuleArtifact {
+  worker: String
+  source: String
+  init Self(_ id: String, _ text: String) { _worker = id; _source = text }
+}
+
+type Job = Expression | Statement | ModuleJob
+type Artifact = ExpressionArtifact | StatementArtifact | ModuleArtifact
+
+class Key<+T> {
+  value: T
+  init Self(_ item: T) { _value = item }
+}
+
+class Pair<+T> {
+  first: T
+  second: T
+  init Self(_ a: T, _ b: T) { _first = a; _second = b }
+}
+
+type Same<T> = T
+type Correlated = Pair<ExpressionArtifact> | Pair<StatementArtifact> | Pair<ModuleArtifact>
+
+
+class Worker {
+  _name: String
+  mut _calls: Int
+  init Self(_ name: String) { _name = name; _calls = 0 }
+  calls -> Int { _calls }
+  note() -> Unit { _calls = _calls + 1 }
+  build(_ job: Expression, on backend: String) -> ExpressionArtifact {
+    self.note()
+    ExpressionArtifact(_name, backend + ":" + job.text)
+  }
+  build(_ job: Statement, on backend: String) -> StatementArtifact {
+    self.note()
+    StatementArtifact(_name, backend + ":" + job.text)
+  }
+  build(_ job: ModuleJob, on backend: String) -> ModuleArtifact {
+    self.note()
+    ModuleArtifact(_name, backend + ":" + job.text)
+  }
+  load<T>(_ key: Key<T>) -> T { self.note(); key.value }
+}
+
+protocol BuildService {
+  build(_ job: Expression, on backend: String) -> ExpressionArtifact
+  build(_ job: Statement, on backend: String) -> StatementArtifact
+  build(_ job: ModuleJob, on backend: String) -> ModuleArtifact
+  ...
+}
+
+/// A uniform transformer. No per-job dispatch, result cast or route table.
+class Replicate<S> {
+  _secondary: S
+  init Self(_ secondary: S) { _secondary = secondary }
+  secondary -> S { _secondary }
+}
+
+impl<S> TransformSend<S, Same, Pair> for Replicate<S> {
+  transformSend<Site, ExposedArm>(around t: Transformation<S, Same, Pair, Site, ExposedArm>) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, Pair>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, Same, Pair>>,
+          ExposedArm |= MappedArmOf<S, Same, Pair>
+  {
+    let first = t.proceed(with: t.arguments)
+    let second = t.forward(to: self.secondary, with: t.arguments)
+    Pair(first, second)
+  }
+}
+
+fn require(_ condition: Bool, _ label: String) -> Unit {
+  if not condition { throw ArgumentError(label) }
+}
+
+/// The broad argument must select from the disjoint family, not a fallback.
+fn correlated(_ service: TransformedSurface<BuildService, Same, Pair>, _ job: Job) -> Correlated {
+  service.build(job, on: "LOCAL")
+}
+
+let primary = Worker("A")
+let secondary = Worker("B")
+let mediator = Replicate<BuildService>(secondary)
+let proxy = Proxy.transforming<BuildService, Worker, Same, Pair, Replicate<BuildService>>(of: primary, via: mediator)
+System.print("CREATED")
+let e: Pair<ExpressionArtifact> = proxy.build(Expression("1+2"), on: "LOCAL")
+require(e.first.worker == "A" and e.second.worker == "B", "forward")
+System.print("PASS T03 structural transform")
+let broad = correlated(proxy, Statement("return 2"))
+require(broad is Pair<StatementArtifact>, "union")
+System.print("PASS T02 correlated union")

@@ -1,0 +1,94 @@
+{
+  "compiler": "8c2eab1dd06263d44d184aa563e0fb5bad7033e2d5da180d3694aaa26d52b6c2",
+  "universe": "b5ac6ea6828ccd9a981582b7465b093cad0036598f8a8536c26cee77ad0b02da",
+  "git_head": "50f88bba8e49f0de6a3c2b875eaa6145cbc5a576",
+  "source": {
+    "app-native": "ee5bc1566d679665903418df9599ac266801c52a0ed1c1ec9b295f3404c89118",
+    "app-fourth-native": "7e6b516e8747d44597bd5b2a3fadd155c1dff664b75f5aa5fd98a91079ea7d47",
+    "integrated-native": "ddcededb3ec21374006dd8e02d84ef796aac0fa8cdbf8a4b05acf602683b9512",
+    "fourth-arm": "be3784233fcf1cc49e577057b1af93f1502a1916b33cc9cf01a9069c2d22585f",
+    "nested-interception": "a5557c0e204e098a99357744e244de162acff30dc8405225e485f40d680ce046",
+    "nested-transforming": "83647523ad23164af9d833a09bf503a701be485a0ac662befa8dfabc752e0910",
+    "upstream-transform-control": "7a09e9d9bad72b52713fd158111901ddbc56f1b0b2de2a60aedab3f82e7bb230",
+    "upstream-transform-wrong-result": "3c8921e21909687916c2ef2d909557614878ca675b14c86d20c050b225fabb77"
+  },
+  "harness": "9e4022a354a319b34ae48181df807e364fc9fb339f4f89f02053c560ddbb85d4",
+  "extension": "436a842ec5fba37d40d6c73293f7dbc5c4e93fb532fd6ab6c7cd0fd1f5ca4e04",
+  "application": {
+    ".telos": "ed9724da9a4a9616fac7974b8ca524afc7c177aca64ec8f87539abe862bdc6da",
+    "assertions.telos": "082b7d6fad3428b220a6b7daf6ca2253065307f9ef8aecc174e6dc5fe093fdd3",
+    "authority.telos": "127bbbdf3119d55975309355cd7b27d09ccbc7ebd8cb2b8cd1677956e15f0961",
+    "broad_gateway.telos": "8ae291f914891d9eab2ecbb995a48d84c1cf58f608c6131055c8b37d0bbe67e8",
+    "comparison_workload.telos": "55529d51da19d01462e3feea14cf159f21e7cc214ca2fbd38bb3014fa34039b3",
+    "domain.telos": "a63e627960cfefa4e0f64fece5f5b5eef6b30c1aecaae5aa46dcb015af1a8bd9",
+    "gateway.telos": "db006d1542c1c8c0cbba313b7228740dee64920eed993e3170bccb1abf215846",
+    "interception.telos": "c71512d38b41ff8e67e316eaac5e39e72f93844d187407b6846ee4ff0b89cc45",
+    "main.telos": "a287d83b29bca0279e025b0892ca8c373f1a84eb887df09918a19cc4270c218b",
+    "native_workload.telos": "30169cc6a880be56010f7d184f0cee0966cfb245c4e9d0370d4dcb4745ceb554",
+    "publication.telos": "1af4b4436f159044f78a62bd2df186d984da1ffbad8e1f6eeef7fe97e2ffd1f4",
+    "replication.telos": "5d7d021ad7d267953d567b8c8630b230e93ec0101d5d7ddbf4eca9f7a57927f4",
+    "retained.telos": "4400a4ddffe985f7461f31349eac0646fbf8b0862451f0eb6401ab7f6e5fd7f5",
+    "scheduling.telos": "4ab00d81061419dc2b0ebb8bc7b312ca6f63776485de05d7a4ed59f245edfb3b",
+    "transforming.telos": "f9b6f50fbfd2525dcd256d2cc3eca0d38d7083114059356205c03760b4dc6bcf"
+  },
+  "tested_packages": {
+    "app-native": {
+      ".telos": "ed9724da9a4a9616fac7974b8ca524afc7c177aca64ec8f87539abe862bdc6da",
+      "assertions.telos": "082b7d6fad3428b220a6b7daf6ca2253065307f9ef8aecc174e6dc5fe093fdd3",
+      "authority.telos": "127bbbdf3119d55975309355cd7b27d09ccbc7ebd8cb2b8cd1677956e15f0961",
+      "broad_gateway.telos": "8ae291f914891d9eab2ecbb995a48d84c1cf58f608c6131055c8b37d0bbe67e8",
+      "comparison_workload.telos": "55529d51da19d01462e3feea14cf159f21e7cc214ca2fbd38bb3014fa34039b3",
+      "domain.telos": "a63e627960cfefa4e0f64fece5f5b5eef6b30c1aecaae5aa46dcb015af1a8bd9",
+      "gateway.telos": "db006d1542c1c8c0cbba313b7228740dee64920eed993e3170bccb1abf215846",
+      "interception.telos": "c71512d38b41ff8e67e316eaac5e39e72f93844d187407b6846ee4ff0b89cc45",
+      "main.telos": "ee5bc1566d679665903418df9599ac266801c52a0ed1c1ec9b295f3404c89118",
+      "native_workload.telos": "30169cc6a880be56010f7d184f0cee0966cfb245c4e9d0370d4dcb4745ceb554",
+      "publication.telos": "1af4b4436f159044f78a62bd2df186d984da1ffbad8e1f6eeef7fe97e2ffd1f4",
+      "replication.telos": "5d7d021ad7d267953d567b8c8630b230e93ec0101d5d7ddbf4eca9f7a57927f4",
+      "retained.telos": "4400a4ddffe985f7461f31349eac0646fbf8b0862451f0eb6401ab7f6e5fd7f5",
+      "scheduling.telos": "4ab00d81061419dc2b0ebb8bc7b312ca6f63776485de05d7a4ed59f245edfb3b",
+      "transforming.telos": "f9b6f50fbfd2525dcd256d2cc3eca0d38d7083114059356205c03760b4dc6bcf"
+    },
+    "app-fourth-native": {
+      ".telos": "ed9724da9a4a9616fac7974b8ca524afc7c177aca64ec8f87539abe862bdc6da",
+      "assertions.telos": "082b7d6fad3428b220a6b7daf6ca2253065307f9ef8aecc174e6dc5fe093fdd3",
+      "authority.telos": "127bbbdf3119d55975309355cd7b27d09ccbc7ebd8cb2b8cd1677956e15f0961",
+      "broad_gateway.telos": "dd1360c5bdd8a62e4b5b4ce05e9770a1c6ad1f19ea64a3a36197b6f54538eb2a",
+      "comparison_workload.telos": "55529d51da19d01462e3feea14cf159f21e7cc214ca2fbd38bb3014fa34039b3",
+      "domain.telos": "bf276d4b8c3ebb7ee7e80858a64f6ec42e2e2d7738fc9081b80c35b8874fba37",
+      "gateway.telos": "5cf053d76e349399425dfa5846dbbb0e62595c2656f242ab0267c64bd3a273e5",
+      "interception.telos": "c71512d38b41ff8e67e316eaac5e39e72f93844d187407b6846ee4ff0b89cc45",
+      "main.telos": "7e6b516e8747d44597bd5b2a3fadd155c1dff664b75f5aa5fd98a91079ea7d47",
+      "native_workload.telos": "30169cc6a880be56010f7d184f0cee0966cfb245c4e9d0370d4dcb4745ceb554",
+      "publication.telos": "1af4b4436f159044f78a62bd2df186d984da1ffbad8e1f6eeef7fe97e2ffd1f4",
+      "replication.telos": "719c3221e4ff750537659fe6846ae8b9d5d2546662ead8c3b980dcf8da4e3afc",
+      "retained.telos": "4400a4ddffe985f7461f31349eac0646fbf8b0862451f0eb6401ab7f6e5fd7f5",
+      "scheduling.telos": "4ab00d81061419dc2b0ebb8bc7b312ca6f63776485de05d7a4ed59f245edfb3b",
+      "transforming.telos": "f9b6f50fbfd2525dcd256d2cc3eca0d38d7083114059356205c03760b4dc6bcf"
+    },
+    "integrated-native": {
+      ".telos": "62387d2fb07b495bd757e8c88dc4763b93a7ee97683109c75de28248dd864ec2",
+      "main.telos": "ddcededb3ec21374006dd8e02d84ef796aac0fa8cdbf8a4b05acf602683b9512"
+    },
+    "fourth-arm": {
+      ".telos": "62387d2fb07b495bd757e8c88dc4763b93a7ee97683109c75de28248dd864ec2",
+      "main.telos": "be3784233fcf1cc49e577057b1af93f1502a1916b33cc9cf01a9069c2d22585f"
+    },
+    "nested-interception": {
+      ".telos": "62387d2fb07b495bd757e8c88dc4763b93a7ee97683109c75de28248dd864ec2",
+      "main.telos": "a5557c0e204e098a99357744e244de162acff30dc8405225e485f40d680ce046"
+    },
+    "nested-transforming": {
+      ".telos": "62387d2fb07b495bd757e8c88dc4763b93a7ee97683109c75de28248dd864ec2",
+      "main.telos": "83647523ad23164af9d833a09bf503a701be485a0ac662befa8dfabc752e0910"
+    },
+    "upstream-transform-control": {
+      ".telos": "62387d2fb07b495bd757e8c88dc4763b93a7ee97683109c75de28248dd864ec2",
+      "main.telos": "7a09e9d9bad72b52713fd158111901ddbc56f1b0b2de2a60aedab3f82e7bb230"
+    },
+    "upstream-transform-wrong-result": {
+      ".telos": "62387d2fb07b495bd757e8c88dc4763b93a7ee97683109c75de28248dd864ec2",
+      "main.telos": "3c8921e21909687916c2ef2d909557614878ca675b14c86d20c050b225fabb77"
+    }
+  }
+}

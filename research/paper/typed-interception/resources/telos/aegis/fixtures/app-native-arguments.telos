@@ -1,0 +1,4 @@
+//! Independent native argument gateway entry.
+from .native_arguments import runNativeArguments()
+
+runNativeArguments()

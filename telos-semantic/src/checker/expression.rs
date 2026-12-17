@@ -849,7 +849,9 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                     None => true,
                     Some(info) => {
                         let is_mutable = ctx.flow.get_binding(info.id).is_some_and(|state| state.mutable);
-                        let is_module_level = ctx.seeded_module_value_origins.contains_key(&info.id) || ctx.scopes.len() <= 1;
+                        let is_module_level = ctx.seeded_module_value_origins.contains_key(&info.id)
+                            || ctx.module_initializer_constant_ids.contains_key(&info.id)
+                            || ctx.scopes.len() <= 1;
                         !is_mutable && is_module_level
                     }
                 };
@@ -5497,7 +5499,7 @@ fn independent_callable_return_type(ctx: &CheckingContext<'_>, callable_type: Ty
     (!contains_any_type_parameter(ctx.store, callable.return_type)).then_some(callable.return_type)
 }
 
-/// Activates a nominal Family<P> using only the visible fragment.
+/// Activates a nominal `Family<P>` using only the visible fragment.
 /// Selector bases remain in P, while the activation syntax supplies its kind
 /// and slots. An open tail, an optional entry, or an ambiguous base does not
 /// establish an additional typed operation.
@@ -6015,6 +6017,96 @@ fn record_explicit_method_type_arguments(ctx: &mut CheckingContext<'_>, call: &M
     ctx.explicit_method_type_arguments.insert(call.range, arguments.clone());
 }
 
+/// A single immutable closed Tuple binding supplies a complete argument
+/// shape, including the fixed slots of a rest declaration. Preflight the
+/// ordinary selector using the binding's current shape; only the checked
+/// source read may authorize the projected component facts. Do not invent
+/// child expression identities or traverse the expansion more than once.
+fn apply_closed_tuple_binding_expansion(
+    ctx: &mut CheckingContext<'_>,
+    call: &MethodCallExpr,
+    receiver: &TypedExpression,
+    premise: &CallPremise,
+    expected: &ExpectedType,
+) -> Option<TypedExpression> {
+    use telos_ast::ast::ExpansionMode;
+    let [PackItem::Expand { expr, mode: ExpansionMode::Complete, range }] = call.args.as_slice() else { return None };
+    let Expr::Var { value, .. } = expr else { return None };
+    if call.type_arguments.is_some() || !premise.status.is_ready() || premise.causal_invalidity != CausalInvalidity::Clean
+        || !ctx.sequence_dependencies().is_empty()
+    {
+        return None;
+    }
+    let receiver_ty = receiver.knowledge.ty()?;
+    if matches!(ctx.store.get(receiver_ty), TypeData::Union(_)) {
+        return None;
+    }
+    let binding = ctx.lookup_binding_info(value)?.id;
+    let state = ctx.flow.get_binding(binding)?;
+    if state.mutable || state.causal_invalidity != CausalInvalidity::Clean {
+        return None;
+    }
+    let tuple_ty = state.current.ty()?;
+    let shape = ctx.store.tuple_shape(tuple_ty)?;
+    if !shape.is_closed() {
+        return None;
+    }
+    let entries = shape.positional_fixed.iter().chain(shape.labeled_fixed).cloned().collect::<Vec<_>>();
+    let slots: Vec<_> = entries.iter().map(|e| match &e.label {
+        Some(label) => SelectorSlot::Label(label.to_string()),
+        None => SelectorSlot::Positional,
+    }).collect();
+    let selector = Selector::method(&call.method, slots).ok()?;
+    let ResolvedDispatchResult::Found(resolved) = ctx.resolve_dispatch_target_with_specialization(
+        receiver_ty,
+        receiver_type_form(receiver),
+        receiver_trait_dispatch_side(receiver),
+        &selector,
+        receiver.dispatch_lookup.clone(),
+    ) else { return None };
+    let target = specialize_class_side_target(ctx, CallableApplicationTarget::from_dispatch(resolved), receiver_type_form(receiver));
+    if target.authority != CallTargetAuthority::ExactDispatch || target.access_denied
+        || target.signature.route.is_some()
+        || !target.signature.parameters.iter().any(|p| p.is_rest())
+        || super::call::target_has_generic_domains(ctx, &target)
+    {
+        return None;
+    }
+    let checked = analyze_expression(ctx, expr, &ExpectedType::None);
+    let explanation = checked.expression_id.and_then(|id| ctx.explanation_for_expression(id));
+    if !checked.status.is_ready() || checked.causal_invalidity != CausalInvalidity::Clean
+        || checked.binding_read != Some(binding) || checked.knowledge.ty() != Some(tuple_ty)
+        || checked.local_type.is_some() || checked.symbolic_result.is_some()
+        || checked.contextual_realization.is_some() || !checked.publication_dependencies.is_empty()
+    {
+        // The preflight is not authority. Preserve the already checked
+        // operand and the ordinary dynamic-shape boundary on refusal.
+        let argument = ApplicationArgument::PreAnalyzed {
+            label: None, typed: &checked, source_expression: Some(expr), range: *range,
+        };
+        let result = analyze_unresolved_application(ctx, premise, &[argument],
+            UnresolvedApplicationReason::DynamicShape(DynamicReason::DynamicRestPack));
+        let mut slots = crate::caller_contract::CallerArgumentSlots::default();
+        slots.mark_dynamic_shape();
+        ctx.stage_caller_arguments(slots);
+        return Some(result.into());
+    }
+    let components = entries.iter().map(|entry| {
+        let mut typed = TypedExpression::new(checked.knowledge.clone().map_type(|_| entry.ty));
+        typed.explanation_parents.extend(explanation);
+        typed.proof_dependencies.extend(&checked.proof_dependencies);
+        typed
+    }).collect::<Vec<_>>();
+    let arguments = entries.iter().zip(&components).map(|(entry, typed)| ApplicationArgument::PreAnalyzed {
+        label: entry.label.as_deref(), typed, source_expression: None, range: *range,
+    }).collect::<Vec<_>>();
+    // The source expansion is the only evaluated child, and the ordinary
+    // application still validates each fixed/residual slot and its contract.
+    let mut result = apply_resolved_callable(ctx, &target, premise, &arguments, expected, call.range);
+    result.explanation_parents.extend(explanation);
+    Some(result.into())
+}
+
 fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, expected: &ExpectedType) -> TypedExpression {
     if call.method == "call"
         && call.method_range.is_none()
@@ -6247,6 +6339,9 @@ fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, 
             expected,
             call.range,
         );
+    }
+    if let Some(result) = apply_closed_tuple_binding_expansion(ctx, call, &recv_typed, &premise, expected) {
+        return result;
     }
     let receiver_form = receiver_type_form(&recv_typed);
 
@@ -7242,6 +7337,11 @@ fn synthesize_implicit_self_getter(ctx: &mut CheckingContext<'_>, name: &str, ex
 }
 
 fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &UnqualifiedCallExpr, expected: &ExpectedType) -> TypedExpression {
+    // Resolve the explicit generic list against the selected callable, not
+    // against a type declaration with the same spelling.
+    if let Some(arguments) = &call.type_arguments {
+        ctx.explicit_method_type_arguments.insert(call.range, arguments.clone());
+    }
     if let Some(intrinsic) = crate::bottom_intrinsic::BottomIntrinsic::from_name(&call.name) {
         if !intrinsic.accepts_arity(call.args.len()) {
             ctx.emit_diagnostic(SemanticDiagnostic::error_in(

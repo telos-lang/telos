@@ -260,7 +260,38 @@ pub fn run_package(args: &RunArgs) -> Result<(), CliError> {
         return Err(CliError::artifact(format!("{} carries no portable executable", args.artifact.display())));
     }
     let mut vm = universe.new_vm().map_err(|error| CliError::runtime(format!("{error:?}")))?;
-    loaded.install_into(&mut vm).map_err(|error| CliError::runtime(format!("{error:?}")))?;
+    // Diagnostic counts are opt-in and exclude Universe bootstrap.
+    #[cfg(feature = "runtime-counters")]
+    let report_interception = std::env::var_os("TELOS_INTERCEPTION_COUNTERS").is_some_and(|value| value == "1");
+    #[cfg(feature = "runtime-counters")]
+    if report_interception {
+        vm.runtime_counters.interception = Default::default();
+    }
+    let result = loaded.install_into(&mut vm);
+    #[cfg(feature = "runtime-counters")]
+    if report_interception {
+        let c = &vm.runtime_counters.interception;
+        eprintln!(
+            "[interception-counters] {}",
+            serde_json::json!({
+                "schema": 1,
+                "package_completed": result.is_ok(),
+                "proxy_stub_entries": c.proxy_stub_entries,
+                "capture_entries": c.capture_entries,
+                "target_surface_checks": c.target_surface_checks,
+                "route_resolutions": c.route_resolutions,
+                "value_contract_checks": c.value_contract_checks,
+                "handler_entries": c.handler_entries,
+                "continuation_entries": c.continuation_entries,
+                "handler_result_checks": c.handler_result_checks,
+                "proceed_result_checks": c.proceed_result_checks,
+                "mapped_refinement_checks": c.mapped_refinement_checks,
+                "mapped_refinement_identity_hits": c.mapped_refinement_identity_hits,
+                "mapped_refinement_relation_fallbacks": c.mapped_refinement_relation_fallbacks,
+            })
+        );
+    }
+    result.map_err(|error| CliError::runtime(format!("{error:?}")))?;
     Ok(())
 }
 

@@ -41,6 +41,7 @@ pub mod editor;
 pub mod effects;
 pub mod enum_requirements;
 pub mod enum_semantics;
+pub mod expectations;
 pub mod explain;
 pub mod export;
 pub mod external_base;

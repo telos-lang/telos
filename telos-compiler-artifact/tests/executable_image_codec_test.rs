@@ -188,6 +188,7 @@ fn checked_site(instruction: u32, construction: u32) -> PortableSendSiteV2 {
         caller_surface: None,
         proven_arguments: None,
         proven_result: None,
+        actual_scalar_arguments: None,
         tuple_at: None,
     }
 }
@@ -199,6 +200,7 @@ fn proven_site(instruction: u32) -> PortableSendSiteV2 {
         caller_surface: None,
         proven_arguments: None,
         proven_result: None,
+        actual_scalar_arguments: None,
         tuple_at: None,
     }
 }
@@ -2398,6 +2400,7 @@ fn stable_tuple_v43_downgrade_and_illegal_symbol_or_range_descriptors_fail_decod
         caller_surface: Some(0),
         proven_arguments: Some(0),
         proven_result: Some(0),
+        actual_scalar_arguments: None,
         tuple_at: Some(at),
     };
     let marker_expr = 0x5544_3322u32;
@@ -2558,5 +2561,66 @@ fn stable_tuple_v43_downgrade_and_illegal_symbol_or_range_descriptors_fail_decod
             let err = ExecutableImageV1::decode(&extra_sym, &limits, &caps, &mut budget).unwrap_err();
             assert!(err.to_string().contains("invalid checked Tuple at site profile"), "{err}");
         }
+    }
+}
+
+#[test]
+fn executable_v46_scalar_argument_candidates_roundtrip_and_structural_controls() {
+    use telos_compiler_artifact::executable::prototype::{PortableActualScalarArgumentV1, PortableActualScalarArgumentsV1};
+    use telos_compiler_artifact::executable::semantic::{PortableRuntimeTypeRecipeV1, PortableTypeRecipeId, PortableTypeRecipeV1};
+    let mut image = image();
+    image.compatibility = ExecutableCompatibilityV1::current_v46(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    image.constants.push(ConstantRecipeV1::Symbol { text: "capture(_,ready)".into() });
+    let prototype = &mut image.prototypes[0];
+    prototype.constants = vec![ConstantId(0)];
+    prototype.code = vec![
+        PortableInstructionV1::Nil {},
+        PortableInstructionV1::Nil {},
+        PortableInstructionV1::Nil {},
+        PortableInstructionV1::Invoke { operand0: 2, operand1: 0 },
+        PortableInstructionV1::Return {},
+    ];
+    prototype.spans = vec![SpanV1 { start: 0, end: 0 }; 5];
+    prototype.max_slots = 3;
+    prototype.send_sites = vec![PortableSendSiteV2 {
+        actual_scalar_arguments: Some(PortableActualScalarArgumentsV1 {
+            expression: 12,
+            contributions: vec![
+                PortableActualScalarArgumentV1 { producer: 3, label: None, recipe: None },
+                PortableActualScalarArgumentV1 { producer: 8, label: Some("ready".into()), recipe: Some(0) },
+            ],
+        }),
+        ..proven_site(3)
+    }];
+    let pool = &mut image.semantic_pools[0];
+    pool.type_recipes.push(PortableTypeRecipeV1::Special { name: "Any".into() });
+    pool.exact_value_types.push(PortableRuntimeTypeRecipeV1::Closed { ty: PortableTypeRecipeId(0) });
+    let bytes = image.encode().unwrap();
+    let decode = |bytes: &[u8]| {
+        let mut budget = AllocationBudget::new(4 * 1024 * 1024);
+        ExecutableImageV1::decode(bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget)
+    };
+    assert!(image.requires_executable_schema_v46());
+    assert_eq!(decode(&bytes).unwrap(), image);
+    let mut legacy = image.clone();
+    legacy.compatibility = ExecutableCompatibilityV1::current_v45(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    assert!(legacy.encode().is_err(), "V45 must not silently discard the V46 candidate");
+    legacy.prototypes[0].send_sites[0].actual_scalar_arguments = None;
+    assert_eq!(decode(&legacy.encode().unwrap()).unwrap(), legacy);
+    for mutation in 0..7 {
+        let mut changed = image.clone();
+        let site = &mut changed.prototypes[0].send_sites[0];
+        let row = site.actual_scalar_arguments.as_mut().unwrap();
+        match mutation {
+            0 => row.contributions[1].producer = row.contributions[0].producer,
+            1 => row.contributions[0].producer = row.expression,
+            2 => row.contributions[1].label = Some("wrong".into()),
+            3 => row.contributions[1].recipe = Some(u32::MAX),
+            4 => { row.contributions.pop(); }
+            5 => site.kind = PortableSendSiteKindV1::Checked { construction: 0 },
+            6 => row.contributions.swap(0, 1),
+            _ => unreachable!(),
+        }
+        assert!(changed.encode().is_err(), "invalid candidate {mutation}");
     }
 }

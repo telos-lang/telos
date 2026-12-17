@@ -174,6 +174,7 @@ impl<'a> Relocation<'a> {
             binding_write: _,
             call_boundary: _,
             caller_surface: _,
+            actual_scalar_arguments: _, // Body-local producer identities, no ranges.
             tuple_at_source_observation: _, // Body-local expression IDs; no embedded ranges.
             checked_case_operator: _,       // Operator identity has no embedded source ranges.
         } = expression;

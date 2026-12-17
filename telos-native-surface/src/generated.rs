@@ -1,7 +1,7 @@
 #![doc = r" Generated canonical native surface records."]
 #[doc = r" Number of authored `#[primitive]` declarations scanned by the surface"]
 #[doc = r" generator."]
-pub const GENERATED_PRIMITIVE_DECLARATION_COUNT: usize = 561usize;
+pub const GENERATED_PRIMITIVE_DECLARATION_COUNT: usize = 562usize;
 use crate::{NativeMemberKind, NativeReturnShape, NativeSurfaceRecord};
 use telos_native_meta::*;
 pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
@@ -26815,7 +26815,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             runtime_intrinsic: None,
             trust: NativeTrust::Ordinary,
             docs: Some(
-                " Signature: `Proxy::rawTransform(_,_)`\n\n Builds a transforming proxy over the target for\n `Proxy.transforming<S, T, FA, FR, X>(of:via:)`. The exposed surface is\n `TransformedSurface<S, FA, FR>`; the stub shape is that of `S`\n (PROXY-SHAPE-FROM-S). The creating send must carry compiler-certified\n creation evidence: the exact `TransformSend<S, FA, FR>` handler witness\n with its stable `Site`/`ExposedArm` roles and the closed maps. The\n mapped-result recipe is the canonical law `Proxy.mappedResult`, grounded\n against each selected source arm. Without that evidence creation fails\n closed; a non-identity argument map also fails closed, because this VM\n selects exposed arms only where `FA` leaves the source domains unchanged.",
+                " Signature: `Proxy::rawTransform(_,_)`\n\n Builds a transforming proxy over the target for\n `Proxy.transforming<S, T, FA, FR, X>(of:via:)`. The exposed surface is\n `TransformedSurface<S, FA, FR>`; the stub shape is that of `S`\n (PROXY-SHAPE-FROM-S). The creating send must carry compiler-certified\n creation evidence: the exact `TransformSend<S, FA, FR>` handler witness\n with its stable `Site`/`ExposedArm` roles and the closed maps. The\n mapped-result recipe is the canonical law `Proxy.mappedResult`, grounded\n against each selected source arm. Without that evidence creation fails\n closed. Nonidentity FA is retained in the authenticated wrapper's generic\n environment; synthesis currently admits only fixed structural sources.",
             ),
             conceptual: None,
         },
@@ -29131,6 +29131,65 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
         },
         kind: NativeMemberKind::Method,
         abi: PrimitiveAbi::Value,
+        return_shape: NativeReturnShape::Unknown,
+    },
+    NativeSurfaceRecord {
+        surface: PrimitiveSurfaceSpec {
+            key: PrimitiveKey {
+                owner: UniverseKey::Transformation,
+                side: NativeDispatch::Instance,
+                selector: "lowered(using)",
+                arm: "",
+            },
+            visibility: NativeVisibility::Public,
+            stability: NativeStability::Unspecified,
+            anchor: NativeAnchorPolicy::Required,
+            signature_mode: NativeSignatureMode::Exact,
+            params: &::telos_native_meta::ParameterTupleSpec {
+                positional: &[],
+                labeled: &[::telos_native_meta::LabeledParameterSpec {
+                    label: "using",
+                    ty: &::telos_native_meta::TypeExprSpec::Parameter("M"),
+                }],
+                rest: None,
+            },
+            returns: &::telos_native_meta::TypeExprSpec::Unknown,
+            callable: &::telos_native_meta::CallableTypeSpec {
+                type_params: &[::telos_native_meta::TypeParameterSpec {
+                    name: "M",
+                    kind: ::telos_native_meta::KindSpec::Type,
+                }],
+                params: &::telos_native_meta::ParameterTupleSpec {
+                    positional: &[],
+                    labeled: &[::telos_native_meta::LabeledParameterSpec {
+                        label: "using",
+                        ty: &::telos_native_meta::TypeExprSpec::Parameter("M"),
+                    }],
+                    rest: None,
+                },
+                return_type: &::telos_native_meta::TypeExprSpec::Unknown,
+                constraints: &[],
+            },
+            raises: ::telos_native_meta::RaisesSpec::Unknown,
+            effects: ::telos_native_meta::EffectSpec::Unknown,
+            flow: ::telos_native_meta::ReturnFlowSpec::Value,
+            termination: TerminationSpec::Unknown,
+            since: None,
+            deprecated_since: None,
+            replacement: None,
+            lifecycle: NativeLifecycleSpec {
+                since: None,
+                deprecated_since: None,
+                replacement: None,
+            },
+            intrinsic: None,
+            runtime_intrinsic: None,
+            trust: NativeTrust::Ordinary,
+            docs: Some(" Lowers the selected exposed argument product using the exact generic\n mapper conformance of the active Transformation.lowered call."),
+            conceptual: None,
+        },
+        kind: NativeMemberKind::Method,
+        abi: PrimitiveAbi::Shape,
         return_shape: NativeReturnShape::Unknown,
     },
 ];

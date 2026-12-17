@@ -472,6 +472,22 @@ fn module_function_unqualified_call_resolves_exact_selector() {
 }
 
 #[test]
+fn module_function_unqualified_explicit_generics_preserve_selected_callable() {
+    let module = module_id();
+    let source = "fn identity<T>(_ x: T) -> T { x }\nfn index<I: Int>() -> Int { I }\nfn compute() -> Int { identity<Int>(index<-1>()) }\n";
+    let mut session = SemanticWorkspaceSession::new();
+    let update = session.update(module_function_input(module.clone(), source, 1)).expect("explicit generic module call");
+    assert!(!update.snapshot.has_errors(), "diagnostics: {:?}", update.snapshot.diagnostics);
+    let selector = Selector::method("compute", []).unwrap();
+    let callable = CallableId::new(telos_semantic::identity::module_behavior_declaration(module.clone()), selector, DispatchSide::Instance);
+    let body = update.snapshot.callable_analyses.get(&callable).expect("compute analysis");
+    let selected = body.expressions.values().find_map(|expr| expr.callable.as_ref().filter(|id| id.selector.base == telos_common::selector::SelectorBase::Named("identity".into()))).expect("selected module generic");
+    assert_eq!(selected.owner.module(), &module);
+    assert!(body.expressions.values().any(|expr| expr.callable.as_ref().is_some_and(|id| id.selector.base == telos_common::selector::SelectorBase::Named("index".into()))), "static value generic call must retain its callable identity");
+    assert_eq!(body.status, CallableAnalysisStatus::Complete);
+}
+
+#[test]
 fn runtime_minimal_skips_advisory_publication() {
     let module = module_id();
     let source = "class Box { value() -> Int { return 1 } }\nlet top = 1\n";

@@ -1,0 +1,70 @@
+{
+  "java": {
+    "runtime": "pass",
+    "negative": 3
+  },
+  "python": {
+    "runtime": "pass",
+    "portable_typing": "pass",
+    "probes": {
+      "mypy/wrong_meet.py": {
+        "exit": 1,
+        "errors": 2,
+        "categories": [
+          "arg-type"
+        ]
+      },
+      "pyright/wrong_meet.py": {
+        "exit": 1,
+        "errors": 1,
+        "categories": [
+          "reportReturnType"
+        ]
+      },
+      "mypy/wrong_arguments.py": {
+        "exit": 1,
+        "errors": 2,
+        "categories": [
+          "misc"
+        ]
+      },
+      "pyright/wrong_arguments.py": {
+        "exit": 1,
+        "errors": 1,
+        "categories": [
+          "reportArgumentType"
+        ]
+      },
+      "mypy/missing_meet.py": {
+        "exit": 1,
+        "errors": 1,
+        "categories": [
+          "overload-overlap"
+        ]
+      },
+      "pyright/missing_meet.py": {
+        "exit": 0,
+        "errors": 0,
+        "categories": []
+      },
+      "mypy/mapped_diamond.py": {
+        "exit": 1,
+        "errors": 7,
+        "categories": [
+          "arg-type",
+          "assert-type"
+        ]
+      },
+      "pyright/mapped_diamond.py": {
+        "exit": 0,
+        "errors": 0,
+        "categories": []
+      }
+    },
+    "full_diamond_mypy": {
+      "exit": 1,
+      "errors": 3
+    },
+    "full_diamond_pyright": "pass"
+  }
+}

@@ -627,7 +627,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
         EXECUTABLE_SCHEMA_V23, EXECUTABLE_SCHEMA_V24, EXECUTABLE_SCHEMA_V25, EXECUTABLE_SCHEMA_V26, EXECUTABLE_SCHEMA_V27, EXECUTABLE_SCHEMA_V28,
         EXECUTABLE_SCHEMA_V29, EXECUTABLE_SCHEMA_V30, EXECUTABLE_SCHEMA_V31, EXECUTABLE_SCHEMA_V32, EXECUTABLE_SCHEMA_V33, EXECUTABLE_SCHEMA_V34,
         EXECUTABLE_SCHEMA_V35, EXECUTABLE_SCHEMA_V36, EXECUTABLE_SCHEMA_V37, EXECUTABLE_SCHEMA_V38, EXECUTABLE_SCHEMA_V39, EXECUTABLE_SCHEMA_V40,
-        EXECUTABLE_SCHEMA_V41, EXECUTABLE_SCHEMA_V42, EXECUTABLE_SCHEMA_V43, EXECUTABLE_SCHEMA_V44, EXECUTABLE_SCHEMA_V45,
+        EXECUTABLE_SCHEMA_V41, EXECUTABLE_SCHEMA_V42, EXECUTABLE_SCHEMA_V43, EXECUTABLE_SCHEMA_V44, EXECUTABLE_SCHEMA_V45, EXECUTABLE_SCHEMA_V46,
     };
     if !matches!(
         image.compatibility.executable_schema,
@@ -672,10 +672,12 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
             | EXECUTABLE_SCHEMA_V43
             | EXECUTABLE_SCHEMA_V44
             | EXECUTABLE_SCHEMA_V45
+            | EXECUTABLE_SCHEMA_V46
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
-    if (image.requires_executable_schema_v44()
+    if (image.requires_executable_schema_v46() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V46)
+        || (image.requires_executable_schema_v44()
         && (image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V44
             || !matches!(
                 image.compatibility.portable_bytecode_abi,
@@ -815,6 +817,7 @@ pub(crate) fn validate_package_executable_image_with_proof_snapshot(
     validate_tuple_at_semantic_prefix(snapshot, proof_snapshot)?;
     validate_tuple_projection_sites(&image, snapshot, proof_snapshot)?;
     validate_tuple_at_literal_sites(&image, snapshot)?;
+    validate_actual_scalar_argument_sites(&image, snapshot)?;
     validate_package_runtime_intrinsics(&image, prefixes, proof_snapshot, wrapper_authority)?;
     if image.requires_executable_schema_v16()
         || image.requires_executable_schema_v18()
@@ -824,6 +827,7 @@ pub(crate) fn validate_package_executable_image_with_proof_snapshot(
         || image.requires_executable_schema_v42()
         || image.requires_executable_schema_v43()
         || image.requires_executable_schema_v44()
+        || image.requires_executable_schema_v46()
     {
         let mut context = ExecutableValidationContext {
             snapshot: Some(snapshot),
@@ -1030,6 +1034,7 @@ pub(crate) fn validate_executable_image(
     validate_tuple_at_semantic_prefix(formal_image.snapshot(), formal_image.snapshot())?;
     validate_tuple_projection_sites(&image, formal_image.snapshot(), formal_image.snapshot())?;
     validate_tuple_at_literal_sites(&image, formal_image.snapshot())?;
+    validate_actual_scalar_argument_sites(&image, formal_image.snapshot())?;
     validate_tuple_at_installations(&image, formal_image.snapshot(), &activations)?;
     validate_acquired_family_sites(&image, formal_image.snapshot(), &activations)?;
     validation_stage!(ExecutableRoutes);
@@ -1157,6 +1162,154 @@ fn validate_tuple_projection_sites(
         return Err(ExecutableValidationError::PackageAuthority(
             "missing checked Tuple projection instruction".into(),
         ));
+    }
+    Ok(())
+}
+
+/// Shared source operand profile for in-memory and portable execution.
+/// It is deliberately narrower than the general V70 semantic candidate.
+pub(crate) fn scalar_source_operand_eligible(
+    store: &telos_semantic::types::store::TypeStore,
+    analysis: &telos_semantic::checker::analysis::CallableAnalysis,
+    signature: Option<&telos_semantic::signature::CallableSemanticSignature>,
+    expr: &telos_semantic::checker::analysis::ExpressionAnalysis,
+    ty: telos_semantic::types::id::TypeId,
+    recipe: Option<crate::typing::RuntimeTypeRecipe>,
+) -> bool {
+    !telos_semantic::checker::associated::contains_type_parameter_through_projections(store, ty)
+        && matches!(recipe, Some(crate::typing::RuntimeTypeRecipe::Closed(crate::typing::RuntimeTypeRef::Base { .. })))
+        && (tuple_flow::scalar_literal_source_key(store, expr).is_some()
+            || tuple_flow::scalar_parameter_source_matches(analysis, signature, expr))
+}
+
+/// Conservative production capture profile. Source eligibility only decides
+/// which optional candidates to serialize; it cannot authorize their use.
+pub(super) fn scalar_candidate_source_eligible(
+    snapshot: &telos_semantic::SemanticSnapshot,
+    owner: Option<&PrototypeOwnerV1>,
+    candidate: &crate::chunk::ActualScalarSiteCandidate,
+) -> bool {
+    let Some(stable) = owner.and_then(super::lexical_root_callable) else { return false };
+    let Ok(callable) = telos_semantic::metadata::stable_identity::from_stable_callable(&stable) else { return false };
+    let Some(analysis) = snapshot.callable_analyses.get(&callable) else { return false };
+    let Ok(ordinals) = telos_semantic::artifact::export::callable_analysis_identity_ordinals(&callable, analysis) else { return false };
+    let Some(call) = ordinals.expressions().find(|(_, ordinal)| *ordinal == candidate.expression)
+        .and_then(|(id, _)| analysis.expressions.get(&id)) else { return false };
+    let Some(shape) = call.actual_scalar_arguments.as_deref() else { return false };
+    // First production slice: same-module target and direct prototype root.
+    // Extend prefix signature and nested materialization authority separately.
+    if shape.target.owner.module() != callable.owner.module()
+        || snapshot.callable_signatures.get(&shape.target).is_none()
+        || call.callable.as_ref() != Some(&shape.target)
+        || !shape.matches_producers(call.id, call.range, &analysis.expressions)
+        || shape.contributions.len() != candidate.contributions.len()
+        || shape.contributions.is_empty()
+        || !call.status.is_ready()
+        || call.causal_invalidity != telos_semantic::checker::causal::CausalInvalidity::Clean
+    { return false; }
+    use telos_common::selector::{Selector, SelectorSlot};
+    let slots = candidate.contributions.iter().map(|slot| match &slot.label {
+        Some(label) => SelectorSlot::Label(label.to_string()),
+        None => SelectorSlot::Positional,
+    }).collect();
+    let Ok(selector) = Selector::new(shape.target.selector.base.clone(), shape.target.selector.kind, slots) else { return false };
+    if !tuple_flow::scalar_selector_matches(snapshot, call, &selector.encode()) { return false; }
+    let signature = snapshot.callable_signatures.get(&callable);
+    shape.contributions.iter().zip(candidate.contributions.iter()).all(|(checked, slot)| {
+        let Some(ty) = checked.ty else { return false };
+        let Some(expr) = analysis.expressions.get(&checked.producer) else { return false };
+        ordinals.expression(checked.producer) == Some(slot.producer)
+            && checked.label == slot.label
+            && scalar_source_operand_eligible(&snapshot.store, analysis, signature, expr, ty, slot.recipe)
+    })
+}
+
+/// Authenticate the initial V46 scalar profile against relocated V70 facts.
+/// Independently rechecked at both package and Universe admission.
+fn validate_actual_scalar_argument_sites(
+    image: &ExecutableImageV1,
+    snapshot: &telos_semantic::SemanticSnapshot,
+) -> Result<(), ExecutableValidationError> {
+    if !image.requires_executable_schema_v46() { return Ok(()); }
+    let flows = tuple_flow::TupleFlows::collect(image, snapshot)?;
+    let projects = telos_modules::ProjectUniverse::new();
+    let mut exporter = telos_semantic::metadata::export::MetadataExporter::new(
+        &snapshot.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic,
+    ).with_project_universe(&projects);
+    let mut seen = BTreeSet::new();
+    for (index, prototype) in image.prototypes.iter().enumerate() {
+        if !prototype.send_sites.iter().any(|site| site.actual_scalar_arguments.is_some()) { continue; }
+        let body = tuple_flow::TupleBody::resolve(image, snapshot, index)?;
+        let ordinals = telos_semantic::artifact::export::callable_analysis_identity_ordinals(&body.callable, body.analysis)
+            .map_err(|_| ExecutableValidationError::PackageAuthority("scalar arguments lack canonical expression ordinals".into()))?;
+        let by_ordinal = ordinals.expressions().map(|(id, ordinal)| (ordinal, id)).collect::<BTreeMap<_, _>>();
+        for site in &prototype.send_sites {
+            let Some(row) = &site.actual_scalar_arguments else { continue };
+            let ip = site.instruction as usize;
+            let fail = |detail: &str| ExecutableValidationError::InvalidInstruction {
+                prototype: index, instruction: ip, operand: "actual scalar argument authority", detail: detail.into(),
+            };
+            if !seen.insert((body.stable.clone(), row.expression)) {
+                return Err(fail("duplicate scalar call observation"));
+            }
+            let call = by_ordinal.get(&row.expression).and_then(|id| body.analysis.expressions.get(id))
+                .ok_or_else(|| fail("call ordinal is absent"))?;
+            let candidate = call.actual_scalar_arguments.as_deref()
+                .filter(|shape| call.status.is_ready()
+                    && call.causal_invalidity == telos_semantic::checker::causal::CausalInvalidity::Clean
+                    && call.callable.as_ref() == Some(&shape.target)
+                    && shape.matches_producers(call.id, call.range, &body.analysis.expressions))
+                .ok_or_else(|| fail("matching checked scalar contribution product is absent"))?;
+            if matches!(prototype.owner, PrototypeOwnerV1::Nested { .. })
+                || candidate.target.owner.module() != body.callable.owner.module()
+            {
+                return Err(fail("scalar candidate is outside direct same-module admission profile"));
+            }
+            let (arity, selector) = match prototype.code.get(ip) {
+                Some(PortableInstructionV1::Invoke { operand0, operand1 } | PortableInstructionV1::InvokeSpecialized { operand0, operand1, .. }) => (usize::from(*operand0), *operand1),
+                _ => return Err(fail("not an ordinary invocation")),
+            };
+            if site.kind != telos_compiler_artifact::executable::prototype::PortableSendSiteKindV1::Proven
+                || site.tuple_at.is_some()
+                || arity != candidate.contributions.len() || arity != row.contributions.len()
+                || !local_symbol(prototype, image, selector).is_some_and(|selector| tuple_flow::scalar_selector_matches(snapshot, call, selector))
+            {
+                return Err(fail("invocation selector, rest domain, or contribution census disagrees"));
+            }
+            let flow = flows.flow(index).ok_or_else(|| fail("authenticated lexical flow is absent"))?;
+            if flow.expression(ip) != Some(call.id) {
+                return Err(fail("consuming instruction does not identify checked call"));
+            }
+            let pool = image.semantic_pools.get(prototype.semantics.0 as usize)
+                .ok_or_else(|| fail("semantic pool is absent"))?;
+            for (physical, (slot, checked)) in row.contributions.iter().zip(candidate.contributions.iter()).enumerate() {
+                if ordinals.expression(checked.producer) != Some(slot.producer)
+                    || slot.label != checked.label.as_deref().map(str::to_owned)
+                    || !flow.proves_scalar(image, prototype, snapshot, &body, ip, arity - 1 - physical, checked.producer)
+                {
+                    return Err(fail("physical scalar producer or label disagrees with checked operand"));
+                }
+                match (slot.recipe, checked.ty) {
+                    (None, None) => {}
+                    (Some(root), Some(ty)) => {
+                        // Initial profile deliberately excludes dependent
+                        // templates until caller environment authority is proved.
+                        if telos_semantic::checker::associated::contains_type_parameter_through_projections(&snapshot.store, ty) {
+                            return Err(fail("dependent scalar recipe is outside the initial admission profile"));
+                        }
+                        let expected = super::semantic::stable_type_digest(exporter.type_fingerprint(ty)
+                            .map_err(|_| fail("canonical checked scalar type identity is unavailable"))?);
+                        let Some(PortableRuntimeTypeRecipeV1::Closed { ty }) = pool.exact_value_types.get(root as usize) else {
+                            return Err(fail("scalar recipe is absent or not closed"));
+                        };
+                        if !matches!(pool.type_recipes.get(ty.0 as usize), Some(PortableTypeRecipeV1::Canonical { digest }) if *digest == expected) {
+                            return Err(fail("scalar recipe differs from independently checked type"));
+                        }
+                    }
+                    _ => return Err(fail("scalar recipe availability disagrees with checked evidence")),
+                }
+            }
+        }
     }
     Ok(())
 }
@@ -1449,6 +1602,10 @@ fn validate_tuple_at_literal_sites(image: &ExecutableImageV1, snapshot: &telos_s
                     TupleExecutableKey::Symbol(_) | TupleExecutableKey::Range { .. } => None,
                 };
                 match (&producer, &prototype.code[value_ip]) {
+                    (KeyProducer::RangeModule { id }, Op::LoadStaticConstant { operand0 }) => {
+                        id.module() == caller.module()
+                            && matches!(constant(*operand0), Some(ConstantRecipeV1::Symbol { text }) if text == id.name())
+                    }
                     (KeyProducer::Module(name), Op::LoadStaticConstant { operand0 }) => {
                         matches!(constant(*operand0), Some(ConstantRecipeV1::Symbol { text }) if text == name)
                     }
@@ -1548,7 +1705,7 @@ fn validate_tuple_at_installations(
     activations: &[Option<PrototypeActivationProvenance>],
 ) -> Result<(), ExecutableValidationError> {
     for (index, prototype) in image.prototypes.iter().enumerate() {
-        if !prototype.send_sites.iter().any(|site| site.tuple_at.is_some())
+        if !prototype.send_sites.iter().any(|site| site.tuple_at.is_some() || site.actual_scalar_arguments.is_some())
             && !prototype.code.iter().any(|op| matches!(op, PortableInstructionV1::GetTupleSlot { .. }))
         {
             continue;
@@ -5042,6 +5199,14 @@ fn instruction_stack_transfer(
             Ok(linear(values, 1))
         }
         I::BuildPack { positional, labeled } => {
+            if image.compatibility.executable_schema >= telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V45 {
+                return Err(ExecutableValidationError::InvalidInstruction {
+                    prototype,
+                    instruction: instruction_index,
+                    operand: "opcode",
+                    detail: "retired Pack opcode `BuildPack` is forbidden on executable schema v45+".to_string(),
+                });
+            }
             let labeled_values = usize::from(labeled).checked_mul(2).ok_or(ExecutableValidationError::StackDepthOverflow {
                 prototype,
                 instruction: instruction_index,
@@ -5065,6 +5230,14 @@ fn instruction_stack_transfer(
             Ok(linear(values, 1))
         }
         I::BuildStaticPack { spec } => {
+            if image.compatibility.executable_schema >= telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V45 {
+                return Err(ExecutableValidationError::InvalidInstruction {
+                    prototype,
+                    instruction: instruction_index,
+                    operand: "opcode",
+                    detail: "retired Pack opcode `BuildStaticPack` is forbidden on executable schema v45+".to_string(),
+                });
+            }
             let values = anonymous_product_stack_values(image, prototype, prototype_data, instruction_index, spec, AnonymousProductShape::Pack)?;
             require_stack_values(state, prototype, instruction_index, values)?;
             Ok(linear(values, 1))
@@ -5210,7 +5383,19 @@ fn instruction_stack_transfer(
             require_stack_values(state, prototype, instruction_index, 2)?;
             Ok(linear(2, 1))
         }
-        I::FinishTuplePack {} | I::FinishPack {} => {
+        I::FinishPack {} => {
+            if image.compatibility.executable_schema >= telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V45 {
+                return Err(ExecutableValidationError::InvalidInstruction {
+                    prototype,
+                    instruction: instruction_index,
+                    operand: "opcode",
+                    detail: "retired Pack opcode `FinishPack` is forbidden on executable schema v45+".to_string(),
+                });
+            }
+            require_stack_values(state, prototype, instruction_index, 1)?;
+            Ok(linear(1, 1))
+        }
+        I::FinishTuplePack {} => {
             require_stack_values(state, prototype, instruction_index, 1)?;
             Ok(linear(1, 1))
         }
@@ -12930,6 +13115,90 @@ class Compare {
     }
 
     #[test]
+    fn stable_tuple_scalar_operand_flow_authenticates_rest_selector_and_recipe() {
+        use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
+        use telos_compiler_artifact::executable::prototype::{ConstantId, PortableActualScalarArgumentV1, PortableActualScalarArgumentsV1, PortableSendSiteKindV1, PortableSendSiteV2};
+        use telos_compiler_artifact::executable::semantic::PortableTypeRecipeId;
+        use telos_compiler_artifact::module_world::SpanV1;
+        let source: Arc<str> = Arc::from(r#"
+class Capture {
+    capture(_ head: Int, ***tail: Any) -> (***: Any) = tail
+    probe(_ flag: Bool, _ spare: Bool) -> (***: Any) = self.capture(0, ready: flag, trace: true)
+}
+"#);
+        let parsed = telos_ast::parse_source(&source, 0).unwrap();
+        let module = telos_modules::identity::ModuleId::universe(telos_modules::identity::ModulePath::from_components(vec![
+            telos_modules::identity::ModuleComponent::from_identifier("object").unwrap(),
+        ]));
+        let snapshot = telos_semantic::analyze_single_module(module, source, Arc::new(parsed)).unwrap().snapshot;
+        assert!(!snapshot.has_errors(), "{:#?}", snapshot.diagnostics);
+        let (owner, analysis, call) = snapshot.executable_analyses().find_map(|(id, analysis)| {
+            analysis.expressions.values().find(|expr| expr.actual_scalar_arguments.is_some()).map(|call| (id, analysis, call))
+        }).expect("checked scalar rest call");
+        let shape = call.actual_scalar_arguments.as_ref().unwrap();
+        assert_eq!(shape.contributions.len(), 3);
+        let ordinals = telos_semantic::artifact::export::callable_analysis_identity_ordinals(owner, analysis).unwrap();
+        let span = |expr: &telos_semantic::checker::analysis::ExpressionAnalysis| SpanV1 {
+            start: expr.range.start as u64, end: expr.range.end as u64,
+        };
+        let mut image = empty_image();
+        image.constants = vec![ConstantRecipeV1::Integer { bits: 0 }, ConstantRecipeV1::Symbol { text: "capture(_,ready,trace)".into() }];
+        let mut prototype = probe_prototype(vec![
+            I::GetSelf {}, I::Constant { operand0: 0 }, I::GetLocal { operand0: 1 },
+            I::True {}, I::Invoke { operand0: 3, operand1: 1 }, I::Return {},
+        ]);
+        prototype.owner = PrototypeOwnerV1::Callable { callable: to_stable_callable(owner) };
+        prototype.arity = 2;
+        prototype.parameters.fixed_positionals = 2;
+        prototype.max_slots = 7;
+        prototype.constants = vec![ConstantId(0), ConstantId(1)];
+        for (i, slot) in shape.contributions.iter().enumerate() {
+            prototype.spans[i + 1] = span(&analysis.expressions[&slot.producer]);
+        }
+        prototype.spans[4] = span(call);
+        let projects = telos_modules::ProjectUniverse::new();
+        let mut exporter = telos_semantic::metadata::export::MetadataExporter::new(
+            &snapshot.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic,
+        ).with_project_universe(&projects);
+        let mut pool = empty_semantic_pool();
+        let contributions = shape.contributions.iter().enumerate().map(|(i, slot)| {
+            let digest = crate::artifact::semantic::stable_type_digest(exporter.type_fingerprint(slot.ty.unwrap()).unwrap());
+            pool.type_recipes.push(PortableTypeRecipeV1::Canonical { digest });
+            pool.exact_value_types.push(PortableRuntimeTypeRecipeV1::Closed { ty: PortableTypeRecipeId(i as u32) });
+            PortableActualScalarArgumentV1 {
+                producer: ordinals.expression(slot.producer).unwrap(),
+                label: slot.label.as_deref().map(str::to_owned), recipe: Some(i as u32),
+            }
+        }).collect();
+        prototype.send_sites.push(PortableSendSiteV2 {
+            instruction: 4, kind: PortableSendSiteKindV1::Proven, caller_surface: None,
+            proven_arguments: None, proven_result: None, tuple_at: None,
+            actual_scalar_arguments: Some(PortableActualScalarArgumentsV1 { expression: ordinals.expression(call.id).unwrap(), contributions }),
+        });
+        image.prototypes.push(prototype);
+        image.semantic_pools.push(pool);
+        validate_actual_scalar_argument_sites(&image, &snapshot).expect("initial scalar producer profile");
+        for mutation in 0..9 {
+            let mut changed = image.clone();
+            match mutation {
+                // Same declared type, different binding.
+                0 => changed.prototypes[0].code[2] = I::GetLocal { operand0: 2 },
+                // Literal span unchanged, physical type changed.
+                1 => changed.prototypes[0].code[3] = I::Constant { operand0: 0 },
+                2 => changed.prototypes[0].code.swap(2, 3),
+                3 => changed.constants[1] = ConstantRecipeV1::Symbol { text: "capture(_,wrong,trace)".into() },
+                4 => changed.prototypes[0].send_sites[0].actual_scalar_arguments.as_mut().unwrap().contributions[1].recipe = Some(0),
+                5 => changed.prototypes[0].send_sites[0].actual_scalar_arguments.as_mut().unwrap().contributions[1].recipe = None,
+                6 => changed.prototypes[0].send_sites[0].actual_scalar_arguments.as_mut().unwrap().expression = u32::MAX,
+                7 => changed.prototypes[0].send_sites[0].actual_scalar_arguments.as_mut().unwrap().contributions.swap(1, 2),
+                8 => changed.semantic_pools[0].exact_value_types[1] = PortableRuntimeTypeRecipeV1::Template { ty: PortableTypeRecipeId(1) },
+                _ => unreachable!(),
+            }
+            assert!(validate_actual_scalar_argument_sites(&changed, &snapshot).is_err(), "mutation {mutation} admitted");
+        }
+    }
+
+    #[test]
     fn bilateral_probe_shape_accepts_arm_invoke_disarm_and_rejects_malformed_regions() {
         use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
         let invoke = || I::Pop {};
@@ -14034,6 +14303,7 @@ class Compare {
             caller_surface: None,
             proven_arguments: None,
             proven_result: None,
+            actual_scalar_arguments: None,
             tuple_at: None,
         });
         assert!(derive(&changed).is_none());

@@ -4,6 +4,10 @@
 //! exclude source ranges so semantic products can survive presentation-only
 //! movement; current source provenance is joined through canonical identity in
 //! `source_index`.
+//! Projection into value knowledge is one-way: declaration basis is not
+//! interchangeable with evidence status, origin and provenance.
+//!
+//! Architecture: `docs/spec/arch/semantic/foundations/type-knowledge-and-evidence.md`.
 
 use crate::types::evidence::{DynamicReason, EvidenceOrigin, TypeKnowledge, UnknownReason};
 use crate::types::parameter::TypeTerm;
@@ -69,6 +73,8 @@ impl DeclaredTypeFact {
         Self::from_knowledge_with_basis(knowledge, basis)
     }
 
+    /// Projects a value fact into a caller-authorized declaration basis.
+    /// Does not preserve value evidence strength, origin or provenance.
     pub fn from_knowledge_with_basis(knowledge: &TypeKnowledge, basis: DeclaredTypeBasis) -> Self {
         let state = match knowledge {
             TypeKnowledge::Known(evidence) => DeclaredTypeState::Known(TypeTerm::Canonical(evidence.ty())),
@@ -113,6 +119,8 @@ impl DeclaredTypeFact {
 
     /// Projects a declaration fact into the declaration-level formal knowledge
     /// used by dispatch/checker consumers. This is a one-way projection.
+    /// The declaration basis determines strength; symbolic unmaterialized
+    /// terms become underconstrained Unknown rather than Known coordinates.
     pub fn to_knowledge(&self) -> TypeKnowledge {
         match &self.state {
             DeclaredTypeState::Known(TypeTerm::Canonical(ty)) => match self.basis {

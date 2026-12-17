@@ -654,6 +654,8 @@ pub enum StaticValueData {
     BoundFamily(Box<StaticBoundFamily>),
     /// Compiler-issued hidden layout slot capability handle (`LayoutSlot<R, T>`).
     LayoutSlot(StaticLayoutSlotId),
+    /// Exact native Range payload, independent of Tuple/data identity.
+    Range(Box<telos_type_meta::range_value::StaticRange>),
 }
 
 /// One edge out of a stored value: a child value or a type the value mentions.
@@ -1062,6 +1064,7 @@ impl StaticValueStore {
                 StaticValueData::Char(value) => staging.intern_char(*value),
                 StaticValueData::Int(value) => staging.intern_int(value.to_bigint()),
                 StaticValueData::Float(value) => staging.intern_float(*value),
+                StaticValueData::Range(value) => staging.intern_range((**value).clone()),
                 StaticValueData::String(id) => staging.intern_string(source.get_string(*id).ok_or(StaticValueStoreError::UnknownValue(id.0))?),
                 StaticValueData::Symbol(id) => staging.intern_symbol(source.get_symbol(*id).ok_or(StaticValueStoreError::UnknownValue(id.0))?),
                 StaticValueData::SelectorPattern(pattern) => staging.intern_selector_pattern(pattern.clone()),
@@ -1093,6 +1096,7 @@ impl StaticValueStore {
             StaticValueData::Char(value) => self.intern_char(value),
             StaticValueData::Int(value) => self.intern_int(value.to_bigint()),
             StaticValueData::Float(value) => self.intern_float(value),
+            StaticValueData::Range(value) => self.intern_range(*value),
             StaticValueData::String(id) => self.intern_string(source.get_string(id).ok_or(StaticValueStoreError::UnknownValue(id.0))?),
             StaticValueData::Symbol(id) => self.intern_symbol(source.get_symbol(id).ok_or(StaticValueStoreError::UnknownValue(id.0))?),
             StaticValueData::SelectorPattern(pattern) => self.intern_selector_pattern(pattern),
@@ -1338,6 +1342,11 @@ impl StaticValueStore {
     /// Interns a float by exact representation bits.
     pub fn intern_float(&mut self, value: StaticFloat) -> StaticValueRef {
         self.intern(StaticValueData::Float(value))
+    }
+
+    /// Interns an already validated native numeric Range payload.
+    pub fn intern_range(&mut self, value: telos_type_meta::range_value::StaticRange) -> StaticValueRef {
+        self.intern(StaticValueData::Range(Box::new(value)))
     }
 
     /// Interns UTF-8 string contents by value.
@@ -2225,6 +2234,7 @@ impl StaticValueStore {
             | StaticValueData::Char(_)
             | StaticValueData::Int(_)
             | StaticValueData::Float(_)
+            | StaticValueData::Range(_)
             | StaticValueData::String(_)
             | StaticValueData::Symbol(_)
             | StaticValueData::SelectorPattern(_) => Vec::new(),
@@ -2505,6 +2515,7 @@ impl StaticValueStore {
             StaticValueData::Char(_) => self.builtin_type(types, telos_native_meta::UniverseKey::Char)?,
             StaticValueData::Int(_) => self.builtin_type(types, telos_native_meta::UniverseKey::Int)?,
             StaticValueData::Float(_) => self.builtin_type(types, telos_native_meta::UniverseKey::Float)?,
+            StaticValueData::Range(_) => self.builtin_type(types, telos_native_meta::UniverseKey::Range)?,
             StaticValueData::String(_) => self.builtin_type(types, telos_native_meta::UniverseKey::String)?,
             StaticValueData::Symbol(_) => self.builtin_type(types, telos_native_meta::UniverseKey::Symbol)?,
             StaticValueData::SelectorPattern(_) => self.builtin_type(types, telos_native_meta::UniverseKey::SelectorPattern)?,
@@ -2713,6 +2724,7 @@ impl StaticValueStore {
             StaticValueData::Char(_) => StaticValueDomain::ValueType(self.builtin_type(types, telos_native_meta::UniverseKey::Char)?),
             StaticValueData::Int(_) => StaticValueDomain::ValueType(self.builtin_type(types, telos_native_meta::UniverseKey::Int)?),
             StaticValueData::Float(_) => StaticValueDomain::ValueType(self.builtin_type(types, telos_native_meta::UniverseKey::Float)?),
+            StaticValueData::Range(_) => StaticValueDomain::ValueType(self.builtin_type(types, telos_native_meta::UniverseKey::Range)?),
             StaticValueData::String(_) => StaticValueDomain::ValueType(self.builtin_type(types, telos_native_meta::UniverseKey::String)?),
             StaticValueData::Symbol(_) => StaticValueDomain::ValueType(self.builtin_type(types, telos_native_meta::UniverseKey::Symbol)?),
             StaticValueData::SelectorPattern(_) => StaticValueDomain::ValueType(self.builtin_type(types, telos_native_meta::UniverseKey::SelectorPattern)?),
@@ -2741,6 +2753,7 @@ impl StaticValueStore {
             (StaticValueData::Char(a), StaticValueData::Char(b)) => a == b,
             (StaticValueData::Int(a), StaticValueData::Int(b)) => a.to_bigint() == b.to_bigint(),
             (StaticValueData::Float(a), StaticValueData::Float(b)) => static_float_eq(a, b),
+            (StaticValueData::Range(a), StaticValueData::Range(b)) => a.semantic_eq(b),
             (StaticValueData::String(a), StaticValueData::String(b)) => self.get_string(*a) == self.get_string(*b),
             (StaticValueData::Symbol(a), StaticValueData::Symbol(b)) => self.get_symbol(*a) == self.get_symbol(*b),
             (StaticValueData::SelectorPattern(a), StaticValueData::SelectorPattern(b)) => a == b,
@@ -2868,6 +2881,12 @@ impl StaticValueStore {
             StaticValueData::Float(value) => {
                 hash.byte(3);
                 hash.u64(value.bits());
+            }
+            StaticValueData::Range(value) => {
+                hash.byte(18);
+                let mut fp = telos_type_meta::fingerprint::FingerprintBuilder::new();
+                value.write_fingerprint(&mut fp);
+                fp.finish().hash(&mut hash);
             }
             StaticValueData::String(id) => {
                 hash.byte(4);
@@ -3003,6 +3022,10 @@ impl StaticValueStore {
             StaticValueData::Float(value) => {
                 hash.byte(3);
                 hash.u64(static_float_hash(value));
+            }
+            StaticValueData::Range(value) => {
+                hash.byte(18);
+                value.hash_semantic(&mut hash);
             }
             StaticValueData::String(id) => {
                 hash.byte(4);
@@ -3244,6 +3267,48 @@ impl Hasher for StableFnv64 {
 mod persistent_root_tests {
     use super::{StaticValueData, StaticValueStore, StaticValueStoreError};
     use std::ptr;
+
+    #[test]
+    fn static_range_leaf_identity_relocation_and_metering() {
+        use telos_type_meta::range_value::{StaticRange, StaticRangeBound};
+        use telos_type_meta::scalar::StaticInt;
+        let range = StaticRange::try_new(
+            Some(StaticRangeBound::Int(StaticInt::Small(-2))), None, false,
+        ).unwrap();
+        let equal = StaticRange::try_new(
+            Some(StaticRangeBound::FloatBits((-2.0f64).to_bits())), None, false,
+        ).unwrap();
+        let mut source = StaticValueStore::new();
+        let int = source.intern_range(range.clone());
+        assert_eq!(int, source.intern_range(range));
+        let float = source.intern_range(equal);
+        assert_ne!(int, float);
+        assert!(source.semantic_eq(int, float).unwrap());
+        assert_eq!(source.semantic_hash(int).unwrap(), source.semantic_hash(float).unwrap());
+        assert_ne!(source.content_fingerprint(int).unwrap(), source.content_fingerprint(float).unwrap());
+        assert!(source.value_edges(int.value_id()).unwrap().is_empty());
+
+        let mut destination = StaticValueStore::new();
+        destination.intern_bool(false);
+        let mut charged = 0;
+        let imported = destination.import_value_metered(&source, int, |_, _| {
+            charged += 1;
+            Ok::<_, StaticValueStoreError>(())
+        }, || Ok(())).unwrap();
+        assert_eq!(charged, 1);
+        assert_eq!(source.get(int).unwrap(), destination.get(imported).unwrap());
+        assert_eq!(source.content_fingerprint(int).unwrap(), destination.content_fingerprint(imported).unwrap());
+        assert_eq!(destination.import_value(&source, int).unwrap(), imported);
+        let before = destination.len();
+        let result = destination.import_value_metered(&source, float,
+            |_, _| Err(StaticValueStoreError::NotATypeArgument), || Ok(()));
+        assert_eq!(result, Err(StaticValueStoreError::NotATypeArgument));
+        assert_eq!(destination.len(), before);
+        let mut fork = destination.clone();
+        let forked = fork.import_value(&source, float).unwrap();
+        assert!(fork.get(forked).is_ok());
+        assert!(destination.get(forked).is_err());
+    }
 
     #[test]
     fn static_value_store_clone_shares_arenas_and_candidate_appends_are_isolated() {

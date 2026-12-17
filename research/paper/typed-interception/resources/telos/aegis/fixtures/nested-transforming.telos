@@ -1,0 +1,91 @@
+//! Native nested result transformations over a disjoint overload family.
+//! The inner handler duplicates the selected source result; the outer handler
+//! wraps that pair without knowing the selected operation. Both layers and
+//! the worker must execute exactly once per call.
+from universe.system import System
+from universe.diagnostic.argument import ArgumentError
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercepted, MappedArmOf, Transformation, TransformedSurface, TransformSend
+
+type Same<T> = T
+class Expr {}
+class Stmt {}
+class ExprResult {}
+class StmtResult {}
+type Job = Expr | Stmt
+class Pair<+T> {
+  first: T
+  second: T
+  init Self(_ a: T, _ b: T) { _first = a; _second = b }
+}
+class Envelope<+T> {
+  value: T
+  init Self(_ item: T) { _value = item }
+}
+class Worker {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  calls -> Int { _calls }
+  build(_ job: Expr, on backend: String) -> ExprResult {
+    _calls = _calls + 1
+    ExprResult()
+  }
+  build(_ job: Stmt, on backend: String) -> StmtResult {
+    _calls = _calls + 1
+    StmtResult()
+  }
+}
+class Duplicate {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  calls -> Int { _calls }
+  note() -> Unit { _calls = _calls + 1 }
+}
+impl<S> TransformSend<S, Same, Pair> for Duplicate {
+  transformSend<Site, Arm>(around t: Transformation<S, Same, Pair, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, Pair>>,
+          Arm |= Intercepted<TransformedSurface<S, Same, Pair>>,
+          Arm |= MappedArmOf<S, Same, Pair>
+  {
+    self.note()
+    let value = t.proceed(with: t.arguments)
+    Pair(value, value)
+  }
+}
+class Wrap {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  calls -> Int { _calls }
+  note() -> Unit { _calls = _calls + 1 }
+}
+impl<S> TransformSend<S, Same, Envelope> for Wrap {
+  transformSend<Site, Arm>(around t: Transformation<S, Same, Envelope, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, Envelope>>,
+          Arm |= Intercepted<TransformedSurface<S, Same, Envelope>>,
+          Arm |= MappedArmOf<S, Same, Envelope>
+  {
+    self.note()
+    Envelope(t.proceed(with: t.arguments))
+  }
+}
+type Source = Worker::Surface
+type Mapped = TransformedSurface<Source, Same, Pair>
+type Nested = TransformedSurface<Mapped, Same, Envelope>
+type Correlated = Envelope<Pair<ExprResult>> | Envelope<Pair<StmtResult>>
+fn correlated(_ service: Nested, _ job: Job) -> Correlated {
+  service.build(job, on: "LOCAL")
+}
+fn require(_ condition: Bool, _ label: String) -> Unit {
+  if not condition { throw ArgumentError(label) }
+}
+let worker = Worker()
+let duplicate = Duplicate()
+let wrap = Wrap()
+let inner = Proxy.transforming<Source, Worker, Same, Pair, Duplicate>(of: worker, via: duplicate)
+let outer = Proxy.transforming<Mapped, Mapped, Same, Envelope, Wrap>(of: inner, via: wrap)
+let expression: Envelope<Pair<ExprResult>> = outer.build(Expr(), on: "LOCAL")
+let statement: Envelope<Pair<StmtResult>> = outer.build(Stmt(), on: "REMOTE")
+let union = correlated(outer, Stmt())
+require(union is Envelope<Pair<StmtResult>>, "nested result correlation")
+require(worker.calls == 3 and duplicate.calls == 3 and wrap.calls == 3, "nested execution counts")
+System.print("PASS T08 nested transforming interception")

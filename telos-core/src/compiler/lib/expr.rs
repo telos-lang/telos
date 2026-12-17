@@ -828,16 +828,22 @@ impl<'vm> Compiler<'vm> {
     /// [`Self::compile_sacred_call_want`]). Every other expression shape
     /// ignores `want_value` — it still pushes its one value as normal.
     pub(crate) fn compile_expr_want(&mut self, expr: Expr, want_value: bool) -> Result<(), CompilerError> {
+        let range = expr.range();
         if let Some(spec) = self
             .lowering()
-            .and_then(|lowering| lowering.contextual_realizations.get(&expr.range()).cloned())
+            .and_then(|lowering| lowering.contextual_realizations.get(&range).cloned())
         {
-            return self.compile_contextual_realization(expr, spec);
+            self.compile_contextual_realization(expr, spec)?;
+        } else {
+            self.compile_expr_want_inner(expr, want_value)?;
+            if want_value {
+                self.emit_existential_pack_if_present(range)?;
+            }
         }
-        let range = expr.range();
-        self.compile_expr_want_inner(expr, want_value)?;
-        if want_value {
-            self.emit_existential_pack_if_present(range)?;
+        if self.observe_expectations
+            && let Some(&site_id) = self.observation_sites_by_range.get(&range)
+        {
+            self.emit(Bytecode::ObserveSite(site_id), range);
         }
         Ok(())
     }
@@ -2926,6 +2932,7 @@ impl<'vm> Compiler<'vm> {
                             | telos_semantic::materialization::MaterializationDescriptor::Tuple(_)
                             | telos_semantic::materialization::MaterializationDescriptor::Record(_)
                             | telos_semantic::materialization::MaterializationDescriptor::Pack { .. }
+                            | telos_semantic::materialization::MaterializationDescriptor::Range(_)
                             | telos_semantic::materialization::MaterializationDescriptor::NullaryVariant(_)
                             | telos_semantic::materialization::MaterializationDescriptor::Variant { .. } => {
                                 return self.emit_static_constant_read(&spec, range);

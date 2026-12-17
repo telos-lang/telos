@@ -1169,6 +1169,10 @@ pub(crate) fn bind_static_arguments(
     }
 }
 
+/// Base strength of the selected target, not the final result proof.
+/// Receiver and relevant return/inference premises can weaken this authority.
+///
+/// Architecture: `docs/spec/arch/semantic/foundations/type-knowledge-and-evidence.md`.
 fn target_base_authority(target: &CallableApplicationTarget) -> EvidenceStatus {
     match target.authority {
         CallTargetAuthority::ExactDispatch | CallTargetAuthority::AbstractContract | CallTargetAuthority::StructuralBuiltin => EvidenceStatus::Established,
@@ -1191,6 +1195,8 @@ fn target_fixed_return_origin(target: &CallableApplicationTarget) -> EvidenceOri
     }
 }
 
+/// Caps Known strength using meet; unavailable/dynamic knowledge is not
+/// manufactured into a concrete type.
 fn weaken_known_to_status(knowledge: TypeKnowledge, maximum: EvidenceStatus, origin: EvidenceOrigin, range: SourceRange) -> TypeKnowledge {
     match knowledge {
         TypeKnowledge::Known(evidence) => {
@@ -1990,6 +1996,48 @@ fn apply_non_generic_callable(
                     check_concrete_lane_conformance_non_generic(ctx, &lane_args, *lane_id, *mode, call_range);
                 }
             }
+        }
+    }
+
+    // Record only directly resolved ordinary scalar rest applications. The
+    // publication boundary verifies successful call and exact producer facts.
+    // PreAnalyzed operands can denote synthesized expansion projections or
+    // union-arm replay, so they cannot establish this source contribution map.
+    if plan.is_some()
+        && matches!(target.authority, CallTargetAuthority::ExactDispatch)
+        && target.signature.parameters.iter().any(|p| p.rest != RestMode::None)
+        && let Some(callable) = target.callable.clone()
+    {
+        use crate::caller_contract::{ActualScalarArgument, ActualScalarArguments};
+        let contributions = analyzed_arguments
+            .iter()
+            .map(|(_, arg, typed)| {
+                let label = match arg {
+                    ApplicationArgument::Positional { .. } => None,
+                    ApplicationArgument::Labeled { label, .. } => Some(Box::from(*label)),
+                    _ => return None,
+                };
+                if !typed.status.is_ready() || typed.causal_invalidity != CausalInvalidity::Clean {
+                    return None;
+                }
+                let ty = typed.knowledge.ty().filter(|ty| {
+                    typed.local_type.is_none()
+                        && typed.symbolic_result.is_none()
+                        && ctx.store.is_proper_type(*ty)
+                        && crate::metadata::export::MetadataExporter::is_type_form_exportable(ctx.store, *ty)
+                });
+                Some(ActualScalarArgument {
+                    producer: typed.expression_id?,
+                    label,
+                    ty,
+                })
+            })
+            .collect::<Option<Vec<_>>>();
+        if let Some(contributions) = contributions {
+            ctx.stage_actual_scalar_arguments(ActualScalarArguments {
+                target: callable,
+                contributions: contributions.into_boxed_slice(),
+            });
         }
     }
 
@@ -5809,13 +5857,57 @@ fn publish_call_specialization(
             Some(crate::types::store::StaticArgument::Term(ty))
                 if crate::types::projection::is_identity_type_map(ctx.store, ty)
         );
-        if !identity {
-            // The public transformation algebra can describe argument maps,
-            // but generated proxy stubs do not yet synthesize mapped argument
-            // signatures or invert mapped arguments for target dispatch.
-            // Reject that unsupported contract while the exact FA binding is
-            // still static; runtime rejection would make a type-checked call
-            // fail only when the proxy is activated.
+        // Nonidentity mapping admits complete ground fixed source families.
+        // Nominal behavioral surfaces must first project their public source
+        // declarations; generic/rest/opaque routes remain unsupported.
+        let fixed_source = crate::core_surface::proxy_handler_surface_parameter(&callable)
+            .and_then(|index| bindings.iter().find(|(parameter, _)| ctx.store.type_parameter(**parameter).index == index))
+            .is_some_and(|(_, argument)| {
+                use crate::types::store::{StaticArgument, TypeData};
+                let StaticArgument::Term(source) = *argument else { return false };
+                let (source, nominal) = if matches!(ctx.store.get(source), TypeData::Surface(_)) {
+                    (source, false)
+                } else if let Some(subject) = crate::types::projection::behavioral_surface_subject(ctx.store, source) {
+                    // Fixed monomorphic class declarations only in this tranche.
+                    // Never ground a source from the target's inferred type.
+                    if !matches!(ctx.store.get(subject), TypeData::Nominal { .. }) {
+                        return false;
+                    }
+                    let Some(projected) = crate::types::relation::TypeHierarchy::behavioral_surface(&ctx.hierarchy, ctx.store, subject) else {
+                        return false;
+                    };
+                    (projected, true)
+                } else {
+                    return false;
+                };
+                let TypeData::Surface(row) = ctx.store.get(source) else { return false };
+                let row = ctx.store.surface_row(*row);
+                crate::core_surface::ground_attenuation_surface(ctx.store, source).is_some()
+                    && row.rest_entries.iter().all(|entry| entry.optional)
+                    && row.entries.iter().filter(|entry| !entry.optional).all(|entry| {
+                        // Nominal fixed metadata currently supports exact
+                        // method selectors, not property/setter or rest routes.
+                        if nominal
+                            && (!matches!(entry.selector.kind, telos_common::selector::SelectorKind::Method)
+                                || entry.arms.is_empty()
+                                || entry.arms.iter().any(|arm| !arm.routable))
+                        {
+                            return false;
+                        }
+                        entry.arms.iter().filter(|arm| arm.routable).all(|arm| {
+                            matches!(ctx.store.get(arm.signature), TypeData::Callable(signature)
+                                if signature.parameters.iter().all(|parameter| parameter.rest == telos_ast::ast::RestMode::None))
+                                && !crate::checker::associated::contains_type_parameter_through_projections(ctx.store, arm.signature)
+                                && crate::metadata::export::MetadataExporter::is_type_form_exportable(ctx.store, arm.signature)
+                        })
+                    })
+            });
+        let exportable_map = matches!(argument_map, Some(crate::types::store::StaticArgument::Term(ty))
+            if !crate::checker::associated::contains_type_parameter_through_projections(ctx.store, ty)
+                && crate::metadata::export::MetadataExporter::is_type_form_exportable(ctx.store, ty));
+        if !identity && !(fixed_source && exportable_map) {
+            // Reject unsupported construction while the exact FA binding is
+            // still static. Do not move unsupported cases into a runtime trap.
             let found = match argument_map {
                 Some(crate::types::store::StaticArgument::Term(ty)) => ctx.store.format_type(ty),
                 Some(crate::types::store::StaticArgument::DynamicType) => "Dynamic".to_string(),
@@ -5825,7 +5917,9 @@ fn publish_call_specialization(
             let diagnostic = SemanticDiagnostic::error_in(
                 ctx.current_module.clone(),
                 DiagnosticCode::GenericConstraintUnsatisfied,
-                format!("Proxy.transforming currently requires an identity argument map (such as Same); `{found}` is not supported"),
+                format!(
+                    "Proxy.transforming currently requires an identity argument map (such as Same) outside the fixed ground structural-source subset; `{found}` is not supported for this source"
+                ),
                 call_range,
             );
             if let Some(cause) = ctx.emit_diagnostic(diagnostic) {
@@ -5929,7 +6023,7 @@ fn canonical_callable_generics(ctx: &CheckingContext<'_>, callable: &CallableId)
         .and_then(|signature| signature.generics.clone())
 }
 
-fn target_has_generic_domains(ctx: &CheckingContext<'_>, target: &CallableApplicationTarget) -> bool {
+pub(crate) fn target_has_generic_domains(ctx: &CheckingContext<'_>, target: &CallableApplicationTarget) -> bool {
     effective_declaration_generics(ctx, target).is_some_and(|signature| !signature.parameters.is_empty())
         || target.signature.generics.as_ref().is_some_and(|signature| !signature.parameters.is_empty())
 }
@@ -6509,6 +6603,14 @@ fn apply_route_call(
                             {
                                 let never = ctx.store.never();
                                 arm_target.signature.return_type = arm_target.signature.return_type.map_type(|_| never);
+                            } else {
+                                match super::static_key_read::normalize_runtime_tuple_subscript_result(ctx, &row) {
+                                    Ok(Some(result)) => {
+                                        arm_target.signature.return_type = arm_target.signature.return_type.map_type(|_| result);
+                                    }
+                                    Ok(None) => {}
+                                    Err(status) => ctx.record_call_status(status),
+                                }
                             }
                             route_tuple_observation = Some(std::sync::Arc::new(row));
                         }
@@ -7330,10 +7432,33 @@ pub(crate) fn apply_union_resolved_call(
     ctx.begin_call_causal_capture();
 
     let shared_scope = prepare_union_generic_inference(ctx, arms, arguments, expected);
-    // Ordinary arguments are also shared by every arm. Their construction
-    // capability waits for the aggregate call even when no shared solver is
-    // needed to supply a contextual closure expectation.
-    let argument_owner = shared_scope.is_none().then(|| {
+    // A scalar key leaf has no sequence/tuple construction product to stage.
+    // Do not manufacture an inference owner for it: exact Tuple lookup
+    // observations require checked operands independent of pending owners.
+    // Keep the ordinary publication gate for all other union applications,
+    // including contextual/generic arguments and inherited pending owners.
+    let canonical_scalar_key = shared_scope.is_none()
+        && ctx.sequence_dependencies().is_empty()
+        && matches!(selector.encode().as_str(), "at(_)" | "get(_)" | "[_]")
+        && !arms.is_empty()
+        && arms.iter().all(|arm| {
+            matches!(arm,
+                UnionCallArm::Found { receiver, target }
+                    if target.authority == CallTargetAuthority::ExactDispatch
+                        && !target.access_denied
+                        && target.callable.as_ref().and_then(|c| c.try_declaration_owner())
+                            == Some(&crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Tuple))
+                        && target.specialization.as_ref().is_some_and(|s| s.receiver == *receiver)
+            )
+        })
+        && matches!(arguments, [ApplicationArgument::Positional { expression, .. }] if match expression {
+            Expr::Int { .. } | Expr::Symbol(_) => true,
+            Expr::Unary(unary) => matches!(unary.op, telos_ast::ast::UnaryOp::Plus | telos_ast::ast::UnaryOp::Minus)
+                && matches!(&unary.expr, Expr::Int { .. }),
+            Expr::Var { value, .. } => ctx.lookup_binding_info(value).is_some_and(|info| ctx.is_static_binding(info.id)),
+            _ => false,
+        });
+    let argument_owner = (shared_scope.is_none() && !canonical_scalar_key).then(|| {
         let (context, frame) = ctx.create_inference_context();
         super::sequence_publication::PublicationOwner(context, frame)
     });
@@ -7442,6 +7567,7 @@ pub(crate) fn apply_union_resolved_call(
     let mut causal_invalidity = premise.causal_invalidity;
     let mut explanation_parents = Vec::new();
     let mut publication_inputs = Vec::with_capacity(arms.len() + 1);
+    let mut tuple_arm_observations = Vec::new();
     let mut first_callable = None;
     let mut have_callable = false;
     let mut callable_consistent = true;
@@ -7509,6 +7635,12 @@ pub(crate) fn apply_union_resolved_call(
                 ctx.record_call_dependency(result.causal_invalidity, Some(arm_explanation));
                 causal_invalidity = causal_invalidity.join(result.causal_invalidity);
                 meet_union_status(&mut status, result.status.clone());
+                if result.status.is_ready()
+                    && result.causal_invalidity == CausalInvalidity::Clean
+                    && let Some(row) = result.tuple_at_source_observation.as_ref()
+                {
+                    tuple_arm_observations.push((*receiver, row.clone()));
+                }
                 publication_inputs.push(union_publication_knowledge(result.knowledge, &result.status));
                 if result.status.is_ready() {
                     if !have_callable {
@@ -7621,6 +7753,17 @@ pub(crate) fn apply_union_resolved_call(
         }
     }
 
+    let aggregate_tuple = if all_found && callable_consistent && tuple_arm_observations.len() == arms.len() {
+        match super::static_key_read::aggregate_tuple_lookup(ctx, premise, &tuple_arm_observations) {
+            Ok(row) => row,
+            Err(status) => {
+                ctx.record_call_status(status);
+                None
+            }
+        }
+    } else {
+        None
+    };
     let (captured_causal, captured_explanations, captured_status, local_types) = ctx.end_call_causal_capture();
     causal_invalidity = causal_invalidity.join(captured_causal);
     explanation_parents.extend(captured_explanations);
@@ -7632,7 +7775,7 @@ pub(crate) fn apply_union_resolved_call(
             explanation_parents.push(premise_explanation);
         }
     }
-    let knowledge = join_type_knowledge(ctx.store, publication_inputs);
+    let mut knowledge = join_type_knowledge(ctx.store, publication_inputs);
     let status = status.unwrap_or_else(|| match &knowledge {
         TypeKnowledge::Dynamic(reason) => AnalysisStatus::DynamicBoundary(reason.clone()),
         _ => AnalysisStatus::Ready,
@@ -7654,6 +7797,19 @@ pub(crate) fn apply_union_resolved_call(
         }
         ctx.finish_inference_context(owner.0);
     }
+    // Safe Option results are constructed against the aggregate recipe, not
+    // an invariant union of per-arm Option instances. Retain ordinary union
+    // knowledge unless the exact canonical aggregate has executable authority.
+    let tuple_at_source_observation = aggregate_tuple.and_then(|row| {
+        let (_, result) = row.recipe_types()?;
+        if !all_found || !status.is_ready() || causal_invalidity != CausalInvalidity::Clean || knowledge.ty().is_none() {
+            return None;
+        }
+        if row.requires_executable_result() || ctx.phase != crate::checker::context::EvaluationPhase::Runtime {
+            knowledge = knowledge.clone().map_type(|_| result);
+        }
+        (knowledge.ty() == Some(result)).then(|| std::sync::Arc::new(row))
+    });
     let local_type = if ctx.active_case_witness.as_ref().is_some_and(|witness| witness.has_case_transfer_context()) {
         // A union dispatch has no single checked callable transfer. Do not
         // reconstruct a case rigid from an arbitrary matching argument.
@@ -7710,7 +7866,7 @@ pub(crate) fn apply_union_resolved_call(
         callable: (all_found && callable_consistent).then_some(first_callable).flatten().flatten(),
         local_type,
         symbolic_result: None,
-        tuple_at_source_observation: None,
+        tuple_at_source_observation,
     };
     ctx.flow.invalidate_opaque_calls();
     debug_assert_call_result_coherent(&result);

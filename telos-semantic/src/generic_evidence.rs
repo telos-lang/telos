@@ -261,7 +261,8 @@ impl GenericEvidenceLayout {
     }
 
     /// Builds an executable evidence layout from the transported constraint
-    /// sequence and canonical trait requirement layouts.
+    /// sequence and canonical trait requirement layouts. Missing surfaces are
+    /// skipped; the caller establishes required surface availability.
     pub fn build(constraints: &[GenericConstraint], trait_surfaces: &TraitSurfaceTable) -> Result<Self, GenericEvidenceLayoutError> {
         let mut seen = BTreeSet::new();
         let mut slot_keys = Vec::new();
@@ -332,6 +333,10 @@ fn hash_generic_constraints(constraints: &[GenericConstraint]) -> u64 {
 }
 
 /// Lexical, compositional generic evidence environment for a checking scope.
+/// Proposition authority is distinct from value EvidenceStatus. The cached
+/// constraint hash does not digest every origin or layout field.
+///
+/// Architecture: `docs/spec/arch/semantic/foundations/type-knowledge-and-evidence.md`.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct GenericEvidenceEnvironment {
     constraints: Box<[GenericConstraint]>,
@@ -707,6 +712,7 @@ impl GenericEvidenceEnvironment {
         self.layout.len()
     }
 
+    /// Tests runtime slot count, not absence of lexical assumptions.
     pub fn is_empty(&self) -> bool {
         self.layout.is_empty()
     }
@@ -926,6 +932,11 @@ pub struct ConformanceProofContext<'a> {
     pub(crate) contextual_reads: Option<ContextualProofReads>,
     pub budget: QueryBudget,
     pub cancellation: CancellationToken,
+    // Absolute entry coordinate, independent of whether an enclosing
+    // relation owns the pair allowance.
+    proof_depth_base: u64,
+    preserve_relation_pairs: bool,
+    pub(crate) relation_peak_depth: u16,
 }
 
 impl<'a> ConformanceProofContext<'a> {
@@ -954,6 +965,9 @@ impl<'a> ConformanceProofContext<'a> {
             contextual_reads: None,
             budget: QueryBudget::default(),
             cancellation: CancellationToken::new(),
+            proof_depth_base: 0,
+            preserve_relation_pairs: false,
+            relation_peak_depth: 0,
         }
     }
 
@@ -964,6 +978,16 @@ impl<'a> ConformanceProofContext<'a> {
 
     pub fn with_structural(mut self, structural: Option<StructuralConformanceContext<'a>>) -> Self {
         self.structural = structural;
+        self
+    }
+
+    pub(crate) fn with_enclosing_relation_depth(self, depth: u16) -> Self {
+        self.with_proof_depth(u64::from(depth), true)
+    }
+
+    pub(crate) fn with_proof_depth(mut self, depth: u64, preserve_relation_pairs: bool) -> Self {
+        self.proof_depth_base = depth;
+        self.preserve_relation_pairs = preserve_relation_pairs;
         self
     }
 
@@ -1044,9 +1068,11 @@ fn normalize_term_in_context(term: &TypeTerm, context: &mut ConformanceProofCont
                 return Ok(TypeTerm::Canonical(ty));
             };
 
-            let mut norm_ctx = crate::types::ProjectionNormalizationContext::new(mode, &mut context.budget, &context.cancellation);
-
-            match crate::types::normalize_type(store, ty, &mut norm_ctx) {
+            let mut norm_ctx = crate::types::ProjectionNormalizationContext::new(mode, &mut context.budget, &context.cancellation)
+                .with_proof_depth(context.proof_depth_base + context.stack.len() as u64, context.preserve_relation_pairs);
+            let normalized = crate::types::normalize_type(store, ty, &mut norm_ctx);
+            context.relation_peak_depth = context.relation_peak_depth.max(norm_ctx.peak_depth);
+            match normalized {
                 crate::types::ProjectionNormalizationResult::Normalized(norm_ty) | crate::types::ProjectionNormalizationResult::Symbolic(norm_ty) => {
                     Ok(TypeTerm::Canonical(norm_ty))
                 }
@@ -1101,6 +1127,29 @@ fn try_substitute_generic_constraint(
 }
 
 pub fn prove_constraint(constraint: &GenericConstraint, substitution: &TypeSubstitution, context: &mut ConformanceProofContext) -> GenericObligationProof {
+    let depth = context.proof_depth_base + context.stack.len() as u64;
+    // Even a lexical/identity shortcut is an entered obligation and may not
+    // bypass cancellation or the absolute cross-engine depth bound.
+    let stop = if context.cancellation.is_cancelled() {
+        Some(GenericConformanceProof::Cancelled)
+    } else if depth > u64::from(context.budget.max_type_depth) {
+        Some(GenericConformanceProof::BudgetExceeded(BudgetReport::new(
+            crate::types::outcome::BudgetKind::TypeDepth, context.budget.max_type_depth.into(), depth,
+        )))
+    } else {
+        context.relation_peak_depth = context.relation_peak_depth.max(depth as u16);
+        None
+    };
+    if let Some(stop) = stop {
+        return match (constraint, stop) {
+            (GenericConstraint::Conforms { .. }, stop) => GenericObligationProof::Conformance(stop),
+            (GenericConstraint::Equivalent { .. }, GenericConformanceProof::Cancelled) => GenericObligationProof::Equivalent(GenericEquivalenceProof::Cancelled),
+            (GenericConstraint::Equivalent { .. }, GenericConformanceProof::BudgetExceeded(report)) => GenericObligationProof::Equivalent(GenericEquivalenceProof::BudgetExceeded(report)),
+            (GenericConstraint::Subtype { .. }, GenericConformanceProof::Cancelled) => GenericObligationProof::Subtype(RelationOutcome::Cancelled),
+            (GenericConstraint::Subtype { .. }, GenericConformanceProof::BudgetExceeded(report)) => GenericObligationProof::Subtype(RelationOutcome::BudgetExceeded(report)),
+            _ => unreachable!("constraint entry stop is cancellation or depth exhaustion"),
+        };
+    }
     let subst_constraint = if let Some(store) = context.store.as_deref_mut() {
         match try_substitute_generic_constraint(constraint, substitution, store) {
             Ok(constraint) => constraint,
@@ -1191,8 +1240,8 @@ pub fn prove_constraint(constraint: &GenericConstraint, substitution: &TypeSubst
                     return GenericObligationProof::Subtype(RelationOutcome::InternalFailure(msg.to_string()));
                 }
                 Err(_) => {
-                    return GenericObligationProof::Subtype(RelationOutcome::Refuted(crate::types::outcome::RelationFailure::Custom(
-                        "equivalence failed during subtype normalization".into(),
+                    return GenericObligationProof::Subtype(RelationOutcome::Blocked(BlockReason::UnknownType(
+                        crate::types::evidence::UnknownReason::InferenceBlocked,
                     )));
                 }
             };
@@ -1217,8 +1266,8 @@ pub fn prove_constraint(constraint: &GenericConstraint, substitution: &TypeSubst
                     return GenericObligationProof::Subtype(RelationOutcome::InternalFailure(msg.to_string()));
                 }
                 Err(_) => {
-                    return GenericObligationProof::Subtype(RelationOutcome::Refuted(crate::types::outcome::RelationFailure::Custom(
-                        "equivalence failed during subtype normalization".into(),
+                    return GenericObligationProof::Subtype(RelationOutcome::Blocked(BlockReason::UnknownType(
+                        crate::types::evidence::UnknownReason::InferenceBlocked,
                     )));
                 }
             };
@@ -1246,15 +1295,23 @@ pub fn prove_constraint(constraint: &GenericConstraint, substitution: &TypeSubst
                     let sub_ty = *sub_ty;
                     let sup_ty = *sup_ty;
                     if let (Some(hierarchy), Some(store)) = (context.hierarchy, context.store.as_deref_mut()) {
-                        let outcome =
-                            crate::types::relation::check_subtype_bounded(store, hierarchy, sub_ty, sup_ty, &mut context.budget, &context.cancellation);
+                        let depth = context.proof_depth_base + context.stack.len() as u64;
+                        // Independent subtype judgments retain the existing
+                        // per-relation pair reset; nested judgments do not.
+                        if !context.preserve_relation_pairs {
+                            context.budget.begin_relation_query();
+                        }
+                        let outcome = crate::types::relation::check_subtype_nested(
+                            store, hierarchy, sub_ty, sup_ty, &mut context.budget,
+                            &context.cancellation, depth as u16, &mut context.relation_peak_depth,
+                        );
                         GenericObligationProof::Subtype(outcome)
                     } else {
                         GenericObligationProof::Subtype(RelationOutcome::InternalFailure("hierarchy or store is unavailable".into()))
                     }
                 }
-                _ => GenericObligationProof::Subtype(RelationOutcome::Refuted(crate::types::outcome::RelationFailure::Custom(
-                    "non-canonical terms cannot be checked for subtyping".into(),
+                _ => GenericObligationProof::Subtype(RelationOutcome::Blocked(BlockReason::UnknownType(
+                    crate::types::evidence::UnknownReason::UnderconstrainedTypeVariable,
                 ))),
             }
         }
@@ -1281,6 +1338,56 @@ fn map_conformance_resolution_to_proof(res: ConformanceResolution) -> GenericCon
     }
 }
 
+/// Prove a conjunction of required constraints. Missing excludes the
+/// candidate, while an epistemic failure remains provisional until every
+/// remaining conjunct has been examined or a decisive failure occurs.
+pub(crate) fn prove_constraint_conjunction(
+    constraints: &[GenericConstraint],
+    substitution: &TypeSubstitution,
+    context: &mut ConformanceProofContext<'_>,
+) -> Result<Vec<NestedGenericEvidence>, GenericConformanceProof> {
+    let mut evidence = Vec::with_capacity(constraints.len());
+    let mut unresolved = Vec::new();
+    for constraint in constraints {
+        let proof = prove_constraint(constraint, substitution, context);
+        let failure = match proof {
+            GenericObligationProof::Conformance(GenericConformanceProof::Proven(proof)) => {
+                evidence.push(NestedGenericEvidence::Conformance(proof));
+                continue;
+            }
+            GenericObligationProof::Equivalent(GenericEquivalenceProof::Proven) => {
+                evidence.push(NestedGenericEvidence::Equivalent);
+                continue;
+            }
+            GenericObligationProof::Subtype(outcome) if outcome.is_proven() => {
+                evidence.push(NestedGenericEvidence::Subtype);
+                continue;
+            }
+            GenericObligationProof::Conformance(failure) => failure,
+            GenericObligationProof::Equivalent(failure) => map_equivalence_proof_to_conformance_proof(failure),
+            GenericObligationProof::Subtype(outcome) => map_subtype_outcome_to_conformance_proof(outcome),
+        };
+        // A legacy blocked exhaustion is also an operational terminal.
+        let failure = match failure {
+            GenericConformanceProof::Blocked(BlockReason::BudgetExceeded(report)) => GenericConformanceProof::BudgetExceeded(report),
+            other => other,
+        };
+        if matches!(failure, GenericConformanceProof::Missing | GenericConformanceProof::Cancelled
+            | GenericConformanceProof::BudgetExceeded(_) | GenericConformanceProof::InternalFailure(_)) {
+            return Err(failure);
+        }
+        unresolved.push(failure);
+    }
+    if context.cancellation.is_cancelled() {
+        return Err(GenericConformanceProof::Cancelled);
+    }
+    if unresolved.is_empty() {
+        Ok(evidence)
+    } else {
+        Err(classify_conformance_candidates(Vec::new(), Vec::new(), &unresolved, &context.cancellation))
+    }
+}
+
 fn prove_exact_trait_header_contract(
     evidence: &ConformanceEvidence,
     context: &mut ConformanceProofContext<'_>,
@@ -1291,19 +1398,11 @@ fn prove_exact_trait_header_contract(
     context.lexical_evidence = None;
     let result = (|| {
         let empty_substitution = TypeSubstitution::new();
+        let proofs = prove_constraint_conjunction(&evidence.trait_header_contract, &empty_substitution, context)?;
         let mut conformance_proofs = BTreeMap::new();
-        for obligation in evidence.trait_header_contract.iter() {
-            match prove_constraint(obligation, &empty_substitution, context) {
-                GenericObligationProof::Conformance(GenericConformanceProof::Proven(proof)) => {
-                    if let GenericConstraint::Conforms { subject, trait_ref } = obligation {
-                        conformance_proofs.insert(GenericConformanceKey::new(subject.clone(), trait_ref.clone()), proof);
-                    }
-                }
-                GenericObligationProof::Conformance(proof) => return Err(proof),
-                GenericObligationProof::Equivalent(GenericEquivalenceProof::Proven) => {}
-                GenericObligationProof::Equivalent(proof) => return Err(map_equivalence_proof_to_conformance_proof(proof)),
-                GenericObligationProof::Subtype(outcome) if outcome.is_proven() => {}
-                GenericObligationProof::Subtype(outcome) => return Err(map_subtype_outcome_to_conformance_proof(outcome)),
+        for (obligation, proof) in evidence.trait_header_contract.iter().zip(proofs) {
+            if let (GenericConstraint::Conforms { subject, trait_ref }, NestedGenericEvidence::Conformance(proof)) = (obligation, proof) {
+                conformance_proofs.insert(GenericConformanceKey::new(subject.clone(), trait_ref.clone()), proof);
             }
         }
         Ok(conformance_proofs)
@@ -1325,7 +1424,10 @@ fn complete_exact_conformance_evidence(evidence: Arc<ConformanceEvidence>, conte
 fn map_equivalence_proof_to_conformance_proof(proof: GenericEquivalenceProof) -> GenericConformanceProof {
     match proof {
         GenericEquivalenceProof::Proven => unreachable!(),
-        GenericEquivalenceProof::NotProven | GenericEquivalenceProof::Ambiguous => GenericConformanceProof::Missing,
+        // This equivalence engine establishes equality, not inequality.
+        // Lack of an equality proof cannot exclude a competing candidate.
+        GenericEquivalenceProof::NotProven => GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)),
+        GenericEquivalenceProof::Ambiguous => GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceAmbiguous)),
         GenericEquivalenceProof::Blocked(reason) => GenericConformanceProof::Blocked(reason),
         GenericEquivalenceProof::Dynamic(obligation) => GenericConformanceProof::Dynamic(obligation),
         GenericEquivalenceProof::Recursive => GenericConformanceProof::Blocked(BlockReason::RecursiveFixpoint),
@@ -1336,7 +1438,7 @@ fn map_equivalence_proof_to_conformance_proof(proof: GenericEquivalenceProof) ->
 }
 
 fn map_subtype_outcome_to_conformance_proof(outcome: RelationOutcome<()>) -> GenericConformanceProof {
-    match outcome {
+    match outcome.normalize_refutation() {
         RelationOutcome::Proven { .. } => unreachable!(),
         RelationOutcome::Refuted(_) => GenericConformanceProof::Missing,
         RelationOutcome::DynamicBoundary(obligation) => GenericConformanceProof::Dynamic(obligation),
@@ -1408,7 +1510,7 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
         };
         if let Some(kind) = surface_kind {
             let Some(store) = context.store.as_deref() else {
-                return GenericConformanceProof::Missing;
+                return GenericConformanceProof::Blocked(BlockReason::SuppressedDependency);
             };
             if !key.trait_ref.arguments.is_empty() || store.kind_of(target_type) != crate::types::id::KindId::TYPE {
                 return GenericConformanceProof::Missing;
@@ -1449,6 +1551,9 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                 return GenericConformanceProof::Missing;
             }
 
+            if context.store.is_none() {
+                return GenericConformanceProof::Blocked(BlockReason::SuppressedDependency);
+            }
             let classification = if let Some(structural) = &context.structural {
                 if let Some(store) = context.store.as_deref() {
                     structural.classifier.classify(store, target_type)
@@ -1491,6 +1596,14 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                 });
                 return GenericConformanceProof::Proven(GenericConformanceEvidence::CompilerDerived(evidence));
             } else {
+                // Nominal structural classification requires declaration-side
+                // data/enum tables; an empty fallback cannot prove absence.
+                if context.structural.is_none() && matches!(classification, crate::structural::StructuralClassification::Unsupported)
+                    && context.store.as_deref().is_some_and(|store| matches!(store.get(target_type),
+                        crate::types::store::TypeData::Nominal { .. } | crate::types::store::TypeData::Applied { .. }))
+                {
+                    return GenericConformanceProof::Blocked(BlockReason::SuppressedDependency);
+                }
                 return GenericConformanceProof::Missing;
             }
         }
@@ -1500,6 +1613,19 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
     let mut successes = Vec::new();
     let mut failure_proofs = Vec::new();
     let mut conflicting_impls = Vec::new();
+
+    // Provider absence is not an empty, authenticated search. Lexical
+    // evidence and compiler-owned classification have already had priority.
+    if !matches!(key.subject, TypeTerm::Canonical(_)) {
+        return GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::UnderconstrainedTypeVariable));
+    }
+    if context.conformance_index.is_none() || context.witness_plans.is_none()
+        || context.trait_surfaces.is_none_or(|surfaces| !surfaces.contains(&key.trait_ref.declaration))
+        || context.declarations.is_none() || context.hierarchy.is_none() || context.store.is_none()
+        || context.derived_rules.is_none()
+    {
+        failure_proofs.push(GenericConformanceProof::Blocked(BlockReason::SuppressedDependency));
+    }
 
     // 2A. Nominal conformance index lookup (exact / conditional)
     if let TypeTerm::Canonical(target_type) = key.subject {
@@ -1512,12 +1638,16 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
         ) {
             if surfaces.contains(&key.trait_ref.declaration) {
                 if let Some(store) = context.store.as_deref_mut() {
-                    let matches = index.query_exact_observed(
+                    let discovery = index.query_exact_observed(
                         store,
                         target_type,
                         &key.trait_ref,
                         context.contextual_reads.as_mut().map(|reads| &mut reads.discovery),
                     );
+                    if !discovery.unresolved.is_empty() {
+                        failure_proofs.push(GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
+                    }
+                    let matches = discovery.matches;
                     match matches.len() {
                         0 => {
                             // No head names this trait: a conformance to a
@@ -1525,19 +1655,39 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                             // proven in full first, so its impl constraints are
                             // discharged before the parent view is derived.
                             let mut child_refs: Vec<TraitRef> = Vec::new();
-                            for head in index.query_target_observed(store, target_type, context.contextual_reads.as_mut().map(|reads| &mut reads.discovery)) {
+                            let discovery = index.query_target_observed(store, target_type, context.contextual_reads.as_mut().map(|reads| &mut reads.discovery));
+                            for unresolved in discovery.unresolved {
+                                // Exact lookup already checked heads naming
+                                // this trait. An underdetermined subtrait head
+                                // can still imply it through a supertrait edge.
+                                if unresolved.declaration == key.trait_ref.declaration {
+                                    continue;
+                                }
+                                let closure = crate::traits::instantiated_supertrait_closure_observed(
+                                    surfaces, &unresolved, store,
+                                    context.contextual_reads.as_mut().map(|reads| &mut reads.trait_surfaces),
+                                );
+                                if closure.as_ref().is_none_or(|closure| closure.iter().any(|parent| parent.declaration == key.trait_ref.declaration)) {
+                                    failure_proofs.push(GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
+                                }
+                            }
+                            for head in discovery.matches {
                                 if head.exact_trait_ref.declaration == key.trait_ref.declaration || child_refs.contains(&head.exact_trait_ref) {
                                     continue;
                                 }
-                                let implies = crate::traits::instantiated_supertrait_closure_observed(
+                                match crate::traits::instantiated_supertrait_closure_observed(
                                     surfaces,
                                     &head.exact_trait_ref,
                                     store,
                                     context.contextual_reads.as_mut().map(|reads| &mut reads.trait_surfaces),
-                                )
-                                .is_some_and(|closure| closure.contains(&key.trait_ref));
-                                if implies {
-                                    child_refs.push(head.exact_trait_ref.clone());
+                                ) {
+                                    Some(closure) if closure.contains(&key.trait_ref) => child_refs.push(head.exact_trait_ref.clone()),
+                                    Some(closure) => {
+                                        if closure.iter().any(|parent| !crate::impls::trait_applications_definitively_distinct(store, parent, &key.trait_ref)) {
+                                            failure_proofs.push(GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
+                                        }
+                                    }
+                                    None => failure_proofs.push(GenericConformanceProof::Blocked(BlockReason::SuppressedDependency)),
                                 }
                             }
                             let mut child_proven = false;
@@ -1551,7 +1701,7 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                             }
                             if child_proven {
                                 let store = context.store.as_deref_mut().unwrap();
-                                match crate::impls::resolve_conformance_evidence_with_surfaces(
+                                match crate::impls::resolve_conformance_evidence_with_control(
                                     index,
                                     plans,
                                     surfaces,
@@ -1560,11 +1710,19 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                     hier,
                                     target_type,
                                     &key.trait_ref,
+                                    &mut context.budget, &context.cancellation,
+                                    context.proof_depth_base + context.stack.len() as u64, &mut context.relation_peak_depth, context.preserve_relation_pairs,
                                 ) {
-                                    crate::impls::ConformanceResolution::Proven(parent_ev) => match complete_exact_conformance_evidence(parent_ev, context) {
-                                        GenericConformanceProof::Proven(evidence) => successes.push(evidence),
-                                        failure => failure_proofs.push(failure),
-                                    },
+                                    crate::impls::ConformanceResolution::Proven(parent_ev) => {
+                                        let source_impl = parent_ev.source_impl.clone();
+                                        match complete_exact_conformance_evidence(parent_ev, context) {
+                                            GenericConformanceProof::Proven(evidence) => {
+                                                conflicting_impls.push(source_impl);
+                                                successes.push(evidence);
+                                            }
+                                            failure => failure_proofs.push(failure),
+                                        }
+                                    }
                                     other => failure_proofs.push(map_conformance_resolution_to_proof(other)),
                                 }
                             }
@@ -1581,7 +1739,7 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
 
                                     if constraints.is_empty() {
                                         let store = context.store.as_deref_mut().unwrap();
-                                        let exact_res = crate::impls::resolve_conformance_evidence_with_surfaces(
+                                        let exact_res = crate::impls::resolve_conformance_evidence_with_control(
                                             index,
                                             plans,
                                             surfaces,
@@ -1590,6 +1748,8 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                             hier,
                                             target_type,
                                             &key.trait_ref,
+                                            &mut context.budget, &context.cancellation,
+                                            context.proof_depth_base + context.stack.len() as u64, &mut context.relation_peak_depth, context.preserve_relation_pairs,
                                         );
                                         match exact_res {
                                             crate::impls::ConformanceResolution::Proven(exact_ev) => {
@@ -1615,36 +1775,11 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                             substitution
                                         };
                                         let constraints_vec = constraints.to_vec();
-                                        let mut nested_evidences = Vec::with_capacity(constraints_vec.len());
-                                        let mut failure_proof = None;
-
-                                        for constraint in &constraints_vec {
-                                            let obligation_proof = prove_constraint(constraint, &impl_bindings, context);
-                                            match obligation_proof {
-                                                GenericObligationProof::Conformance(GenericConformanceProof::Proven(ev)) => {
-                                                    nested_evidences.push(NestedGenericEvidence::Conformance(ev));
-                                                }
-                                                GenericObligationProof::Conformance(failing) => {
-                                                    failure_proof = Some(failing);
-                                                    break;
-                                                }
-                                                GenericObligationProof::Equivalent(GenericEquivalenceProof::Proven) => {
-                                                    nested_evidences.push(NestedGenericEvidence::Equivalent);
-                                                }
-                                                GenericObligationProof::Equivalent(failing) => {
-                                                    failure_proof = Some(map_equivalence_proof_to_conformance_proof(failing));
-                                                    break;
-                                                }
-                                                GenericObligationProof::Subtype(outcome) => {
-                                                    if outcome.is_proven() {
-                                                        nested_evidences.push(NestedGenericEvidence::Subtype);
-                                                    } else {
-                                                        failure_proof = Some(map_subtype_outcome_to_conformance_proof(outcome));
-                                                        break;
-                                                    }
-                                                }
-                                            }
-                                        }
+                                        let (nested_evidences, failure_proof) =
+                                            match prove_constraint_conjunction(&constraints_vec, &impl_bindings, context) {
+                                                Ok(evidence) => (evidence, None),
+                                                Err(failure) => (Vec::new(), Some(failure)),
+                                            };
 
                                         if let Some(failing) = failure_proof {
                                             failure_proofs.push(failing);
@@ -1657,7 +1792,7 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                                 context.hierarchy.unwrap(),
                                             );
                                             let store = context.store.as_deref_mut().unwrap();
-                                            let exact_res = crate::impls::resolve_conformance_evidence_with_surfaces(
+                                            let exact_res = crate::impls::resolve_conformance_evidence_with_control(
                                                 index,
                                                 plans,
                                                 surfaces,
@@ -1666,6 +1801,8 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                                 hier,
                                                 target_type,
                                                 &key.trait_ref,
+                                                &mut context.budget, &context.cancellation,
+                                                context.proof_depth_base + context.stack.len() as u64, &mut context.relation_peak_depth, context.preserve_relation_pairs,
                                             );
                                             match exact_res {
                                                 crate::impls::ConformanceResolution::Proven(exact_ev) => {
@@ -1708,44 +1845,29 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                     let mut impl_bindings = TypeSubstitution::new();
                     impl_bindings.bind(rule.target_parameter, target_type);
 
-                    let instantiated_trait_ref = if let Some(store) = context.store.as_deref_mut() {
-                        substitute_trait_ref(&rule.trait_ref, &impl_bindings, store)
-                    } else {
-                        rule.trait_ref.clone()
+                    let Some(store) = context.store.as_deref_mut() else {
+                        failure_proofs.push(GenericConformanceProof::Blocked(BlockReason::SuppressedDependency));
+                        continue;
                     };
+                    let Ok(arguments) = rule.trait_ref.arguments.iter().map(|&argument| impl_bindings.try_apply(store, argument)).collect::<Result<Vec<_>, _>>() else {
+                        failure_proofs.push(GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
+                        continue;
+                    };
+                    let instantiated_trait_ref = TraitRef::new(rule.trait_ref.declaration.clone(), arguments);
 
-                    if instantiated_trait_ref == key.trait_ref {
-                        let constraints_vec = rule.generic_signature.constraints.to_vec();
-                        let mut nested_evidences = Vec::with_capacity(constraints_vec.len());
-                        let mut failure_proof = None;
-
-                        for constraint in &constraints_vec {
-                            let obligation_proof = prove_constraint(constraint, &impl_bindings, context);
-                            match obligation_proof {
-                                GenericObligationProof::Conformance(GenericConformanceProof::Proven(ev)) => {
-                                    nested_evidences.push(NestedGenericEvidence::Conformance(ev));
-                                }
-                                GenericObligationProof::Conformance(failing) => {
-                                    failure_proof = Some(failing);
-                                    break;
-                                }
-                                GenericObligationProof::Equivalent(GenericEquivalenceProof::Proven) => {
-                                    nested_evidences.push(NestedGenericEvidence::Equivalent);
-                                }
-                                GenericObligationProof::Equivalent(failing) => {
-                                    failure_proof = Some(map_equivalence_proof_to_conformance_proof(failing));
-                                    break;
-                                }
-                                GenericObligationProof::Subtype(outcome) => {
-                                    if outcome.is_proven() {
-                                        nested_evidences.push(NestedGenericEvidence::Subtype);
-                                    } else {
-                                        failure_proof = Some(map_subtype_outcome_to_conformance_proof(outcome));
-                                        break;
-                                    }
-                                }
-                            }
+                    if instantiated_trait_ref != key.trait_ref {
+                        if !crate::impls::trait_applications_definitively_distinct(store, &instantiated_trait_ref, &key.trait_ref) {
+                            failure_proofs.push(GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
                         }
+                        continue;
+                    }
+                    {
+                        let constraints_vec = rule.generic_signature.constraints.to_vec();
+                        let (nested_evidences, mut failure_proof) =
+                            match prove_constraint_conjunction(&constraints_vec, &impl_bindings, context) {
+                                Ok(evidence) => (evidence, None),
+                                Err(failure) => (Vec::new(), Some(failure)),
+                            };
 
                         if failure_proof.is_none()
                             && let Some(surface) = surfaces.get(&key.trait_ref.declaration)
@@ -1803,7 +1925,8 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                     if let Some(mode) = mode {
                                         let mut normalized = Vec::with_capacity(raw.len());
                                         let mut norm_ctx = crate::types::ProjectionNormalizationContext::new(mode, &mut context.budget, &context.cancellation)
-                                            .with_current_exact_evidence(target_type, &key.trait_ref, &staged_associated_types);
+                                            .with_current_exact_evidence(target_type, &key.trait_ref, &staged_associated_types)
+                                            .with_proof_depth(context.proof_depth_base + context.stack.len() as u64, context.preserve_relation_pairs);
                                         for constraint in raw {
                                             match crate::impls::normalize_exact_trait_contract_constraint(store, constraint, &mut norm_ctx) {
                                                 Ok(c) => normalized.push(c),
@@ -1818,13 +1941,14 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                                         N::Unknown(reason) => GenericConformanceProof::Unknown(reason),
                                                         N::Recursive => GenericConformanceProof::Blocked(BlockReason::RecursiveFixpoint),
                                                         N::Incomplete => GenericConformanceProof::Incomplete(rule.impl_id.clone()),
-                                                        N::Ambiguous(_) => GenericConformanceProof::Missing,
+                                                        N::Ambiguous(_) => GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceAmbiguous)),
                                                         N::Normalized(_) | N::Symbolic(_) => unreachable!("successful normalization returned as an error"),
                                                     });
                                                     break;
                                                 }
                                             }
                                         }
+                                        context.relation_peak_depth = context.relation_peak_depth.max(norm_ctx.peak_depth);
                                         normalized
                                     } else {
                                         raw
@@ -1845,25 +1969,8 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                 // under this rule's instantiation without
                                 // appending them onto `derived.nested`, which
                                 // strictly mirrors `rule.generic_signature.constraints`.
-                                for constraint in &contract_constraints {
-                                    let obligation_proof = prove_constraint(constraint, &empty_subst, context);
-                                    match obligation_proof {
-                                        GenericObligationProof::Conformance(GenericConformanceProof::Proven(_))
-                                        | GenericObligationProof::Equivalent(GenericEquivalenceProof::Proven) => {}
-                                        GenericObligationProof::Subtype(outcome) if outcome.is_proven() => {}
-                                        GenericObligationProof::Conformance(failing) => {
-                                            failure_proof = Some(failing);
-                                            break;
-                                        }
-                                        GenericObligationProof::Equivalent(failing) => {
-                                            failure_proof = Some(map_equivalence_proof_to_conformance_proof(failing));
-                                            break;
-                                        }
-                                        GenericObligationProof::Subtype(outcome) => {
-                                            failure_proof = Some(map_subtype_outcome_to_conformance_proof(outcome));
-                                            break;
-                                        }
-                                    }
+                                if let Err(failure) = prove_constraint_conjunction(&contract_constraints, &empty_subst, context) {
+                                    failure_proof = Some(failure);
                                 }
                             }
                         }
@@ -1889,53 +1996,85 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
         }
     }
 
-    // 3. Classify candidate successes / coherence / failures
-    if successes.len() == 1 {
-        return GenericConformanceProof::Proven(successes.remove(0));
-    }
-    if successes.len() > 1 {
-        return GenericConformanceProof::CoherenceConflict(conflicting_impls.into_boxed_slice());
-    }
+    classify_conformance_candidates(successes, conflicting_impls, &failure_proofs, &context.cancellation)
+}
 
-    for failure in &failure_proofs {
-        if matches!(failure, GenericConformanceProof::BudgetExceeded(_)) {
-            return failure.clone();
-        }
-    }
-    for failure in &failure_proofs {
-        if matches!(failure, GenericConformanceProof::Cancelled) {
-            return failure.clone();
-        }
-    }
-    for failure in &failure_proofs {
+/// A unique witness requires one success and exclusion of every examined
+/// competitor. This is a selection judgment, not existential disjunction.
+/// An undecided candidate must not be mistaken for an excluded candidate.
+fn classify_conformance_candidates(
+    mut successes: Vec<GenericConformanceEvidence>,
+    conflicting_impls: Vec<ImplId>,
+    failure_proofs: &[GenericConformanceProof],
+    cancellation: &CancellationToken,
+) -> GenericConformanceProof {
+    // Operational failures cannot be discharged by a different candidate.
+    for failure in failure_proofs {
         if matches!(failure, GenericConformanceProof::InternalFailure(_)) {
             return failure.clone();
         }
     }
-    for failure in &failure_proofs {
-        if matches!(failure, GenericConformanceProof::Blocked(_)) {
+    if cancellation.is_cancelled() {
+        return GenericConformanceProof::Cancelled;
+    }
+    for failure in failure_proofs {
+        if matches!(failure, GenericConformanceProof::Cancelled) {
             return failure.clone();
         }
     }
-    for failure in &failure_proofs {
+    for failure in failure_proofs {
+        match failure {
+            GenericConformanceProof::BudgetExceeded(_) => return failure.clone(),
+            GenericConformanceProof::Blocked(BlockReason::BudgetExceeded(report)) => return GenericConformanceProof::BudgetExceeded(report.clone()),
+            _ => {}
+        }
+    }
+
+    // Two admitted witnesses already disprove uniqueness, even if other
+    // candidates have unresolved guards. Preserve explicit conflicts too.
+    if successes.len() > 1 {
+        return GenericConformanceProof::CoherenceConflict(conflicting_impls.into_boxed_slice());
+    }
+    for failure in failure_proofs {
+        if matches!(failure, GenericConformanceProof::CoherenceConflict(_) | GenericConformanceProof::Ambiguous(_)) {
+            return failure.clone();
+        }
+    }
+    let blocked = failure_proofs.iter().filter_map(|failure| match failure {
+        GenericConformanceProof::Blocked(reason) => Some(reason.clone()),
+        _ => None,
+    }).reduce(BlockReason::join);
+    if let Some(reason) = blocked {
+        return GenericConformanceProof::Blocked(reason);
+    }
+    for failure in failure_proofs {
         if matches!(failure, GenericConformanceProof::Dynamic(_)) {
             return failure.clone();
         }
     }
-    for failure in &failure_proofs {
+    for failure in failure_proofs {
         if matches!(failure, GenericConformanceProof::Incomplete(_)) {
             return failure.clone();
         }
     }
-    for failure in &failure_proofs {
+    for failure in failure_proofs {
         if matches!(failure, GenericConformanceProof::Unknown(_)) {
             return failure.clone();
         }
     }
-    GenericConformanceProof::Missing
+    debug_assert!(failure_proofs.iter().all(|failure| matches!(failure, GenericConformanceProof::Missing)));
+    if let Some(evidence) = successes.pop() {
+        GenericConformanceProof::Proven(evidence)
+    } else {
+        GenericConformanceProof::Missing
+    }
 }
 
 /// Recursive conformance proof query evaluated under an explicit session context.
+/// Unlike the subtype memo, Completed retains nonproven outcomes as well.
+/// Goal reads are recorded before memo lookup; lexical assumptions do not
+/// become context-independent proof graph edges.
+/// Architecture: `docs/spec/arch/semantic/foundations/relation-outcomes.md`.
 pub fn prove_conformance_with_context(key: &GenericConformanceKey, context: &mut ConformanceProofContext) -> GenericConformanceProof {
     // A canonical Self type is the store representation of the same
     // owner-relative identity used by lexical assumptions. Normalize only
@@ -1978,6 +2117,14 @@ pub fn prove_conformance_with_context(key: &GenericConformanceKey, context: &mut
         return GenericConformanceProof::Cancelled;
     }
 
+    let depth = context.proof_depth_base + context.stack.len() as u64;
+    if depth > u64::from(context.budget.max_type_depth) {
+        return GenericConformanceProof::BudgetExceeded(BudgetReport::new(
+            crate::types::outcome::BudgetKind::TypeDepth, context.budget.max_type_depth.into(), depth,
+        ));
+    }
+    context.relation_peak_depth = context.relation_peak_depth.max(depth as u16);
+
     if let Some(state) = context.memo.get(key) {
         match state {
             ProofMemoState::Visiting => return GenericConformanceProof::Blocked(BlockReason::RecursiveFixpoint),
@@ -1999,7 +2146,17 @@ pub fn prove_conformance_with_context(key: &GenericConformanceKey, context: &mut
     if matches!(&proof, GenericConformanceProof::Proven(GenericConformanceEvidence::Derived(_))) {
         telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::GenericConformanceDerivedProofs, 1);
     }
-    context.memo.insert(key.clone(), ProofMemoState::Completed(proof.clone()));
+    // Operational outcomes describe this execution, not reusable propositions.
+    let proof = if context.cancellation.is_cancelled() && !matches!(proof, GenericConformanceProof::InternalFailure(_)) {
+        GenericConformanceProof::Cancelled
+    } else {
+        proof
+    };
+    if matches!(proof, GenericConformanceProof::Cancelled | GenericConformanceProof::BudgetExceeded(_) | GenericConformanceProof::InternalFailure(_)) {
+        context.memo.remove(key);
+    } else {
+        context.memo.insert(key.clone(), ProofMemoState::Completed(proof.clone()));
+    }
     proof
 }
 
@@ -2076,6 +2233,260 @@ mod refinement_tests {
 
     fn declaration(name: &str) -> DeclarationId {
         DeclarationId::new(ModuleId::universe_root(), name.into())
+    }
+
+    #[test]
+    fn proof_obligation_identity_shortcuts_respect_inherited_depth_and_cancellation() {
+        use crate::types::outcome::BudgetKind;
+        let mut store = TypeStore::new();
+        let ty = store.nominal(declaration("ProofIdentity"));
+        let term = TypeTerm::Canonical(ty);
+        let constraint = GenericConstraint::Equivalent { left: term.clone(), right: term };
+        let cancel = CancellationToken::new();
+        let budget = QueryBudget { max_type_depth: 1, ..QueryBudget::default() };
+        let mut context = ConformanceProofContext::new(None, None, None, None, None, None, Some(&mut store))
+            .with_budget_and_cancellation(budget, cancel.clone()).with_proof_depth(2, false);
+        assert_eq!(prove_constraint(&constraint, &TypeSubstitution::new(), &mut context),
+            GenericObligationProof::Equivalent(GenericEquivalenceProof::BudgetExceeded(BudgetReport::new(BudgetKind::TypeDepth, 1, 2))));
+        cancel.cancel();
+        assert_eq!(prove_constraint(&constraint, &TypeSubstitution::new(), &mut context),
+            GenericObligationProof::Equivalent(GenericEquivalenceProof::Cancelled));
+        assert_eq!(context.budget.steps_taken, 0);
+    }
+
+    #[test]
+    fn nested_proof_subtype_obligation_cannot_reset_enclosing_pair_budget() {
+        use crate::types::outcome::BudgetKind;
+        let mut store = TypeStore::new();
+        let mut hierarchy = crate::types::relation::MapTypeHierarchy::new();
+        let child = declaration("NestedChild");
+        let parent = declaration("NestedParent");
+        hierarchy.insert(child.clone(), parent.clone());
+        let sub = store.nominal(child);
+        let sup = store.nominal(parent);
+        let constraint = GenericConstraint::Subtype {
+            lower: TypeTerm::Canonical(sub), upper: TypeTerm::Canonical(sup),
+        };
+        let mut budget = QueryBudget { max_relation_pairs: 1, ..QueryBudget::default() };
+        budget.charge_pair().unwrap();
+        let mut context = ConformanceProofContext::new(None, None, None, None, None, Some(&hierarchy), Some(&mut store))
+            .with_budget_and_cancellation(budget, CancellationToken::new())
+            .with_enclosing_relation_depth(1);
+        assert_eq!(
+            prove_constraint(&constraint, &TypeSubstitution::new(), &mut context),
+            GenericObligationProof::Subtype(RelationOutcome::BudgetExceeded(BudgetReport::new(BudgetKind::RelationPairs, 1, 2))),
+        );
+        assert_eq!(context.budget.pairs_checked, 2);
+        context.budget.max_relation_pairs = 3;
+        assert!(prove_constraint(&constraint, &TypeSubstitution::new(), &mut context).is_proven());
+        assert_eq!(context.budget.pairs_checked, 3);
+        assert_eq!(context.relation_peak_depth, 1);
+    }
+
+    #[test]
+    fn constraint_conjunction_preserves_decisive_failure_and_operational_stops() {
+        use crate::types::outcome::BudgetKind;
+        use crate::types::relation::MapTypeHierarchy;
+        let mut store = TypeStore::new();
+        let actual = store.nominal(declaration("GuardActual"));
+        let expected = store.nominal(declaration("GuardExpected"));
+        let open = GenericConstraint::Subtype {
+            lower: TypeTerm::Infer(crate::types::id::InferVarId(1)),
+            upper: TypeTerm::Infer(crate::types::id::InferVarId(2)),
+        };
+        let negative = GenericConstraint::Subtype { lower: TypeTerm::Canonical(actual), upper: TypeTerm::Canonical(expected) };
+        let positive = GenericConstraint::Subtype { lower: TypeTerm::Canonical(actual), upper: TypeTerm::Canonical(actual) };
+        let hierarchy = MapTypeHierarchy::new();
+        let mut run = |constraints: &[GenericConstraint], budget| {
+            let mut context = ConformanceProofContext::new(None, None, None, None, None, Some(&hierarchy), Some(&mut store))
+                .with_budget_and_cancellation(budget, CancellationToken::new());
+            prove_constraint_conjunction(constraints, &TypeSubstitution::new(), &mut context)
+        };
+        for constraints in [vec![open.clone(), negative.clone()], vec![negative.clone(), open.clone()]] {
+            assert_eq!(run(&constraints, QueryBudget::default()), Err(GenericConformanceProof::Missing));
+        }
+        assert!(matches!(run(&[open.clone(), positive.clone()], QueryBudget::default()), Err(GenericConformanceProof::Blocked(_))));
+        assert_eq!(run(&[open, negative], QueryBudget::new(0)),
+            Err(GenericConformanceProof::BudgetExceeded(BudgetReport::new(BudgetKind::Steps, 0, 1))));
+        assert_eq!(run(&[positive.clone(), positive], QueryBudget::default()), Ok(vec![NestedGenericEvidence::Subtype, NestedGenericEvidence::Subtype]));
+    }
+
+    #[test]
+    fn nominal_negative_requires_present_and_empty_discovery_providers() {
+        let mut store = TypeStore::new();
+        let ty = store.nominal(declaration("DiscoverySubject"));
+        let trait_decl = declaration("DiscoveryTrait");
+        let key = GenericConformanceKey::new(TypeTerm::Canonical(ty), TraitRef::new(trait_decl.clone(), vec![]));
+        let mut surfaces = TraitSurfaceTable::new();
+        surfaces.insert(Arc::new(TraitSurface::new(trait_decl, None)));
+        let index = ConformanceIndex::new();
+        let plans = crate::impls::ConformanceWitnessPlans::default();
+        let rules = crate::derived_conformance::DerivedConformanceRuleIndex::new();
+        let declarations = DeclarationTypeTable::new();
+        let hierarchy = crate::types::relation::MapTypeHierarchy::new();
+        let blocked = GenericConformanceProof::Blocked(BlockReason::SuppressedDependency);
+        let mut run = |index, surfaces, rules| {
+            let mut context = ConformanceProofContext::new(None, index, Some(&plans), surfaces, Some(&declarations), Some(&hierarchy), Some(&mut store))
+                .with_derived_rules(rules);
+            prove_conformance_with_context(&key, &mut context)
+        };
+        assert_eq!(run(Some(&index), Some(&surfaces), Some(&rules)), GenericConformanceProof::Missing);
+        assert_eq!(run(None, Some(&surfaces), Some(&rules)), blocked);
+        assert_eq!(run(Some(&index), None, Some(&rules)), blocked);
+        assert_eq!(run(Some(&index), Some(&surfaces), None), blocked);
+    }
+
+    #[test]
+    fn directional_discovery_unresolved_trait_argument_cannot_publish_missing() {
+        use crate::identity::{ConformanceHeadId, ImplId, ImplLocalId};
+        use crate::impls::{ConformanceContribution, ConformanceTarget};
+        use crate::types::parameter::GenericSignature;
+
+        let mut store = TypeStore::new();
+        let target_decl = declaration("DirectionalTarget");
+        let target = store.nominal(target_decl.clone());
+        let a = store.nominal(declaration("DirectionalA"));
+        let b = store.nominal(declaration("DirectionalB"));
+        let open = parameter(&mut store, "DirectionalOpen", 0);
+        let trait_decl = declaration("DirectionalTrait");
+        let owner = TypeParameterOwner::Declaration(trait_decl.clone());
+        let parameters: Vec<_> = (0..2).map(|index| store.intern_type_parameter(TypeParameterData::new(owner.clone(), index, format!("T{index}"), KindId::TYPE))).collect();
+        let mut surfaces = TraitSurfaceTable::new();
+        surfaces.insert(Arc::new(TraitSurface::new(trait_decl.clone(), Some(GenericSignature::new(owner, parameters.into_boxed_slice())))));
+        let module = ModuleId::universe_root();
+        let impl_id = ImplId::new(module.clone(), ImplLocalId(74));
+        let mut index = ConformanceIndex::new();
+        index.insert(ConformanceContribution {
+            head_id: ConformanceHeadId::new(impl_id.clone(), 0),
+            impl_id,
+            source_module: module.clone(),
+            trait_ref: TraitRef::new(trait_decl.clone(), vec![a, a]),
+            target: ConformanceTarget::Declaration(target_decl),
+            target_head: target,
+            generic_signature: None,
+            authorized: true,
+            eligible: true,
+            source: SemanticSourceSpan::new(module, SourceRange::default()),
+            diagnostics: Box::new([]),
+        });
+        let plans = crate::impls::ConformanceWitnessPlans::default();
+        let rules = crate::derived_conformance::DerivedConformanceRuleIndex::new();
+        let declarations = DeclarationTypeTable::new();
+        let hierarchy = crate::types::relation::MapTypeHierarchy::new();
+        let mut context = ConformanceProofContext::new(None, Some(&index), Some(&plans), Some(&surfaces), Some(&declarations), Some(&hierarchy), Some(&mut store))
+            .with_derived_rules(Some(&rules));
+        let key = |args| GenericConformanceKey::new(TypeTerm::Canonical(target), TraitRef::new(trait_decl.clone(), args));
+        let blocked = GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked));
+        assert_eq!(prove_conformance_with_context(&key(vec![open, a]), &mut context), blocked);
+        assert_eq!(prove_conformance_with_context(&key(vec![open, b]), &mut context), GenericConformanceProof::Missing);
+        assert_eq!(prove_conformance_with_context(&key(vec![b, open]), &mut context), GenericConformanceProof::Missing);
+    }
+
+    #[test]
+    fn unresolved_inherited_candidate_is_not_absence_but_unrelated_head_is_excluded() {
+        use crate::identity::{ConformanceHeadId, ImplId, ImplLocalId};
+        use crate::impls::{ConformanceContribution, ConformanceTarget};
+        use crate::types::parameter::GenericSignature;
+        let mut store = TypeStore::new();
+        let target_decl = declaration("DiscoveryTarget");
+        let target = store.nominal(target_decl.clone());
+        let parent = declaration("DiscoveryParent");
+        let child = declaration("DiscoveryChild");
+        let unrelated = declaration("DiscoveryUnrelated");
+        let parent_ref = TraitRef::new(parent.clone(), vec![]);
+        let unrelated_ref = TraitRef::new(unrelated.clone(), vec![]);
+        let child_owner = TypeParameterOwner::Declaration(child.clone());
+        let child_param = store.intern_type_parameter(TypeParameterData::new(child_owner.clone(), 0, "T", KindId::TYPE));
+        let mut child_surface = TraitSurface::new(child.clone(), Some(GenericSignature::new(child_owner, Box::new([child_param]))));
+        child_surface.direct_supertraits = Box::new([parent_ref.clone()]);
+        let mut surfaces = TraitSurfaceTable::new();
+        surfaces.insert(Arc::new(TraitSurface::new(parent, None)));
+        surfaces.insert(Arc::new(TraitSurface::new(unrelated, None)));
+        surfaces.insert(Arc::new(child_surface));
+        let module = ModuleId::universe_root();
+        let impl_id = ImplId::new(module.clone(), ImplLocalId(73));
+        let impl_owner = TypeParameterOwner::Impl(impl_id.clone());
+        let impl_param = store.intern_type_parameter(TypeParameterData::new(impl_owner.clone(), 0, "T", KindId::TYPE));
+        let param_form = store.parameter_form(impl_param);
+        let child_ref = TraitRef::new(child, vec![param_form]);
+        let mut index = ConformanceIndex::new();
+        index.insert(ConformanceContribution {
+            head_id: ConformanceHeadId::new(impl_id.clone(), 0),
+            impl_id,
+            source_module: module.clone(),
+            trait_ref: child_ref.clone(),
+            target: ConformanceTarget::Declaration(target_decl),
+            target_head: target,
+            generic_signature: Some(GenericSignature::new(impl_owner, Box::new([impl_param]))),
+            authorized: true,
+            eligible: true,
+            source: SemanticSourceSpan::new(module, SourceRange::default()),
+            diagnostics: Box::new([]),
+        });
+        let discovery = index.query_target_observed(&mut store, target, None);
+        assert!(discovery.matches.is_empty());
+        assert_eq!(discovery.unresolved, vec![child_ref]);
+        let plans = crate::impls::ConformanceWitnessPlans::default();
+        let rules = crate::derived_conformance::DerivedConformanceRuleIndex::new();
+        let declarations = DeclarationTypeTable::new();
+        let hierarchy = crate::types::relation::MapTypeHierarchy::new();
+        let mut context = ConformanceProofContext::new(None, Some(&index), Some(&plans), Some(&surfaces), Some(&declarations), Some(&hierarchy), Some(&mut store))
+            .with_derived_rules(Some(&rules));
+        let goal = |trait_ref| GenericConformanceKey::new(TypeTerm::Canonical(target), trait_ref);
+        assert_eq!(prove_conformance_with_context(&goal(parent_ref), &mut context),
+            GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
+        assert_eq!(prove_conformance_with_context(&goal(unrelated_ref), &mut context), GenericConformanceProof::Missing);
+    }
+
+    #[test]
+    fn candidate_selection_requires_definitive_exclusion_and_preserves_terminals() {
+        use crate::identity::ImplLocalId;
+        use crate::types::outcome::BudgetKind;
+        let mut store = TypeStore::new();
+        let ty = store.nominal(declaration("SelectionSubject"));
+        let key = GenericConformanceKey::new(TypeTerm::Canonical(ty), TraitRef::new(declaration("SelectionTrait"), vec![]));
+        let evidence = GenericConformanceEvidence::Assumed(AssumedConformanceEvidence {
+            key,
+            origin: AssumedConformanceOrigin::GenericParameter { owner: TypeParameterOwner::Declaration(declaration("SelectionOwner")) },
+        });
+        let ids = vec![ImplId::new(ModuleId::universe_root(), ImplLocalId(0)), ImplId::new(ModuleId::universe_root(), ImplLocalId(1))];
+        let active = CancellationToken::new();
+        use GenericConformanceProof as P;
+        let run = |failures: &[P]| classify_conformance_candidates(vec![evidence.clone()], ids[..1].to_vec(), failures, &active);
+        assert_eq!(run(&[P::Missing]), P::Proven(evidence.clone()));
+        for failure in [
+            P::Blocked(BlockReason::RecursiveFixpoint),
+            P::Unknown(UnknownReason::InferenceBlocked),
+            P::Dynamic(DynamicBoundaryObligation { reason: "runtime".into() }),
+            P::Incomplete(ids[1].clone()),
+            P::Ambiguous(Box::new([evidence.clone()])),
+            P::CoherenceConflict(ids.clone().into_boxed_slice()),
+            P::Cancelled,
+            P::BudgetExceeded(BudgetReport::new(BudgetKind::Steps, 1, 2)),
+            P::InternalFailure("invariant".into()),
+        ] {
+            assert_eq!(run(&[P::Missing, failure.clone()]), failure);
+        }
+        assert_eq!(classify_conformance_candidates(vec![evidence.clone(), evidence.clone()], ids.clone(), &[P::Blocked(BlockReason::RecursiveFixpoint)], &active),
+            P::CoherenceConflict(ids.into_boxed_slice()));
+        assert_eq!(map_equivalence_proof_to_conformance_proof(GenericEquivalenceProof::NotProven),
+            P::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
+        assert_eq!(map_equivalence_proof_to_conformance_proof(GenericEquivalenceProof::Ambiguous),
+            P::Blocked(BlockReason::UnknownType(UnknownReason::InferenceAmbiguous)));
+    }
+
+    #[test]
+    fn noncanonical_subtype_obligation_and_legacy_failure_remain_blocked() {
+        let mut context = ConformanceProofContext::new(None, None, None, None, None, None, None);
+        let constraint = GenericConstraint::Subtype {
+            lower: TypeTerm::Infer(crate::types::id::InferVarId(1)),
+            upper: TypeTerm::Infer(crate::types::id::InferVarId(2)),
+        };
+        let result = prove_constraint(&constraint, &TypeSubstitution::new(), &mut context);
+        assert!(matches!(result, GenericObligationProof::Subtype(RelationOutcome::Blocked(_))), "{result:?}");
+        let failure = crate::types::outcome::RelationFailure::Custom("unresolved".into());
+        assert_eq!(map_subtype_outcome_to_conformance_proof(RelationOutcome::Refuted(failure)),
+            GenericConformanceProof::Blocked(BlockReason::OpaqueNative("unresolved".into())));
     }
 
     #[test]
@@ -2670,14 +3081,14 @@ mod refinement_tests {
         ] {
             assert_eq!(
                 prove(&changed_subject, &trait_ref, &environment, &surfaces, &mut store),
-                GenericConformanceProof::Missing,
+                GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::UnderconstrainedTypeVariable)),
                 "receiver assumption must not cross owner, side, or role: {changed_subject:?}"
             );
         }
         let other_trait = TraitRef::new(declaration("OtherTrait"), Vec::<TypeId>::new());
         assert_eq!(
             prove(&symbolic_subject, &other_trait, &environment, &surfaces, &mut store),
-            GenericConformanceProof::Missing,
+            GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::UnderconstrainedTypeVariable)),
             "receiver assumption must preserve exact trait identity"
         );
     }

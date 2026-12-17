@@ -1240,7 +1240,32 @@ fn normalize_exact_requirement_signature(
     trait_surfaces: &TraitSurfaceTable,
     declarations: &DeclarationTypeTable,
     hierarchy: &dyn TypeHierarchy,
+    signature: CallableSemanticSignature,
+) -> Result<CallableSemanticSignature, crate::types::ProjectionNormalizationResult> {
+    let mut budget = QueryBudget::default();
+    let cancellation = CancellationToken::new();
+    normalize_exact_requirement_signature_with_control(
+        store, trait_ref, target, associated_types, index, plans, trait_surfaces,
+        declarations, hierarchy, signature, &mut budget, &cancellation, 0, &mut 0, false,
+    )
+}
+
+fn normalize_exact_requirement_signature_with_control(
+    store: &mut TypeStore,
+    trait_ref: &TraitRef,
+    target: TypeId,
+    associated_types: &AnalysisMap<crate::traits::AssociatedTypeRequirementId, ExactAssociatedTypeBinding>,
+    index: &ConformanceIndex,
+    plans: &ConformanceWitnessPlans,
+    trait_surfaces: &TraitSurfaceTable,
+    declarations: &DeclarationTypeTable,
+    hierarchy: &dyn TypeHierarchy,
     mut signature: CallableSemanticSignature,
+    budget: &mut QueryBudget,
+    cancellation: &CancellationToken,
+    depth: u64,
+    peak: &mut u16,
+    preserve_relation_pairs: bool,
 ) -> Result<CallableSemanticSignature, crate::types::ProjectionNormalizationResult> {
     // An exact receiver does not instantiate the method's own quantifiers.
     // Keep their projection bounds available while specializing the signature.
@@ -1256,7 +1281,7 @@ fn normalize_exact_requirement_signature(
                 format!("generic requirement evidence construction failed: {error:?}").into_boxed_str(),
             )
         })?;
-    let normalize = |store: &mut TypeStore, ty| {
+    let mut normalize = |store: &mut TypeStore, ty| {
         let mode = match &method_evidence {
             Some(evidence) => crate::types::ProjectionNormalizationMode::Generic {
                 evidence,
@@ -1276,11 +1301,12 @@ fn normalize_exact_requirement_signature(
                 hierarchy,
             },
         };
-        let mut budget = QueryBudget::default();
-        let cancel = CancellationToken::new();
-        let mut context =
-            crate::types::ProjectionNormalizationContext::new(mode, &mut budget, &cancel).with_current_exact_evidence(target, trait_ref, associated_types);
-        match crate::types::normalize_type(store, ty, &mut context) {
+        let mut context = crate::types::ProjectionNormalizationContext::new(mode, budget, cancellation)
+            .with_current_exact_evidence(target, trait_ref, associated_types)
+            .with_proof_depth(depth, preserve_relation_pairs);
+        let result = crate::types::normalize_type(store, ty, &mut context);
+        *peak = (*peak).max(context.peak_depth);
+        match result {
             crate::types::ProjectionNormalizationResult::Normalized(normalized) | crate::types::ProjectionNormalizationResult::Symbolic(normalized) => {
                 Ok(normalized)
             }
@@ -1460,6 +1486,16 @@ pub struct ConformanceHeadMatch {
     pub impl_bindings: HashMap<TypeParameterId, TypeId>,
 }
 
+/// Discovery is not a proof. A matching source whose exact application
+/// cannot be formed remains a possible competitor, rather than disappearing
+/// from the candidate set. Retain its trait application for relevance checks
+/// during inherited-conformance discovery.
+#[derive(Debug, Default)]
+pub(crate) struct ConformanceDiscovery {
+    pub(crate) matches: Vec<ConformanceHeadMatch>,
+    pub(crate) unresolved: Vec<TraitRef>,
+}
+
 /// Source-level selection of one trait requirement. These templates retain
 /// source identities and are specialized only when an exact head is queried.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -1631,7 +1667,7 @@ fn witness_parameter_contract(
 }
 
 fn witness_relation_result(outcome: RelationOutcome) -> Result<(), WitnessCompatibility> {
-    match outcome {
+    match outcome.normalize_refutation() {
         RelationOutcome::Proven { .. } => Ok(()),
         RelationOutcome::Refuted(failure) => Err(WitnessCompatibility::Incompatible(WitnessMismatch {
             reason: format!("type relation refuted: {failure:?}").into_boxed_str(),
@@ -1704,7 +1740,7 @@ fn generic_constraint_exact(left: &crate::types::parameter::GenericConstraint, r
 }
 
 fn constraint_subtype_relation(store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, lower: TypeId, upper: TypeId) -> Result<bool, WitnessCompatibility> {
-    match check_subtype_bounded(store, hierarchy, lower, upper, &mut QueryBudget::default(), &CancellationToken::default()) {
+    match check_subtype_bounded(store, hierarchy, lower, upper, &mut QueryBudget::default(), &CancellationToken::default()).normalize_refutation() {
         RelationOutcome::Proven { .. } => Ok(true),
         RelationOutcome::Refuted(_) => Ok(false),
         outcome => Err(witness_relation_result(outcome).expect_err("non-terminal relation outcome must be proven or refuted")),
@@ -2955,6 +2991,65 @@ pub(crate) fn normalize_exact_trait_contract_constraint(
     }
 }
 
+/// Reduces raw exact witness candidates without treating an unresolved
+/// competitor as excluded. This mirrors the generic proof selection order,
+/// but does not discharge conditional guards or trait-header contracts.
+fn classify_raw_conformance_candidates(
+    mut successes: Vec<Arc<ConformanceEvidence>>,
+    failures: Vec<ConformanceResolution>,
+) -> ConformanceResolution {
+    use ConformanceResolution as R;
+    for failure in &failures {
+        if matches!(failure, R::InternalFailure(_)) {
+            return failure.clone();
+        }
+    }
+    for failure in &failures {
+        if matches!(failure, R::Cancelled) {
+            return failure.clone();
+        }
+    }
+    for failure in &failures {
+        match failure {
+            R::BudgetExceeded(report) | R::Blocked(BlockReason::BudgetExceeded(report)) => return R::BudgetExceeded(report.clone()),
+            _ => {}
+        }
+    }
+    if successes.len() > 1 {
+        let implementations = successes.iter().map(|evidence| evidence.source_impl.clone())
+            .collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>().into_boxed_slice();
+        return R::CoherenceConflict(implementations);
+    }
+    for failure in &failures {
+        if matches!(failure, R::CoherenceConflict(_)) {
+            return failure.clone();
+        }
+    }
+    if let Some(reason) = failures.iter().filter_map(|failure| match failure {
+        R::Blocked(reason) => Some(reason.clone()),
+        _ => None,
+    }).reduce(BlockReason::join) {
+        return R::Blocked(reason);
+    }
+    for failure in &failures {
+        if matches!(failure, R::Dynamic(_)) {
+            return failure.clone();
+        }
+    }
+    for failure in &failures {
+        if matches!(failure, R::Incomplete(_) | R::InvalidSource(_)) {
+            return failure.clone();
+        }
+    }
+    for failure in &failures {
+        if matches!(failure, R::Unknown(_)) {
+            return failure.clone();
+        }
+    }
+    debug_assert!(failures.iter().all(|failure| matches!(failure, R::NotDeclared)));
+    successes.pop().map_or(R::NotDeclared, R::Proven)
+}
+
 /// Instantiates a complete source plan for one exact P1 head match without
 /// repeating witness/default selection.
 pub fn resolve_conformance_evidence(
@@ -2985,6 +3080,69 @@ pub fn resolve_conformance_evidence_with_surfaces(
     target: TypeId,
     trait_ref: &TraitRef,
 ) -> ConformanceResolution {
+    let mut budget = QueryBudget::default();
+    let cancellation = CancellationToken::new();
+    resolve_conformance_evidence_with_control(
+        index, plans, trait_surfaces, declarations, store, hierarchy, target, trait_ref,
+        &mut budget, &cancellation, 0, &mut 0, false,
+    )
+}
+
+/// Resolves one exact witness within the invoking proof/normalization scope.
+/// Depth is the absolute entry coordinate; the caller retains all counters.
+pub(crate) fn resolve_conformance_evidence_with_control(
+    index: &ConformanceIndex,
+    plans: &ConformanceWitnessPlans,
+    trait_surfaces: &TraitSurfaceTable,
+    declarations: &DeclarationTypeTable,
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    target: TypeId,
+    trait_ref: &TraitRef,
+    budget: &mut QueryBudget,
+    cancellation: &CancellationToken,
+    depth: u64,
+    peak: &mut u16,
+    preserve_relation_pairs: bool,
+) -> ConformanceResolution {
+    if cancellation.is_cancelled() {
+        return ConformanceResolution::Cancelled;
+    }
+    if depth > u64::from(budget.max_type_depth) {
+        return ConformanceResolution::BudgetExceeded(BudgetReport::new(
+            crate::types::outcome::BudgetKind::TypeDepth, budget.max_type_depth.into(), depth,
+        ));
+    }
+    *peak = (*peak).max(depth as u16);
+    if let Err(report) = budget.charge_step() {
+        return ConformanceResolution::BudgetExceeded(report);
+    }
+    let result = resolve_conformance_evidence_inner(
+        index, plans, trait_surfaces, declarations, store, hierarchy, target, trait_ref,
+        budget, cancellation, depth, peak, preserve_relation_pairs,
+    );
+    if cancellation.is_cancelled() && !matches!(result, ConformanceResolution::InternalFailure(_)) {
+        ConformanceResolution::Cancelled
+    } else {
+        result
+    }
+}
+
+fn resolve_conformance_evidence_inner(
+    index: &ConformanceIndex,
+    plans: &ConformanceWitnessPlans,
+    trait_surfaces: &TraitSurfaceTable,
+    declarations: &DeclarationTypeTable,
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    target: TypeId,
+    trait_ref: &TraitRef,
+    budget: &mut QueryBudget,
+    cancellation: &CancellationToken,
+    depth: u64,
+    peak: &mut u16,
+    preserve_relation_pairs: bool,
+) -> ConformanceResolution {
     let Some(trait_surface) = trait_surfaces.get(&trait_ref.declaration) else {
         return ConformanceResolution::InternalFailure("trait surface is unavailable for conformance evidence".into());
     };
@@ -2996,41 +3154,74 @@ pub fn resolve_conformance_evidence_with_surfaces(
         for (&parameter, &argument) in signature.parameters.iter().zip(trait_ref.arguments.iter()) {
             substitution.bind_classified_term(store, parameter, argument);
         }
-        match crate::types::fits::value_bindings_fit(store, hierarchy, &signature.parameters, &substitution) {
-            crate::types::fits::Fit::Yes => {}
-            crate::types::fits::Fit::No(_) => return ConformanceResolution::NotDeclared,
-            crate::types::fits::Fit::Unknown => return ConformanceResolution::Unknown(UnknownReason::UnderconstrainedTypeVariable),
+        use crate::types::fits::{Fit, FitStop, value_bindings_fit_with_control};
+        match value_bindings_fit_with_control(
+            store, hierarchy, &signature.parameters, &substitution, budget, cancellation,
+            depth + 1, peak, preserve_relation_pairs,
+        ) {
+            Ok(Fit::Yes) => {}
+            Ok(Fit::No(_)) => return ConformanceResolution::NotDeclared,
+            Ok(Fit::Unknown) => return ConformanceResolution::Unknown(UnknownReason::UnderconstrainedTypeVariable),
+            Err(FitStop::Cancelled) => return ConformanceResolution::Cancelled,
+            Err(FitStop::BudgetExceeded(report)) => return ConformanceResolution::BudgetExceeded(report),
+            Err(FitStop::InternalFailure(message)) => return ConformanceResolution::InternalFailure(message.into_boxed_str()),
         }
     }
-    let matches = index.query_exact(store, target, trait_ref);
-    if let Some(incomplete) = matches.iter().find(|head| !index.unbound_impl_parameters(head).is_empty()) {
-        return ConformanceResolution::InternalFailure(
-            format!("conformance head {:?} matched without binding every impl parameter", incomplete.head_id).into(),
-        );
-    }
+    let discovery = index.query_exact_observed(store, target, trait_ref, None);
+    let exact_unresolved = !discovery.unresolved.is_empty();
+    let matches = discovery.matches;
+    let unresolved_match = || ConformanceResolution::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked));
     if matches.is_empty() {
-        let candidate_heads = index.query_target(store, target);
+        // Inheritance is a fallback only after the direct bucket is excluded.
+        // A possibly applicable direct head has not authorized that fallback.
+        if exact_unresolved {
+            return unresolved_match();
+        }
+        let discovery = index.query_target_observed(store, target, None);
         let mut derived = Vec::new();
-        let mut unresolved = None;
-        for head in candidate_heads {
+        let mut failures = Vec::new();
+        for unresolved in discovery.unresolved {
+            if cancellation.is_cancelled() {
+                return ConformanceResolution::Cancelled;
+            }
+            if unresolved.declaration == trait_ref.declaration {
+                continue;
+            }
+            match crate::traits::instantiated_supertrait_closure(trait_surfaces, &unresolved, store) {
+                Some(closure) if closure.iter().all(|parent| trait_applications_definitively_distinct(store, parent, trait_ref)) => {}
+                Some(_) => failures.push(unresolved_match()),
+                None => failures.push(ConformanceResolution::Blocked(BlockReason::SuppressedDependency)),
+            }
+        }
+        for head in discovery.matches {
+            if cancellation.is_cancelled() {
+                return ConformanceResolution::Cancelled;
+            }
             if head.exact_trait_ref.declaration == trait_ref.declaration {
                 continue;
             }
             let Some(implied) = crate::traits::instantiated_supertrait_closure(trait_surfaces, &head.exact_trait_ref, store) else {
+                failures.push(ConformanceResolution::Blocked(BlockReason::SuppressedDependency));
                 continue;
             };
-            if !implied.iter().any(|supertrait| supertrait == trait_ref) {
+            if !implied.contains(trait_ref) {
+                if implied.iter().any(|parent| !trait_applications_definitively_distinct(store, parent, trait_ref)) {
+                    failures.push(unresolved_match());
+                }
                 continue;
             }
 
-            match resolve_conformance_evidence_with_surfaces(index, plans, trait_surfaces, declarations, store, hierarchy, target, &head.exact_trait_ref) {
+            match resolve_conformance_evidence_with_control(
+                index, plans, trait_surfaces, declarations, store, hierarchy, target,
+                &head.exact_trait_ref, budget, cancellation, depth + 1, peak, preserve_relation_pairs,
+            ) {
                 ConformanceResolution::Proven(child_evidence) => {
                     let parent_environment = conformance_environment(store, Some(declarations), trait_surface, trait_ref, target, &head.impl_bindings);
                     let parent_views = trait_surface.instantiate(store, &parent_environment);
                     let mut parent_requirements = BTreeMap::new();
                     for requirement in trait_surface.members.keys() {
                         let Some(selection) = child_evidence.requirements.get(requirement) else {
-                            unresolved = Some(ConformanceResolution::Incomplete(child_evidence.source_impl.clone()));
+                            failures.push(ConformanceResolution::Incomplete(child_evidence.source_impl.clone()));
                             parent_requirements.clear();
                             break;
                         };
@@ -3043,7 +3234,7 @@ pub fn resolve_conformance_evidence_with_surfaces(
                     let mut parent_associated_types = BTreeMap::new();
                     for requirement in trait_surface.associated_types.keys() {
                         let Some(binding) = child_evidence.associated_types.get(requirement) else {
-                            unresolved = Some(ConformanceResolution::Incomplete(child_evidence.source_impl.clone()));
+                            failures.push(ConformanceResolution::Incomplete(child_evidence.source_impl.clone()));
                             parent_associated_types.clear();
                             break;
                         };
@@ -3095,32 +3286,51 @@ pub fn resolve_conformance_evidence_with_surfaces(
                     derived.push(parent_evidence);
                 }
                 ConformanceResolution::NotDeclared => {}
-                conflict @ ConformanceResolution::CoherenceConflict(_) => return conflict,
-                other => unresolved = Some(other),
+                terminal @ (ConformanceResolution::Cancelled
+                | ConformanceResolution::BudgetExceeded(_) | ConformanceResolution::InternalFailure(_)) => return terminal,
+                other => failures.push(other),
             }
         }
-        if derived.len() == 1 {
-            return ConformanceResolution::Proven(derived.pop().expect("one derived conformance"));
-        }
-        if derived.len() > 1 {
-            let implementations = derived
-                .into_iter()
-                .map(|evidence| evidence.source_impl.clone())
-                .collect::<BTreeSet<_>>()
-                .into_iter()
-                .collect::<Vec<_>>()
-                .into_boxed_slice();
-            return ConformanceResolution::CoherenceConflict(implementations);
-        }
-        if let Some(unresolved) = unresolved {
-            return unresolved;
-        }
-        return ConformanceResolution::NotDeclared;
+        return classify_raw_conformance_candidates(derived, failures);
     }
     if matches.len() > 1 {
         return ConformanceResolution::CoherenceConflict(matches.into_iter().map(|item| item.impl_id).collect::<Vec<_>>().into_boxed_slice());
     }
-    let head = &matches[0];
+    let result = instantiate_exact_conformance_head(
+        index, plans, trait_surfaces, trait_surface, declarations, store, hierarchy,
+        target, trait_ref, &matches[0], budget, cancellation, depth, peak, preserve_relation_pairs,
+    );
+    if !exact_unresolved {
+        return result;
+    }
+    // Do not discard operational or coherence failures from the matched
+    // candidate merely because another head could not be instantiated.
+    match result {
+        ConformanceResolution::Proven(evidence) => classify_raw_conformance_candidates(vec![evidence], vec![unresolved_match()]),
+        other => classify_raw_conformance_candidates(Vec::new(), vec![unresolved_match(), other]),
+    }
+}
+
+/// Instantiates a selected source head without redoing candidate selection.
+/// This is raw witness formation, not a completed generic conformance proof.
+#[allow(clippy::too_many_arguments)]
+fn instantiate_exact_conformance_head(
+    index: &ConformanceIndex,
+    plans: &ConformanceWitnessPlans,
+    trait_surfaces: &TraitSurfaceTable,
+    trait_surface: &TraitSurface,
+    declarations: &DeclarationTypeTable,
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    target: TypeId,
+    trait_ref: &TraitRef,
+    head: &ConformanceHeadMatch,
+    budget: &mut QueryBudget,
+    cancellation: &CancellationToken,
+    depth: u64,
+    peak: &mut u16,
+    preserve_relation_pairs: bool,
+) -> ConformanceResolution {
     let Some(plan) = plans.get(&head.head_id) else {
         return ConformanceResolution::InvalidSource(head.impl_id.clone());
     };
@@ -3141,10 +3351,17 @@ pub fn resolve_conformance_evidence_with_surfaces(
         for (&parameter, &argument) in &head.impl_bindings {
             substitution.bind_classified_term(store, parameter, argument);
         }
-        match crate::types::fits::value_bindings_fit(store, hierarchy, &signature.parameters, &substitution) {
-            crate::types::fits::Fit::Yes => {}
-            crate::types::fits::Fit::No(_) => return ConformanceResolution::NotDeclared,
-            crate::types::fits::Fit::Unknown => return ConformanceResolution::Unknown(UnknownReason::UnderconstrainedTypeVariable),
+        use crate::types::fits::{Fit, FitStop, value_bindings_fit_with_control};
+        match value_bindings_fit_with_control(
+            store, hierarchy, &signature.parameters, &substitution, budget, cancellation,
+            depth + 1, peak, preserve_relation_pairs,
+        ) {
+            Ok(Fit::Yes) => {}
+            Ok(Fit::No(_)) => return ConformanceResolution::NotDeclared,
+            Ok(Fit::Unknown) => return ConformanceResolution::Unknown(UnknownReason::UnderconstrainedTypeVariable),
+            Err(FitStop::Cancelled) => return ConformanceResolution::Cancelled,
+            Err(FitStop::BudgetExceeded(report)) => return ConformanceResolution::BudgetExceeded(report),
+            Err(FitStop::InternalFailure(message)) => return ConformanceResolution::InternalFailure(message.into_boxed_str()),
         }
     }
     let environment = conformance_environment(store, Some(declarations), trait_surface, &head.exact_trait_ref, target, &head.impl_bindings);
@@ -3156,8 +3373,11 @@ pub fn resolve_conformance_evidence_with_surfaces(
                 pending: _pending,
                 fallback,
             } => {
+                let control = CheckerControl::new(*budget, cancellation);
+                let specialization = crate::types::specialization::specialize_receiver_to_owner(store, hierarchy, target, &candidate.owner, &control);
+                *budget = *control.budget.borrow();
                 let owner_specialization =
-                    match crate::types::specialization::specialize_receiver_to_owner(store, hierarchy, target, &candidate.owner, &CheckerControl::default()) {
+                    match specialization {
                         Ok(specialization) => specialization,
                         Err(error) => {
                             let state = match error {
@@ -3179,7 +3399,10 @@ pub fn resolve_conformance_evidence_with_surfaces(
                 let Some(domain) = candidate.conditional_domain.as_ref() else {
                     return ConformanceResolution::InternalFailure("deferred inherent witness has no retained applicability domain".into());
                 };
-                match check_impl_domain_applicability(store, hierarchy, domain, target, owner_view, &[]) {
+                match check_impl_domain_applicability_at_depth(
+                    store, hierarchy, domain, target, owner_view, &[], budget, cancellation,
+                    depth + 1, peak, preserve_relation_pairs,
+                ) {
                     ImplApplicabilityResult::Applicable(applicability) => RequirementSelectionTemplate::InherentCallable {
                         callable: candidate.callable.clone(),
                         conditional_impl: Some(candidate.conditional_impl.clone().expect("conditional candidate has impl provenance")),
@@ -3232,8 +3455,6 @@ pub fn resolve_conformance_evidence_with_surfaces(
         let AssociatedTypeBindingValue::Type(value) = value else {
             continue;
         };
-        let mut budget = QueryBudget::default();
-        let cancel = CancellationToken::new();
         let mut normalization_context = crate::types::ProjectionNormalizationContext::new(
             crate::types::ProjectionNormalizationMode::Exact {
                 conformance_index: index,
@@ -3243,11 +3464,14 @@ pub fn resolve_conformance_evidence_with_surfaces(
                 declarations,
                 hierarchy,
             },
-            &mut budget,
-            &cancel,
+            budget,
+            cancellation,
         )
-        .with_current_exact_evidence(target, trait_ref, &associated_types);
-        let value = match crate::types::normalize_type(store, value, &mut normalization_context) {
+        .with_current_exact_evidence(target, trait_ref, &associated_types)
+            .with_proof_depth(depth + 1, preserve_relation_pairs);
+        let result = crate::types::normalize_type(store, value, &mut normalization_context);
+        *peak = (*peak).max(normalization_context.peak_depth);
+        let value = match result {
             crate::types::ProjectionNormalizationResult::Normalized(value) | crate::types::ProjectionNormalizationResult::Symbolic(value) => value,
             other => return projection_result_to_conformance_resolution(other, head.impl_id.clone()),
         };
@@ -3262,8 +3486,6 @@ pub fn resolve_conformance_evidence_with_surfaces(
         let contract_constraints = crate::traits::instantiate_trait_generic_contract_for_term(store, signature, &TypeTerm::Canonical(target), trait_ref);
         trait_header_contract.reserve(contract_constraints.len());
         for constraint in contract_constraints {
-            let mut budget = QueryBudget::default();
-            let cancel = CancellationToken::new();
             let mut normalization_context = crate::types::ProjectionNormalizationContext::new(
                 crate::types::ProjectionNormalizationMode::Exact {
                     conformance_index: index,
@@ -3273,11 +3495,14 @@ pub fn resolve_conformance_evidence_with_surfaces(
                     declarations,
                     hierarchy,
                 },
-                &mut budget,
-                &cancel,
+                budget,
+                cancellation,
             )
-            .with_current_exact_evidence(target, trait_ref, &associated_types);
-            let constraint = match normalize_exact_trait_contract_constraint(store, constraint, &mut normalization_context) {
+            .with_current_exact_evidence(target, trait_ref, &associated_types)
+            .with_proof_depth(depth + 1, preserve_relation_pairs);
+            let result = normalize_exact_trait_contract_constraint(store, constraint, &mut normalization_context);
+            *peak = (*peak).max(normalization_context.peak_depth);
+            let constraint = match result {
                 Ok(constraint) => constraint,
                 Err(result) => return projection_result_to_conformance_resolution(result, head.impl_id.clone()),
             };
@@ -3287,7 +3512,11 @@ pub fn resolve_conformance_evidence_with_surfaces(
                     subject: TypeTerm::Canonical(target_ty),
                     trait_ref: prerequisite_trait,
                 } => {
-                    if index.query_exact(store, *target_ty, prerequisite_trait).is_empty() {
+                    let discovery = index.query_exact_observed(store, *target_ty, prerequisite_trait, None);
+                    if discovery.matches.is_empty() {
+                        if !discovery.unresolved.is_empty() {
+                            return ConformanceResolution::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked));
+                        }
                         return ConformanceResolution::InvalidSource(head.impl_id.clone());
                     }
                 }
@@ -3304,7 +3533,7 @@ pub fn resolve_conformance_evidence_with_surfaces(
     let mut requirement_views = trait_surface.instantiate(store, &environment);
     for view in requirement_views.values_mut() {
         view.signature = view.signature.declaration_contract().to_initial_effective_signature();
-        view.signature = match normalize_exact_requirement_signature(
+        view.signature = match normalize_exact_requirement_signature_with_control(
             store,
             trait_ref,
             target,
@@ -3315,6 +3544,7 @@ pub fn resolve_conformance_evidence_with_surfaces(
             declarations,
             hierarchy,
             view.signature.clone(),
+            budget, cancellation, depth + 1, peak, preserve_relation_pairs,
         ) {
             Ok(signature) => signature,
             Err(result) => return projection_result_to_conformance_resolution(result, head.impl_id.clone()),
@@ -3830,7 +4060,7 @@ impl ConformanceIndex {
     /// reference. Coherence is a separate query and must reject multiple
     /// matches rather than choosing by insertion or source order.
     pub fn query_exact(&self, store: &mut TypeStore, target: TypeId, trait_ref: &TraitRef) -> Vec<ConformanceHeadMatch> {
-        self.query_exact_observed(store, target, trait_ref, None)
+        self.query_exact_observed(store, target, trait_ref, None).matches
     }
 
     pub(crate) fn query_exact_observed(
@@ -3839,7 +4069,7 @@ impl ConformanceIndex {
         target: TypeId,
         trait_ref: &TraitRef,
         reads: Option<&mut BTreeSet<ConformanceDiscoveryKey>>,
-    ) -> Vec<ConformanceHeadMatch> {
+    ) -> ConformanceDiscovery {
         let trait_key = (trait_ref.declaration.clone(), trait_ref.arguments.len());
         let target_classes = classify_conformance_query_targets(store, target);
         if let Some(reads) = reads {
@@ -3849,23 +4079,23 @@ impl ConformanceIndex {
             });
         }
         let candidates = self.collect_exact_candidates(&trait_key, target_classes.as_deref());
-        let mut matches = Vec::new();
+        let mut discovery = ConformanceDiscovery::default();
         for contribution in candidates.into_iter().filter(|contribution| contribution.is_lookup_eligible()) {
             #[cfg(feature = "perf-observability")]
             telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::ConformanceContributionsExamined, 1);
             if contribution.trait_ref.declaration != trait_ref.declaration || contribution.trait_ref.arguments.len() != trait_ref.arguments.len() {
                 continue;
             }
-            let mut bindings = HashMap::new();
-            if !match_impl_domain_head(store, contribution.target_head, target, &contribution.impl_id, &mut bindings) {
-                continue;
-            }
-            if contribution
-                .trait_ref
-                .arguments
-                .iter()
-                .zip(trait_ref.arguments.iter())
-                .all(|(&head, &actual)| match_impl_domain_head(store, head, actual, &contribution.impl_id, &mut bindings))
+            let equations = std::iter::once((contribution.target_head, target))
+                .chain(contribution.trait_ref.arguments.iter().copied().zip(trait_ref.arguments.iter().copied()));
+            let bindings = match match_directional_discovery(store, &contribution.impl_id, equations) {
+                DirectionalDiscoveryMatch::Matched(bindings) => bindings,
+                DirectionalDiscoveryMatch::Excluded => continue,
+                DirectionalDiscoveryMatch::Unresolved => {
+                    discovery.unresolved.push(contribution.trait_ref.clone());
+                    continue;
+                }
+            };
             {
                 let substitution = bindings.iter().fold(TypeSubstitution::new(), |mut substitution, (&parameter, &ty)| {
                     substitution.bind_classified_term(store, parameter, ty);
@@ -3881,6 +4111,7 @@ impl ConformanceIndex {
                     })
                     .collect::<Result<Vec<_>, crate::types::substitution::TypeSubstitutionError>>()
                 else {
+                    discovery.unresolved.push(contribution.trait_ref.clone());
                     continue;
                 };
                 let exact_trait_ref = TraitRef::new(trait_ref.declaration.clone(), arguments.into_boxed_slice());
@@ -3891,11 +4122,14 @@ impl ConformanceIndex {
                     exact_trait_ref,
                     impl_bindings: bindings,
                 };
-                debug_assert!(self.unbound_impl_parameters(&head_match).is_empty(), "query_exact left impl parameters unbound");
-                matches.push(head_match);
+                if self.unbound_impl_parameters(&head_match).is_empty() {
+                    discovery.matches.push(head_match);
+                } else {
+                    discovery.unresolved.push(contribution.trait_ref.clone());
+                }
             }
         }
-        matches
+        discovery
     }
 
     #[cfg(test)]
@@ -3951,7 +4185,7 @@ impl ConformanceIndex {
     /// target. This is used when a derived conformance must inspect the
     /// concrete trait applications carried by source heads.
     pub(crate) fn query_target(&self, store: &mut TypeStore, target: TypeId) -> Vec<ConformanceHeadMatch> {
-        self.query_target_observed(store, target, None)
+        self.query_target_observed(store, target, None).matches
     }
 
     pub(crate) fn query_target_observed(
@@ -3959,7 +4193,7 @@ impl ConformanceIndex {
         store: &mut TypeStore,
         target: TypeId,
         reads: Option<&mut BTreeSet<ConformanceDiscoveryKey>>,
-    ) -> Vec<ConformanceHeadMatch> {
+    ) -> ConformanceDiscovery {
         let target_classes = classify_conformance_query_targets(store, target);
         if let Some(reads) = reads {
             reads.insert(ConformanceDiscoveryKey::Target {
@@ -3970,20 +4204,25 @@ impl ConformanceIndex {
             Some(classes) => self.collect_target_candidates(classes),
             None => self.iter().map(|(_, c)| c).collect(),
         };
-        let mut matches = Vec::new();
+        let mut discovery = ConformanceDiscovery::default();
         for contribution in candidates.into_iter().filter(|contribution| contribution.is_lookup_eligible()) {
             #[cfg(feature = "perf-observability")]
             telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::ConformanceContributionsExamined, 1);
-            let mut bindings = HashMap::new();
-            if !match_impl_domain_head(store, contribution.target_head, target, &contribution.impl_id, &mut bindings) {
-                continue;
-            }
+            let bindings = match match_directional_discovery(store, &contribution.impl_id, std::iter::once((contribution.target_head, target))) {
+                DirectionalDiscoveryMatch::Matched(bindings) => bindings,
+                DirectionalDiscoveryMatch::Excluded => continue,
+                DirectionalDiscoveryMatch::Unresolved => {
+                    discovery.unresolved.push(contribution.trait_ref.clone());
+                    continue;
+                }
+            };
 
             let mut referenced_parameters = HashSet::new();
             for &argument in contribution.trait_ref.arguments.iter() {
                 collect_impl_params_in_type(store, argument, &contribution.impl_id, &mut referenced_parameters);
             }
             if referenced_parameters.iter().any(|parameter| !bindings.contains_key(parameter)) {
+                discovery.unresolved.push(contribution.trait_ref.clone());
                 continue;
             }
 
@@ -3998,6 +4237,7 @@ impl ConformanceIndex {
                 .map(|&argument| substitution.try_apply(store, argument))
                 .collect::<Result<Vec<_>, _>>()
             else {
+                discovery.unresolved.push(contribution.trait_ref.clone());
                 continue;
             };
             let exact_trait_ref = TraitRef::new(contribution.trait_ref.declaration.clone(), arguments.into_boxed_slice());
@@ -4008,13 +4248,13 @@ impl ConformanceIndex {
                 exact_trait_ref,
                 impl_bindings: bindings,
             };
-            debug_assert!(
-                self.unbound_impl_parameters(&head_match).is_empty(),
-                "query_target left impl parameters unbound"
-            );
-            matches.push(head_match);
+            if self.unbound_impl_parameters(&head_match).is_empty() {
+                discovery.matches.push(head_match);
+            } else {
+                discovery.unresolved.push(contribution.trait_ref.clone());
+            }
         }
-        matches
+        discovery
     }
 
     /// Fingerprint the exact discovery slice, including ineligible heads so
@@ -4184,7 +4424,9 @@ fn resolve_overlap_binding(store: &TypeStore, mut ty: TypeId, bindings: &HashMap
 
 #[derive(Clone, Copy, Debug)]
 enum ConformanceMatchMode<'a> {
-    Directional { impl_id: &'a ImplId },
+    Directional { impl_id: &'a ImplId, rigid_captures: bool },
+    /// Both operands belong to the request after a directional capture.
+    Rigid,
     Overlap,
 }
 
@@ -4231,10 +4473,10 @@ fn match_conformance_head_with_mode(
 ) -> bool {
     let (left, right) = match mode {
         ConformanceMatchMode::Overlap => (resolve_overlap_binding(store, left, bindings), resolve_overlap_binding(store, right, bindings)),
-        ConformanceMatchMode::Directional { .. } => (left, right),
+        ConformanceMatchMode::Directional { .. } | ConformanceMatchMode::Rigid => (left, right),
     };
     if left == right {
-        if let ConformanceMatchMode::Directional { impl_id } = mode {
+        if let ConformanceMatchMode::Directional { impl_id, .. } = mode {
             if let TypeData::Parameter(p) = store.get(left) {
                 if store.type_parameter(*p).owner == TypeParameterOwner::Impl((*impl_id).clone()) {
                     if let Some(&existing) = bindings.get(p) {
@@ -4265,7 +4507,7 @@ fn match_conformance_head_with_mode(
     }
 
     match mode {
-        ConformanceMatchMode::Directional { impl_id } => {
+        ConformanceMatchMode::Directional { impl_id, rigid_captures } => {
             if let TypeData::Parameter(p) = store.get(left) {
                 if store.type_parameter(*p).owner == TypeParameterOwner::Impl((*impl_id).clone()) {
                     let parameter = *p;
@@ -4291,7 +4533,8 @@ fn match_conformance_head_with_mode(
                         if existing == left {
                             return false;
                         }
-                        return match_conformance_head_with_mode(store, existing, right, mode, bindings);
+                        let capture_mode = if rigid_captures { ConformanceMatchMode::Rigid } else { mode };
+                        return match_conformance_head_with_mode(store, existing, right, capture_mode, bindings);
                     }
                     if occurs_in_conformance_binding(store, parameter, right, bindings) {
                         return false;
@@ -4303,6 +4546,7 @@ fn match_conformance_head_with_mode(
                 }
             }
         }
+        ConformanceMatchMode::Rigid => {}
         ConformanceMatchMode::Overlap => {
             if let Some(parameter) = impl_parameter(store, left) {
                 return bind_conformance_parameter(store, parameter, right, bindings);
@@ -6158,12 +6402,151 @@ pub fn match_impl_domain_head(
     bindings: &mut HashMap<TypeParameterId, TypeId>,
 ) -> bool {
     let mut candidate = bindings.clone();
-    if match_conformance_head_with_mode(store, domain_head, receiver_form, ConformanceMatchMode::Directional { impl_id }, &mut candidate) {
+    if match_conformance_head_with_mode(store, domain_head, receiver_form, ConformanceMatchMode::Directional { impl_id, rigid_captures: false }, &mut candidate) {
         *bindings = candidate;
         true
     } else {
         false
     }
+}
+
+/// Discovery may admit a legacy structural match, but a failed match
+/// excludes a candidate only when independent rigid disagreement is known.
+/// In particular, an unnormalized projection or a classifier checked without
+/// hierarchy authority is not a negative proof.
+#[derive(Debug)]
+enum DirectionalDiscoveryMatch {
+    Matched(HashMap<TypeParameterId, TypeId>),
+    Excluded,
+    Unresolved,
+}
+
+fn match_directional_discovery(
+    store: &mut TypeStore,
+    impl_id: &ImplId,
+    pairs: impl Iterator<Item = (TypeId, TypeId)> + Clone,
+) -> DirectionalDiscoveryMatch {
+    let mut bindings = HashMap::new();
+    let mode = ConformanceMatchMode::Directional { impl_id, rigid_captures: true };
+    if pairs.clone().all(|(head, actual)| match_conformance_head_with_mode(store, head, actual, mode, &mut bindings)) {
+        return DirectionalDiscoveryMatch::Matched(bindings);
+    }
+    if certify_directional_disagreement(store, Some(impl_id), pairs) {
+        DirectionalDiscoveryMatch::Excluded
+    } else {
+        DirectionalDiscoveryMatch::Unresolved
+    }
+}
+
+/// A conservative contradiction search, not a second positive matcher.
+/// The worklist represents a conjunction of required identity equations.
+/// An unsupported equation is not a contradiction, and does not prevent a
+/// later rigid equation from excluding the candidate. Captured request
+/// terms are never reinterpreted as fresh impl binders.
+fn certify_directional_disagreement(
+    store: &TypeStore,
+    impl_id: Option<&ImplId>,
+    pairs: impl Iterator<Item = (TypeId, TypeId)>,
+) -> bool {
+    use crate::static_value::StaticValueData;
+    use StaticArgument::{Term, Value};
+    let mut pending: Vec<_> = pairs.map(|(left, right)| (Term(left), Term(right), true)).collect();
+    let mut seen = HashSet::new();
+    let mut captured = HashMap::new();
+    while let Some((left, right, bind)) = pending.pop() {
+        if !seen.insert((left, right, bind)) {
+            continue;
+        }
+        if bind && let Term(ty) = left
+            && let TypeData::Parameter(parameter) = store.get(ty)
+            && impl_id.is_some_and(|id| store.type_parameter(*parameter).owner == TypeParameterOwner::Impl(id.clone()))
+        {
+            if let Some(previous) = captured.get(parameter).copied() {
+                pending.push((previous, right, false));
+            } else {
+                captured.insert(*parameter, right);
+            }
+            continue;
+        }
+        let value_form = |arg| match arg {
+            Term(ty) => match store.get(ty) {
+                TypeData::Exact(value) => Value(*value),
+                _ => arg,
+            },
+            _ => arg,
+        };
+        let (left, right) = (value_form(left), value_form(right));
+        if let (Value(left), Value(right)) = (left, right) {
+            // Only scalar domains with representation-exact identity are
+            // admitted here. Aggregate and type-form values may require
+            // semantic normalization, even with unequal interned IDs.
+            match (store.value_data(left), store.value_data(right)) {
+                (Some(StaticValueData::Int(a)), Some(StaticValueData::Int(b))) if a != b => return true,
+                (Some(StaticValueData::Bool(a)), Some(StaticValueData::Bool(b))) if a != b => return true,
+                (Some(StaticValueData::Char(a)), Some(StaticValueData::Char(b))) if a != b => return true,
+                (Some(StaticValueData::String(a)), Some(StaticValueData::String(b))) if a != b => return true,
+                (Some(StaticValueData::Symbol(a)), Some(StaticValueData::Symbol(b))) if a != b => return true,
+                _ => {}
+            }
+            continue;
+        }
+        let (Term(left), Term(right)) = (left, right) else { continue };
+        let push = |pending: &mut Vec<_>, left, right| pending.push((Term(left), Term(right), bind));
+        match (store.get(left), store.get(right)) {
+            (TypeData::Nominal { declaration: a }, TypeData::Nominal { declaration: b }) if a != b => return true,
+            (TypeData::ConstInt(a), TypeData::ConstInt(b)) if a != b => return true,
+            (TypeData::ExactCase { variant: a, enum_type: at }, TypeData::ExactCase { variant: b, enum_type: bt }) => {
+                if a != b { return true; }
+                push(&mut pending, *at, *bt);
+            }
+            (TypeData::Applied { origin: a, arguments: aa }, TypeData::Applied { origin: b, arguments: ba }) => {
+                // Constructor injectivity is available for fixed nominal
+                // applications, not for arbitrary type-level functions.
+                if let (TypeData::Nominal { declaration: ad }, TypeData::Nominal { declaration: bd }) = (store.get(*a), store.get(*b)) {
+                    if ad != bd || aa.len() != ba.len() { return true; }
+                    pending.extend(aa.iter().zip(ba.iter()).map(|(&a, &b)| (a, b, bind)));
+                }
+            }
+            (TypeData::Tuple(a), TypeData::Tuple(b)) if a.is_closed() && b.is_closed() => {
+                if a.elements.len() != b.elements.len() { return true; }
+                for (a, b) in a.elements.iter().zip(b.elements.iter()) {
+                    if a.label != b.label { return true; }
+                    push(&mut pending, a.ty, b.ty);
+                }
+            }
+            (TypeData::TypePack(a), TypeData::TypePack(b)) => {
+                if a.len() != b.len() { return true; }
+                for (&a, &b) in a.iter().zip(b.iter()) { push(&mut pending, a, b); }
+            }
+            (TypeData::LabeledTypePack(a), TypeData::LabeledTypePack(b)) => {
+                if a.len() != b.len() { return true; }
+                for (a, b) in a.iter().zip(b.iter()) {
+                    if a.label != b.label { return true; }
+                    push(&mut pending, a.element, b.element);
+                }
+            }
+            (TypeData::Record(a), TypeData::Record(b)) => {
+                let (a, b) = (store.record_row(*a), store.record_row(*b));
+                if matches!(a.tail, RecordRowTail::Closed) && matches!(b.tail, RecordRowTail::Closed) {
+                    if a.fields.len() != b.fields.len() { return true; }
+                    for (a, b) in a.fields.iter().zip(b.fields.iter()) {
+                        if a.key != b.key { return true; }
+                        push(&mut pending, a.ty, b.ty);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+/// Instantiated trait applications have no fresh binders. Unequal
+/// canonical IDs alone do not refute an implication involving a projection
+/// or an open argument.
+pub(crate) fn trait_applications_definitively_distinct(store: &TypeStore, left: &TraitRef, right: &TraitRef) -> bool {
+    left.declaration != right.declaration || left.arguments.len() != right.arguments.len()
+        || certify_directional_disagreement(store, None, left.arguments.iter().copied().zip(right.arguments.iter().copied()))
 }
 
 /// Matches a selected inherent owner against its receiver view. A sum-root
@@ -6238,7 +6621,7 @@ fn contains_unresolved_applicability_type(store: &TypeStore, ty: TypeId) -> bool
 }
 
 fn relation_to_impl_constraint_result(outcome: RelationOutcome) -> ImplConstraintResult {
-    match outcome {
+    match outcome.normalize_refutation() {
         RelationOutcome::Proven { .. } => ImplConstraintResult::Satisfied,
         RelationOutcome::Refuted(_) => ImplConstraintResult::NotApplicable,
         RelationOutcome::DynamicBoundary(obligation) => ImplConstraintResult::Dynamic(obligation),
@@ -6271,19 +6654,55 @@ pub fn check_impl_domain_constraints_with_control(
     budget: &mut QueryBudget,
     cancellation: &CancellationToken,
 ) -> ImplConstraintResult {
+    check_impl_domain_constraints_at_depth(
+        store, hierarchy, domain, bindings, ambient_constraints, budget, cancellation, 0, &mut 0, false,
+    )
+}
+
+fn check_impl_domain_constraints_at_depth(
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    domain: &InherentImplDomain,
+    bindings: &HashMap<TypeParameterId, TypeId>,
+    ambient_constraints: &[GenericConstraint],
+    budget: &mut QueryBudget,
+    cancellation: &CancellationToken,
+    depth: u64,
+    peak: &mut u16,
+    preserve_relation_pairs: bool,
+) -> ImplConstraintResult {
+    if cancellation.is_cancelled() {
+        return ImplConstraintResult::Cancelled;
+    }
+    if depth > u64::from(budget.max_type_depth) {
+        return ImplConstraintResult::BudgetExceeded(BudgetReport::new(
+            crate::types::outcome::BudgetKind::TypeDepth, budget.max_type_depth.into(), depth,
+        ));
+    }
+    *peak = (*peak).max(depth as u16);
     let mut subst = TypeSubstitution::new();
     for (&p, &t) in bindings {
         subst.bind_classified_term(store, p, t);
     }
     if let Some(signature) = &domain.generic_signature {
-        match crate::types::fits::value_bindings_fit(store, hierarchy, &signature.parameters, &subst) {
-            crate::types::fits::Fit::Yes => {}
-            crate::types::fits::Fit::No(_) => return ImplConstraintResult::NotApplicable,
-            crate::types::fits::Fit::Unknown => return ImplConstraintResult::Unknown(UnknownReason::UnderconstrainedTypeVariable),
+        use crate::types::fits::{Fit, FitStop, value_bindings_fit_with_control};
+        match value_bindings_fit_with_control(
+            store, hierarchy, &signature.parameters, &subst, budget, cancellation,
+            depth + 1, peak, preserve_relation_pairs,
+        ) {
+            Ok(Fit::Yes) => {}
+            Ok(Fit::No(_)) => return ImplConstraintResult::NotApplicable,
+            Ok(Fit::Unknown) => return ImplConstraintResult::Unknown(UnknownReason::UnderconstrainedTypeVariable),
+            Err(FitStop::Cancelled) => return ImplConstraintResult::Cancelled,
+            Err(FitStop::BudgetExceeded(report)) => return ImplConstraintResult::BudgetExceeded(report),
+            Err(FitStop::InternalFailure(message)) => return ImplConstraintResult::InternalFailure(message),
         }
     }
 
     for constraint in domain.constraints.iter() {
+        if cancellation.is_cancelled() {
+            return ImplConstraintResult::Cancelled;
+        }
         match constraint {
             GenericConstraint::Subtype { lower, upper } => {
                 let lower_ty = match lower {
@@ -6298,13 +6717,14 @@ pub fn check_impl_domain_constraints_with_control(
                 if lower_ty == upper_ty {
                     continue;
                 }
-                match relation_to_impl_constraint_result(crate::types::relation::check_subtype_bounded(
+                match relation_to_impl_constraint_result(check_impl_constraint_relation(
                     store,
                     hierarchy,
                     lower_ty,
                     upper_ty,
                     budget,
                     cancellation,
+                    depth, peak, preserve_relation_pairs,
                 )) {
                     ImplConstraintResult::Satisfied => continue,
                     terminal @ (ImplConstraintResult::Dynamic(_)
@@ -6326,13 +6746,14 @@ pub fn check_impl_domain_constraints_with_control(
                                 if let (TypeTerm::Canonical(al), TypeTerm::Canonical(au)) = (amb_lower, amb_upper)
                                     && *al == lower_ty
                                 {
-                                    match relation_to_impl_constraint_result(crate::types::relation::check_subtype_bounded(
+                                    match relation_to_impl_constraint_result(check_impl_constraint_relation(
                                         store,
                                         hierarchy,
                                         *au,
                                         upper_ty,
                                         budget,
                                         cancellation,
+                                        depth, peak, preserve_relation_pairs,
                                     )) {
                                         ImplConstraintResult::Satisfied => {
                                             proven = true;
@@ -6354,13 +6775,14 @@ pub fn check_impl_domain_constraints_with_control(
                             } => {
                                 if let (TypeTerm::Canonical(al), TypeTerm::Canonical(ar)) = (amb_left, amb_right) {
                                     for candidate in [(*al == lower_ty).then_some(*ar), (*ar == lower_ty).then_some(*al)].into_iter().flatten() {
-                                        match relation_to_impl_constraint_result(crate::types::relation::check_subtype_bounded(
+                                        match relation_to_impl_constraint_result(check_impl_constraint_relation(
                                             store,
                                             hierarchy,
                                             candidate,
                                             upper_ty,
                                             budget,
                                             cancellation,
+                                            depth, peak, preserve_relation_pairs,
                                         )) {
                                             ImplConstraintResult::Satisfied => {
                                                 proven = true;
@@ -6459,6 +6881,20 @@ pub fn check_impl_domain_constraints_with_control(
     ImplConstraintResult::Satisfied
 }
 
+fn check_impl_constraint_relation(
+    store: &mut TypeStore, hierarchy: &dyn TypeHierarchy, lower: TypeId, upper: TypeId,
+    budget: &mut QueryBudget, cancellation: &CancellationToken, depth: u64,
+    peak: &mut u16, preserve_relation_pairs: bool,
+) -> RelationOutcome {
+    if !preserve_relation_pairs {
+        budget.begin_relation_query();
+    }
+    // The domain entry already checked this coordinate.
+    crate::types::relation::check_subtype_nested(
+        store, hierarchy, lower, upper, budget, cancellation, depth as u16, peak,
+    )
+}
+
 /// Checks applicability of an inherent impl domain to a receiver and owner view.
 pub fn check_impl_domain_applicability(
     store: &mut TypeStore,
@@ -6484,12 +6920,34 @@ pub fn check_impl_domain_applicability_with_control(
     budget: &mut QueryBudget,
     cancellation: &CancellationToken,
 ) -> ImplApplicabilityResult {
+    check_impl_domain_applicability_at_depth(
+        store, hierarchy, domain, receiver, owner_view, ambient_constraints,
+        budget, cancellation, 0, &mut 0, false,
+    )
+}
+
+fn check_impl_domain_applicability_at_depth(
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    domain: &InherentImplDomain,
+    receiver: TypeId,
+    owner_view: TypeId,
+    ambient_constraints: &[GenericConstraint],
+    budget: &mut QueryBudget,
+    cancellation: &CancellationToken,
+    depth: u64,
+    peak: &mut u16,
+    preserve_relation_pairs: bool,
+) -> ImplApplicabilityResult {
     let mut bindings = HashMap::new();
     if !match_inherent_impl_owner_head(store, domain.head_type, owner_view, &domain.impl_id, &mut bindings) {
         return ImplApplicabilityResult::NotApplicable;
     }
 
-    match check_impl_domain_constraints_with_control(store, hierarchy, domain, &bindings, ambient_constraints, budget, cancellation) {
+    match check_impl_domain_constraints_at_depth(
+        store, hierarchy, domain, &bindings, ambient_constraints, budget, cancellation,
+        depth, peak, preserve_relation_pairs,
+    ) {
         ImplConstraintResult::Satisfied => {}
         ImplConstraintResult::NotApplicable => return ImplApplicabilityResult::NotApplicable,
         ImplConstraintResult::Unknown(reason) => return ImplApplicabilityResult::Unknown(reason),
@@ -8600,6 +9058,42 @@ mod completeness_tests {
     }
 
     #[test]
+    fn directional_discovery_requires_rigid_disagreement_and_keeps_bindings_atomic() {
+        use super::{DirectionalDiscoveryMatch as M, match_directional_discovery};
+        use crate::types::id::KindId;
+        use crate::types::parameter::{TypeParameterData, TypeParameterOwner};
+        use crate::types::store::TypeStore;
+
+        let mut store = TypeStore::new();
+        let id = impl_id();
+        let a = store.nominal(DeclarationId::new(id.module.clone(), "A".into()));
+        let b = store.nominal(DeclarationId::new(id.module.clone(), "B".into()));
+        let parameter = store.intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Impl(id.clone()), 0, "T", KindId::TYPE));
+        let t = store.parameter_form(parameter);
+        let sibling = store.intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Impl(id.clone()), 1, "V", KindId::TYPE));
+        let v = store.parameter_form(sibling);
+        let external = store.intern_type_parameter(TypeParameterData::new(
+            TypeParameterOwner::Declaration(DeclarationId::new(id.module.clone(), "External".into())), 0, "U", KindId::TYPE,
+        ));
+        let u = store.parameter_form(external);
+        let projection = store.associated_projection(
+            a,
+            crate::traits::TraitRef::new(DeclarationId::new(id.module.clone(), "Family".into()), vec![]),
+            crate::traits::AssociatedTypeRequirementId::new(DeclarationId::new(id.module.clone(), "Family".into()), 0),
+        );
+        let mut decide = |equations: &[(crate::types::id::TypeId, crate::types::id::TypeId)]| {
+            match_directional_discovery(&mut store, &id, equations.iter().copied())
+        };
+        for equations in [vec![(a, u)], vec![(projection, a)], vec![(t, u), (t, a)], vec![(t, t), (t, a)], vec![(t, v), (t, a)]] {
+            assert!(matches!(decide(&equations), M::Unresolved), "{equations:?}");
+        }
+        for equations in [vec![(a, b)], vec![(t, a), (t, b)], vec![(projection, a), (a, b)], vec![(a, b), (projection, a)]] {
+            assert!(matches!(decide(&equations), M::Excluded), "{equations:?}");
+        }
+        assert!(matches!(decide(&[(t, a), (t, a)]), M::Matched(bindings) if bindings.get(&parameter) == Some(&a)));
+    }
+
+    #[test]
     fn directional_value_binder_is_rigid_and_candidate_failure_is_atomic() {
         use crate::static_value::StaticInt;
         use crate::types::id::KindId;
@@ -8636,7 +9130,7 @@ mod completeness_tests {
         assert!(super::match_impl_domain_head(&mut store, n_form, three, &id, &mut concrete));
         assert!(!super::match_impl_domain_head(&mut store, n_form, four, &id, &mut concrete));
         assert_eq!(concrete.get(&n), Some(&three));
-        let substitution = super::ConformanceMatchMode::Directional { impl_id: &id };
+        let substitution = super::ConformanceMatchMode::Directional { impl_id: &id, rigid_captures: false };
         assert!(!super::match_conformance_head_with_mode(
             &mut store,
             three,

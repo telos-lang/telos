@@ -2128,6 +2128,29 @@ pub struct HigherOrderCallCandidateLoweringSpec {
     pub targets: Box<[HigherOrderBlockTargetLoweringSpec]>,
 }
 
+/// Source-side projected scalar contribution. The recipe describes the
+/// actual operand; the producer coordinates are carried independently of the
+/// formal call contract for subsequent bytecode-flow authentication.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ActualScalarArgumentLoweringSpec {
+    pub producer: telos_semantic::identity::ExpressionId,
+    pub producer_ordinal: u32,
+    pub producer_range: SourceRange,
+    pub label: Option<Box<str>>,
+    pub recipe: Option<RuntimeTypeRecipe>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ActualScalarArgumentsLoweringSpec {
+    /// Keep source and source-free execution in the same initial proof profile.
+    pub runtime_eligible: bool,
+    pub owner: telos_semantic::identity::CallableId,
+    pub call: telos_semantic::identity::ExpressionId,
+    pub call_ordinal: u32,
+    pub target: telos_semantic::identity::CallableId,
+    pub contributions: Box<[ActualScalarArgumentLoweringSpec]>,
+}
+
 /// Complete compiled lowering semantics for a single module.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ModuleLoweringSemantics {
@@ -2271,6 +2294,7 @@ pub struct ModuleLoweringSemantics {
     /// expressions in this module, keyed by send site. Checked sites always carry
     /// the exact `Message<A, R>` construction projected from the checker.
     pub send_sites: BTreeMap<CallEnvironmentSite, crate::chunk::ExecutableSendSite>,
+    pub actual_scalar_arguments: BTreeMap<CallEnvironmentSite, ActualScalarArgumentsLoweringSpec>,
     /// Orientation-specific caller-boundary rows for bilateral sends. These
     /// use the existing instruction-indexed executable side table; no
     /// bytecode operand carries the distinction.
@@ -2496,8 +2520,8 @@ pub fn proxy_transform_argument(
 /// Whether `parameter` of `callable` is proxy-creation surface evidence
 /// that must not become a runtime call-environment binding.
 ///
-/// Attenuation's `P` remains static-only. A transforming Proxy's argument
-/// map `FA` also remains creation-site evidence, but its source protocol `S`
+/// Attenuation's `P` and identity `FA` remain static-only. A nonidentity
+/// map is retained as a checked runtime binding, and the source protocol `S`
 /// is retained in the runtime generic environment exactly like ordinary
 /// `Proxy<S, T, I>`: `rawTransform` and `rawSynthesize` both reify generic
 /// slot 0 as their selected source surface. Ordinary default `T::Surface`
@@ -2512,11 +2536,14 @@ pub(crate) fn is_static_only_proxy_surface(
     if proxy_creation_surface_parameter(callable) == Some(index) {
         return true;
     }
-    // Transforming Proxy keeps source S reified but treats its argument map
-    // FA as creation-site-only evidence. FA is consumed while synthesizing the
-    // exposed surface/stub contract and must not become an ordinary runtime
-    // call-environment binding.
-    telos_semantic::core_surface::proxy_transforming_callable(callable) && Some(index) == telos_semantic::core_surface::proxy_argument_map_parameter(callable)
+    // Identity FA retains its compact flag-only representation. The fixed
+    // nonidentity slice uses an ordinary portable runtime type binding for
+    // FA in the authenticated Proxy.transforming wrapper environment, so it
+    // does not require a new executable schema or a second map recipe.
+    telos_semantic::core_surface::proxy_transforming_callable(callable)
+        && Some(index) == telos_semantic::core_surface::proxy_argument_map_parameter(callable)
+        && matches!(_argument, telos_semantic::types::store::StaticArgument::Term(ty)
+            if telos_semantic::types::projection::is_identity_type_map(store, *ty))
 }
 
 pub(crate) fn family_restriction_requested_type(
@@ -2990,6 +3017,7 @@ impl ModuleLoweringSemantics {
             runtime_attributes: BTreeSet::new(),
             attribute_classes: BTreeSet::new(),
             send_sites: BTreeMap::new(),
+            actual_scalar_arguments: BTreeMap::new(),
             bilateral_send_sites: BTreeMap::new(),
             proxy_creation_sites: BTreeMap::new(),
             family_restriction_sites: BTreeMap::new(),
@@ -4204,6 +4232,7 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
     let mut block_types = BTreeMap::new();
     let mut type_tests = BTreeMap::new();
     let mut send_sites = BTreeMap::new();
+    let mut actual_scalar_arguments = BTreeMap::new();
     let mut bilateral_send_sites = BTreeMap::new();
     let mut proxy_creation_sites = BTreeMap::<CallEnvironmentSite, Option<Arc<ProxyCreationSpec>>>::new();
     let mut family_restriction_sites = BTreeMap::<CallEnvironmentSite, Option<Arc<FamilyRestrictionSpec>>>::new();
@@ -4463,6 +4492,12 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
         let tuple_ordinals = std::cell::OnceCell::new();
         // Family-valued expressions
         for expression in analysis.expressions.values() {
+            if let Some(spec) = project_actual_scalar_arguments(&tuple_ordinals, snapshot, analysis, expression, runtime_data_type_roots) {
+                let site = CallEnvironmentSite::for_expression(expression);
+                if actual_scalar_arguments.insert(site, spec.clone()).is_some_and(|prior| prior != spec) {
+                    return Err(ProjectionError::AmbiguousSendSite(site));
+                }
+            }
             if let Some(intrinsic) = expression.bottom_intrinsic {
                 bottom_intrinsics.insert(expression.range, intrinsic);
             }
@@ -4497,6 +4532,7 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
                 let arguments = runtime_data_type_roots.get(&arguments).copied().ok_or_else(fail)?;
                 let site = CallEnvironmentSite::for_expression(expression);
                 let projected = crate::chunk::ExecutableSendSite::Proven {
+                    actual_scalar_candidate: None,
                     caller_surface: Some(at.recipes.receiver),
                     caller_contract: Some(crate::chunk::ProvenCallSiteSpec {
                         arguments: RuntimeTypeRecipe::Closed(arguments),
@@ -5172,6 +5208,7 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
             .map(|(declaration, product)| (declaration.clone(), product.is_effectively_abstract()))
             .collect(),
         send_sites,
+        actual_scalar_arguments,
         bilateral_send_sites,
         proxy_creation_sites: proxy_creation_sites
             .into_iter()
@@ -5212,6 +5249,7 @@ fn project_call_boundary_send_site(
             Ok(crate::chunk::ExecutableSendSite::Proven {
                 caller_surface,
                 caller_contract,
+                actual_scalar_candidate: None,
             })
         }
         telos_semantic::caller_contract::CallBoundaryAnalysis::Checked(contract) => {
@@ -5388,6 +5426,83 @@ fn project_tuple_at_literal_site(
     })
 }
 
+fn checked_actual_scalar_arguments<'a>(
+    analysis: &telos_semantic::checker::analysis::CallableAnalysis,
+    expression: &'a telos_semantic::checker::analysis::ExpressionAnalysis,
+) -> Option<&'a telos_semantic::caller_contract::ActualScalarArguments> {
+    let shape = expression.actual_scalar_arguments.as_deref()?;
+    (expression.status.is_ready()
+        && expression.causal_invalidity == telos_semantic::checker::causal::CausalInvalidity::Clean
+        && expression.callable.as_ref() == Some(&shape.target)
+        && expression.call_boundary.as_ref().is_some_and(|boundary| boundary.proven().is_some())
+        && shape.matches_producers(expression.id, expression.range, &analysis.expressions))
+    .then_some(shape)
+}
+
+pub(super) fn collect_actual_scalar_argument_roots(
+    analysis: &telos_semantic::checker::analysis::CallableAnalysis,
+    expression: &telos_semantic::checker::analysis::ExpressionAnalysis,
+    roots: &mut BTreeSet<TypeId>,
+) {
+    if let Some(shape) = checked_actual_scalar_arguments(analysis, expression) {
+        roots.extend(shape.contributions.iter().filter_map(|slot| slot.ty));
+    }
+}
+
+/// This is a source-side candidate only. The executable producer-flow
+/// validator must independently authorize any future serialized consumer.
+/// Missing a required root discards the entire candidate rather than
+/// silently changing established type authority to an unavailable slot.
+fn project_actual_scalar_arguments(
+    ordinals: &std::cell::OnceCell<Option<telos_semantic::artifact::export::CallableAnalysisIdentityOrdinals>>,
+    snapshot: &SemanticSnapshot,
+    analysis: &telos_semantic::checker::analysis::CallableAnalysis,
+    expression: &telos_semantic::checker::analysis::ExpressionAnalysis,
+    roots: &BTreeMap<TypeId, RuntimeTypeRef>,
+) -> Option<ActualScalarArgumentsLoweringSpec> {
+    let store = &snapshot.store;
+    let shape = checked_actual_scalar_arguments(analysis, expression)?;
+    let ordinals = ordinals
+        .get_or_init(|| telos_semantic::artifact::export::callable_analysis_identity_ordinals(&analysis.callable, analysis).ok())
+        .as_ref()?;
+    let call_ordinal = ordinals.expression(expression.id)?;
+    let contributions = shape
+        .contributions
+        .iter()
+        .map(|slot| {
+            let producer = analysis.expressions.get(&slot.producer)?;
+            let recipe = match slot.ty {
+                Some(ty) => Some(runtime_type_recipe_for(store, ty, *roots.get(&ty)?)),
+                None => None,
+            };
+            Some(ActualScalarArgumentLoweringSpec {
+                producer: slot.producer,
+                producer_ordinal: ordinals.expression(slot.producer)?,
+                producer_range: producer.range,
+                label: slot.label.clone(),
+                recipe,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let caller_signature = snapshot.callable_signatures.get(&analysis.callable);
+    let runtime_eligible = shape.target.owner.module() == analysis.callable.owner.module()
+        && snapshot.callable_signatures.get(&shape.target).is_some()
+        && !contributions.is_empty()
+        && shape.contributions.iter().zip(&contributions).all(|(checked, slot)| {
+            checked.ty.zip(analysis.expressions.get(&checked.producer)).is_some_and(|(ty, expr)| {
+                crate::artifact::validate::scalar_source_operand_eligible(store, analysis, caller_signature, expr, ty, slot.recipe)
+            })
+        });
+    Some(ActualScalarArgumentsLoweringSpec {
+        runtime_eligible,
+        owner: analysis.callable.clone(),
+        call: expression.id,
+        call_ordinal,
+        target: shape.target.clone(),
+        contributions: contributions.into_boxed_slice(),
+    })
+}
+
 pub(super) fn collect_tuple_at_literal_roots(
     store: &telos_semantic::types::store::TypeStore,
     analysis: &telos_semantic::checker::analysis::CallableAnalysis,
@@ -5426,6 +5541,9 @@ pub(super) fn collect_tuple_at_literal_roots(
         if let Some(endpoint) = upper {
             roots.insert(endpoint.term);
         }
+    }
+    if let TupleAtSourceKey::RangeConstant { lower_term, upper_term, .. } = observation.key() {
+        roots.extend([*lower_term, *upper_term].into_iter().flatten());
     }
     if observation.requires_executable_result()
         && let Some(arguments) = analysis
@@ -6176,6 +6294,7 @@ fn static_value_contains_surface(
         | StaticValueData::Char(_)
         | StaticValueData::Int(_)
         | StaticValueData::Float(_)
+        | StaticValueData::Range(_)
         | StaticValueData::String(_)
         | StaticValueData::Symbol(_)
         | StaticValueData::SelectorPattern(_) => false,
@@ -6301,6 +6420,7 @@ fn collect_static_value_non_surface_roots(
         | StaticValueData::Char(_)
         | StaticValueData::Int(_)
         | StaticValueData::Float(_)
+        | StaticValueData::Range(_)
         | StaticValueData::String(_)
         | StaticValueData::Symbol(_)
         | StaticValueData::SelectorPattern(_) => {}
@@ -6953,6 +7073,7 @@ fn project_surface_static_value(
         StaticValueData::Char(c) => Ok(SurfaceStaticValueSpec::Char(*c)),
         StaticValueData::Int(i) => Ok(SurfaceStaticValueSpec::Int(i.clone())),
         StaticValueData::Float(f) => Ok(SurfaceStaticValueSpec::FloatBits(f.bits())),
+        StaticValueData::Range(_) => Err(ProjectionError::DataTypeMetadata("native Range surface value is not admitted".into())),
         StaticValueData::String(sid) => Ok(SurfaceStaticValueSpec::String(
             values
                 .get_string(*sid)
@@ -7424,10 +7545,16 @@ fn static_value_children(
     use telos_semantic::static_value::StaticValueData;
 
     let children = match store.get(value).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))? {
-        StaticValueData::Tuple(id) => store
-            .get_tuple(*id)
-            .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?
-            .to_vec(),
+        StaticValueData::Tuple(id) => {
+            let mut items = store
+                .tuple_positionals(*id)
+                .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
+            let labeled = store
+                .tuple_labeled_values(*id)
+                .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
+            items.extend(labeled);
+            items
+        }
         StaticValueData::Sequence(id) => store
             .get_sequence(*id)
             .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?
@@ -7472,6 +7599,7 @@ fn static_value_children(
         | StaticValueData::Char(_)
         | StaticValueData::Int(_)
         | StaticValueData::Float(_)
+        | StaticValueData::Range(_)
         | StaticValueData::String(_)
         | StaticValueData::Symbol(_)
         | StaticValueData::SelectorPattern(_)
@@ -7538,15 +7666,32 @@ fn project_static_constant_runtime_descriptor(
     let data = store.get(value).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
     let child = |value| project_static_constant_runtime_descriptor(module, snapshot, projects, runtime_data_type_roots, upstream_contracts, origin, value);
     let projected = match data {
-        StaticValueData::Tuple(id) => StaticConstantRuntimeDescriptor::Tuple(
-            store
-                .get_tuple(*id)
-                .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?
-                .iter()
-                .map(|value| child(*value))
-                .collect::<Result<Vec<_>, _>>()?
-                .into(),
-        ),
+        StaticValueData::Tuple(id) => {
+            let positionals = store
+                .tuple_positionals(*id)
+                .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
+            let labeled = store
+                .tuple_labeled(*id)
+                .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
+            if labeled.is_empty() {
+                StaticConstantRuntimeDescriptor::Tuple(positionals.iter().map(|value| child(*value)).collect::<Result<Vec<_>, _>>()?.into())
+            } else {
+                let positional_descriptors = positionals.iter().map(|value| child(*value)).collect::<Result<Vec<_>, _>>()?;
+                let labeled_descriptors = labeled
+                    .into_iter()
+                    .map(|(symbol, value)| {
+                        let label = store
+                            .get_symbol(symbol)
+                            .ok_or_else(|| ProjectionError::StaticDataProjection("static Tuple label is missing".to_string()))?;
+                        Ok((Arc::from(label), child(value)?))
+                    })
+                    .collect::<Result<Vec<_>, ProjectionError>>()?;
+                StaticConstantRuntimeDescriptor::Pack {
+                    positionals: positional_descriptors.into(),
+                    labeled: labeled_descriptors.into(),
+                }
+            }
+        }
         StaticValueData::Sequence(id) => {
             let sequence = store
                 .get_sequence(*id)
@@ -13474,6 +13619,72 @@ mod tests {
             .find(|(_, binding)| binding.native_key == Some(key))
             .map(|(callable, _)| callable.clone())
             .expect("canonical Number::*(_) Int arm must exist in runtime intrinsic registry")
+    }
+
+    #[test]
+    fn stable_tuple_actual_scalar_recipes_project_only_from_matching_producers() {
+        use std::sync::Arc;
+        use telos_modules::{ModuleId, ProjectUniverse};
+        let module = ModuleId::resolved(
+            telos_modules::identity::ResolvedProjectId::from_raw(42),
+            telos_modules::identity::ModulePath::root(),
+        );
+        let source = r#"
+class Capture {
+    capture(_ head: Int, ***tail: Any) -> (***: Any) = tail
+}
+class Probe {
+    Self.run(_ flag: Bool) -> Unit {
+        let result = Capture().capture(0, "text", ready: flag, name: #key)
+    }
+}
+"#;
+        let parsed = telos_ast::parse(source, 0);
+        assert!(parsed.errors.is_empty());
+        let result = telos_semantic::analyze_single_module(module.clone(), Arc::from(source), Arc::new(parsed.program)).unwrap();
+        let snapshot = &result.snapshot;
+        let (analysis, call) = snapshot
+            .executable_analyses()
+            .filter(|(id, _)| id.owner.module() == &module)
+            .find_map(|(_, analysis)| {
+                analysis
+                    .expressions
+                    .values()
+                    .find(|e| e.actual_scalar_arguments.is_some())
+                    .map(|e| (analysis, e))
+            })
+            .expect("checked scalar argument authority");
+        let mut types = std::collections::BTreeSet::new();
+        super::collect_actual_scalar_argument_roots(analysis, call, &mut types);
+        assert_eq!(types.len(), 4);
+        let roots: BTreeMap<_, _> = types
+            .iter()
+            .copied()
+            .enumerate()
+            .map(|(i, ty)| {
+                (
+                    ty,
+                    crate::typing::RuntimeTypeRef::Base {
+                        pool: crate::typing::MetadataPoolId(0),
+                        node: telos_type_meta::type_node::TypeNodeId(i as u32),
+                    },
+                )
+            })
+            .collect();
+        let ordinals = std::cell::OnceCell::new();
+        assert!(super::project_actual_scalar_arguments(&ordinals, &snapshot, analysis, call, &BTreeMap::new()).is_none());
+        let spec = super::project_actual_scalar_arguments(&ordinals, &snapshot, analysis, call, &roots).unwrap();
+        assert_eq!(spec.contributions.len(), 4);
+        let flag = &spec.contributions[2];
+        assert_eq!(flag.label.as_deref(), Some("ready"));
+        assert_eq!(&source[flag.producer_range.start..flag.producer_range.end], "flag");
+        let flag_ty = analysis.expressions.get(&flag.producer).unwrap().knowledge.ty().unwrap();
+        assert_eq!(flag.recipe, Some(crate::typing::RuntimeTypeRecipe::Closed(roots[&flag_ty])));
+        let mut invalid = call.clone();
+        let shape = Arc::make_mut(invalid.actual_scalar_arguments.as_mut().unwrap());
+        shape.contributions[2].ty = shape.contributions[1].ty;
+        assert!(super::project_actual_scalar_arguments(&ordinals, &snapshot, analysis, &invalid, &roots).is_none());
+        let _ = ProjectUniverse::new();
     }
 
     #[test]

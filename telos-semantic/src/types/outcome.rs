@@ -1,4 +1,6 @@
 //! Explicit bounded relation outcomes, terminal states, and budgets.
+//!
+//! Architecture: `docs/spec/arch/semantic/foundations/relation-outcomes.md`.
 
 use crate::diagnostic::DiagnosticCode;
 use crate::identity::{DeclarationId, StableModuleKey};
@@ -378,7 +380,8 @@ impl BlockReason {
     }
 }
 
-/// Evidence supporting a proven relation judgment.
+/// Evidence supporting a proven relation judgment; notes, not a complete
+/// independently checkable proof term.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct RelationEvidence {
     pub notes: Vec<String>,
@@ -395,13 +398,31 @@ pub enum RelationFailure {
     Custom(String),
 }
 
+impl RelationFailure {
+    /// Whether this failure establishes a negative subtype judgment.
+    pub fn is_definitive_mismatch(&self) -> bool {
+        matches!(self, Self::TypeMismatch { .. } | Self::IncompatibleNominal { .. } | Self::UnionMemberMismatch { .. })
+    }
+
+    /// Legacy failure payloads can describe an unresolved computation rather
+    /// than a negative judgment. Preserve that distinction at proof boundaries.
+    pub fn unresolved_reason(&self) -> Option<BlockReason> {
+        match self {
+            Self::TypeMismatch { .. } | Self::IncompatibleNominal { .. } | Self::UnionMemberMismatch { .. } => None,
+            Self::CycleDetected { .. } | Self::DepthExceeded => Some(BlockReason::RecursiveFixpoint),
+            Self::Custom(message) => Some(BlockReason::OpaqueNative(message.clone().into_boxed_str())),
+        }
+    }
+}
+
 /// Obligation attached to a dynamic boundary outcome.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DynamicBoundaryObligation {
     pub reason: String,
 }
 
-/// Explicit bounded relation outcome.
+/// Explicit bounded relation outcome. Refuted includes legacy nondefinitive
+/// failure payloads; variant tests alone do not prove a definitive negative.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RelationOutcome<T = ()> {
     Proven { value: T, evidence: RelationEvidence },
@@ -418,8 +439,27 @@ impl<T> RelationOutcome<T> {
         matches!(self, Self::Proven { .. })
     }
 
+    /// Tests the raw variant, including legacy nondefinitive failures.
     pub fn is_refuted(&self) -> bool {
         matches!(self, Self::Refuted(_))
+    }
+
+    /// Tests whether the relation actually establishes a negative judgment.
+    pub fn is_definitively_refuted(&self) -> bool {
+        matches!(self, Self::Refuted(failure) if failure.is_definitive_mismatch())
+    }
+
+    /// Projects legacy unresolved refutations to blocked outcomes before
+    /// semantic consumers interpret a negative judgment. Raw explanation
+    /// payloads and their portable encodings are unchanged.
+    pub fn normalize_refutation(self) -> Self {
+        match self {
+            Self::Refuted(failure) => match failure.unresolved_reason() {
+                Some(reason) => Self::Blocked(reason),
+                None => Self::Refuted(failure),
+            },
+            other => other,
+        }
     }
 
     pub fn is_dynamic_boundary(&self) -> bool {

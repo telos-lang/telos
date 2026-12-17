@@ -259,6 +259,29 @@ impl VM {
             MaterializationDescriptor::Int(StaticInt::Small(value)) => Value::int(*value),
             MaterializationDescriptor::Int(StaticInt::Large(value)) => Value::obj(self.heap.alloc(Object::LargeInt(value.as_ref().clone()))),
             MaterializationDescriptor::Float(value) => Value::float(value.to_f64()),
+            MaterializationDescriptor::Range(range) => {
+                use telos_type_meta::range_value::StaticRangeBound;
+                let materialize_bound = |vm: &mut VM, bound: Option<&StaticRangeBound>| -> Option<Value> {
+                    let bound = bound?;
+                    let value = match bound {
+                        StaticRangeBound::Int(StaticInt::Small(i)) => Value::int(*i),
+                        StaticRangeBound::Int(StaticInt::Large(big)) => {
+                            let obj = vm.heap.alloc(Object::LargeInt(big.as_ref().clone()));
+                            let val = Value::obj(obj);
+                            vm.push_temp_root(val);
+                            val
+                        }
+                        StaticRangeBound::FloatBits(bits) => Value::float(f64::from_bits(*bits)),
+                    };
+                    Some(value)
+                };
+                let depth = self.temp_root_depth();
+                let lower = materialize_bound(self, range.lower());
+                let upper = materialize_bound(self, range.upper());
+                let obj = self.heap.alloc(Object::Range(crate::heap::RangeObject::new(lower, upper, range.upper_inclusive())));
+                self.truncate_temp_roots(depth);
+                Value::obj(obj)
+            }
             MaterializationDescriptor::String(value) => {
                 let mut string = String::new();
                 string.try_reserve_exact(value.len()).map_err(|_| RuntimeError::ResourceLimit)?;

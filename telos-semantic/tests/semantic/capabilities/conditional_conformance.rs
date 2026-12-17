@@ -825,7 +825,8 @@ impl<T> Marker for Box<T>
         Some(&fixture.analysis.snapshot.declarations),
         Some(fixture.analysis.snapshot.hierarchy.as_ref()),
         Some(&mut store),
-    );
+    )
+    .with_derived_rules(Some(&fixture.analysis.snapshot.derived_conformance_rules));
 
     let key = telos_semantic::generic_evidence::GenericConformanceKey::new(telos_semantic::types::parameter::TypeTerm::Canonical(target), trait_ref);
 
@@ -877,7 +878,8 @@ impl<T> Beta for Box<T>
         Some(&fixture.analysis.snapshot.declarations),
         Some(fixture.analysis.snapshot.hierarchy.as_ref()),
         Some(&mut store),
-    );
+    )
+    .with_derived_rules(Some(&fixture.analysis.snapshot.derived_conformance_rules));
 
     let key = telos_semantic::generic_evidence::GenericConformanceKey::new(telos_semantic::types::parameter::TypeTerm::Canonical(target), trait_ref);
 
@@ -918,7 +920,8 @@ impl<T> Printable for Box<T> where T |= Printable {}
         Some(&fixture.analysis.snapshot.declarations),
         Some(fixture.analysis.snapshot.hierarchy.as_ref()),
         Some(&mut store),
-    );
+    )
+    .with_derived_rules(Some(&fixture.analysis.snapshot.derived_conformance_rules));
 
     let key = telos_semantic::generic_evidence::GenericConformanceKey::new(telos_semantic::types::parameter::TypeTerm::Canonical(user_ty), trait_ref);
 
@@ -960,6 +963,7 @@ impl<T> Printable for Box<T> where T |= Printable {}
         Some(fixture.analysis.snapshot.hierarchy.as_ref()),
         Some(&mut store),
     )
+    .with_derived_rules(Some(&fixture.analysis.snapshot.derived_conformance_rules))
     .with_budget_and_cancellation(budget, telos_semantic::types::outcome::CancellationToken::new());
 
     let key = telos_semantic::generic_evidence::GenericConformanceKey::new(telos_semantic::types::parameter::TypeTerm::Canonical(user_ty), trait_ref);
@@ -996,6 +1000,7 @@ impl Printable for User {}
         Some(fixture.analysis.snapshot.hierarchy.as_ref()),
         Some(&mut store),
     )
+    .with_derived_rules(Some(&fixture.analysis.snapshot.derived_conformance_rules))
     .with_budget_and_cancellation(telos_semantic::types::outcome::QueryBudget::default(), cancel);
 
     let key = telos_semantic::generic_evidence::GenericConformanceKey::new(telos_semantic::types::parameter::TypeTerm::Canonical(user_ty), trait_ref);
@@ -1320,7 +1325,8 @@ impl<T> Container for Box<T>
         Some(&fixture.analysis.snapshot.declarations),
         Some(fixture.analysis.snapshot.hierarchy.as_ref()),
         Some(&mut store),
-    );
+    )
+    .with_derived_rules(Some(&fixture.analysis.snapshot.derived_conformance_rules));
 
     let key = telos_semantic::generic_evidence::GenericConformanceKey::new(telos_semantic::types::parameter::TypeTerm::Canonical(box_user_ty), trait_ref);
 

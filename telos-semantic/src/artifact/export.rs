@@ -342,6 +342,10 @@ fn export_source_span(
     })
 }
 
+/// Transports the exact knowledge variant, strength, origin and provenance.
+/// The enclosing artifact boundary establishes semantic admission.
+///
+/// Architecture: `docs/spec/arch/semantic/foundations/type-knowledge-and-evidence.md`.
 fn export_type_knowledge(knowledge: &TypeKnowledge, types: &TypeExportContext<'_>) -> Result<TypeKnowledgeV1, ArtifactError> {
     Ok(match knowledge {
         TypeKnowledge::Known(evidence) => TypeKnowledgeV1::Known {
@@ -2544,6 +2548,9 @@ fn assign_local_ordinals<T: Copy + Ord>(ids: impl IntoIterator<Item = T>) -> Res
 ///
 /// Executable side-table producers use this read-only projection instead of
 /// independently reproducing semantic artifact identity ordering.
+/// The portable ordinals need not equal raw body-local coordinates.
+///
+/// Architecture: `docs/spec/arch/semantic/foundations/semantic-identity.md`.
 #[derive(Clone, Debug)]
 pub struct CallableAnalysisIdentityOrdinals {
     expressions: BTreeMap<crate::identity::ExpressionId, u32>,
@@ -2570,7 +2577,8 @@ impl CallableAnalysisIdentityOrdinals {
 
 /// Builds canonical body-local expression and binding ordinals for one
 /// callable analysis, with the same owner checks and ordering as semantic
-/// artifact export.
+/// artifact export. Checks owner and record-key consistency before assigning
+/// ordinals; this is a numbering projection, not complete product validation.
 pub fn callable_analysis_identity_ordinals(
     callable: &crate::identity::CallableId,
     analysis: &crate::checker::analysis::CallableAnalysis,
@@ -6732,6 +6740,29 @@ pub fn export_semantic_world_v4_scoped(
         }
         portable.tuple_constructions.0.sort_unstable_by_key(|row| row.expression);
         for (id, expression) in &analysis.expressions {
+            let Some(shape) = &expression.actual_scalar_arguments else { continue };
+            if !expression.status.is_ready()
+                || expression.causal_invalidity != crate::checker::causal::CausalInvalidity::Clean
+                || expression.callable.as_ref() != Some(&shape.target)
+                || !shape.matches_producers(*id, expression.range, &analysis.expressions)
+            {
+                return Err(referential("detached actual scalar argument evidence"));
+            }
+            let contributions = shape.contributions.iter().map(|slot| {
+                Ok(wire::CallableActualScalarArgumentV1 {
+                    producer: expression_ordinal(&slot.producer)?,
+                    label: slot.label.clone(),
+                    ty: slot.ty.map(|ty| types.ty(ty)).transpose()?,
+                })
+            }).collect::<Result<Vec<_>, ArtifactError>>()?;
+            portable.actual_scalar_arguments.0.push(wire::CallableActualScalarArgumentsV1 {
+                expression: expression_ordinal(id)?,
+                target: to_stable_callable_with_context(&shape.target, types.identity_context()),
+                contributions,
+            });
+        }
+        portable.actual_scalar_arguments.0.sort_unstable_by_key(|row| row.expression);
+        for (id, expression) in &analysis.expressions {
             use crate::core_surface::tuple_calls::{
                 CanonicalTupleCallOperation as Op, TupleAtKeyOrigin as O, TupleAtSourceKey as K, TupleObservedResult, TupleRangeEndpoint,
             };
@@ -6791,6 +6822,17 @@ pub fn export_semantic_world_v4_scoped(
                         },
                     },
                     O::SignedLiteral(_) | O::StaticTerm(_) => return Err(referential("Tuple Symbol lookup has invalid exact-key origin")),
+                },
+                K::RangeConstant { id, value, lower_term, upper_term } => WK::RangeModuleConstant {
+                    symbol: wire::StaticConstantSymbolV1 {
+                        module: to_stable_module_with_context(&id.0.module, types.identity_context()),
+                        name: id.0.name.clone(),
+                    },
+                    lower: value.lower().map(telos_compiler_artifact::semantic::static_value::StaticRangeBoundV1::from),
+                    upper: value.upper().map(telos_compiler_artifact::semantic::static_value::StaticRangeBoundV1::from),
+                    inclusive: value.upper_inclusive(),
+                    lower_term: lower_term.map(|term| types.ty(term)).transpose()?,
+                    upper_term: upper_term.map(|term| types.ty(term)).transpose()?,
                 },
                 K::ExactRange { lower, upper, inclusive } => WK::RangeExact {
                     lower: lower.as_ref().map(export_range_endpoint).transpose()?,
@@ -9666,6 +9708,94 @@ class Keys {
             panic!("expected Symbol");
         };
         assert_eq!(values.get_symbol(*symbol), Some("token"));
+    }
+
+    #[test]
+    fn v70_actual_scalar_argument_candidates_round_trip_and_validate() {
+        use telos_compiler_artifact::semantic::world::{SEMANTIC_WORLD_SCHEMA_CURRENT, SEMANTIC_WORLD_SCHEMA_V69, SEMANTIC_WORLD_SCHEMA_V70, SemanticWorldV4};
+        let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("scalar_argument_test").unwrap()]));
+        let source: Arc<str> = Arc::from(r#"
+class Capture {
+    capture(_ head: Int, ***tail: Any) -> (***: Any) = tail
+}
+class Probe {
+    Self.run(_ flag: Bool) -> Unit {
+        let result = Capture().capture(0, "text", ready: flag, name: #key)
+    }
+}
+"#);
+        let parsed = telos_ast::parse_source(&source, 0).unwrap();
+        let snapshot = crate::workspace::try_analyze_single_module_with_request(
+            module.clone(), source, Arc::new(parsed), crate::request::SemanticProductRequest::canonical_compiler_image(),
+        ).unwrap().snapshot;
+        assert!(!snapshot.has_errors(), "{:#?}", snapshot.diagnostics);
+        let projects = ProjectUniverse::new();
+        let identity = StableIdentityContext::new(&projects);
+        let scope = ArtifactProjectionScope::new([module]);
+        let projection = ArtifactSemanticProjection::new(&snapshot, &scope, identity);
+        let limits = ValidationLimits::default();
+        let mut types = TypeExportContext::new(&snapshot.store, identity);
+        let mut statics = StaticExportContext::new(&snapshot.static_values);
+        crate::artifact::roots::register_semantic_world_roots_scoped(projection, &mut types, &mut statics).unwrap();
+        types.close_graph(&snapshot.store, &limits).unwrap();
+        statics.close_graph(&snapshot.static_values, &types, &limits).unwrap();
+        let module_world = ModuleWorldV5 {
+            entry: ArtifactModuleId(0), initialization_order: vec![], modules: vec![],
+            semantic_rows: vec![], external_projects: vec![], external_modules: vec![],
+            topology_fingerprint: 0, availability_witnesses: vec![], bootstrap_modules: vec![], bootstrap_availability: vec![],
+        };
+        let world = export_semantic_world_v4_scoped(projection, &types, &statics, &module_world, &[], &limits).unwrap();
+        let owner = world.callable_analyses.iter().position(|a| !a.actual_scalar_arguments.0.is_empty()).expect("scalar call owner");
+        let row = &world.callable_analyses[owner].actual_scalar_arguments.0[0];
+        assert_eq!(row.contributions.len(), 4);
+        assert_eq!(row.contributions[2].label.as_deref(), Some("ready"));
+        assert!(row.contributions[2].ty.is_some());
+        assert!(world.encode_for_legacy_schema_fixture(SEMANTIC_WORLD_SCHEMA_V69).is_err(), "legacy writer must not discard rows");
+        let bytes = world.encode().unwrap();
+        assert_eq!(&bytes[..4], &SEMANTIC_WORLD_SCHEMA_CURRENT.to_le_bytes());
+        let v70 = world.encode_for_legacy_schema_fixture(SEMANTIC_WORLD_SCHEMA_V70).unwrap();
+        assert_eq!(SemanticWorldV4::decode(&v70, &limits).unwrap(), world);
+        let decoded = SemanticWorldV4::decode(&bytes, &limits).unwrap();
+        assert_eq!(decoded, world);
+        let imported = crate::artifact::import::validate_and_import_semantic_world(decoded, &limits).unwrap();
+        let (analysis, call) = imported.snapshot.callable_analyses.values().find_map(|a| {
+            a.expressions.values().find(|e| e.actual_scalar_arguments.is_some()).map(|e| (a, e))
+        }).expect("relocated scalar call");
+        let shape = call.actual_scalar_arguments.as_ref().unwrap();
+        assert!(shape.matches_producers(call.id, call.range, &analysis.expressions));
+        assert_eq!(shape.contributions[2].label.as_deref(), Some("ready"));
+        assert_eq!(imported.snapshot.store.format_type(shape.contributions[2].ty.unwrap()), "Bool");
+        assert!(call.call_boundary.is_none(), "relocated candidate does not grant executable authority");
+
+        // V69 compatibility is meaningful only after explicitly removing new rows.
+        let mut legacy = world.clone();
+        for record in &mut legacy.callable_analyses { record.actual_scalar_arguments.0.clear(); }
+        let old_bytes = legacy.encode_for_legacy_schema_fixture(SEMANTIC_WORLD_SCHEMA_V69).unwrap();
+        assert_eq!(SemanticWorldV4::decode(&old_bytes, &limits).unwrap(), legacy);
+
+        // Independent wire controls. Source ordering, type and label census
+        // are necessary semantic conditions, not a substitute for bytecode proof.
+        for mutation in 0..8 {
+            let mut changed = world.clone();
+            let wrong_target = changed.callable_analyses[owner].callable.clone();
+            let rows = &mut changed.callable_analyses[owner].actual_scalar_arguments.0;
+            if mutation == 7 {
+                rows.push(rows[0].clone());
+            } else {
+                let row = &mut rows[0];
+                match mutation {
+                    0 => row.expression = u32::MAX,
+                    1 => row.contributions[0].producer = row.expression,
+                    2 => row.contributions[2].ty = row.contributions[1].ty,
+                    3 => row.contributions.swap(0, 1),
+                    4 => row.contributions[3].label = row.contributions[2].label.clone(),
+                    5 => row.contributions[3].label = None,
+                    6 => row.target = wrong_target,
+                    _ => unreachable!(),
+                }
+            }
+            assert!(changed.validate(&limits).is_err(), "mutation {mutation} admitted");
+        }
     }
 
     #[test]

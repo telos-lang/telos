@@ -1,0 +1,60 @@
+{
+  "java": {
+    "runtime": "pass",
+    "WrongReplacement.java": "rejected",
+    "WrongForward.java": "rejected",
+    "WrongNested.java": "rejected",
+    "WrongKey.java": "rejected"
+  },
+  "python": {
+    "runtime_and_strict_typing": "pass",
+    "mypy/wrong_replacement.py": {
+      "errors": 1,
+      "categories": [
+        "arg-type"
+      ]
+    },
+    "pyright/wrong_replacement.py": {
+      "errors": 1,
+      "categories": [
+        "reportArgumentType"
+      ]
+    },
+    "mypy/wrong_forward.py": {
+      "errors": 1,
+      "categories": [
+        "arg-type"
+      ]
+    },
+    "pyright/wrong_forward.py": {
+      "errors": 1,
+      "categories": [
+        "reportArgumentType"
+      ]
+    },
+    "mypy/wrong_nested.py": {
+      "errors": 1,
+      "categories": [
+        "return-value"
+      ]
+    },
+    "pyright/wrong_nested.py": {
+      "errors": 1,
+      "categories": [
+        "reportReturnType"
+      ]
+    },
+    "mypy/wrong_key.py": {
+      "errors": 1,
+      "categories": [
+        "arg-type"
+      ]
+    },
+    "pyright/wrong_key.py": {
+      "errors": 1,
+      "categories": [
+        "reportArgumentType"
+      ]
+    }
+  }
+}

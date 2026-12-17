@@ -1698,6 +1698,7 @@ type ConformsMarkerFalse: Bool = Conforms<String, MarkerTrait>
                 &fixture.analysis.snapshot.trait_surfaces,
                 &fixture.analysis.snapshot.declarations,
             )
+            .with_derived_rules(&fixture.analysis.snapshot.derived_conformance_rules)
             .with_static_definitions(fixture.analysis.snapshot.static_definitions())
             .evaluate();
         match outcome {

@@ -244,6 +244,10 @@ impl ExecutableImageV1 {
         })
     }
 
+    pub fn requires_executable_schema_v46(&self) -> bool {
+        self.prototypes.iter().any(|prototype| prototype.send_sites.iter().any(|site| site.actual_scalar_arguments.is_some()))
+    }
+
     pub fn requires_executable_schema_v44(&self) -> bool {
         use super::prototype::PortableTupleOperationV1;
         self.prototypes.iter().any(|prototype| {
@@ -711,7 +715,7 @@ impl ExecutableImageV1 {
             super::EXECUTABLE_SCHEMA_V41 | super::EXECUTABLE_SCHEMA_V42 | super::EXECUTABLE_SCHEMA_V43 | super::EXECUTABLE_SCHEMA_V44 => {
                 self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V20
             }
-            super::EXECUTABLE_SCHEMA_V45 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V21,
+            super::EXECUTABLE_SCHEMA_V45 | super::EXECUTABLE_SCHEMA_V46 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V21,
             super::EXECUTABLE_SCHEMA_V22 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V12,
             _ => false,
         };
@@ -765,6 +769,9 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
             return Err(invalid("caller surfaces and specialized super sends require executable schema 14"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V46 && self.requires_executable_schema_v46() {
+            return Err(invalid("actual scalar argument candidates require executable schema 46"));
         }
         if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V44 && self.requires_executable_schema_v44() {
             return Err(invalid("executable image requires schema 44"));
@@ -1066,6 +1073,33 @@ impl ExecutableImageV1 {
                         return Err(invalid(format!(
                             "prototype row {index} instruction {instruction_index} has an invalid unbound Family operand"
                         )));
+                    }
+                }
+            }
+            for site in &prototype.send_sites {
+                let Some(actual) = &site.actual_scalar_arguments else { continue };
+                let selector = match prototype.code.get(site.instruction as usize) {
+                    Some(PortableInstructionV1::Invoke { operand1, .. } | PortableInstructionV1::InvokeSpecialized { operand1, .. }) => *operand1,
+                    _ => return Err(invalid("actual scalar argument candidate is not attached to an ordinary send")),
+                };
+                let selector = prototype.constants.get(selector as usize)
+                    .and_then(|id| self.constants.get(id.0 as usize))
+                    .and_then(|constant| match constant {
+                        ConstantRecipeV1::Symbol { text } => telos_common::selector::Selector::try_decode_exact(text).ok(),
+                        _ => None,
+                    }).ok_or_else(|| invalid("actual scalar argument selector is absent or invalid"))?;
+                use telos_common::selector::{SelectorKind, SelectorSlot};
+                if selector.kind != SelectorKind::Method || selector.slots.len() != actual.contributions.len()
+                    || !selector.slots.iter().zip(&actual.contributions).all(|(physical, slot)| match physical {
+                        SelectorSlot::Positional => slot.label.is_none(),
+                        SelectorSlot::Label(label) => slot.label.as_deref() == Some(label.as_str()),
+                    })
+                {
+                    return Err(invalid("actual scalar argument labels disagree with selector"));
+                }
+                for recipe in actual.contributions.iter().filter_map(|slot| slot.recipe) {
+                    if semantic_pool.exact_value_types.get(recipe as usize).is_none() {
+                        return Err(invalid(format!("prototype row {index} scalar argument references absent recipe {recipe}")));
                     }
                 }
             }
@@ -1649,6 +1683,7 @@ fn decode_inner(
             | super::EXECUTABLE_SCHEMA_V43
             | super::EXECUTABLE_SCHEMA_V44
             | super::EXECUTABLE_SCHEMA_V45
+            | super::EXECUTABLE_SCHEMA_V46
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }

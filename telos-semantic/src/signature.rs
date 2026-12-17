@@ -715,6 +715,11 @@ impl CallableSemanticSignature {
         }
     }
 
+    /// Projects the public declaration type, not the inferred body type.
+    /// A source annotation gains established signature authority only after
+    /// Satisfied(Established) validation; its API coordinate remains unchanged.
+    ///
+    /// Architecture: `docs/spec/arch/semantic/foundations/type-knowledge-and-evidence.md`.
     pub fn published_return_knowledge(&self) -> TypeKnowledge {
         if self.declared_return.is_known() {
             let declared = self.declared_return.to_knowledge();

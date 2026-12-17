@@ -1,0 +1,285 @@
+{
+  "main": {
+    "status": "pass",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 0
+      }
+    ],
+    "markers": [
+      "PASS T01 native build family",
+      "PASS T06 T07 retained proceed and forwarding",
+      "PASS T09 revocation placement"
+    ]
+  },
+  "direct": {
+    "status": "pass",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 0
+      }
+    ],
+    "markers": [
+      "PASS T01 native build family"
+    ]
+  },
+  "continuation": {
+    "status": "pass",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 0
+      }
+    ],
+    "markers": [
+      "PASS T06 T07 retained proceed and forwarding",
+      "PASS T09 revocation placement"
+    ]
+  },
+  "diamond": {
+    "status": "pass",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 0
+      }
+    ],
+    "markers": [
+      "PASS T04 native dispatch diamond"
+    ]
+  },
+  "capability": {
+    "status": "pass",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 0
+      }
+    ],
+    "markers": [
+      "PASS T09 closed capability"
+    ]
+  },
+  "live-reselection": {
+    "status": "pass",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 0
+      }
+    ],
+    "markers": [
+      "PASS T10 live reselection with replacement"
+    ]
+  },
+  "missing-meet": {
+    "status": "expected-rejection",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 3
+      }
+    ],
+    "markers": [
+      "error[route.incoherent]",
+      "declare an explicit arm for their meet"
+    ]
+  },
+  "wrong-pair": {
+    "status": "expected-rejection",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 3
+      }
+    ],
+    "markers": [
+      "error[type.return.mismatch]",
+      "Pair<ExpressionArtifact>"
+    ]
+  },
+  "wrong-union": {
+    "status": "expected-rejection",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 3
+      }
+    ],
+    "markers": [
+      "error[type.return.mismatch]",
+      "Pair<ExpressionArtifact> | Pair<StatementArtifact> | Pair<ModuleArtifact>"
+    ]
+  },
+  "integrated-native": {
+    "status": "blocked",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 5
+      }
+    ],
+    "markers": [
+      "PASS T01 direct overloaded build",
+      "TRACE CREATE proxy",
+      "selected exposed arm does not refine its exposed route result"
+    ]
+  },
+  "upstream-transform-control": {
+    "status": "blocked",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 5
+      }
+    ],
+    "markers": [
+      "selected exposed arm does not refine its exposed route result"
+    ]
+  },
+  "fourth-arm": {
+    "status": "blocked",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 5
+      }
+    ],
+    "markers": [
+      "PASS T12 direct fourth arm",
+      "selected exposed arm does not refine its exposed route result"
+    ]
+  },
+  "nested-interception": {
+    "status": "blocked",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 5
+      }
+    ],
+    "markers": [
+      "argument contract requires semantic callable metadata",
+      "kind=ProxyStub"
+    ]
+  },
+  "transform-structural": {
+    "status": "blocked",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 3
+      }
+    ],
+    "markers": [
+      "error[type.annotation.unsupported]",
+      "duplicate protocol member selector"
+    ]
+  },
+  "diamond-structural": {
+    "status": "blocked",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 3
+      }
+    ],
+    "markers": [
+      "error[route.non-monotone-result]"
+    ]
+  },
+  "nonidentity-map": {
+    "status": "blocked",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 3
+      }
+    ],
+    "markers": [
+      "Proxy.transforming currently requires an identity argument map"
+    ]
+  }
+}

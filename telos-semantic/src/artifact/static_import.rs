@@ -52,7 +52,7 @@ pub(crate) fn reconstruct_static_values(
 ) -> Result<ImportedStaticValueGraph, ArtifactError> {
     graph.validate_type_references(types.types.len())?;
     let order = graph.validate_with_allocation_budget(limits, allocations)?;
-    let mut importer = StaticValueImporter::new(graph, types, owners, allocations)?;
+    let mut importer = StaticValueImporter::new(graph, types, owners, limits, allocations)?;
     for value in order {
         importer.resolve_value(value)?;
     }
@@ -75,6 +75,7 @@ struct StaticValueImporter<'a> {
     graph: &'a StaticValueGraphV1,
     types: &'a ReconstructedTypeGraph,
     owners: &'a StableOwnerCatalog<'a>,
+    limits: &'a ValidationLimits,
     allocations: &'a mut AllocationBudget,
     store: StaticValueStore,
     values: Vec<Option<StaticValueRef>>,
@@ -86,6 +87,7 @@ impl<'a> StaticValueImporter<'a> {
         graph: &'a StaticValueGraphV1,
         types: &'a ReconstructedTypeGraph,
         owners: &'a StableOwnerCatalog<'a>,
+        limits: &'a ValidationLimits,
         allocations: &'a mut AllocationBudget,
     ) -> Result<Self, ArtifactError> {
         let mut values = allocations
@@ -100,6 +102,7 @@ impl<'a> StaticValueImporter<'a> {
             graph,
             types,
             owners,
+            limits,
             allocations,
             store: StaticValueStore::new(),
             values,
@@ -132,6 +135,13 @@ impl<'a> StaticValueImporter<'a> {
                 self.store.intern_int(integer)
             }
             StaticValueV1::Float { bits } => self.store.intern_float(StaticFloat::from_bits(bits)),
+            StaticValueV1::Range { lower, upper, inclusive } => {
+                let range = crate::static_value::artifact::decode_static_range(
+                    lower.as_ref(), upper.as_ref(), inclusive, self.limits, self.allocations,
+                )?;
+                self.allocations.reserve_array::<telos_type_meta::range_value::StaticRange>(1).map_err(ArtifactError::Allocation)?;
+                self.store.intern_range(range)
+            },
             StaticValueV1::String { id } => {
                 let text = self
                     .graph

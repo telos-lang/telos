@@ -36,6 +36,9 @@ impl AdvisoryConfidence {
 }
 
 /// Runtime-shape fact with bounded canonical provenance.
+/// This prediction domain cannot repair or upgrade formal TypeKnowledge.
+///
+/// Architecture: `docs/spec/arch/semantic/foundations/type-knowledge-and-evidence.md`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AdvisoryFact {
     /// Advisory runtime shape.

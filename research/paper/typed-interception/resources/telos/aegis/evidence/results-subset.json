@@ -1,0 +1,22 @@
+{
+  "generic-lowering-contract": {
+    "status": "pass",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 0
+      }
+    ],
+    "markers": [
+      "PASS generic LowerArguments conformance and fixed product"
+    ]
+  }
+}

@@ -4,45 +4,68 @@
 // TelosDoc expectations observe independently checked initializers.
 // Const observations must come from the static evaluator, not runtime folding.
 
-/// @expect(type) (Int, String, name: Symbol)
-/// @expect(staticValue) (3, "static", name: #key)
+/// @expect.type (Int, String, name: Symbol)
+/// @expect.value.static (3, "static", name: #key)
 const staticTuple = (3, "static", name: #key)
 
-/// @expect(type) Symbol
-/// @expect(staticValue) #key
+/// @expect.type Symbol
+/// @expect.value.static #key
 const staticLabel = staticTuple[#name]
 
-/// @expect(type) (String, name: Symbol)
-/// @expect(staticValue) ("static", name: #key)
+/// @expect.type (String, name: Symbol)
+/// @expect.value.static ("static", name: #key)
 const staticSlice = staticTuple[1..]
 
-/// @expect(type) Option<Never>
-/// @expect(staticValue) None
+/// @expect.type Option<Never>
+/// @expect.value.static None
 const staticMissing = staticTuple.at(100)
 
-/// @expect(type) (Int, String, name: Symbol, ready: Bool)
-/// @expect(staticValue) (3, "static", name: #key, ready: true)
+/// @expect.type (Int, String, name: Symbol, ready: Bool)
+/// @expect.value.static (3, "static", name: #key, ready: true)
 const staticExpanded = (***staticTuple, ready: true)
 
 const key = #name
 const offset = 1
 
-/// @expect(type) Symbol
-/// @expect(staticValue) #key
+/// @expect.type Symbol
+/// @expect.value.static #key
 const knownSymbol = staticTuple[key]
 
-/// @expect(type) String
-/// @expect(staticValue) "static"
+/// @expect.type String
+/// @expect.value.static "static"
 const knownIndex = staticTuple[offset]
 
-/// @expect(type) (String, name: Symbol)
-/// @expect(staticValue) ("static", name: #key)
+/// @expect.type (String, name: Symbol)
+/// @expect.value.static ("static", name: #key)
 const knownRange = staticTuple[offset..]
 
-/// @expect(type) (Int, String)
-/// @expect(staticValue) (3, "static")
+/// @expect.type (Int, String)
+/// @expect.value.static (3, "static")
 const staticPositionals = staticTuple.positionals
 
-/// @expect(type) (name: Symbol)
-/// @expect(staticValue) (name: #key)
+/// @expect.type (name: Symbol)
+/// @expect.value.static (name: #key)
 const staticLabeled = staticTuple.labeled
+
+// The reduced case must retain the checked Option specialization, including
+// when the receiver is a view and the key addresses a visible coordinate.
+
+/// @expect.type Option<Int>
+/// @expect.value.static Some(3)
+const staticLookupHit = staticTuple.at(0)
+
+/// @expect.type Option<Symbol>
+/// @expect.value.static Some(#key)
+const staticLookupLast = staticSlice.at(-1)
+
+/// @expect.type Option<Symbol>
+/// @expect.value.static Some(#key)
+const staticSymbolHit = staticLabeled.get(#name)
+
+/// @expect.type Option<Never>
+/// @expect.value.static None
+const staticSymbolMiss = staticLabeled.get(#missing)
+
+/// @expect.type Option<Never>
+/// @expect.value.static None
+const staticExtremeMiss = staticTuple.at(-100000000000000000000000000000000000000)

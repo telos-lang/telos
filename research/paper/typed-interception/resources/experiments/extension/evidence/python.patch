@@ -1,0 +1,261 @@
+--- baseline/src/aegis/capabilities.py
++++ extended/src/aegis/capabilities.py
+@@ -16,6 +16,8 @@
+     Key,
+     ModuleArtifact,
+     ModuleJob,
++    VectorKernelArtifact,
++    VectorKernelJob,
+     Statement,
+     StatementArtifact,
+ )
+@@ -56,6 +58,8 @@
+     def build(self, job: Statement, backend: Backend) -> StatementArtifact: ...
+     @overload
+     def build(self, job: ModuleJob, backend: Backend) -> ModuleArtifact: ...
++    @overload
++    def build(self, job: VectorKernelJob, backend: Backend) -> VectorKernelArtifact: ...
+ 
+     def build(self, job: Job, backend: Backend) -> Artifact:
+         """Forward the source operation without exposing the administrative API."""
+--- baseline/src/aegis/dispatch.py
++++ extended/src/aegis/dispatch.py
+@@ -2,7 +2,7 @@
+ 
+ from functools import singledispatch
+ 
+-from aegis.domain import Artifact, Backend, Expression, Job, ModuleJob, Statement
++from aegis.domain import Artifact, Backend, Expression, Job, ModuleJob, Statement, VectorKernelJob
+ from aegis.services import BuildService
+ 
+ 
+@@ -27,6 +27,11 @@
+     return service.build(job, backend)
+ 
+ 
++@dispatch.register
++def _vector(job: VectorKernelJob, service: BuildService, backend: Backend) -> Artifact:
++    return service.build(job, backend)
++
++
+ def dispatch_job(job: Job, service: BuildService, backend: Backend) -> Artifact:
+     """Typed entry point to the runtime registration mechanism."""
+     return dispatch(job, service, backend)
+--- baseline/src/aegis/domain.py
++++ extended/src/aegis/domain.py
+@@ -40,7 +40,15 @@
+     source: str
+ 
+ 
+-type Job = Expression | Statement | ModuleJob
++@final
++@dataclass(frozen=True, slots=True)
++class VectorKernelJob:
++    """Vector kernel compilation request."""
++
++    source: str
++
++
++type Job = Expression | Statement | ModuleJob | VectorKernelJob
+ 
+ 
+ @final
+@@ -70,7 +78,16 @@
+     source: str
+ 
+ 
+-type Artifact = ExpressionArtifact | StatementArtifact | ModuleArtifact
++@final
++@dataclass(frozen=True, slots=True)
++class VectorKernelArtifact:
++    """Vector-kernel-specific output and producer identity."""
++
++    worker: str
++    source: str
++
++
++type Artifact = ExpressionArtifact | StatementArtifact | ModuleArtifact | VectorKernelArtifact
+ 
+ 
+ @dataclass(frozen=True, slots=True)
+@@ -81,7 +98,7 @@
+     second: T
+ 
+ 
+-type CorrelatedPair = Pair[ExpressionArtifact] | Pair[StatementArtifact] | Pair[ModuleArtifact]
++type CorrelatedPair = Pair[ExpressionArtifact] | Pair[StatementArtifact] | Pair[ModuleArtifact] | Pair[VectorKernelArtifact]
+ 
+ 
+ @dataclass(frozen=True, slots=True)
+--- baseline/src/aegis/mediation/correlated.py
++++ extended/src/aegis/mediation/correlated.py
+@@ -10,6 +10,8 @@
+     Job,
+     ModuleArtifact,
+     ModuleJob,
++    VectorKernelArtifact,
++    VectorKernelJob,
+     Pair,
+     Statement,
+     StatementArtifact,
+@@ -17,6 +19,7 @@
+ from aegis.mediation.operations import (
+     CompileExpression,
+     CompileModule,
++    CompileVectorKernel,
+     CompileStatement,
+     replicate_operation,
+ )
+@@ -35,6 +38,10 @@
+ def replicated_build(
+     job: ModuleJob, backend: Backend, primary: BuildService, secondary: BuildService
+ ) -> Pair[ModuleArtifact]: ...
++@overload
++def replicated_build(
++    job: VectorKernelJob, backend: Backend, primary: BuildService, secondary: BuildService
++) -> Pair[VectorKernelArtifact]: ...
+ 
+ 
+ def replicated_build(
+@@ -48,5 +55,7 @@
+             return replicate_operation(CompileStatement(job, backend), primary, secondary)
+         case ModuleJob():
+             return replicate_operation(CompileModule(job, backend), primary, secondary)
++        case VectorKernelJob():
++            return replicate_operation(CompileVectorKernel(job, backend), primary, secondary)
+         case _:
+             assert_never(job)
+--- baseline/src/aegis/mediation/decorator.py
++++ extended/src/aegis/mediation/decorator.py
+@@ -12,6 +12,8 @@
+     Key,
+     ModuleArtifact,
+     ModuleJob,
++    VectorKernelArtifact,
++    VectorKernelJob,
+     Pair,
+     Statement,
+     StatementArtifact,
+@@ -32,6 +34,8 @@
+     def build(self, job: Statement, backend: Backend) -> Pair[StatementArtifact]: ...
+     @overload
+     def build(self, job: ModuleJob, backend: Backend) -> Pair[ModuleArtifact]: ...
++    @overload
++    def build(self, job: VectorKernelJob, backend: Backend) -> Pair[VectorKernelArtifact]: ...
+ 
+     def build(self, job: Job, backend: Backend) -> CorrelatedPair:
+         """Narrow arguments first so each branch constructs a homogeneous pair."""
+@@ -42,6 +46,8 @@
+                 return Pair(self._primary.build(job, backend), self._secondary.build(job, backend))
+             case ModuleJob():
+                 return Pair(self._primary.build(job, backend), self._secondary.build(job, backend))
++            case VectorKernelJob():
++                return Pair(self._primary.build(job, backend), self._secondary.build(job, backend))
+             case _:
+                 assert_never(job)
+ 
+--- baseline/src/aegis/mediation/operations.py
++++ extended/src/aegis/mediation/operations.py
+@@ -12,6 +12,8 @@
+     Key,
+     ModuleArtifact,
+     ModuleJob,
++    VectorKernelArtifact,
++    VectorKernelJob,
+     Pair,
+     Statement,
+     StatementArtifact,
+@@ -64,6 +66,18 @@
+ 
+ 
+ @dataclass(frozen=True, slots=True)
++class CompileVectorKernel:
++    """Reified vector kernel build operation."""
++
++    job: VectorKernelJob
++    backend: Backend
++
++    def run(self, service: BuildService) -> VectorKernelArtifact:
++        """Execute the vector kernel-specific overload."""
++        return service.build(self.job, self.backend)
++
++
++@dataclass(frozen=True, slots=True)
+ class Load[T: Artifact]:
+     """Reified retrieval, preserving the key's generic type."""
+ 
+--- baseline/src/aegis/mediation/validated.py
++++ extended/src/aegis/mediation/validated.py
+@@ -15,6 +15,8 @@
+     Key,
+     ModuleArtifact,
+     ModuleJob,
++    VectorKernelArtifact,
++    VectorKernelJob,
+     Pair,
+     Statement,
+     StatementArtifact,
+@@ -26,6 +28,7 @@
+     Expression: ExpressionArtifact,
+     Statement: StatementArtifact,
+     ModuleJob: ModuleArtifact,
++    VectorKernelJob: VectorKernelArtifact,
+ }
+ 
+ 
+@@ -60,7 +63,7 @@
+             # Generic arguments are erased at runtime. Observe the raw field
+             # and validate its class instead of trusting the annotation.
+             value = cast(object, getattr(cast(object, key), "value"))
+-            if isinstance(value, (ExpressionArtifact, StatementArtifact, ModuleArtifact)):
++            if isinstance(value, (ExpressionArtifact, StatementArtifact, ModuleArtifact, VectorKernelArtifact)):
+                 return type(value)
+         raise TypeError("invalid load key")
+     raise TypeError(f"unsupported method: {invocation.method_name}")
+--- baseline/src/aegis/services.py
++++ extended/src/aegis/services.py
+@@ -17,6 +17,8 @@
+     Key,
+     ModuleArtifact,
+     ModuleJob,
++    VectorKernelArtifact,
++    VectorKernelJob,
+     Pair,
+     Statement,
+     StatementArtifact,
+@@ -32,6 +34,8 @@
+     def build(self, job: Statement, backend: Backend) -> StatementArtifact: ...
+     @overload
+     def build(self, job: ModuleJob, backend: Backend) -> ModuleArtifact: ...
++    @overload
++    def build(self, job: VectorKernelJob, backend: Backend) -> VectorKernelArtifact: ...
+ 
+     def build(self, job: Job, backend: Backend) -> Artifact:
+         """Compile the supplied request using its corresponding result contract."""
+@@ -51,6 +55,8 @@
+     def build(self, job: Statement, backend: Backend) -> Pair[StatementArtifact]: ...
+     @overload
+     def build(self, job: ModuleJob, backend: Backend) -> Pair[ModuleArtifact]: ...
++    @overload
++    def build(self, job: VectorKernelJob, backend: Backend) -> Pair[VectorKernelArtifact]: ...
+ 
+     def build(self, job: Job, backend: Backend) -> CorrelatedPair:
+         """Replicate a build, retaining the declared branch correlation."""
+@@ -82,6 +88,8 @@
+     def build(self, job: Statement, backend: Backend) -> StatementArtifact: ...
+     @overload
+     def build(self, job: ModuleJob, backend: Backend) -> ModuleArtifact: ...
++    @overload
++    def build(self, job: VectorKernelJob, backend: Backend) -> VectorKernelArtifact: ...
+ 
+     def build(self, job: Job, backend: Backend) -> Artifact:
+         """Dispatch by concrete job type, producing deterministic tagged output."""
+@@ -92,6 +100,8 @@
+                 return StatementArtifact(self.name, self._execute(job, backend))
+             case ModuleJob():
+                 return ModuleArtifact(self.name, self._execute(job, backend))
++            case VectorKernelJob():
++                return VectorKernelArtifact(self.name, self._execute(job, backend))
+             case _:
+                 assert_never(job)
+ 

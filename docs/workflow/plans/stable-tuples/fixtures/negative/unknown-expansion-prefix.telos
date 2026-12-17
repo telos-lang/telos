@@ -1,3 +1,4 @@
 // Expected phase: semantic rejection.
 // Expected reason: unknown expansion cannot establish a later fixed prefix (spec 02).
+/// @expect.diagnostic "type.return.mismatch"
 fn invalid(_ xs: (*: String)) -> (Int, *: String) = (*xs, 42)

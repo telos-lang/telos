@@ -1,0 +1,73 @@
+//! Matched two-worker replication pilot; replace numeric constants at build.
+from universe.system import System
+from universe.proxy import Proxy
+from universe.time.clock import SystemClock
+from .domain import Worker, Expression, ExpressionArtifact, Pair, Same
+from .transforming import BuildService, Replicate
+from .replication import ReplicatedWorker
+from .assertions import require(_, _)
+
+fn measure(_ mode: String, _ n: Int, _ report: Bool) -> Unit {
+  let a = Worker("A")
+  let b = Worker("B")
+  let replica = ReplicatedWorker(a, b)
+  let handler = Replicate<BuildService>(b)
+  let nativeProxy = Proxy.transforming<BuildService, Worker, Same, Pair, Replicate<BuildService>>(of: a, via: handler)
+  let x = Expression("x")
+  let yy = Expression("yy")
+  let mut i = 0
+  let mut checksum = 0
+  let started = SystemClock.instance.now
+  while i < n {
+    let job = if i % 2 == 0 { x } else { yy }
+    let result: Pair<ExpressionArtifact> = if mode == "direct-pair" {
+      Pair(a.build(job, on: "LOCAL"), b.build(job, on: "LOCAL"))
+    } else if mode == "typed-replication" {
+      replica.build(job, on: "LOCAL")
+    } else {
+      nativeProxy.build(job, on: "LOCAL")
+    }
+    checksum = checksum + result.first.source.size + result.second.source.size + result.first.worker.size + result.second.worker.size
+    i = i + 1
+  }
+  let elapsed = started.elapsed.nanoseconds
+  require(a.calls == n and b.calls == n and checksum == 16 * n + 2 * (n / 2), "matched work")
+  if report {
+    System.print("RESULT " + mode)
+    System.print(n)
+    System.print(elapsed)
+    System.print(checksum)
+    System.print(a.calls)
+    System.print(b.calls)
+  }
+}
+
+let n = 1234567
+let warmup = 1234568
+let rounds = 1234569
+/// Rotates the three paths to control first/last position within a process.
+fn round(_ index: Int, _ count: Int, _ report: Bool) -> Unit {
+  if index % 3 == 0 {
+    measure("direct-pair", count, report)
+    measure("typed-replication", count, report)
+    measure("native-transform", count, report)
+  } else if index % 3 == 1 {
+    measure("typed-replication", count, report)
+    measure("native-transform", count, report)
+    measure("direct-pair", count, report)
+  } else {
+    measure("native-transform", count, report)
+    measure("direct-pair", count, report)
+    measure("typed-replication", count, report)
+  }
+}
+let mut w = 0
+while w < 3 {
+  round(w, warmup, false)
+  w = w + 1
+}
+let mut i = 0
+while i < rounds {
+  round(i, n, true)
+  i = i + 1
+}

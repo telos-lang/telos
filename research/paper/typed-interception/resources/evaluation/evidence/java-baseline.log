@@ -1,0 +1,27 @@
+  Java selects Job for Job-typed expression; explicit dispatcher: ExpressionArtifact
+OK: ordinary static overload resolution
+OK: reflective replication (validation=false)
+OK: reflective replication (validation=true)
+OK: strongly typed decorator
+OK: typed operation algebra and wildcard capture
+OK: reflective audit stack
+OK: wrong raw result fails at proxy boundary
+  Proxy returned a Pair; erased component types: ExpressionArtifact, StatementArtifact
+OK: mixed generic result passes proxy boundary, fails on typed component use
+OK: explicit branch validator rejects mixed result before delivery
+OK: narrow reference versus wrapper capability
+OK: typed and reflective revocation gates
+OK: typed deferred operation and placement of revocation
+PASS: 12 scenarios
+EXPECTED REJECT: negative/BroadOverload.java
+BroadOverload.java:16:23: compiler.err.cant.apply.symbols: kindname.method, build, aegis.Domain.Job,aegis.Domain.Backend,{(compiler.misc.inapplicable.method: kindname.method, aegis.Domain.BuildService, build(aegis.Domain.Expression,aegis.Domain.Backend), (compiler.misc.no.conforming.assignment.exists: (compiler.misc.inconvertible.types: aegis.Domain.Job, aegis.Domain.Expression))),(compiler.misc.inapplicable.method: kindname.method, aegis.Domain.BuildService, build(aegis.Domain.Statement,aegis.Domain.Backend), (compiler.misc.no.conforming.assignment.exists: (compiler.misc.inconvertible.types: aegis.Domain.Job, aegis.Domain.Statement))),(compiler.misc.inapplicable.method: kindname.method, aegis.Domain.BuildService, build(aegis.Domain.ModuleJob,aegis.Domain.Backend), (compiler.misc.no.conforming.assignment.exists: (compiler.misc.inconvertible.types: aegis.Domain.Job, aegis.Domain.ModuleJob)))}
+1 error
+EXPECTED REJECT: negative/MixedTypedResult.java
+MixedTypedResult.java:15:24: compiler.err.prob.found.req: (compiler.misc.cant.apply.diamond.1: (compiler.misc.diamond: aegis.Domain.Pair), (compiler.misc.incompatible.bounds: T, (compiler.misc.eq.bounds: aegis.Domain.ExpressionArtifact), (compiler.misc.lower.bounds: aegis.Domain.StatementArtifact,aegis.Domain.ExpressionArtifact)))
+1 error
+EXPECTED REJECT: negative/WrongDeferredResult.java
+WrongDeferredResult.java:19:27: compiler.err.prob.found.req: (compiler.misc.incompatible.eq.bounds: R, aegis.Domain.StatementArtifact,aegis.Domain.ExpressionArtifact)
+1 error
+EXPECTED REJECT: negative/WrongOperationResult.java
+WrongOperationResult.java:15:27: compiler.err.prob.found.req: (compiler.misc.incompatible.ret.type.in.lambda: (compiler.misc.inconvertible.types: aegis.Domain.StatementArtifact, aegis.Domain.ExpressionArtifact))
+1 error

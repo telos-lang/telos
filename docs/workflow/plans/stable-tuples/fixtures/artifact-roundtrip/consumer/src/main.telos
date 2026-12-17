@@ -2,7 +2,7 @@
 // Execute with provider semantic/compiled artifacts installed, not only
 // with provider source present. See ../../README.md for qualification protocol.
 
-from stable_tuple_provider import Row, baseRow, row, firstOf, lastOf, nameOf, suffix
+from stable_tuple_provider import Row, baseRow, row(_), firstOf(_), lastOf(_), nameOf(_), suffix(_)
 
 /// @expect(type) (Int, String, name: Symbol)
 /// @expect(staticValue) (7, "base", name: #key)

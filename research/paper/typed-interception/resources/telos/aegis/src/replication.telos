@@ -1,0 +1,102 @@
+//! Explicit typed replication of the build surface.
+//!
+//! A result-indexed combinator invokes a typed operation on two workers.
+//! The replicated service declares its own overloads; native union dispatch
+//! preserves the exact result union. This is comparable to typed decorators,
+//! not a native transforming proxy.
+
+from .domain import Worker, Expression, Statement, ModuleJob, ExpressionArtifact, StatementArtifact
+from .domain import ModuleArtifact, Job, Key, Pair, Correlated
+
+/// Reusable result-indexed operation combinator.
+export class Replication {
+  /// Executes an operation on two workers in order.
+  ///
+  /// Primary failure prevents secondary execution. Secondary failure preserves primary effects.
+  /// Replication does not provide rollback, deduplication or result equality.
+  ///
+  /// @typeparam R — Result type of both invocations.
+  /// @param first — Primary worker.
+  /// @param second — Secondary worker.
+  /// @param body — Operation executed once on each receiver.
+  /// @returns — Ordered pair of invocation results.
+  Self.replicate<R>(_ first: Worker, _ second: Worker, using body: (Worker) -> R) -> Pair<R> {
+    Pair<R>(body.call(first), body.call(second))
+  }
+}
+
+/// Explicit overload surface for replicated compilation and retrieval.
+///
+/// Every arm supplies a typed body to the same replication combinator. The mapped overloads are
+/// handwritten; the native transformer is separate.
+export class ReplicatedWorker {
+  _first: Worker
+  _second: Worker
+
+  /// Creates a replicated service without executing its workers.
+  ///
+  /// @param primary — First receiver.
+  /// @param secondary — Second receiver.
+  init Self(_ primary: Worker, _ secondary: Worker) {
+    _first = primary
+    _second = secondary
+  }
+
+  /// Replicates an expression build on both workers.
+  ///
+  /// @param job — Source request.
+  /// @param backend — Backend tag shared by both calls.
+  /// @returns — Ordered pair of results from the selected arm.
+  /// @raises ArgumentError — Either worker has been stopped.
+  build(_ job: Expression, on backend: String) -> Pair<ExpressionArtifact> {
+    Replication.replicate<ExpressionArtifact>(_first, _second, using: |worker| {
+      worker.build(job, on: backend)
+    })
+  }
+
+  /// Replicates a statement build on both workers.
+  ///
+  /// @param job — Source request.
+  /// @param backend — Backend tag shared by both calls.
+  /// @returns — Ordered pair of results from the selected arm.
+  /// @raises ArgumentError — Either worker has been stopped.
+  build(_ job: Statement, on backend: String) -> Pair<StatementArtifact> {
+    Replication.replicate<StatementArtifact>(_first, _second, using: |worker| {
+      worker.build(job, on: backend)
+    })
+  }
+
+  /// Replicates a module build on both workers.
+  ///
+  /// @param job — Source request.
+  /// @param backend — Backend tag shared by both calls.
+  /// @returns — Ordered pair of results from the selected arm.
+  /// @raises ArgumentError — Either worker has been stopped.
+  build(_ job: ModuleJob, on backend: String) -> Pair<ModuleArtifact> {
+    Replication.replicate<ModuleArtifact>(_first, _second, using: |worker| {
+      worker.build(job, on: backend)
+    })
+  }
+
+  /// Replicates retrieval of a typed key.
+  ///
+  /// @typeparam T — Value type retained by the key.
+  /// @param key — Synthetic key.
+  /// @returns — Pair indexed by the key's original value type.
+  /// @raises ArgumentError — Either worker has been stopped.
+  load<T>(_ key: Key<T>) -> Pair<T> {
+    Replication.replicate<T>(_first, _second, using: |worker| {
+      worker.load<T>(key)
+    })
+  }
+}
+
+/// Builds a union-typed request through the replicated overload family.
+///
+/// @param service — Replicated service.
+/// @param job — Source request, possibly union-typed.
+/// @param backend — Source backend tag.
+/// @returns — Exact correlated result union, not Pair<Artifact>.
+export fn correlatedBuild(_ service: ReplicatedWorker, _ job: Job, on backend: String) -> Correlated {
+  service.build(job, on: backend)
+}

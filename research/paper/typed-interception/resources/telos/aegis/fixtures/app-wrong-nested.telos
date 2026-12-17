@@ -1,0 +1,8 @@
+//! Expected static rejection: mapped nested result retains its expression index.
+from .domain import Worker, Expression, ExpressionArtifact, StatementArtifact, Pair
+from .retained import Retained, BuildArgs, Envelope
+fn invalid(_ retained: Retained<Worker, BuildArgs<Expression>, ExpressionArtifact>, _ secondary: Worker) -> Envelope<Pair<StatementArtifact>> {
+  retained.replicate(secondary).map<Envelope<Pair<ExpressionArtifact>>>(|pair| {
+    Envelope<Pair<ExpressionArtifact>>(pair)
+  }).proceed()
+}

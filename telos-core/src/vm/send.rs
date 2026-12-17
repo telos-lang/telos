@@ -1391,7 +1391,22 @@ impl VM {
         } else {
             None
         };
-        if let Some((types, conformances)) = selected_default {
+        // An authenticated safe Tuple site carries the complete checked
+        // receiver/key/payload/result recipes in the caller environment.
+        // The native kernel validates membership and replays the calculus
+        // before constructing Option. Do not merge a narrower concrete
+        // receiver's owner binding into that independent checked contract.
+        // Ordinary native sends and all other activations retain the strict
+        // environment merge below.
+        let checked_safe_tuple = checked_tuple_at.is_some_and(|site| matches!(
+            site.operation,
+            crate::primitive::tuple::TupleCheckedOperation::SafeInteger | crate::primitive::tuple::TupleCheckedOperation::SafeSymbol
+        ));
+        if checked_safe_tuple {
+            if selected_trait.is_some() || selected_default.is_some() {
+                return Err(RuntimeError::Internal("checked Tuple site cannot activate a trait default".into()).into());
+            }
+        } else if let Some((types, conformances)) = selected_default {
             type_environment = types;
             conformance_environment = conformances;
         } else if type_environment == crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY
@@ -1966,6 +1981,21 @@ impl VM {
         send_site: Option<crate::chunk::ExecutableSendSite>,
         capture: DispatchWorldCapture,
     ) -> VmDriveResult<CallOutcome> {
+        self.dispatch_shape_at_as_in_world_with_tuple_source(receiver_idx, selector, layout, source_range, caller_authority, send_site, capture, None)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn dispatch_shape_at_as_in_world_with_tuple_source(
+        &mut self,
+        receiver_idx: usize,
+        selector: Symbol,
+        layout: InvocationLayout,
+        source_range: SourceRange,
+        caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
+        send_site: Option<crate::chunk::ExecutableSendSite>,
+        capture: DispatchWorldCapture,
+        complete_tuple_source: Option<crate::heap::CompleteTupleSource>,
+    ) -> VmDriveResult<CallOutcome> {
         layout.validate_window(receiver_idx, self.stack.len())?;
         let receiver = self.stack[receiver_idx];
         let receiver_class = receiver.class(self);
@@ -2001,16 +2031,12 @@ impl VM {
                 None
             };
             if let Some(binding) = rest {
-                self.activate_rest_world_binding_as_at_site(
-                    &receiver,
-                    &binding,
-                    receiver_idx,
-                    layout.structural_positionals(),
-                    layout.labels(),
-                    selector,
-                    source_range,
-                    caller_authority,
-                    send_site,
+                self.activate_rest_world_binding_as_with_environment_and_source(
+                    &receiver, &binding, receiver_idx, layout.structural_positionals(), layout.labels(),
+                    selector, source_range, caller_authority,
+                    crate::typing::RuntimeTypeEnvironmentId::EMPTY,
+                    crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+                    send_site, complete_tuple_source,
                 )?;
             } else {
                 self.forward_does_not_understand_with_site_in_world(receiver_idx, selector, source_range, caller_authority, send_site, &capture)?;

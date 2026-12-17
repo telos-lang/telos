@@ -1,4 +1,10 @@
 //! Query evaluation states, stored values, and outcomes.
+//!
+//! Ready is a stored representation, not necessarily current, typed, complete
+//! or persistable. The database controls currentness and publication;
+//! QueryOutcome is the provider's return/control-flow representation.
+//!
+//! Architecture: `docs/spec/arch/semantic/queries/query-publication.md`.
 
 use crate::db::budget::BudgetReport;
 use crate::db::key::{InputFingerprint, ProductFingerprint, QueryKey};
@@ -7,6 +13,9 @@ use crate::types::outcome::BlockReason;
 use std::sync::Arc;
 
 /// Byte-addressable or type-erased value stored for a computed query.
+///
+/// Typed publication uses a product-family tag here; the actual payload is
+/// separately stored. These bytes do not serialize or authenticate it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct QueryValue {
     pub bytes: Arc<[u8]>,
@@ -24,16 +33,21 @@ impl QueryValue {
     }
 }
 
-/// The recorded state of a query in the database.
+/// Recorded state of a local query. Immutable roots need not have a local row.
+/// Ready alone does not establish currentness or typed-payload availability.
 #[derive(Clone, Debug, PartialEq)]
 pub enum QueryState {
     Vacant,
+    /// Optional in-progress marker, not a universal provider stack protocol.
     Computing {
         revision: SemanticRevision,
         stack_index: u32,
     },
+    /// Retained publication; current authority is established separately.
     Ready {
+        /// Revision that computed and published the value.
         revision: SemanticRevision,
+        /// Last successful validation; dirty revocation can supersede it.
         validated_revision: SemanticRevision,
         input_fingerprint: InputFingerprint,
         product_fingerprint: ProductFingerprint,
@@ -69,6 +83,7 @@ impl QueryState {
         }
     }
 
+    /// Tests only the stored variant, not currentness or typed authority.
     pub fn is_ready(&self) -> bool {
         matches!(self, Self::Ready { .. })
     }
@@ -110,6 +125,9 @@ impl QueryState {
 }
 
 /// Outcome of evaluating a query.
+///
+/// A propagated upstream outcome need not install a corresponding local state.
+/// Ready(T) does not certify every nested semantic fact.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum QueryOutcome<T> {
     Ready(T),
@@ -146,7 +164,7 @@ impl<T> QueryOutcome<T> {
 }
 
 /// Error returned when a mutable semantic provider cannot certify the exact
-/// observations it consumed.
+/// observations it consumed or cannot publish to the requested target.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum LivePublicationError {
     StaleRevision {

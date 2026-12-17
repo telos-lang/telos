@@ -2341,3 +2341,36 @@ class Probe {{
         previous = Some((lookup_body, shadow_body, unrelated_body));
     }
 }
+
+#[test]
+fn static_range_constants_preserve_payload_and_alias_invalidation() {
+    use telos_type_meta::range_value::{StaticRange, StaticRangeBound};
+    let module = test_module();
+    let mut session = SemanticWorkspaceSession::new();
+    let source = "const bounds = 1..2\nconst alias = bounds\nconst fractional = 0.5..=2.5\nconst open = ..2\nconst unrelated = 7\n";
+    let first = session.update(single_module_input(module.clone(), source, 1)).unwrap().snapshot;
+    let read = |snapshot: &telos_semantic::snapshot::SemanticSnapshot, name: &str| {
+        let product = snapshot.static_constant(&StaticConstantId::new(module.clone(), name)).unwrap();
+        let value = product.value().unwrap_or_else(|| panic!("{name}: {:?}", product.outcome));
+        let StaticValueData::Range(range) = snapshot.static_values().get(value).unwrap() else {
+            panic!("{name} must retain native Range identity");
+        };
+        (**range).clone()
+    };
+    let int = |i| Some(StaticRangeBound::Int(StaticInt::Small(i)));
+    assert_eq!(read(&first, "bounds"), StaticRange::try_new(int(1), int(2), false).unwrap());
+    assert_eq!(read(&first, "alias"), read(&first, "bounds"));
+    assert_eq!(read(&first, "fractional"), StaticRange::try_new(
+        Some(StaticRangeBound::FloatBits(0.5f64.to_bits())),
+        Some(StaticRangeBound::FloatBits(2.5f64.to_bits())), true,
+    ).unwrap());
+    assert_eq!(read(&first, "open"), StaticRange::try_new(None, int(2), false).unwrap());
+    // Keep source coordinates stable so the unrelated-product assertion tests
+    // dependency invalidation rather than relocation of subsequent spans.
+    let changed = source.replace("1..2", "1..3");
+    let second = session.update(single_module_input(module.clone(), &changed, 2)).unwrap().snapshot;
+    assert_eq!(read(&second, "alias"), StaticRange::try_new(int(1), int(3), false).unwrap());
+    assert_eq!(read(&first, "alias"), StaticRange::try_new(int(1), int(2), false).unwrap());
+    let unrelated = StaticConstantId::new(module, "unrelated");
+    assert!(Arc::ptr_eq(first.static_constant(&unrelated).unwrap(), second.static_constant(&unrelated).unwrap()));
+}

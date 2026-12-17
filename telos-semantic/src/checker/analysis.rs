@@ -17,7 +17,11 @@ use std::sync::Arc;
 use telos_common::range::SourceRange;
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 
-/// Analysis outcome status for a single expression.
+/// Analysis outcome status for a single expression, independent of its
+/// TypeKnowledge strength and availability. Invalid recovery knowledge can
+/// remain available without authorizing result publication.
+///
+/// Architecture: `docs/spec/arch/semantic/foundations/type-knowledge-and-evidence.md`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum AnalysisStatus {
     Ready,
@@ -149,6 +153,8 @@ pub struct ExpressionAnalysis {
     pub call_boundary: Option<crate::caller_contract::CallBoundaryAnalysis>,
     /// The receiver surface proved at the source send, before runtime dispatch.
     pub caller_surface: Option<TypeId>,
+    /// Checked scalar argument candidates, separate from the admitted contract.
+    pub actual_scalar_arguments: Option<Arc<crate::caller_contract::ActualScalarArguments>>,
     /// Checked semantic lookup evidence, not an executable result contract.
     /// The ordinary result remains broad until native authority is admitted.
     pub tuple_at_source_observation: Option<Arc<crate::core_surface::tuple_calls::TupleAtSourceObservation>>,
@@ -184,6 +190,7 @@ impl ExpressionAnalysis {
             binding_write: None,
             call_boundary: None,
             caller_surface: None,
+            actual_scalar_arguments: None,
             tuple_at_source_observation: None,
         }
     }
@@ -217,6 +224,7 @@ impl ExpressionAnalysis {
             binding_write: None,
             call_boundary: None,
             caller_surface: None,
+            actual_scalar_arguments: None,
             tuple_at_source_observation: None,
         }
     }
@@ -654,6 +662,8 @@ pub(crate) fn direct_result_dependency(
 }
 
 impl NormalReturnFact {
+    /// Suppresses invalid recovery evidence and preserves terminal reasons
+    /// before composing a normal-return summary.
     pub fn publication_knowledge(&self) -> TypeKnowledge {
         if self.causal_invalidity != CausalInvalidity::Clean {
             return TypeKnowledge::Unknown(crate::types::evidence::UnknownReason::SuppressedByInvalidCause);
@@ -686,6 +696,8 @@ pub struct BodyExitFacts {
 /// Joins values from all normal callable exits into one published return
 /// knowledge fact. Abrupt-only bodies produce `Never`; incomplete knowledge
 /// keeps the summary incomplete instead of inventing a return type.
+/// The caller establishes that an empty exit list is genuine abrupt-only
+/// control flow, not an incomplete analysis.
 pub fn normal_return_summary(store: &mut crate::types::store::TypeStore, exits: &[NormalReturnFact]) -> TypeKnowledge {
     use crate::types::evidence::{EvidenceOrigin, TypeKnowledge, join_type_knowledge};
 
@@ -753,7 +765,9 @@ pub type BindingAnalysisIndex = AnalysisMap<BindingId, BindingState>;
 pub enum CallableBindingOrigin {
     /// A lexical binding whose storage belongs to this callable body.
     BodyLocal,
-    /// A module-owned global value seeded into this callable's lexical scope.
+    /// A module-owned global value seeded into another lexical body. The
+    /// direct source declaration remains BodyLocal; its module binding fact
+    /// joins the stable symbol to that owning body and binding ordinal.
     ModuleValue {
         /// Canonical storage identity shared by declarations and imported aliases.
         symbol: telos_modules::linker::SymbolId,
@@ -768,6 +782,12 @@ pub type CallableBindingOriginIndex = AnalysisMap<BindingId, CallableBindingOrig
 use crate::identity::{DeclarationId, ModuleId};
 
 /// Semantic dependency representing query-invalidating semantic consumption by a callable body.
+///
+/// Names the consumed query subject, not its observed product fingerprint.
+/// The checker transports captured fingerprints separately for live publication;
+/// supplemental live graph observations may have no variant in this vocabulary.
+///
+/// Architecture: `docs/spec/arch/semantic/queries/dependency-observation.md`.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum SemanticDependency {
     DeclarationShell(DeclarationId),
@@ -850,7 +870,13 @@ impl AnalysisControlTerminal {
     }
 }
 
-/// Status of callable-body analysis.
+/// Status of callable-body analysis, independent of the enclosing query state.
+///
+/// Live providers can publish Complete, Partial or InternalFailure as Ready
+/// with structured facts and incidents. Artifact and executable consumers
+/// establish stronger completion/admission rules.
+///
+/// Architecture: `docs/spec/arch/semantic/queries/query-publication.md`.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum CallableAnalysisStatus {
     Complete,
@@ -865,7 +891,8 @@ impl CallableAnalysisStatus {
     /// Returns whether this body analysis has reached the complete status.
     ///
     /// Artifact publication separately validates that the required body facts
-    /// are present and represented.
+    /// are present and represented. This is not a predicate for every live
+    /// database publication.
     pub const fn is_complete(self) -> bool {
         matches!(self, Self::Complete)
     }

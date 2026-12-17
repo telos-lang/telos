@@ -2360,3 +2360,88 @@ fn stable_tuple_metadata_authenticates_lexical_binder_kinds() {
     bundle.scoped_types[0].form = ScopedTypeNode::Bound { depth: 0, index: 1 };
     assert!(validate_metadata_bundle(&bundle, &ValidationLimits::default()).is_err());
 }
+
+#[test]
+fn schema_v29_static_range_roundtrip_and_hostile_controls() {
+    use telos_type_meta::allocation::AllocationBudget;
+    use telos_type_meta::encode::decode_metadata_json_with_allocation_budget;
+    use telos_type_meta::range_value::{StaticRange, StaticRangeBound};
+    use telos_type_meta::scalar::StaticInt;
+    use telos_type_meta::static_value::{StaticValueNode, StaticValueNodeEntry, compute_static_value_fingerprint};
+
+    let huge = "184467440737095516160000".parse::<StaticInt>().unwrap();
+    let range = StaticRange::try_new(
+        Some(StaticRangeBound::Int(huge)),
+        Some(StaticRangeBound::FloatBits(0.5f64.to_bits())),
+        true,
+    )
+    .unwrap();
+    let node = StaticValueNode::Range(Box::new(range));
+    let fp = compute_static_value_fingerprint(&node, |_| Fingerprint128::ZERO, |_| Fingerprint128::ZERO);
+
+    let mut bundle = sample_bundle(TYPE_METADATA_SCHEMA_VERSION, false);
+    bundle.header.features.static_values = true;
+    bundle.static_values = Box::new([StaticValueNodeEntry {
+        node,
+        structural_fingerprint: fp,
+    }]);
+
+    let json = encode_metadata_json(&bundle).unwrap();
+    let decoded = decode_metadata_json(&json, &ValidationLimits::default()).unwrap();
+    assert_eq!(decoded, bundle);
+
+    let mut budget = AllocationBudget::new(1024 * 1024);
+    let budgeted = decode_metadata_json_with_allocation_budget(&json, &ValidationLimits::default(), None, &mut budget).unwrap();
+    assert_eq!(budgeted, bundle);
+
+    // Schema 28 must reject StaticValueNode::Range.
+    let mut older = serde_json::to_value(&bundle).unwrap();
+    older["header"]["schema_version"] = serde_json::json!(28);
+    let older_json = serde_json::to_string(&older).unwrap();
+    assert!(decode_metadata_json(&older_json, &ValidationLimits::default()).is_err());
+
+    // Inclusive without upper bound must fail both serde and budgeted decode.
+    let mut bad = serde_json::to_value(&bundle).unwrap();
+    bad["static_values"][0]["node"]["Range"]["upper"] = serde_json::Value::Null;
+    let bad_json = serde_json::to_string(&bad).unwrap();
+    assert!(decode_metadata_json(&bad_json, &ValidationLimits::default()).is_err());
+    let mut bad_budget = AllocationBudget::new(1024 * 1024);
+    assert!(decode_metadata_json_with_allocation_budget(&bad_json, &ValidationLimits::default(), None, &mut bad_budget).is_err());
+
+    // Ordinary product metadata may contain a Range, but an exact type
+    // cannot indirectly admit that unsupported runtime test domain.
+    use telos_type_meta::static_value::StaticValueNodeId;
+    let mut nested = bundle.clone();
+    let tuple = StaticValueNode::LabeledTuple {
+        positionals: Box::new([]),
+        labeled: Box::new([("bound".into(), StaticValueNodeId(0))]),
+    };
+    let tuple_fp = compute_static_value_fingerprint(&tuple, |_| fp, |_| Fingerprint128::ZERO);
+    let mut entries = nested.static_values.into_vec();
+    entries.push(StaticValueNodeEntry { node: tuple, structural_fingerprint: tuple_fp });
+    nested.static_values = entries.into_boxed_slice();
+    validate_metadata_bundle(&nested, &ValidationLimits::default()).unwrap();
+    for value in [StaticValueNodeId(0), StaticValueNodeId(1)] {
+        let mut hostile = nested.clone();
+        let mut types = hostile.types.into_vec();
+        types.push(TypeNodeEntry {
+            kind: KindNodeId(0),
+            form: TypeNode::Exact(value),
+            structural_fingerprint: Fingerprint128::ZERO,
+        });
+        hostile.types = types.into_boxed_slice();
+        let error = validate_metadata_bundle(&hostile, &ValidationLimits::default()).unwrap_err();
+        assert!(error.to_string().contains("not admitted as exact types or generic value arguments"), "{error}");
+    }
+    // Labeled tuple children must precede the parent, even without a type root.
+    let mut cycle = nested.clone();
+    let StaticValueNode::LabeledTuple { labeled, .. } = &mut cycle.static_values[1].node else { unreachable!() };
+    labeled[0].1 = StaticValueNodeId(1);
+    assert!(matches!(validate_metadata_bundle(&cycle, &ValidationLimits::default()),
+        Err(MetadataValidationError::TopologicalOrderViolation { index: 1, target: 1 })));
+
+    // Tampered fingerprint must fail validation.
+    let mut tampered = bundle.clone();
+    tampered.static_values[0].structural_fingerprint = Fingerprint128::ZERO;
+    assert!(validate_metadata_bundle(&tampered, &ValidationLimits::default()).is_err());
+}
