@@ -1,0 +1,21 @@
+    Finished `test` profile [unoptimized] target(s) in 0.11s
+     Running tests/core/mod.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/core-ce8f5ba42a838fa7)
+
+running 1 test
+test modules_stable_tuple_qualification::stable_tuple_export_fn_source_denied_roundtrip ... FAILED
+
+failures:
+
+---- modules_stable_tuple_qualification::stable_tuple_export_fn_source_denied_roundtrip stdout ----
+
+thread 'modules_stable_tuple_qualification::stable_tuple_export_fn_source_denied_roundtrip' (1489671) panicked at telos-core/tests/core/modules/stable_tuple_qualification.rs:93:95:
+build artifact-roundtrip provider: CanonicalImage(IncompletePublication("io error: static data-construction root projection error in proj#2826453578:main: static Data value graph could not be projected: labeled static Tuple requires lane-aware access"))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    modules_stable_tuple_qualification::stable_tuple_export_fn_source_denied_roundtrip
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1519 filtered out; finished in 2.34s
+
+error: test failed, to rerun pass `-p telos-core --test core`

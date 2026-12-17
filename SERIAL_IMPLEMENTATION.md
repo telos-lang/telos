@@ -108,19 +108,24 @@ step charges and consulted discovery/surface/plan reads. Final qualification
 2/2 unit, 3/3 incremental, canonical singleton 1/1 (23.05s), default budget.
 See foundation-group-cost.* and foundation-projection-memo-* receipts.
 
-**Remaining blockers:** fresh full artifact production/admission and the
-eleven source-denied witnesses have not yet run; header-implied executable
-transport remains outstanding, along with inherited semantic regressions and
-full acceptance. The pre-existing untracked stable-tuples/impl-spec/code/target
-directory is preserved; the source-denied script requires entirely clean
-checkout, not merely tracked cleanliness.
+**Fresh full artifact production/admission:** passed at 20a1aeb93. Forced
+cold 210-module build and independent source-denied SlotMap VM execution
+passed using explicit external artifact f08ab342d210dc968fc4a2053477c9de4af2f7cec4fb8785d8e46949ba637079.
+Source-denied matrix 7/11, unchanged artifact hash. Two shared labeled static
+Tuple census failures, V47 checked Pack receiver/provider mismatch, Invocation
+generic application arity mismatch. Independent canonical source diagnostic
+gate fails: RangeMap underconstrained (1), Complex inference conflict (3).
+See qualification/foundational-20261216/fresh-artifact-20a1aeb93/.
+Header-implied executable transport, inherited semantic regressions and full
+acceptance remain outstanding. The nested untracked spec target was moved
+without deletion to the external qualification directory; checkout clean.
 
 ### Next actions, in dependency order
 
-1. Produce and independently admit a fresh full Universe artifact using the
-   source-built canonical product, outside the pinned path. Resolve the
-   source-denied script clean-checkout precondition, then run the strict
-   eleven-witness matrix and preserve receipts. Do not use pinned fallback.
+1. Resolve the four canonical source diagnostics and shared static-value
+   census/publication blocker. Requalify the fresh full artifact and strict
+   matrix; keep V47 and Invocation failures tracked for the appropriate
+   serial owner. Never use pinned fallback.
 2. Connect `materialize_exact_header_witness` to a shared callable-entry
    layout; publish explicit header dispatch/forwarding coordinates through
    checker, lowering, compiler, runtime and portable metadata. Preserve the

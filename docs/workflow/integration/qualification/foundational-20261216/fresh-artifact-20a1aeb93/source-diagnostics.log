@@ -1,0 +1,26 @@
+    Finished `test` profile [unoptimized] target(s) in 0.12s
+     Running tests/core/mod.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/core-ce8f5ba42a838fa7)
+
+running 1 test
+test modules_canonical_artifact::canonical_universe_source_has_no_blocking_diagnostics ... FAILED
+
+failures:
+
+---- modules_canonical_artifact::canonical_universe_source_has_no_blocking_diagnostics stdout ----
+
+thread 'modules_canonical_artifact::canonical_universe_source_has_no_blocking_diagnostics' (1502758) panicked at telos-core/tests/core/modules/canonical_artifact.rs:1305:5:
+canonical source Universe errors (4): {
+    "universe:collection.range_map: type.generic.underconstrained at CopyRange { start: 17407, end: 17463 }: generic inference has insufficient value-producing evidence",
+    "universe:numeric.complex: type.generic.inference_conflict at CopyRange { start: 3470, end: 3478 }: generic argument constraints conflict",
+    "universe:numeric.complex: type.generic.inference_conflict at CopyRange { start: 7913, end: 7921 }: generic argument constraints conflict",
+    "universe:numeric.complex: type.generic.inference_conflict at CopyRange { start: 8272, end: 8280 }: generic argument constraints conflict",
+}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    modules_canonical_artifact::canonical_universe_source_has_no_blocking_diagnostics
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1519 filtered out; finished in 19.39s
+
+error: test failed, to rerun pass `-p telos-core --test core`

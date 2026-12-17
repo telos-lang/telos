@@ -1,0 +1,7 @@
+# Fresh artifact qualification at 20a1aeb93
+
+Forced cold production with debug CLI, existing configured RUSTFLAGS/sccache, shared CARGO_TARGET_DIR, per-command CARGO_INCREMENTAL=0 and TELOS_UNIVERSE_ARTIFACT_STRICT=1. Output and state are external to the repository: `/Users/altunhasanli/telos-lang/.build/qualification/foundation-20a1aeb93/`. No pinned fallback or previous query reuse. Artifact SHA-256 f08ab342d210dc968fc4a2053477c9de4af2f7cec4fb8785d8e46949ba637079; 41 MiB; 210 rebuilt modules. Production build exit 0, generation b758bbb3bdbd6d649115f8989b054014ee48cbd0e1c434d562a2a436007f3553.
+
+Independent executable admission: exact fresh_process_artifact_executable_runner with TELOS_TEST_EXECUTABLE_TELOSC_PATH, TELOS_TEST_FULL_TELOSC_PATH and TELOS_UNIVERSE_ARTIFACT all pointing at the new artifact, strict and source bootstrap denied. Passed 1/1; source-free image and zero source-bootstrap census, SlotMap compile, VM bootstrap, execute. The eleven-witness script ran unchanged on clean 20a1aeb93, exit 1, 7/11. Before/after hashes identical. Source diagnostic gate independently fails with four errors; singleton success and artifact admission do not certify diagnostic cleanliness.
+
+The previously untracked nested Stable Tuples spec code target (2.3 MiB) was moved to `preserved-stable-tuples-spec-target/` inside the external qualification directory, not deleted. No production source or pinned artifact changed during this qualification.
