@@ -408,6 +408,39 @@ impl From<crate::types::outcome::DiscoveryStop> for HeaderWitnessLayoutError {
     }
 }
 
+/// A concrete requirement selection obtained from the completed exact source
+/// proof. This is not an executable recipe: the prerequisite environment is
+/// retained rather than silently discarded.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MaterializedHeaderWitness {
+    pub slot: u16,
+    pub source: Arc<ConformanceEvidence>,
+    pub prerequisite: Arc<ConformanceEvidence>,
+    pub requirement: TraitRequirementId,
+    pub selection: crate::impls::RequirementSelectionTemplate,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum HeaderWitnessMaterializationError {
+    Layout(HeaderWitnessLayoutError),
+    MissingCoordinate,
+    Substitution(crate::types::substitution::TypeSubstitutionError),
+    UnresolvedSource,
+    SourceProof(GenericConformanceProof),
+    UnsupportedSourceEvidence,
+    SourceMismatch,
+    HeaderContractMismatch,
+    Normalization(crate::types::ProjectionNormalizationResult),
+    IncompletePrerequisiteCensus,
+    UnsupportedPrerequisiteEvidence,
+    MissingRequirement,
+    UnsupportedRequirementSelection,
+}
+
+impl From<HeaderWitnessLayoutError> for HeaderWitnessMaterializationError {
+    fn from(error: HeaderWitnessLayoutError) -> Self { Self::Layout(error) }
+}
+
 /// Evidence-backed canonical refinement; unavailable outcomes retain their cause.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum GenericTypeRefinement {
@@ -891,6 +924,157 @@ impl GenericEvidenceEnvironment {
         }
         control.poll()?;
         Ok(HeaderWitnessLayout { direct_len, slots: slots.into_boxed_slice(), slot_map })
+    }
+
+    /// Materialize a one-hop header witness from an exact, independently
+    /// proven specialization of this lexical contract. Rebuild the layout
+    /// against the current surfaces; do not accept a caller-supplied slot,
+    /// proof table, or normalized target as authority.
+    ///
+    /// The type store is the current snapshot arena (possibly extended by
+    /// specialization). The caller's budget is shared by layout, controlled
+    /// substitution, proof discovery and normalization. Only completed exact
+    /// source and flat exact prerequisite proofs participate in this slice.
+    /// Conditional, recursive and default witness environments are not yet
+    /// transported. The result deliberately retains the complete evidence.
+    #[allow(clippy::too_many_arguments)]
+    pub fn materialize_exact_header_witness(
+        &self,
+        coordinate: &HeaderWitnessCoordinate,
+        substitution: &TypeSubstitution,
+        snapshot: &crate::SemanticSnapshot,
+        store: &mut TypeStore,
+        budget: &mut QueryBudget,
+        cancellation: &CancellationToken,
+    ) -> Result<MaterializedHeaderWitness, HeaderWitnessMaterializationError> {
+        use HeaderWitnessMaterializationError as E;
+        use crate::types::outcome::DiscoveryControl;
+        use crate::types::substitution::ControlledSubstitutionError;
+        use crate::impls::RequirementSelectionTemplate;
+
+        let layout = self.plan_header_witness_layout(store, &snapshot.trait_surfaces, budget, cancellation)?;
+        let slot = layout.slot_for(coordinate).ok_or(E::MissingCoordinate)?;
+        let mut specialize = |key: &GenericConformanceKey| {
+            let constraint = GenericConstraint::Conforms { subject: key.subject.clone(), trait_ref: key.trait_ref.clone() };
+            let specialized = try_substitute_generic_constraint(
+                &constraint, substitution, store, &mut DiscoveryControl::new(budget, cancellation), 0, &mut 0,
+            ).map_err(|error| match error {
+                ControlledSubstitutionError::Formation(error) => E::Substitution(error),
+                ControlledSubstitutionError::Stopped(stop) => E::Layout(stop.into()),
+            })?;
+            let GenericConstraint::Conforms { subject, trait_ref } = specialized else { unreachable!() };
+            Ok::<_, E>(GenericConformanceKey::new(subject, trait_ref))
+        };
+        let source_key = specialize(&coordinate.header.source)?;
+        let implied_key = specialize(&coordinate.header.instantiated)?;
+        let TypeTerm::Canonical(source_ty) = source_key.subject else { return Err(E::UnresolvedSource) };
+        if store.contains_any_type_parameter(source_ty)
+            || source_key.trait_ref.arguments.iter().any(|&arg| store.contains_any_type_parameter(arg))
+        {
+            return Err(E::UnresolvedSource);
+        }
+        let proof = {
+            // No lexical facts or caller-supplied proof memo can establish the
+            // concrete source. Return the consumed budget even on failure.
+            let mut context = ConformanceProofContext::new(
+                None, Some(&snapshot.conformance_index), Some(&snapshot.conformance_witness_plans),
+                Some(&snapshot.trait_surfaces), Some(&snapshot.declarations),
+                Some(snapshot.hierarchy.as_ref()), Some(store),
+            ).with_derived_rules(Some(&snapshot.derived_conformance_rules))
+                .with_budget_and_cancellation(std::mem::take(budget), cancellation.clone());
+            let proof = prove_conformance_with_context(&source_key, &mut context);
+            *budget = context.budget;
+            proof
+        };
+        let source = match proof {
+            GenericConformanceProof::Proven(GenericConformanceEvidence::Exact(exact)) => exact,
+            GenericConformanceProof::Proven(_) => return Err(E::UnsupportedSourceEvidence),
+            terminal => return Err(E::SourceProof(terminal)),
+        };
+        if source.conformance_key() != source_key {
+            return Err(E::SourceMismatch);
+        }
+        let signature = snapshot.trait_surfaces.get(&source_key.trait_ref.declaration)
+            .and_then(|surface| surface.generic_signature.as_ref()).ok_or(E::HeaderContractMismatch)?;
+        if signature.constraints.len() != source.trait_header_contract.len() {
+            return Err(E::HeaderContractMismatch);
+        }
+        // Independently instantiate the same current header for the concrete
+        // source. This catches incomplete or incompatible specialization.
+        let mut control = DiscoveryControl::new(budget, cancellation);
+        for _ in signature.constraints.iter() { control.step().map_err(|stop| E::Layout(stop.into()))?; }
+        let concrete_header = crate::traits::instantiate_trait_generic_contract(
+            store, signature, source_ty, &source_key.trait_ref,
+        );
+        let index = coordinate.header.constraint_index;
+        let implied_constraint = GenericConstraint::Conforms {
+            subject: implied_key.subject, trait_ref: implied_key.trait_ref,
+        };
+        if concrete_header.get(index) != Some(&implied_constraint) {
+            return Err(E::HeaderContractMismatch);
+        }
+        let normalized = {
+            let mut normalization = crate::types::ProjectionNormalizationContext::new(
+                crate::types::ProjectionNormalizationMode::Exact {
+                    conformance_index: &snapshot.conformance_index,
+                    witness_plans: &snapshot.conformance_witness_plans,
+                    trait_surfaces: &snapshot.trait_surfaces,
+                    derived_rules: None,
+                    declarations: &snapshot.declarations,
+                    hierarchy: snapshot.hierarchy.as_ref(),
+                }, budget, cancellation,
+            ).with_current_exact_evidence(source_ty, &source_key.trait_ref, &source.associated_types);
+            crate::impls::normalize_exact_trait_contract_constraint(store, implied_constraint, &mut normalization)
+                .map_err(E::Normalization)?
+        };
+        if source.trait_header_contract.get(index) != Some(&normalized) {
+            return Err(E::HeaderContractMismatch);
+        }
+        let GenericConstraint::Conforms { subject, trait_ref } = normalized else {
+            return Err(E::HeaderContractMismatch);
+        };
+        let proof_key = GenericConformanceKey::new(subject, trait_ref);
+        let proofs = source.trait_header_conformance_proofs.as_ref().ok_or(E::IncompletePrerequisiteCensus)?;
+        let mut expected = BTreeSet::new();
+        let mut control = DiscoveryControl::new(budget, cancellation);
+        for constraint in source.trait_header_contract.iter() {
+            control.step().map_err(|stop| E::Layout(stop.into()))?;
+            if let GenericConstraint::Conforms { subject, trait_ref } = constraint {
+                expected.insert(GenericConformanceKey::new(subject.clone(), trait_ref.clone()));
+            }
+        }
+        if expected.len() != proofs.len() { return Err(E::IncompletePrerequisiteCensus); }
+        for (key, proof) in proofs.iter() {
+            control.step().map_err(|stop| E::Layout(stop.into()))?;
+            if !expected.contains(key) || proof.key() != *key {
+                return Err(E::IncompletePrerequisiteCensus);
+            }
+        }
+        let Some(GenericConformanceEvidence::Exact(prerequisite)) = proofs.get(&proof_key) else {
+            return Err(E::UnsupportedPrerequisiteEvidence);
+        };
+        if prerequisite.trait_header_contract.iter().any(|constraint| matches!(constraint, GenericConstraint::Conforms { .. }))
+            || !prerequisite.trait_header_conformance_proofs.as_ref().is_some_and(|proofs| proofs.is_empty())
+        {
+            return Err(E::UnsupportedPrerequisiteEvidence);
+        }
+        let requirement = &coordinate.requirement;
+        if requirement.owner != proof_key.trait_ref.declaration
+            || !snapshot.trait_surfaces.get(&requirement.owner).is_some_and(|surface| surface.get(requirement).is_some())
+        {
+            return Err(E::MissingRequirement);
+        }
+        let selection = prerequisite.requirements.get(requirement).ok_or(E::MissingRequirement)?;
+        if !matches!(selection, RequirementSelectionTemplate::ConformanceCallable { .. }
+            | RequirementSelectionTemplate::InherentCallable { conditional_impl: None, applicability: None, .. })
+        {
+            return Err(E::UnsupportedRequirementSelection);
+        }
+        control.poll().map_err(|stop| E::Layout(stop.into()))?;
+        Ok(MaterializedHeaderWitness {
+            slot, source: source.clone(), prerequisite: prerequisite.clone(),
+            requirement: requirement.clone(), selection: selection.clone(),
+        })
     }
 
     pub fn assumed_conformance(&self, key: &GenericConformanceKey) -> Option<&AssumedConformanceEvidence> {

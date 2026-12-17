@@ -178,6 +178,126 @@ impl Owner for Carrier {
 }
 
 #[test]
+fn exact_header_witness_materializes_marker_source_and_correlated_prerequisite() {
+    use telos_semantic::generic_evidence::{GenericEvidenceEnvironment, HeaderWitnessMaterializationError as E};
+    use telos_semantic::types::outcome::{CancellationToken, QueryBudget};
+    use telos_semantic::types::substitution::TypeSubstitution;
+
+    let fixture = Fixture::new(r#"
+trait Gate<T> { marker -> String }
+trait Owner<T> where Self::Item |= Gate<T>, Self::Other |= Gate<T> {
+    type Item
+    type Other
+}
+
+class Int {}
+class Float {}
+class Box<T> {}
+class Carrier {}
+class Unrelated {}
+
+impl Gate<Int> for Box<Int> { marker -> String { "right" } }
+impl Gate<Int> for Box<Float> { marker -> String { "wrong subject" } }
+impl Gate<Float> for Box<Int> { marker -> String { "wrong argument" } }
+impl Gate<Float> for Box<Float> { marker -> String { "other subject and argument" } }
+impl Owner<Int> for Carrier {
+    type Item = Box<Int>
+    type Other = Box<Float>
+}
+impl Owner<Float> for Carrier {
+    type Item = Box<Int>
+    type Other = Box<Float>
+}
+
+class Probe {
+    Self.check<S, T>(_ value: S) -> S where S |= Owner<T> { value }
+}
+"#);
+    fixture.assert_no_error_diagnostics();
+    let snapshot = &fixture.analysis.snapshot;
+    let callable = fixture.callable("Probe", "check", telos_semantic::identity::DispatchSide::Class);
+    let generics = snapshot.callable_signatures.get(&callable.callable).unwrap().generics.as_ref().unwrap();
+    let env = GenericEvidenceEnvironment::try_from_constraints(&generics.constraints, generics.owner.clone(), &snapshot.trait_surfaces).unwrap();
+    let mut store = snapshot.store.as_ref().clone();
+    let cancellation = CancellationToken::new();
+    let layout = env.plan_header_witness_layout(&mut store, &snapshot.trait_surfaces, &mut QueryBudget::default(), &cancellation).unwrap();
+    assert!(env.layout().is_empty(), "marker source has no direct requirements");
+    assert_eq!(layout.slots().len(), 2);
+    let GenericConstraint::Conforms { subject: TypeTerm::Canonical(subject), trait_ref } = &generics.constraints[0] else {
+        panic!("expected canonical lexical source");
+    };
+    let item_projection = store.associated_projection(
+        *subject, trait_ref.clone(),
+        telos_semantic::traits::AssociatedTypeRequirementId::new(fixture.decl("Owner"), 0),
+    );
+    let (coordinate, item_slot) = layout.slots().iter()
+        .find(|(coordinate, _)| coordinate.header.instantiated.subject == TypeTerm::Canonical(item_projection))
+        .expect("Item header coordinate");
+    let coordinate = coordinate.clone();
+    let (other_coordinate, other_slot) = layout.slots().iter()
+        .find(|(candidate, _)| candidate.header.constraint_index != coordinate.header.constraint_index)
+        .expect("distinct Other header coordinate");
+    let other_coordinate = other_coordinate.clone();
+    let mut substitution = TypeSubstitution::new();
+    substitution.bind(generics.parameters[0], fixture.ty("Carrier"));
+    substitution.bind(generics.parameters[1], fixture.ty("Int"));
+    let materialize = |store: &mut telos_semantic::types::store::TypeStore, coordinate: &_, substitution: &_, budget: &mut _, cancel: &_| {
+        env.materialize_exact_header_witness(coordinate, substitution, snapshot, store, budget, cancel)
+    };
+    let witness = materialize(&mut store, &coordinate, &substitution, &mut QueryBudget::default(), &cancellation).unwrap();
+    let box_int = store.apply_type_form(fixture.ty("Box"), &[fixture.ty("Int")]).unwrap();
+    assert_eq!(witness.slot, *item_slot);
+    assert!(witness.source.requirements.is_empty());
+    assert_eq!(witness.source.exact_target, fixture.ty("Carrier"));
+    assert_eq!(witness.prerequisite.exact_target, box_int);
+    assert_eq!(&*witness.prerequisite.exact_trait_ref.arguments, &[fixture.ty("Int")]);
+    assert_eq!(witness.requirement, coordinate.requirement);
+    assert_eq!(witness.selection, *witness.prerequisite.requirements.get(&witness.requirement).unwrap());
+    let expected = snapshot.conformance_index.query_exact(&mut store, box_int, &witness.prerequisite.exact_trait_ref);
+    assert_eq!(expected.len(), 1);
+    assert_eq!(witness.prerequisite.source_head, expected[0].head_id);
+
+    let other_subject = materialize(&mut store, &other_coordinate, &substitution, &mut QueryBudget::default(), &cancellation).unwrap();
+    let box_float = store.apply_type_form(fixture.ty("Box"), &[fixture.ty("Float")]).unwrap();
+    assert_eq!(other_subject.slot, *other_slot);
+    assert_ne!(witness.slot, other_subject.slot);
+    assert_eq!(other_subject.prerequisite.exact_target, box_float);
+    assert_eq!(other_subject.requirement, witness.requirement);
+    assert_eq!(other_subject.prerequisite.exact_trait_ref, witness.prerequisite.exact_trait_ref);
+    assert_ne!(other_subject.prerequisite.source_head, witness.prerequisite.source_head);
+
+    // Same source type, different trait argument: select the other actual
+    // prerequisite rather than reusing the first specialization.
+    let mut other = TypeSubstitution::new();
+    other.bind(generics.parameters[0], fixture.ty("Carrier"));
+    other.bind(generics.parameters[1], fixture.ty("Float"));
+    let other_witness = materialize(&mut store, &coordinate, &other, &mut QueryBudget::default(), &cancellation).unwrap();
+    assert_eq!(&*other_witness.prerequisite.exact_trait_ref.arguments, &[fixture.ty("Float")]);
+    assert_ne!(witness.prerequisite.source_head, other_witness.prerequisite.source_head);
+
+    let mut forged = coordinate.clone();
+    forged.header.constraint_index = other_coordinate.header.constraint_index;
+    assert_eq!(materialize(&mut store, &forged, &substitution, &mut QueryBudget::default(), &cancellation), Err(E::MissingCoordinate));
+    forged = coordinate.clone();
+    forged.header.instantiated.subject = TypeTerm::Canonical(fixture.ty("Carrier"));
+    assert_eq!(materialize(&mut store, &forged, &substitution, &mut QueryBudget::default(), &cancellation), Err(E::MissingCoordinate));
+    forged = coordinate.clone();
+    forged.requirement.owner = fixture.decl("Owner");
+    assert_eq!(materialize(&mut store, &forged, &substitution, &mut QueryBudget::default(), &cancellation), Err(E::MissingCoordinate));
+    assert_eq!(materialize(&mut store, &coordinate, &TypeSubstitution::new(), &mut QueryBudget::default(), &cancellation), Err(E::UnresolvedSource));
+    let mut absent = TypeSubstitution::new();
+    absent.bind(generics.parameters[0], fixture.ty("Unrelated"));
+    absent.bind(generics.parameters[1], fixture.ty("Int"));
+    assert!(matches!(materialize(&mut store, &coordinate, &absent, &mut QueryBudget::default(), &cancellation), Err(E::SourceProof(_))));
+    let cancelled = CancellationToken::new();
+    cancelled.cancel();
+    assert!(matches!(materialize(&mut store, &coordinate, &substitution, &mut QueryBudget::default(), &cancelled),
+        Err(E::Layout(telos_semantic::generic_evidence::HeaderWitnessLayoutError::Cancelled))));
+    assert!(matches!(materialize(&mut store, &coordinate, &substitution, &mut QueryBudget::new(0), &cancellation),
+        Err(E::Layout(telos_semantic::generic_evidence::HeaderWitnessLayoutError::BudgetExceeded(_)))));
+}
+
+#[test]
 fn trait_contract_qualified_nested_projection_forms() {
     let fixture = Fixture::new(
         r#"
