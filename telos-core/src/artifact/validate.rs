@@ -13441,6 +13441,38 @@ class Probe {
     }
 
     fn run_checked_pack_projection(slice: bool) {
+        run_checked_pack_projection_with_literal(slice, "7", "Int",
+            ConstantRecipeV1::Integer { bits: 7 }, ConstantRecipeV1::Integer { bits: 8 });
+    }
+
+    #[test]
+    fn stable_tuple_checked_pack_exact_primitive_literal_payloads() {
+        use ConstantRecipeV1 as C;
+        let mut large = vec![0; 9];
+        large[8] = 1; // 2^64, outside the ordinary integer recipe.
+        let mut changed = large.clone();
+        changed[0] = 1;
+        for (syntax, ty, literal, replacement) in [
+            ("true", "Bool", C::Boolean { value: true }, C::Boolean { value: false }),
+            ("false", "Bool", C::Boolean { value: false }, C::Boolean { value: true }),
+            ("1.25", "Float", C::Float { bits: 1.25f64.to_bits() }, C::Float { bits: 1.5f64.to_bits() }),
+            ("'é'", "Char", C::Character { scalar: 'é' as u32 }, C::Character { scalar: 'e' as u32 }),
+            (r#""alpha""#, "String", C::String { text: "alpha".into() }, C::String { text: "bravo".into() }),
+            ("#alpha", "Symbol", C::Symbol { text: "alpha".into() }, C::Symbol { text: "bravo".into() }),
+            ("18446744073709551616", "Int", C::BigInteger { negative: false, magnitude: large },
+                C::BigInteger { negative: false, magnitude: changed }),
+        ] {
+            run_checked_pack_projection_with_literal(false, syntax, ty, literal, replacement);
+        }
+    }
+
+    fn run_checked_pack_projection_with_literal(
+        slice: bool,
+        source_literal: &str,
+        scalar_type: &str,
+        literal: ConstantRecipeV1,
+        replacement: ConstantRecipeV1,
+    ) {
         use telos_compiler_artifact::executable::instruction::{PortableInstructionV1 as I, PortableAccessV1, PortableSendKindV1};
         use telos_compiler_artifact::executable::compatibility::ExecutableCompatibilityV1;
         use telos_compiler_artifact::executable::module::{PortableModuleV1, PortableSourceMapV1};
@@ -13455,6 +13487,9 @@ class Probe {
     }
 }
 "#);
+        let source: Arc<str> = Arc::from(source
+            .replace("complete(7,", &format!("complete({source_literal},"))
+            .replace("-> (Int, Int, String,", &format!("-> ({scalar_type}, Int, String,")));
         let source: Arc<str> = if slice {
             Arc::from(source.replace("Int, Int, String, name:", "Int, Int, name:")
                 .replace("*p.positionals,", "*p.positionals[0..1],"))
@@ -13470,8 +13505,8 @@ class Probe {
         }).expect("checked pack obligation");
         let shape = call.checked_pack_arguments.as_ref().unwrap();
         assert_eq!(shape.contributions.len(), 3);
-        use telos_semantic::caller_contract::{CheckedPackProducerProof as P, CheckedPackLiteral as L};
-        assert!(matches!(&shape.contributions[0].proof, Some(P::Literal(L::Int(decimal))) if decimal.as_ref() == "7"));
+        use telos_semantic::caller_contract::CheckedPackProducerProof as P;
+        assert!(matches!(&shape.contributions[0].proof, Some(P::Literal(_))), "missing literal proof for {source_literal}");
         let Some(P::Projection { root, steps }) = &shape.contributions[1].proof else { panic!("missing projection proof"); };
         assert_eq!(steps.len(), if slice { 2 } else { 1 });
         let getter = steps[0].expression;
@@ -13483,7 +13518,7 @@ class Probe {
         let stable_module = test_module();
         image.modules.push(PortableModuleV1 { identity: stable_module.clone(), initializer: PrototypeId(0), linked_reads: vec![], source: SourceMapId(0), eager: false });
         image.source_maps.push(PortableSourceMapV1 { logical_uri: "universe://object.telos".into(), module: stable_module, line_starts: vec![0], source_span: None });
-        image.constants = vec![ConstantRecipeV1::Symbol { text: "__module__".into() }, ConstantRecipeV1::Symbol { text: "complete".into() }, ConstantRecipeV1::Integer { bits: 7 }, ConstantRecipeV1::Symbol { text: "positionals".into() }, ConstantRecipeV1::Symbol { text: "labeled".into() }];
+        image.constants = vec![ConstantRecipeV1::Symbol { text: "__module__".into() }, ConstantRecipeV1::Symbol { text: "complete".into() }, literal.clone(), ConstantRecipeV1::Symbol { text: "positionals".into() }, ConstantRecipeV1::Symbol { text: "labeled".into() }];
         let mut code = vec![
             I::ReserveScratchLocal { operand0: 4 },  // 0 receiver
             I::GetGlobal { operand0: 0 },
@@ -13493,7 +13528,11 @@ class Probe {
             I::NewArgumentPack {},
             I::SetLocal { operand0: 5 },
             I::Pop {},
-            I::Constant { operand0: 2 },            // 8 exact literal
+            match literal {
+                ConstantRecipeV1::Boolean { value: true } => I::True {},
+                ConstantRecipeV1::Boolean { value: false } => I::False {},
+                _ => I::Constant { operand0: 2 },
+            },                                      // 8 exact literal
             I::GetLocal { operand0: 5 },
             I::PackPushPositional {},
             I::ReserveScratchLocal { operand0: 6 },  // 11 source
@@ -13607,11 +13646,15 @@ class Probe {
         // Match the production validation order: the pack chain may consume
         // the independently validated slice result, never merely its row.
         validate_tuple_at_literal_sites(&image, &snapshot).expect("valid slice evidence");
-        validate_checked_pack_call_environments(&image, &snapshot).expect("valid checked pack attachment and producer flow");
+        validate_checked_pack_call_environments(&image, &snapshot).expect(&format!("valid checked pack attachment and producer flow: {source_literal}"));
         for mutation in 0..if slice { 9 } else { 3 } {
             let mut changed = image.clone();
             match mutation {
-                0 => changed.constants[2] = ConstantRecipeV1::Integer { bits: 8 },
+                0 => match &replacement {
+                    ConstantRecipeV1::Boolean { value: true } => changed.prototypes[0].code[8] = I::True {},
+                    ConstantRecipeV1::Boolean { value: false } => changed.prototypes[0].code[8] = I::False {},
+                    _ => changed.constants[2] = replacement.clone(),
+                },
                 1 => changed.prototypes[0].code[12] = I::GetLocal { operand0: 2 },
                 2 => changed.prototypes[0].code[13] = I::Invoke { operand0: 0, operand1: 4 },
                 3 => changed.constants[6] = ConstantRecipeV1::Integer { bits: 2 },
@@ -13624,7 +13667,7 @@ class Probe {
             }
             assert!(validate_tuple_at_literal_sites(&changed, &snapshot)
                 .and_then(|()| validate_checked_pack_call_environments(&changed, &snapshot)).is_err(),
-                "mutation {mutation} admitted");
+                "mutation {mutation} admitted for {source_literal}");
         }
     }
 
