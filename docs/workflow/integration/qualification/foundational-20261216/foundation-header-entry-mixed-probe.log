@@ -1,0 +1,14 @@
+
+running 1 test
+
+thread 'semantic::capabilities::derived_conformance::exact_header_witness_materializes_marker_source_and_correlated_prerequisite' (1825668) panicked at telos-semantic/tests/semantic/capabilities/derived_conformance.rs:339:13:
+expected exact prefix of suffix
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test semantic::capabilities::derived_conformance::exact_header_witness_materializes_marker_source_and_correlated_prerequisite ... FAILED
+
+failures:
+
+failures:
+    semantic::capabilities::derived_conformance::exact_header_witness_materializes_marker_source_and_correlated_prerequisite
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2986 filtered out; finished in 1.54s

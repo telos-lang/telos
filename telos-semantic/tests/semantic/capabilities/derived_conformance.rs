@@ -211,6 +211,8 @@ impl Owner<Float> for Carrier {
 
 class Probe {
     Self.check<S, T>(_ value: S) -> S where S |= Owner<T> { value }
+    Self.replay<R, U>(_ value: R) -> R where R |= Gate<U>, R |= Owner<U> { value }
+    Self.both<S, T, R, U>(_ first: S, _ second: R) -> S where R |= Gate<U>, S |= Owner<T>, R |= Owner<U> { first }
 }
 "#);
     fixture.assert_no_error_diagnostics();
@@ -265,6 +267,118 @@ class Probe {
     assert_eq!(other_subject.requirement, witness.requirement);
     assert_eq!(other_subject.prerequisite.exact_trait_ref, witness.prerequisite.exact_trait_ref);
     assert_ne!(other_subject.prerequisite.source_head, witness.prerequisite.source_head);
+
+    // Entry construction must publish the whole suffix in layout order,
+    // retaining each lexical coordinate and its own concrete proof.
+    use telos_semantic::generic_evidence::HeaderWitnessEntrySource as Source;
+    let empty = GenericEvidenceEnvironment::empty();
+    let exact = env.plan_header_witness_entry(&empty, &substitution, snapshot, &mut store,
+        &mut QueryBudget::default(), &cancellation).unwrap();
+    assert_eq!(exact.layout(), &layout);
+    assert_eq!(exact.entries().len(), 2);
+    for (entry, (coordinate, slot)) in exact.entries().iter().zip(layout.slots()) {
+        assert_eq!((&entry.coordinate, entry.slot), (coordinate, *slot));
+        let Source::Exact(materialized) = &entry.source else { panic!("expected exact proof"); };
+        assert_eq!(materialized, &materialize(&mut store, coordinate, &substitution,
+            &mut QueryBudget::default(), &cancellation).unwrap());
+    }
+    let replay = fixture.callable("Probe", "replay", telos_semantic::identity::DispatchSide::Class);
+    let replay_generics = snapshot.callable_signatures.get(&replay.callable).unwrap().generics.as_ref().unwrap();
+    let caller = GenericEvidenceEnvironment::try_from_constraints(&replay_generics.constraints,
+        replay_generics.owner.clone(), &snapshot.trait_surfaces).unwrap();
+    let mut forwarding = TypeSubstitution::new();
+    for (&callee_parameter, &caller_parameter) in generics.parameters.iter().zip(replay_generics.parameters.iter()) {
+        forwarding.bind(callee_parameter, store.find_parameter_form(caller_parameter).unwrap());
+    }
+    let caller_layout = caller.plan_header_witness_layout(&mut store, &snapshot.trait_surfaces,
+        &mut QueryBudget::default(), &cancellation).unwrap();
+    assert_eq!(caller_layout.direct_len(), 1);
+    let mut budget = QueryBudget::default();
+    let forwarded = env.plan_header_witness_entry(&caller, &forwarding, snapshot, &mut store, &mut budget, &cancellation).unwrap();
+    assert_eq!(forwarded.layout(), &layout);
+    for (entry, (caller_coordinate, caller_slot)) in forwarded.entries().iter().zip(caller_layout.slots()) {
+        assert_eq!(entry.source, Source::Forwarded { caller_coordinate: caller_coordinate.clone(), caller_slot: *caller_slot });
+        assert_eq!(entry.slot + 1, *caller_slot);
+        assert_eq!(entry.coordinate.header.constraint_index, caller_coordinate.header.constraint_index);
+        assert_ne!(entry.coordinate.header.source, caller_coordinate.header.source);
+    }
+    // A direct witness for another proposition cannot stand in for the
+    // header source, even when it uses the same subject and trait argument.
+    let unrelated = GenericEvidenceEnvironment::try_from_constraints(&replay_generics.constraints[..1],
+        replay_generics.owner.clone(), &snapshot.trait_surfaces).unwrap();
+    assert_eq!(env.plan_header_witness_entry(&unrelated, &forwarding, snapshot, &mut store,
+        &mut QueryBudget::default(), &cancellation), Err(E::UnresolvedSource));
+    // Branch-local source proof is not an entry witness even if its
+    // proposition exactly matches a source coordinate.
+    let mut facts = telos_semantic::proof_fact::ProofFactSet::new();
+    facts.insert_positive(
+        telos_semantic::proof_fact::ProofFact::Conforms { key: caller_layout.slots()[0].0.header.source.clone() },
+        telos_semantic::identity::ExpressionId::new(telos_semantic::identity::BodyId(8), telos_semantic::identity::LocalExpressionId(1)),
+    );
+    let branch = unrelated.with_branch_assumptions(&facts);
+    assert_eq!(env.plan_header_witness_entry(&branch, &forwarding, snapshot, &mut store,
+        &mut QueryBudget::default(), &cancellation), Err(E::UnresolvedSource));
+
+    // A single entry may mix independently selected exact witnesses with
+    // forwarded witnesses. The direct prefix remains separate.
+    let both = fixture.callable("Probe", "both", telos_semantic::identity::DispatchSide::Class);
+    let both_generics = snapshot.callable_signatures.get(&both.callable).unwrap().generics.as_ref().unwrap();
+    let both_env = GenericEvidenceEnvironment::try_from_constraints(&both_generics.constraints,
+        both_generics.owner.clone(), &snapshot.trait_surfaces).unwrap();
+    let mut mixed = TypeSubstitution::new();
+    mixed.bind(both_generics.parameters[0], fixture.ty("Carrier"));
+    mixed.bind(both_generics.parameters[1], fixture.ty("Int"));
+    mixed.bind(both_generics.parameters[2], store.find_parameter_form(replay_generics.parameters[0]).unwrap());
+    mixed.bind(both_generics.parameters[3], store.find_parameter_form(replay_generics.parameters[1]).unwrap());
+    let mixed_plan = both_env.plan_header_witness_entry(&caller, &mixed, snapshot, &mut store,
+        &mut QueryBudget::default(), &cancellation).unwrap();
+    assert_eq!(mixed_plan.layout().direct_len(), 1);
+    assert_eq!(mixed_plan.entries().len(), 4);
+    let exact_subject = TypeTerm::Canonical(store.find_parameter_form(both_generics.parameters[0]).unwrap());
+    let mut exact_count = 0;
+    let mut forwarded_count = 0;
+    for (entry, (coordinate, slot)) in mixed_plan.entries().iter().zip(mixed_plan.layout().slots()) {
+        assert_eq!((&entry.coordinate, entry.slot), (coordinate, *slot));
+        let same_ordinal = |expected: &&telos_semantic::generic_evidence::HeaderWitnessEntry| {
+            expected.coordinate.header.constraint_index == coordinate.header.constraint_index
+                && expected.coordinate.requirement == coordinate.requirement
+        };
+        if coordinate.header.source.subject == exact_subject {
+            let expected = exact.entries().iter().find(same_ordinal).unwrap();
+            let (Source::Exact(actual), Source::Exact(expected)) = (&entry.source, &expected.source) else {
+                panic!("expected independently proven exact witness");
+            };
+            assert_eq!(actual.source, expected.source);
+            assert_eq!(actual.prerequisite, expected.prerequisite);
+            assert_eq!(actual.selection, expected.selection);
+            assert_eq!(actual.slot, *slot);
+            exact_count += 1;
+        } else {
+            let expected = forwarded.entries().iter().find(same_ordinal).unwrap();
+            assert_eq!(entry.source, expected.source);
+            forwarded_count += 1;
+        }
+    }
+    assert_eq!((exact_count, forwarded_count), (2, 2));
+    // Deliberately place the concrete source before the unresolved source
+    // in an explicit lexical contract. Failure of the later source must
+    // invalidate the whole plan, not return the two already proven slots.
+    let mut ordered = both_generics.constraints.to_vec();
+    ordered.sort_by_key(|constraint| !matches!(constraint, GenericConstraint::Conforms { subject, .. } if *subject == exact_subject));
+    let ordered_env = GenericEvidenceEnvironment::try_from_constraints(&ordered,
+        both_generics.owner.clone(), &snapshot.trait_surfaces).unwrap();
+    let ordered_layout = ordered_env.plan_header_witness_layout(&mut store, &snapshot.trait_surfaces,
+        &mut QueryBudget::default(), &cancellation).unwrap();
+    assert_eq!(ordered_layout.slots()[0].0.header.source.subject, exact_subject);
+    assert_eq!(ordered_env.plan_header_witness_entry(&unrelated, &mixed, snapshot, &mut store,
+        &mut QueryBudget::default(), &cancellation), Err(E::UnresolvedSource));
+    let mut insufficient = QueryBudget::new(budget.steps_taken - 1);
+    assert!(matches!(env.plan_header_witness_entry(&caller, &forwarding, snapshot, &mut store,
+        &mut insufficient, &cancellation), Err(E::Layout(telos_semantic::generic_evidence::HeaderWitnessLayoutError::BudgetExceeded(_)))));
+    let cancelled = CancellationToken::new();
+    cancelled.cancel();
+    assert!(matches!(env.plan_header_witness_entry(&caller, &forwarding, snapshot, &mut store,
+        &mut QueryBudget::default(), &cancelled), Err(E::Layout(telos_semantic::generic_evidence::HeaderWitnessLayoutError::Cancelled))));
 
     // Same source type, different trait argument: select the other actual
     // prerequisite rather than reusing the first specialization.

@@ -383,6 +383,38 @@ impl HeaderWitnessLayout {
     }
 }
 
+/// An ordered, all-or-nothing entry suffix. The lexical coordinate is
+/// retained even for a concrete selection; a forwarded witness additionally
+/// records the distinct caller coordinate rather than just a slot number.
+/// This semantic product is not yet an executable or portable recipe.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HeaderWitnessEntryPlan {
+    layout: HeaderWitnessLayout,
+    entries: Box<[HeaderWitnessEntry]>,
+}
+
+impl HeaderWitnessEntryPlan {
+    pub fn layout(&self) -> &HeaderWitnessLayout { &self.layout }
+
+    pub fn entries(&self) -> &[HeaderWitnessEntry] { &self.entries }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HeaderWitnessEntry {
+    pub coordinate: HeaderWitnessCoordinate,
+    pub slot: u16,
+    pub source: HeaderWitnessEntrySource,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum HeaderWitnessEntrySource {
+    Exact(MaterializedHeaderWitness),
+    Forwarded {
+        caller_coordinate: HeaderWitnessCoordinate,
+        caller_slot: u16,
+    },
+}
+
 /// A stopped or unavailable layout computation never publishes a partial
 /// suffix. In particular, missing surfaces are not empty requirement sets.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -424,6 +456,7 @@ pub struct MaterializedHeaderWitness {
 pub enum HeaderWitnessMaterializationError {
     Layout(HeaderWitnessLayoutError),
     MissingCoordinate,
+    MissingCallerCoordinate(HeaderWitnessCoordinate),
     Substitution(crate::types::substitution::TypeSubstitutionError),
     UnresolvedSource,
     SourceProof(GenericConformanceProof),
@@ -947,26 +980,75 @@ impl GenericEvidenceEnvironment {
         budget: &mut QueryBudget,
         cancellation: &CancellationToken,
     ) -> Result<MaterializedHeaderWitness, HeaderWitnessMaterializationError> {
+        let layout = self.plan_header_witness_layout(store, &snapshot.trait_surfaces, budget, cancellation)?;
+        let slot = layout.slot_for(coordinate).ok_or(HeaderWitnessMaterializationError::MissingCoordinate)?;
+        let specialized = specialize_header_coordinate(coordinate, substitution, store, budget, cancellation)?;
+        Self::materialize_planned_exact_header_witness(&specialized, slot, snapshot, store, budget, cancellation)
+    }
+
+    /// Build the entire one-hop suffix against current caller and callee
+    /// lexical contracts. Exact sources are independently proven; forwarding
+    /// is permitted only when the specialized source is a direct lexical
+    /// assumption and the complete specialized coordinate occurs in the
+    /// caller layout. A matching implied proposition alone is insufficient.
+    /// No partial plan escapes on a failed slot or operational stop.
+    pub fn plan_header_witness_entry(
+        &self,
+        caller: &GenericEvidenceEnvironment,
+        substitution: &TypeSubstitution,
+        snapshot: &crate::SemanticSnapshot,
+        store: &mut TypeStore,
+        budget: &mut QueryBudget,
+        cancellation: &CancellationToken,
+    ) -> Result<HeaderWitnessEntryPlan, HeaderWitnessMaterializationError> {
+        use HeaderWitnessMaterializationError as E;
+        let layout = self.plan_header_witness_layout(store, &snapshot.trait_surfaces, budget, cancellation)?;
+        let mut entries = Vec::with_capacity(layout.slots().len());
+        // Do not inspect unrelated caller headers when there is no suffix.
+        let mut caller_layout = None;
+        for (coordinate, slot) in layout.slots() {
+            let specialized = specialize_header_coordinate(coordinate, substitution, store, budget, cancellation)?;
+            let source = if caller.assumed_conformance(&specialized.header.source)
+                .is_some_and(AssumedConformanceEvidence::has_direct_runtime_authority)
+            {
+                let caller_layout = match &caller_layout {
+                    Some(existing) => existing,
+                    None => caller_layout.insert(caller.plan_header_witness_layout(
+                        store, &snapshot.trait_surfaces, budget, cancellation,
+                    )?),
+                };
+                let caller_slot = caller_layout.slot_for(&specialized)
+                    .ok_or_else(|| E::MissingCallerCoordinate(specialized.clone()))?;
+                HeaderWitnessEntrySource::Forwarded {
+                    caller_coordinate: specialized,
+                    caller_slot,
+                }
+            } else {
+                HeaderWitnessEntrySource::Exact(Self::materialize_planned_exact_header_witness(
+                    &specialized, *slot, snapshot, store, budget, cancellation,
+                )?)
+            };
+            entries.push(HeaderWitnessEntry { coordinate: coordinate.clone(), slot: *slot, source });
+        }
+        crate::types::outcome::DiscoveryControl::new(budget, cancellation).poll()
+            .map_err(|stop| E::Layout(stop.into()))?;
+        Ok(HeaderWitnessEntryPlan { layout, entries: entries.into_boxed_slice() })
+    }
+
+    // Only callers that rebuilt the canonical layout may enter this path.
+    fn materialize_planned_exact_header_witness(
+        coordinate: &HeaderWitnessCoordinate,
+        slot: u16,
+        snapshot: &crate::SemanticSnapshot,
+        store: &mut TypeStore,
+        budget: &mut QueryBudget,
+        cancellation: &CancellationToken,
+    ) -> Result<MaterializedHeaderWitness, HeaderWitnessMaterializationError> {
         use HeaderWitnessMaterializationError as E;
         use crate::types::outcome::DiscoveryControl;
-        use crate::types::substitution::ControlledSubstitutionError;
         use crate::impls::RequirementSelectionTemplate;
-
-        let layout = self.plan_header_witness_layout(store, &snapshot.trait_surfaces, budget, cancellation)?;
-        let slot = layout.slot_for(coordinate).ok_or(E::MissingCoordinate)?;
-        let mut specialize = |key: &GenericConformanceKey| {
-            let constraint = GenericConstraint::Conforms { subject: key.subject.clone(), trait_ref: key.trait_ref.clone() };
-            let specialized = try_substitute_generic_constraint(
-                &constraint, substitution, store, &mut DiscoveryControl::new(budget, cancellation), 0, &mut 0,
-            ).map_err(|error| match error {
-                ControlledSubstitutionError::Formation(error) => E::Substitution(error),
-                ControlledSubstitutionError::Stopped(stop) => E::Layout(stop.into()),
-            })?;
-            let GenericConstraint::Conforms { subject, trait_ref } = specialized else { unreachable!() };
-            Ok::<_, E>(GenericConformanceKey::new(subject, trait_ref))
-        };
-        let source_key = specialize(&coordinate.header.source)?;
-        let implied_key = specialize(&coordinate.header.instantiated)?;
+        let source_key = coordinate.header.source.clone();
+        let implied_key = coordinate.header.instantiated.clone();
         let TypeTerm::Canonical(source_ty) = source_key.subject else { return Err(E::UnresolvedSource) };
         if store.contains_any_type_parameter(source_ty)
             || source_key.trait_ref.arguments.iter().any(|&arg| store.contains_any_type_parameter(arg))
@@ -1467,6 +1549,38 @@ fn normalize_term_in_context(term: &TypeTerm, context: &mut ConformanceProofCont
         }
         other => Ok(other.clone()),
     }
+}
+
+/// Specialize both propositions without changing the declared header ordinal.
+fn specialize_header_coordinate(
+    coordinate: &HeaderWitnessCoordinate,
+    substitution: &TypeSubstitution,
+    store: &mut TypeStore,
+    budget: &mut QueryBudget,
+    cancellation: &CancellationToken,
+) -> Result<HeaderWitnessCoordinate, HeaderWitnessMaterializationError> {
+    use HeaderWitnessMaterializationError as E;
+    use crate::types::outcome::DiscoveryControl;
+    use crate::types::substitution::ControlledSubstitutionError;
+    let mut specialize = |key: &GenericConformanceKey| {
+        let constraint = GenericConstraint::Conforms { subject: key.subject.clone(), trait_ref: key.trait_ref.clone() };
+        let specialized = try_substitute_generic_constraint(
+            &constraint, substitution, store, &mut DiscoveryControl::new(budget, cancellation), 0, &mut 0,
+        ).map_err(|error| match error {
+            ControlledSubstitutionError::Formation(error) => E::Substitution(error),
+            ControlledSubstitutionError::Stopped(stop) => E::Layout(stop.into()),
+        })?;
+        let GenericConstraint::Conforms { subject, trait_ref } = specialized else { unreachable!() };
+        Ok::<_, E>(GenericConformanceKey::new(subject, trait_ref))
+    };
+    Ok(HeaderWitnessCoordinate {
+        header: HeaderConformanceCoordinate {
+            source: specialize(&coordinate.header.source)?,
+            constraint_index: coordinate.header.constraint_index,
+            instantiated: specialize(&coordinate.header.instantiated)?,
+        },
+        requirement: coordinate.requirement.clone(),
+    })
 }
 
 /// Evaluates a generic obligation constraint under the current proof session.
