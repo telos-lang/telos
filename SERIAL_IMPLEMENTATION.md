@@ -84,6 +84,7 @@ Recent source commits:
 | `0aedc0fdc` | Exact header witness materialization; retains concrete source and prerequisite proof |
 | `3e117842b` | Reject aggregate union-valued implicit class-side algebraic realization |
 | `eaa7b609c` | Latest qualification and integration checkpoint |
+| `fe753e858` | Lexical equality before scalar realization; focused 5/5 |
 
 Latest evidence: materializer check passed, focused witness 1/1, derived
 conformance 47/47, algebraic candidate 1/1 and incremental algebraic 4/4 (53
@@ -95,19 +96,24 @@ three failures reproduce on the preceding matched semantic baseline:
 annotations), and `conditional_selected_call_capability_publishes_impl_binding_and_proof`
 (missing receiver-owner binding in callable capture).
 
-**Blocking:** canonical singleton still exits 101 with
-`SemanticAnalysisFailed(Blocked(UnknownType(InferenceBlocked)))`. The earlier
-diagnostic localized one failure to a union-valued `EmbedReal` demand inside
-`RangeMap.removing`; the union fix is qualified in focused tests, but the
-remaining canonical failure is not localized. Do not assume it is the same
-cause or attribute it solely to Tuple::Element or header-implied dispatch.
+**Blocking:** canonical singleton still exits 101, but the terminal has advanced
+from InferenceBlocked to BudgetExceeded(Steps, limit 10000, used 10002).
+A diagnostic probe on c7e36d44a localized the preceding EmbedReal demand to
+Either.merge (explicit L == R contract); fe753e858 excludes this unnecessary
+realization via the existing lexical equality authority, with fresh 5/5
+incremental algebraic tests. The unchanged replay trace identifies the new
+budget-exhausted owner as IterSupport.collect in iteration.iterate.
+The exact cause of excess steps is still unlocalized. See
+foundation-next-canonical-localization.*, foundation-lexical-equality-* and
+foundation-collect-budget-trace.* under the qualification directory.
+The initial untracked stable-tuples/impl-spec/code/target directory is preserved.
 
 ### Next actions, in dependency order
 
-1. Reproduce the fresh canonical failure and localize the exact blocked query
-   and callable using the saved diagnostic patches, adapting them to current
-   HEAD. Restore temporary instrumentation; preserve logs. Fix the actual
-   authority defect, not the error policy.
+1. Attribute step consumption in IterSupport.collect to the exact nested
+   projection/proof/relation or convergence operation. Preserve honest budget
+   and cancellation outcomes; do not merely raise the cap. Reconstruct the
+   fresh canonical Universe and localize further blockers as necessary.
 2. Connect `materialize_exact_header_witness` to a shared callable-entry
    layout; publish explicit header dispatch/forwarding coordinates through
    checker, lowering, compiler, runtime and portable metadata. Preserve the
