@@ -463,6 +463,7 @@ fn assumed_trait_evidence_entails_associated_conformance() {
         r#"
 trait Stepper {
     type Item
+    next -> Self::Item
 }
 
 trait Stream
@@ -515,6 +516,26 @@ class Inspector {
         TypeTerm::Canonical(s_iter_proj),
         telos_semantic::traits::TraitRef::new(stepper_decl, Vec::new()),
     );
+
+    // The source trait has only associated types: its direct runtime layout
+    // is empty, but its declared header authenticates a behavioral witness
+    // on the distinct cursor subject.
+    use telos_semantic::generic_evidence::GenericConformanceKey;
+    use telos_semantic::types::outcome::{CancellationToken, QueryBudget};
+    assert!(env.layout().is_empty());
+    let layout = env.plan_header_witness_layout(
+        &mut store, &fixture.analysis.snapshot.trait_surfaces,
+        &mut QueryBudget::default(), &CancellationToken::new(),
+    ).expect("source-derived header layout");
+    assert_eq!(layout.direct_len(), 0);
+    assert_eq!(layout.slots().len(), 1);
+    let (coordinate, slot) = &layout.slots()[0];
+    let GenericConstraint::Conforms { subject, trait_ref } = &generics.constraints[0] else { unreachable!() };
+    assert_eq!(coordinate.header.source, GenericConformanceKey::new(subject.clone(), trait_ref.clone()));
+    assert_eq!(coordinate.header.constraint_index, 0);
+    assert_eq!(coordinate.header.instantiated, key);
+    assert_eq!(coordinate.requirement.selector.encode(), "next");
+    assert_eq!(*slot, 0);
 
     let mut context = telos_semantic::generic_evidence::ConformanceProofContext::new(
         Some(&env),
