@@ -1,5 +1,7 @@
 # Telos integration ledger
 
+**Serial execution entry point:** [root implementation ledger](../../../SERIAL_IMPLEMENTATION.md) — current active owner, next workstreams, recovery references and transfer gates. Consult this before resuming work.
+
 **Current authority (2026-12-17):** [full implementation consolidation and worktree retirement](checkpoints/2026-12-17-full-consolidation.md). The only active feature branch is candidate/foundational-consolidation-20261216 in /Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate. Main remains unchanged. Use the shared Cargo target /Users/altunhasanli/telos-lang/.build/target with the configured Rust flags and sccache. All subsequent implementation and schema/native catalog changes belong to the consolidation owner; no new independent feature worktrees pending qualification.
 
 The [foundational consolidation checkpoint](checkpoints/2026-12-16-foundational-consolidation.md) records the proof and canonical-witness implementation boundary. Prior [active workstreams](active-workstreams.md), [ownership](implementation-ownership.md), [consolidation gates](consolidation-plan.md), and [Boundary A checkpoint](checkpoints/2026-12-15-boundary-a.md) are historical records; their separate branch/worktree instructions are superseded by the current mandate. Archived refs use archive/consolidation-20261217-* or archive/retired/<former-ref> tags.
