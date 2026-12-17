@@ -1,0 +1,35 @@
+diff --git a/telos-semantic/src/checker/context.rs b/telos-semantic/src/checker/context.rs
+index 78c167bca..78e7f210a 100644
+--- a/telos-semantic/src/checker/context.rs
++++ b/telos-semantic/src/checker/context.rs
+@@ -470,9 +470,15 @@ impl CheckerControl {
+         self.budget.borrow_mut().charge_scc_iteration()
+     }
+ 
++    #[track_caller]
+     pub fn relation<R>(&self, f: impl FnOnce(&mut QueryBudget, &CancellationToken) -> R) -> R {
+         let mut budget = self.budget.borrow_mut();
+-        f(&mut budget, &self.cancellation)
++        let before = budget.steps_taken;
++        let result = f(&mut budget, &self.cancellation);
++        if budget.steps_taken.saturating_sub(before) >= 250 {
++            eprintln!("FOUNDATION_COST {} before={} after={}", std::panic::Location::caller(), before, budget.steps_taken);
++        }
++        result
+     }
+ }
+ 
+diff --git a/telos-semantic/src/types/outcome.rs b/telos-semantic/src/types/outcome.rs
+index 691884c81..fec91daf6 100644
+--- a/telos-semantic/src/types/outcome.rs
++++ b/telos-semantic/src/types/outcome.rs
+@@ -214,6 +214,9 @@ impl QueryBudget {
+     pub fn charge_step(&mut self) -> Result<(), BudgetReport> {
+         self.bump_activity();
+         self.steps_taken += 1;
++        if self.max_steps == 10000 && self.steps_taken == 10001 {
++            eprintln!("FOUNDATION_LIMIT {}", std::backtrace::Backtrace::force_capture());
++        }
+         if self.steps_taken > self.max_steps {
+             Err(BudgetReport::new(BudgetKind::Steps, self.max_steps, self.steps_taken))
+         } else {

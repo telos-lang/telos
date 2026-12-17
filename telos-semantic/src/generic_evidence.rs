@@ -2271,8 +2271,12 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                             // proven in full first, so its impl constraints are
                             // discharged before the parent view is derived.
                             let mut child_refs: Vec<TraitRef> = Vec::new();
-                            let discovery = match index.query_target_controlled(
-                                store, target_type, context.contextual_reads.as_mut().map(|reads| &mut reads.discovery),
+                            let (discovery_reads, surface_reads) = match context.contextual_reads.as_mut() {
+                                Some(reads) => (Some(&mut reads.discovery), Some(&mut reads.trait_surfaces)),
+                                None => (None, None),
+                            };
+                            let discovery = match index.query_inherited_target_controlled(
+                                store, target_type, &key.trait_ref.declaration, surfaces, discovery_reads, surface_reads,
                                 &mut DiscoveryControl::new(&mut context.budget, &context.cancellation),
                                 discovery_depth, &mut context.relation_peak_depth,
                             ) {

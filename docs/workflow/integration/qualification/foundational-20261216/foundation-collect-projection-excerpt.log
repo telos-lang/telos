@@ -1,0 +1,84 @@
+projection exact fallback resolution=NotDeclared
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=2 after=1955
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 1 } rewritten=<I as Iterate>::1 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=3 after=2097
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 1 } rewritten=<I as Iterate>::1 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=3 after=2097
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 1 } rewritten=<I as Iterate>::1 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=2 after=2096
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 1 } rewritten=<I as Iterate>::1 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=2 after=2096
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 1 } rewritten=<I as Iterate>::1 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=3 after=2097
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 1 } rewritten=<I as Iterate>::1 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=3 after=2097
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 1 } rewritten=<I as Iterate>::1 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=1 after=2095
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 1 } rewritten=<I as Iterate>::1 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=1 after=2095
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 1 } rewritten=<I as Iterate>::1 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=3 after=2097
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 1 } rewritten=<I as Iterate>::1 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=1 after=2095
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 1 } rewritten=<I as Iterate>::1 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=1 after=2095
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 1 } rewritten=<I as Iterate>::1 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=3 after=2097
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 1 } rewritten=<I as Iterate>::1 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=3 after=2097
+projection subject=List<(interval: Interval<K>, value: V)> trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 0 } rewritten=<List<(interval: Interval<K>, value: V)> as Iterate>::0 assumed=false
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=16 after=1206
+projection subject=List<(interval: Interval<K>, value: V)> trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 1 } rewritten=<List<(interval: Interval<K>, value: V)> as Iterate>::1 assumed=false
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=1206 after=2398
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 1 } rewritten=<I as Iterate>::1 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=2 after=2096
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 1 } rewritten=<I as Iterate>::1 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=2 after=2096
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 1 } rewritten=<I as Iterate>::1 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=3 after=2097
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 1 } rewritten=<I as Iterate>::1 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=8 after=2102
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 1 } rewritten=<I as Iterate>::1 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=3 after=2097
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 1 } rewritten=<I as Iterate>::1 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=2 after=2096
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 0 } rewritten=<I as Iterate>::0 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=2101 after=4195
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 0 } rewritten=<I as Iterate>::0 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=4199 after=6293
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 0 } rewritten=<I as Iterate>::0 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=6297 after=8391
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 1 } rewritten=<I as Iterate>::1 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=8 after=2102
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 0 } rewritten=<I as Iterate>::0 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=2107 after=4201
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 0 } rewritten=<I as Iterate>::0 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=4350 after=6444
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 0 } rewritten=<I as Iterate>::0 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=6593 after=8687
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 1 } rewritten=<I as Iterate>::1 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=8 after=2102
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 0 } rewritten=<I as Iterate>::0 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=2107 after=4201
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 0 } rewritten=<I as Iterate>::0 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=4297 after=6391
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 0 } rewritten=<I as Iterate>::0 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=6487 after=8581
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 1 } rewritten=<I as Iterate>::1 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=15 after=2109
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 0 } rewritten=<I as Iterate>::0 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=2114 after=4208
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 0 } rewritten=<I as Iterate>::0 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=4308 after=6402
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 0 } rewritten=<I as Iterate>::0 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=6502 after=8596
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 1 } rewritten=<I as Iterate>::1 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=1 after=2095
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 0 } rewritten=<I as Iterate>::0 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=2097 after=4193
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 0 } rewritten=<I as Iterate>::0 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=4196 after=6290
+projection subject=I trait=Iterate requirement=AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 0 } rewritten=<I as Iterate>::0 assumed=true
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=6291 after=8385
+
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=8386 after=10001

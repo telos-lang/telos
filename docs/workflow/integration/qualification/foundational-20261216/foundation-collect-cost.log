@@ -1,0 +1,203 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-producer-fingerprint)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-semantic)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 1m 17s
+     Running unittests src/lib.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/telos_core-6f7bb476cf206c7e)
+
+running 1 test
+test modules::canonical_universe::tests::canonical_universe_program_is_process_singleton ... FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=2 after=1955
+missing current field: FieldId { owner: DeclarationId { module: ModuleId { project: Universe, path: callable.dispatch }, name: "Transformation" }, name: "_site", side: Instance }; callable=Some(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Universe, path: callable.dispatch }, name: "Transformation" }), selector: Selector { base: Named("arguments"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }); initialization=Uninitialized; validity=Unchecked
+missing current field: FieldId { owner: DeclarationId { module: ModuleId { project: Universe, path: callable.dispatch }, name: "Transformation" }, name: "_site", side: Instance }; callable=Some(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Universe, path: callable.dispatch }, name: "Transformation" }), selector: Selector { base: Named("selector"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }); initialization=Uninitialized; validity=Unchecked
+missing current field: FieldId { owner: DeclarationId { module: ModuleId { project: Universe, path: callable.dispatch }, name: "Transformation" }, name: "_site", side: Instance }; callable=Some(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Universe, path: callable.dispatch }, name: "Transformation" }), selector: Selector { base: Named("typeArguments"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }); initialization=Uninitialized; validity=Unchecked
+missing current field: FieldId { owner: DeclarationId { module: ModuleId { project: Universe, path: callable.dispatch }, name: "Transformation" }, name: "_site", side: Instance }; callable=Some(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Universe, path: callable.dispatch }, name: "Transformation" }), selector: Selector { base: Named("message"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }); initialization=Uninitialized; validity=Unchecked
+missing current field: FieldId { owner: DeclarationId { module: ModuleId { project: Universe, path: callable.dispatch }, name: "Transformation" }, name: "_source", side: Instance }; callable=Some(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Universe, path: callable.dispatch }, name: "Transformation" }), selector: Selector { base: Named("continuation"), kind: Getter, slots: [] }, side: Instance, local: CallableLocalId(0) }); initialization=Uninitialized; validity=Unchecked
+missing current field: FieldId { owner: DeclarationId { module: ModuleId { project: Universe, path: callable.dispatch }, name: "Transformation" }, name: "_source", side: Instance }; callable=Some(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Universe, path: callable.dispatch }, name: "Transformation" }), selector: Selector { base: Named("proceed"), kind: Method, slots: [Label("with")] }, side: Instance, local: CallableLocalId(0) }); initialization=Uninitialized; validity=Unchecked
+missing current field: FieldId { owner: DeclarationId { module: ModuleId { project: Universe, path: callable.dispatch }, name: "Transformation" }, name: "_source", side: Instance }; callable=Some(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Universe, path: callable.dispatch }, name: "Transformation" }), selector: Selector { base: Named("forward"), kind: Method, slots: [Label("to"), Label("with")] }, side: Instance, local: CallableLocalId(0) }); initialization=Uninitialized; validity=Unchecked
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=3 after=2097
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=3 after=2097
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=2 after=2096
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=2 after=2096
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=3 after=2097
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=3 after=2097
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=1 after=2095
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=1 after=2095
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=3 after=2097
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=1 after=2095
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=1 after=2095
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=3 after=2097
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=3 after=2097
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=16 after=1206
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=1206 after=2398
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=2 after=2096
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=2 after=2096
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=3 after=2097
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=8 after=2102
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=3 after=2097
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=2 after=2096
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=2101 after=4195
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=4199 after=6293
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=6297 after=8391
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=8 after=2102
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=2107 after=4201
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=4350 after=6444
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=6593 after=8687
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=8 after=2102
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=2107 after=4201
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=4297 after=6391
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=6487 after=8581
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=15 after=2109
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=2114 after=4208
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=4308 after=6402
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=6502 after=8596
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=1 after=2095
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=2097 after=4193
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=4196 after=6290
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=6291 after=8385
+FOUNDATION_LIMIT    0: std::backtrace_rs::backtrace::libunwind::trace
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/../../backtrace/src/backtrace/libunwind.rs:117:9
+   1: std::backtrace_rs::backtrace::trace_unsynchronized::<<std::backtrace::Backtrace>::create::{closure#0}>
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/../../backtrace/src/backtrace/mod.rs:66:14
+   2: <std::backtrace::Backtrace>::create
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/backtrace.rs:331:13
+   3: <telos_semantic::types::outcome::QueryBudget>::charge_step
+   4: <telos_semantic::types::outcome::DiscoveryControl>::step
+   5: telos_semantic::impls::certify_directional_disagreement_controlled::<core::iter::sources::once::Once<(telos_semantic::types::id::TypeId, telos_semantic::types::id::TypeId)>>
+   6: telos_semantic::impls::match_directional_discovery_controlled::<core::iter::sources::once::Once<(telos_semantic::types::id::TypeId, telos_semantic::types::id::TypeId)>>
+   7: <telos_semantic::impls::ConformanceIndex>::query_target_controlled
+   8: telos_semantic::generic_evidence::evaluate_conformance_goal
+   9: telos_semantic::generic_evidence::prove_conformance_with_context
+  10: telos_semantic::generic_evidence::prove_constraint
+  11: telos_semantic::generic_evidence::prove_constraint_conjunction
+  12: telos_semantic::generic_evidence::evaluate_conformance_goal
+  13: telos_semantic::generic_evidence::prove_conformance_with_context
+  14: telos_semantic::types::projection::normalize_selected_conformance_projection
+  15: telos_semantic::types::projection::normalize_projection
+  16: telos_semantic::types::projection::normalize_type_inner
+  17: telos_semantic::types::projection::normalize_type
+  18: telos_semantic::checker::iteration::normalize_projection::{closure#0}
+  19: <telos_semantic::checker::context::CheckerControl>::relation::<telos_semantic::types::projection::ProjectionNormalizationResult, telos_semantic::checker::iteration::normalize_projection::{closure#0}>
+  20: telos_semantic::checker::iteration::normalize_projection
+  21: telos_semantic::checker::call::normalized_parameters
+  22: telos_semantic::checker::call::apply_non_generic_callable
+  23: telos_semantic::checker::call::apply_resolved_callable_unnormalized_inner
+  24: telos_semantic::checker::call::apply_resolved_callable_unnormalized
+  25: telos_semantic::checker::call::apply_resolved_callable
+  26: telos_semantic::checker::expression::synthesize_method_call
+  27: telos_semantic::checker::expression::analyze_non_binary_expression
+  28: telos_semantic::checker::expression::analyze_expression_inner
+  29: telos_semantic::checker::expression::analyze_expression_with_publication_for_argument
+  30: telos_semantic::checker::expression::analyze_expression_with_publication
+  31: telos_semantic::checker::expression::analyze_expression
+  32: telos_semantic::checker::statement::check_statement
+  33: telos_semantic::checker::control::analyze_executable_region_with_prelude::<telos_semantic::checker::control::analyze_branch::{closure#0}>
+  34: telos_semantic::checker::control::analyze_branch_with_prelude::<telos_semantic::checker::control::analyze_branch::{closure#0}>
+  35: telos_semantic::checker::control::analyze_branch
+  36: telos_semantic::checker::expression::synthesize_while_expr::{closure#1}
+  37: telos_semantic::checker::expression::synthesize_while_expr
+  38: telos_semantic::checker::expression::analyze_non_binary_expression
+  39: telos_semantic::checker::expression::analyze_expression_inner
+  40: telos_semantic::checker::expression::analyze_expression_with_publication_for_argument
+  41: telos_semantic::checker::expression::analyze_expression_with_publication
+  42: telos_semantic::checker::expression::analyze_expression
+  43: telos_semantic::checker::statement::check_statement
+  44: telos_semantic::checker::body::analyze_callable_body_with_attribute_context
+  45: telos_semantic::checker::body::analyze_callable_body_with_observations
+  46: telos_semantic::db::query::query_callable_body_with_requirement_inner
+  47: telos_semantic::db::query::query_callable_body_with_requirement
+  48: telos_semantic::db::query::query_callable_body_with_formal_inputs
+  49: <telos_semantic::session::SemanticWorkspaceSession>::update_candidate_with_budget_and_cancel_and_delta
+  50: <telos_semantic::session::SemanticWorkspaceSession>::update_with_budget_and_cancel_and_delta
+  51: <telos_semantic::session::SemanticWorkspaceSession>::update_with_delta
+  52: <telos_semantic::session::SemanticWorkspaceSession>::update
+  53: telos_semantic::canonical_image::build_with_session::{closure#4}
+  54: telos_semantic::canonical_image::image_span::<telos_semantic::session::SemanticWorkspacePublication, telos_semantic::session::SemanticUpdateFailure, telos_semantic::canonical_image::build_with_session::{closure#4}>
+  55: telos_semantic::canonical_image::build_with_session
+  56: telos_semantic::canonical_image::build
+  57: telos_semantic::canonical_image::build_catching_panics::{closure#0}::{closure#0}
+  58: telos_semantic::canonical_image::image_span::<alloc::sync::Arc<telos_semantic::canonical_image::CanonicalUniverseFormalImage>, telos_semantic::canonical_image::CanonicalImageError, telos_semantic::canonical_image::build_catching_panics::{closure#0}::{closure#0}>
+  59: telos_semantic::canonical_image::build_catching_panics::{closure#0}
+  60: <telos_semantic::canonical_image::build_catching_panics::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+  61: <core::panic::unwind_safe::AssertUnwindSafe<telos_semantic::canonical_image::build_catching_panics::{closure#0}> as core::ops::function::FnOnce<()>>::call_once
+  62: std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<telos_semantic::canonical_image::build_catching_panics::{closure#0}>, core::result::Result<alloc::sync::Arc<telos_semantic::canonical_image::CanonicalUniverseFormalImage>, telos_semantic::canonical_image::CanonicalImageError>>
+  63: ___rust_try
+  64: std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<telos_semantic::canonical_image::build_catching_panics::{closure#0}>, core::result::Result<alloc::sync::Arc<telos_semantic::canonical_image::CanonicalUniverseFormalImage>, telos_semantic::canonical_image::CanonicalImageError>>
+  65: telos_semantic::canonical_image::build_catching_panics
+  66: telos_semantic::canonical_image::canonical_universe_formal_image_with_build_metrics::{closure#0}
+  67: telos_semantic::canonical_image::image_span::<(&alloc::sync::Arc<telos_semantic::canonical_image::CanonicalUniverseFormalImage>, core::option::Option<&telos_semantic::canonical_image::CanonicalSourceBuildMetrics>), telos_semantic::canonical_image::CanonicalImageError, telos_semantic::canonical_image::canonical_universe_formal_image_with_build_metrics::{closure#0}>
+  68: telos_semantic::canonical_image::canonical_universe_formal_image_with_build_metrics
+  69: telos_core::modules::canonical_universe::build_canonical_universe_program_with_provider_and_image
+  70: telos_core::modules::canonical_universe::build_canonical_universe_program_with_image
+  71: telos_core::modules::canonical_universe::build_canonical_universe_program
+  72: telos_core::modules::canonical_universe::canonical_universe_program_with_build_status::{closure#0}
+  73: <std::sync::once_lock::OnceLock<core::result::Result<telos_core::modules::canonical_universe::CanonicalUniverseProgram, telos_core::modules::canonical_universe::CanonicalUniverseBuildError>>>::get_or_init::<telos_core::modules::canonical_universe::canonical_universe_program_with_build_status::{closure#0}>::{closure#0}
+  74: <std::sync::once_lock::OnceLock<core::result::Result<telos_core::modules::canonical_universe::CanonicalUniverseProgram, telos_core::modules::canonical_universe::CanonicalUniverseBuildError>>>::initialize::<<std::sync::once_lock::OnceLock<core::result::Result<telos_core::modules::canonical_universe::CanonicalUniverseProgram, telos_core::modules::canonical_universe::CanonicalUniverseBuildError>>>::get_or_init<telos_core::modules::canonical_universe::canonical_universe_program_with_build_status::{closure#0}>::{closure#0}, !>::{closure#0}
+  75: <std::sync::once::Once>::call_once_force::<<std::sync::once_lock::OnceLock<core::result::Result<telos_core::modules::canonical_universe::CanonicalUniverseProgram, telos_core::modules::canonical_universe::CanonicalUniverseBuildError>>>::initialize<<std::sync::once_lock::OnceLock<core::result::Result<telos_core::modules::canonical_universe::CanonicalUniverseProgram, telos_core::modules::canonical_universe::CanonicalUniverseBuildError>>>::get_or_init<telos_core::modules::canonical_universe::canonical_universe_program_with_build_status::{closure#0}>::{closure#0}, !>::{closure#0}>::{closure#0}
+  76: <std::sys::sync::once::queue::Once>::call
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/sys/sync/once/queue.rs:225:21
+  77: <std::sync::once::Once>::call_once_force::<<std::sync::once_lock::OnceLock<core::result::Result<telos_core::modules::canonical_universe::CanonicalUniverseProgram, telos_core::modules::canonical_universe::CanonicalUniverseBuildError>>>::initialize<<std::sync::once_lock::OnceLock<core::result::Result<telos_core::modules::canonical_universe::CanonicalUniverseProgram, telos_core::modules::canonical_universe::CanonicalUniverseBuildError>>>::get_or_init<telos_core::modules::canonical_universe::canonical_universe_program_with_build_status::{closure#0}>::{closure#0}, !>::{closure#0}>
+  78: <std::sync::once_lock::OnceLock<core::result::Result<telos_core::modules::canonical_universe::CanonicalUniverseProgram, telos_core::modules::canonical_universe::CanonicalUniverseBuildError>>>::initialize::<<std::sync::once_lock::OnceLock<core::result::Result<telos_core::modules::canonical_universe::CanonicalUniverseProgram, telos_core::modules::canonical_universe::CanonicalUniverseBuildError>>>::get_or_init<telos_core::modules::canonical_universe::canonical_universe_program_with_build_status::{closure#0}>::{closure#0}, !>
+  79: <std::sync::once_lock::OnceLock<core::result::Result<telos_core::modules::canonical_universe::CanonicalUniverseProgram, telos_core::modules::canonical_universe::CanonicalUniverseBuildError>>>::get_or_try_init::<<std::sync::once_lock::OnceLock<core::result::Result<telos_core::modules::canonical_universe::CanonicalUniverseProgram, telos_core::modules::canonical_universe::CanonicalUniverseBuildError>>>::get_or_init<telos_core::modules::canonical_universe::canonical_universe_program_with_build_status::{closure#0}>::{closure#0}, !>
+  80: <std::sync::once_lock::OnceLock<core::result::Result<telos_core::modules::canonical_universe::CanonicalUniverseProgram, telos_core::modules::canonical_universe::CanonicalUniverseBuildError>>>::get_or_init::<telos_core::modules::canonical_universe::canonical_universe_program_with_build_status::{closure#0}>
+  81: telos_core::modules::canonical_universe::canonical_universe_program_with_build_status
+  82: telos_core::modules::canonical_universe::canonical_universe_program
+  83: telos_core::modules::canonical_universe::tests::canonical_universe_program_is_process_singleton
+  84: telos_core::modules::canonical_universe::tests::canonical_universe_program_is_process_singleton::{closure#0}
+  85: <telos_core::modules::canonical_universe::tests::canonical_universe_program_is_process_singleton::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+  86: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/core/src/ops/function.rs:250:5
+  87: test::__rust_begin_short_backtrace::<core::result::Result<(), alloc::string::String>, fn() -> core::result::Result<(), alloc::string::String>>
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/test/src/lib.rs:733:18
+  88: test::run_test_in_process::{closure#0}
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/test/src/lib.rs:756:74
+  89: <core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/core/src/panic/unwind_safe.rs:275:9
+  90: std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>, core::result::Result<(), alloc::string::String>>
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/panicking.rs:576:43
+  91: std::panicking::catch_unwind::<core::result::Result<(), alloc::string::String>, core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>>
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/panicking.rs:544:19
+  92: std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>, core::result::Result<(), alloc::string::String>>
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/panic.rs:359:14
+  93: test::run_test_in_process
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/test/src/lib.rs:756:27
+  94: test::run_test::{closure#0}
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/test/src/lib.rs:677:43
+  95: test::run_test::{closure#1}
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/test/src/lib.rs:707:41
+  96: std::sys::backtrace::__rust_begin_short_backtrace::<test::run_test::{closure#1}, ()>
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/sys/backtrace.rs:166:18
+  97: std::thread::lifecycle::spawn_unchecked::<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/thread/lifecycle.rs:70:13
+  98: <core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/core/src/panic/unwind_safe.rs:275:9
+  99: std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>, ()>
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/panicking.rs:576:43
+ 100: std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>>
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/panicking.rs:544:19
+ 101: std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>, ()>
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/panic.rs:359:14
+ 102: std::thread::lifecycle::spawn_unchecked::<test::run_test::{closure#1}, ()>::{closure#1}
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/thread/lifecycle.rs:68:26
+ 103: <std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0}
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/core/src/ops/function.rs:250:5
+ 104: <alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/alloc/src/boxed.rs:2321:9
+ 105: <std::sys::thread::unix::Thread>::new::thread_start
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/sys/thread/unix.rs:123:17
+ 106: __pthread_cond_wait
+
+FOUNDATION_COST telos-semantic/src/checker/iteration.rs:72:27 before=8386 after=10001
+query budget exceeded: CallableBody(CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "IterSupport" }), selector: Selector { base: Named("collect"), kind: Method, slots: [Positional] }, side: Class, local: CallableLocalId(0) }): BudgetReport { kind: Steps, limit: 10000, used: 10002 }
+
+thread 'modules::canonical_universe::tests::canonical_universe_program_is_process_singleton' (1309336) panicked at telos-core/src/modules/canonical_universe.rs:936:50:
+canonical Universe compiler product: SemanticAnalysisFailed(BudgetExceeded(BudgetReport { kind: Steps, limit: 10000, used: 10002 }))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    modules::canonical_universe::tests::canonical_universe_program_is_process_singleton
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 774 filtered out; finished in 9.85s
+
+error: test failed, to rerun pass `-p telos-core --lib`

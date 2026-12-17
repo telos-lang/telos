@@ -1,0 +1,21 @@
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-semantic)
+    Finished `test` profile [unoptimized] target(s) in 51.59s
+     Running unittests src/lib.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/telos_semantic-ad03c5ef84de9c59)
+
+running 14 tests
+test impls::completeness_tests::completeness_maps_each_non_proven_state_without_collapsing_it ... ok
+test impls::completeness_tests::conformance_index_differential_and_scaling_parity ... ok
+test impls::completeness_tests::controlled_discovery_does_not_publish_partial_candidate_inventory ... ok
+test impls::completeness_tests::directional_classifier_uses_caller_resource_authority ... ok
+test impls::completeness_tests::directional_discovery_requires_rigid_disagreement_and_keeps_bindings_atomic ... ok
+test impls::completeness_tests::directional_pack_projection_stop_cannot_become_candidate_mismatch ... ok
+test impls::completeness_tests::directional_value_binder_is_rigid_and_candidate_failure_is_atomic ... ok
+test impls::completeness_tests::enum_root_native_anchor_is_concrete_behavior_not_requirement ... ok
+test impls::completeness_tests::inherent_native_anchor_reaches_source_signature_validation ... ok
+test impls::completeness_tests::inherent_sum_root_matches_applied_case_without_erasing_variant_heads ... ok
+test impls::completeness_tests::inherited_discovery_prunes_only_authenticated_leaf_contracts ... ok
+test impls::completeness_tests::raw_conformance_candidate_reduction_retains_stronger_failures ... ok
+test impls::completeness_tests::recursive_directional_matching_preserves_stops_and_absolute_depth ... ok
+test impls::completeness_tests::terminal_state_retains_the_stronger_query_outcome ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 898 filtered out; finished in 0.03s

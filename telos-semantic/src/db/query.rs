@@ -3309,7 +3309,10 @@ fn prepare_generic_conformance_discovery(
     if let crate::types::parameter::TypeTerm::Canonical(target) = key.subject {
         frontier.exact = view.conformance_index.query_exact_controlled(store, target, &key.trait_ref, Some(&mut discovery_reads), control, depth, &mut peak)?;
         if frontier.exact.matches.is_empty() {
-            let inherited = view.conformance_index.query_target_controlled(store, target, Some(&mut discovery_reads), control, depth, &mut peak)?;
+            let inherited = view.conformance_index.query_inherited_target_controlled(
+                store, target, &key.trait_ref.declaration, view.trait_surfaces,
+                Some(&mut discovery_reads), Some(&mut surface_reads), control, depth, &mut peak,
+            )?;
             for head in &inherited.matches {
                 control.step()?;
                 if head.exact_trait_ref.declaration == key.trait_ref.declaration {

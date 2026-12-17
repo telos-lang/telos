@@ -1,0 +1,10 @@
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-semantic)
+    Finished `test` profile [unoptimized] target(s) in 59.44s
+     Running tests/semantic.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/semantic-72f7307cefbaa030)
+
+running 3 tests
+test semantic::incremental::derived_conformance::rejected_guard_observes_existing_subtrait_contract_change ... ok
+test semantic::incremental::derived_conformance::rejected_guard_observes_existing_witness_plan_change ... ok
+test semantic::incremental::derived_conformance::rejected_guard_observes_target_wide_subtrait_emergence ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 2982 filtered out; finished in 26.52s

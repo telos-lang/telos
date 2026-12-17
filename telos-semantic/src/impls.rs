@@ -3189,7 +3189,7 @@ fn resolve_conformance_evidence_inner(
         if exact_unresolved {
             return unresolved_match();
         }
-        let discovery = match index.query_target_controlled(store, target, None, &mut DiscoveryControl::new(budget, cancellation), depth, peak) {
+        let discovery = match index.query_inherited_target_controlled(store, target, &trait_ref.declaration, trait_surfaces, None, None, &mut DiscoveryControl::new(budget, cancellation), depth, peak) {
             Ok(discovery) => discovery, Err(stop) => return stop.into(),
         };
         let mut derived = Vec::new();
@@ -4288,6 +4288,42 @@ impl ConformanceIndex {
         depth: u64,
         peak: &mut u16,
     ) -> Result<ConformanceDiscovery, DiscoveryStop> {
+        self.query_target_filtered_controlled(store, target, reads, None, control, depth, peak)
+    }
+
+    /// Discovers only potential inherited witnesses. An exact trait bucket
+    /// has already been searched by the caller. A well-formed leaf contract
+    /// has a complete empty supertrait closure regardless of target matching.
+    /// Missing/malformed surfaces still require the original discovery path.
+    /// The full target partition and consulted surface identities are retained
+    /// so later changes to a leaf contract invalidate the exclusion.
+    pub(crate) fn query_inherited_target_controlled(
+        &self,
+        store: &mut TypeStore,
+        target: TypeId,
+        requested: &DeclarationId,
+        surfaces: &TraitSurfaceTable,
+        reads: Option<&mut BTreeSet<ConformanceDiscoveryKey>>,
+        surface_reads: Option<&mut BTreeSet<DeclarationId>>,
+        control: &mut DiscoveryControl<'_>,
+        depth: u64,
+        peak: &mut u16,
+    ) -> Result<ConformanceDiscovery, DiscoveryStop> {
+        self.query_target_filtered_controlled(
+            store, target, reads, Some((requested, surfaces, surface_reads)), control, depth, peak,
+        )
+    }
+
+    fn query_target_filtered_controlled(
+        &self,
+        store: &mut TypeStore,
+        target: TypeId,
+        reads: Option<&mut BTreeSet<ConformanceDiscoveryKey>>,
+        mut inherited: Option<(&DeclarationId, &TraitSurfaceTable, Option<&mut BTreeSet<DeclarationId>>)>,
+        control: &mut DiscoveryControl<'_>,
+        depth: u64,
+        peak: &mut u16,
+    ) -> Result<ConformanceDiscovery, DiscoveryStop> {
         control.poll()?;
         let target_classes = classify_conformance_query_targets(store, target);
         if let Some(reads) = reads {
@@ -4304,6 +4340,22 @@ impl ConformanceIndex {
             control.step()?;
             if !contribution.is_lookup_eligible() {
                 continue;
+            }
+            if let Some((requested, surfaces, surface_reads)) = inherited.as_mut() {
+                let declaration = &contribution.trait_ref.declaration;
+                if declaration == *requested {
+                    continue;
+                }
+                if let Some(reads) = surface_reads.as_deref_mut() {
+                    reads.insert(declaration.clone());
+                }
+                if surfaces.get(declaration).is_some_and(|surface| {
+                    surface.direct_supertraits.is_empty()
+                        && surface.generic_signature.as_ref().map_or(0, |signature| signature.parameters.len())
+                            == contribution.trait_ref.arguments.len()
+                }) {
+                    continue;
+                }
             }
             #[cfg(feature = "perf-observability")]
             telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::ConformanceContributionsExamined, 1);
@@ -9324,6 +9376,92 @@ mod completeness_tests {
         cancellation.cancel();
         let mut budget = QueryBudget::default();
         assert!(matches!(index.query_exact_controlled(&mut store, target, &tr, None, &mut DiscoveryControl::new(&mut budget, &cancellation), 0, &mut 0), Err(DiscoveryStop::Cancelled)));
+        assert_eq!(budget.steps_taken, 0);
+    }
+
+    #[test]
+    fn inherited_discovery_prunes_only_authenticated_leaf_contracts() {
+        use super::{ConformanceContribution, ConformanceDiscoveryKey, ConformanceIndex, ConformanceTarget};
+        use crate::diagnostic::SemanticSourceSpan;
+        use crate::identity::ConformanceHeadId;
+        use crate::traits::{TraitRef, TraitSurface, TraitSurfaceTable};
+        use crate::types::outcome::{CancellationToken, DiscoveryControl, DiscoveryStop, QueryBudget};
+        use crate::types::store::TypeStore;
+        use std::collections::BTreeSet;
+        use std::sync::Arc;
+        use telos_common::range::SourceRange;
+
+        let base = impl_id();
+        let decl = |name: &str| DeclarationId::new(base.module.clone(), name.into());
+        let mut store = TypeStore::new();
+        let target_decl = decl("InheritedSubject");
+        let target = store.nominal(target_decl.clone());
+        let requested = decl("InheritedParent");
+        let leaf = decl("InheritedLeaf");
+        let child = decl("InheritedChild");
+        let missing = decl("InheritedMissing");
+        let malformed = decl("InheritedMalformed");
+        let parent_ref = TraitRef::new(requested.clone(), vec![]);
+        let mut surfaces = TraitSurfaceTable::new();
+        for declaration in [&requested, &leaf, &malformed] {
+            surfaces.insert(Arc::new(TraitSurface::new(declaration.clone(), None)));
+        }
+        let mut child_surface = TraitSurface::new(child.clone(), None);
+        child_surface.direct_supertraits = Box::new([parent_ref.clone()]);
+        surfaces.insert(Arc::new(child_surface));
+        let mut index = ConformanceIndex::new();
+        for (local, declaration) in [&requested, &leaf, &child, &missing, &malformed].into_iter().enumerate() {
+            let id = ImplId::new(base.module.clone(), ImplLocalId(local as u32));
+            let arguments = if declaration == &malformed { vec![target] } else { vec![] };
+            index.insert(ConformanceContribution {
+                head_id: ConformanceHeadId::new(id.clone(), 0), impl_id: id,
+                source_module: base.module.clone(), trait_ref: TraitRef::new(declaration.clone(), arguments),
+                target: ConformanceTarget::Declaration(target_decl.clone()), target_head: target,
+                generic_signature: None, authorized: true, eligible: true,
+                source: SemanticSourceSpan::new(base.module.clone(), SourceRange::default()), diagnostics: Box::new([]),
+            });
+        }
+        let cancellation = CancellationToken::new();
+        let mut reference_budget = QueryBudget::default();
+        let reference = index.query_target_controlled(&mut store, target, None,
+            &mut DiscoveryControl::new(&mut reference_budget, &cancellation), 0, &mut 0).unwrap();
+        assert_eq!(reference.matches.len(), 5);
+
+        let mut run = |target, surfaces: &TraitSurfaceTable, budget: &mut QueryBudget, cancel: &CancellationToken| {
+            let mut partitions = BTreeSet::new();
+            let mut reads = BTreeSet::new();
+            let result = index.query_inherited_target_controlled(
+                &mut store, target, &requested, surfaces, Some(&mut partitions), Some(&mut reads),
+                &mut DiscoveryControl::new(budget, cancel), 0, &mut 0,
+            );
+            (result, partitions, reads)
+        };
+        let mut budget = QueryBudget::default();
+        let (result, partitions, reads) = run(target, &surfaces, &mut budget, &cancellation);
+        let result = result.unwrap();
+        assert_eq!(result.matches.iter().map(|head| head.exact_trait_ref.declaration.clone()).collect::<BTreeSet<_>>(),
+            BTreeSet::from([child.clone(), missing.clone(), malformed.clone()]));
+        assert!(result.unresolved.is_empty());
+        assert!(budget.steps_taken < reference_budget.steps_taken);
+        assert!(reads.contains(&leaf), "the exclusion must observe the leaf surface");
+        assert_eq!(partitions, BTreeSet::from([ConformanceDiscoveryKey::Target {
+            targets: Some(vec![ConformanceTarget::Declaration(target_decl.clone())]),
+        }]));
+        // The exact same source-head inventory must admit the former leaf
+        // after its trait acquires a parent edge.
+        let mut edited = TraitSurface::new(leaf.clone(), None);
+        edited.direct_supertraits = Box::new([parent_ref]);
+        surfaces.insert(Arc::new(edited));
+        let (result, edited_partitions, _) = run(target, &surfaces, &mut QueryBudget::default(), &cancellation);
+        assert_eq!(partitions, edited_partitions);
+        assert!(result.unwrap().matches.iter().any(|head| head.exact_trait_ref.declaration == leaf));
+
+        let (result, _, _) = run(target, &surfaces, &mut QueryBudget::new(0), &cancellation);
+        assert!(matches!(result, Err(DiscoveryStop::BudgetExceeded(_))));
+        cancellation.cancel();
+        let mut budget = QueryBudget::default();
+        let (result, _, _) = run(target, &surfaces, &mut budget, &cancellation);
+        assert!(matches!(result, Err(DiscoveryStop::Cancelled)));
         assert_eq!(budget.steps_taken, 0);
     }
 
