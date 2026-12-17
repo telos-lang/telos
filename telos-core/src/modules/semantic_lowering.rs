@@ -11332,6 +11332,40 @@ fn project_derived_antecedent_slots(
     Ok(antecedent_slots.into_boxed_slice())
 }
 
+/// Authenticate the complete normalized header proof table before selecting
+/// any executable prerequisite. A correctly keyed map entry is not by itself
+/// authority: the contained evidence must prove that exact proposition.
+fn checked_exact_header_proofs(
+    exact: &telos_semantic::impls::ConformanceEvidence,
+) -> Result<&telos_semantic::checker::analysis_map::AnalysisMap<
+    telos_semantic::generic_evidence::GenericConformanceKey,
+    telos_semantic::generic_evidence::GenericConformanceEvidence,
+>, ProjectionError> {
+    use telos_semantic::generic_evidence::GenericConformanceKey;
+    use telos_semantic::types::parameter::GenericConstraint;
+    let proofs = exact.trait_header_conformance_proofs.as_ref()
+        .ok_or(ProjectionError::UnsupportedContextualRealizationEvidence(
+            "exact trait-header evidence was not proof-complete",
+        ))?;
+    let expected = exact.trait_header_contract.iter().filter_map(|constraint| match constraint {
+        GenericConstraint::Conforms { subject, trait_ref } => Some(GenericConformanceKey::new(subject.clone(), trait_ref.clone())),
+        _ => None,
+    }).collect::<std::collections::BTreeSet<_>>();
+    if expected.len() != proofs.len() || !expected.iter().all(|key| proofs.contains_key(key)) {
+        return Err(ProjectionError::GenericEvidenceLayout(
+            "published exact trait-header proofs do not match the normalized obligations".into(),
+        ));
+    }
+    for (key, proof) in proofs.iter() {
+        if proof.key() != *key {
+            return Err(ProjectionError::GenericEvidenceLayout(
+                "published trait-header proof payload does not authenticate its normalized proposition".into(),
+            ));
+        }
+    }
+    Ok(proofs)
+}
+
 pub(crate) fn project_antecedent_slots(
     evidence: &telos_semantic::generic_evidence::GenericConformanceEvidence,
     snapshot: &SemanticSnapshot,
@@ -11374,11 +11408,7 @@ pub(crate) fn project_antecedent_slots(
                     "proof-complete exact evidence has trait-header obligations but no current trait signature".into(),
                 ));
             };
-            let Some(prerequisite_proofs) = exact.trait_header_conformance_proofs.as_ref() else {
-                return Err(ProjectionError::UnsupportedContextualRealizationEvidence(
-                    "exact trait-header evidence was not proof-complete",
-                ));
-            };
+            let prerequisite_proofs = checked_exact_header_proofs(exact)?;
             if trait_sig.constraints.len() != exact.trait_header_contract.len() {
                 return Err(ProjectionError::GenericEvidenceLayout(
                     "normalized exact trait-header contract does not align with its declared signature".into(),
@@ -11390,23 +11420,6 @@ pub(crate) fn project_antecedent_slots(
                 &snapshot.trait_surfaces,
             )
             .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
-
-            let expected_proof_keys = exact
-                .trait_header_contract
-                .iter()
-                .filter_map(|constraint| match constraint {
-                    telos_semantic::types::parameter::GenericConstraint::Conforms { subject, trait_ref } => {
-                        Some(telos_semantic::generic_evidence::GenericConformanceKey::new(subject.clone(), trait_ref.clone()))
-                    }
-                    _ => None,
-                })
-                .collect::<std::collections::BTreeSet<_>>();
-            let published_proof_keys = prerequisite_proofs.keys().cloned().collect::<std::collections::BTreeSet<_>>();
-            if expected_proof_keys != published_proof_keys {
-                return Err(ProjectionError::GenericEvidenceLayout(
-                    "published exact trait-header proofs do not match the normalized obligations".into(),
-                ));
-            }
 
             let mut antecedent_slots = Vec::new();
             for (declared, normalized) in trait_sig.constraints.iter().zip(exact.trait_header_contract.iter()) {
@@ -11920,17 +11933,8 @@ fn classify_realization_prerequisite_projection(
                 "trait-header conformance prerequisites require exact canonical proof slots",
             ));
         };
-        let Some(proofs) = exact.trait_header_conformance_proofs.as_ref() else {
-            return Err(ProjectionError::UnsupportedContextualRealizationEvidence(
-                "exact trait-header evidence was not proof-complete",
-            ));
-        };
-        let expected = exact
-            .trait_header_contract
-            .iter()
-            .filter(|constraint| matches!(constraint, telos_semantic::types::parameter::GenericConstraint::Conforms { .. }))
-            .count();
-        if expected == 0 || expected != proofs.len() {
+        let proofs = checked_exact_header_proofs(exact)?;
+        if proofs.is_empty() {
             return Err(ProjectionError::UnsupportedContextualRealizationEvidence(
                 "exact trait-header proof slots do not match the declared contract",
             ));
@@ -12888,6 +12892,7 @@ mod tests {
         let gate_ref = TraitRef::new(DeclarationId::new(ModuleId::universe_root(), "Gate".into()), Box::<[TypeId]>::default());
         let gate_key = GenericConformanceKey::new(TypeTerm::Canonical(TypeId::DUMMY), gate_ref);
         let mut completed_prerequisite = (*exact_conformance_evidence()).clone();
+        completed_prerequisite.exact_trait_ref = gate_key.trait_ref.clone();
         completed_prerequisite.trait_header_conformance_proofs = Some(BTreeMap::new().into());
         let mut completed_parent = (*exact_conformance_evidence()).clone();
         completed_parent.trait_header_contract = Box::new([telos_semantic::types::parameter::GenericConstraint::Conforms {
@@ -12903,6 +12908,7 @@ mod tests {
         );
 
         let mut recursive_prerequisite = (*exact_conformance_evidence()).clone();
+        recursive_prerequisite.exact_trait_ref = TraitRef::new(DeclarationId::new(ModuleId::universe_root(), "Gate".into()), Box::<[TypeId]>::default());
         recursive_prerequisite.trait_header_conformance_proofs = Some(
             BTreeMap::from([(
                 GenericConformanceKey::new(
@@ -12945,6 +12951,47 @@ mod tests {
             )),
             "top-level assumptions must use their established capability path"
         );
+    }
+
+    #[test]
+    fn exact_header_proof_census_rejects_substituted_payload_and_missing_key() {
+        let valid = exact_conformance_evidence();
+        let key = valid.conformance_key();
+        let mut parent = (*valid).clone();
+        parent.trait_header_contract = Box::new([
+            GenericConstraint::Equivalent { left: key.subject.clone(), right: key.subject.clone() },
+            GenericConstraint::Conforms { subject: key.subject.clone(), trait_ref: key.trait_ref.clone() },
+        ]);
+        parent.trait_header_conformance_proofs = Some(BTreeMap::from([
+            (key.clone(), GenericConformanceEvidence::Exact(valid.clone())),
+        ]).into());
+        assert_eq!(super::checked_exact_header_proofs(&parent).unwrap().len(), 1);
+
+        let wrong_trait = DeclarationId::new(ModuleId::universe_root(), "UnrelatedWitness".into());
+        let wrong = exact_conformance_evidence_with_requirements(wrong_trait, BTreeMap::new());
+        let mut substituted = parent.clone();
+        substituted.trait_header_conformance_proofs = Some(BTreeMap::from([
+            (key.clone(), GenericConformanceEvidence::Exact(wrong.clone())),
+        ]).into());
+        assert!(matches!(super::checked_exact_header_proofs(&substituted),
+            Err(ProjectionError::GenericEvidenceLayout(message)) if message.contains("payload")));
+
+        substituted.trait_header_conformance_proofs = Some(BTreeMap::from([
+            (wrong.conformance_key(), GenericConformanceEvidence::Exact(wrong)),
+        ]).into());
+        assert!(matches!(super::checked_exact_header_proofs(&substituted),
+            Err(ProjectionError::GenericEvidenceLayout(message)) if message.contains("normalized obligations")));
+
+        substituted.trait_header_conformance_proofs = None;
+        assert!(matches!(super::checked_exact_header_proofs(&substituted),
+            Err(ProjectionError::UnsupportedContextualRealizationEvidence(_))));
+
+        // The complete map is proposition-keyed, while the declaration
+        // coordinate counts every occurrence. Duplicate exact propositions
+        // require one authenticated proof, not an invented second map entry.
+        let duplicate = parent.trait_header_contract[1].clone();
+        parent.trait_header_contract = parent.trait_header_contract.into_vec().into_iter().chain([duplicate]).collect();
+        assert_eq!(super::checked_exact_header_proofs(&parent).unwrap().len(), 1);
     }
 
     #[test]

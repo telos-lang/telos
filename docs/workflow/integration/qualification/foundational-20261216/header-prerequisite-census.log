@@ -1,0 +1,8 @@
+    Finished `test` profile [unoptimized] target(s) in 0.31s
+     Running unittests src/lib.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/telos_core-6f7bb476cf206c7e)
+
+running 1 test
+test modules::semantic_lowering::tests::exact_header_proof_census_rejects_substituted_payload_and_missing_key ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 774 filtered out; finished in 0.03s
+
