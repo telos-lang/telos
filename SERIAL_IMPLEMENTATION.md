@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-17 (after worktree cleanup)
 
-**Recorded source/checkpoint baseline:** `ba31b11a97492bed73802a8afd8a820169ed67f7`
+**Recorded source/checkpoint baseline:** `5c3faefd4bf45540173322a9f920ba32b6d3b2d7`
 
 **Active owner:** A — foundational consolidation. **No handoff yet.**
 
@@ -93,6 +93,19 @@ Recent source commits:
 | `0fb9bd746` | Atomic semantic header entry suffix plan: exact and coordinate-forwarded witnesses; derived/incremental 64/64, generic evidence unit 30/30 |
 | `ba31b11a9` | Shared owner/receiver/domain/method composition; exact conditional callable lookup; generic evidence 31/31, fresh Universe and strict matrix 10/11 |
 
+| `5c3faefd4` | Complete header coordinate census including marker obligations; dispatch activation experiment preserved but withdrawn; fresh canonical production passes |
+
+Latest header coordinate census: 31/31 evidence units, source-backed exact
+materialization/entry 1/1, fresh 210-module CLI Universe passes, same artifact
+SHA-256 as ba31b11a9. Experimental HeaderAssumed dispatch passed focused
+controls but blocked canonical semantic analysis. Trace selects Iter.next in
+Bag.from; precise downstream blockage not yet established. Activation reverted
+from production; recovery patch and receipts foundation-header-dispatch-* and
+foundation-header-coordinate-census-*. Resume with nested associated-result
+specialization and matched source/portable/executable qualification. Do not
+apply patch wholesale or activate header suffix without authenticated entry.
+Last strict matrix is 10/11 at ba31b11a9, not rerun on 5c3faefd4.
+
 Latest callable composition qualification: 31/31 generic evidence unit;
 fresh capture/validation/source-denied SlotMap 1/1 (62.41s); CLI cold external
 Universe state and artifact produced successfully (210 modules). Strict matrix
@@ -109,8 +122,8 @@ Previous header entry qualification: final derived/incremental 64/64 (102.90s),
 generic evidence unit 30/30, corrected focused 1/1. The initial mixed fixture
 assumed textual constraint order; corrected test compares canonical coordinates
 without production change. Receipts foundation-header-entry-*. No executable
-consumer or wire version added; last strict source-denied matrix remains the
-qualified a8c25e080 checkpoint, not a new matrix run.
+consumer or wire version added in that tranche; its strict source-denied matrix
+was not rerun (subsequently qualified at ba31b11a9).
 
 Historical materializer evidence: materializer check passed, focused witness 1/1, derived
 conformance 47/47, algebraic candidate 1/1 and incremental algebraic 4/4 (53
