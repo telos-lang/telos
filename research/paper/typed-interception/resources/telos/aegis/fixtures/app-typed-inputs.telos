@@ -1,0 +1,74 @@
+//! Domain-level typed deferred lowering, independently executable before the
+//! native helper is qualified. This is not a transforming-proxy witness.
+from universe.system import System
+from .domain import Worker, Expression, Statement, ModuleJob, ExpressionArtifact
+from .domain import StatementArtifact, ModuleArtifact, Key, Pair
+from .gateway import normalize(_), backend(_), Ticket, TicketLowering
+from .assertions import require(_, _)
+
+/// Retains a typed source-value computation. Its constructor is a typed
+/// callback boundary, not a policy-enforcing or confinement boundary.
+class DeferredInput<+T> {
+  _lower: () -> T
+  init Self(_ action: () -> T) { _lower = action }
+  lower() -> T { _lower.call() }
+}
+
+/// One generic argument map inverse, independent of source arm identity.
+trait LowerArguments<FA: Type -> Type> {
+  lower<T>(_ value: FA<T>) -> T
+}
+
+class Mapper {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  calls -> Int { _calls }
+  note() -> Unit { _calls = _calls + 1 }
+}
+
+impl LowerArguments<DeferredInput> for Mapper {
+  lower<T>(_ value: DeferredInput<T>) -> T {
+    self.note()
+    value.lower()
+  }
+}
+
+class Lowering {
+  Self.lower<FA: Type -> Type, T, M>(_ value: FA<T>, using mapper: M) -> T
+    where M |= LowerArguments<FA>
+  {
+    mapper.lower<T>(value)
+  }
+}
+
+let mapper = Mapper()
+let a = Worker("A")
+let b = Worker("B")
+let expression = DeferredInput<Expression>(|| { Expression(normalize("  1+2  ")) })
+let statement = DeferredInput<Statement>(|| { Statement(normalize("  return 1  ")) })
+let moduleJob = DeferredInput<ModuleJob>(|| { ModuleJob(normalize(" main ") + ":" + normalize(" entry ")) })
+let endpoint = DeferredInput<String>(|| { backend("edge") })
+require(mapper.calls == 0 and a.calls == 0 and b.calls == 0, "deferred construction")
+let source = Lowering.lower<DeferredInput, Expression, Mapper>(expression, using: mapper)
+let tag = Lowering.lower<DeferredInput, String, Mapper>(endpoint, using: mapper)
+let e: Pair<ExpressionArtifact> = Pair(a.build(source, on: tag), b.build(source, on: tag))
+require(e.first.source == "LOCAL:1+2" and e.second.worker == "B", "expression lowering")
+let stmt = Lowering.lower<DeferredInput, Statement, Mapper>(statement, using: mapper)
+let s: Pair<StatementArtifact> = Pair(a.build(stmt, on: tag), b.build(stmt, on: tag))
+require(s.first.source == "LOCAL:return 1", "statement lowering")
+let modSource = Lowering.lower<DeferredInput, ModuleJob, Mapper>(moduleJob, using: mapper)
+let m: Pair<ModuleArtifact> = Pair(a.build(modSource, on: tag), b.build(modSource, on: tag))
+require(m.second.source == "LOCAL:main:entry", "manifest lowering")
+let ticket = Ticket<ExpressionArtifact>("read", Key<ExpressionArtifact>(e.first))
+let inputKey = DeferredInput<Key<ExpressionArtifact>>(|| { TicketLowering.lowerTicket<ExpressionArtifact>(ticket) })
+let key = Lowering.lower<DeferredInput, Key<ExpressionArtifact>, Mapper>(inputKey, using: mapper)
+let loaded: Pair<ExpressionArtifact> = Pair(a.load<ExpressionArtifact>(key), b.load<ExpressionArtifact>(key))
+require(loaded.first.source == e.first.source and loaded.second.source == e.first.source, "generic key lowering")
+require(mapper.calls == 5 and a.calls == 4 and b.calls == 4, "lowering once and matching effects")
+let invalid = DeferredInput<Expression>(|| { Expression(normalize("  ")) })
+let failed = (|| {
+  let job = Lowering.lower<DeferredInput, Expression, Mapper>(invalid, using: mapper)
+  a.build(job, on: tag)
+}).attempt().isErr
+require(failed and mapper.calls == 6 and a.calls == 4 and b.calls == 4, "failure before worker")
+System.print("PASS Aegis typed deferred source inputs")

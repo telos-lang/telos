@@ -1,0 +1,10 @@
+    Blocking waiting for file lock on build directory
+    Finished `test` profile [unoptimized] target(s) in 21.06s
+     Running unittests src/lib.rs (target/debug/deps/telos_semantic-ad03c5ef84de9c59)
+
+running 2 tests
+test static_value::store::persistent_root_tests::static_range_leaf_identity_relocation_and_metering ... ok
+test static_value::artifact::shared_static_store_tests::static_range_sv6_relocates_and_reuses_exact_payload ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 887 filtered out; finished in 0.06s
+

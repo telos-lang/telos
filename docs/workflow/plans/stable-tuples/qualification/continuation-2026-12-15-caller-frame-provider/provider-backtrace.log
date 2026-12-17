@@ -1,0 +1,32 @@
+
+running 1 test
+
+thread 'compiler::lib::expr::finalized_runtime_read_tests::checked_module_pack_uses_canonical_provider_receiver' (632664) panicked at telos-core/src/vm/dispatch.rs:2466:9:
+index out of bounds: the len is 0 but the index is 0
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/std/src/panicking.rs:679:5
+   1: core::panicking::panic_fmt
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/core/src/panicking.rs:80:14
+   2: core::panicking::panic_bounds_check
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/core/src/panicking.rs:271:5
+   3: <telos_core::vm::VM>::capture_error_value
+   4: <telos_core::vm::VM>::run_until
+   5: <telos_core::vm::VM>::run
+   6: <telos_core::vm::VM>::run_in_module
+   7: telos_core::compiler::lib::expr::finalized_runtime_read_tests::run_checked_pack_frame_witness
+   8: telos_core::compiler::lib::expr::finalized_runtime_read_tests::checked_module_pack_uses_canonical_provider_receiver
+   9: telos_core::compiler::lib::expr::finalized_runtime_read_tests::checked_module_pack_uses_canonical_provider_receiver::{closure#0}
+  10: <telos_core::compiler::lib::expr::finalized_runtime_read_tests::checked_module_pack_uses_canonical_provider_receiver::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+  11: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/af3d95584dbddcae597890340995509a7fb47a50/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+test compiler::lib::expr::finalized_runtime_read_tests::checked_module_pack_uses_canonical_provider_receiver ... FAILED
+
+failures:
+
+failures:
+    compiler::lib::expr::finalized_runtime_read_tests::checked_module_pack_uses_canonical_provider_receiver
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 761 filtered out; finished in 2.38s
+

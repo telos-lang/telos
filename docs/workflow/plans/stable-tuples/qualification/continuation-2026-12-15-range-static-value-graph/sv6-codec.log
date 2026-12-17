@@ -1,0 +1,13 @@
+    Blocking waiting for file lock on build directory
+   Compiling telos-compiler-artifact v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-compiler-artifact)
+    Finished `test` profile [unoptimized] target(s) in 1m 52s
+     Running tests/static_value_test.rs (target/debug/deps/static_value_test-0bb263b9881ef0eb)
+
+running 4 tests
+test static_graph_rejects_duplicate_relocated_pack_labels ... ok
+test static_tuple_lane_authority_round_trips_and_rejects_duplicate_labels ... ok
+test static_range_sv6_roundtrip_and_hostile_controls ... ok
+test metadata_labeled_tuple_round_trips_through_static_value_graph ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

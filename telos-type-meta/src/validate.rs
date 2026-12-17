@@ -466,6 +466,8 @@ fn validate_static_domain_instance<'a>(
     catalog: &[(BorrowedStaticDomainDecl<'a>, &'a crate::declaration::StaticDomainDeclarationRecord)],
     bundle: &'a SemanticMetadataBundle,
     param_map: &[((&'a crate::generic::StableTypeParameterOwnerRef, u32), &'a crate::generic::TypeParameterRecord)],
+    value_type_bounds: &[u32],
+    before_type_node: Option<u32>,
 ) -> Result<(), MetadataValidationError> {
     let Some(decl) = borrowed_static_domain_declaration(domain) else {
         return Ok(());
@@ -503,7 +505,13 @@ fn validate_static_domain_instance<'a>(
                     actual_kind: actual.map_or(u32::MAX, |kind| kind.0),
                 });
             }
-            validate_static_argument_row(argument, None, bundle, param_map)?;
+            validate_static_argument_row(argument, before_type_node, bundle, param_map)?;
+            if let StaticArgumentRef::Value(value) = argument {
+                // Associated-domain environments are generic arguments too.
+                // A kind entry has no containing type ordinal, but must still
+                // reject unsupported nested leaves and invalid value indices.
+                validate_value_argument(bundle, *value, before_type_node.unwrap_or(u32::MAX), value_type_bounds)?;
+            }
         }
     }
     Ok(())
@@ -1218,6 +1226,16 @@ pub fn validate_metadata_bundle_with_budget(
     {
         return Err(MetadataValidationError::Malformed("selector-pattern arguments require metadata schema 21 or newer".to_string()));
     }
+    if bundle.header.schema_version < 29
+        && bundle
+            .static_values
+            .iter()
+            .any(|entry| matches!(entry.node, crate::static_value::StaticValueNode::Range(_)))
+    {
+        return Err(MetadataValidationError::Malformed(
+            "static Range values require metadata schema 29 or newer".to_string(),
+        ));
+    }
     if bundle.header.schema_version < 18
         && bundle.callables.iter().any(|callable| {
             callable.declared_return_type.is_some()
@@ -1486,7 +1504,7 @@ pub fn validate_metadata_bundle_with_budget(
         .max()
         .unwrap_or(0);
     let mut actual_kinds_scratch = budget.vector::<KindNodeId>(max_application_arguments)?;
-    let value_type_bounds = compute_value_type_bounds(bundle);
+    let value_type_bounds = compute_value_type_bounds(bundle, budget)?;
 
     // Index parameters by (owner, index) -> param_entry for fast tail lookup
     let mut param_map =
@@ -1529,7 +1547,7 @@ pub fn validate_metadata_bundle_with_budget(
     if bundle.header.schema_version >= 8 {
         for entry in bundle.kinds.iter() {
             if let KindNode::StaticDomain(domain) = &entry.node {
-                validate_static_domain_instance(domain, &static_domain_catalog, bundle, &param_map)?;
+                validate_static_domain_instance(domain, &static_domain_catalog, bundle, &param_map, &value_type_bounds, None)?;
             }
         }
     }
@@ -1596,7 +1614,7 @@ pub fn validate_metadata_bundle_with_budget(
                     }
                 }
                 if bundle.header.schema_version >= 8 {
-                    validate_static_domain_instance(&static_data.domain, &static_domain_catalog, bundle, &param_map)?;
+                    validate_static_domain_instance(&static_data.domain, &static_domain_catalog, bundle, &param_map, &value_type_bounds, Some(i as u32))?;
                     if let Some(decl) = borrowed_static_domain_declaration(&static_data.domain) {
                         let record = lookup_static_domain(&static_domain_catalog, decl).ok_or_else(|| {
                             let owned_decl = match decl {
@@ -3197,20 +3215,26 @@ pub fn validate_metadata_bundle_with_budget(
 }
 
 /// For each value node, one past the highest type index it references, directly or through
-/// its children (`0` when it references no type). Malformed child indices contribute nothing:
-/// `validate_static_values` rejects them.
-fn compute_value_type_bounds(bundle: &SemanticMetadataBundle) -> Vec<u32> {
+/// its children (`0` when it references no type). A Range-containing value uses
+/// the reserved maximum marker: it is representable as metadata, but is not
+/// admitted as an exact type or generic value argument. Malformed child
+/// indices contribute nothing: `validate_static_values` rejects them.
+fn compute_value_type_bounds(
+    bundle: &SemanticMetadataBundle,
+    budget: &mut crate::allocation::AllocationBudget,
+) -> Result<Vec<u32>, MetadataValidationError> {
     use crate::static_value::StaticValueNode;
-    let mut bounds = Vec::with_capacity(bundle.static_values.len());
+    let mut bounds = budget.vector::<u32>(bundle.static_values.len())?;
     for (i, entry) in bundle.static_values.iter().enumerate() {
         let child = |id: &crate::static_value::StaticValueNodeId, bounds: &[u32]| if (id.0 as usize) < i { bounds[id.0 as usize] } else { 0 };
         let own = |ty: &crate::type_node::TypeNodeId| ty.0.saturating_add(1);
         let bound = match &entry.node {
             StaticValueNode::Type(ty) | StaticValueNode::StaticTerm(ty) => own(ty),
+            StaticValueNode::Range(_) => u32::MAX,
             StaticValueNode::Tuple(elements) => elements.iter().map(|id| child(id, &bounds)).max().unwrap_or(0),
             StaticValueNode::Sequence { result_type, elements, .. } => elements.iter().map(|id| child(id, &bounds)).fold(own(result_type), u32::max),
             StaticValueNode::Record(fields) => fields.iter().map(|(_, id)| child(id, &bounds)).max().unwrap_or(0),
-            StaticValueNode::Pack { positionals, labeled } => positionals
+            StaticValueNode::Pack { positionals, labeled } | StaticValueNode::LabeledTuple { positionals, labeled } => positionals
                 .iter()
                 .chain(labeled.iter().map(|(_, id)| id))
                 .map(|id| child(id, &bounds))
@@ -3222,7 +3246,7 @@ fn compute_value_type_bounds(bundle: &SemanticMetadataBundle) -> Vec<u32> {
         };
         bounds.push(bound);
     }
-    bounds
+    Ok(bounds)
 }
 
 /// A value argument of type node `type_index` must name a value whose type references all precede
@@ -3244,6 +3268,11 @@ fn validate_value_argument(
             value.0
         )));
     };
+    if bound == u32::MAX {
+        return Err(MetadataValidationError::Malformed(
+            "static Range values are not admitted as exact types or generic value arguments".to_string(),
+        ));
+    }
     if bound > type_index {
         return Err(MetadataValidationError::TopologicalOrderViolation {
             index: type_index,
@@ -3293,7 +3322,8 @@ fn validate_static_values(bundle: &SemanticMetadataBundle) -> Result<(), Metadat
                     }
                 }
             }
-            crate::static_value::StaticValueNode::Pack { positionals, labeled } => {
+            crate::static_value::StaticValueNode::Pack { positionals, labeled }
+            | crate::static_value::StaticValueNode::LabeledTuple { positionals, labeled } => {
                 for pos in positionals.iter() {
                     if pos.0 as usize >= i {
                         return Err(MetadataValidationError::TopologicalOrderViolation {

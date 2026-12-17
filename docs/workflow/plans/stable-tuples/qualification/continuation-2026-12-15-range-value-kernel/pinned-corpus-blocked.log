@@ -1,0 +1,15 @@
+
+running 1 test
+
+thread 'stable_tuples_corpus_passes_in_both_product_optimization_modes' (5429330) panicked at telos-core/tests/stable_tuples_corpus.rs:447:10:
+load artifacts/universe.telosc: Staging(Artifact(Validation(NativeCatalogFingerprintMismatch { found: [85, 63, 198, 22, 51, 101, 114, 28, 72, 158, 30, 233, 187, 152, 179, 140], expected: [6, 98, 1, 119, 183, 146, 191, 67, 178, 39, 115, 203, 194, 145, 11, 171] })))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test stable_tuples_corpus_passes_in_both_product_optimization_modes ... FAILED
+
+failures:
+
+failures:
+    stable_tuples_corpus_passes_in_both_product_optimization_modes
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.11s
+

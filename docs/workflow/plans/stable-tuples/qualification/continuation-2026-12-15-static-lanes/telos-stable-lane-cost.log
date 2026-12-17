@@ -1,0 +1,13 @@
+
+running 8 tests
+test static_eval::const_native_cost::tests::arithmetic_cost_overflow_is_explicit ... ok
+test static_eval::const_native_cost::tests::bigint_cost_tracks_representation_shape_without_conversion ... ok
+test static_eval::const_native_cost::tests::object_equality_charges_string_and_integer_operand_shapes ... ok
+test static_eval::const_native_cost::tests::returned_string_and_integer_bounds_cover_shallow_sizes ... ok
+test static_eval::const_native_cost::tests::string_costs_scale_with_the_semantic_work_shape ... ok
+test static_eval::const_native_cost::tests::slice_cost_uses_exact_small_span_and_safe_large_index_bound ... ok
+test static_eval::const_native_cost::tests::byte_count_and_byte_access_are_constant_in_string_size ... ok
+test static_eval::const_native_cost::tests::output_byte_bounds_cover_unified_variant_and_integer_shapes ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 851 filtered out; finished in 0.02s
+

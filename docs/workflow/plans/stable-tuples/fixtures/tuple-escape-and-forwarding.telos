@@ -11,12 +11,12 @@ fn escapeView() -> (String, name: Symbol) {
 }
 
 /// @expect ("text", name: #key)
-/// @expect(type) (String, name: Symbol)
-/// @expect(runtimeType) (String, name: Symbol)
+/// @expect.type (String, name: Symbol)
+/// @expect.type.runtime (String, name: Symbol)
 let escaped = escapeView()
 
 /// @expect #key
-/// @expect(type) Symbol
+/// @expect.type Symbol
 let escapedLabel = escaped.name
 
 class Forwarder {
@@ -34,8 +34,8 @@ fn escapedRest() -> (***: Any) {
 }
 
 /// @expect ("a", ready: true, name: #n)
-/// @expect(type) (***: Any)
-/// @expect(runtimeType) (String, ready: Bool, name: Symbol)
+/// @expect.type (***: Any)
+/// @expect.type.runtime (String, ready: Bool, name: Symbol)
 let captured = escapedRest()
 
 /// @expect true

@@ -1,0 +1,17 @@
+//! Assertion helper for executable research workloads.
+//!
+//! A failed obligation raises an error before its scenario emits a success marker.
+//! Printed output alone is not used as a substitute for checking values and effects.
+
+from universe.diagnostic.argument import ArgumentError
+
+/// Checks an executable workload obligation.
+///
+/// @param condition — Predicate that must hold.
+/// @param label — Diagnostic message on failure.
+/// @raises ArgumentError — The condition is false.
+export fn require(_ condition: Bool, _ label: String) -> Unit {
+  if not condition {
+    throw ArgumentError(label)
+  }
+}

@@ -1,0 +1,6 @@
+//! Expected static rejection: pair of union is not the mapped union of pairs.
+from .domain import Artifact, ExpressionArtifact, StatementArtifact, Pair, Correlated
+fn invalid(_ expression: ExpressionArtifact, _ statement: StatementArtifact) -> Correlated {
+  let mixed: Pair<Artifact> = Pair<Artifact>(expression, statement)
+  mixed
+}

@@ -1,0 +1,5 @@
+//! Independent native-transform executable, not a fallback to explicit routing.
+from .transforming import runNativeTransform(), runNativeNested()
+
+runNativeTransform()
+runNativeNested()

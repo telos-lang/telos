@@ -1,0 +1,18 @@
+
+running 13 tests
+test identity::tests::synthetic_module_callable_owners_are_not_nominal_enclosing_declarations ... ok
+test int_kernel::tests::results_beyond_the_bit_limit_are_rejected ... ok
+test range_value::tests::static_range_value_retains_shape_and_representation ... ok
+test range_value::tests::static_range_value_immediate_and_bigint_coordinate_parity ... ok
+test int_kernel::tests::floor_division_follows_the_divisor_sign ... ok
+test range_value::tests::static_range_value_exact_float_conversion_and_extreme_boundaries ... ok
+test range_value::tests::static_range_value_validates_both_bounds_before_empty_realization ... ok
+test stable_hash::tests::chunking_does_not_change_the_digest ... ok
+test int_kernel::tests::immediate_floor_division_matches_bigint_for_signs_extremes_and_limits ... ok
+test stable_hash::tests::golden_digests_are_pinned ... ok
+test stable_hash::tests::matches_the_historical_default_hasher ... ok
+test stable_hash::tests::usize_is_hashed_as_u64 ... ok
+test stable_hash::tests::strings_are_prefix_free ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

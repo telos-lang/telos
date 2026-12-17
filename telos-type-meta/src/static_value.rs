@@ -6,6 +6,7 @@ use crate::identity::{
     StableDataComponentRef, StableDeclarationRef, StableModuleRef, StableProjectRef, StableStaticConstantRef, StableVariantFieldRef, StableVariantRef,
 };
 use crate::kind::KindNodeId;
+use crate::range_value::StaticRange;
 use crate::scalar::StaticInt;
 use crate::type_node::TypeNodeId;
 use serde::{Deserialize, Serialize};
@@ -81,6 +82,9 @@ pub enum StaticValueNode {
         positionals: Box<[StaticValueNodeId]>,
         labeled: Box<[(Box<str>, StaticValueNodeId)]>,
     },
+
+    /// Canonical numeric Range value.
+    Range(Box<StaticRange>),
 }
 
 /// One entry in the metadata bundle's deduplicated static value table.
@@ -295,6 +299,10 @@ where
                 fp.write_str(label);
                 fp.write_fingerprint(child_fingerprint(*value));
             }
+        }
+        StaticValueNode::Range(range) => {
+            fp.write_u8(17);
+            range.write_fingerprint(&mut fp);
         }
     }
     fp.finish()

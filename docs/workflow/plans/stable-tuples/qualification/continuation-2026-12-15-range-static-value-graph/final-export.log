@@ -1,0 +1,11 @@
+    Blocking waiting for file lock on build directory
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic)
+    Finished `test` profile [unoptimized] target(s) in 2m 03s
+     Running unittests src/lib.rs (target/debug/deps/telos_semantic-ad03c5ef84de9c59)
+
+running 2 tests
+test static_value::store::persistent_root_tests::static_range_leaf_identity_relocation_and_metering ... ok
+test static_value::artifact::shared_static_store_tests::static_range_sv6_relocates_and_reuses_exact_payload ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 887 filtered out; finished in 0.01s
+

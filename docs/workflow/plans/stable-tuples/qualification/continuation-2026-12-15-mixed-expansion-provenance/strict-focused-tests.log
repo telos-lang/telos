@@ -1,0 +1,13 @@
+
+running 2 tests
+test heap::pack_builder::tests::complete_tuple_source_is_transferred_once_and_revoked_on_writes ... ok
+test heap::pack_builder::tests::complete_tuple_suffix_preserves_independent_lane_offsets ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 748 filtered out; finished in 0.01s
+
+
+running 1 test
+test vm::dispatch::tests::complete_tuple_expansion_preserves_checked_residual_view_and_rejects_mismatch ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 749 filtered out; finished in 0.11s
+

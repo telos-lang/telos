@@ -129,10 +129,45 @@ pub enum CheckedPackContributionKind {
     ExpandLabels,
     ExpandComplete,
 }
+/// Exact primitive syntax value; not the broad type of the expression.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub enum CheckedPackLiteral {
+    Bool(bool),
+    Int(Box<str>),
+    Float(u64),
+    Char(u32),
+    String(Box<str>),
+    Symbol(Box<str>),
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum CheckedPackProjectionKind {
+    Positionals,
+    Labeled,
+    RangeSlice,
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct CheckedPackProjection {
+    pub expression: ExpressionId,
+    pub kind: CheckedPackProjectionKind,
+}
+
+/// A bounded, inside-out chain rooted in a checked lexical read. The
+/// executable verifier must independently establish every edge.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub enum CheckedPackProducerProof {
+    Literal(CheckedPackLiteral),
+    Projection { root: ExpressionId, steps: Box<[CheckedPackProjection]> },
+}
+
+pub const MAX_CHECKED_PACK_PROJECTION_DEPTH: usize = 16;
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct CheckedPackContribution {
     pub producer: ExpressionId,
     pub kind: CheckedPackContributionKind,
+    pub proof: Option<CheckedPackProducerProof>,
 }
 /// Mandatory executable environment for a resolved local generic pack call.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -161,6 +196,23 @@ impl CheckedPackArguments {
                 || producer.knowledge.ty().is_none()
             { return false; }
             previous_end = producer.range.end;
+            if let Some(CheckedPackProducerProof::Projection { root, steps }) = &slot.proof {
+                if steps.is_empty() || steps.len() > MAX_CHECKED_PACK_PROJECTION_DEPTH
+                    || steps.last().map(|step| step.expression) != Some(slot.producer)
+                { return false; }
+                let mut child = *root;
+                for step in steps {
+                    let (Some(inner), Some(outer)) = (expressions.get(&child), expressions.get(&step.expression)) else { return false; };
+                    if child.owner != call.owner || step.expression.owner != call.owner
+                        || inner.range == outer.range || !outer.range.contains_range(&inner.range)
+                        || !inner.status.is_ready() || !outer.status.is_ready()
+                        || inner.causal_invalidity != crate::checker::causal::CausalInvalidity::Clean
+                        || outer.causal_invalidity != crate::checker::causal::CausalInvalidity::Clean
+                        || inner.knowledge.ty().is_none() || outer.knowledge.ty().is_none()
+                    { return false; }
+                    child = step.expression;
+                }
+            }
             match &slot.kind {
                 K::Labeled(label) if label.is_empty() || !labels.insert(label.as_ref()) => return false,
                 K::ExpandPositionals | K::ExpandLabels | K::ExpandComplete => has_expansion = true,

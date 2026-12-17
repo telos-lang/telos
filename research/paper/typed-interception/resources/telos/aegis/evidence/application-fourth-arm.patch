@@ -1,0 +1,274 @@
+--- baseline/domain.telos
++++ extended/domain.telos
+@@ -20,6 +20,19 @@
+   init Self(_ value: String) { _text = value }
+ }
+ 
++/// Source request for compiling a vector kernel.
++///
++/// Stores source text unchanged; normalization belongs to the exposed gateway.
++export class VectorKernelJob {
++  /// Source text supplied to the worker, without normalization.
++  text: String
++
++  /// Creates a source request without interpreting its text.
++  ///
++  /// @param value — Source text to retain verbatim.
++  init Self(_ value: String) { _text = value }
++}
++
+ /// Source request for compiling a statement.
+ ///
+ /// Stores source text unchanged; normalization belongs to the exposed gateway.
+@@ -67,6 +80,27 @@
+   }
+ }
+ 
++/// Synthetic result of compiling a vector kernel.
++///
++/// The nominal result type identifies the build arm. Producer identity and output are observations,
++/// not executable code.
++export class VectorKernelArtifact {
++  /// Identifier of the producing worker.
++  worker: String
++
++  /// Synthetic output, normally a backend tag followed by a colon and source text.
++  source: String
++
++  /// Creates an artifact with explicit producer and output observations.
++  ///
++  /// @param id — Producer identifier.
++  /// @param text — Synthetic output.
++  init Self(_ id: String, _ text: String) {
++    _worker = id;
++    _source = text
++  }
++}
++
+ /// Synthetic result of compiling a statement.
+ ///
+ /// The nominal result type identifies the build arm. Producer identity and output are observations,
+@@ -112,12 +146,12 @@
+ /// Closed union of source request types.
+ ///
+ /// A union-typed send can select the native overload at runtime without a broad fallback arm.
+-export type Job = Expression | Statement | ModuleJob
++export type Job = Expression | Statement | ModuleJob | VectorKernelJob
+ 
+ /// Union of concrete artifact types.
+ ///
+ /// This broad contract forgets the association between the selected request and result.
+-export type Artifact = ExpressionArtifact | StatementArtifact | ModuleArtifact
++export type Artifact = ExpressionArtifact | StatementArtifact | ModuleArtifact | VectorKernelArtifact
+ 
+ /// Synthetic typed retrieval key carrying its value.
+ ///
+@@ -166,7 +200,7 @@
+ ///
+ /// Unlike Pair<Artifact>, this is the result of transforming each arm before joining the result
+ /// types.
+-export type Correlated = Pair<ExpressionArtifact> | Pair<StatementArtifact> | Pair<ModuleArtifact>
++export type Correlated = Pair<ExpressionArtifact> | Pair<StatementArtifact> | Pair<ModuleArtifact> | Pair<VectorKernelArtifact>
+ 
+ /// Stateful deterministic compilation and retrieval producer.
+ ///
+@@ -220,7 +254,7 @@
+     ExpressionArtifact(_name, backend + ":" + job.text)
+   }
+ 
+-  /// Produces a statement artifact and records one invocation.
++  /// Produces a vector kernel artifact and records one invocation.
+   ///
+   /// The source backend tag is retained verbatim; endpoint validation is a gateway responsibility.
+   ///
+@@ -228,6 +262,19 @@
+   /// @param backend — Synthetic backend tag, normally LOCAL or REMOTE.
+   /// @returns — Artifact with this worker's identity and backend-tagged text.
+   /// @raises ArgumentError — The worker has been stopped.
++  build(_ job: VectorKernelJob, on backend: String) -> VectorKernelArtifact {
++    self.note()
++    VectorKernelArtifact(_name, backend + ":" + job.text)
++  }
++
++  /// Produces a statement artifact and records one invocation.
++  ///
++  /// The source backend tag is retained verbatim; endpoint validation is a gateway responsibility.
++  ///
++  /// @param job — Source request.
++  /// @param backend — Synthetic backend tag, normally LOCAL or REMOTE.
++  /// @returns — Artifact with this worker's identity and backend-tagged text.
++  /// @raises ArgumentError — The worker has been stopped.
+   build(_ job: Statement, on backend: String) -> StatementArtifact {
+     self.note()
+     StatementArtifact(_name, backend + ":" + job.text)
+--- baseline/replication.telos
++++ extended/replication.telos
+@@ -5,7 +5,7 @@
+ //! preserves the exact result union. This is comparable to typed decorators,
+ //! not a native transforming proxy.
+ 
+-from .domain import Worker, Expression, Statement, ModuleJob, ExpressionArtifact, StatementArtifact
++from .domain import Worker, Expression, Statement, ModuleJob, VectorKernelJob, VectorKernelArtifact, ExpressionArtifact, StatementArtifact
+ from .domain import ModuleArtifact, Job, Key, Pair, Correlated
+ 
+ /// Reusable result-indexed operation combinator.
+@@ -50,6 +50,18 @@
+   /// @raises ArgumentError — Either worker has been stopped.
+   build(_ job: Expression, on backend: String) -> Pair<ExpressionArtifact> {
+     Replication.replicate<ExpressionArtifact>(_first, _second, using: |worker| {
++      worker.build(job, on: backend)
++    })
++  }
++
++  /// Replicates a vector kernel build on both workers.
++  ///
++  /// @param job — Source request.
++  /// @param backend — Backend tag shared by both calls.
++  /// @returns — Ordered pair of results from the selected arm.
++  /// @raises ArgumentError — Either worker has been stopped.
++  build(_ job: VectorKernelJob, on backend: String) -> Pair<VectorKernelArtifact> {
++    Replication.replicate<VectorKernelArtifact>(_first, _second, using: |worker| {
+       worker.build(job, on: backend)
+     })
+   }
+--- baseline/gateway.telos
++++ extended/gateway.telos
+@@ -6,7 +6,7 @@
+ //! than relying on native whole-surface MapArguments transformation.
+ 
+ from universe.diagnostic.argument import ArgumentError
+-from .domain import Worker, Expression, Statement, ModuleJob, ExpressionArtifact, StatementArtifact
++from .domain import Worker, Expression, Statement, ModuleJob, VectorKernelJob, VectorKernelArtifact, ExpressionArtifact, StatementArtifact
+ from .domain import ModuleArtifact, Key, Pair, Correlated
+ from .replication import Replication
+ 
+@@ -14,6 +14,19 @@
+ ///
+ /// Retains raw input until lowering; it is not a source job.
+ export class ExpressionText {
++  /// Raw text, potentially including surrounding whitespace.
++  text: String
++
++  /// Creates an exposed request without validation.
++  ///
++  /// @param value — Raw source text.
++  init Self(_ value: String) { _text = value }
++}
++
++/// Exposed text request for a vector kernel.
++///
++/// Retains raw input until lowering; it is not a source job.
++export class VectorKernelText {
+   /// Raw text, potentially including surrounding whitespace.
+   text: String
+ 
+@@ -82,7 +95,7 @@
+ /// Closed union of exposed build requests.
+ ///
+ /// Generic tickets belong to the separate retrieval operation.
+-export type Request = ExpressionText | StatementText | ModuleManifest
++export type Request = ExpressionText | StatementText | ModuleManifest | VectorKernelText
+ 
+ /// Strips surrounding whitespace and rejects empty text.
+ ///
+@@ -120,6 +133,17 @@
+ /// @raises ArgumentError — A normalized input field is empty.
+ export fn lowerExpression(_ request: ExpressionText) -> Expression {
+   Expression(normalize(request.text))
++}
++
++/// Lowers an exposed vector kernel to a source VectorKernelJob.
++///
++/// Trims the source fields before constructing the job.
++///
++/// @param request — Exposed request.
++/// @returns — Normalized source job.
++/// @raises ArgumentError — A normalized input field is empty.
++export fn lowerVector(_ request: VectorKernelText) -> VectorKernelJob {
++  VectorKernelJob(normalize(request.text))
+ }
+ 
+ /// Lowers an exposed statement to a source Statement.
+@@ -273,6 +297,28 @@
+     )
+   }
+ 
++  /// Lowers a vector kernel request and replicates its source operation.
++  ///
++  /// Both receivers share the lowered job and backend.
++  ///
++  /// @param request — Exposed input.
++  /// @param endpoint — Exposed endpoint name.
++  /// @returns — Pair retaining the selected artifact type.
++  /// @raises ArgumentError — Input or endpoint is invalid, or a worker has been stopped.
++  build(_ request: VectorKernelText, on endpoint: String) -> Pair<VectorKernelArtifact> {
++    let route = Route<VectorKernelText, VectorKernelJob, VectorKernelArtifact>(
++      |value| { lowerVector(value) },
++      |worker, job, target| { worker.build(job, on: target) },
++    )
++    Transformation.transform<VectorKernelText, VectorKernelJob, VectorKernelArtifact>(
++      route,
++      request,
++      endpoint,
++      _first,
++      _second,
++    )
++  }
++
+   /// Lowers a statement request and replicates its source operation.
+   ///
+   /// Both receivers share the lowered job and backend.
+--- baseline/broad_gateway.telos
++++ extended/broad_gateway.telos
+@@ -7,10 +7,10 @@
+ 
+ from universe.system import System
+ from universe.diagnostic.argument import ArgumentError
+-from .domain import Worker, Job, Artifact, Expression, Statement, ModuleJob, ExpressionArtifact
++from .domain import Worker, Job, Artifact, Expression, Statement, ModuleJob, VectorKernelJob, VectorKernelArtifact, ExpressionArtifact
+ from .domain import StatementArtifact, ModuleArtifact, Key, Pair
+-from .gateway import Request, ExpressionText, StatementText, ModuleManifest, Ticket, TicketLowering
+-from .gateway import backend(_), lowerExpression(_), lowerStatement(_), lowerModule(_)
++from .gateway import Request, ExpressionText, StatementText, ModuleManifest, VectorKernelText, Ticket, TicketLowering
++from .gateway import backend(_), lowerExpression(_), lowerStatement(_), lowerModule(_), lowerVector(_)
+ from .assertions import require(_, _)
+ 
+ /// Native overload family used as the default broad lowering callback.
+@@ -21,6 +21,13 @@
+   /// @returns — Normalized source job.
+   Self.lower(_ request: ExpressionText) -> Expression
+     = lowerExpression(request)
++
++  /// Delegates a vector kernel request to its typed lowerer.
++  ///
++  /// @param request — Exposed request.
++  /// @returns — Normalized source job.
++  Self.lower(_ request: VectorKernelText) -> VectorKernelJob
++    = lowerVector(request)
+ 
+   /// Delegates a statement request to its typed lowerer.
+   ///
+@@ -44,6 +51,7 @@
+ /// @returns — Whether the concrete arm identities correspond.
+ fn acceptsJob(_ request: Request, _ job: Job) -> Bool
+   = (request is ExpressionText and job is Expression) or
++    (request is VectorKernelText and job is VectorKernelJob) or
+     (request is StatementText and job is Statement) or
+     (request is ModuleManifest and job is ModuleJob)
+ 
+@@ -54,6 +62,7 @@
+ /// @returns — Whether the component satisfies the selected arm.
+ fn acceptsResult(_ request: Request, _ artifact: Artifact) -> Bool {
+   (request is ExpressionText and artifact is ExpressionArtifact) or
++  (request is VectorKernelText and artifact is VectorKernelArtifact) or
+   (request is StatementText and artifact is StatementArtifact) or
+   (request is ModuleManifest and artifact is ModuleArtifact)
+ }
+@@ -67,6 +76,7 @@
+ /// @returns — Whether both values belong to the same artifact arm.
+ fn sameArtifactKind(_ key: Artifact, _ result: Artifact) -> Bool {
+   (key is ExpressionArtifact and result is ExpressionArtifact) or
++  (key is VectorKernelArtifact and result is VectorKernelArtifact) or
+   (key is StatementArtifact and result is StatementArtifact) or
+   (key is ModuleArtifact and result is ModuleArtifact)
+ }

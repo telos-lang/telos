@@ -1,0 +1,21 @@
+   Compiling telos-compiler-artifact v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-compiler-artifact)
+   Compiling telos-modules v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-modules)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic)
+    Finished `test` profile [unoptimized] target(s) in 1m 34s
+     Running unittests src/lib.rs (target/debug/deps/telos_semantic-ad03c5ef84de9c59)
+
+running 1 test
+
+thread 'artifact::export::package_owned_identity_tests::v74_checked_pack_producer_evidence_round_trip' (575836) panicked at telos-semantic/src/artifact/export.rs:9967:112:
+called `Result::unwrap()` on an `Err` value: LimitExceeded("semantic denotation references an absent declaration owner: StableDeclarationRef { module: StableModuleRef { project: Builtin { namespace: \"universe\", version: \"0.1.0\" }, path: [\"tuple\"] }, path: [\"Tuple\"] }")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test artifact::export::package_owned_identity_tests::v74_checked_pack_producer_evidence_round_trip ... FAILED
+
+failures:
+
+failures:
+    artifact::export::package_owned_identity_tests::v74_checked_pack_producer_evidence_round_trip
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 910 filtered out; finished in 1.69s
+
+error: test failed, to rerun pass `-p telos-semantic --lib`

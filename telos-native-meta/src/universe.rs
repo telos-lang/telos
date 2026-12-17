@@ -167,6 +167,8 @@ pub enum UniverseKey {
     StorageCell,
     BoundedStorage,
     FrozenStorage,
+    /// Source-owned typed transformation context with native lowering.
+    Transformation,
 }
 
 /// Canonical relations for classes whose existence is owned by the runtime.
@@ -601,7 +603,7 @@ impl UniverseKey {
             Self::MethodDescriptor => &["reflect", "routes"],
             Self::TypeConstructor => &["reflect", "type_descriptor"],
             Self::TypeDescriptor => &["reflect", "type_descriptor"],
-            Self::Invocation => &["callable", "dispatch"],
+            Self::Invocation | Self::Transformation => &["callable", "dispatch"],
             Self::Proceed => &["callable", "function"],
             Self::Proxy => &["proxy"],
             Self::Capability => &["proxy"],
@@ -726,6 +728,7 @@ impl UniverseKey {
             Self::TypeConstructor => "TypeConstructor",
             Self::TypeDescriptor => "TypeDescriptor",
             Self::Invocation => "Invocation",
+            Self::Transformation => "Transformation",
             Self::Proceed => "Proceed",
             Self::Proxy => "Proxy",
             Self::Capability => "Capability",
@@ -850,6 +853,7 @@ impl UniverseKey {
             "TypeConstructor" => Some(Self::TypeConstructor),
             "TypeDescriptor" => Some(Self::TypeDescriptor),
             "Invocation" => Some(Self::Invocation),
+            "Transformation" => Some(Self::Transformation),
             "Proceed" => Some(Self::Proceed),
             "Proxy" => Some(Self::Proxy),
             "Capability" => Some(Self::Capability),

@@ -180,6 +180,7 @@ impl<'a> StaticTestability<'a> {
             Ok(true)
         };
         match values.get(value).map_err(TestabilityError::Store)? {
+            StaticValueData::Range(_) => Ok(false),
             StaticValueData::Unit
             | StaticValueData::Bool(_)
             | StaticValueData::Char(_)

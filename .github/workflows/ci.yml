@@ -117,3 +117,85 @@ jobs:
       # emulate (socketpair/process spawning). The AST unit lane still covers
       # lexer/parser behavior under Miri without crossing that harness boundary.
       - run: cargo +nightly-2026-07-10 miri test -p telos-ast --lib
+
+  runtime-counters-witnesses:
+    name: Stable Tuples focused runtime witnesses (partial P01-P13)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-07-10
+          components: rustc-codegen-cranelift-preview
+      - uses: Swatinem/rust-cache@v2
+      # Until the complete Spec 42 matrix exists, execute the real focused
+      # witnesses rather than a nonexistent module (cargo accepts zero tests).
+      - name: Run existing G7 counter and view witnesses
+        env:
+          RUST_MIN_STACK: "33554432"
+          TELOS_DENY_SOURCE_BOOTSTRAP: "1"
+          TELOS_TEST_FULL_TELOSC_PATH: ${{ github.workspace }}/artifacts/universe.telosc
+        run: |
+          set -o pipefail
+          test -f "$TELOS_TEST_FULL_TELOSC_PATH"
+          cargo +nightly-2026-07-10 --config 'build.rustc-wrapper=""' test -p telos-core --features runtime-counters --test core stable_tuple_g7_tuple_fusion_lazy_metadata_and_virtual_rest_counters | tee /tmp/telos-g7-counters.log
+          grep -Eq 'test result: ok[.] [1-9][0-9]* passed' /tmp/telos-g7-counters.log
+          cargo +nightly-2026-07-10 --config 'build.rustc-wrapper=""' test -p telos-core --features runtime-counters --lib stable_tuple_g7_tuple_slice_root_view_gc_exactness_and_parity | tee /tmp/telos-g7-views.log
+          grep -Eq 'test result: ok[.] [1-9][0-9]* passed' /tmp/telos-g7-views.log
+
+  perf-observability:
+    name: Perf Observability & Control B
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-07-10
+          components: clippy,rustc-codegen-cranelift-preview
+      - uses: Swatinem/rust-cache@v2
+      - name: Clippy (perf-observability)
+        run: >-
+          cargo +nightly-2026-07-10
+          --config 'build.rustc-wrapper=""'
+          clippy -p telos-semantic -p telos-core -p archon --all-targets --features perf-observability -- -D warnings
+      - name: Build (perf-observability)
+        run: >-
+          cargo +nightly-2026-07-10
+          --config 'build.rustc-wrapper=""'
+          build --workspace --all-targets --features perf-observability
+
+  corpus-and-governance:
+    name: TelosDoc Corpus & Normative Governance
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-07-10
+          components: rustc-codegen-cranelift-preview
+      - uses: Swatinem/rust-cache@v2
+      - name: Verify fixture migration idempotence
+        run: python3 -B scripts/migrate_stable_tuple_expectations.py --check
+      - name: Run TelosDoc & semantic expectations
+        run: |
+          cargo +nightly-2026-07-10 --config 'build.rustc-wrapper=""' test -p telos-doc
+          cargo +nightly-2026-07-10 --config 'build.rustc-wrapper=""' test -p telos-semantic --lib expectations::
+      - name: Run 38-fixture Stable Tuples corpus
+        env:
+          RUST_MIN_STACK: "33554432"
+          TELOS_DENY_SOURCE_BOOTSTRAP: "1"
+        run: >-
+          cargo +nightly-2026-07-10
+          --config 'build.rustc-wrapper=""'
+          test -p telos-core --test stable-tuples-corpus
+      - name: Validate normative registry & TDR links
+        run: |
+          python3 docs/spec/lang/typing/tools/validate_registry.py
+          python3 -B scripts/validate_release_gate.py --check-tdrs
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Test release evidence validator
+        run: |
+          python -m pip install -r scripts/requirements-release-gate.txt
+          python -B -m unittest discover -s scripts -p test_validate_release_gate.py

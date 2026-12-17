@@ -1,0 +1,9 @@
+//! Expected static rejection: source callback returns the wrong artifact.
+from .domain import Worker, Expression, ExpressionArtifact, StatementArtifact
+from .gateway import ExpressionText, Route, lowerExpression(_)
+fn invalid() -> Route<ExpressionText, Expression, ExpressionArtifact> {
+  Route<ExpressionText, Expression, ExpressionArtifact>(
+    |request| { lowerExpression(request) },
+    |worker, job, target| { StatementArtifact("A", "wrong") },
+  )
+}

@@ -1,0 +1,10 @@
+
+running 5 tests
+test compiler::lib::expr::finalized_runtime_read_tests::generic_and_cross_module_functions_execute_through_resolved_invocation_lane ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::local_module_rest_send_preserves_physical_argument_lanes ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::module_behavior_holder_and_projection_methods_dispatch_dynamically ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::module_functions_execute_with_hidden_receiver_and_module_expression ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::self_inside_module_function_or_nested_block_is_rejected_by_compiler ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 752 filtered out; finished in 0.04s
+

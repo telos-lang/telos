@@ -1,3 +1,17 @@
+//! Semantic identity coordinates and their authority domains.
+//!
+//! Project, module and declaration coordinates originate in `telos-modules`.
+//! Member identities extend that namespace; type IDs are store-local; body
+//! analysis and source-site IDs have narrower owner and snapshot lifetimes.
+//! Equality of coordinates does not establish existence, semantic equivalence,
+//! query currentness or executable authority.
+//!
+//! Source-callable contributions, selector-level dispatch entries and canonical
+//! route arms are deliberately distinct. Portable references require owner
+//! reconstruction and, for arena coordinates, relocation.
+//!
+//! Architecture: `docs/spec/arch/semantic/foundations/semantic-identity.md`.
+
 pub use crate::types::id::{InferVarId, ProperTypeId, TypeId, TypeStoreId};
 use telos_common::selector::Selector;
 pub use telos_modules::{
@@ -6,6 +20,7 @@ pub use telos_modules::{
 };
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 
+/// Reserved, non-source-spellable declaration name for module behavior.
 pub const MODULE_BEHAVIOR_DECLARATION_NAME: &str = "<module-behavior>";
 
 /// Returns the canonical declaration owner for behavior held by one module.
@@ -17,6 +32,7 @@ pub fn module_behavior_declaration(module: ModuleId) -> DeclarationId {
     DeclarationId::new(module, MODULE_BEHAVIOR_DECLARATION_NAME.into())
 }
 
+/// Recognizes the reserved module-behavior declaration coordinate.
 pub trait ModuleBehaviorIdentityExt {
     fn is_module_behavior(&self) -> bool;
 }
@@ -82,7 +98,10 @@ impl StaticCaseId {
     }
 }
 
-/// Stable identifier for a workspace instance.
+/// Workspace coordinate supplied by the workspace construction authority.
+///
+/// Raw construction does not allocate global uniqueness. The default semantic
+/// session uses a fixed workspace coordinate; callers may supply their own.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct WorkspaceId(pub u64);
 
@@ -96,7 +115,10 @@ impl WorkspaceId {
     }
 }
 
-/// Monotonically increasing revision counter within a workspace.
+/// Workspace-relative semantic revision counter.
+///
+/// Advancing this coordinate does not itself publish a revision or validate
+/// a semantic transaction.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct SemanticRevision(pub u64);
 
@@ -114,7 +136,10 @@ impl SemanticRevision {
     }
 }
 
-/// Unique snapshot identifier combining workspace, semantic revision, and type store identity.
+/// Snapshot coordinate combining workspace, semantic revision and type store.
+///
+/// Uniqueness depends on those establishing authorities. A store identity may
+/// remain unchanged across successive snapshots.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct SnapshotId {
     pub workspace: WorkspaceId,
@@ -140,7 +165,11 @@ impl SnapshotId {
     }
 }
 
-/// Store-relative type handle ensuring cross-store handles are never accidentally conflated.
+/// Store-qualified handle to an interned type-level form.
+///
+/// Unlike [`SourceSiteRef`], this carries neither workspace nor revision. The
+/// caller must establish store compatibility and that the coordinate exists in
+/// the particular store state. Construction does not validate the type.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct SnapshotTypeRef {
     pub store: TypeStoreId,
@@ -161,7 +190,9 @@ impl SnapshotTypeRef {
     }
 }
 
-/// The dispatch side of a member declaration or lookup (instance vs class).
+/// Instance or class side of a member declaration or lookup.
+///
+/// The side participates in field, callable and dispatch-entry identity.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DispatchSide {
     Instance,
@@ -178,7 +209,10 @@ impl DispatchSide {
     }
 }
 
-/// Stable variant identity across the compilation lifecycle.
+/// Exact variant identity: declaration owner and structural case selector.
+///
+/// This excludes payload contents and source ranges, and depends on the owner
+/// namespace. It is not the family identity or an independent portable key.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct VariantId {
     pub owner: DeclarationId,
@@ -225,7 +259,9 @@ impl VariantId {
     }
 }
 
-/// Stable variant family identity (grouping overloaded variants sharing a base name).
+/// Named variant family identity, grouping exact cases with a shared base name.
+///
+/// The projection from a variant discards its exact selector shape.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct VariantFamilyId {
     pub owner: DeclarationId,
@@ -248,7 +284,9 @@ impl VariantFamilyId {
     }
 }
 
-/// Universal associated family identity (covering variants and class-side callables).
+/// Associated family identity covering variants and class-side callables.
+///
+/// The selector base, rather than a complete selector, identifies the group.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct AssociatedFamilyId {
     pub owner: DeclarationId,
@@ -261,7 +299,9 @@ impl AssociatedFamilyId {
     }
 }
 
-/// Payload field identity within a variant.
+/// Positional payload field identity within an exact variant.
+///
+/// Reordering payload fields can change which field occupies the coordinate.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct VariantFieldId {
     pub variant: VariantId,
@@ -281,7 +321,9 @@ impl VariantFieldId {
     }
 }
 
-/// Variant constructor identity.
+/// Invocation identity of an exact variant constructor.
+///
+/// Distinct from the callable coordinate used to own constructor binders.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct VariantConstructorId {
     pub variant: VariantId,
@@ -293,7 +335,9 @@ impl VariantConstructorId {
     }
 }
 
-/// Canonical data component identity.
+/// Positional identity of a component within its data declaration.
+///
+/// The index is not an edit-independent component identifier.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DataComponentId {
     pub owner: DeclarationId,
@@ -313,7 +357,7 @@ impl DataComponentId {
     }
 }
 
-/// Canonical data constructor identity.
+/// Canonical constructor invocation identity of a data declaration.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DataConstructorId {
     pub owner: DeclarationId,
@@ -335,7 +379,11 @@ impl DataConstructorId {
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ImplLocalId(pub u32);
 
-/// Stable provenance identity for an inherent implementation fragment (`impl Type { ... }`).
+/// Source provenance identity of an implementation fragment.
+///
+/// The module-local coordinate is assigned in source order. Inserting or
+/// reordering implementation fragments may change it; it is not an immutable
+/// source UUID or proof of conformance applicability.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ImplId {
     pub module: ModuleId,
@@ -401,6 +449,14 @@ impl CallableOwnerId {
         })
     }
 
+    /// Projects to the declaration or enclosing variant declaration.
+    ///
+    /// This projection does not establish exact callable-owner equality.
+    ///
+    /// # Panics
+    ///
+    /// Panics for conformance owners. Use [`Self::try_declaration`] when
+    /// conformance ownership is possible.
     pub fn declaration(&self) -> &DeclarationId {
         match self {
             Self::Declaration(decl) => decl,
@@ -448,6 +504,8 @@ impl From<VariantId> for CallableOwnerId {
     }
 }
 
+/// Heterogeneous comparison against the enclosing declaration, not exact
+/// owner equality: variant owners can compare equal to their declaration.
 impl PartialEq<DeclarationId> for CallableOwnerId {
     fn eq(&self, other: &DeclarationId) -> bool {
         match self {
@@ -523,7 +581,9 @@ impl DispatchEntryId {
         }
     }
 
-    /// Primary (legacy one-arm) source callable of this entry.
+    /// Constructs the primary source-callable coordinate for this entry.
+    ///
+    /// Primary means local zero, not an admitted or selected route arm.
     pub fn primary_callable(&self) -> CallableId {
         self.source_callable(CallableLocalId::PRIMARY)
     }
@@ -541,6 +601,11 @@ impl DispatchEntryId {
 /// [`DispatchEntryId`]; they share `owner`, `selector`, and `side` and differ by
 /// `local`. Legacy one-callable entries always use the primary local id, so
 /// `CallableId::new(owner, selector, side)` is the deterministic one-arm lift.
+///
+/// Signature types and body contents are not identity coordinates. Equality
+/// does not establish currentness of a callable's semantic products. The
+/// local ordinal is source-order-sensitive; route-arm identity instead uses
+/// the canonical domain within the relevant type authority.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct CallableId {
     pub owner: CallableOwnerId,
@@ -572,7 +637,8 @@ pub fn encode_source_callable_selector(selector: &Selector, local: CallableLocal
 }
 
 /// Splits portable selector text into the selector encoding and local id.
-/// Returns `None` when a disambiguator is present but malformed.
+/// Returns `None` when the suffix does not parse as a nonzero `u32`.
+/// Selector canonicality and canonical decimal spelling are separate concerns.
 pub fn split_source_callable_selector(text: &str) -> Option<(&str, CallableLocalId)> {
     match text.split_once(SOURCE_CALLABLE_LOCAL_SEPARATOR) {
         None => Some((text, CallableLocalId::PRIMARY)),
@@ -606,6 +672,8 @@ mod tests {
 }
 
 impl CallableId {
+    /// Constructs the primary source-callable coordinate, without checking
+    /// that a callable or entry exists.
     pub fn new(owner: impl Into<CallableOwnerId>, selector: Selector, side: DispatchSide) -> Self {
         Self {
             owner: owner.into(),
@@ -629,7 +697,8 @@ impl CallableId {
         }
     }
 
-    /// Primary source callable of this callable's entry.
+    /// Projects to the primary contribution coordinate of this entry.
+    /// This is not a dispatch selection or existence check.
     pub fn primary(&self) -> Self {
         self.with_local(CallableLocalId::PRIMARY)
     }
@@ -693,6 +762,11 @@ impl CallableId {
         }
     }
 
+    /// Projects to the enclosing declaration.
+    ///
+    /// # Panics
+    ///
+    /// Panics for conformance-owned callables; use `try_declaration_owner`.
     pub fn declaration_owner(&self) -> &DeclarationId {
         self.owner.declaration()
     }
@@ -710,6 +784,7 @@ impl CallableId {
         self.owner.module()
     }
 
+    /// Recognizes instance-side behavior under the reserved module owner.
     pub fn is_module_function(&self) -> bool {
         self.side == DispatchSide::Instance && self.try_declaration_owner().is_some_and(ModuleBehaviorIdentityExt::is_module_behavior)
     }
@@ -742,6 +817,8 @@ impl InvocationTargetId {
         Self::DataComponent(component)
     }
 
+    /// Returns the behavioral callable only, not a constructor/component
+    /// or the binder-owner coordinate of a variant constructor.
     pub fn callable_id(&self) -> Option<&CallableId> {
         match self {
             Self::Behavioral(c) => Some(c),
@@ -777,7 +854,8 @@ impl From<DataComponentId> for InvocationTargetId {
 /// Canonical identity of a declared callable parameter.
 ///
 /// Names and source ranges are presentation metadata; declaration-order index
-/// within a canonical callable is the stable semantic identity.
+/// within a canonical callable is the stable semantic identity. This is not
+/// the body-local [`BindingId`] or the parameter's source attachment.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct CallableParameterId {
     pub callable: CallableId,
@@ -797,7 +875,8 @@ impl CallableParameterId {
     }
 }
 
-/// Canonical field identity.
+/// Field identity by declaration owner, name and dispatch side.
+/// Field type and source attachment are not identity coordinates.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct FieldId {
     pub owner: DeclarationId,
@@ -861,7 +940,7 @@ pub struct SourceSiteRef {
 }
 
 impl SourceSiteRef {
-    /// Creates a reference whose site is valid only for `snapshot`.
+    /// Qualifies a site with its owning snapshot, without checking existence.
     pub fn new(snapshot: SnapshotId, site: SourceSiteId) -> Self {
         Self { snapshot, site }
     }
@@ -906,19 +985,29 @@ pub enum SemanticTargetId {
     TypeMember(crate::types::type_member::TypeMemberDeclarationId),
 }
 
-/// Snapshot-local binding identity for local variables/parameters.
+/// Binding identity within its owning analysis.
+///
+/// Checking contexts can allocate identical numeric IDs independently.
+/// Cross-callable consumers must retain the callable and snapshot authority.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct BindingId(pub u32);
 
-/// Snapshot-local identifier for a callable or top-level body.
+/// Body coordinate within the owning analysis namespace.
+///
+/// Independent checking contexts can start at zero; this is not a
+/// workspace-global body identity.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct BodyId(pub u32);
 
-/// Snapshot-local identifier for an expression within a body.
+/// Expression ordinal within an owning body analysis.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct LocalExpressionId(pub u32);
 
-/// Stable expression identifier within a callable-body analysis product.
+/// Expression identity within a callable-body analysis product.
+///
+/// The body coordinate is not necessarily unique across callables. Snapshot
+/// lookups require the owning callable as well as this coordinate; portable
+/// bodies use canonical callable-local ordinals.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ExpressionId {
     pub owner: BodyId,
@@ -931,31 +1020,31 @@ impl ExpressionId {
     }
 }
 
-/// Snapshot-local flow node identifier.
+/// Node coordinate within the owning flow graph.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct FlowNodeId(pub u32);
 
-/// Snapshot-local flow edge identifier.
+/// Edge coordinate within the owning flow graph.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct FlowEdgeId(pub u32);
 
-/// Snapshot-local flow predicate identifier.
+/// Predicate coordinate within the owning analysis representation.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct PredicateId(pub u32);
 
-/// Snapshot-local type explanation identifier.
+/// Explanation coordinate within the owning explanation product.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ExplanationId(pub u32);
 
-/// Snapshot-local diagnostic cause identifier.
+/// Cause coordinate within the owning causal analysis.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DiagnosticCauseId(pub u32);
 
-/// Snapshot-local call resolution identifier.
+/// Call-resolution coordinate within its owning analysis.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct CallResolutionId(pub u32);
 
-/// Snapshot-local internal semantic incident identifier.
+/// Incident coordinate within its owning semantic incident collection.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct InternalSemanticIncidentId(pub u32);
 

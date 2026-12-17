@@ -1,0 +1,162 @@
+{
+  "main": {
+    "status": "pass",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 0
+      }
+    ],
+    "markers": [
+      "PASS T01 native build family",
+      "PASS application explicit replication and correlated union",
+      "PASS application nonidentity argument gateway",
+      "PASS application typed retained operations",
+      "PASS application failure boundaries",
+      "PASS T06 T07 retained proceed and forwarding",
+      "PASS T09 revocation placement",
+      "PASS T04 native dispatch diamond",
+      "PASS T10 native live reselection with replacement",
+      "PASS T09 native quota and closed worker capability",
+      "PASS application explicit publication and retained body replay",
+      "PASS application erased argument and result controls"
+    ]
+  },
+  "app-fourth": {
+    "status": "pass",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 0
+      }
+    ],
+    "markers": [
+      "PASS T01 native build family",
+      "PASS application explicit replication and correlated union",
+      "PASS application nonidentity argument gateway",
+      "PASS application typed retained operations",
+      "PASS application failure boundaries",
+      "PASS T06 T07 retained proceed and forwarding",
+      "PASS T09 revocation placement",
+      "PASS T04 native dispatch diamond",
+      "PASS T10 native live reselection with replacement",
+      "PASS T09 native quota and closed worker capability",
+      "PASS application explicit publication and retained body replay",
+      "PASS application erased argument and result controls",
+      "PASS application fourth-arm extension"
+    ]
+  },
+  "app-wrong-lowering": {
+    "status": "expected-rejection",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 3
+      }
+    ],
+    "markers": [
+      "error[type.generic.inference_conflict]",
+      "(ExpressionText) -> Expression",
+      "(ExpressionText) -> Statement"
+    ]
+  },
+  "app-wrong-result": {
+    "status": "expected-rejection",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 3
+      }
+    ],
+    "markers": [
+      "error[type.generic.inference_conflict]",
+      "(Worker, Expression, String) -> ExpressionArtifact",
+      "(Worker, Expression, String) -> StatementArtifact"
+    ]
+  },
+  "app-wrong-replacement": {
+    "status": "expected-rejection",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 3
+      }
+    ],
+    "markers": [
+      "error[type.call.argument_mismatch]",
+      "BuildArgs<Expression>",
+      "BuildArgs<Statement>"
+    ]
+  },
+  "app-wrong-forward": {
+    "status": "expected-rejection",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 3
+      }
+    ],
+    "markers": [
+      "error[type.call.argument_mismatch]",
+      "required `Worker`",
+      "proven `Int`"
+    ]
+  },
+  "app-wrong-nested": {
+    "status": "expected-rejection",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 3
+      }
+    ],
+    "markers": [
+      "error[type.return.mismatch]",
+      "Envelope<Pair<ExpressionArtifact>>",
+      "Envelope<Pair<StatementArtifact>>"
+    ]
+  },
+  "app-wrong-key": {
+    "status": "expected-rejection",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 3
+      }
+    ],
+    "markers": [
+      "error[type.call.argument_mismatch]",
+      "Key<ExpressionArtifact>",
+      "Key<StatementArtifact>"
+    ]
+  },
+  "app-wrong-union": {
+    "status": "expected-rejection",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 3
+      }
+    ],
+    "markers": [
+      "error[type.return.mismatch]",
+      "Pair<ExpressionArtifact> | Pair<StatementArtifact> | Pair<ModuleArtifact>"
+    ]
+  }
+}

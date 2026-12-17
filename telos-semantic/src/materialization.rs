@@ -51,6 +51,7 @@ pub enum MaterializationDescriptor {
     Char(char),
     Int(StaticInt),
     Float(StaticFloat),
+    Range(telos_type_meta::range_value::StaticRange),
     String(Arc<str>),
     Symbol(Arc<str>),
     Sequence {
@@ -82,7 +83,11 @@ impl MaterializationDescriptor {
             Self::Unit | Self::Bool(_) | Self::Char(_) | Self::Int(_) | Self::Float(_) | Self::String(_) | Self::Symbol(_) => {
                 MaterializationCapability::P2Primitive
             }
-            Self::Sequence { .. } | Self::Tuple(_) | Self::Record(_) | Self::Pack { .. } => MaterializationCapability::Sequence,
+            Self::Sequence { .. }
+            | Self::Tuple(_)
+            | Self::Record(_)
+            | Self::Pack { .. }
+            | Self::Range(_) => MaterializationCapability::Sequence,
             Self::NullaryVariant(_) => MaterializationCapability::NullaryVariant,
             Self::Variant { .. } => MaterializationCapability::Variant,
             Self::DeferredStructural(_) => MaterializationCapability::DeferredStructural,
@@ -103,6 +108,7 @@ impl MaterializationDescriptor {
             StaticValueData::Char(c) => Self::Char(*c),
             StaticValueData::Int(i) => Self::Int(i.clone()),
             StaticValueData::Float(f) => Self::Float(*f),
+            StaticValueData::Range(range) => Self::Range((**range).clone()),
             StaticValueData::String(str_id) => {
                 let s = store.get_string(*str_id)?;
                 Self::String(Arc::from(s))

@@ -1,0 +1,177 @@
+--- baseline/src/main/java/aegis/Capabilities.java
++++ extended/src/main/java/aegis/Capabilities.java
+@@ -8,6 +8,8 @@
+ import aegis.Domain.Key;
+ import aegis.Domain.ModuleArtifact;
+ import aegis.Domain.ModuleJob;
++import aegis.Domain.VectorKernelArtifact;
++import aegis.Domain.VectorKernelJob;
+ import aegis.Domain.Statement;
+ import aegis.Domain.StatementArtifact;
+ 
+@@ -96,6 +98,11 @@
+             }
+ 
+             @Override
++            public VectorKernelArtifact build(VectorKernelJob job, Backend backend) {
++                return target.build(job, backend);
++            }
++
++            @Override
+             public <T extends Artifact> T load(Key<T> key) {
+                 return target.load(key);
+             }
+@@ -137,6 +144,11 @@
+             }
+ 
+             @Override
++            public VectorKernelArtifact build(VectorKernelJob job, Backend backend) {
++                return checked(() -> target.build(job, backend));
++            }
++
++            @Override
+             public <T extends Artifact> T load(Key<T> key) {
+                 return checked(() -> target.load(key));
+             }
+--- baseline/src/main/java/aegis/Domain.java
++++ extended/src/main/java/aegis/Domain.java
+@@ -21,7 +21,7 @@
+      * which concrete overload will ultimately be used. Ordinary Java overload
+      * resolution does not automatically narrow such an argument at runtime.
+      */
+-    public sealed interface Job permits Expression, Statement, ModuleJob {
++    public sealed interface Job permits Expression, Statement, ModuleJob, VectorKernelJob {
+ 
+         /**
+          * Returns the source text carried by this request.
+@@ -51,6 +51,8 @@
+      * @param source the module text
+      */
+     public record ModuleJob(String source) implements Job {}
++
++    public record VectorKernelJob(String source) implements Job {}
+ 
+     /**
+      * A simulated backend selection. These tags do not perform network I/O.
+@@ -70,7 +72,7 @@
+      * concrete artifact associated with a particular build overload.
+      */
+     public sealed interface Artifact
+-            permits ExpressionArtifact, StatementArtifact, ModuleArtifact {
++            permits ExpressionArtifact, StatementArtifact, ModuleArtifact, VectorKernelArtifact {
+ 
+         /**
+          * Identifies the worker that produced this artifact.
+@@ -112,6 +114,9 @@
+      * @param source simulated compilation output
+      */
+     public record ModuleArtifact(String worker, String source)
++            implements Artifact {}
++
++    public record VectorKernelArtifact(String worker, String source)
+             implements Artifact {}
+ 
+     /**
+@@ -192,6 +197,8 @@
+          */
+         ModuleArtifact build(ModuleJob job, Backend backend);
+ 
++        VectorKernelArtifact build(VectorKernelJob job, Backend backend);
++
+         /**
+          * Retrieves the artifact associated with a typed key.
+          *
+@@ -285,6 +292,11 @@
+         @Override
+         public ModuleArtifact build(ModuleJob job, Backend backend) {
+             return new ModuleArtifact(name, execute(job, backend));
++        }
++
++        @Override
++        public VectorKernelArtifact build(VectorKernelJob job, Backend backend) {
++            return new VectorKernelArtifact(name, execute(job, backend));
+         }
+ 
+         @Override
+@@ -323,6 +335,9 @@
+         if (job instanceof ModuleJob module) {
+             return service.build(module, backend);
+         }
++        if (job instanceof VectorKernelJob vector) {
++            return service.build(vector, backend);
++        }
+ 
+         throw new AssertionError("unhandled job " + job);
+     }
+--- baseline/src/main/java/aegis/ReplicatedService.java
++++ extended/src/main/java/aegis/ReplicatedService.java
+@@ -7,6 +7,8 @@
+ import aegis.Domain.Key;
+ import aegis.Domain.ModuleArtifact;
+ import aegis.Domain.ModuleJob;
++import aegis.Domain.VectorKernelArtifact;
++import aegis.Domain.VectorKernelJob;
+ import aegis.Domain.Pair;
+ import aegis.Domain.Statement;
+ import aegis.Domain.StatementArtifact;
+@@ -51,6 +53,8 @@
+      */
+     Pair<ModuleArtifact> build(ModuleJob job, Backend backend);
+ 
++    Pair<VectorKernelArtifact> build(VectorKernelJob job, Backend backend);
++
+     /**
+      * Retrieves the artifact associated with the same typed key on two workers.
+      *
+--- baseline/src/main/java/aegis/Typed.java
++++ extended/src/main/java/aegis/Typed.java
+@@ -9,6 +9,8 @@
+ import aegis.Domain.Key;
+ import aegis.Domain.ModuleArtifact;
+ import aegis.Domain.ModuleJob;
++import aegis.Domain.VectorKernelArtifact;
++import aegis.Domain.VectorKernelJob;
+ import aegis.Domain.Pair;
+ import aegis.Domain.Statement;
+ import aegis.Domain.StatementArtifact;
+@@ -84,6 +86,14 @@
+         }
+ 
+         @Override
++        public Pair<VectorKernelArtifact> build(VectorKernelJob job, Backend backend) {
++            return twice(
++                    () -> first.build(job, backend),
++                    () -> second.build(job, backend)
++            );
++        }
++
++        @Override
+         public <T extends Artifact> Pair<T> load(Key<T> key) {
+             return twice(
+                     () -> first.load(key),
+@@ -155,6 +165,15 @@
+ 
+         @Override
+         public ModuleArtifact run(BuildService service) {
++            return service.build(job, backend);
++        }
++    }
++
++    public record CompileVectorKernel(VectorKernelJob job, Backend backend)
++            implements Operation<VectorKernelArtifact> {
++
++        @Override
++        public VectorKernelArtifact run(BuildService service) {
+             return service.build(job, backend);
+         }
+     }
+@@ -259,6 +278,9 @@
+         if (job instanceof ModuleJob module) {
+             return new CompileModule(module, backend);
+         }
++        if (job instanceof VectorKernelJob vector) {
++            return new CompileVectorKernel(vector, backend);
++        }
+ 
+         throw new AssertionError(job);
+     }

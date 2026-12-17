@@ -31,6 +31,7 @@ pub enum DocDiagnosticCode {
     LegacyDirective,
     LegacyModuleDocumentation,
     LegacyModuleDocumentationShadowed,
+    UnknownExpectationNamespace,
 }
 
 impl DocDiagnosticCode {
@@ -55,6 +56,7 @@ impl DocDiagnosticCode {
             Self::LegacyDirective => "telosdoc.legacy_directive",
             Self::LegacyModuleDocumentation => "telosdoc.legacy_module_documentation",
             Self::LegacyModuleDocumentationShadowed => "telosdoc.legacy_module_documentation_shadowed",
+            Self::UnknownExpectationNamespace => "telosdoc.unknown_expectation_namespace",
         }
     }
 }

@@ -1,0 +1,19 @@
+
+running 129 tests
+test compiler::lib::class_decl::bodyless_member_tests::intrinsic_bodyless_members_are_skipped_only_in_privileged_universe_modules ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::applied_type_value_without_runtime_recipe_fails_closed ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::bilateral_int_operators_emit_try_runtime_intrinsic ... FAILED
+test compiler::lib::expr::finalized_runtime_read_tests::finalized_declaration_reference_fails_closed_without_appending_a_read ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::generic_and_cross_module_functions_execute_through_resolved_invocation_lane ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::local_module_rest_send_preserves_physical_argument_lanes ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::module_behavior_holder_and_projection_methods_dispatch_dynamically ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::module_functions_execute_with_hidden_receiver_and_module_expression ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::resolved_generic_identity_checks_the_callee_return_boundary ... FAILED
+test compiler::lib::expr::finalized_runtime_read_tests::runtime_intrinsic_structural_deferred_multiply ... FAILED
+test compiler::lib::expr::finalized_runtime_read_tests::self_inside_module_function_or_nested_block_is_rejected_by_compiler ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::static_constant_compound_descriptors_materialize_lazily_on_first_read_and_cache ... ok
+test diagnostics::module::tests::module_import_report_shows_source_and_relationship_fields ... ok
+test diagnostics::module::tests::runtime_cycle_report_preserves_components_and_dependency_edges ... ok
+test heap::trace::tests::trace_frame_roots_return_boundary_viewer_modules_independently ... ok
+test modules::canonical_artifact::source_free_direct_case_artifact::labeled_carrier_case_provenance_formal_admission_matrix ... FAILED
+test modules::canonical_artifact::source_free_direct_case_artifact::provider_built_carrier_case_image_loads_and_executes_without_source ... 

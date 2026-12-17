@@ -437,6 +437,7 @@ impl<'a> SemanticMetadataImporter<'a> {
             StaticValueNode::Char(c) => self.store.intern_char(*c),
             StaticValueNode::Int(i) => self.store.intern_int(i.to_bigint()),
             StaticValueNode::FloatBits(bits) => self.store.intern_float(StaticFloat::from_bits(*bits)),
+            StaticValueNode::Range(range) => self.store.intern_range((**range).clone()),
             StaticValueNode::String(s) => self.store.intern_string(s),
             StaticValueNode::Symbol(s) => self.store.intern_symbol(s),
             StaticValueNode::SelectorPattern(encoded) => {

@@ -331,6 +331,7 @@ fn export_attribute_static_value(
         StaticValueData::Char(c) => PortableAttributeStaticValueV1::Char { scalar: u32::from(*c) },
         StaticValueData::Int(i) => PortableAttributeStaticValueV1::Int { decimal: i.to_string() },
         StaticValueData::Float(f) => PortableAttributeStaticValueV1::Float { bits: f.bits() },
+        StaticValueData::Range(_) => return Err(referential("native Range is not admitted in attribute static values")),
         StaticValueData::String(id) => PortableAttributeStaticValueV1::String {
             text: store.get_string(*id).ok_or_else(|| referential("missing static string spelling"))?.to_owned(),
         },

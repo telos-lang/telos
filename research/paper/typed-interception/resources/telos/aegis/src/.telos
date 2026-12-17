@@ -1,0 +1,20 @@
+//! Aegis research package: native dispatch and explicitly typed mediation.
+//!
+//! The default main entry verifies the executable comparison workloads.
+//! The native transforming implementation is retained as a separate witness.
+
+expose .main
+expose .domain
+expose .assertions
+expose .interception
+expose .native_workload
+expose .replication
+expose .gateway
+expose .retained
+expose .comparison_workload
+expose .scheduling
+expose .authority
+expose .transforming
+expose .publication
+expose .broad_gateway
+expose .native_arguments

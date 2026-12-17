@@ -740,7 +740,10 @@ impl Planner<'_> {
                     .collect::<Result<Vec<_>, ReifyBlock>>()?,
             },
             StaticValueNode::SelectorPattern(pattern) => StaticValuePlan::SelectorPattern(pattern),
-            StaticValueNode::Type(_) | StaticValueNode::StaticTerm(_) | StaticValueNode::Data { .. } => {
+            StaticValueNode::Type(_)
+            | StaticValueNode::StaticTerm(_)
+            | StaticValueNode::Data { .. }
+            | StaticValueNode::Range(_) => {
                 return Err(ReifyBlock::Unsupported(UnsupportedForm::StaticValueArgument));
             }
         })

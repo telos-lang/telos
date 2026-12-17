@@ -1,0 +1,6 @@
+//! Expected static rejection: incompatible receiver.
+from .domain import Worker, Expression, ExpressionArtifact
+from .retained import Retained, BuildArgs
+fn invalid(_ retained: Retained<Worker, BuildArgs<Expression>, ExpressionArtifact>) -> Unit {
+  let _ = retained.forward(to: 1)
+}

@@ -1,0 +1,38 @@
+   Compiling telos-type-meta v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-type-meta)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic)
+   Compiling telos-compiler-artifact v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-compiler-artifact)
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-producer-fingerprint)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core)
+error[E0433]: cannot find type `SourceRange` in this scope
+    --> telos-core/src/compiler/lib/expr.rs:5114:25
+     |
+5114 |             let range = SourceRange::new(start, start + invocation.len());
+     |                         ^^^^^^^^^^^ use of undeclared type `SourceRange`
+     |
+help: consider importing one of these type aliases
+     |
+4626 +     use crate::compiler::lib::SourceRange;
+     |
+4626 +     use telos_ast::ast::SourceRange;
+     |
+4626 +     use telos_common::range::SourceRange;
+     |
+
+error[E0433]: cannot find type `Value` in this scope
+    --> telos-core/src/compiler/lib/expr.rs:5131:46
+     |
+5131 |         vm.define_global(object, module_sym, Value::obj(object)).expect("module receiver");
+     |                                              ^^^^^ use of undeclared type `Value`
+     |
+     = note: enum `crate::diagnostics::toolchain::tests::Value` exists but is inaccessible
+help: consider importing one of these items
+     |
+4626 +     use crate::value::Value;
+     |
+4626 +     use serde_json::Value;
+     |
+4626 +     use tracing::Value;
+     |
+
+For more information about this error, try `rustc --explain E0433`.
+error: could not compile `telos-core` (lib test) due to 2 previous errors

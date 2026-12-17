@@ -1,0 +1,13 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-producer-fingerprint)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 26.70s
+     Running unittests src/lib.rs (target/debug/deps/telos_core-6f7bb476cf206c7e)
+
+running 4 tests
+test compiler::lib::expr::finalized_runtime_read_tests::checked_module_pack_send_preserves_physical_argument_lanes ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::checked_module_pack_substitutes_active_caller_frame ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::checked_module_pack_rejects_substituted_provider_receiver ... ok
+test compiler::lib::expr::finalized_runtime_read_tests::checked_module_pack_uses_canonical_provider_receiver ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 760 filtered out; finished in 1.69s
+

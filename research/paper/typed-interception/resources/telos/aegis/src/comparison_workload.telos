@@ -1,0 +1,207 @@
+//! Assertion-backed workloads for explicit typed comparison baselines.
+//!
+//! The scenarios parallel Java and Python: replicated builds, argument lowering,
+//! generic retrieval, typed retention and failure ordering. They check values and
+//! effects before emitting success markers. Native transforming interception has
+//! its own independent executable witness.
+
+from universe.system import System
+from universe.diagnostic.argument import ArgumentError
+from .domain import Worker, Expression, Statement, ModuleJob, ExpressionArtifact, StatementArtifact
+from .domain import ModuleArtifact, Key, Pair, Correlated
+from .assertions import require(_, _)
+from .replication import ReplicatedWorker, correlatedBuild(_, _, on)
+from .gateway import ExpressionText, StatementText, ModuleManifest, Ticket, Gateway, Route
+from .gateway import Transformation, lowerExpression(_), buildExposed(_, _, on)
+from .retained import Retained, BuildArgs, Envelope, Capture
+
+/// Mutable observation counter for callback execution.
+class Counter {
+  mut _value: Int
+
+  /// Creates a zero-initialized counter.
+  init Self() { _value = 0 }
+
+  /// Number of recorded callback executions.
+  value -> Int { _value }
+
+  /// Records one callback execution.
+  tick() -> Unit { _value = _value + 1 }
+}
+
+/// Verifies explicit replication and the exact correlated result union.
+///
+/// Exercises all three build arms, generic retrieval and broad argument dispatch.
+export fn runReplication() -> Unit {
+  let a = Worker("A")
+  let b = Worker("B")
+  let service = ReplicatedWorker(a, b)
+  let e: Pair<ExpressionArtifact> = service.build(Expression("1+2"), on: "LOCAL")
+  let s: Pair<StatementArtifact> = service.build(Statement("return 1"), on: "LOCAL")
+  let m: Pair<ModuleArtifact> = service.build(ModuleJob("export main"), on: "REMOTE")
+  require(e.first.worker == "A" and e.second.worker == "B", "replica expression identity")
+  require(e.first.source == "LOCAL:1+2" and e.second.source == e.first.source, "replica expression output")
+  require(s.first.source == "LOCAL:return 1" and s.second.source == s.first.source, "replica statement")
+  require(m.first.source == "REMOTE:export main" and m.second.source == m.first.source, "replica module")
+  let loaded: Pair<ExpressionArtifact> = service.load<ExpressionArtifact>(Key<ExpressionArtifact>(e.first))
+  require(loaded.first.source == e.first.source and loaded.second.worker == "A", "replica load")
+  require(a.calls == 4 and b.calls == 4, "replica matched calls")
+  let broad: Correlated = correlatedBuild(service, Statement("return 2"), on: "LOCAL")
+  require(broad is Pair<StatementArtifact> and a.calls == 5 and b.calls == 5, "exact correlated result")
+  System.print("PASS application explicit replication and correlated union")
+}
+
+/// Verifies nonidentity argument mapping and generic scoped retrieval.
+///
+/// Checks normalization, endpoint conversion, manifest composition, two key types, admission before
+/// effects and one lowering shared by both receivers.
+export fn runGateway() -> Unit {
+  let a = Worker("A")
+  let b = Worker("B")
+  let gateway = Gateway(a, b)
+  let e: Pair<ExpressionArtifact> = gateway.build(ExpressionText("  x  "), on: "edge")
+  let s: Pair<StatementArtifact> = gateway.build(StatementText(" return x "), on: "cloud")
+  let m: Pair<ModuleArtifact> = gateway.build(ModuleManifest(" app ", " main "), on: "edge")
+  require(e.first.source == "LOCAL:x" and e.second.worker == "B", "lowered expression")
+  require(s.first.source == "REMOTE:return x" and s.second.source == s.first.source, "lowered statement")
+  require(m.first.source == "LOCAL:app:main" and m.second.source == m.first.source, "lowered manifest")
+  let ek = Key<ExpressionArtifact>(e.first)
+  let sk = Key<StatementArtifact>(s.first)
+  let el: Pair<ExpressionArtifact> = gateway.load<ExpressionArtifact>(Ticket<ExpressionArtifact>("read", ek))
+  let sl: Pair<StatementArtifact> = gateway.load<StatementArtifact>(Ticket<StatementArtifact>("read", sk))
+  require(el.first.source == e.first.source and el.second.worker == "A", "ticket expression")
+  require(sl.first.source == s.first.source and sl.second.worker == "A", "ticket statement")
+  let empty = (|| { gateway.build(ExpressionText(" "), on: "edge") }).attempt().isErr
+  let endpoint = (|| { gateway.build(ExpressionText("x"), on: "bad") }).attempt().isErr
+  let scope = (|| { gateway.load<ExpressionArtifact>(Ticket<ExpressionArtifact>("write", ek)) }).attempt().isErr
+  require(empty and endpoint and scope and a.calls == 5 and b.calls == 5, "admission before worker")
+  let broad = buildExposed(gateway, ModuleManifest("app", "main"), on: "edge")
+  require(broad is Pair<ModuleArtifact> and a.calls == 6 and b.calls == 6, "exposed union")
+  let count = Counter()
+  let route = Route<ExpressionText, Expression, ExpressionArtifact>(
+    |request| { count.tick(); lowerExpression(request) },
+    |worker, job, target| { worker.build(job, on: target) },
+  )
+  let counted = Transformation.transform<ExpressionText, Expression, ExpressionArtifact>(
+    route, ExpressionText(" x "), "edge", a, b,
+  )
+  require(
+    count.value == 1 and a.calls == 7 and b.calls == 7 and counted.first.source == "LOCAL:x",
+    "lower exactly once",
+  )
+  System.print("PASS application nonidentity argument gateway")
+}
+
+/// Constructs the typed expression route used in retained-operation witnesses.
+///
+/// @returns — Route linking expression text, source expression and expression artifact.
+fn expressionRoute() -> Route<ExpressionText, Expression, ExpressionArtifact> {
+  Route<ExpressionText, Expression, ExpressionArtifact>(
+    |value| { lowerExpression(value) },
+    |worker, job, target| { worker.build(job, on: target) },
+  )
+}
+
+/// Verifies typed capture, repeated execution, forwarding and immutable replacement.
+///
+/// Nested replication and envelope mapping retain the concrete result index. Generic key
+/// replacement and scope rejection are also checked.
+export fn runRetained() -> Unit {
+  let a = Worker("A")
+  let b = Worker("B")
+  let c = Worker("C")
+  let count = Counter()
+  let route = Route<ExpressionText, Expression, ExpressionArtifact>(
+    |request| { count.tick(); lowerExpression(request) },
+    |worker, job, target| { worker.build(job, on: target) },
+  )
+  let retained = Capture.capture<ExpressionText, Expression, ExpressionArtifact>(
+    route,
+    ExpressionText(" x "),
+    "edge",
+    a,
+  )
+  require(count.value == 1 and a.calls == 0 and b.calls == 0, "capture lowers once without receiver effect")
+  let first = retained.proceed()
+  let again = retained.proceed()
+  let forwarded = retained.forward(to: b)
+  require(
+    first.source == "LOCAL:x" and again.source == first.source and forwarded.worker == "B",
+    "repeat and forward",
+  )
+  let replaced = retained.withArguments(BuildArgs<Expression>(Expression("y"), "REMOTE"))
+  let replacement = replaced.proceed()
+  require(replacement.source == "REMOTE:y", "replacement")
+  let nested = replaced.replicate(b).map<Envelope<Pair<ExpressionArtifact>>>(|pair| {
+    Envelope<Pair<ExpressionArtifact>>(pair)
+  })
+  let result: Envelope<Pair<ExpressionArtifact>> = nested.forward(to: c)
+  require(result.value.first.worker == "C" and result.value.second.worker == "B", "nested forwarding")
+  require(
+    nested.proceed().value.first.worker == "A" and retained.proceed().source == "LOCAL:x",
+    "immutable replacement",
+  )
+  require(count.value == 1 and a.calls == 5 and b.calls == 3 and c.calls == 1, "retained counts")
+  let key = Key<ExpressionArtifact>(ExpressionArtifact("A", "stored"))
+  let retrieval = Capture.captureLoad<ExpressionArtifact>(Ticket<ExpressionArtifact>("read", key), a)
+  let pair = retrieval.replicate(b).proceed()
+  let other = Key<ExpressionArtifact>(ExpressionArtifact("C", "new"))
+  require(pair.first.source == "stored" and pair.second.source == "stored", "generic retained retrieval")
+  require(retrieval.withArguments(other).forward(to: c).source == "new", "generic replacement")
+  require(a.calls == 6 and b.calls == 4 and c.calls == 2, "generic retained counts")
+  let badScope = (|| { Capture.captureLoad<ExpressionArtifact>(Ticket<ExpressionArtifact>("write", key), a) }).attempt().isErr
+  require(badScope and a.calls == 6, "capture scope before execution")
+  System.print("PASS application typed retained operations")
+}
+
+/// Verifies lowering and failure ordering across nested transformations.
+///
+/// Invalid lowering precedes both workers. Secondary failure preserves primary effects and skips
+/// mapping; mapper failure cannot roll back execution; primary failure skips the secondary.
+export fn runFailures() -> Unit {
+  let a = Worker("A")
+  let b = Worker("B")
+  let retained = Capture.capture<ExpressionText, Expression, ExpressionArtifact>(
+    expressionRoute(),
+    ExpressionText("x"),
+    "edge",
+    a,
+  )
+  let loweringCount = Counter()
+  let adapted = retained.replicate(b).adapt<ExpressionText>(ExpressionText(" y "), using: |request| {
+    loweringCount.tick()
+    BuildArgs<Expression>(lowerExpression(request), "REMOTE")
+  })
+  require(loweringCount.value == 0, "deferred lowering not executed at capture")
+  let valid = adapted.proceed()
+  require(
+    loweringCount.value == 1 and valid.first.source == "REMOTE:y" and valid.second.source == valid.first.source,
+    "deferred lower exactly once",
+  )
+  let bad = (|| { adapted.withArguments(ExpressionText(" ")).proceed() }).attempt().isErr
+  require(
+    bad and loweringCount.value == 2 and a.calls == 1 and b.calls == 1,
+    "failed lowering has no receiver effect",
+  )
+  let mappedCount = Counter()
+  b.shutdown()
+  let nested = retained.replicate(b).map<Envelope<Pair<ExpressionArtifact>>>(|pair| {
+    mappedCount.tick()
+    Envelope<Pair<ExpressionArtifact>>(pair)
+  })
+  let partial = (|| { nested.proceed() }).attempt().isErr
+  require(
+    partial and mappedCount.value == 0 and a.calls == 2 and b.calls == 1,
+    "secondary failure preserves primary effects",
+  )
+  let failedMap = retained.map<Envelope<ExpressionArtifact>>(|value| {
+    mappedCount.tick()
+    throw ArgumentError("mapper failed")
+  })
+  let failed = (|| { failedMap.proceed() }).attempt().isErr
+  require(failed and mappedCount.value == 1 and a.calls == 3, "result mapper cannot roll back execution")
+  a.shutdown()
+  let early = (|| { retained.replicate(b).proceed() }).attempt().isErr
+  require(early and a.calls == 3 and b.calls == 1, "primary failure prevents secondary")
+  System.print("PASS application failure boundaries")
+}

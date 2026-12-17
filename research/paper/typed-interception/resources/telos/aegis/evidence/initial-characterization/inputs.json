@@ -1,0 +1,24 @@
+{
+  "compiler": "6ad3834b92c7cc1d3435715c64c4b326b15eff2b5330317b7cd611fb502ab3cc",
+  "universe": "b5ac6ea6828ccd9a981582b7465b093cad0036598f8a8536c26cee77ad0b02da",
+  "git_head": "50f88bba8e49f0de6a3c2b875eaa6145cbc5a576",
+  "source": {
+    "main": "d0501f28965c0f42120045ca58ca4f40ff4d2cb55e08734b027d6ae249c88418",
+    "direct": "65de748bf61f74a756a206b9fad0274cb3f415cea8a9009f58127b653af29eb6",
+    "continuation": "6d414d45e8898ea6ac94001462a3b80cbba1161cb0542c91f5d29f73e97e05de",
+    "diamond": "f3afc661e2905487522c51132e2890adfaedd06253f36cba7af56f2a99ba1e03",
+    "capability": "f6b991f787414e351e5c121e2b6848e7f952fc56b41e09cf386b458753408f00",
+    "live-reselection": "eba51c77befa8f3bad8ed37f8e012feb85314e29a1e26ecfe42d3cf035348384",
+    "missing-meet": "77f910dc010f52fb122aaf611a1e57ac07dd9a7d3c98a47045e5374a420f5427",
+    "wrong-pair": "70aa1a30f9b457336d7ffa4b4ee89c983cfeebd332e1442b2a36be14485d14ac",
+    "wrong-union": "4c449d5c39faecf83119a914bb5ee2726a679849dfeb1c46fead9640b0619d12",
+    "integrated-native": "ddcededb3ec21374006dd8e02d84ef796aac0fa8cdbf8a4b05acf602683b9512",
+    "upstream-transform-control": "40923225706a9d63f6ce453807d33cd7cc2613af0c82b1ecd4a0dbacbf3863f4",
+    "fourth-arm": "be3784233fcf1cc49e577057b1af93f1502a1916b33cc9cf01a9069c2d22585f",
+    "nested-interception": "a5557c0e204e098a99357744e244de162acff30dc8405225e485f40d680ce046",
+    "transform-structural": "3147a1aa26eb3c640d0438f60bc25d9bf3d54178bd5f2bf62d1212504562642f",
+    "diamond-structural": "129ab69407f343c3a68b95eb36f690fcb7e00ad5b44b176298415bf45921cb8b",
+    "nonidentity-map": "911b960b2164c1279c8a458cedf6d0fe835904b4cd43b464126952b00883abdf"
+  },
+  "harness": "39a82238a5544bd60bee3fb6e14e8e142473372f620570cecda1681b9f9e21ee"
+}

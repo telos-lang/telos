@@ -1,0 +1,25 @@
+    Blocking waiting for file lock on build directory
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-producer-fingerprint)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic)
+error[E0283]: type annotations needed
+    --> telos-semantic/src/checker/expression.rs:6055:9
+     |
+6055 |     let slots = entries.iter().map(|e| match &e.label {
+     |         ^^^^^
+...
+6058 |     }).collect();
+     |        ------- type must be known at this point
+     |
+     = note: the type must implement `FromIterator<telos_common::selector::SelectorSlot>`
+note: required by a bound in `std::iter::Iterator::collect`
+    --> /Users/altunhasanli/.rustup/toolchains/nightly-2026-07-10-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/iter/traits/iterator.rs:2077:19
+     |
+2077 |     fn collect<B: FromIterator<Self::Item>>(self) -> B
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Iterator::collect`
+help: consider giving `slots` an explicit type
+     |
+6055 |     let slots: Vec<_> = entries.iter().map(|e| match &e.label {
+     |              ++++++++
+
+For more information about this error, try `rustc --explain E0283`.
+error: could not compile `telos-semantic` (lib) due to 1 previous error

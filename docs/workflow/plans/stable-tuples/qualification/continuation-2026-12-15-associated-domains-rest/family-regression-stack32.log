@@ -1,0 +1,104 @@
+
+running 6 tests
+test semantic::families::values::bound_subscript_reference_publishes_subscript_family_member ... ok
+test semantic::families::values::captured_variant_family_preserves_exact_authorized_member_shapes ... ok
+test semantic::families::values::data_component_getter_references_resolve_to_behavioral_methods ... ok
+test semantic::families::values::colliding_data_component_backing_names_are_rejected ... FAILED
+test semantic::families::values::data_components_do_not_enter_the_associated_callable_namespace ... ok
+test semantic::families::values::tuple_bound_lookup_contextually_erases_to_broad_callable ... ok
+
+failures:
+
+---- semantic::families::values::colliding_data_component_backing_names_are_rejected stdout ----
+
+thread 'semantic::families::values::colliding_data_component_backing_names_are_rejected' (304017) panicked at telos-semantic/tests/semantic/families/values.rs:267:5:
+assertion `left == right` failed: both product shapes collide on logical slot `_major`: [
+    SemanticDiagnostic {
+        code: DataDuplicateComponent,
+        severity: Error,
+        message: "components `major` and `_major` share logical backing name `_major`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 33,
+                end: 44,
+            },
+        },
+        primary_range: CopyRange {
+            start: 33,
+            end: 44,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: None,
+    },
+    SemanticDiagnostic {
+        code: DataDuplicateComponent,
+        severity: Error,
+        message: "duplicate component label `major` in data `TupleCollision`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 33,
+                end: 44,
+            },
+        },
+        primary_range: CopyRange {
+            start: 33,
+            end: 44,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: None,
+    },
+    SemanticDiagnostic {
+        code: DataDuplicateComponent,
+        severity: Error,
+        message: "components `major` and `_major` share logical backing name `_major`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 85,
+                end: 96,
+            },
+        },
+        primary_range: CopyRange {
+            start: 85,
+            end: 96,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: None,
+    },
+]
+  left: 3
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    semantic::families::values::colliding_data_component_backing_names_are_rejected
+
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 2984 filtered out; finished in 7.81s
+

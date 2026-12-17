@@ -2327,7 +2327,10 @@ impl StaticTypeExport for ExportIds<'_> {
 }
 
 /// Complete relocation into one fresh receiving store. These are allocation
-/// products, not persisted identity, and are checked on every foreign read.
+/// products, not persisted identity. Lookup checks wire-coordinate bounds;
+/// verify_store separately checks the receiving store lineage.
+///
+/// Architecture: `docs/spec/arch/semantic/foundations/type-store-interning.md`.
 #[derive(Debug)]
 pub struct TypeRelocation {
     pub store_id: TypeStoreId,
@@ -4566,6 +4569,10 @@ impl TypeStore {
     }
 
     /// Relocates a validated `TypeGraphV1` into a fresh store with allocation budgeting.
+    ///
+    /// The frozen reconstruction path builds coordinate-ordered arenas and
+    /// sorted reverse indices; live overlays start empty. Wire coordinates
+    /// must be translated through the returned relocation, not reused raw.
     /// Paired TestCarrier values require the full semantic-world importer, which
     /// independently certifies their denotations before publishing authority.
     pub fn import_type_graph_with_allocation_budget(
@@ -5733,6 +5740,16 @@ mod artifact_owner_catalog_regressions {
         assert_eq!(fork.find_type_parameter_id(&owner, 0), Some(replacement));
         assert_eq!(fork.type_parameters_for_owner(&owner), vec![replacement]);
         assert_eq!(fork.get_parameter_variance(&declaration, 0), Some(Variance::Covariant));
+        assert_eq!(
+            fork.parameter_variance_bindings()
+                .filter(|((owner, index), _)| owner == &declaration && *index == 0)
+                .collect::<Vec<_>>(),
+            vec![((declaration.clone(), 0), Variance::Covariant)],
+            "an overridden frozen variance must not survive effective enumeration"
+        );
+        assert!(fork.extends_canonical_prefix(&fork), "prefix compatibility must be reflexive");
+        assert!(fork.clone().extends_canonical_prefix(&fork));
+        assert!(!fork.extends_canonical_prefix(&imported), "changed variance must reject the original prefix");
         assert_eq!(
             fork.type_parameter(old_parameter).name.as_ref(),
             "T",

@@ -1,0 +1,9 @@
+   Compiling telos-type-meta v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-type-meta)
+    Finished `test` profile [unoptimized] target(s) in 33.54s
+     Running tests/schema_compat.rs (target/debug/deps/schema_compat-0b6a91dd37c120be)
+
+running 1 test
+test schema_v29_static_range_roundtrip_and_hostile_controls ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 31 filtered out; finished in 0.00s
+

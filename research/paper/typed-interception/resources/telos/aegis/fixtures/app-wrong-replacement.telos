@@ -1,0 +1,6 @@
+//! Expected static rejection: cross-arm replacement on a typed descriptor.
+from .domain import Worker, Expression, Statement, ExpressionArtifact
+from .retained import Retained, BuildArgs
+fn invalid(_ retained: Retained<Worker, BuildArgs<Expression>, ExpressionArtifact>) -> Unit {
+  let _ = retained.withArguments(BuildArgs<Statement>(Statement("wrong"), "LOCAL"))
+}

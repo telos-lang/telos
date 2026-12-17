@@ -1,0 +1,98 @@
+//! Native selected-arm interception and escaped invocation recording.
+//!
+//! The handler activates a VM-created Proceed under the selected arm's typed
+//! contract. Heterogeneous storage retains the actual VM values as Dynamic.
+//! Revocation guards new intercepted sends, not escaped continuation activation.
+//! Native Proceed performs a fresh live target send, not immutable body replay.
+
+from universe.diagnostic.argument import ArgumentError
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+
+/// Single-slot heterogeneous recorder for native invocations.
+///
+/// The latest admitted call replaces the saved continuation, invocation and argument pack. Replay,
+/// replacement and forwarding require a recorded call; the initial dynamic placeholders are not
+/// executable. Revocation does not clear captured values.
+export class Recorder {
+  mut _saved: Dynamic
+  mut _invocation: Dynamic
+  mut _arguments: Dynamic
+  mut _revoked: Bool
+
+  /// Creates an unrevoked recorder without a captured invocation.
+  init Self() {
+    _saved = 0
+    _invocation = 0
+    _arguments = 0
+    _revoked = false
+  }
+
+  /// Whether new intercepted sends are denied.
+  revoked -> Bool { _revoked }
+
+  /// Denies new intercepted sends without invalidating the escaped continuation.
+  revoke() -> Unit { _revoked = true }
+
+  /// Replaces the saved native invocation and continuation.
+  ///
+  /// Dynamic storage is a heterogeneous boundary, not a static existential relationship.
+  ///
+  /// @param continuation — VM-created continuation.
+  /// @param invocation — VM-created invocation used for forwarding.
+  /// @param argumentsValue — Original selected-arm argument pack.
+  keep(_ continuation: Dynamic, _ invocation: Dynamic, _ argumentsValue: Dynamic) -> Unit {
+    _saved = continuation
+    _invocation = invocation
+    _arguments = argumentsValue
+  }
+
+  /// Activates the recorded continuation with its original arguments.
+  ///
+  /// Requires a recorded call. Activation performs a fresh target send and may repeat effects.
+  ///
+  /// @returns — Result checked by the retained native contract.
+  replay() -> Dynamic { _saved.call(with: _arguments) }
+
+  /// Activates the continuation with replacement arguments.
+  ///
+  /// The VM checks the retained contract before executing a target. Original saved arguments are
+  /// unchanged.
+  ///
+  /// @param args — Replacement argument pack.
+  /// @returns — Result of the fresh target send.
+  replace(_ args: Dynamic) -> Dynamic { _saved.call(with: args) }
+
+  /// Forwards the recorded invocation to an explicitly supplied target.
+  ///
+  /// The VM checks the receiver and argument pack. The saved invocation is unchanged.
+  ///
+  /// @param target — Compatible receiver already held by the caller.
+  /// @param args — Replacement source argument pack.
+  /// @returns — Result of the forwarded source send.
+  redirect(_ target: Dynamic, with args: Dynamic) -> Dynamic {
+    _invocation.forward(to: target, with: args)
+  }
+}
+impl<S> Intercept<S> for Recorder {
+  /// Admits, records and activates the native selected-arm continuation.
+  ///
+  /// Typed activation preserves the compiler-supplied arm indices inside the handler. Denied sends
+  /// do not replace the recording.
+  ///
+  /// @typeparam Site — Caller-side invocation contract.
+  /// @typeparam Arm — Selected source arm.
+  /// @param inv — VM-created invocation.
+  /// @returns — Result satisfying the selected arm.
+  /// @raises ArgumentError — The recorder has been revoked.
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    if self.revoked {
+      throw ArgumentError("revoked")
+    }
+    self.keep(inv.continuation, inv, inv.arguments)
+    // Source-level activation retains the actual selected argument/result indices.
+    let selected = inv.continuation
+    selected.call(with: inv.arguments)
+  }
+}

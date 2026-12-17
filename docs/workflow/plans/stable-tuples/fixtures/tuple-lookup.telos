@@ -7,43 +7,43 @@
 let t = (42, "Telos", name: #altun, ready: true)
 
 /// @expect "Telos"
-/// @expect(type) String
-/// @expect(tuple.lookup.presence) Guaranteed
-/// @expect(tuple.lookup.slot) Positional(1)
+/// @expect.type String
+/// @expect.tuple.lookup.presence Guaranteed
+/// @expect.tuple.lookup.slot Positional(1)
 let indexed = t[1]
 
 /// @expect true
-/// @expect(type) Bool
-/// @expect(tuple.lookup.slot) Labeled(1)
+/// @expect.type Bool
+/// @expect.tuple.lookup.slot Labeled(1)
 let negative = t[-1]
 
 /// @expect #altun
-/// @expect(type) Symbol
+/// @expect.type Symbol
 let byLabel = t[#name]
 
 /// @expect Some(42)
-/// @expect(type) Option<Int>
+/// @expect.type Option<Int>
 let safeIndex = t.at(0)
 
 /// @expect Some(#altun)
-/// @expect(type) Option<Symbol>
+/// @expect.type Option<Symbol>
 let safeLabel = t.get(#name)
 
 /// @expect None
-/// @expect(type) Option<Never>
-/// @expect(tuple.lookup.presence) Impossible
+/// @expect.type Option<Never>
+/// @expect.tuple.lookup.presence Impossible
 let absentIndex = t.at(100)
 
 /// @expect None
-/// @expect(type) Option<Never>
+/// @expect.type Option<Never>
 let absentLabel = t.get(#missing)
 
 /// @expect Some(42)
-/// @expect(type) Option<Int>
+/// @expect.type Option<Int>
 let first = t.first
 
 /// @expect Some(true)
-/// @expect(type) Option<Bool>
+/// @expect.type Option<Bool>
 let last = t.last
 
 type Open = (Int, *: String, ready: Bool)
@@ -52,32 +52,32 @@ fn inspectOpen(_ value: Open) -> (
   Int, Bool, Bool, String | Bool, Option<String | Bool>,
   Int | String, Option<Int>, Option<Bool>,
 ) {
-  /// @expect(type) Int
+  /// @expect.type Int
   let p = value.0
 
-  /// @expect(type) Bool
+  /// @expect.type Bool
   let ready = value.ready
 
-  /// @expect(type) String | Bool
-  /// @expect(tuple.lookup.presence) Guaranteed
-  /// @expect(tuple.lookup.slot) None
+  /// @expect.type String | Bool
+  /// @expect.tuple.lookup.presence Guaranteed
+  /// @expect.tuple.lookup.slot None
   let second = value[1]
 
-  /// @expect(type) Option<String | Bool>
-  /// @expect(tuple.lookup.presence) Conditional
+  /// @expect.type Option<String | Bool>
+  /// @expect.tuple.lookup.presence Conditional
   let third = value.at(2)
 
-  /// @expect(type) Int | String
+  /// @expect.type Int | String
   let penultimate = value[-2]
 
-  /// @expect(type) Bool
-  /// @expect(tuple.lookup.slot) Labeled(0)
+  /// @expect.type Bool
+  /// @expect.tuple.lookup.slot Labeled(0)
   let end = value[-1]
 
-  /// @expect(type) Option<Int>
+  /// @expect.type Option<Int>
   let f = value.first
 
-  /// @expect(type) Option<Bool>
+  /// @expect.type Option<Bool>
   let l = value.last
 
   return (p, ready, end, second, third, penultimate, f, l)
@@ -94,9 +94,9 @@ let open2 = inspectOpen((30, "a", "b", ready: true))
 
 // Equal payload type alone does not establish a unique fixed slot.
 fn samePayload(_ value: (Int, *: String, name: String)) -> String {
-  /// @expect(type) String
-  /// @expect(tuple.lookup.presence) Guaranteed
-  /// @expect(tuple.lookup.slot) None
+  /// @expect.type String
+  /// @expect.tuple.lookup.presence Guaranteed
+  /// @expect.tuple.lookup.slot None
   let second = value[1]
   second
 }
@@ -119,29 +119,29 @@ fn inspectBoth(_ value: Both, _ index: Int, _ key: Symbol) -> (
   Symbol | Bool,
   Option<Symbol | Bool>,
 ) {
-  /// @expect(type) Symbol
+  /// @expect.type Symbol
   let fixed = value[#name]
 
-  /// @expect(type) String | Symbol
+  /// @expect.type String | Symbol
   let second = value[1]
 
-  /// @expect(type) Symbol | Bool
+  /// @expect.type Symbol | Bool
   let end = value[-1]
 
-  /// @expect(type) Option<Bool>
-  /// @expect(tuple.lookup.presence) Conditional
+  /// @expect.type Option<Bool>
+  /// @expect.tuple.lookup.presence Conditional
   let enabled = value.get(#enabled)
 
-  /// @expect(type) Int | String | Symbol | Bool
+  /// @expect.type Int | String | Symbol | Bool
   let byIndex = value[index]
 
-  /// @expect(type) Option<Int | String | Symbol | Bool>
+  /// @expect.type Option<Int | String | Symbol | Bool>
   let atIndex = value.at(index)
 
-  /// @expect(type) Symbol | Bool
+  /// @expect.type Symbol | Bool
   let byKey = value[key]
 
-  /// @expect(type) Option<Symbol | Bool>
+  /// @expect.type Option<Symbol | Bool>
   let getKey = value.get(key)
 
   return (fixed, second, end, enabled, byIndex, atIndex, byKey, getKey)
@@ -161,26 +161,26 @@ let selectors = (
 )
 
 /// @expect 1
-/// @expect(type) Int
+/// @expect.type Int
 let oneArgument = selectors[#method(_)]
 
 /// @expect "two"
-/// @expect(type) String
+/// @expect.type String
 let twoArguments = selectors[#method(_, to)]
 
 /// @expect true
-/// @expect(type) Bool
+/// @expect.type Bool
 let subscriptLabel = selectors[#[_]]
 
 /// @expect None
-/// @expect(type) Option<Never>
+/// @expect.type Option<Never>
 let bareName = selectors.get(#method)
 
 // A completely open positional lane can be empty.
 fn inspectTail(_ value: (*: String)) -> Option<String> {
-  /// @expect(type) Option<String>
-  /// @expect(tuple.lookup.presence) Conditional
-  /// @expect(tuple.lookup.slot) None
+  /// @expect.type Option<String>
+  /// @expect.tuple.lookup.presence Conditional
+  /// @expect.tuple.lookup.slot None
   let first = value.at(0)
   return first
 }
@@ -193,7 +193,7 @@ let tail1 = inspectTail(("a",))
 
 // A Symbol key cannot select a positional payload.
 fn positionalKey(_ value: (Int,), _ key: Symbol) -> Option<Never> {
-  /// @expect(type) Option<Never>
+  /// @expect.type Option<Never>
   let missing = value.get(key)
   return missing
 }

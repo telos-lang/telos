@@ -828,7 +828,7 @@ pub fn behavioral_family_protocol_fragment(
     Ok(ctx.store.surface(row))
 }
 
-/// Publish nominal Family<P> only for monomorphic, fully authenticated
+/// Publish nominal `Family<P>` only for monomorphic, fully authenticated
 /// acquisition fragments. Representable prefix intersections use the same
 /// specialization as Surface::Pick; unresolved intersections stay legacy.
 pub(super) fn nominal_bound_family_type(ctx: &mut CheckingContext<'_>, acquisition: &BehavioralFamilyAcquisition) -> Option<TypeId> {

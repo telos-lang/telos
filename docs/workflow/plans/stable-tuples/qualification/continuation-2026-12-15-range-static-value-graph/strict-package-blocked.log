@@ -1,0 +1,15 @@
+
+running 1 test
+
+thread 'modules_package_chain::stable_tuple_unqualified_static_key_calls_survive_source_free_package' (5539211) panicked at telos-core/tests/core/modules/package_chain_support.rs:39:52:
+load reusable full Universe artifact: Staging(Artifact(Validation(NativeCatalogFingerprintMismatch { found: [85, 63, 198, 22, 51, 101, 114, 28, 72, 158, 30, 233, 187, 152, 179, 140], expected: [126, 221, 243, 37, 6, 165, 122, 40, 74, 181, 240, 141, 233, 137, 214, 103] })))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test modules_package_chain::stable_tuple_unqualified_static_key_calls_survive_source_free_package ... FAILED
+
+failures:
+
+failures:
+    modules_package_chain::stable_tuple_unqualified_static_key_calls_survive_source_free_package
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1517 filtered out; finished in 0.19s
+

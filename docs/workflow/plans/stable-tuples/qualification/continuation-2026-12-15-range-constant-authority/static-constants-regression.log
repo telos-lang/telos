@@ -1,0 +1,53 @@
+
+running 48 tests
+test semantic::foundations::static_constants::bulk_static_callable_execution_frontier_tracks_replacement_and_edits ... ok
+test semantic::foundations::static_constants::callable_static_tuple_key_demand_cycle_fails_closed ... ok
+test semantic::foundations::static_constants::callable_static_tuple_key_demand_observes_transitive_callable_bodies ... ok
+test semantic::foundations::static_constants::callable_static_tuple_key_demand_replays_on_constant_edit_only_for_its_body ... ok
+test semantic::foundations::static_constants::callable_static_tuple_key_demand_through_source_callable ... ok
+test semantic::foundations::static_constants::bidirectional_static_execution_frontier_tracks_replacement ... ok
+test semantic::foundations::static_constants::inferred_receiver_exposes_a_late_static_producer_before_publication ... ok
+test semantic::foundations::static_constants::callable_static_tuple_key_demand_through_static_definition ... ok
+test semantic::foundations::static_constants::ordinary_callable_retains_checked_value_static_application_authority ... ok
+test semantic::foundations::static_constants::product_constant_reduces_to_canonical_data_value ... ok
+test semantic::foundations::static_constants::stable_tuple_g4_at_static_key_demand_replays_only_selected_body ... ok
+test semantic::foundations::static_constants::mixed_static_definition_callable_frontier_tracks_producer_edits ... ok
+test semantic::foundations::static_constants::static_range_constants_preserve_payload_and_alias_invalidation ... ok
+test semantic::foundations::static_constants::symbolic_constant_fingerprint_does_not_depend_on_residual_allocation ... ok
+test semantic::foundations::static_constants::symbolic_constant_fingerprint_projects_pack_result_type_and_ordered_lanes ... ok
+test semantic::foundations::static_constants::symbolic_constant_fingerprint_projects_type_meaning_across_type_stores ... ok
+test semantic::foundations::static_constants::symbolic_constant_fingerprint_projects_value_meaning_across_value_stores ... ok
+test semantic::foundations::static_constants::symbolic_constant_fingerprint_uses_logical_project_identity ... ok
+test semantic::foundations::static_constants::symbolic_constant_fingerprint_walks_deep_residual_dag_without_host_recursion ... ok
+test semantic::foundations::static_constants::test_bare_static_sequence_defaults_to_exact_vector ... ok
+test semantic::foundations::static_constants::test_callable_signature_projects_all_parameter_and_return_record_keys ... ok
+test semantic::foundations::static_constants::static_definition_frontier_tracks_transitive_constant_reads ... ok
+test semantic::foundations::static_constants::test_computed_const ... ok
+test semantic::foundations::static_constants::test_const_to_const_dependency ... ok
+test semantic::foundations::static_constants::test_constant_annotation_key_cycle_is_diagnosed_as_a_static_constant_cycle ... ok
+test semantic::foundations::static_constants::test_constant_annotation_projects_a_reduced_constant_record_key ... ok
+test semantic::foundations::static_constants::test_constant_key_edit_republishes_only_its_annotation_consumer ... ok
+test semantic::foundations::static_constants::test_field_signature_projects_a_cold_computed_record_key ... ok
+test semantic::foundations::static_constants::test_field_signature_key_edit_matches_cold_surface_and_invalidates_exactly ... ok
+test semantic::foundations::static_constants::test_imported_constant_projects_a_computed_record_key_with_remote_identity ... ok
+test semantic::foundations::static_constants::test_key_discriminator_same_module_isolation ... ok
+test semantic::foundations::static_constants::test_inherent_impl_callable_signature_projects_parameter_and_return_record_keys ... ok
+test semantic::foundations::static_constants::test_literal_const ... ok
+test semantic::foundations::static_constants::test_mutual_cycle ... ok
+test semantic::foundations::static_constants::test_runtime_dependency_rejection ... ok
+test semantic::foundations::static_constants::test_self_cycle ... ok
+test semantic::foundations::static_constants::test_same_result_key_source_edit_revalidates_its_annotation_consumer ... ok
+test semantic::foundations::static_constants::test_static_constant_guest_fuel_exhaustion ... ok
+test semantic::foundations::static_constants::test_static_bracket_support_does_not_authorize_collection_constructors ... ok
+test semantic::foundations::static_constants::test_static_constant_update_cancellation ... ok
+test semantic::foundations::static_constants::test_static_constant_lkg_survives_semantic_failure ... ok
+test semantic::foundations::static_constants::test_static_sequence_budget_and_cancellation_do_not_publish_roots ... ok
+test semantic::foundations::static_constants::test_static_sequence_constants_reduce_through_checked_array_and_vector_products ... ok
+test semantic::foundations::static_constants::test_transitive_constant_formation_cycle_retains_computed_key_cause ... ok
+test semantic::foundations::static_constants::test_static_sequence_list_and_missing_proof_fail_closed ... ok
+test semantic::foundations::static_constants::test_unconstrained_empty_static_sequence_remains_diagnostic_after_cutover ... ok
+test semantic::foundations::static_constants::test_transitive_invalidation_same_type ... ok
+test semantic::foundations::static_constants::whole_range_constant_slice_tracks_selected_binding_and_dependency ... ok
+
+test result: ok. 48 passed; 0 failed; 0 ignored; 0 measured; 2938 filtered out; finished in 112.60s
+

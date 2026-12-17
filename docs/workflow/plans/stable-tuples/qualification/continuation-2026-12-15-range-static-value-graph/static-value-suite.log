@@ -1,0 +1,37 @@
+
+running 32 tests
+test static_value::artifact::shared_static_store_tests::failed_shared_static_import_does_not_publish_partial_values ... ok
+test static_value::artifact::shared_static_store_tests::imported_dependency_static_values_require_exact_borrowed_data_and_variant_contracts ... ok
+test static_value::artifact::shared_static_store_tests::selector_frozen_graph_round_trips_and_rejects_a_slot_view ... ok
+test static_value::artifact::shared_static_store_tests::shared_static_receiver_reuses_native_values_on_reimport ... ok
+test static_value::artifact::shared_static_store_tests::static_range_sv6_relocates_and_reuses_exact_payload ... ok
+test static_value::membership::tests::bounded_membership_preserves_cancellation_and_shared_budget ... ok
+test static_value::membership::tests::intersection_with_open_factor_retains_decisive_refutation ... ok
+test static_value::membership::tests::malformed_membership_target_is_not_negative_evidence ... ok
+test static_value::membership::tests::membership_does_not_refute_blocked_or_incomplete_relation ... ok
+test static_value::membership::tests::membership_in_open_target_is_unknown ... ok
+test static_value::membership::tests::nested_structural_targets_retain_open_evidence ... ok
+test static_value::membership::tests::reified_value_membership_distinguishes_bound_from_testability ... ok
+test static_value::membership::tests::scalar_exact_membership_uses_canonical_value_identity ... ok
+test static_value::membership::tests::scalar_membership_respects_union_members_and_refutations ... ok
+test static_value::membership::tests::test_carrier_satisfies_testof_and_subtype_while_uncertified_type_remains_unknown ... ok
+test static_value::membership::tests::type_value_exact_membership_uses_value_identity ... ok
+test static_value::membership::tests::type_value_is_member_of_type_form_of_its_kind_only ... ok
+test static_value::membership::tests::union_exact_alternative_is_proved_without_ordinary_classifier ... ok
+test static_value::membership::tests::union_exact_mismatch_defers_to_matching_alternative ... ok
+test static_value::membership::tests::union_unavailable_classifier_without_proof_is_unknown ... ok
+test static_value::membership::tests::union_with_open_alternative_retains_decisive_membership ... ok
+test static_value::membership::tests::union_without_matching_alternative_refutes ... ok
+test static_value::membership::tests::unit_value_is_member_of_unit_and_any_and_refutes_never ... ok
+test static_value::store::persistent_root_tests::metered_import_distinguishes_forks_and_reuses_shared_roots ... ok
+test static_value::store::persistent_root_tests::metered_import_is_iterative_and_failure_is_transactional ... ok
+test static_value::store::persistent_root_tests::metered_import_preserves_nested_pack_views_and_variant_identity ... ok
+test static_value::store::persistent_root_tests::static_range_leaf_identity_relocation_and_metering ... ok
+test static_value::store::persistent_root_tests::static_tuple_slice_reuses_backing_and_preserves_semantic_identity ... ok
+test static_value::store::persistent_root_tests::static_value_store_clone_shares_arenas_and_candidate_appends_are_isolated ... ok
+test static_value::testability::tests::expanded_certification_limits_are_per_root_and_shared_across_imports ... ok
+test static_value::testability::tests::expanded_certification_rechecks_depth_at_every_path ... ok
+test static_value::artifact::shared_static_store_tests::bound_family_graph_round_trip_preserves_allocations_and_aliases ... ok
+
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 857 filtered out; finished in 3.31s
+

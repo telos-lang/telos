@@ -1,8 +1,15 @@
-//! Reconstruction-safe stable semantic keys for persistent metadata and reflection (Part 06).
+//! Owner-qualified semantic variant keys for metadata and reflection.
+//!
+//! These keys contain live declaration coordinates; they are not self-contained
+//! durable cross-project references. Portable owner conversion is implemented
+//! separately in metadata and artifact identity modules.
+//!
+//! Architecture: `docs/spec/arch/semantic/foundations/semantic-identity.md`.
 
 use crate::identity::DeclarationId;
 use telos_common::selector::Selector;
 
+/// Exact variant key in the established declaration-owner namespace.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct StableVariantKey {
     pub owner: DeclarationId,
@@ -15,6 +22,7 @@ impl StableVariantKey {
     }
 }
 
+/// Named family key; deliberately excludes the exact selector shape.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct StableVariantFamilyKey {
     pub owner: DeclarationId,
@@ -30,6 +38,7 @@ impl StableVariantFamilyKey {
     }
 }
 
+/// Positional field key within an exact variant; payload reorder is significant.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct StableVariantFieldKey {
     pub variant: StableVariantKey,

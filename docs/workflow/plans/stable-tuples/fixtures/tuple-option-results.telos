@@ -11,19 +11,19 @@ fn mixedOption(_ value: Any) -> Bool = value is Option<String | Bool>
 fn bottomOption(_ value: Any) -> Bool = value is Option<Never>
 
 fn observe(_ value: Open) -> ((Option<Int>, Option<Bool>, Option<String | Bool>, Option<Bool>, Option<Never>), (Bool, Bool, Bool, Bool, Bool)) {
-  /// @expect(type) Option<Int>
+  /// @expect.type Option<Int>
   let first = value.at(0)
 
-  /// @expect(type) Option<Bool>
+  /// @expect.type Option<Bool>
   let last = value.at(-1)
 
-  /// @expect(type) Option<String | Bool>
+  /// @expect.type Option<String | Bool>
   let maybe = value.at(2)
 
-  /// @expect(type) Option<Bool>
+  /// @expect.type Option<Bool>
   let label = value.get(#ready)
 
-  /// @expect(type) Option<Never>
+  /// @expect.type Option<Never>
   let missing = value.get(#missing)
 
   return ((first, last, maybe, label, missing), (intOption(first), boolOption(last), mixedOption(maybe), boolOption(label), bottomOption(missing)))
@@ -43,14 +43,14 @@ fn genericHead<***Es>(_ value: Tuple<***Es>) -> Option<Tuple<***Es>::At<0>> {
 }
 
 /// @expect Some(9)
-/// @expect(type) Option<Int>
+/// @expect.type Option<Int>
 let head = genericHead((9, ready: true))
 
 /// @expect true
 let headAdmits = intOption(head)
 
 /// @expect None
-/// @expect(type) Option<Never>
+/// @expect.type Option<Never>
 let empty = genericHead(())
 
 /// @expect true
@@ -60,9 +60,9 @@ let emptyAdmits = bottomOption(empty)
 type TwoPayloads = (Int,) | (String,)
 fn joinedOption(_ value: Any) -> Bool = value is Option<Int | String>
 fn joinedLookup(_ value: TwoPayloads) -> (Option<Int | String>, Bool) {
-  /// @expect(type) Option<Int | String>
-  /// @expect(tuple.lookup.presence) Guaranteed
-  /// @expect(tuple.lookup.slot) Positional(0)
+  /// @expect.type Option<Int | String>
+  /// @expect.tuple.lookup.presence Guaranteed
+  /// @expect.tuple.lookup.slot Positional(0)
   let result = value.at(0)
   return (result, joinedOption(result))
 }
@@ -75,7 +75,7 @@ let joinedString = joinedLookup(("a",))
 
 fn nestedOption(_ value: Any) -> Bool = value is Option<Option<Int>>
 fn nestedLookup(_ value: (Option<Int>,)) -> (Option<Option<Int>>, Bool) {
-  /// @expect(type) Option<Option<Int>>
+  /// @expect.type Option<Option<Int>>
   let result = value.at(0)
   return (result, nestedOption(result))
 }

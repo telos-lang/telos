@@ -2005,6 +2005,8 @@ pub struct CompiledProgram {
     pub semantic_metadata: Option<Arc<telos_type_meta::SemanticMetadataBundle>>,
     /// Immutable semantic snapshot carrying conformance and trait authority.
     pub semantic_snapshot: Option<Arc<telos_semantic::SemanticSnapshot>>,
+    /// Test-only opt-in expectation observation flag.
+    pub(crate) observe_expectations: bool,
 }
 
 impl CompiledProgram {
@@ -3164,6 +3166,9 @@ pub struct ProgramCompilationOptions {
     /// Whether certified source-wrapper intrinsics (`opt.runtime.source-wrapper-intrinsics`) may be emitted
     /// when authenticated Universe wrapper authority is available.
     pub enable_certified_wrapper_intrinsics: bool,
+    /// Opt-in test-only expectation instrumentation (`Bytecode::ObserveSite`).
+    /// Must remain `false` for ordinary compilation and `.telosc` artifacts.
+    pub observe_expectations: bool,
     pub(crate) certified_wrappers: BTreeMap<CallableId, super::semantic_lowering::CertifiedWrapperLoweringEntry>,
 }
 
@@ -3172,6 +3177,7 @@ impl Default for ProgramCompilationOptions {
         Self {
             metadata_profile: telos_type_meta::header::MetadataProfile::RuntimePublic,
             enable_certified_wrapper_intrinsics: true,
+            observe_expectations: false,
             certified_wrappers: BTreeMap::new(),
         }
     }
@@ -4741,6 +4747,7 @@ impl ProgramCompiler {
                 .collect(),
             semantic_metadata: Some(metadata_bundle),
             semantic_snapshot: Some(Arc::clone(&analyzed.semantic)),
+            observe_expectations: options.observe_expectations,
         })
     }
 

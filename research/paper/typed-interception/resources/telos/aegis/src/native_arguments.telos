@@ -1,0 +1,119 @@
+//! Native argument and result transformation on a fixed Aegis service fragment.
+//!
+//! The compiler maps the source arguments through Input and each result
+//! through Pair. The handler lowers the exposed product before either worker
+//! executes. The explicit checked bridge is a bounded implementation witness,
+//! not the future generic LowerArguments capability.
+
+from universe.system import System
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercepted, MappedArmOf, Transformation
+from universe.callable.dispatch import TransformedSurface, TransformSend
+from .domain import Worker, Expression, ExpressionArtifact, Pair
+from .gateway import normalize(_), backend(_)
+from .assertions import require(_, _)
+
+/// Uniform exposed argument envelope.
+/// @typeparam T — Type of the source lane retained by this envelope.
+export class Input<+T> {
+  /// Unlowered value supplied by the caller.
+  value: T
+
+  /// Retains an exposed value without performing source work.
+  /// @param item — Value to wrap.
+  init Self(_ item: T) { _value = item }
+}
+
+/// Fixed structural fragment of the actual overloaded Worker service.
+/// Other build arms and generic retrieval are not exposed by this fragment.
+protocol ExpressionBuild {
+  build(_ job: Expression, on backend: String) -> ExpressionArtifact
+  ...
+}
+
+/// Native transformer for the fixed expression build fragment.
+/// The checked lowering bridge is intentionally selector-specific.
+class LowerExpression {
+  _secondary: ExpressionBuild
+  mut _calls: Int
+
+  init Self(_ secondary: ExpressionBuild) {
+    _secondary = secondary
+    _calls = 0
+  }
+
+  /// Secondary worker selected explicitly by the mediator.
+  secondary -> ExpressionBuild { _secondary }
+
+  /// Number of handler entries, including rejected lowering.
+  calls -> Int { _calls }
+
+  note() -> Unit { _calls = _calls + 1 }
+
+  /// Validates the complete exposed product and constructs source arguments.
+  /// @param raw — Positional job and labeled endpoint envelope.
+  /// @returns — Lowered source product, transported by the checked bridge.
+  lower(_ raw: (Input<Expression>, on: Input<String>)) -> Dynamic {
+    let job: Input<Expression> = raw[0]
+    let endpoint: Input<String> = raw[#on]
+    (Expression(normalize(job.value.text)), on: backend(endpoint.value))
+  }
+}
+
+impl<S> TransformSend<S, Input, Pair> for LowerExpression {
+  /// Lowers once, then proceeds and forwards with the same source product.
+  /// @typeparam Site — Exposed caller-site contract.
+  /// @typeparam Arm — Selected exposed arm retaining its source contract.
+  /// @param t — VM-created transformation context.
+  /// @returns — Ordered pair satisfying the selected exposed result.
+  transformSend<Site, Arm>(
+    around t: Transformation<S, Input, Pair, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= CallSite<TransformedSurface<S, Input, Pair>>,
+          Arm |= Intercepted<TransformedSurface<S, Input, Pair>>,
+          Arm |= MappedArmOf<S, Input, Pair>
+  {
+    self.note()
+    let exposed: Dynamic = t.arguments
+    let source: Dynamic = self.lower(exposed)
+    let first = t.proceed(with: source)
+    let secondary: Dynamic = self.secondary
+    let second = t.forward(to: secondary, with: source)
+    Pair(first, second)
+  }
+}
+
+/// Exercises native mapped argument admission on actual Aegis workers.
+/// Invalid source or endpoint values must fail before receiver effects.
+export fn runNativeArguments() -> Unit {
+  let a = Worker("A")
+  let b = Worker("B")
+  let handler = LowerExpression(b)
+  let proxy = Proxy.transforming<ExpressionBuild, Worker, Input, Pair, LowerExpression>(
+    of: a,
+    via: handler,
+  )
+  let local: Pair<ExpressionArtifact> = proxy.build(
+    Input<Expression>(Expression("  1+2  ")),
+    on: Input<String>("edge"),
+  )
+  require(
+    local.first.worker == "A" and local.second.worker == "B",
+    "native argument gateway workers",
+  )
+  require(local.first.source == "LOCAL:1+2", "native argument normalization")
+  let remote: Pair<ExpressionArtifact> = proxy.build(
+    Input<Expression>(Expression("  x  ")),
+    on: Input<String>("cloud"),
+  )
+  require(remote.second.source == "REMOTE:x", "native endpoint lowering")
+  let invalid = (|| {
+    proxy.build(Input<Expression>(Expression("  ")), on: Input<String>("edge"))
+  }).attempt().isErr
+  let badEndpoint = (|| {
+    proxy.build(Input<Expression>(Expression("x")), on: Input<String>("unknown"))
+  }).attempt().isErr
+  require(invalid and badEndpoint, "native argument gateway admission")
+  require(a.calls == 2 and b.calls == 2 and handler.calls == 4, "native argument gateway effects")
+  System.print("PASS T05 Aegis fixed native argument gateway")
+}

@@ -2,5 +2,6 @@
 // Expected reason: no unique fixed coordinate at total index 1 (spec 06/25).
 // The corresponding explicit lookup has exact type String.
 fn invalid(_ value: (Int, *: String, name: String)) -> String {
+  /// @expect.diagnostic "type.tuple.invalid_projection"
   return value.1
 }

@@ -1,0 +1,59 @@
+{
+  "java": {
+    "runtime": "pass",
+    "WrongLowering.java": "rejected",
+    "WrongResult.java": "rejected",
+    "CollapsedSurface.java": "rejected"
+  },
+  "python": {
+    "runtime_and_strict_typing": "pass",
+    "mypy/wrong_lowering.py": {
+      "errors": 1,
+      "categories": [
+        "arg-type"
+      ]
+    },
+    "pyright/wrong_lowering.py": {
+      "errors": 1,
+      "categories": [
+        "reportArgumentType"
+      ]
+    },
+    "mypy/wrong_result.py": {
+      "errors": 1,
+      "categories": [
+        "arg-type"
+      ]
+    },
+    "pyright/wrong_result.py": {
+      "errors": 1,
+      "categories": [
+        "reportArgumentType"
+      ]
+    },
+    "mypy/wrong_shape.py": {
+      "errors": 1,
+      "categories": [
+        "call-arg"
+      ]
+    },
+    "pyright/wrong_shape.py": {
+      "errors": 1,
+      "categories": [
+        "reportCallIssue"
+      ]
+    },
+    "mypy/collapsed_surface.py": {
+      "errors": 1,
+      "categories": [
+        "overload-cannot-match"
+      ]
+    },
+    "pyright/collapsed_surface.py": {
+      "errors": 2,
+      "categories": [
+        "reportOverlappingOverload"
+      ]
+    }
+  }
+}

@@ -1,0 +1,20 @@
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic)
+    Finished `test` profile [unoptimized] target(s) in 50.94s
+     Running unittests src/lib.rs (target/debug/deps/telos_semantic-ad03c5ef84de9c59)
+
+running 2 tests
+
+thread 'artifact::export::package_owned_identity_tests::v74_checked_pack_producer_evidence_round_trip' (585307) panicked at telos-semantic/src/artifact/export.rs:9977:108:
+called `Result::unwrap()` on an `Err` value: Validation(ReferentialIntegrity("module world and project universe are required to resolve artifact semantic owners"))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test artifact::export::package_owned_identity_tests::v74_checked_pack_producer_evidence_round_trip ... FAILED
+test artifact::export::package_owned_identity_tests::v73_checked_pack_obligations_round_trip_and_validate ... ok
+
+failures:
+
+failures:
+    artifact::export::package_owned_identity_tests::v74_checked_pack_producer_evidence_round_trip
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 909 filtered out; finished in 1.68s
+
+error: test failed, to rerun pass `-p telos-semantic --lib`

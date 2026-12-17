@@ -1,0 +1,183 @@
+//! Native compiler-derived mapped surface and uniform result transformer.
+//!
+//! The identity argument map preserves source arguments; the covariant Pair
+//! constructor maps each selected result independently. The generic handler
+//! uses compiler-derived mapping provenance rather than a handwritten overload
+//! table. A second uniform transformer encloses the replicated result while
+//! preserving each arm’s result index. Neither path uses an explicit gateway.
+
+from universe.system import System
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercepted, MappedArmOf, Transformation
+from universe.callable.dispatch import TransformedSurface, TransformSend
+from .domain import Worker, Expression, Statement, ModuleJob, ExpressionArtifact, StatementArtifact
+from .domain import ModuleArtifact, Job, Key, Pair, Same, Correlated
+from .retained import Envelope
+from .assertions import require(_, _)
+
+/// Compiler-derived behavioral surface of Worker.
+///
+/// Includes the visible worker members, not a minimal closed capability.
+export type BuildService = Worker::Surface
+
+/// Uniform native result-transforming interceptor.
+///
+/// For each selected exposed arm, invokes the corresponding source operation on the primary and
+/// retained secondary. No per-arm table or argument cast is needed.
+///
+/// @typeparam S — Source behavioral surface shared by both receivers.
+export class Replicate<S> {
+  _secondary: S
+
+  /// Creates a transformer retaining a secondary receiver.
+  ///
+  /// @param target — Receiver satisfying the source surface.
+  init Self(_ target: S) { _secondary = target }
+
+  /// Retained receiver for the forwarded source invocation.
+  secondary -> S { _secondary }
+}
+
+impl<S> TransformSend<S, Same, Pair> for Replicate<S> {
+  /// Replicates the selected source operation under native mapping provenance.
+  ///
+  /// The same argument pack is used for proceed and forward. The pair must satisfy the selected
+  /// exposed arm, not just the caller-site result. Calls are sequential without rollback.
+  ///
+  /// @typeparam Site — Caller-side mapped-surface contract.
+  /// @typeparam ExposedArm — Selected exposed arm with source-arm provenance.
+  /// @param t — VM-owned transformation.
+  /// @returns — Pair satisfying the selected exposed result contract.
+  transformSend<Site, ExposedArm>(
+    around t: Transformation<S, Same, Pair, Site, ExposedArm>,
+  ) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, Pair>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, Same, Pair>>,
+          ExposedArm |= MappedArmOf<S, Same, Pair>
+  {
+    let first = t.proceed(with: t.arguments)
+    let second = t.forward(to: self.secondary, with: t.arguments)
+    Pair(first, second)
+  }
+}
+
+/// Sends a union-typed request to the compiler-derived mapped surface.
+///
+/// @param service — Native result-transformed surface.
+/// @param job — Source build request.
+/// @returns — Exact union of mapped arm results.
+fn correlated(_ service: TransformedSurface<BuildService, Same, Pair>, _ job: Job) -> Correlated {
+  service.build(job, on: "LOCAL")
+}
+
+/// Exercises actual native mapped-surface execution without a fallback.
+///
+/// Verifies concrete arms, generic retrieval, correlation and invocation counts.
+/// Any native compilation or runtime failure propagates to the executable entry.
+export fn runNativeTransform() -> Unit {
+  let a = Worker("A")
+  let b = Worker("B")
+  let mediator = Replicate<BuildService>(b)
+  let proxy = Proxy.transforming<BuildService, Worker, Same, Pair, Replicate<BuildService>>(
+    of: a,
+    via: mediator,
+  )
+  System.print("TRACE native mapped surface created")
+  let e: Pair<ExpressionArtifact> = proxy.build(Expression("1+2"), on: "LOCAL")
+  let s: Pair<StatementArtifact> = proxy.build(Statement("return 1"), on: "LOCAL")
+  let m: Pair<ModuleArtifact> = proxy.build(ModuleJob("export main"), on: "REMOTE")
+  require(
+    e.first.worker == "A" and e.second.worker == "B" and e.first.source == "LOCAL:1+2",
+    "native expression",
+  )
+  require(s.first.source == "LOCAL:return 1" and s.second.worker == "B", "native statement")
+  require(m.first.source == "REMOTE:export main" and m.second.worker == "B", "native module")
+  let loaded: Pair<ExpressionArtifact> = proxy.load<ExpressionArtifact>(Key<ExpressionArtifact>(e.first))
+  require(
+    loaded.first.source == e.first.source and loaded.second.source == e.first.source,
+    "native generic retrieval",
+  )
+  require(a.calls == 4 and b.calls == 4, "native matched counts")
+  let result = correlated(proxy, Statement("return 2"))
+  require(result is Pair<StatementArtifact> and a.calls == 5 and b.calls == 5, "native correlated result")
+  System.print("PASS T02 T03 native transforming replication")
+}
+
+/// A result-transformed surface that exposes one pair per selected source arm.
+type ReplicatedBuildService = TransformedSurface<BuildService, Same, Pair>
+
+/// Native outer transformer retaining the selected result of its inner service.
+/// The handler can be reused across source surfaces.
+class Enclose {
+  mut _calls: Int
+
+  /// Creates an independent outer-transformer observation counter.
+  init Self() { _calls = 0 }
+
+  /// Number of entered handler activations.
+  calls -> Int { _calls }
+
+  /// Records entry before the inner continuation is activated.
+  note() -> Unit { _calls = _calls + 1 }
+}
+
+impl<S> TransformSend<S, Same, Envelope> for Enclose {
+  /// Activates the inner service once and encloses the precise selected result.
+  /// @typeparam Site — Outer caller-site contract.
+  /// @typeparam ExposedArm — Outer selected arm, retaining its inner source arm.
+  /// @param t — VM-owned transformation context.
+  /// @returns — Envelope of the selected inner result, not the route-wide join.
+  transformSend<Site, ExposedArm>(
+    around t: Transformation<S, Same, Envelope, Site, ExposedArm>,
+  ) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, Envelope>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, Same, Envelope>>,
+          ExposedArm |= MappedArmOf<S, Same, Envelope>
+  {
+    self.note()
+    Envelope(t.proceed(with: t.arguments))
+  }
+}
+
+/// The three original request arms, retained as a fixed subset in the extension experiment.
+type NestedJob = Expression | Statement | ModuleJob
+
+/// Exact correlated result for that subset through both native transformations.
+type NestedCorrelated = Envelope<Pair<ExpressionArtifact>> | Envelope<Pair<StatementArtifact>> | Envelope<Pair<ModuleArtifact>>
+
+/// Sends a union-typed request through the two generated surfaces.
+fn nestedCorrelated(
+  _ service: TransformedSurface<ReplicatedBuildService, Same, Envelope>,
+  _ job: NestedJob,
+) -> NestedCorrelated {
+  service.build(job, on: "LOCAL")
+}
+
+/// Exercises nested native mediation on the actual Aegis workers.
+/// Both workers are invoked once per replicated operation, and the enclosing
+/// transformer enters once. Generic retrieval retains its exact artifact type.
+export fn runNativeNested() -> Unit {
+  let a = Worker("A")
+  let b = Worker("B")
+  let inner = Proxy.transforming<BuildService, Worker, Same, Pair, Replicate<BuildService>>(
+    of: a,
+    via: Replicate<BuildService>(b),
+  )
+  let enclose = Enclose()
+  let outer = Proxy.transforming<ReplicatedBuildService, ReplicatedBuildService, Same, Envelope, Enclose>(
+    of: inner,
+    via: enclose,
+  )
+  let e: Envelope<Pair<ExpressionArtifact>> = outer.build(Expression("1+2"), on: "LOCAL")
+  let s: Envelope<Pair<StatementArtifact>> = outer.build(Statement("return 1"), on: "LOCAL")
+  let m: Envelope<Pair<ModuleArtifact>> = outer.build(ModuleJob("export main"), on: "REMOTE")
+  require(e.value.first.worker == "A" and e.value.second.worker == "B", "nested worker identities")
+  require(s.value.first.source == "LOCAL:return 1", "nested statement")
+  require(m.value.second.source == "REMOTE:export main", "nested module")
+  let loaded: Envelope<Pair<ExpressionArtifact>> = outer.load<ExpressionArtifact>(Key<ExpressionArtifact>(e.value.first))
+  require(loaded.value.first.source == e.value.first.source, "nested generic retrieval")
+  let result = nestedCorrelated(outer, Statement("return 2"))
+  require(result is Envelope<Pair<StatementArtifact>>, "nested correlated result")
+  require(a.calls == 5 and b.calls == 5 and enclose.calls == 5, "nested native counts")
+  System.print("PASS T08 native nested replication and enclosure")
+}

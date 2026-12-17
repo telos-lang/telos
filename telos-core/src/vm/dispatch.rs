@@ -2831,7 +2831,7 @@ impl VM {
 
     /// A slot holds the witness selected for the static type argument. A receiver
     /// of a subclass still answers with its own override of that witness.
-    fn dynamic_witness_override_in_world(
+    pub(super) fn dynamic_witness_override_in_world(
         &self,
         slot_entry: &crate::typing::RuntimeConformanceSlot,
         receiver: Value,
@@ -3671,7 +3671,7 @@ impl VM {
         Some((positionals, labeled))
     }
 
-    /// Checked local complete-rest activation. A dynamically assembled window
+    /// Checked module complete-rest activation. A dynamically assembled window
     /// must still match the statically selected callable and its instantiated
     /// lane contract; never forward a checked environment through DNU or an
     /// unrelated exact overload.
@@ -3691,16 +3691,24 @@ impl VM {
         use telos_type_meta::generic::StableTypeParameterOwnerRef;
         let fail = |detail: &str| RuntimeError::Internal(format!("checked module pack call: {detail}"));
         let receiver = self.stack[receiver_idx];
-        let module = self.frames.last().map(|frame| self.heap.closure(frame.closure).module)
-            .ok_or_else(|| fail("no caller module"))?;
+        if self.frames.last().is_none() { return Err(fail("no caller frame").into()); }
         let [binding] = recipe.bindings.as_ref() else { return Err(fail("expected one generic lane binding").into()); };
-        if receiver != Value::obj(module)
-            || !matches!(&recipe.callable.owner, StableCallableOwnerRef::Declaration(owner) if owner.is_module_behavior())
+        let StableCallableOwnerRef::Declaration(owner) = &recipe.callable.owner else {
+            return Err(fail("invalid module callable owner").into());
+        };
+        // A foreign provider must resolve through the registered, complete
+        // stable module identity and the canonical live module registry.
+        // Never trust a receiver's name, class, or an import alias.
+        let canonical_provider = self.typing_registry.runtime_module_identity(&owner.module)
+            .and_then(|id| self.module_registry.get(id)).map(|record| record.object)
+            .ok_or_else(|| fail("canonical provider module is not registered"))?;
+        if receiver != Value::obj(canonical_provider)
+            || !owner.is_module_behavior()
             || recipe.callable.side != StableDispatchSide::Instance
             || !matches!(&binding.0.owner, StableTypeParameterOwnerRef::Callable(owner) if *owner == recipe.callable)
             || !recipe.conformance_slots.is_empty()
         {
-            return Err(fail("invalid local module or binder authority").into());
+            return Err(fail("invalid module receiver or binder authority").into());
         }
         layout.validate_window(receiver_idx, self.stack.len())?;
         let capture = self.capture_dispatch_world_for_send_site(source_range);
@@ -3712,7 +3720,8 @@ impl VM {
             return Err(fail("routed pack activation is outside the checked profile").into());
         };
         let object = self.heap.method(method);
-        if !matches!(object.kind, MethodKind::Closure(_)) || object.route.is_some()
+        if !matches!(object.kind, MethodKind::Closure(body) if Value::obj(self.heap.closure(body).module) == receiver)
+            || object.route.is_some()
             || object.attribute_chain.is_some() || object.inherited_alias.is_some()
             || !object.signature.rest.as_ref().is_some_and(|rest|
                 rest.fixed_positionals() == 0 && rest.fixed_labels().is_empty()
@@ -6076,11 +6085,7 @@ impl VM {
                             .start
                             .checked_add(index as u32)
                             .ok_or_else(|| crate::error::RuntimeError::Internal("MetadataTuple index overflow".into()))?;
-                        let value = crate::typing::descriptor_materialize::materialize_metadata_tuple_element(
-                            self,
-                            &meta.sequence,
-                            abs_index,
-                        )?;
+                        let value = crate::typing::descriptor_materialize::materialize_metadata_tuple_element(self, &meta.sequence, abs_index)?;
                         self.stack.push(value);
                     } else {
                         let tuple = crate::primitive::expect_tuple_view(self, &receiver)?;
@@ -7100,14 +7105,19 @@ impl VM {
                     let Some(id) = builder.as_obj() else {
                         return Err(RuntimeError::Internal("pack builder is not an object".into()).into());
                     };
-                    let completed = self
-                        .heap
-                        .pack_builder_mut(id)
-                        .complete()
-                        .map_err(|error| self.pack_builder_error(error))?;
+                    let completed = self.heap.pack_builder_mut(id).complete().map_err(|error| self.pack_builder_error(error))?;
                     let tuple = crate::product::finish_tuple_from_completed(self, completed)
                         .map_err(|error| crate::product::runtime_error(self, "Tuple label", error))?;
                     self.stack.push(tuple);
+                }
+                Bytecode::ObserveSite(site_id) => {
+                    let value = *self.stack.last().ok_or_else(|| RuntimeError::Internal("ObserveSite stack underflow".into()))?;
+                    let mut observer = self
+                        .expectation_observer
+                        .take()
+                        .ok_or_else(|| RuntimeError::Internal("ObserveSite executed without active ExpectationObserver".into()))?;
+                    observer.observe(self, site_id, value);
+                    self.expectation_observer = Some(observer);
                 }
                 Bytecode::FinishPack => {
                     let builder = self.pop()?;
@@ -7133,11 +7143,7 @@ impl VM {
                     let Some(id) = builder.as_obj() else {
                         return Err(RuntimeError::Internal("pack builder is not an object".into()).into());
                     };
-                    let completed = self
-                        .heap
-                        .pack_builder_mut(id)
-                        .complete()
-                        .map_err(|error| self.pack_builder_error(error))?;
+                    let completed = self.heap.pack_builder_mut(id).complete().map_err(|error| self.pack_builder_error(error))?;
                     let pos_len = completed.positionals.len();
                     let arity = pos_len + completed.labeled_values.len();
                     if arity > u8::MAX as usize {
@@ -7171,9 +7177,7 @@ impl VM {
                         crate::bytecode::PackSendKind::Method | crate::bytecode::PackSendKind::SubscriptGet => {
                             InvocationLayout::ordinary(pos_len, labels_small)
                         }
-                        crate::bytecode::PackSendKind::SubscriptSet => {
-                            InvocationLayout::setter(pos_len.saturating_sub(1), labels_small)
-                        }
+                        crate::bytecode::PackSendKind::SubscriptSet => InvocationLayout::setter(pos_len.saturating_sub(1), labels_small),
                     };
                     self.stack.extend(completed.positionals);
                     self.stack.extend(completed.labeled_values);
@@ -7442,8 +7446,8 @@ impl VM {
                         .len()
                         .checked_sub(count)
                         .ok_or_else(|| RuntimeError::Internal("BuildStaticTuple stack underflow".into()))?;
-                    let product = crate::product::finish_tuple_from_spec_stack(self, spec, base)
-                        .map_err(|error| crate::product::runtime_error(self, "Tuple", error))?;
+                    let product =
+                        crate::product::finish_tuple_from_spec_stack(self, spec, base).map_err(|error| crate::product::runtime_error(self, "Tuple", error))?;
                     self.stack.push(product);
                 }
                 Bytecode::BuildStaticRecord { spec } => {

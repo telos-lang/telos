@@ -1,0 +1,31 @@
+   Compiling telos-compiler-artifact v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-compiler-artifact)
+   Compiling telos-modules v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-modules)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic)
+    Finished `test` profile [unoptimized] target(s) in 1m 43s
+     Running unittests src/lib.rs (target/debug/deps/telos_semantic-ad03c5ef84de9c59)
+
+running 3 tests
+test static_value::store::persistent_root_tests::static_range_leaf_identity_relocation_and_metering ... ok
+test types::store::tests::static_range_is_not_admitted_through_nested_value_arguments ... ok
+test static_value::artifact::shared_static_store_tests::static_range_sv6_relocates_and_reuses_exact_payload ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 890 filtered out; finished in 0.01s
+
+     Running tests/semantic.rs (target/debug/deps/semantic-72f7307cefbaa030)
+
+running 1 test
+
+thread 'semantic::foundations::static_constants::static_range_constants_preserve_payload_and_alias_invalidation' (115571) panicked at telos-semantic/tests/semantic/foundations/static_constants.rs:2373:5:
+assertion failed: Arc::ptr_eq(first.static_constant(&unrelated).unwrap(),
+    second.static_constant(&unrelated).unwrap())
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test semantic::foundations::static_constants::static_range_constants_preserve_payload_and_alias_invalidation ... FAILED
+
+failures:
+
+failures:
+    semantic::foundations::static_constants::static_range_constants_preserve_payload_and_alias_invalidation
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2983 filtered out; finished in 3.60s
+
+error: test failed, to rerun pass `-p telos-semantic --test semantic`

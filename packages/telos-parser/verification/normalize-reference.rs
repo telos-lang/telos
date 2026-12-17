@@ -119,7 +119,7 @@ fn normalize(expr: &Expr, source: &str) -> Result<String, String> {
             let callee = node("member", vec![normalize(&value.object, source)?, atom("name", &value.method)]);
             node("call", vec![callee, arguments(&value.args, source)?])
         }
-        Expr::UnqualifiedCall(value) => node("call", vec![
+        Expr::UnqualifiedCall(value) if value.type_arguments.is_none() => node("call", vec![
             atom("name", &value.name), arguments(&value.args, source)?,
         ]),
         Expr::Index(value) => node("subscript", vec![

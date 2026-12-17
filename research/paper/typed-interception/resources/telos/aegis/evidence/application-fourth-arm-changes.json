@@ -1,0 +1,18 @@
+{
+  "domain.telos": {
+    "added": 51,
+    "removed": 4
+  },
+  "replication.telos": {
+    "added": 13,
+    "removed": 1
+  },
+  "gateway.telos": {
+    "added": 48,
+    "removed": 2
+  },
+  "broad_gateway.telos": {
+    "added": 13,
+    "removed": 3
+  }
+}

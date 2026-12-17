@@ -1,0 +1,54 @@
+{
+  "java": {
+    "src/main/java/aegis/Capabilities.java": {
+      "added": 12,
+      "removed": 0
+    },
+    "src/main/java/aegis/Domain.java": {
+      "added": 17,
+      "removed": 2
+    },
+    "src/main/java/aegis/ReplicatedService.java": {
+      "added": 4,
+      "removed": 0
+    },
+    "src/main/java/aegis/Typed.java": {
+      "added": 22,
+      "removed": 0
+    }
+  },
+  "python": {
+    "src/aegis/capabilities.py": {
+      "added": 4,
+      "removed": 0
+    },
+    "src/aegis/dispatch.py": {
+      "added": 6,
+      "removed": 1
+    },
+    "src/aegis/domain.py": {
+      "added": 20,
+      "removed": 3
+    },
+    "src/aegis/mediation/correlated.py": {
+      "added": 9,
+      "removed": 0
+    },
+    "src/aegis/mediation/decorator.py": {
+      "added": 6,
+      "removed": 0
+    },
+    "src/aegis/mediation/operations.py": {
+      "added": 14,
+      "removed": 0
+    },
+    "src/aegis/mediation/validated.py": {
+      "added": 4,
+      "removed": 1
+    },
+    "src/aegis/services.py": {
+      "added": 10,
+      "removed": 0
+    }
+  }
+}

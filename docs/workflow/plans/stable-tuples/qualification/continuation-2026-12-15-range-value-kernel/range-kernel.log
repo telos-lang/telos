@@ -1,0 +1,13 @@
+    Blocking waiting for file lock on build directory
+   Compiling telos-type-meta v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-type-meta)
+    Finished `test` profile [unoptimized] target(s) in 2m 47s
+     Running unittests src/lib.rs (target/debug/deps/telos_type_meta-3faa96d7b1af0648)
+
+running 4 tests
+test range_value::tests::static_range_value_immediate_and_bigint_coordinate_parity ... ok
+test range_value::tests::static_range_value_retains_shape_and_representation ... ok
+test range_value::tests::static_range_value_exact_float_conversion_and_extreme_boundaries ... ok
+test range_value::tests::static_range_value_validates_both_bounds_before_empty_realization ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.00s
+

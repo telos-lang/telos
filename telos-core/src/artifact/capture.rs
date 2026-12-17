@@ -2027,7 +2027,7 @@ fn project_attribute_witness(
 fn project_materialization_descriptor(
     desc: &telos_semantic::materialization::MaterializationDescriptor,
     identity: &telos_semantic::metadata::stable_identity::StableIdentityContext<'_>,
-) -> telos_compiler_artifact::attribute::PortableMaterializationDescriptorV1 {
+) -> super::semantic::ProjectionResult<telos_compiler_artifact::attribute::PortableMaterializationDescriptorV1> {
     use telos_compiler_artifact::attribute::{
         PortableDeferredStructuralKindV1, PortableMaterializationDescriptorV1 as P, PortableMaterializationLabeledEntryV1,
         PortableMaterializationRecordEntryV1, PortableSequenceKindV1,
@@ -2038,46 +2038,54 @@ fn project_materialization_descriptor(
         SequenceMaterializationKind::Vector => PortableSequenceKindV1::Vector,
         SequenceMaterializationKind::FrozenArray => PortableSequenceKindV1::FrozenArray,
     };
-    match desc {
+    Ok(match desc {
         M::Unit => P::Unit,
         M::Bool(v) => P::Bool { value: *v },
         M::Char(c) => P::Char { scalar: u32::from(*c) },
         M::Int(n) => P::Int { decimal: n.to_string() },
         M::Float(f) => P::Float { bits: f.bits() },
+        // Range constants use the semantic static-value graph. The separate
+        // attribute descriptor schema does not yet admit this native value.
+        M::Range(_) => {
+            return Err(super::semantic::SemanticProjectionError {
+                family: "attribute static Range",
+                reason: "native Range is not admitted in attribute configuration descriptors".into(),
+            });
+        }
         M::String(s) => P::String { text: s.to_string() },
         M::Symbol(s) => P::Symbol { text: s.to_string() },
         M::Sequence { kind, elements } => P::Sequence {
             kind: seq_kind(*kind),
-            elements: elements.iter().map(|e| project_materialization_descriptor(e, identity)).collect(),
+            elements: elements.iter().map(|e| project_materialization_descriptor(e, identity)).collect::<super::semantic::ProjectionResult<Vec<_>>>()?,
         },
         M::Tuple(elements) => P::Tuple {
-            elements: elements.iter().map(|e| project_materialization_descriptor(e, identity)).collect(),
+            elements: elements.iter().map(|e| project_materialization_descriptor(e, identity)).collect::<super::semantic::ProjectionResult<Vec<_>>>()?,
         },
         M::Record(entries) => P::Record {
             entries: entries
                 .iter()
-                .map(|(k, v)| PortableMaterializationRecordEntryV1 {
+                .map(|(k, v)| Ok(PortableMaterializationRecordEntryV1 {
                     key: super::semantic::portable_field_key(k),
-                    value: project_materialization_descriptor(v, identity),
-                })
-                .collect(),
+                    value: project_materialization_descriptor(v, identity)?,
+                }))
+                .collect::<super::semantic::ProjectionResult<Vec<_>>>()?,
         },
         M::Pack { positionals, labeled } => P::Pack {
-            positionals: positionals.iter().map(|e| project_materialization_descriptor(e, identity)).collect(),
+            positionals: positionals.iter().map(|e| project_materialization_descriptor(e, identity)).collect::<super::semantic::ProjectionResult<Vec<_>>>()?,
             labeled: labeled
                 .iter()
-                .map(|(l, v)| PortableMaterializationLabeledEntryV1 {
+                .map(|(l, v)| Ok(PortableMaterializationLabeledEntryV1 {
                     label: l.to_string(),
-                    value: project_materialization_descriptor(v, identity),
-                })
-                .collect(),
+                    value: project_materialization_descriptor(v, identity)?,
+                }))
+                .collect::<super::semantic::ProjectionResult<Vec<_>>>()?,
         },
         M::NullaryVariant(v) => P::NullaryVariant {
             variant: telos_semantic::metadata::stable_identity::to_stable_variant_with_context(v, identity),
         },
         M::Variant { variant, payload } => P::Variant {
             variant: telos_semantic::metadata::stable_identity::to_stable_variant_with_context(variant, identity),
-            payload: payload.iter().map(|e| project_materialization_descriptor(e, identity)).collect(),
+            payload: payload.iter().map(|e| project_materialization_descriptor(e, identity)).collect::<super::semantic::ProjectionResult<Vec<_>>>()?,
         },
         M::DeferredStructural(kind) => P::DeferredStructural {
             kind: match kind {
@@ -2091,7 +2099,7 @@ fn project_materialization_descriptor(
             },
         },
         M::Unsupported(reason) => P::Unsupported { reason: reason.clone() },
-    }
+    })
 }
 
 fn project_static_descriptor(
@@ -2111,7 +2119,7 @@ fn project_static_descriptor(
     };
     Ok(match desc {
         S::Materialized(m) => P::Materialized {
-            descriptor: project_materialization_descriptor(m, identity),
+            descriptor: project_materialization_descriptor(m, identity)?,
         },
         S::Sequence { kind, elements } => P::Sequence {
             kind: seq_kind(*kind),

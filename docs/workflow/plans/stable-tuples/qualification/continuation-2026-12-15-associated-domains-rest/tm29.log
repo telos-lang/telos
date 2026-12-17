@@ -1,0 +1,40 @@
+   Compiling telos-type-meta v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-type-meta)
+    Finished `test` profile [unoptimized] target(s) in 24.63s
+     Running tests/schema_compat.rs (target/debug/deps/schema_compat-0b6a91dd37c120be)
+
+running 32 tests
+test p3_schema_v4_rejects_malformed_lambda_modes ... ok
+test legacy_nominal_fingerprint_semantic_model_is_rejected ... ok
+test p3_schema_v4_scoped_pack_nodes_validate_and_reject_in_v3 ... ok
+test every_supported_metadata_schema_reaches_feature_validation ... ok
+test older_projection_metadata_without_source_identity_remains_compatible ... ok
+test pack_metadata_roundtrip ... ok
+test schema_v10_structural_presence_and_remainders_roundtrip_and_validate ... ok
+test schema_v12_legacy_record_field_names_decode_as_symbol_keys ... ok
+test schema_v12_exact_integers_round_trip_and_legacy_numeric_terms_decode ... ok
+test canonical_callable_rest_mode_schema_23_is_exact_and_legacy_is_not_authority ... ok
+test schema_v15_kinds_and_type_forms_roundtrip_and_validate ... ok
+test schema_v13_field_keys_and_static_values_roundtrip_and_validate ... ok
+test callable_owner_v11_roundtrips_and_v10_declaration_owner_decodes ... ok
+test schema_v18_callable_contracts_round_trip_and_older_bundles_cannot_claim_them ... ok
+test schema_v29_static_range_roundtrip_and_hostile_controls ... ok
+test schema_v3_validates_complete_and_concat_pack_nodes_and_rejects_them_in_v2 ... ok
+test schema_v5_static_domain_nodes_require_the_feature_and_matching_kinds ... ok
+test schema_v7_keeps_pre_catalog_static_domain_compatibility_floor ... ok
+test schema_v8_rejects_duplicate_declarations_and_duplicate_or_unsorted_cases ... ok
+test schema_v8_requires_a_catalog_for_nominal_and_associated_static_domain_kinds ... ok
+test schema_v8_validates_owner_parameter_modes_and_owner_environment_kinds ... ok
+test schema_v8_validates_static_data_case_membership_arity_and_payload_kind ... ok
+test stable_tuple_metadata_authenticates_lexical_binder_kinds ... ok
+test stable_tuple_metadata_rejects_malformed_base_and_scoped_topology ... ok
+test schema_v9_scoped_record_rows_round_trip_all_tail_forms_and_v8_remains_compatible ... ok
+test stable_tuple_metadata_rejects_noncanonical_base_identity ... ok
+test test_schema_v2_open_record_validation ... ok
+test test_schema_v1_cannot_contain_record_row_constructs ... ok
+test test_scoped_open_record_validation ... ok
+test test_static_value_validation_attacks ... ok
+test test_unsupported_schema_versions_rejected ... ok
+test test_v1_fixture_decodes_and_validates_under_v2_decoder ... ok
+
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+

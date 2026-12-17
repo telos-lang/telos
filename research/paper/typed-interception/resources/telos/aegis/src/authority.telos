@@ -1,0 +1,134 @@
+//! Native receiver-local admission and capability attenuation.
+//!
+//! Quota admission consumes a unit before executing the selected arm. A closed
+//! status capability exposes only the actual worker's count. These examples
+//! do not establish concurrent quota enforcement, authentication or transitive
+//! capability confinement.
+
+from universe.system import System
+from universe.proxy import Proxy, Capability
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+from universe.diagnostic.argument import ArgumentError
+from .domain import Worker, Expression, ExpressionArtifact
+from .assertions import require(_, _)
+
+/// Mutable single-threaded admission quota with irreversible revocation.
+///
+/// Successful admission consumes one unit before execution; later failure does not refund it.
+/// Revocation preserves the remaining count.
+export class Budget {
+  mut _remaining: Int
+  mut _revoked: Bool
+
+  /// Creates an active quota.
+  ///
+  /// @param capacity — Nonnegative number of available admissions.
+  /// @raises ArgumentError — Capacity is negative.
+  init Self(_ capacity: Int) {
+    if capacity < 0 {
+      throw ArgumentError("negative budget")
+    }
+    _remaining = capacity
+    _revoked = false
+  }
+
+  /// Unused admission units, even after revocation.
+  remaining -> Int { _remaining }
+
+  /// Consumes one unit if the quota is active and nonempty.
+  ///
+  /// Rejected admissions leave the count unchanged.
+  ///
+  /// @raises ArgumentError — The quota is revoked or exhausted.
+  consume() -> Unit {
+    if _revoked {
+      throw ArgumentError("revoked")
+    }
+    if _remaining == 0 {
+      throw ArgumentError("budget exhausted")
+    }
+    _remaining = _remaining - 1
+  }
+
+  /// Permanently denies new admissions through this quota.
+  revoke() -> Unit { _revoked = true }
+}
+
+/// Generic native interception handler enforcing a shared quota.
+///
+/// The policy applies to calls traversing this handler, not to independently held receiver
+/// references.
+export class Gate {
+  _budget: Budget
+
+  /// Creates a handler retaining an existing quota.
+  ///
+  /// @param budget — Quota consulted on each admission.
+  init Self(_ budget: Budget) { _budget = budget }
+
+  /// Consumes one unit before source execution.
+  ///
+  /// @raises ArgumentError — The quota denies admission.
+  admit() -> Unit { _budget.consume() }
+}
+
+impl<S> Intercept<S> for Gate {
+  /// Admits and proceeds with the actual selected invocation.
+  ///
+  /// Receiver failure does not refund admission. The selected result contract is preserved.
+  ///
+  /// @typeparam Site — Caller-side invocation contract.
+  /// @typeparam Arm — Selected source arm.
+  /// @param inv — VM-created invocation.
+  /// @returns — Result satisfying the selected arm.
+  /// @raises ArgumentError — The quota denies admission.
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    self.admit()
+    inv.proceed()
+  }
+}
+
+/// Minimal status-only surface used for closed capability attenuation.
+///
+/// Build, load and shutdown are outside this surface.
+protocol Status {
+  /// Worker invocation count exposed through the restricted surface.
+  calls -> Int
+}
+
+/// Verifies quota consumption, exhaustion, revocation and closed attenuation.
+///
+/// A rejected administrative send through the dynamic capability must leave the actual worker
+/// operational.
+export fn runAuthority() -> Unit {
+  let a = Worker("A")
+  let b = Worker("B")
+
+  let budget = Budget(2)
+  let gated = Proxy(of: a, via: Gate(budget))
+
+  let first: ExpressionArtifact = gated.build(Expression("x"), on: "LOCAL")
+  require(first.worker == "A" and budget.remaining == 1 and a.calls == 1, "admission")
+
+  let second: ExpressionArtifact = gated.build(Expression("y"), on: "REMOTE")
+  require(second.source == "REMOTE:y" and budget.remaining == 0 and a.calls == 2, "budget")
+
+  let exhausted = (|| { gated.build(Expression("z"), on: "LOCAL") }).attempt().isErr
+  budget.revoke()
+  let denied = (|| { gated.build(Expression("z"), on: "LOCAL") }).attempt().isErr
+  require(exhausted and denied and a.calls == 2, "denied before execution")
+
+  let other = b.build(Expression("z"), on: "LOCAL")
+  require(other.worker == "B" and b.calls == 1, "independently possessed receiver")
+
+  let cap = Capability.attenuate<Status, Worker>(a)
+  require(cap.calls == 2, "attenuated status")
+  let leaked: Dynamic = cap
+  let admin = (|| { leaked.shutdown() }).attempt().isErr
+  require(admin and cap is not Worker, "administration absent from closed capability")
+  let stillWorking = a.build(Expression("ok"), on: "LOCAL")
+  require(stillWorking.source == "LOCAL:ok" and a.calls == 3, "failed admin had no effect")
+  System.print("PASS T09 native quota and closed worker capability")
+}

@@ -1,0 +1,19 @@
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/const-data/telos-semantic)
+    Finished `test` profile [unoptimized] target(s) in 15.00s
+     Running tests/semantic.rs (target/debug/deps/semantic-72f7307cefbaa030)
+
+running 1 test
+
+thread 'semantic::capabilities::rest_contracts::stable_tuple_closed_complete_expansion_checks_fixed_and_rest_slots_once' (4781264) panicked at telos-modules/src/builtin.rs:381:13:
+UniverseSourceProvider::source_text attempted while source bootstrap is denied by TELOS_DENY_SOURCE_BOOTSTRAP
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test semantic::capabilities::rest_contracts::stable_tuple_closed_complete_expansion_checks_fixed_and_rest_slots_once ... FAILED
+
+failures:
+
+failures:
+    semantic::capabilities::rest_contracts::stable_tuple_closed_complete_expansion_checks_fixed_and_rest_slots_once
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2972 filtered out; finished in 0.04s
+
+error: test failed, to rerun pass `-p telos-semantic --test semantic`
