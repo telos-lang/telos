@@ -1,0 +1,15 @@
+diff --git a/telos-semantic/src/checker/algebraic_realization.rs b/telos-semantic/src/checker/algebraic_realization.rs
+index 615274fef..123860f9d 100644
+--- a/telos-semantic/src/checker/algebraic_realization.rs
++++ b/telos-semantic/src/checker/algebraic_realization.rs
+@@ -766,6 +766,10 @@ fn resolve_capability(
+         Some(view.trait_surfaces),
+         Some(view.derived_conformance_rules),
+     );
++    if member_name == "fromReal" && matches!(&proof, GenericConformanceProof::Blocked(_)) {
++        eprintln!("FOUNDATION_EMBED_BLOCK callable={:?} subject={subject:?} data={:?} proof={proof:?}",
++            ctx.current_callable, ctx.store.get(subject));
++    }
+     ctx.record_exact_conformance_query_dependency(&conformance_key, &proof);
+     let selection = match proof {
+         GenericConformanceProof::Proven(evidence @ (GenericConformanceEvidence::Exact(_) | GenericConformanceEvidence::Derived(_))) => {

@@ -1,0 +1,25 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-producer-fingerprint)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-semantic)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 1m 14s
+     Running unittests src/lib.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/telos_core-6f7bb476cf206c7e)
+
+running 1 test
+test modules::canonical_universe::tests::canonical_universe_program_is_process_singleton ... FOUNDATION_BLOCK observed GenericConformance(GenericConformanceKey { subject: Canonical(TypeId(3046)), trait_ref: TraitRef { declaration: DeclarationId { module: ModuleId { project: Universe, path: numeric.algebra }, name: "EmbedReal" }, arguments: [] } }): UnknownType(InferenceBlocked)
+FOUNDATION_BLOCK session return telos-semantic/src/session.rs:11039: UnknownType(InferenceBlocked)
+FOUNDATION_BLOCK candidate rollback Blocked(UnknownType(InferenceBlocked))
+FOUNDATION_BLOCK recorded state GenericConformance(GenericConformanceKey { subject: Canonical(TypeId(3046)), trait_ref: TraitRef { declaration: DeclarationId { module: ModuleId { project: Universe, path: numeric.algebra }, name: "EmbedReal" }, arguments: [] } }): UnknownType(InferenceBlocked)
+
+thread 'modules::canonical_universe::tests::canonical_universe_program_is_process_singleton' (1170108) panicked at telos-core/src/modules/canonical_universe.rs:936:50:
+canonical Universe compiler product: SemanticAnalysisFailed(Blocked(UnknownType(InferenceBlocked)))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    modules::canonical_universe::tests::canonical_universe_program_is_process_singleton
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 774 filtered out; finished in 8.18s
+
+error: test failed, to rerun pass `-p telos-core --lib`

@@ -1,0 +1,716 @@
+diff --git a/telos-semantic/src/db/mod.rs b/telos-semantic/src/db/mod.rs
+index 865d22625..67ac2e8f5 100644
+--- a/telos-semantic/src/db/mod.rs
++++ b/telos-semantic/src/db/mod.rs
+@@ -1364,6 +1364,7 @@ impl SemanticDb {
+         reason: crate::types::outcome::BlockReason,
+         observations: impl IntoIterator<Item = SemanticObservation>,
+     ) -> Result<(), LivePublicationError> {
++        eprintln!("FOUNDATION_BLOCK observed {key:?}: {reason:?}");
+         let edges = self.checked_observation_edges(&key, revision, observations)?;
+         self.remember_query_state(&key);
+         self.remember_query_products(&key);
+diff --git a/telos-semantic/src/db/query.rs b/telos-semantic/src/db/query.rs
+index 1e7132370..499a00468 100644
+--- a/telos-semantic/src/db/query.rs
++++ b/telos-semantic/src/db/query.rs
+@@ -320,6 +320,7 @@ fn query_failure<T>(db: &mut SemanticDb, key: QueryKey, failure: impl Into<Query
+ /// A provider retaining exact wake-up evidence uses observed blocked publication.
+ #[allow(dead_code)]
+ fn query_blocked<T>(db: &mut SemanticDb, key: QueryKey, reason: BlockReason) -> QueryOutcome<T> {
++    eprintln!("FOUNDATION_BLOCK query {key:?}: {reason:?}");
+     if db.is_canonical_query(&key) {
+         return QueryOutcome::Failed(format!(
+             "{}; original block reason: {reason:?}",
+diff --git a/telos-semantic/src/session.rs b/telos-semantic/src/session.rs
+index 49f7fb5c8..f2ac6c187 100644
+--- a/telos-semantic/src/session.rs
++++ b/telos-semantic/src/session.rs
+@@ -2522,6 +2522,12 @@ impl SemanticWorkspaceSession {
+                 Ok(update)
+             }
+             Err(error) => {
++                eprintln!("FOUNDATION_BLOCK candidate rollback {error:?}");
++                for key in self.db.query_keys() {
++                    if let Some(crate::db::QueryState::Blocked { reason, .. }) = self.db.query_state(key) {
++                        eprintln!("FOUNDATION_BLOCK recorded state {key:?}: {reason:?}");
++                    }
++                }
+                 self.db.rollback_transaction();
+                 self.store = previous_store;
+                 self.static_values = previous_static_values;
+@@ -2889,7 +2895,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(product) => product,
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             };
+             module_static_binding_catalogs.insert(module_id.clone(), catalog);
+@@ -2935,7 +2941,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(_) => {}
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+         }
+@@ -4485,7 +4491,7 @@ impl SemanticWorkspaceSession {
+                 }
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+         }
+@@ -4599,7 +4605,7 @@ impl SemanticWorkspaceSession {
+                     }
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 }
+             }
+@@ -5751,7 +5757,7 @@ impl SemanticWorkspaceSession {
+                             }
+                             QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                             QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                            QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                            QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                             QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                         }
+                     }
+@@ -5972,7 +5978,7 @@ impl SemanticWorkspaceSession {
+                             QueryOutcome::Ready(header) => header,
+                             QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                             QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                            QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                            QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                             QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                         };
+                         resolver.publish_trait_header(Arc::clone(&header));
+@@ -6114,7 +6120,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(product) => product,
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             };
+             if let Some(info) = &product.alias_info {
+@@ -6208,7 +6214,7 @@ impl SemanticWorkspaceSession {
+                 }
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+         }
+@@ -6751,7 +6757,7 @@ impl SemanticWorkspaceSession {
+                     QueryOutcome::Ready(surface) => surface,
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 };
+                 trait_surfaces.insert(surface);
+@@ -6807,7 +6813,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(_) => {}
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+         }
+@@ -6852,7 +6858,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(_) => {}
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+         }
+@@ -6949,7 +6955,7 @@ impl SemanticWorkspaceSession {
+                         if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
+                             eprintln!("baseline callable bootstrap blocked: {key:?}: {reason:?}");
+                         }
+-                        return Err(QueryOutcome::Blocked(reason));
++                        return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) });
+                     }
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 }
+@@ -6992,7 +6998,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(_) => {}
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+         }
+@@ -7027,7 +7033,7 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Ready(_) => {}
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     }
+                 }
+@@ -7037,7 +7043,7 @@ impl SemanticWorkspaceSession {
+                     QueryOutcome::Ready(_) => {}
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 }
+             }
+@@ -7066,7 +7072,7 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                         QueryOutcome::Blocked(reason) => {
+-                            return Err(QueryOutcome::Blocked(reason));
++                            return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) });
+                         }
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     }
+@@ -7080,7 +7086,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(_) => {}
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+         }
+@@ -7190,7 +7196,7 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                         QueryOutcome::Blocked(reason) => {
+-                            return Err(QueryOutcome::Blocked(reason));
++                            return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) });
+                         }
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     };
+@@ -7235,7 +7241,7 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                         QueryOutcome::Blocked(reason) => {
+-                            return Err(QueryOutcome::Blocked(reason));
++                            return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) });
+                         }
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     };
+@@ -7501,7 +7507,7 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Ready(signature) => (*signature).clone(),
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     }
+                 } else {
+@@ -7553,7 +7559,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(_) => {}
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+         }
+@@ -7590,7 +7596,7 @@ impl SemanticWorkspaceSession {
+                     QueryOutcome::Ready(signature) => signature,
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 };
+                 callable_signatures.insert((*published).clone());
+@@ -7757,7 +7763,7 @@ impl SemanticWorkspaceSession {
+                                     }
+                                 }
+                             }
+-                            crate::static_constant_demand::StaticDemandOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                            crate::static_constant_demand::StaticDemandOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                             crate::static_constant_demand::StaticDemandOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                             crate::static_constant_demand::StaticDemandOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                             crate::static_constant_demand::StaticDemandOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+@@ -7785,7 +7791,7 @@ impl SemanticWorkspaceSession {
+                 ) {
+                     QueryOutcome::Ready(signature) => field_signatures.insert((*signature).clone()),
+                     QueryOutcome::Blocked(reason) => {
+-                        return Err(QueryOutcome::Blocked(reason));
++                        return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) });
+                     }
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+@@ -7891,7 +7897,7 @@ impl SemanticWorkspaceSession {
+                                     }
+                                 }
+                             }
+-                            crate::static_constant_demand::StaticDemandOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                            crate::static_constant_demand::StaticDemandOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                             crate::static_constant_demand::StaticDemandOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                             crate::static_constant_demand::StaticDemandOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                             crate::static_constant_demand::StaticDemandOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+@@ -7938,7 +7944,7 @@ impl SemanticWorkspaceSession {
+                         }
+                         callable_signatures.insert(signature)
+                     }
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+@@ -7966,7 +7972,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                 QueryOutcome::Blocked(reason) => {
+-                    return Err(QueryOutcome::Blocked(reason));
++                    return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) });
+                 }
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             };
+@@ -8274,7 +8280,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(_) => {}
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+             let current_fingerprint = self.db.ready_product_fingerprint(&key);
+@@ -8569,7 +8575,7 @@ impl SemanticWorkspaceSession {
+                 );
+                 match outcome {
+                     QueryOutcome::Ready(signature) => field_signatures.insert((*signature).clone()),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+@@ -8630,7 +8636,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(surface) => surface,
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             };
+             if let Some(product) = self.db.product(&key).and_then(|product| product.as_declaration_surface_product()) {
+@@ -9369,7 +9375,7 @@ impl SemanticWorkspaceSession {
+                                             }
+                                         }
+                                     }
+-                                    crate::static_constant_demand::StaticDemandOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                                    crate::static_constant_demand::StaticDemandOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                                     crate::static_constant_demand::StaticDemandOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                                     crate::static_constant_demand::StaticDemandOutcome::BudgetExceeded(report) => {
+                                         return Err(QueryOutcome::BudgetExceeded(report));
+@@ -9524,7 +9530,7 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Ready(_) => {}
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     }
+ 
+@@ -9596,7 +9602,7 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Ready(_) => {}
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     }
+                     // Enum root requirements are declaration contracts owned by
+@@ -9755,7 +9761,7 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Ready(signature) => {
+                             callable_signatures.insert((*signature).clone());
+                         }
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+@@ -9779,7 +9785,7 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Ready(signature) => {
+                             callable_signatures.insert((*signature).clone());
+                         }
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+@@ -9789,7 +9795,7 @@ impl SemanticWorkspaceSession {
+                 for signature in effective.generated_data_getters.values() {
+                     match query_bootstrap_callable_signature(&mut self.db, &self.store, Arc::new(signature.clone())) {
+                         QueryOutcome::Ready(signature) => callable_signatures.insert((*signature).clone()),
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+@@ -9900,7 +9906,7 @@ impl SemanticWorkspaceSession {
+                                 callable_signatures.insert(signature);
+                             }
+                             QueryOutcome::Blocked(reason) => {
+-                                return Err(QueryOutcome::Blocked(reason));
++                                return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) });
+                             }
+                             QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                             QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+@@ -10039,7 +10045,7 @@ impl SemanticWorkspaceSession {
+                                     }
+                                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                                    QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                                 }
+                                 continue;
+@@ -10160,7 +10166,7 @@ impl SemanticWorkspaceSession {
+                                         }
+                                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                                        QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                                     }
+                                     continue;
+@@ -10201,7 +10207,7 @@ impl SemanticWorkspaceSession {
+                                 }
+                                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                                QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                             }
+                         }
+@@ -10300,7 +10306,7 @@ impl SemanticWorkspaceSession {
+                                         }
+                                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                                        QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                                     }
+                                     continue;
+@@ -10341,7 +10347,7 @@ impl SemanticWorkspaceSession {
+                                 }
+                                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                                QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                             }
+                         }
+@@ -10484,7 +10490,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(product) => product,
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             };
+             module_static_bindings.insert(module_id.clone(), bindings);
+@@ -10825,7 +10831,7 @@ impl SemanticWorkspaceSession {
+                             deferred_pass1_bodies.insert(callable.clone());
+                             convergence_work.callable_bodies.insert(callable);
+                         }
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     }
+                 }
+@@ -11030,7 +11036,7 @@ impl SemanticWorkspaceSession {
+                                         convergence_work.callable_bodies.insert(callable_id);
+                                     }
+                                     QueryOutcome::Blocked(reason) => {
+-                                        return Err(QueryOutcome::Blocked(reason));
++                                        return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) });
+                                     }
+                                     QueryOutcome::Failed(err) => return Err(QueryOutcome::Failed(err)),
+                                 }
+@@ -11228,7 +11234,7 @@ impl SemanticWorkspaceSession {
+                                         convergence_work.callable_bodies.insert(callable);
+                                     }
+                                     QueryOutcome::Blocked(reason) => {
+-                                        return Err(QueryOutcome::Blocked(reason));
++                                        return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) });
+                                     }
+                                     QueryOutcome::Failed(err) => return Err(QueryOutcome::Failed(err)),
+                                 }
+@@ -11362,7 +11368,7 @@ impl SemanticWorkspaceSession {
+                                         },
+                                     ) {
+                                         QueryOutcome::Ready(signature) => (*signature).clone(),
+-                                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                                        QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+@@ -11502,7 +11508,7 @@ impl SemanticWorkspaceSession {
+                                         convergence_work.callable_bodies.insert(callable_id);
+                                     }
+                                     QueryOutcome::Blocked(reason) => {
+-                                        return Err(QueryOutcome::Blocked(reason));
++                                        return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) });
+                                     }
+                                     QueryOutcome::Failed(err) => return Err(QueryOutcome::Failed(err)),
+                                 }
+@@ -11983,7 +11989,7 @@ impl SemanticWorkspaceSession {
+                 return Err(QueryOutcome::Cancelled);
+             }
+             if let Some((_, reason)) = convergence_work.take_terminal_static_constant_block() {
+-                return Err(QueryOutcome::Blocked(reason));
++                return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) });
+             }
+             convergence_budget.charge_scc_iteration().map_err(QueryOutcome::BudgetExceeded)?;
+             #[cfg(feature = "perf-observability")]
+@@ -12156,7 +12162,7 @@ impl SemanticWorkspaceSession {
+                             return Err(QueryOutcome::BudgetExceeded(report));
+                         }
+                         QueryOutcome::Blocked(reason) => {
+-                            return Err(QueryOutcome::Blocked(reason));
++                            return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) });
+                         }
+                         QueryOutcome::Failed(error) => {
+                             return Err(QueryOutcome::Failed(error));
+@@ -12347,7 +12353,7 @@ impl SemanticWorkspaceSession {
+                 }
+             }
+             if let Some((_, reason)) = convergence_work.take_terminal_static_constant_block() {
+-                return Err(QueryOutcome::Blocked(reason));
++                return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) });
+             }
+             convergence_work.absorb_db_frontier(&self.db, &mut convergence_change_cursor);
+             convergence_work.generic_proofs.extend(deferred_proofs);
+@@ -12578,7 +12584,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(product) => product,
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             };
+             module_static_bindings.insert(module_id, bindings);
+@@ -12669,7 +12675,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(product) => product,
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             };
+             module_static_bindings.insert(module_id.clone(), refreshed);
+@@ -12719,7 +12725,7 @@ impl SemanticWorkspaceSession {
+                 return Err(QueryOutcome::Cancelled);
+             }
+             if let Some((_, reason)) = convergence_work.take_terminal_static_constant_block() {
+-                return Err(QueryOutcome::Blocked(reason));
++                return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) });
+             }
+             let progress_before = ConvergenceProgress::capture(&self.db);
+             let mut made_progress = false;
+@@ -13076,7 +13082,7 @@ impl SemanticWorkspaceSession {
+                 }
+             }
+             if let Some((_, reason)) = convergence_work.take_terminal_static_constant_block() {
+-                return Err(QueryOutcome::Blocked(reason));
++                return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) });
+             }
+             convergence_work.absorb_db_frontier(&self.db, &mut convergence_change_cursor);
+             if !convergence_work.witness_routes.is_empty() || !convergence_work.conformance_heads.is_empty() {
+@@ -13345,7 +13351,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(_) => {}
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+             for attachment in module_index.attachments.values() {
+@@ -13353,7 +13359,7 @@ impl SemanticWorkspaceSession {
+                     QueryOutcome::Ready(_) => {}
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 }
+             }
+@@ -13606,7 +13612,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(product) => product,
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             };
+             module_static_bindings.insert(module_id, module_bindings);
+@@ -13713,7 +13719,7 @@ impl SemanticWorkspaceSession {
+                     QueryOutcome::Ready(product) => product,
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 }
+             };
+@@ -14363,7 +14369,7 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Ready(p) => p,
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     };
+                     diagnostics_map
+@@ -14454,7 +14460,7 @@ impl SemanticWorkspaceSession {
+                                 QueryOutcome::Ready(projection) => projection,
+                                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                                QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                             };
+                             diagnostics_map
+@@ -14699,7 +14705,7 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Ready(p) => p,
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     };
+                     diagnostics_map
+@@ -14791,7 +14797,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(product) => product,
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             };
+             if let Some(old_analysis) = callable_analyses.get(&callable_id) {
+@@ -15400,7 +15406,7 @@ impl SemanticWorkspaceSession {
+                     QueryOutcome::Ready(()) => {}
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 }
+             }
+@@ -15448,7 +15454,7 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(()) => {}
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+             let absent = match &key {
+@@ -16910,7 +16916,7 @@ fn publish_source_data_declaration(
+         QueryOutcome::Ready(_) => {}
+         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++        QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+     }
+     resolver.update_data_semantics(data_semantics);
+@@ -18972,7 +18978,7 @@ fn publish_associated_nested_data_type_member(
+             QueryOutcome::Ready(_) => {}
+             QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+             QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-            QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++            QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+             QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+         }
+     }
+@@ -19087,7 +19093,7 @@ fn publish_associated_nested_algebraic_declarations(
+                         QueryOutcome::Ready(_) => {}
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     }
+                     enum_semantics.insert_enum(product.info.clone());
+@@ -19111,7 +19117,7 @@ fn publish_associated_nested_algebraic_declarations(
+                         QueryOutcome::Ready(_) => {}
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     }
+                     data_semantics.insert_data(product.info.clone());
+@@ -19125,7 +19131,7 @@ fn publish_associated_nested_algebraic_declarations(
+                     QueryOutcome::Ready(surface) => surfaces.insert(nested.clone(), surface),
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 }
+                 let surface = dispatch.surface(nested).cloned().unwrap_or_default();
+@@ -21421,12 +21427,16 @@ fn integrate_downstream_callable_body(
+     Ok(())
+ }
+ 
++#[track_caller]
+ fn ready_or_error<T>(outcome: QueryOutcome<T>) -> Result<(), QueryOutcome<()>> {
+     match outcome {
+         QueryOutcome::Ready(_) => Ok(()),
+         QueryOutcome::Cancelled => Err(QueryOutcome::Cancelled),
+         QueryOutcome::BudgetExceeded(report) => Err(QueryOutcome::BudgetExceeded(report)),
+-        QueryOutcome::Blocked(reason) => Err(QueryOutcome::Blocked(reason)),
++        QueryOutcome::Blocked(reason) => {
++            eprintln!("FOUNDATION_BLOCK ready_or_error at {}: {reason:?}", std::panic::Location::caller());
++            Err(QueryOutcome::Blocked(reason))
++        }
+         QueryOutcome::Failed(error) => Err(QueryOutcome::Failed(error)),
+     }
+ }
+@@ -21689,7 +21699,7 @@ fn settle_generic_conformance_barrier(
+                     QueryOutcome::BudgetExceeded(report) => {
+                         return Err(QueryOutcome::BudgetExceeded(report));
+                     }
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 }
+                 if previous != db.ready_product_fingerprint(&query_key) {
+@@ -21771,7 +21781,7 @@ fn settle_conformance_heads_and_routes(
+                 }
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+         }
+@@ -21801,7 +21811,7 @@ fn settle_conformance_heads_and_routes(
+                     }
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => return Err({ eprintln!("FOUNDATION_BLOCK session return {}:{}: {reason:?}", file!(), line!()); QueryOutcome::Blocked(reason) }),
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 }
+             }

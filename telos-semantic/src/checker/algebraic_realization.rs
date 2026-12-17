@@ -505,6 +505,12 @@ fn classify_realization_candidate(
     target_type: crate::identity::TypeId,
     typed: &TypedExpression,
 ) -> Option<RealizationCandidate> {
+    // A union expectation admits a value through an arm; it does not
+    // designate a single class-side construction target. An aggregate
+    // contextual realization would require explicit arm-selection authority.
+    if matches!(ctx.store.get(target_type), crate::types::store::TypeData::Union(_)) {
+        return None;
+    }
     if let Some(source) = realization_source(ctx, expression, typed) {
         return (expected_is_concrete(expected) || realization_context_is_algebraic(ctx, expected, target_type)).then_some(RealizationCandidate::Basis(source));
     }
@@ -722,6 +728,11 @@ fn resolve_capability(
     member_name: &str,
     positional_arguments: usize,
 ) -> Option<RealizationCapabilitySelection> {
+    // Other entry points (e.g. scalar-times-basis) bypass the classifier.
+    // Never ask a proposition-only union proof to select one class witness.
+    if matches!(ctx.store.get(subject), crate::types::store::TypeData::Union(_)) {
+        return None;
+    }
     if let Some(declaration) = ctx.store.nominal_origin_declaration(subject).cloned() {
         ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::DeclarationShell(declaration));
     }
@@ -944,6 +955,10 @@ mod tests {
         let float_type = ctx.core_type(&float_declaration).expect("canonical Float type");
         let candidate = classify_realization_candidate(&mut ctx, &expression, &ExpectedType::proper(float_type), float_type, &typed);
         assert!(matches!(candidate, Some(super::RealizationCandidate::RealScalar { scalar_type }) if scalar_type == int_type));
+
+        let union = ctx.store.union(&[int_type, float_type]);
+        let candidate = classify_realization_candidate(&mut ctx, &expression, &ExpectedType::proper(union), union, &typed);
+        assert!(candidate.is_none(), "ordinary union admission must not demand a union class-side EmbedReal witness");
     }
 
     #[test]
