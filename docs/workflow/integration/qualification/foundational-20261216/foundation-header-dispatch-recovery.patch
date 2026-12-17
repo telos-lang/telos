@@ -1,0 +1,627 @@
+diff --git a/telos-core/src/artifact/validate.rs b/telos-core/src/artifact/validate.rs
+index 616193f36..78f5740d0 100644
+--- a/telos-core/src/artifact/validate.rs
++++ b/telos-core/src/artifact/validate.rs
+@@ -3662,6 +3662,9 @@ fn validate_unbound_family_sites(
+                             return Err(invalid("unbound assumed member evidence disagrees with checked acquisition"));
+                         }
+                     }
++                    telos_semantic::trait_dispatch::TraitDispatchSite::HeaderAssumed { .. } => {
++                        return Err(invalid("header witness family has no executable transport profile"));
++                    }
+                     telos_semantic::trait_dispatch::TraitDispatchSite::Existential(selection) => {
+                         let entry = existential_members
+                             .iter()
+@@ -4068,6 +4071,9 @@ fn validate_acquired_family_sites(
+                             return Err(invalid("assumed Family member evidence disagrees with checked acquisition"));
+                         }
+                     }
++                    telos_semantic::trait_dispatch::TraitDispatchSite::HeaderAssumed { .. } => {
++                        return Err(invalid("header witness family has no executable transport profile"));
++                    }
+                     telos_semantic::trait_dispatch::TraitDispatchSite::Existential(selection) => {
+                         let entry = existential_members
+                             .iter()
+diff --git a/telos-core/src/modules/semantic_lowering.rs b/telos-core/src/modules/semantic_lowering.rs
+index f925a5373..2a1a9ec32 100644
+--- a/telos-core/src/modules/semantic_lowering.rs
++++ b/telos-core/src/modules/semantic_lowering.rs
+@@ -4717,6 +4717,9 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
+                         },
+                     );
+                 }
++                Some(telos_semantic::trait_dispatch::TraitDispatchSite::HeaderAssumed { .. }) => {
++                    return Err(ProjectionError::UnsupportedContextualRealizationEvidence("header witness dispatch requires executable entry transport"));
++                }
+                 Some(telos_semantic::trait_dispatch::TraitDispatchSite::Existential(selection)) => {
+                     let spec = project_existential_requirement_invocation_spec(selection, &requirement_slots, snapshot)?;
+                     let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::ExistentialRequirementInvoke);
+@@ -10825,6 +10828,9 @@ pub(crate) fn project_trait_requirement_invocation_for_site(
+                 call_environment_recipe: None,
+             }))
+         }
++        telos_semantic::trait_dispatch::TraitDispatchSite::HeaderAssumed { .. } => {
++            Err(ProjectionError::UnsupportedContextualRealizationEvidence("header witness dispatch requires executable entry transport"))
++        }
+         telos_semantic::trait_dispatch::TraitDispatchSite::AbstractRequirement { requirement } => {
+             let Some(raw_slot) = trait_default_surface_slot(callable_id, requirement, requirement_slots, snapshot) else {
+                 return Err(ProjectionError::MissingTraitRequirementSlot(requirement.clone()));
+@@ -10937,6 +10943,9 @@ fn project_callable_reference_resolution(
+                         }
+                         return Ok(CallableReferenceLoweringSpec::MakeAssumedFamily { invocation, result_type });
+                     }
++                    telos_semantic::trait_dispatch::TraitDispatchSite::HeaderAssumed { .. } => {
++                        return Err(ProjectionError::UnsupportedContextualRealizationEvidence("header witness family requires executable entry transport"));
++                    }
+                     telos_semantic::trait_dispatch::TraitDispatchSite::Existential(selection) => {
+                         if selector != &selection.requirement.selector {
+                             return Err(ProjectionError::InvalidCallableReferenceSpec);
+@@ -10997,6 +11006,9 @@ fn project_callable_reference_resolution(
+                                 pattern_assumed_invocations.push((index, invocation));
+                             }
+                         }
++                        telos_semantic::trait_dispatch::TraitDispatchSite::HeaderAssumed { .. } => {
++                            return Err(ProjectionError::UnsupportedContextualRealizationEvidence("header witness family requires executable entry transport"));
++                        }
+                         telos_semantic::trait_dispatch::TraitDispatchSite::Existential(selection) => {
+                             let invocation = project_existential_requirement_invocation_spec(selection, requirement_slots, snapshot)?;
+                             pattern_existential_invocations.push((index, invocation));
+@@ -11085,6 +11097,9 @@ fn project_callable_reference_resolution(
+                             pattern_assumed_invocations.push((index, invocation));
+                         }
+                     }
++                    telos_semantic::trait_dispatch::TraitDispatchSite::HeaderAssumed { .. } => {
++                        return Err(ProjectionError::UnsupportedContextualRealizationEvidence("header witness family requires executable entry transport"));
++                    }
+                     telos_semantic::trait_dispatch::TraitDispatchSite::Existential(selection) => {
+                         pattern_existential_invocations.push((index, project_existential_requirement_invocation_spec(selection, requirement_slots, snapshot)?));
+                     }
+diff --git a/telos-core/tests/core/language/inherent_impl.rs b/telos-core/tests/core/language/inherent_impl.rs
+index 95a8d35ef..f5bdf6c14 100644
+--- a/telos-core/tests/core/language/inherent_impl.rs
++++ b/telos-core/tests/core/language/inherent_impl.rs
+@@ -13,6 +13,24 @@ fn named(vm: &VM, module: telos_core::heap::ObjRef, name: &str) -> Value {
+     vm.heap.module(module).get(symbol).unwrap_or_else(|| panic!("missing value for `{name}`"))
+ }
+ 
++#[test]
++fn header_assumed_dispatch_cannot_lower_without_entry_transport() {
++    use std::sync::Arc;
++    use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
++    let source = r#"
++trait Stepper { next -> String }
++trait Stream where Self::Cursor |= Stepper { type Cursor }
++class Inspector {
++    Self.read<S>(_ cursor: <S as Stream>::Cursor) -> String where S |= Stream {
++        cursor.next
++    }
++}
++"#;
++    let error = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source)))
++        .expect_err("header dispatch may not use an ordinary direct executable slot");
++    assert!(error.to_string().contains("header witness dispatch requires executable entry transport"), "{error:?}");
++}
++
+ #[test]
+ fn class_impl_instance_and_class_side_methods_dispatch() {
+     let source = r#"
+diff --git a/telos-core/tests/core/modules/canonical_artifact.rs b/telos-core/tests/core/modules/canonical_artifact.rs
+index 99e051124..acc648666 100644
+--- a/telos-core/tests/core/modules/canonical_artifact.rs
++++ b/telos-core/tests/core/modules/canonical_artifact.rs
+@@ -596,6 +596,7 @@ fn build_and_load_universe_telosc_compiles_source_free_inline_user_entry() {
+                     telos_semantic::trait_dispatch::TraitDispatchSite::AbstractRequirement { .. } => "abstract",
+                     telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(_) => "evidenced",
+                     telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(_) => "assumed",
++                    telos_semantic::trait_dispatch::TraitDispatchSite::HeaderAssumed { .. } => "header_assumed",
+                     telos_semantic::trait_dispatch::TraitDispatchSite::Existential(_) => "existential",
+                 };
+                 *trait_dispatch_kinds.entry(kind).or_default() += 1;
+diff --git a/telos-semantic/src/artifact/export.rs b/telos-semantic/src/artifact/export.rs
+index 0442d22ec..0e0d75423 100644
+--- a/telos-semantic/src/artifact/export.rs
++++ b/telos-semantic/src/artifact/export.rs
+@@ -2115,6 +2115,7 @@ impl<'borrow, 'identity> CallableConformanceEvidenceExport<'borrow, 'identity> {
+                 requirement: export_callable_requirement_identity(&selection.requirement, self.types.identity_context()),
+                 signature: export_callable_signature(&selection.signature, self.types)?,
+             },
++            TraitDispatchSite::HeaderAssumed { .. } => return Err(referential("header witness dispatch has no portable transport profile")),
+             TraitDispatchSite::Existential(selection) => wire::CallableTraitDispatchSiteV1::Existential {
+                 trait_ref: export_trait_ref_identity(&selection.trait_ref, self.types)?,
+                 requirement: export_callable_requirement_identity(&selection.requirement, self.types.identity_context()),
+diff --git a/telos-semantic/src/artifact/roots.rs b/telos-semantic/src/artifact/roots.rs
+index 187e5d35e..50e137400 100644
+--- a/telos-semantic/src/artifact/roots.rs
++++ b/telos-semantic/src/artifact/roots.rs
+@@ -607,6 +607,11 @@ impl<'borrow, 'identity> Roots<'borrow, 'identity> {
+                 self.trait_ref(&selection.trait_ref)?;
+                 self.callable_signature(&selection.signature)
+             }
++            TraitDispatchSite::HeaderAssumed { coordinate, signature } => {
++                self.generic_conformance_key(&coordinate.header.source)?;
++                self.generic_conformance_key(&coordinate.header.instantiated)?;
++                self.callable_signature(signature)
++            }
+             TraitDispatchSite::Assumed(selection) => {
+                 self.generic_conformance_key(&selection.conformance)?;
+                 self.callable_signature(&selection.signature)
+diff --git a/telos-semantic/src/checker/associated.rs b/telos-semantic/src/checker/associated.rs
+index 8bd881e07..cf7bd4811 100644
+--- a/telos-semantic/src/checker/associated.rs
++++ b/telos-semantic/src/checker/associated.rs
+@@ -399,6 +399,9 @@ pub fn resolve_bound_behavioral_family(
+                         Some(crate::trait_dispatch::TraitDispatchSite::Assumed(selection)) => {
+                             owner = Some((selection.requirement.owner.clone(), selection.requirement.side));
+                         }
++                        Some(crate::trait_dispatch::TraitDispatchSite::HeaderAssumed { coordinate, .. }) => {
++                            owner = Some((coordinate.requirement.owner.clone(), coordinate.requirement.side));
++                        }
+                         Some(crate::trait_dispatch::TraitDispatchSite::AbstractRequirement { requirement }) => {
+                             owner = Some((requirement.owner.clone(), requirement.side));
+                         }
+diff --git a/telos-semantic/src/checker/context.rs b/telos-semantic/src/checker/context.rs
+index b1f383f44..c9382fff6 100644
+--- a/telos-semantic/src/checker/context.rs
++++ b/telos-semantic/src/checker/context.rs
+@@ -2994,6 +2994,7 @@ impl<'a> CheckingContext<'a> {
+             .map(|site| match site {
+                 crate::trait_dispatch::TraitDispatchSite::Evidenced(selection) => selection.requirement.owner.clone(),
+                 crate::trait_dispatch::TraitDispatchSite::Assumed(selection) => selection.requirement.owner.clone(),
++                crate::trait_dispatch::TraitDispatchSite::HeaderAssumed { coordinate, .. } => coordinate.requirement.owner.clone(),
+                 crate::trait_dispatch::TraitDispatchSite::AbstractRequirement { requirement } => requirement.owner.clone(),
+                 crate::trait_dispatch::TraitDispatchSite::Existential(selection) => selection.requirement.owner.clone(),
+             })
+@@ -7059,27 +7060,106 @@ impl<'a> CheckingContext<'a> {
+             }
+         }
+ 
++        // Restricted first-level header dispatch: an exact associated
++        // projection of a directly assumed source. Other subject forms and
++        // equivalent/normalized paths need a separate completeness contract.
++        // Slot numbering is not required for discovery: inspecting the complete
++        // callable suffix here would demand unrelated, possibly unavailable surfaces.
++        if let crate::types::store::TypeData::AssociatedProjection(projection) = self.store.get(receiver)
++            && let Some(view) = self.conformance_semantics
++        {
++            use crate::generic_evidence::{GenericConformanceKey, HeaderWitnessLayoutError as E};
++            use crate::types::parameter::TypeTerm;
++            let source = GenericConformanceKey::new(TypeTerm::Canonical(projection.subject), projection.trait_ref.clone());
++            if self.generic_evidence.assumed_conformance(&source).is_some_and(|assumption| assumption.has_direct_runtime_authority())
++            {
++                self.record_semantic_dependency(SemanticDependency::TraitSurface(source.trait_ref.declaration.clone()));
++                let Some(source_surface) = view.trait_surfaces.get(&source.trait_ref.declaration) else {
++                    return Some(ResolvedDispatchResult::TraitTerminal(crate::trait_dispatch::TraitDispatchTerminal::Unknown(
++                        UnknownReason::InferenceBlocked,
++                    )));
++                };
++                if source_surface.generic_signature.as_ref().is_some_and(|sig| !sig.constraints.is_empty()) {
++                    let result = self.control.relation(|budget, cancellation| {
++                        crate::generic_evidence::instantiate_header_coordinates(
++                            &source, source_surface, self.store,
++                            &mut crate::types::outcome::DiscoveryControl::new(budget, cancellation),
++                        )
++                    });
++                    let headers = match result {
++                        Ok(headers) => headers,
++                        Err(error) => {
++                            use crate::trait_dispatch::TraitDispatchTerminal as T;
++                            let terminal = match error {
++                                E::Cancelled => T::Cancelled,
++                                E::BudgetExceeded(report) => T::BudgetExceeded(report),
++                                E::MissingSurface(declaration) => {
++                                    self.record_semantic_dependency(SemanticDependency::TraitSurface(declaration));
++                                    T::Unknown(UnknownReason::InferenceBlocked)
++                                }
++                                other => T::InternalFailure(format!("header witness layout: {other:?}").into_boxed_str()),
++                            };
++                            return Some(ResolvedDispatchResult::TraitTerminal(terminal));
++                        }
++                    };
++                    for header in headers {
++                        let key = &header.instantiated;
++                        if key.subject != TypeTerm::Canonical(receiver) {
++                            continue;
++                        }
++                        self.record_semantic_dependency(SemanticDependency::TraitSurface(key.trait_ref.declaration.clone()));
++                        let Some(surface) = view.trait_surfaces.get(&key.trait_ref.declaration) else {
++                            return Some(ResolvedDispatchResult::TraitTerminal(crate::trait_dispatch::TraitDispatchTerminal::Unknown(
++                                UnknownReason::InferenceBlocked,
++                            )));
++                        };
++                        let arity = surface.generic_signature.as_ref().map_or(0, |sig| sig.parameters.len());
++                        if key.trait_ref.arguments.len() != arity {
++                            return Some(ResolvedDispatchResult::TraitTerminal(crate::trait_dispatch::TraitDispatchTerminal::InternalFailure(
++                                "header dispatch trait argument arity mismatch".into(),
++                            )));
++                        }
++                        for member in surface.members_for_selector(selector, side) {
++                            // Only directly owned requirement applications
++                            // have a qualified exact materializer profile.
++                            if member.requirement.owner != key.trait_ref.declaration {
++                                continue;
++                            }
++                            let coordinate = crate::generic_evidence::HeaderWitnessCoordinate {
++                                header: header.clone(),
++                                requirement: member.requirement.clone(),
++                            };
++                            assumed_candidates.push((key.clone(), member.clone(), surface.clone(), Some(coordinate)));
++                        }
++                    }
++                }
++            }
++        }
+         if assumed_candidates.is_empty() {
+             return None;
+         }
+         // Bounds `T |= Child` and `T |= Parent` both expose `Parent`'s
+         // requirement with one contract; coherence makes them the same
+         // obligation. Keep the bound that owns the requirement directly.
+-        assumed_candidates.sort_by_key(|(key, member, _)| key.trait_ref.declaration != member.requirement.owner);
++        assumed_candidates.sort_by_key(|(key, member, _, header)| (header.is_some(), key.trait_ref.declaration != member.requirement.owner));
+         let mut seen = Vec::<(crate::traits::TraitRequirementId, crate::traits::TraitRef)>::new();
+         let store = &mut *self.store;
+-        assumed_candidates.retain(|(key, member, surface)| {
++        assumed_candidates.retain(|(key, member, surface, header)| {
+             let identity = (member.requirement.clone(), assumed_requirement_application(store, key, member, surface));
+             if seen.contains(&identity) {
+                 false
+             } else {
+-                seen.push(identity);
++                // Existing direct evidence for the same contract wins.
++                // Distinct header paths are not coalesced with one another.
++                if header.is_none() {
++                    seen.push(identity);
++                }
+                 true
+             }
+         });
+ 
+         if assumed_candidates.len() == 1 {
+-            let (conformance_key, mut member, surface) = assumed_candidates.remove(0);
++            let (conformance_key, mut member, surface, header) = assumed_candidates.remove(0);
+             if member.default_present {
+                 if let Some(canonical_signature) = self
+                     .conformance_semantics
+@@ -7117,7 +7197,12 @@ impl<'a> CheckingContext<'a> {
+             let callable = member.callable.clone();
+             self.dependencies.insert(callable.clone());
+             self.record_semantic_dependency(SemanticDependency::TraitSurface(surface.declaration.clone()));
+-            let site = if existential_key.as_ref() == Some(&conformance_key) {
++            let site = if let Some(coordinate) = header {
++                crate::trait_dispatch::TraitDispatchSite::HeaderAssumed {
++                    coordinate,
++                    signature: member.signature.clone(),
++                }
++            } else if existential_key.as_ref() == Some(&conformance_key) {
+                 crate::trait_dispatch::TraitDispatchSite::Existential(crate::trait_dispatch::ExistentialDispatchSelection {
+                     trait_ref: conformance_key.trait_ref.clone(),
+                     requirement: member.requirement.clone(),
+@@ -7147,10 +7232,10 @@ impl<'a> CheckingContext<'a> {
+                 visited_owners: vec![].into_boxed_slice(),
+             }))))
+         } else {
+-            self.record_ambiguous_trait_requirements(assumed_candidates.iter().map(|(_, member, _)| member));
++            self.record_ambiguous_trait_requirements(assumed_candidates.iter().map(|(_, member, _, _)| member));
+             let ambiguous = assumed_candidates
+                 .into_iter()
+-                .map(|(_, member, _)| ResolvedDispatch {
++                .map(|(_, member, _, _)| ResolvedDispatch {
+                     callable: member.callable.clone(),
+                     signature: crate::checker::declaration_signature::project_semantic_signature(&member.signature),
+                     visibility: member.visibility,
+@@ -8818,6 +8903,7 @@ fn push_assumed_trait_candidates(
+         crate::generic_evidence::GenericConformanceKey,
+         crate::traits::TraitSurfaceMember,
+         std::sync::Arc<crate::traits::TraitSurface>,
++        Option<crate::generic_evidence::HeaderWitnessCoordinate>,
+     )>,
+     key: &crate::generic_evidence::GenericConformanceKey,
+     surface: &std::sync::Arc<crate::traits::TraitSurface>,
+@@ -8835,10 +8921,10 @@ fn push_assumed_trait_candidates(
+                         application: application.clone(),
+                         additional: Box::new([]),
+                     }));
+-                    candidates.push((key.clone(), candidate, surface.clone()));
++                    candidates.push((key.clone(), candidate, surface.clone(), None));
+                 }
+             }
+-            None => candidates.push((key.clone(), member.clone(), surface.clone())),
++            None => candidates.push((key.clone(), member.clone(), surface.clone(), None)),
+         }
+     }
+ }
+diff --git a/telos-semantic/src/db/fingerprint.rs b/telos-semantic/src/db/fingerprint.rs
+index 0d9c533d4..e66252ac0 100644
+--- a/telos-semantic/src/db/fingerprint.rs
++++ b/telos-semantic/src/db/fingerprint.rs
+@@ -3766,6 +3766,13 @@ fn hash_trait_dispatch_site(site: Option<&crate::trait_dispatch::TraitDispatchSi
+             identity.generic_conformance_key(&selection.conformance).hash(hasher);
+             selection.requirement.hash(hasher);
+         }
++        Some(crate::trait_dispatch::TraitDispatchSite::HeaderAssumed { coordinate, .. }) => {
++            5u8.hash(hasher);
++            identity.generic_conformance_key(&coordinate.header.source).hash(hasher);
++            coordinate.header.constraint_index.hash(hasher);
++            identity.generic_conformance_key(&coordinate.header.instantiated).hash(hasher);
++            coordinate.requirement.hash(hasher);
++        }
+         Some(crate::trait_dispatch::TraitDispatchSite::Existential(selection)) => {
+             4u8.hash(hasher);
+             identity.trait_ref(&selection.trait_ref).hash(hasher);
+diff --git a/telos-semantic/src/generic_evidence.rs b/telos-semantic/src/generic_evidence.rs
+index 6084bc1d8..f274d458f 100644
+--- a/telos-semantic/src/generic_evidence.rs
++++ b/telos-semantic/src/generic_evidence.rs
+@@ -369,6 +369,7 @@ pub struct HeaderWitnessCoordinate {
+ #[derive(Clone, Debug, Eq, PartialEq)]
+ pub struct HeaderWitnessLayout {
+     direct_len: usize,
++    headers: Box<[HeaderConformanceCoordinate]>,
+     slots: Box<[(HeaderWitnessCoordinate, u16)]>,
+     slot_map: BTreeMap<HeaderWitnessCoordinate, u16>,
+ }
+@@ -376,6 +377,9 @@ pub struct HeaderWitnessLayout {
+ impl HeaderWitnessLayout {
+     pub fn direct_len(&self) -> usize { self.direct_len }
+ 
++    /// Includes marker implications with no behavioral requirements.
++    pub fn headers(&self) -> &[HeaderConformanceCoordinate] { &self.headers }
++
+     pub fn slots(&self) -> &[(HeaderWitnessCoordinate, u16)] { &self.slots }
+ 
+     pub fn slot_for(&self, coordinate: &HeaderWitnessCoordinate) -> Option<u16> {
+@@ -931,6 +935,7 @@ impl GenericEvidenceEnvironment {
+         control.poll()?;
+         let direct_len = self.layout.len();
+         let mut seen_sources = BTreeSet::new();
++        let mut headers = Vec::new();
+         let mut slots = Vec::new();
+         let mut slot_map = BTreeMap::new();
+         for constraint in self.constraints.iter() {
+@@ -947,34 +952,15 @@ impl GenericEvidenceEnvironment {
+             }
+             let surface = surfaces.get(&trait_ref.declaration)
+                 .ok_or_else(|| HeaderWitnessLayoutError::MissingSurface(trait_ref.declaration.clone()))?;
+-            let arity = surface.generic_signature.as_ref().map_or(0, |signature| signature.parameters.len());
+-            if trait_ref.arguments.len() != arity {
+-                return Err(HeaderWitnessLayoutError::InvalidTraitArity(source));
+-            }
+-            let Some(signature) = &surface.generic_signature else { continue };
+-            if matches!(subject, TypeTerm::Infer(_)) && !signature.constraints.is_empty() {
+-                return Err(HeaderWitnessLayoutError::UnresolvedSubject(source));
+-            }
+-            for _ in signature.constraints.iter() {
+-                control.step()?;
+-            }
+-            for (constraint_index, constraint) in crate::traits::instantiate_trait_generic_contract_for_term(
+-                store, signature, subject, trait_ref,
+-            ).into_iter().enumerate() {
+-                let GenericConstraint::Conforms { subject, trait_ref } = constraint else { continue };
+-                let instantiated = GenericConformanceKey::new(subject, trait_ref);
+-                if matches!(instantiated.subject, TypeTerm::Infer(_)) {
+-                    return Err(HeaderWitnessLayoutError::UnresolvedSubject(instantiated));
+-                }
++            for header in instantiate_header_coordinates(&source, surface, store, &mut control)? {
++                let instantiated = &header.instantiated;
+                 let implied_surface = surfaces.get(&instantiated.trait_ref.declaration)
+                     .ok_or_else(|| HeaderWitnessLayoutError::MissingSurface(instantiated.trait_ref.declaration.clone()))?;
+                 let implied_arity = implied_surface.generic_signature.as_ref().map_or(0, |signature| signature.parameters.len());
+                 if implied_arity != instantiated.trait_ref.arguments.len() {
+-                    return Err(HeaderWitnessLayoutError::InvalidTraitArity(instantiated));
++                    return Err(HeaderWitnessLayoutError::InvalidTraitArity(instantiated.clone()));
+                 }
+-                let header = HeaderConformanceCoordinate {
+-                    source: source.clone(), constraint_index, instantiated,
+-                };
++                headers.push(header.clone());
+                 for requirement in implied_surface.requirement_layout().ordered_requirements() {
+                     control.step()?;
+                     let coordinate = HeaderWitnessCoordinate { header: header.clone(), requirement: requirement.clone() };
+@@ -986,7 +972,7 @@ impl GenericEvidenceEnvironment {
+             }
+         }
+         control.poll()?;
+-        Ok(HeaderWitnessLayout { direct_len, slots: slots.into_boxed_slice(), slot_map })
++        Ok(HeaderWitnessLayout { direct_len, headers: headers.into_boxed_slice(), slots: slots.into_boxed_slice(), slot_map })
+     }
+ 
+     /// Materialize a one-hop header witness from an exact, independently
+@@ -1581,6 +1567,47 @@ fn normalize_term_in_context(term: &TypeTerm, context: &mut ConformanceProofCont
+     }
+ }
+ 
++/// Instantiate one checked lexical source without requiring unrelated trait
++/// surfaces. The caller must authenticate direct lexical source authority.
++/// The entry planner subsequently admits every implied surface and allocates
++/// slots, while dispatch discovery can inspect only matching subjects.
++pub(crate) fn instantiate_header_coordinates(
++    source: &GenericConformanceKey,
++    surface: &crate::traits::TraitSurface,
++    store: &mut TypeStore,
++    control: &mut crate::types::outcome::DiscoveryControl<'_>,
++) -> Result<Vec<HeaderConformanceCoordinate>, HeaderWitnessLayoutError> {
++    use HeaderWitnessLayoutError as E;
++    control.poll()?;
++    if surface.declaration != source.trait_ref.declaration {
++        return Err(E::MissingSurface(source.trait_ref.declaration.clone()));
++    }
++    let arity = surface.generic_signature.as_ref().map_or(0, |signature| signature.parameters.len());
++    if source.trait_ref.arguments.len() != arity {
++        return Err(E::InvalidTraitArity(source.clone()));
++    }
++    let Some(signature) = &surface.generic_signature else { return Ok(Vec::new()); };
++    if matches!(source.subject, TypeTerm::Infer(_)) && !signature.constraints.is_empty() {
++        return Err(E::UnresolvedSubject(source.clone()));
++    }
++    for _ in signature.constraints.iter() {
++        control.step()?;
++    }
++    let mut headers = Vec::new();
++    for (constraint_index, constraint) in crate::traits::instantiate_trait_generic_contract_for_term(
++        store, signature, &source.subject, &source.trait_ref,
++    ).into_iter().enumerate() {
++        let GenericConstraint::Conforms { subject, trait_ref } = constraint else { continue };
++        let instantiated = GenericConformanceKey::new(subject, trait_ref);
++        if matches!(instantiated.subject, TypeTerm::Infer(_)) {
++            return Err(E::UnresolvedSubject(instantiated));
++        }
++        headers.push(HeaderConformanceCoordinate { source: source.clone(), constraint_index, instantiated });
++    }
++    control.poll()?;
++    Ok(headers)
++}
++
+ /// Specialize both propositions without changing the declared header ordinal.
+ fn specialize_header_coordinate(
+     coordinate: &HeaderWitnessCoordinate,
+@@ -4073,10 +4100,14 @@ mod refinement_tests {
+             let projection = store.associated_projection(self_ty, marker_ref.clone(), associated.clone());
+             let mut signature = GenericSignature::new(TypeParameterOwner::Declaration(marker.clone()), Box::new([]));
+             let header = GenericConstraint::Conforms { subject: TypeTerm::Canonical(projection), trait_ref: required_ref.clone() };
++            let empty_marker = declaration("EmptyHeaderMarker");
++            surfaces.insert(Arc::new(TraitSurface::new(empty_marker.clone(), None)));
++            let empty_ref = TraitRef::new(empty_marker, vec![]);
+             signature.constraints = Box::new([
+                 GenericConstraint::Equivalent { left: TypeTerm::Canonical(self_ty), right: TypeTerm::Canonical(self_ty) },
+                 header.clone(),
+                 header,
++                GenericConstraint::Conforms { subject: TypeTerm::Canonical(projection), trait_ref: empty_ref.clone() },
+             ]);
+             surfaces.insert(Arc::new(TraitSurface::new(marker.clone(), Some(signature))));
+             let source = |ty| GenericConformanceKey::new(TypeTerm::Canonical(ty), marker_ref.clone());
+@@ -4100,6 +4131,12 @@ mod refinement_tests {
+             assert_eq!(layout, plan(&flow, &mut store), "flow facts never allocate frame slots");
+             assert_eq!(layout.direct_len(), 2);
+             assert_eq!(layout.slots().len(), 8);
++            assert_eq!(layout.headers().len(), 6);
++            let marker_paths: Vec<_> = layout.headers().iter().filter(|header| header.instantiated.trait_ref == empty_ref).collect();
++            assert_eq!(marker_paths.len(), 2, "zero-slot implications retain surface dependency authority");
++            assert_eq!(marker_paths[0].source, second_source);
++            assert_eq!(marker_paths[1].source, first_source);
++            assert!(marker_paths.iter().all(|header| header.constraint_index == 3));
+             assert_eq!(env.layout(), &direct_layout);
+             let mut logical = Vec::new();
+             for (index, (coordinate, slot)) in layout.slots().iter().enumerate() {
+diff --git a/telos-semantic/src/phase_evidence.rs b/telos-semantic/src/phase_evidence.rs
+index 082bfc271..c6782d853 100644
+--- a/telos-semantic/src/phase_evidence.rs
++++ b/telos-semantic/src/phase_evidence.rs
+@@ -1873,6 +1873,11 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
+                                             );
+                                             push_callable_owner_requirement(module_id, &selection.requirement.owner.module, range, &mut generated_requirements);
+                                         }
++                                        crate::trait_dispatch::TraitDispatchSite::HeaderAssumed { coordinate, .. } => {
++                                            push_callable_owner_requirement(module_id, &coordinate.header.source.trait_ref.declaration.module, range, &mut generated_requirements);
++                                            push_callable_owner_requirement(module_id, &coordinate.header.instantiated.trait_ref.declaration.module, range, &mut generated_requirements);
++                                            push_callable_owner_requirement(module_id, &coordinate.requirement.owner.module, range, &mut generated_requirements);
++                                        }
+                                         crate::trait_dispatch::TraitDispatchSite::AbstractRequirement { requirement } => {
+                                             push_callable_owner_requirement(module_id, &requirement.owner.module, range, &mut generated_requirements);
+                                         }
+diff --git a/telos-semantic/src/static_callable.rs b/telos-semantic/src/static_callable.rs
+index 8daf75d5e..d974e7d8e 100644
+--- a/telos-semantic/src/static_callable.rs
++++ b/telos-semantic/src/static_callable.rs
+@@ -1329,7 +1329,7 @@ pub fn checked_call(authority: &ExpressionAnalysis, range: SourceRange) -> Resul
+                 return Err(StaticBlockReason::ConditionalDispatch);
+             }
+         },
+-        Some(TraitDispatchSite::AbstractRequirement { .. }) => return Err(StaticBlockReason::MissingAuthority),
++        Some(TraitDispatchSite::HeaderAssumed { .. } | TraitDispatchSite::AbstractRequirement { .. }) => return Err(StaticBlockReason::MissingAuthority),
+         // The target is the packed value's own conformance, known only at runtime.
+         Some(TraitDispatchSite::Existential(_)) => return Err(StaticBlockReason::DynamicSend),
+     };
+diff --git a/telos-semantic/src/trait_dispatch.rs b/telos-semantic/src/trait_dispatch.rs
+index 3f48fb0f3..d35acc80c 100644
+--- a/telos-semantic/src/trait_dispatch.rs
++++ b/telos-semantic/src/trait_dispatch.rs
+@@ -570,6 +570,12 @@ pub enum TraitDispatchSite {
+     },
+     Evidenced(TraitDispatchSelection),
+     Assumed(AssumedTraitDispatchSelection),
++    /// A lexical header obligation, distinct from a direct assumed slot.
++    /// Executable and portable consumers must authenticate the suffix before use.
++    HeaderAssumed {
++        coordinate: crate::generic_evidence::HeaderWitnessCoordinate,
++        signature: CallableSemanticSignature,
++    },
+     /// Dispatch through the packed evidence of an existential receiver.
+     Existential(ExistentialDispatchSelection),
+ }
+diff --git a/telos-semantic/tests/semantic/capabilities/derived_conformance.rs b/telos-semantic/tests/semantic/capabilities/derived_conformance.rs
+index 6c311db2b..de4bf52c3 100644
+--- a/telos-semantic/tests/semantic/capabilities/derived_conformance.rs
++++ b/telos-semantic/tests/semantic/capabilities/derived_conformance.rs
+@@ -691,6 +691,72 @@ impl Stream for BadStream {
+     );
+ }
+ 
++#[test]
++fn header_assumed_dispatch_retains_projection_coordinate_and_direct_precedence() {
++    use telos_semantic::generic_evidence::GenericEvidenceEnvironment;
++    use telos_semantic::identity::DispatchSide;
++    use telos_semantic::trait_dispatch::TraitDispatchSite;
++    use telos_semantic::types::outcome::{CancellationToken, QueryBudget};
++
++    let fixture = Fixture::new(r#"
++trait Stepper { next -> String }
++trait Stream where Self::Cursor |= Stepper { type Cursor }
++
++class Inspector {
++    Self.read<S>(_ cursor: <S as Stream>::Cursor) -> String where S |= Stream {
++        cursor.next
++    }
++    Self.direct<S>(_ cursor: <S as Stream>::Cursor) -> String where S |= Stream, <S as Stream>::Cursor |= Stepper {
++        cursor.next
++    }
++}
++"#);
++    fixture.assert_no_error_diagnostics();
++    let snapshot = &fixture.analysis.snapshot;
++    let read = fixture.callable("Inspector", "read", DispatchSide::Class);
++    let expression = fixture.expression(read, "cursor.next");
++    let Some(TraitDispatchSite::HeaderAssumed { coordinate, signature }) = &expression.trait_dispatch else {
++        panic!("expected explicit header dispatch, got {:?}", expression.trait_dispatch);
++    };
++    assert_eq!(coordinate.header.source.trait_ref.declaration, fixture.decl("Stream"));
++    assert_eq!(coordinate.header.instantiated.trait_ref.declaration, fixture.decl("Stepper"));
++    assert_eq!(coordinate.header.constraint_index, 0);
++    assert_eq!(coordinate.requirement.selector.encode(), "next");
++    assert_eq!(signature.callable, coordinate.requirement.source_callable());
++    let generics = snapshot.callable_signatures.get(&read.callable).unwrap().generics.as_ref().unwrap();
++    let environment = GenericEvidenceEnvironment::try_from_constraints(&generics.constraints, generics.owner.clone(), &snapshot.trait_surfaces).unwrap();
++    let mut store = snapshot.store.as_ref().clone();
++    let layout = environment.plan_header_witness_layout(&mut store, &snapshot.trait_surfaces, &mut QueryBudget::default(), &CancellationToken::new()).unwrap();
++    assert_eq!(layout.direct_len(), 0);
++    assert_eq!(layout.slot_for(coordinate), Some(0));
++    assert_eq!(layout.headers(), &[coordinate.header.clone()]);
++    assert!(matches!(
++        telos_semantic::static_callable::checked_call(expression, expression.range),
++        Err(telos_semantic::static_callable::StaticBlockReason::MissingAuthority)
++    ), "header dispatch must not degrade to a direct static call");
++
++    let direct = fixture.callable("Inspector", "direct", DispatchSide::Class);
++    assert!(matches!(fixture.expression(direct, "cursor.next").trait_dispatch, Some(TraitDispatchSite::Assumed(_))));
++}
++
++#[test]
++fn header_assumed_dispatch_does_not_choose_between_distinct_requirements() {
++    let fixture = Fixture::new(r#"
++trait First { next -> String }
++trait Second { next -> String }
++trait Stream where Self::Cursor |= First, Self::Cursor |= Second { type Cursor }
++class Inspector {
++    Self.read<S>(_ cursor: <S as Stream>::Cursor) -> String where S |= Stream {
++        cursor.next
++    }
++}
++"#);
++    assert!(!fixture.diagnostics(DiagnosticCode::TraitDispatchAmbiguous).is_empty(),
++        "distinct header requirement candidates cannot be selected by layout order: {:?}", fixture.analysis.snapshot.diagnostics);
++    let read = fixture.callable("Inspector", "read", telos_semantic::identity::DispatchSide::Class);
++    assert!(fixture.expression(read, "cursor.next").trait_dispatch.is_none());
++}
++
+ #[test]
+ fn assumed_trait_evidence_entails_associated_conformance() {
+     let fixture = Fixture::new(

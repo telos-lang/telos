@@ -369,12 +369,16 @@ pub struct HeaderWitnessCoordinate {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HeaderWitnessLayout {
     direct_len: usize,
+    headers: Box<[HeaderConformanceCoordinate]>,
     slots: Box<[(HeaderWitnessCoordinate, u16)]>,
     slot_map: BTreeMap<HeaderWitnessCoordinate, u16>,
 }
 
 impl HeaderWitnessLayout {
     pub fn direct_len(&self) -> usize { self.direct_len }
+
+    /// Includes marker implications with no behavioral requirements.
+    pub fn headers(&self) -> &[HeaderConformanceCoordinate] { &self.headers }
 
     pub fn slots(&self) -> &[(HeaderWitnessCoordinate, u16)] { &self.slots }
 
@@ -931,6 +935,7 @@ impl GenericEvidenceEnvironment {
         control.poll()?;
         let direct_len = self.layout.len();
         let mut seen_sources = BTreeSet::new();
+        let mut headers = Vec::new();
         let mut slots = Vec::new();
         let mut slot_map = BTreeMap::new();
         for constraint in self.constraints.iter() {
@@ -947,34 +952,15 @@ impl GenericEvidenceEnvironment {
             }
             let surface = surfaces.get(&trait_ref.declaration)
                 .ok_or_else(|| HeaderWitnessLayoutError::MissingSurface(trait_ref.declaration.clone()))?;
-            let arity = surface.generic_signature.as_ref().map_or(0, |signature| signature.parameters.len());
-            if trait_ref.arguments.len() != arity {
-                return Err(HeaderWitnessLayoutError::InvalidTraitArity(source));
-            }
-            let Some(signature) = &surface.generic_signature else { continue };
-            if matches!(subject, TypeTerm::Infer(_)) && !signature.constraints.is_empty() {
-                return Err(HeaderWitnessLayoutError::UnresolvedSubject(source));
-            }
-            for _ in signature.constraints.iter() {
-                control.step()?;
-            }
-            for (constraint_index, constraint) in crate::traits::instantiate_trait_generic_contract_for_term(
-                store, signature, subject, trait_ref,
-            ).into_iter().enumerate() {
-                let GenericConstraint::Conforms { subject, trait_ref } = constraint else { continue };
-                let instantiated = GenericConformanceKey::new(subject, trait_ref);
-                if matches!(instantiated.subject, TypeTerm::Infer(_)) {
-                    return Err(HeaderWitnessLayoutError::UnresolvedSubject(instantiated));
-                }
+            for header in instantiate_header_coordinates(&source, surface, store, &mut control)? {
+                let instantiated = &header.instantiated;
                 let implied_surface = surfaces.get(&instantiated.trait_ref.declaration)
                     .ok_or_else(|| HeaderWitnessLayoutError::MissingSurface(instantiated.trait_ref.declaration.clone()))?;
                 let implied_arity = implied_surface.generic_signature.as_ref().map_or(0, |signature| signature.parameters.len());
                 if implied_arity != instantiated.trait_ref.arguments.len() {
-                    return Err(HeaderWitnessLayoutError::InvalidTraitArity(instantiated));
+                    return Err(HeaderWitnessLayoutError::InvalidTraitArity(instantiated.clone()));
                 }
-                let header = HeaderConformanceCoordinate {
-                    source: source.clone(), constraint_index, instantiated,
-                };
+                headers.push(header.clone());
                 for requirement in implied_surface.requirement_layout().ordered_requirements() {
                     control.step()?;
                     let coordinate = HeaderWitnessCoordinate { header: header.clone(), requirement: requirement.clone() };
@@ -986,7 +972,7 @@ impl GenericEvidenceEnvironment {
             }
         }
         control.poll()?;
-        Ok(HeaderWitnessLayout { direct_len, slots: slots.into_boxed_slice(), slot_map })
+        Ok(HeaderWitnessLayout { direct_len, headers: headers.into_boxed_slice(), slots: slots.into_boxed_slice(), slot_map })
     }
 
     /// Materialize a one-hop header witness from an exact, independently
@@ -1579,6 +1565,47 @@ fn normalize_term_in_context(term: &TypeTerm, context: &mut ConformanceProofCont
         }
         other => Ok(other.clone()),
     }
+}
+
+/// Instantiate one checked lexical source without requiring unrelated trait
+/// surfaces. The caller must authenticate direct lexical source authority.
+/// The entry planner subsequently admits every implied surface and allocates
+/// slots, while dispatch discovery can inspect only matching subjects.
+pub(crate) fn instantiate_header_coordinates(
+    source: &GenericConformanceKey,
+    surface: &crate::traits::TraitSurface,
+    store: &mut TypeStore,
+    control: &mut crate::types::outcome::DiscoveryControl<'_>,
+) -> Result<Vec<HeaderConformanceCoordinate>, HeaderWitnessLayoutError> {
+    use HeaderWitnessLayoutError as E;
+    control.poll()?;
+    if surface.declaration != source.trait_ref.declaration {
+        return Err(E::MissingSurface(source.trait_ref.declaration.clone()));
+    }
+    let arity = surface.generic_signature.as_ref().map_or(0, |signature| signature.parameters.len());
+    if source.trait_ref.arguments.len() != arity {
+        return Err(E::InvalidTraitArity(source.clone()));
+    }
+    let Some(signature) = &surface.generic_signature else { return Ok(Vec::new()); };
+    if matches!(source.subject, TypeTerm::Infer(_)) && !signature.constraints.is_empty() {
+        return Err(E::UnresolvedSubject(source.clone()));
+    }
+    for _ in signature.constraints.iter() {
+        control.step()?;
+    }
+    let mut headers = Vec::new();
+    for (constraint_index, constraint) in crate::traits::instantiate_trait_generic_contract_for_term(
+        store, signature, &source.subject, &source.trait_ref,
+    ).into_iter().enumerate() {
+        let GenericConstraint::Conforms { subject, trait_ref } = constraint else { continue };
+        let instantiated = GenericConformanceKey::new(subject, trait_ref);
+        if matches!(instantiated.subject, TypeTerm::Infer(_)) {
+            return Err(E::UnresolvedSubject(instantiated));
+        }
+        headers.push(HeaderConformanceCoordinate { source: source.clone(), constraint_index, instantiated });
+    }
+    control.poll()?;
+    Ok(headers)
 }
 
 /// Specialize both propositions without changing the declared header ordinal.
@@ -4073,10 +4100,14 @@ mod refinement_tests {
             let projection = store.associated_projection(self_ty, marker_ref.clone(), associated.clone());
             let mut signature = GenericSignature::new(TypeParameterOwner::Declaration(marker.clone()), Box::new([]));
             let header = GenericConstraint::Conforms { subject: TypeTerm::Canonical(projection), trait_ref: required_ref.clone() };
+            let empty_marker = declaration("EmptyHeaderMarker");
+            surfaces.insert(Arc::new(TraitSurface::new(empty_marker.clone(), None)));
+            let empty_ref = TraitRef::new(empty_marker, vec![]);
             signature.constraints = Box::new([
                 GenericConstraint::Equivalent { left: TypeTerm::Canonical(self_ty), right: TypeTerm::Canonical(self_ty) },
                 header.clone(),
                 header,
+                GenericConstraint::Conforms { subject: TypeTerm::Canonical(projection), trait_ref: empty_ref.clone() },
             ]);
             surfaces.insert(Arc::new(TraitSurface::new(marker.clone(), Some(signature))));
             let source = |ty| GenericConformanceKey::new(TypeTerm::Canonical(ty), marker_ref.clone());
@@ -4100,6 +4131,12 @@ mod refinement_tests {
             assert_eq!(layout, plan(&flow, &mut store), "flow facts never allocate frame slots");
             assert_eq!(layout.direct_len(), 2);
             assert_eq!(layout.slots().len(), 8);
+            assert_eq!(layout.headers().len(), 6);
+            let marker_paths: Vec<_> = layout.headers().iter().filter(|header| header.instantiated.trait_ref == empty_ref).collect();
+            assert_eq!(marker_paths.len(), 2, "zero-slot implications retain surface dependency authority");
+            assert_eq!(marker_paths[0].source, second_source);
+            assert_eq!(marker_paths[1].source, first_source);
+            assert!(marker_paths.iter().all(|header| header.constraint_index == 3));
             assert_eq!(env.layout(), &direct_layout);
             let mut logical = Vec::new();
             for (index, (coordinate, slot)) in layout.slots().iter().enumerate() {

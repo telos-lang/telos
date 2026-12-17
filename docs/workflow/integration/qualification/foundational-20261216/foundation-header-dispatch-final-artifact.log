@@ -1,0 +1,10 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-producer-fingerprint)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-semantic)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-core)
+   Compiling telos-interactive v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-interactive)
+   Compiling telos-repl v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-repl)
+   Compiling telos-cli v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-cli)
+    Finished `dev` profile [unoptimized] target(s) in 58.44s
+     Running `/Users/altunhasanli/telos-lang/.build/target/debug/telos universe build --fresh --state /Users/altunhasanli/telos-lang/.build/qualification/foundation-header-dispatch-final/state --output /Users/altunhasanli/telos-lang/.build/qualification/foundation-header-dispatch-final/universe.telosc --explain`
+error[toolchain.error]: compilation failed: canonical Universe build failed: canonical Universe semantic analysis failed: semantic update blocked: UnknownType(InferenceBlocked)
+  note: exit class: Artifact

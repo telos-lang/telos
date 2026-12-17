@@ -1,0 +1,12 @@
+
+running 8 tests
+test semantic::capabilities::supertrait_contract_conflicts::associated_type_name_from_distinct_parents_is_ambiguous_in_a_binding ... ok
+test semantic::capabilities::supertrait_contract_conflicts::child_and_parent_bounds_expose_one_parent_obligation ... ok
+test semantic::capabilities::supertrait_contract_conflicts::defaults_from_distinct_supertrait_paths_make_unqualified_dispatch_ambiguous ... ok
+test semantic::capabilities::supertrait_contract_conflicts::diamond_reaching_same_exact_trait_has_one_contract_and_dispatch_candidate ... ok
+test semantic::capabilities::supertrait_contract_conflicts::incompatible_requirements_from_distinct_generic_parent_instantiations_conflict ... ok
+test semantic::capabilities::supertrait_contract_conflicts::one_witness_compatible_with_every_parent_application_completes_the_conformance ... ok
+test semantic::capabilities::supertrait_contract_conflicts::requirement_inherited_through_distinct_applications_is_ambiguous_through_the_child ... ok
+test semantic::capabilities::supertrait_contract_conflicts::shared_concrete_witness_resolves_requirements_from_distinct_parents ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 2981 filtered out; finished in 5.21s
