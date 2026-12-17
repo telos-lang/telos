@@ -259,7 +259,14 @@ fn analyze_callable_body_with_attribute_context(
         crate::identity::CallableOwnerId::Variant(var) => dispatch.get_conditional_members(&crate::impls::InherentImplTarget::ExactEnumCase(var.clone())),
         crate::identity::CallableOwnerId::Conformance(_) => None,
     }
-    .and_then(|members| members.get_member(callable.side, &callable.selector))
+    .and_then(|members| {
+        // A selector can identify several conditional arms. The body owns
+        // the exact callable, not the first applicable selector candidate.
+        let mut exact = members.members.iter().filter(|member| member.callable == callable);
+        let member = exact.next()?;
+        if exact.next().is_some() { return None; }
+        Some(member)
+    })
     .map(|member| member.domain.clone());
 
     let mut type_parameters = std::collections::HashMap::new();
@@ -339,7 +346,6 @@ fn analyze_callable_body_with_attribute_context(
         ctx.receiver_value_override = Some(domain.head_type);
     }
 
-    let mut generic_evidence = crate::generic_evidence::GenericEvidenceEnvironment::empty();
     let owner_sig = owner_generic_signature.or_else(|| {
         if callable.side == crate::identity::DispatchSide::Instance {
             callable.try_declaration_owner().and_then(|owner| declarations.generic_signature(owner))
@@ -347,36 +353,28 @@ fn analyze_callable_body_with_attribute_context(
             None
         }
     });
-    let evidence_result = (|| -> Result<(), crate::generic_evidence::GenericEvidenceLayoutError> {
-        if let Some(owner_sig) = owner_sig {
-            let owner_env =
-                crate::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(&owner_sig.constraints, owner_sig.owner.clone(), trait_surfaces)?;
-            generic_evidence = generic_evidence.try_compose(&owner_env, trait_surfaces)?;
+    let evidence_result = implicit_trait_receiver_env.transpose().and_then(|receiver| {
+        let domain = impl_domain.as_ref().map(|domain| {
+            let owner = domain.generic_signature.as_ref().map(|signature| signature.owner.clone())
+                .unwrap_or_else(|| crate::types::parameter::TypeParameterOwner::Callable(callable.clone()));
+            (domain.constraints.as_ref(), owner)
+        });
+        crate::generic_evidence::GenericEvidenceEnvironment::try_for_callable_parts(
+            owner_sig,
+            receiver,
+            domain,
+            declared_contract.and_then(|(_, contract)| contract.generics.as_ref()),
+            trait_surfaces,
+        )
+    });
+    ctx.generic_evidence = match evidence_result {
+        Ok(environment) => environment,
+        Err(error) => {
+            ctx.current_callable = Some(callable.clone());
+            let incident = ctx.publish_analysis_incident(format!("generic evidence layout error: {error:?}"));
+            return ctx.finalize_with_observations(callable, body_range, CallableAnalysisStatus::InternalFailure(incident));
         }
-        if let Some(receiver_env) = implicit_trait_receiver_env {
-            let receiver_env = receiver_env?;
-            generic_evidence = generic_evidence.try_compose(&receiver_env, trait_surfaces)?;
-        }
-        if let Some((_, contract)) = declared_contract {
-            if let Some(generics) = &contract.generics {
-                let callable_env =
-                    crate::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(&generics.constraints, generics.owner.clone(), trait_surfaces)?;
-                generic_evidence = generic_evidence.try_compose(&callable_env, trait_surfaces)?;
-            }
-        }
-        if let Some(domain) = &impl_domain {
-            let domain_owner = crate::types::parameter::TypeParameterOwner::Callable(callable.clone());
-            let domain_env = crate::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(&domain.constraints, domain_owner, trait_surfaces)?;
-            generic_evidence = generic_evidence.try_compose(&domain_env, trait_surfaces)?;
-        }
-        Ok(())
-    })();
-    if let Err(error) = evidence_result {
-        ctx.current_callable = Some(callable.clone());
-        let incident = ctx.publish_analysis_incident(format!("generic evidence layout error: {error:?}"));
-        return ctx.finalize_with_observations(callable, body_range, CallableAnalysisStatus::InternalFailure(incident));
-    }
-    ctx.generic_evidence = generic_evidence;
+    };
     ctx.ambient_constraints = ctx.generic_evidence.constraints().to_vec();
     if let Some(field_signatures) = field_signatures {
         ctx.attach_field_signatures(field_signatures);

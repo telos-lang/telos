@@ -11633,37 +11633,19 @@ pub(crate) fn trait_default_body_evidence_layout(
             "trait-default callable {callable:?} has no declaration owner"
         )));
     };
-    let mut layout = GenericEvidenceEnvironment::empty();
-    if let Some(signature) = snapshot
-        .declarations
-        .generic_signature(owner)
-        .or_else(|| snapshot.trait_headers.get(owner).and_then(|header| header.generic_signature.as_ref()))
-    {
-        let owner_layout = GenericEvidenceEnvironment::try_from_constraints(&signature.constraints, signature.owner.clone(), &snapshot.trait_surfaces)
-            .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
-        layout = layout
-            .try_compose(&owner_layout, &snapshot.trait_surfaces)
-            .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
-    }
-    if callable.side == DispatchSide::Instance
+    let owner_signature = snapshot.declarations.generic_signature(owner)
+        .or_else(|| snapshot.trait_headers.get(owner).and_then(|header| header.generic_signature.as_ref()));
+    let receiver = if callable.side == DispatchSide::Instance
         && let Some(surface) = snapshot.trait_surfaces.get(owner)
     {
-        let receiver_layout = GenericEvidenceEnvironment::try_for_trait_default(surface, snapshot.store.as_ref(), &snapshot.trait_surfaces)
-            .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
-        layout = layout
-            .try_compose(&receiver_layout, &snapshot.trait_surfaces)
-            .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
-    }
-    if let Some(signature) = snapshot.callable_signatures.get(callable)
-        && let Some(generics) = &signature.generics
-    {
-        let callable_layout = GenericEvidenceEnvironment::try_from_constraints(&generics.constraints, generics.owner.clone(), &snapshot.trait_surfaces)
-            .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
-        layout = layout
-            .try_compose(&callable_layout, &snapshot.trait_surfaces)
-            .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
-    }
-    Ok(layout)
+        Some(GenericEvidenceEnvironment::try_for_trait_default(surface, snapshot.store.as_ref(), &snapshot.trait_surfaces)
+            .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?)
+    } else {
+        None
+    };
+    let method = snapshot.callable_signatures.get(callable).and_then(|signature| signature.generics.as_ref());
+    GenericEvidenceEnvironment::try_for_callable_parts(owner_signature, receiver, None, method, &snapshot.trait_surfaces)
+        .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))
 }
 
 /// Canonical selected trait call layout, also used to recertify portable

@@ -1871,46 +1871,29 @@ pub(crate) fn callable_generic_evidence(
                     .map(|r| &r.generic_signature)
             }),
     };
-    let mut caller_evidence = telos_semantic::generic_evidence::GenericEvidenceEnvironment::empty();
-    if let Some(owner_sig) = caller_owner_sig {
-        let owner_env = telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
-            &owner_sig.constraints,
-            owner_sig.owner.clone(),
-            &snapshot.trait_surfaces,
-        )
-        .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
-        caller_evidence = caller_evidence
-            .try_compose(&owner_env, &snapshot.trait_surfaces)
-            .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
-    }
-    if callable.side == telos_semantic::identity::DispatchSide::Instance
+    let receiver = if callable.side == telos_semantic::identity::DispatchSide::Instance
         && let telos_semantic::identity::CallableOwnerId::Declaration(declaration) = &callable.owner
         && let Some(surface) = snapshot.trait_surfaces.get(declaration)
     {
-        let receiver_env =
-            telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_for_trait_default(surface, snapshot.store.as_ref(), &snapshot.trait_surfaces)
-                .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
-        caller_evidence = caller_evidence
-            .try_compose(&receiver_env, &snapshot.trait_surfaces)
-            .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
-    }
-    if let Some(impl_domain) = inherent_impl_domain_for_callable(snapshot, callable, None) {
+        Some(telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_for_trait_default(
+            surface, snapshot.store.as_ref(), &snapshot.trait_surfaces,
+        ).map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?)
+    } else {
+        None
+    };
+    let domain = if let Some(impl_domain) = inherent_impl_domain_for_callable(snapshot, callable, None) {
         if let Some(impl_signature) = impl_domain.generic_signature.as_ref() {
-            let impl_env = telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
-                &impl_domain.constraints,
-                impl_signature.owner.clone(),
-                &snapshot.trait_surfaces,
-            )
-            .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
-            caller_evidence = caller_evidence
-                .try_compose(&impl_env, &snapshot.trait_surfaces)
-                .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
+            Some((impl_domain.constraints.as_ref(), impl_signature.owner.clone()))
         } else if !impl_domain.constraints.is_empty() {
             return Err(ProgramCompileError::GenericEvidenceLayout(format!(
                 "source impl of callable {callable:?} has constraints but no generic signature"
             )));
+        } else {
+            None
         }
-    }
+    } else {
+        None
+    };
     let callable_generics = snapshot
         .callable_signatures
         .get(callable)
@@ -1937,18 +1920,9 @@ pub(crate) fn callable_generic_evidence(
                 .map(|(factory, _)| factory)?;
             snapshot.callable_signatures.get(factory)?.generics.as_ref()
         });
-    if let Some(generics) = callable_generics {
-        let callable_env = telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
-            &generics.constraints,
-            generics.owner.clone(),
-            &snapshot.trait_surfaces,
-        )
-        .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
-        caller_evidence = caller_evidence
-            .try_compose(&callable_env, &snapshot.trait_surfaces)
-            .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
-    }
-    Ok(caller_evidence)
+    telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_for_callable_parts(
+        caller_owner_sig, receiver, domain, callable_generics, &snapshot.trait_surfaces,
+    ).map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))
 }
 
 /// Entry selection for a program compilation.

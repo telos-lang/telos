@@ -1,0 +1,175 @@
+    Finished `test` profile [unoptimized] target(s) in 0.10s
+     Running tests/core/mod.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/core-ce8f5ba42a838fa7)
+
+running 23 tests
+test language::inherent_impl::bodyless_requirements_produce_no_lowering_members_or_method_objects ... FAILED
+test language::inherent_impl::bound_family_retains_the_selected_specialized_impl ... FAILED
+test language::inherent_impl::class_impl_instance_and_class_side_methods_dispatch ... FAILED
+test language::inherent_impl::conditional_operator_decline_preserves_reflected_fallback ... FAILED
+test language::inherent_impl::conditional_operators_execute_trait_slots_and_preserve_operand_evaluation ... FAILED
+test language::inherent_impl::conditional_symbolic_rest_family_preserves_selected_evidence ... FAILED
+test language::inherent_impl::data_impl_method_uses_existing_data_behavior_class ... FAILED
+test language::inherent_impl::duplicate_impl_is_rejected_before_runtime_compilation ... FAILED
+test language::inherent_impl::enum_root_impl_method_is_available_on_each_case ... FAILED
+test language::inherent_impl::exact_case_impl_emits_variant_method_bytecode ... FAILED
+test language::inherent_impl::exact_enum_case_impl_dispatches_with_defaults_overrides_and_payloads ... FAILED
+test language::inherent_impl::impl_compilation_without_semantic_lowering_fails_closed ... FAILED
+test language::inherent_impl::impl_installation_is_independent_of_source_order ... FAILED
+test language::inherent_impl::impl_members_do_not_add_storage_or_change_product_layouts ... FAILED
+test language::inherent_impl::inherited_impl_method_uses_ordinary_class_hierarchy_dispatch ... FAILED
+test language::inherent_impl::multiple_impl_fragments_are_installed_before_later_top_level_calls ... FAILED
+test language::inherent_impl::p4_conditional_bound_family_escapes_creator_with_forwarded_evidence ... FAILED
+test language::inherent_impl::p4_conditional_bound_family_preserves_captured_conformance_environment ... FAILED
+test language::inherent_impl::p4_conditional_inherent_call_preserves_conformance_environment ... FAILED
+test language::inherent_impl::projected_method_activation_completes_receiver_and_method_evidence ... FAILED
+test language::inherent_impl::reentrant_conditional_method_uses_own_receiver_and_nested_closures_capture_it ... FAILED
+test language::inherent_impl::specialized_class_side_impl_requires_the_applied_receiver ... FAILED
+test language::inherent_impl::specialized_data_impl_executes_only_for_the_applicable_receiver ... FAILED
+
+failures:
+
+---- language::inherent_impl::bodyless_requirements_produce_no_lowering_members_or_method_objects stdout ----
+
+thread 'language::inherent_impl::bodyless_requirements_produce_no_lowering_members_or_method_objects' (1883739) panicked at telos-core/src/modules/universe_artifact_store.rs:439:9:
+TELOS_UNIVERSE_ARTIFACT artifact is not usable: compiler producer fingerprints changed for /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc (rebuild required); refresh it with `telos universe ensure --state /Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/packages/universe/.telos --output /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc` and commit the result (TELOS_UNIVERSE_ARTIFACT_STRICT forbids regenerating it here)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- language::inherent_impl::bound_family_retains_the_selected_specialized_impl stdout ----
+
+thread 'language::inherent_impl::bound_family_retains_the_selected_specialized_impl' (1883748) panicked at telos-core/src/modules/universe_artifact_store.rs:439:9:
+TELOS_UNIVERSE_ARTIFACT artifact is not usable: compiler producer fingerprints changed for /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc (rebuild required); refresh it with `telos universe ensure --state /Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/packages/universe/.telos --output /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc` and commit the result (TELOS_UNIVERSE_ARTIFACT_STRICT forbids regenerating it here)
+
+---- language::inherent_impl::class_impl_instance_and_class_side_methods_dispatch stdout ----
+
+thread 'language::inherent_impl::class_impl_instance_and_class_side_methods_dispatch' (1883760) panicked at telos-core/src/modules/universe_artifact_store.rs:439:9:
+TELOS_UNIVERSE_ARTIFACT artifact is not usable: compiler producer fingerprints changed for /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc (rebuild required); refresh it with `telos universe ensure --state /Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/packages/universe/.telos --output /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc` and commit the result (TELOS_UNIVERSE_ARTIFACT_STRICT forbids regenerating it here)
+
+---- language::inherent_impl::conditional_operator_decline_preserves_reflected_fallback stdout ----
+
+thread 'language::inherent_impl::conditional_operator_decline_preserves_reflected_fallback' (1883767) panicked at telos-core/src/modules/universe_artifact_store.rs:439:9:
+TELOS_UNIVERSE_ARTIFACT artifact is not usable: compiler producer fingerprints changed for /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc (rebuild required); refresh it with `telos universe ensure --state /Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/packages/universe/.telos --output /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc` and commit the result (TELOS_UNIVERSE_ARTIFACT_STRICT forbids regenerating it here)
+
+---- language::inherent_impl::conditional_operators_execute_trait_slots_and_preserve_operand_evaluation stdout ----
+
+thread 'language::inherent_impl::conditional_operators_execute_trait_slots_and_preserve_operand_evaluation' (1883801) panicked at telos-core/src/modules/universe_artifact_store.rs:439:9:
+TELOS_UNIVERSE_ARTIFACT artifact is not usable: compiler producer fingerprints changed for /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc (rebuild required); refresh it with `telos universe ensure --state /Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/packages/universe/.telos --output /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc` and commit the result (TELOS_UNIVERSE_ARTIFACT_STRICT forbids regenerating it here)
+
+---- language::inherent_impl::conditional_symbolic_rest_family_preserves_selected_evidence stdout ----
+
+thread 'language::inherent_impl::conditional_symbolic_rest_family_preserves_selected_evidence' (1883844) panicked at telos-core/src/modules/universe_artifact_store.rs:439:9:
+TELOS_UNIVERSE_ARTIFACT artifact is not usable: compiler producer fingerprints changed for /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc (rebuild required); refresh it with `telos universe ensure --state /Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/packages/universe/.telos --output /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc` and commit the result (TELOS_UNIVERSE_ARTIFACT_STRICT forbids regenerating it here)
+
+---- language::inherent_impl::data_impl_method_uses_existing_data_behavior_class stdout ----
+
+thread 'language::inherent_impl::data_impl_method_uses_existing_data_behavior_class' (1885071) panicked at telos-core/src/modules/universe_artifact_store.rs:439:9:
+TELOS_UNIVERSE_ARTIFACT artifact is not usable: compiler producer fingerprints changed for /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc (rebuild required); refresh it with `telos universe ensure --state /Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/packages/universe/.telos --output /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc` and commit the result (TELOS_UNIVERSE_ARTIFACT_STRICT forbids regenerating it here)
+
+---- language::inherent_impl::duplicate_impl_is_rejected_before_runtime_compilation stdout ----
+
+thread 'language::inherent_impl::duplicate_impl_is_rejected_before_runtime_compilation' (1885096) panicked at telos-core/src/modules/universe_artifact_store.rs:439:9:
+TELOS_UNIVERSE_ARTIFACT artifact is not usable: compiler producer fingerprints changed for /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc (rebuild required); refresh it with `telos universe ensure --state /Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/packages/universe/.telos --output /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc` and commit the result (TELOS_UNIVERSE_ARTIFACT_STRICT forbids regenerating it here)
+
+---- language::inherent_impl::enum_root_impl_method_is_available_on_each_case stdout ----
+
+thread 'language::inherent_impl::enum_root_impl_method_is_available_on_each_case' (1885108) panicked at telos-core/src/modules/universe_artifact_store.rs:439:9:
+TELOS_UNIVERSE_ARTIFACT artifact is not usable: compiler producer fingerprints changed for /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc (rebuild required); refresh it with `telos universe ensure --state /Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/packages/universe/.telos --output /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc` and commit the result (TELOS_UNIVERSE_ARTIFACT_STRICT forbids regenerating it here)
+
+---- language::inherent_impl::exact_case_impl_emits_variant_method_bytecode stdout ----
+
+thread 'language::inherent_impl::exact_case_impl_emits_variant_method_bytecode' (1885128) panicked at telos-core/src/modules/universe_artifact_store.rs:439:9:
+TELOS_UNIVERSE_ARTIFACT artifact is not usable: compiler producer fingerprints changed for /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc (rebuild required); refresh it with `telos universe ensure --state /Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/packages/universe/.telos --output /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc` and commit the result (TELOS_UNIVERSE_ARTIFACT_STRICT forbids regenerating it here)
+
+---- language::inherent_impl::exact_enum_case_impl_dispatches_with_defaults_overrides_and_payloads stdout ----
+
+thread 'language::inherent_impl::exact_enum_case_impl_dispatches_with_defaults_overrides_and_payloads' (1885149) panicked at telos-core/src/modules/universe_artifact_store.rs:439:9:
+TELOS_UNIVERSE_ARTIFACT artifact is not usable: compiler producer fingerprints changed for /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc (rebuild required); refresh it with `telos universe ensure --state /Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/packages/universe/.telos --output /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc` and commit the result (TELOS_UNIVERSE_ARTIFACT_STRICT forbids regenerating it here)
+
+---- language::inherent_impl::impl_compilation_without_semantic_lowering_fails_closed stdout ----
+
+thread 'language::inherent_impl::impl_compilation_without_semantic_lowering_fails_closed' (1885218) panicked at telos-core/src/modules/universe_artifact_store.rs:439:9:
+TELOS_UNIVERSE_ARTIFACT artifact is not usable: compiler producer fingerprints changed for /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc (rebuild required); refresh it with `telos universe ensure --state /Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/packages/universe/.telos --output /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc` and commit the result (TELOS_UNIVERSE_ARTIFACT_STRICT forbids regenerating it here)
+
+---- language::inherent_impl::impl_installation_is_independent_of_source_order stdout ----
+
+thread 'language::inherent_impl::impl_installation_is_independent_of_source_order' (1886432) panicked at telos-core/src/modules/universe_artifact_store.rs:439:9:
+TELOS_UNIVERSE_ARTIFACT artifact is not usable: compiler producer fingerprints changed for /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc (rebuild required); refresh it with `telos universe ensure --state /Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/packages/universe/.telos --output /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc` and commit the result (TELOS_UNIVERSE_ARTIFACT_STRICT forbids regenerating it here)
+
+---- language::inherent_impl::impl_members_do_not_add_storage_or_change_product_layouts stdout ----
+
+thread 'language::inherent_impl::impl_members_do_not_add_storage_or_change_product_layouts' (1886454) panicked at telos-core/src/modules/universe_artifact_store.rs:439:9:
+TELOS_UNIVERSE_ARTIFACT artifact is not usable: compiler producer fingerprints changed for /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc (rebuild required); refresh it with `telos universe ensure --state /Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/packages/universe/.telos --output /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc` and commit the result (TELOS_UNIVERSE_ARTIFACT_STRICT forbids regenerating it here)
+
+---- language::inherent_impl::inherited_impl_method_uses_ordinary_class_hierarchy_dispatch stdout ----
+
+thread 'language::inherent_impl::inherited_impl_method_uses_ordinary_class_hierarchy_dispatch' (1886464) panicked at telos-core/src/modules/universe_artifact_store.rs:439:9:
+TELOS_UNIVERSE_ARTIFACT artifact is not usable: compiler producer fingerprints changed for /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc (rebuild required); refresh it with `telos universe ensure --state /Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/packages/universe/.telos --output /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc` and commit the result (TELOS_UNIVERSE_ARTIFACT_STRICT forbids regenerating it here)
+
+---- language::inherent_impl::multiple_impl_fragments_are_installed_before_later_top_level_calls stdout ----
+
+thread 'language::inherent_impl::multiple_impl_fragments_are_installed_before_later_top_level_calls' (1886492) panicked at telos-core/src/modules/universe_artifact_store.rs:439:9:
+TELOS_UNIVERSE_ARTIFACT artifact is not usable: compiler producer fingerprints changed for /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc (rebuild required); refresh it with `telos universe ensure --state /Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/packages/universe/.telos --output /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc` and commit the result (TELOS_UNIVERSE_ARTIFACT_STRICT forbids regenerating it here)
+
+---- language::inherent_impl::p4_conditional_bound_family_escapes_creator_with_forwarded_evidence stdout ----
+
+thread 'language::inherent_impl::p4_conditional_bound_family_escapes_creator_with_forwarded_evidence' (1886504) panicked at telos-core/src/modules/universe_artifact_store.rs:439:9:
+TELOS_UNIVERSE_ARTIFACT artifact is not usable: compiler producer fingerprints changed for /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc (rebuild required); refresh it with `telos universe ensure --state /Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/packages/universe/.telos --output /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc` and commit the result (TELOS_UNIVERSE_ARTIFACT_STRICT forbids regenerating it here)
+
+---- language::inherent_impl::p4_conditional_bound_family_preserves_captured_conformance_environment stdout ----
+
+thread 'language::inherent_impl::p4_conditional_bound_family_preserves_captured_conformance_environment' (1887456) panicked at telos-core/src/modules/universe_artifact_store.rs:439:9:
+TELOS_UNIVERSE_ARTIFACT artifact is not usable: compiler producer fingerprints changed for /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc (rebuild required); refresh it with `telos universe ensure --state /Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/packages/universe/.telos --output /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc` and commit the result (TELOS_UNIVERSE_ARTIFACT_STRICT forbids regenerating it here)
+
+---- language::inherent_impl::p4_conditional_inherent_call_preserves_conformance_environment stdout ----
+
+thread 'language::inherent_impl::p4_conditional_inherent_call_preserves_conformance_environment' (1887661) panicked at telos-core/src/modules/universe_artifact_store.rs:439:9:
+TELOS_UNIVERSE_ARTIFACT artifact is not usable: compiler producer fingerprints changed for /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc (rebuild required); refresh it with `telos universe ensure --state /Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/packages/universe/.telos --output /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc` and commit the result (TELOS_UNIVERSE_ARTIFACT_STRICT forbids regenerating it here)
+
+---- language::inherent_impl::projected_method_activation_completes_receiver_and_method_evidence stdout ----
+
+thread 'language::inherent_impl::projected_method_activation_completes_receiver_and_method_evidence' (1887671) panicked at telos-core/src/modules/universe_artifact_store.rs:439:9:
+TELOS_UNIVERSE_ARTIFACT artifact is not usable: compiler producer fingerprints changed for /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc (rebuild required); refresh it with `telos universe ensure --state /Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/packages/universe/.telos --output /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc` and commit the result (TELOS_UNIVERSE_ARTIFACT_STRICT forbids regenerating it here)
+
+---- language::inherent_impl::reentrant_conditional_method_uses_own_receiver_and_nested_closures_capture_it stdout ----
+
+thread 'language::inherent_impl::reentrant_conditional_method_uses_own_receiver_and_nested_closures_capture_it' (1887681) panicked at telos-core/src/modules/universe_artifact_store.rs:439:9:
+TELOS_UNIVERSE_ARTIFACT artifact is not usable: compiler producer fingerprints changed for /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc (rebuild required); refresh it with `telos universe ensure --state /Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/packages/universe/.telos --output /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc` and commit the result (TELOS_UNIVERSE_ARTIFACT_STRICT forbids regenerating it here)
+
+---- language::inherent_impl::specialized_class_side_impl_requires_the_applied_receiver stdout ----
+
+thread 'language::inherent_impl::specialized_class_side_impl_requires_the_applied_receiver' (1887710) panicked at telos-core/src/modules/universe_artifact_store.rs:439:9:
+TELOS_UNIVERSE_ARTIFACT artifact is not usable: compiler producer fingerprints changed for /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc (rebuild required); refresh it with `telos universe ensure --state /Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/packages/universe/.telos --output /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc` and commit the result (TELOS_UNIVERSE_ARTIFACT_STRICT forbids regenerating it here)
+
+---- language::inherent_impl::specialized_data_impl_executes_only_for_the_applicable_receiver stdout ----
+
+thread 'language::inherent_impl::specialized_data_impl_executes_only_for_the_applicable_receiver' (1887717) panicked at telos-core/src/modules/universe_artifact_store.rs:439:9:
+TELOS_UNIVERSE_ARTIFACT artifact is not usable: compiler producer fingerprints changed for /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc (rebuild required); refresh it with `telos universe ensure --state /Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/packages/universe/.telos --output /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc` and commit the result (TELOS_UNIVERSE_ARTIFACT_STRICT forbids regenerating it here)
+
+
+failures:
+    language::inherent_impl::bodyless_requirements_produce_no_lowering_members_or_method_objects
+    language::inherent_impl::bound_family_retains_the_selected_specialized_impl
+    language::inherent_impl::class_impl_instance_and_class_side_methods_dispatch
+    language::inherent_impl::conditional_operator_decline_preserves_reflected_fallback
+    language::inherent_impl::conditional_operators_execute_trait_slots_and_preserve_operand_evaluation
+    language::inherent_impl::conditional_symbolic_rest_family_preserves_selected_evidence
+    language::inherent_impl::data_impl_method_uses_existing_data_behavior_class
+    language::inherent_impl::duplicate_impl_is_rejected_before_runtime_compilation
+    language::inherent_impl::enum_root_impl_method_is_available_on_each_case
+    language::inherent_impl::exact_case_impl_emits_variant_method_bytecode
+    language::inherent_impl::exact_enum_case_impl_dispatches_with_defaults_overrides_and_payloads
+    language::inherent_impl::impl_compilation_without_semantic_lowering_fails_closed
+    language::inherent_impl::impl_installation_is_independent_of_source_order
+    language::inherent_impl::impl_members_do_not_add_storage_or_change_product_layouts
+    language::inherent_impl::inherited_impl_method_uses_ordinary_class_hierarchy_dispatch
+    language::inherent_impl::multiple_impl_fragments_are_installed_before_later_top_level_calls
+    language::inherent_impl::p4_conditional_bound_family_escapes_creator_with_forwarded_evidence
+    language::inherent_impl::p4_conditional_bound_family_preserves_captured_conformance_environment
+    language::inherent_impl::p4_conditional_inherent_call_preserves_conformance_environment
+    language::inherent_impl::projected_method_activation_completes_receiver_and_method_evidence
+    language::inherent_impl::reentrant_conditional_method_uses_own_receiver_and_nested_closures_capture_it
+    language::inherent_impl::specialized_class_side_impl_requires_the_applied_receiver
+    language::inherent_impl::specialized_data_impl_executes_only_for_the_applicable_receiver
+
+test result: FAILED. 0 passed; 23 failed; 0 ignored; 0 measured; 1497 filtered out; finished in 42.66s
+
+error: test failed, to rerun pass `-p telos-core --test core`

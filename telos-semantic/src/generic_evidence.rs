@@ -661,6 +661,36 @@ impl GenericEvidenceEnvironment {
         Self::try_from_constraints(&[constraint], TypeParameterOwner::Declaration(surface.declaration.clone()), trait_surfaces)
     }
 
+    /// Canonical executable composition order for a callable lexical contract.
+    /// Keep the established owner/receiver/impl/method direct-slot prefix;
+    /// header suffix numbering is derived only after this composition.
+    /// Signature discovery remains the responsibility of the caller.
+    pub fn try_for_callable_parts(
+        owner: Option<&crate::types::parameter::GenericSignature>,
+        receiver: Option<Self>,
+        domain: Option<(&[GenericConstraint], TypeParameterOwner)>,
+        method: Option<&crate::types::parameter::GenericSignature>,
+        surfaces: &TraitSurfaceTable,
+    ) -> Result<Self, GenericEvidenceLayoutError> {
+        let mut result = Self::empty();
+        if let Some(signature) = owner {
+            let environment = Self::try_from_constraints(&signature.constraints, signature.owner.clone(), surfaces)?;
+            result = result.try_compose(&environment, surfaces)?;
+        }
+        if let Some(receiver) = receiver {
+            result = result.try_compose(&receiver, surfaces)?;
+        }
+        if let Some((constraints, owner)) = domain {
+            let environment = Self::try_from_constraints(constraints, owner, surfaces)?;
+            result = result.try_compose(&environment, surfaces)?;
+        }
+        if let Some(signature) = method {
+            let environment = Self::try_from_constraints(&signature.constraints, signature.owner.clone(), surfaces)?;
+            result = result.try_compose(&environment, surfaces)?;
+        }
+        Ok(result)
+    }
+
     /// Composes two evidence environments, returning an error if combined layout capacity is exceeded.
     pub fn try_compose(&self, other: &Self, trait_surfaces: &TraitSurfaceTable) -> Result<Self, GenericEvidenceLayoutError> {
         let mut combined_constraints = Vec::new();
@@ -3951,6 +3981,66 @@ mod refinement_tests {
         let mut surfaces = TraitSurfaceTable::new();
         surfaces.insert(Arc::new(surface));
         (surfaces, trait_declaration)
+    }
+
+    #[test]
+    fn callable_evidence_parts_preserve_executable_prefix_and_header_source_order() {
+        use crate::types::parameter::GenericSignature;
+        let mut store = TypeStore::new();
+        let subjects: Vec<_> = (0..4).map(|index| parameter(&mut store, "Composition", index)).collect();
+        let (mut surfaces, requirement_owner) = evidence_trait_surface();
+        let required_ref = TraitRef::new(requirement_owner, vec![]);
+        let marker = declaration("CompositionMarker");
+        let self_ty = store.self_type(SelfTypeTerm {
+            owner: marker.clone(), side: crate::identity::DispatchSide::Instance, role: SelfRole::InstanceType,
+        });
+        let mut header = GenericSignature::new(TypeParameterOwner::Declaration(marker.clone()), Box::new([]));
+        header.constraints = Box::new([GenericConstraint::Conforms {
+            subject: TypeTerm::Canonical(self_ty), trait_ref: required_ref.clone(),
+        }]);
+        surfaces.insert(Arc::new(TraitSurface::new(marker.clone(), Some(header))));
+        let marker_ref = TraitRef::new(marker, vec![]);
+        let bound = |index: usize, trait_ref: &TraitRef| GenericConstraint::Conforms {
+            subject: TypeTerm::Canonical(subjects[index]), trait_ref: trait_ref.clone(),
+        };
+        let part = |name: &str, index: usize| {
+            let mut signature = GenericSignature::new(TypeParameterOwner::Declaration(declaration(name)), Box::new([]));
+            signature.constraints = Box::new([bound(index, &required_ref), bound(index, &marker_ref)]);
+            signature
+        };
+        let owner = part("Owner", 0);
+        let receiver_sig = part("Receiver", 1);
+        let domain = part("Domain", 2);
+        let mut method = part("Method", 3);
+        // Repetition must retain the earlier domain authority, not acquire
+        // a second slot or change the header ordinal.
+        let mut method_constraints = method.constraints.to_vec();
+        method_constraints.extend(domain.constraints.iter().cloned());
+        method.constraints = method_constraints.into_boxed_slice();
+        let receiver = GenericEvidenceEnvironment::try_from_constraints(&receiver_sig.constraints,
+            receiver_sig.owner.clone(), &surfaces).unwrap();
+        let env = GenericEvidenceEnvironment::try_for_callable_parts(Some(&owner), Some(receiver),
+            Some((&domain.constraints, domain.owner.clone())), Some(&method), &surfaces).unwrap();
+        assert_eq!(env.constraints().len(), 8);
+        assert_eq!(env.len(), 8);
+        for (index, (key, slot)) in env.layout().slots.iter().enumerate() {
+            assert_eq!(key.conformance.subject, TypeTerm::Canonical(subjects[index / 2]));
+            assert_eq!(key.conformance.trait_ref, required_ref);
+            assert_eq!(*slot as usize, index);
+        }
+        let layout = env.plan_header_witness_layout(&mut store, &surfaces,
+            &mut QueryBudget::default(), &CancellationToken::new()).unwrap();
+        assert_eq!(layout.direct_len(), 8);
+        assert_eq!(layout.slots().len(), 8);
+        for (index, (coordinate, slot)) in layout.slots().iter().enumerate() {
+            let subject = TypeTerm::Canonical(subjects[index / 2]);
+            assert_eq!(coordinate.header.source, GenericConformanceKey::new(subject.clone(), marker_ref.clone()));
+            assert_eq!(coordinate.header.instantiated, GenericConformanceKey::new(subject, required_ref.clone()));
+            assert_eq!(*slot as usize, 8 + index);
+        }
+        let repeated = GenericConformanceKey::new(TypeTerm::Canonical(subjects[2]), marker_ref);
+        assert_eq!(env.assumed_conformance(&repeated).unwrap().origin,
+            AssumedConformanceOrigin::GenericParameter { owner: domain.owner });
     }
 
     #[test]

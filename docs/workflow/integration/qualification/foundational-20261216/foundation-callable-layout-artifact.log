@@ -1,0 +1,15 @@
+    Blocking waiting for file lock on build directory
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-producer-fingerprint)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-semantic)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 1m 32s
+     Running tests/core/mod.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/core-ce8f5ba42a838fa7)
+
+running 1 test
+test modules_canonical_artifact::artifact_executable_bootstraps_and_runs_slotmap_without_universe_compilation ... artifact capture/validation/load passed: /Users/altunhasanli/telos-lang/.build/qualification/foundation-callable-layout/universe.telosc
+artifact-backed SlotMap compilation passed
+artifact VM bootstrap passed with semantic roots and all initializer closures attached
+artifact-backed SlotMap execution passed
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1519 filtered out; finished in 62.41s
