@@ -85,6 +85,7 @@ Recent source commits:
 | `3e117842b` | Reject aggregate union-valued implicit class-side algebraic realization |
 | `eaa7b609c` | Latest qualification and integration checkpoint |
 | `fe753e858` | Lexical equality before scalar realization; focused 5/5 |
+| `0fe9d197f` | Certified leaf exclusion in inherited discovery; focused 14/14 + incremental 3/3 |
 
 Latest evidence: materializer check passed, focused witness 1/1, derived
 conformance 47/47, algebraic candidate 1/1 and incremental algebraic 4/4 (53
@@ -96,24 +97,26 @@ three failures reproduce on the preceding matched semantic baseline:
 annotations), and `conditional_selected_call_capability_publishes_impl_binding_and_proof`
 (missing receiver-owner binding in callable capture).
 
-**Blocking:** canonical singleton still exits 101, but the terminal has advanced
-from InferenceBlocked to BudgetExceeded(Steps, limit 10000, used 10002).
-A diagnostic probe on c7e36d44a localized the preceding EmbedReal demand to
-Either.merge (explicit L == R contract); fe753e858 excludes this unnecessary
-realization via the existing lexical equality authority, with fresh 5/5
-incremental algebraic tests. The unchanged replay trace identifies the new
-budget-exhausted owner as IterSupport.collect in iteration.iterate.
-The exact cause of excess steps is still unlocalized. See
-foundation-next-canonical-localization.*, foundation-lexical-equality-* and
-foundation-collect-budget-trace.* under the qualification directory.
+**Blocking:** canonical singleton still exits 101. fe753e858 removed the
+unnecessary EmbedReal demand in Either.merge under its L == R contract
+(5/5 incremental algebraic tests). The previous step-exhausted owner
+IterSupport.collect was attributed to repeated guarded associated-projection
+proofs (~2094 steps per normalization) and global inherited target scans.
+0fe9d197f excludes authenticated leaf traits from inherited discovery
+(14/14 unit, 3/3 incremental controls); the canonical failure advances to
+IterSupport.group, BudgetExceeded(Steps, limit 10000, used 10007).
+No cap adjustment or artifact fallback. The remaining step consumption is
+not yet localized. See foundation-collect-cost.*, foundation-collect-projection-excerpt.log
+and foundation-inherited-prune-* in the qualification directory.
 The initial untracked stable-tuples/impl-spec/code/target directory is preserved.
 
 ### Next actions, in dependency order
 
-1. Attribute step consumption in IterSupport.collect to the exact nested
-   projection/proof/relation or convergence operation. Preserve honest budget
-   and cancellation outcomes; do not merely raise the cap. Reconstruct the
-   fresh canonical Universe and localize further blockers as necessary.
+1. Attribute remaining step consumption in IterSupport.group. Assess exact
+   cross-projection proof reuse and additional authenticated inherited
+   candidate narrowing; retain membership/surface dependencies and honest
+   budget/cancellation. Reconstruct fresh canonical Universe and localize
+   further blockers without changing resource limits as a workaround.
 2. Connect `materialize_exact_header_witness` to a shared callable-entry
    layout; publish explicit header dispatch/forwarding coordinates through
    checker, lowering, compiler, runtime and portable metadata. Preserve the

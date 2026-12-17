@@ -9,3 +9,5 @@ The [foundational consolidation checkpoint](checkpoints/2026-12-16-foundational-
 Commit coherent reviewed paths/hunks, preserve evidence and known limits, and push each tranche. Archive tags are recovery sources, never wholesale merge targets or release qualification. Do not weaken proof or artifact authority to unblock canonical Universe. Do not promote to main until the fresh canonical and integrated qualification gates pass.
 
 Latest focused continuation: fe753e858 fixes unnecessary scalar realization under established lexical equality (5/5 incremental algebraic tests). The strict canonical singleton now terminates with a step-budget exhaustion in IterSupport.collect; see the latest section of the full consolidation checkpoint. Workstream A remains active.
+
+Latest inherited-discovery continuation: 0fe9d197f preserves guarded projection selection while excluding certified leaf contracts from inherited target scans (14/14 completeness, 3/3 incremental controls). Canonical analysis advances past IterSupport.collect and now exhausts its unchanged step budget in IterSupport.group. See the latest full consolidation checkpoint.
