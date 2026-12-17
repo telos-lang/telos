@@ -5475,14 +5475,15 @@ fn discharge_generic_obligations_with_instantiation(
                                         },
                                     });
                                 }
-                                crate::generic_evidence::AssumedConformanceOrigin::ProofCondition { .. } => {
+                                crate::generic_evidence::AssumedConformanceOrigin::ProofCondition { .. }
+                                | crate::generic_evidence::AssumedConformanceOrigin::Header { .. } => {
                                     failed = true;
                                     reject_unforwardable_conformance_assumption(ctx, &instantiated_trait_ref, call_range);
                                 }
                             }
                         }
                         crate::generic_evidence::GenericConformanceProof::Proven(crate::generic_evidence::GenericConformanceEvidence::Derived(derived)) => {
-                            if derived_contains_proof_condition_assumption(&derived) {
+                            if derived_contains_untransported_assumption(&derived) {
                                 failed = true;
                                 reject_unforwardable_conformance_assumption(ctx, &instantiated_trait_ref, call_range);
                                 continue;
@@ -5792,7 +5793,7 @@ fn reject_unforwardable_conformance_assumption(ctx: &mut CheckingContext<'_>, tr
         ctx.current_module.clone(),
         DiagnosticCode::GenericConstraintUnsatisfied,
         format!(
-            "generic constraint for `{}` has no runtime evidence slot for this branch proof",
+            "generic constraint for `{}` has no transported runtime evidence slot for this assumption",
             trait_ref.declaration.name,
         ),
         range,
@@ -5802,7 +5803,7 @@ fn reject_unforwardable_conformance_assumption(ctx: &mut CheckingContext<'_>, tr
     }
 }
 
-fn derived_contains_proof_condition_assumption(derived: &crate::generic_evidence::DerivedConformanceEvidence) -> bool {
+fn derived_contains_untransported_assumption(derived: &crate::generic_evidence::DerivedConformanceEvidence) -> bool {
     let mut pending = derived
         .nested
         .iter()
@@ -5814,7 +5815,7 @@ fn derived_contains_proof_condition_assumption(derived: &crate::generic_evidence
     while let Some(evidence) = pending.pop() {
         match evidence {
             crate::generic_evidence::GenericConformanceEvidence::Assumed(assumed)
-                if matches!(&assumed.origin, crate::generic_evidence::AssumedConformanceOrigin::ProofCondition { .. }) =>
+                if !assumed.has_direct_runtime_authority() =>
             {
                 return true;
             }

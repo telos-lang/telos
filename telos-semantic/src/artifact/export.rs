@@ -1864,7 +1864,7 @@ impl<'borrow, 'identity> CallableConformanceEvidenceExport<'borrow, 'identity> {
             }
             GenericConformanceEvidence::Assumed(assumed) => {
                 let crate::generic_evidence::AssumedConformanceOrigin::GenericParameter { owner } = &assumed.origin else {
-                    return Err(referential("branch-local proof evidence cannot be exported as callable generic evidence"));
+                    return Err(referential("non-direct assumed proof evidence cannot be exported as callable generic evidence"));
                 };
                 self.push_node(wire::CallableConformanceEvidenceNodeV1::Assumed {
                     key: export_generic_conformance_key(&assumed.key, self.types)?,

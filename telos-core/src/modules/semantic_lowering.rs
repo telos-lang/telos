@@ -11305,6 +11305,11 @@ fn project_derived_antecedent_slots(
                             });
                         }
                         GenericConformanceEvidence::Assumed(assumed) => {
+                            if !assumed.has_direct_runtime_authority() {
+                                return Err(ProjectionError::UnsupportedContextualRealizationEvidence(
+                                    "assumed prerequisite has no direct transport authority",
+                                ));
+                            }
                             antecedent_slots.push(ProjectedAntecedentSlot::Assumed {
                                 slot: *target_slot,
                                 conformance: assumed.key.clone(),
@@ -12055,6 +12060,11 @@ fn project_realization_prerequisite_recipe(
                 for (key, target_slot) in layout.layout().slots.iter().filter(|(key, _)| key.conformance == conformance) {
                     let recipe = match proof {
                         GenericConformanceEvidence::Assumed(assumed) => {
+                            if !assumed.has_direct_runtime_authority() {
+                                return Err(ProjectionError::UnsupportedContextualRealizationEvidence(
+                                    "assumed prerequisite has no direct transport authority",
+                                ));
+                            }
                             let caller_key = GenericEvidenceSlotKey::new(assumed.key.clone(), key.requirement.clone());
                             let caller_slot = caller_evidence.slot_for(&caller_key).ok_or_else(|| {
                                 ProjectionError::GenericEvidenceLayout(format!("realization prerequisite has no caller slot: {caller_key:?}"))
@@ -12691,6 +12701,34 @@ mod tests {
                 requirement: requirement.clone(),
                 selector: requirement.selector.clone(),
             }
+        );
+
+        // Even a matching implied proposition/requirement must not be
+        // lowered through the legacy direct-slot forwarding route.
+        use telos_semantic::generic_evidence::{HeaderAssumptionSource, HeaderConformanceCoordinate};
+        let implied = GenericConformanceKey::new(TypeTerm::Canonical(TypeId::DUMMY), trait_ref.clone());
+        let header_source = GenericConformanceKey::new(
+            TypeTerm::Canonical(TypeId::DUMMY),
+            TraitRef::new(DeclarationId::new(module.clone(), "HeaderSource".into()), Box::<[TypeId]>::default()),
+        );
+        let header_nested = [
+            NestedGenericEvidence::Conformance(GenericConformanceEvidence::Assumed(AssumedConformanceEvidence {
+                key: implied.clone(),
+                origin: AssumedConformanceOrigin::Header {
+                    coordinate: Arc::new(HeaderConformanceCoordinate {
+                        source: header_source, constraint_index: 1, instantiated: implied,
+                    }),
+                    source: HeaderAssumptionSource::GenericParameter {
+                        owner: TypeParameterOwner::Declaration(owner.clone()),
+                    },
+                },
+            })),
+            NestedGenericEvidence::Equivalent,
+            NestedGenericEvidence::Subtype,
+        ];
+        assert_eq!(
+            project_derived_antecedent_slots(&constraints, &header_nested, &evidence_layout_for(requirement.clone(), trait_ref.clone())),
+            Err(ProjectionError::UnsupportedContextualRealizationEvidence("assumed prerequisite has no direct transport authority")),
         );
 
         let wrong_trait_ref = TraitRef::new(DeclarationId::new(module, "OtherTrait".into()), Box::<[TypeId]>::default());

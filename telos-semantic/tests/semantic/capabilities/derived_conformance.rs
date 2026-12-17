@@ -549,7 +549,18 @@ class Inspector {
     .with_derived_rules(Some(&fixture.analysis.snapshot.derived_conformance_rules));
 
     let proof = telos_semantic::generic_evidence::prove_conformance_with_context(&key, &mut context);
-    assert!(proof.is_proven(), "expected assumed Stream to entail Iter |= Stepper, got: {:?}", proof);
+    use telos_semantic::generic_evidence::{AssumedConformanceOrigin, GenericConformanceEvidence, GenericConformanceProof, HeaderAssumptionSource};
+    let GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(assumed)) = proof else {
+        panic!("expected assumed Stream to entail cursor |= Stepper, got: {proof:?}");
+    };
+    assert_eq!(assumed.key, key);
+    let AssumedConformanceOrigin::Header { coordinate: published, source } = &assumed.origin else {
+        panic!("header proof must not erase its source path");
+    };
+    assert_eq!(published.as_ref(), &coordinate.header);
+    assert_eq!(source, &HeaderAssumptionSource::GenericParameter { owner: generics.owner.clone() });
+    assert!(!assumed.has_direct_runtime_authority());
+    assert!(assumed.branch_dependency().is_none());
 }
 
 #[test]

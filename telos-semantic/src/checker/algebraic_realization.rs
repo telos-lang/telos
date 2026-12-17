@@ -769,7 +769,7 @@ fn resolve_capability(
     ctx.record_exact_conformance_query_dependency(&conformance_key, &proof);
     let selection = match proof {
         GenericConformanceProof::Proven(evidence @ (GenericConformanceEvidence::Exact(_) | GenericConformanceEvidence::Derived(_))) => {
-            if evidence_contains_proof_condition_assumption(&evidence) {
+            if evidence_contains_untransported_assumption(&evidence) {
                 return None;
             }
             let selected = crate::trait_dispatch::selection_from_proven_requirement(evidence, subject, requirement, ctx.store)?;
@@ -781,7 +781,7 @@ fn resolve_capability(
             selection
         }
         GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(evidence)) => {
-            if matches!(&evidence.origin, crate::generic_evidence::AssumedConformanceOrigin::ProofCondition { .. }) {
+            if !evidence.has_direct_runtime_authority() {
                 return None;
             }
             if evidence.key.subject != TypeTerm::Canonical(subject) || evidence.key.trait_ref != trait_ref {
@@ -801,12 +801,12 @@ fn resolve_capability(
     Some(selection)
 }
 
-fn evidence_contains_proof_condition_assumption(evidence: &GenericConformanceEvidence) -> bool {
+fn evidence_contains_untransported_assumption(evidence: &GenericConformanceEvidence) -> bool {
     let mut pending = vec![evidence];
     while let Some(evidence) = pending.pop() {
         match evidence {
             GenericConformanceEvidence::Assumed(assumed)
-                if matches!(&assumed.origin, crate::generic_evidence::AssumedConformanceOrigin::ProofCondition { .. }) =>
+                if !assumed.has_direct_runtime_authority() =>
             {
                 return true;
             }

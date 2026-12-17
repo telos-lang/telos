@@ -1084,7 +1084,10 @@ fn resolve_runtime_conformance_environment_impl(
         let (selection, bindings) = match evidence {
             GenericConformanceEvidence::Exact(exact) => (exact.requirements.get(&key.requirement), &exact.impl_environment.bindings),
             GenericConformanceEvidence::Derived(derived) => (derived.requirements().get(&key.requirement), derived.impl_bindings.bindings()),
-            GenericConformanceEvidence::Assumed(_) => {
+            GenericConformanceEvidence::Assumed(assumed) => {
+                if !assumed.has_direct_runtime_authority() {
+                    return Err(RuntimeError::Message(format!("{context_label}: assumed conformance lacks direct runtime transport authority")).into());
+                }
                 // Assumed conformance can only reuse a pre-existing polymorphic slot from enclosing caller or constructor.
                 if let Some(slot) = caller_conformance_slots.iter().chain(receiver_evidence_slots.iter()).flatten().next() {
                     return Ok(SlotNode::Ready(slot.clone()));

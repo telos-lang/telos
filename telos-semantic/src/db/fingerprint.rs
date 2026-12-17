@@ -1526,6 +1526,13 @@ pub(crate) fn hash_generic_conformance_evidence(
                     "proof-condition".hash(hasher);
                     expression.hash(hasher);
                 }
+                crate::generic_evidence::AssumedConformanceOrigin::Header { coordinate, source } => {
+                    "header-implication".hash(hasher);
+                    identity.generic_conformance_key(&coordinate.source).hash(hasher);
+                    coordinate.constraint_index.hash(hasher);
+                    identity.generic_conformance_key(&coordinate.instantiated).hash(hasher);
+                    source.hash(hasher);
+                }
             }
         }
         crate::generic_evidence::GenericConformanceEvidence::Derived(derived) => {

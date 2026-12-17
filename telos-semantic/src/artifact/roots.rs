@@ -1099,7 +1099,14 @@ impl<'borrow, 'identity> Roots<'borrow, 'identity> {
                 }
                 Ok(())
             }
-            GenericConformanceEvidence::Assumed(evidence) => self.generic_conformance_key(&evidence.key),
+            GenericConformanceEvidence::Assumed(evidence) => {
+                self.generic_conformance_key(&evidence.key)?;
+                if let crate::generic_evidence::AssumedConformanceOrigin::Header { coordinate, .. } = &evidence.origin {
+                    self.generic_conformance_key(&coordinate.source)?;
+                    self.generic_conformance_key(&coordinate.instantiated)?;
+                }
+                Ok(())
+            }
             GenericConformanceEvidence::Derived(evidence) => {
                 match &evidence.origin {
                     DerivedConformanceOrigin::ConditionalSource { exact_source } => {

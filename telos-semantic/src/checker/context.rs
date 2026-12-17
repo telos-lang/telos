@@ -5896,8 +5896,12 @@ impl<'a> CheckingContext<'a> {
     ) {
         use crate::generic_evidence::{GenericConformanceEvidence, GenericConformanceProof};
         if let GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(assumed)) = proof {
-            if matches!(&assumed.origin, crate::generic_evidence::AssumedConformanceOrigin::ProofCondition { .. }) {
-                self.record_proof_dependency(crate::proof_fact::ProofFact::Conforms { key: assumed.key.clone() });
+            if let Some(key) = assumed.branch_dependency() {
+                self.record_proof_dependency(crate::proof_fact::ProofFact::Conforms { key: key.clone() });
+            }
+            if let crate::generic_evidence::AssumedConformanceOrigin::Header { coordinate, .. } = &assumed.origin {
+                self.record_semantic_dependency(SemanticDependency::TraitSurface(coordinate.source.trait_ref.declaration.clone()));
+                self.record_semantic_dependency(SemanticDependency::TraitSurface(coordinate.instantiated.trait_ref.declaration.clone()));
             }
         }
         let context_sensitive = matches!(

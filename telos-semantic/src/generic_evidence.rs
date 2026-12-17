@@ -36,6 +36,19 @@ pub enum AssumedConformanceOrigin {
     GenericParameter { owner: TypeParameterOwner },
     /// A proof predicate supplies the assumption only within its flow region.
     ProofCondition { expression: crate::identity::ExpressionId },
+    /// A one-hop header implication, not a direct witness for the source.
+    /// Kept in source proof products until portable transport is implemented.
+    Header {
+        coordinate: Arc<HeaderConformanceCoordinate>,
+        source: HeaderAssumptionSource,
+    },
+}
+
+/// Nonrecursive provenance of the lexical assumption used by a header proof.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub enum HeaderAssumptionSource {
+    GenericParameter { owner: TypeParameterOwner },
+    ProofCondition { expression: crate::identity::ExpressionId },
 }
 
 /// Lexical assumption of conformance and its source.
@@ -44,6 +57,25 @@ pub struct AssumedConformanceEvidence {
     pub key: GenericConformanceKey,
     /// The declaration contract or branch condition supplying this assumption.
     pub origin: AssumedConformanceOrigin,
+}
+
+impl AssumedConformanceEvidence {
+    /// Existing direct-slot consumers must not erase header provenance.
+    pub fn has_direct_runtime_authority(&self) -> bool {
+        matches!(self.origin, AssumedConformanceOrigin::GenericParameter { .. })
+    }
+
+    /// A branch-supplied header proof depends on the original branch fact,
+    /// not on a new flow fact for the implied proposition.
+    pub fn branch_dependency(&self) -> Option<&GenericConformanceKey> {
+        match &self.origin {
+            AssumedConformanceOrigin::ProofCondition { .. } => Some(&self.key),
+            AssumedConformanceOrigin::Header {
+                coordinate, source: HeaderAssumptionSource::ProofCondition { .. },
+            } => Some(&coordinate.source),
+            _ => None,
+        }
+    }
 }
 
 /// Proven generic obligation evidence across constraint forms.
@@ -1689,11 +1721,24 @@ pub(crate) enum LexicalConformanceImplication {
 }
 
 impl LexicalConformanceImplication {
-    /// Compatibility projection for proposition-only proof consumers. This is
-    /// NOT a conversion to an executable witness for the implied proposition.
-    fn into_source(self) -> AssumedConformanceEvidence {
+    /// Publish the exact implied proposition without inventing direct
+    /// executable authority. Direct and supertrait behavior is unchanged.
+    fn into_assumed(self) -> Result<AssumedConformanceEvidence, GenericConformanceProof> {
         match self {
-            Self::Direct { source } | Self::Supertrait { source, .. } | Self::Header { source, .. } => source,
+            Self::Direct { source } | Self::Supertrait { source, .. } => Ok(source),
+            Self::Header { source, coordinate } => {
+                let source = match source.origin {
+                    AssumedConformanceOrigin::GenericParameter { owner } => HeaderAssumptionSource::GenericParameter { owner },
+                    AssumedConformanceOrigin::ProofCondition { expression } => HeaderAssumptionSource::ProofCondition { expression },
+                    AssumedConformanceOrigin::Header { .. } => return Err(GenericConformanceProof::InternalFailure(
+                        "header implication source must be a direct lexical assumption".into(),
+                    )),
+                };
+                Ok(AssumedConformanceEvidence {
+                    key: coordinate.instantiated.clone(),
+                    origin: AssumedConformanceOrigin::Header { coordinate: Arc::new(coordinate), source },
+                })
+            }
         }
     }
 }
@@ -1862,10 +1907,10 @@ fn lexical_header_equivalence(
 
 fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut ConformanceProofContext) -> GenericConformanceProof {
     let lexical_block = match lexical_conformance_implication(key, context) {
-        // Preserve existing proposition-only proof behavior while the executable
-        // witness transport is reconciled. Do not invent a lexical slot for a
-        // header implication's distinct subject.
-        Ok(Some(implication)) => return GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(implication.into_source())),
+        Ok(Some(implication)) => return match implication.into_assumed() {
+            Ok(evidence) => GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(evidence)),
+            Err(terminal) => terminal,
+        },
         Ok(None) => None,
         Err(GenericConformanceProof::Blocked(reason)) => Some(reason),
         Err(stop) => return stop,
@@ -2990,6 +3035,61 @@ mod refinement_tests {
         assert_eq!(run(&goal, QueryBudget::default(), cancelled).0, Err(GenericConformanceProof::Cancelled));
         assert_eq!(env.layout(), &layout);
         assert!(env.assumed_conformance(&goal).is_none());
+
+        // The public proof product, including memo hits, retains the exact
+        // header path, rather than returning the originating Stream bound.
+        let expected_coordinate = HeaderConformanceCoordinate {
+            source: source_key.clone(), constraint_index: 1, instantiated: goal.clone(),
+        };
+        let mut context = ConformanceProofContext::new(Some(&env), None, None, Some(&surfaces), None, None, Some(&mut store));
+        let proof = prove_conformance_with_context(&goal, &mut context);
+        assert_eq!(prove_conformance_with_context(&goal, &mut context), proof);
+        let GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(published)) = proof else {
+            panic!("expected published header assumption");
+        };
+        assert_eq!(published.key, goal);
+        assert_eq!(published.origin, AssumedConformanceOrigin::Header {
+            coordinate: Arc::new(expected_coordinate.clone()),
+            source: HeaderAssumptionSource::GenericParameter {
+                owner: TypeParameterOwner::Declaration(declaration("HeaderScope")),
+            },
+        });
+        assert!(!published.has_direct_runtime_authority());
+        assert!(published.branch_dependency().is_none());
+        assert_eq!(GenericConformanceEvidence::Assumed(published.clone()).key(), goal);
+        let fingerprint = |assumed| crate::db::fingerprint::generic_conformance_evidence_fingerprint(
+            &GenericConformanceEvidence::Assumed(assumed), &store,
+        );
+        let forged = AssumedConformanceEvidence {
+            key: goal.clone(),
+            origin: AssumedConformanceOrigin::Header {
+                coordinate: Arc::new(HeaderConformanceCoordinate { constraint_index: 0, ..expected_coordinate.clone() }),
+                source: HeaderAssumptionSource::GenericParameter {
+                    owner: TypeParameterOwner::Declaration(declaration("HeaderScope")),
+                },
+            },
+        };
+        assert_ne!(fingerprint(published.clone()), fingerprint(forged));
+        assert_ne!(fingerprint(published), fingerprint(source.clone()));
+
+        // Branch-supplied implications retain the original fact dependency,
+        // and never become declaration-transported witnesses.
+        let expression = proof_expression(17);
+        let mut facts = crate::proof_fact::ProofFactSet::new();
+        facts.insert_positive(crate::proof_fact::ProofFact::Conforms { key: source_key.clone() }, expression);
+        let flow = GenericEvidenceEnvironment::empty().with_branch_assumptions(&facts);
+        let mut context = ConformanceProofContext::new(Some(&flow), None, None, Some(&surfaces), None, None, Some(&mut store));
+        let GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(branch)) = prove_conformance_with_context(&goal, &mut context) else {
+            panic!("expected branch header proof");
+        };
+        assert_eq!(branch.key, goal);
+        assert_eq!(branch.origin, AssumedConformanceOrigin::Header {
+            coordinate: Arc::new(expected_coordinate),
+            source: HeaderAssumptionSource::ProofCondition { expression },
+        });
+        assert_eq!(branch.branch_dependency(), Some(&source_key));
+        assert!(!branch.has_direct_runtime_authority());
+        assert!(flow.layout().is_empty());
     }
 
     #[test]

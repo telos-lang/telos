@@ -2028,6 +2028,9 @@ fn clone_generic_conformance_evidence_with_allocation_budget(
                 crate::generic_evidence::AssumedConformanceOrigin::ProofCondition { expression } => {
                     crate::generic_evidence::AssumedConformanceOrigin::ProofCondition { expression: *expression }
                 }
+                crate::generic_evidence::AssumedConformanceOrigin::Header { .. } => {
+                    return Err(referential("header-implied evidence has no portable transport representation"));
+                }
             },
         }),
         GenericConformanceEvidence::Derived(evidence) => GenericConformanceEvidence::Derived(Arc::clone(evidence)),

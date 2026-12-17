@@ -7321,6 +7321,9 @@ pub fn check_impl_domain_applicability_with_proofs_with_control(
                 crate::checker::analysis::GenericCallConformanceSource::Exact { evidence }
             }
             crate::generic_evidence::GenericConformanceProof::Proven(crate::generic_evidence::GenericConformanceEvidence::Assumed(assumed)) => {
+                if !assumed.has_direct_runtime_authority() {
+                    return ImplApplicabilityResult::Blocked(BlockReason::SuppressedDependency);
+                }
                 crate::checker::analysis::GenericCallConformanceSource::Forwarded {
                     caller_conformance: assumed.key,
                 }

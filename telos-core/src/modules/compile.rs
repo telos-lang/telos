@@ -400,6 +400,9 @@ impl CallProofProjection<'_> {
             }
             GenericConformanceEvidence::Derived(derived) => (derived.requirements().get(&key.requirement), derived.impl_bindings.bindings()),
             GenericConformanceEvidence::Assumed(assumed) => {
+                if !assumed.has_direct_runtime_authority() {
+                    return Err(ProgramCompileError::GenericEvidenceLayout("assumed nested conformance has no direct transport authority".into()));
+                }
                 let caller_key = GenericEvidenceSlotKey::new(assumed.key.clone(), key.requirement.clone());
                 let slot =
                     super::semantic_lowering::caller_evidence_slot_for(self.caller_evidence, self.caller, &caller_key, self.snapshot).ok_or_else(|| {
@@ -4996,20 +4999,21 @@ fn evidenced_selection_binding(
     use telos_semantic::checker::analysis::{GenericCallConformanceBinding, GenericCallConformanceSource};
     use telos_semantic::generic_evidence::{GenericConformanceEvidence, NestedGenericEvidence};
     use telos_semantic::types::parameter::TypeTerm;
-    let evidence_to_source = |proof: &GenericConformanceEvidence| match proof {
+    let evidence_to_source = |proof: &GenericConformanceEvidence| Some(match proof {
         GenericConformanceEvidence::Exact(evidence) => GenericCallConformanceSource::Exact { evidence: evidence.clone() },
         GenericConformanceEvidence::Derived(evidence) => GenericCallConformanceSource::Derived { evidence: evidence.clone() },
         GenericConformanceEvidence::CompilerDerived(evidence) => GenericCallConformanceSource::CompilerDerived { evidence: evidence.clone() },
-        GenericConformanceEvidence::Assumed(assumed) => GenericCallConformanceSource::Forwarded {
+        GenericConformanceEvidence::Assumed(assumed) if assumed.has_direct_runtime_authority() => GenericCallConformanceSource::Forwarded {
             caller_conformance: assumed.key.clone(),
         },
-    };
+        GenericConformanceEvidence::Assumed(_) => return None,
+    });
     if matches!(&wanted.subject, TypeTerm::SelfType(term) if term.owner == selection.exact_trait_ref.declaration)
         && wanted.trait_ref == selection.exact_trait_ref
     {
         return Some(GenericCallConformanceBinding {
             callee_conformance: wanted.clone(),
-            source: evidence_to_source(&selection.evidence),
+            source: evidence_to_source(&selection.evidence)?,
         });
     }
     let GenericConformanceEvidence::Derived(derived) = &selection.evidence else {
@@ -5024,7 +5028,7 @@ fn evidenced_selection_binding(
         }
         Some(GenericCallConformanceBinding {
             callee_conformance: wanted.clone(),
-            source: evidence_to_source(proof),
+            source: evidence_to_source(proof)?,
         })
     })
 }

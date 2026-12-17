@@ -119,7 +119,7 @@ fn evidence_requires_missing_runtime_slot(evidence: &GenericConformanceEvidence)
     while let Some(evidence) = pending.pop() {
         match evidence {
             GenericConformanceEvidence::Assumed(assumed)
-                if matches!(&assumed.origin, crate::generic_evidence::AssumedConformanceOrigin::ProofCondition { .. }) =>
+                if !assumed.has_direct_runtime_authority() =>
             {
                 return true;
             }
