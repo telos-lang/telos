@@ -400,6 +400,15 @@ impl TupleFlow {
         let Some(source) = image.source_maps.get(prototype.source.0 as usize) else { return false; };
         if source.module != to_stable_module(body.callable.module()) { return false; }
         match prototype.code.get(producer) {
+            // The compiler lowers CurrentModule in a module function to
+            // the hidden receiver slot, not a global lookup. Only the
+            // direct lexical callable activation may supply this fact.
+            // The installation pass separately authenticates that root.
+            Some(Op::GetLocal { operand0: 0 }) => target.module() == body.callable.module()
+                && body.callable.is_module_function()
+                && matches!(&prototype.owner, PrototypeOwnerV1::Callable { callable } if callable == &body.stable)
+                && self.states.get(producer).and_then(|state| state.as_ref())
+                    .and_then(|state| state.values.first()) == Some(&Exact(Origin::Receiver)),
             Some(Op::GetGlobal { operand0 }) => target.module() == body.callable.module()
                 && local_symbol(prototype, image, *operand0) == Some("__module__"),
             Some(Op::GetLinked { operand0 }) => image.modules.iter()
@@ -566,7 +575,11 @@ impl TupleFlow {
                 {
                     return Err(fail(0, "unproved Tuple activation"));
                 }
-                entry[0] = Exact(Origin::Receiver);
+                // A captured receiver cell may be changed through an alias.
+                // Do not grant checked pack receiver authority to that cell.
+                if !captured_slots.contains(&0) {
+                    entry[0] = Exact(Origin::Receiver);
+                }
                 for binding in analysis.bindings.values() {
                     if binding.mutable {
                         continue;
@@ -830,6 +843,14 @@ impl TupleFlow {
                 Op::GetLocal { operand0 } | Op::GetLocalChecked { operand0, .. } => {
                     let slot = state.values.get(usize::from(operand0));
                     match (expression(ip).and_then(|e| e.binding_read), slot) {
+                        (None, Some(Exact(Origin::Receiver))) if operand0 == 0
+                            && prototype.has_checked_pack_call_environments()
+                            && matches!(prototype.code[ip], Op::GetLocal { .. })
+                            && matches!(prototype.owner, PrototypeOwnerV1::Callable { .. })
+                            && analysis.callable.is_module_function() =>
+                        {
+                            Some(Exact(Origin::Produced(ip)))
+                        }
                         (None, Some(Exact(Origin::ScratchValue(producer)))) if prototype.has_checked_pack_call_environments() =>
                             Some(Exact(Origin::Produced(*producer))),
                         (Some(id), Some(Exact(Origin::Binding(actual)))) if id == *actual => Some(Exact(Origin::Produced(ip))),

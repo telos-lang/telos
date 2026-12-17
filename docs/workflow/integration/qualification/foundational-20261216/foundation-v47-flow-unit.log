@@ -1,0 +1,15 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-producer-fingerprint)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 35.48s
+     Running unittests src/lib.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/telos_core-6f7bb476cf206c7e)
+
+running 7 tests
+test artifact::validate::tests::stable_tuple_checked_pack_attachment_and_producer_census ... ok
+test artifact::validate::tests::stable_tuple_checked_pack_canonical_provider_flow ... ok
+test artifact::validate::tests::stable_tuple_checked_pack_composed_range_projection ... ok
+test artifact::validate::tests::stable_tuple_checked_pack_exact_literal_and_lane_projection ... ok
+test artifact::validate::tests::stable_tuple_checked_pack_exact_primitive_literal_payloads ... ok
+test artifact::validate::tests::stable_tuple_checked_pack_hidden_module_receiver_flow ... ok
+test artifact::validate::tests::stable_tuple_checked_pack_immutable_local_alias ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 771 filtered out; finished in 30.12s

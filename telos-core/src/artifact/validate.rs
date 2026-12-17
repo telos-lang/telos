@@ -1842,7 +1842,8 @@ fn validate_tuple_at_installations(
     activations: &[Option<PrototypeActivationProvenance>],
 ) -> Result<(), ExecutableValidationError> {
     for (index, prototype) in image.prototypes.iter().enumerate() {
-        if !prototype.send_sites.iter().any(|site| site.tuple_at.is_some() || site.actual_scalar_arguments.is_some())
+        if !prototype.has_checked_pack_call_environments()
+            && !prototype.send_sites.iter().any(|site| site.tuple_at.is_some() || site.actual_scalar_arguments.is_some())
             && !prototype.code.iter().any(|op| matches!(op, PortableInstructionV1::GetTupleSlot { .. }))
         {
             continue;
@@ -13225,22 +13226,27 @@ class Compare {
 
     #[test]
     fn stable_tuple_checked_pack_attachment_and_producer_census() {
-        run_checked_pack_attachment_census(false, false);
+        run_checked_pack_attachment_census(false, false, false);
     }
 
     /// Exercise P7 directly: V47's portable image codec deliberately still
     /// rejects cross-module call environments until a schema is coordinated.
     #[test]
     fn stable_tuple_checked_pack_canonical_provider_flow() {
-        run_checked_pack_attachment_census(true, false);
+        run_checked_pack_attachment_census(true, false, false);
     }
 
     #[test]
     fn stable_tuple_checked_pack_immutable_local_alias() {
-        run_checked_pack_attachment_census(false, true);
+        run_checked_pack_attachment_census(false, true, false);
     }
 
-    fn run_checked_pack_attachment_census(cross_module: bool, local_alias: bool) {
+    #[test]
+    fn stable_tuple_checked_pack_hidden_module_receiver_flow() {
+        run_checked_pack_attachment_census(false, false, true);
+    }
+
+    fn run_checked_pack_attachment_census(cross_module: bool, local_alias: bool, module_root: bool) {
         use telos_compiler_artifact::executable::instruction::{PortableInstructionV1 as I, PortableAccessV1, PortableSendKindV1};
         use telos_compiler_artifact::executable::compatibility::ExecutableCompatibilityV1;
         use telos_compiler_artifact::executable::module::{PortableLinkedReadV1, PortableModuleV1, PortableSourceMapV1};
@@ -13268,6 +13274,13 @@ class Probe {
     }
 }
 "# });
+        let source: Arc<str> = if module_root {
+            Arc::from(source.replace("class Probe {
+    Self.run", "fn run").replace("    }
+}
+", "}
+"))
+        } else { source };
         let source: Arc<str> = if local_alias {
             Arc::from(source.replace("return complete(*p, **l)", "let saved = p\n        return complete(*saved, **l)"))
         } else { source };
@@ -13320,7 +13333,7 @@ class Probe {
         image.constants = vec![ConstantRecipeV1::Symbol { text: "__module__".into() }, ConstantRecipeV1::Symbol { text: "complete".into() }];
         let mut code = vec![
             I::ReserveScratchLocal { operand0: 4 },  // 0 receiver
-            if cross_module { I::GetLinked { operand0: 0 } } else { I::GetGlobal { operand0: 0 } },
+            if cross_module { I::GetLinked { operand0: 0 } } else if module_root { I::GetLocal { operand0: 0 } } else { I::GetGlobal { operand0: 0 } },
             I::SetLocal { operand0: 4 },
             I::Pop {},
             I::ReserveScratchLocal { operand0: 5 },  // 4 builder
@@ -13413,6 +13426,26 @@ class Probe {
             let mut legacy = image.clone();
             legacy.compatibility = ExecutableCompatibilityV1::current_v47(CompilationProfileV1::Debug, &[], &[]).unwrap();
             assert!(validate_checked_pack_call_environments(&legacy, &snapshot).is_err(), "V47 must reject foreign provider even in independent P7 validation");
+        }
+        if module_root {
+            let mut changed = image.clone();
+            changed.prototypes[0].code[1] = I::GetLocal { operand0: 2 };
+            assert!(validate_checked_pack_call_environments(&changed, &snapshot).is_err(), "nonreceiver frame slot admitted");
+            let mut changed = image.clone();
+            // A hidden module read may not double as a checked formal read.
+            changed.prototypes[0].code[9] = I::GetLocal { operand0: 0 };
+            assert!(validate_checked_pack_call_environments(&changed, &snapshot).is_err(), "module receiver admitted as formal producer");
+            let mut changed = image.clone();
+            let prototype = &mut changed.prototypes[0];
+            let span = prototype.spans[0].clone();
+            prototype.code.splice(0..0, [I::GetLocal { operand0: 2 }, I::SetLocal { operand0: 0 }, I::Pop {}]);
+            prototype.spans.splice(0..0, [span.clone(), span.clone(), span]);
+            prototype.resolved_call_environments[0].instruction += 3;
+            assert!(validate_checked_pack_call_environments(&changed, &snapshot).is_err(), "overwritten module receiver admitted");
+        } else {
+            let mut changed = image.clone();
+            changed.prototypes[0].code[1] = I::GetLocal { operand0: 0 };
+            assert!(validate_checked_pack_call_environments(&changed, &snapshot).is_err(), "nonprovider receiver slot admitted");
         }
         if local_alias {
             for mutation in 0..4 {
