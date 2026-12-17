@@ -1191,6 +1191,30 @@ fn normalize_source_signature_in_store(
         }
     }
     normalize_fact(store, &mut signature.declared_return);
+    // A source witness's method bounds belong to the same staged associated
+    // binding authority as its parameter and return facts. In particular,
+    // an equality against Self::Item must retain the actual implementation
+    // item binding inside the generic body. Preserve clause order, binders
+    // and source shapes; do not consult global conformance candidates.
+    if let Some(generics) = &mut signature.generics {
+        for constraint in &mut generics.constraints {
+            let mut budget = QueryBudget::default();
+            let cancel = CancellationToken::new();
+            let mut normalization = crate::types::ProjectionNormalizationContext::new(
+                crate::types::ProjectionNormalizationMode::SourceConformance {
+                    trait_ref,
+                    target: target_head,
+                    plan,
+                },
+                &mut budget,
+                &cancel,
+            );
+            // Commit a whole clause or keep its original symbolic contract.
+            if let Ok(normalized) = normalize_exact_trait_contract_constraint(store, constraint.clone(), &mut normalization) {
+                *constraint = normalized;
+            }
+        }
+    }
     if let Some(inferred_return) = &mut signature.inferred_return {
         *inferred_return = inferred_return.map_type(|ty| {
             let mut budget = QueryBudget::default();

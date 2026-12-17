@@ -1062,3 +1062,59 @@ class Sink<T> {
     assert_eq!(arguments[0].as_type_id(), Some(expected));
     assert!(matches!(fixture.expression(read, "cursor.next").trait_dispatch, Some(telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(_))));
 }
+
+/// Source conformance contracts must specialize their own associated item
+/// in method constraints, not only in value parameter and result types.
+#[test]
+fn source_conformance_method_constraint_reduces_implementation_item() {
+    use telos_semantic::identity::CallableOwnerId;
+    let fixture = Fixture::new(r#"
+trait Stepper {
+    type Item
+    next -> Option<Self::Item>
+}
+trait Stream where Self::Cursor |= Stepper, <Self::Cursor as Stepper>::Item == Self::Item {
+    type Item
+    type Cursor
+}
+trait Collector {
+    type Item
+    Self.read<S>(_ cursor: <S as Stream>::Cursor) -> Option<Self::Item>
+        where S |= Stream, <S as Stream>::Cursor |= Stepper, <S as Stream>::Item == Self::Item
+}
+class Sink<T> {}
+impl<T> Collector for Sink<T> {
+    type Item = T
+    Self.read<S>(_ cursor: <S as Stream>::Cursor) -> Option<T>
+        where S |= Stream, <S as Stream>::Cursor |= Stepper, <S as Stream>::Item == Self::Item
+    {
+        cursor.next
+    }
+}
+"#);
+    fixture.assert_no_error_diagnostics();
+    let snapshot = &fixture.analysis.snapshot;
+    let (callable, signature) = snapshot.callable_signatures.iter()
+        .find(|(id, _)| matches!(id.owner, CallableOwnerId::Conformance(_)) && id.selector.encode() == "read(_)")
+        .expect("source conformance method");
+    let generics = signature.generics.as_ref().expect("method generic contract");
+    let (left, right) = generics.constraints.iter().find_map(|constraint| match constraint {
+        GenericConstraint::Equivalent { left: TypeTerm::Canonical(left), right: TypeTerm::Canonical(right) } => Some((*left, *right)),
+        _ => None,
+    }).expect("item equality");
+    let (parameter, item) = match (snapshot.store.get(left), snapshot.store.get(right)) {
+        (TypeData::Parameter(_), TypeData::AssociatedProjection(_)) => (left, right),
+        (TypeData::AssociatedProjection(_), TypeData::Parameter(_)) => (right, left),
+        _ => panic!("implementation item binding was not reduced: {} == {}", snapshot.store.format_type(left), snapshot.store.format_type(right)),
+    };
+    assert_eq!(snapshot.store.format_type(parameter), "T");
+    assert!(matches!(snapshot.store.get(item), TypeData::AssociatedProjection(projection) if projection.trait_ref.declaration == fixture.decl("Stream")));
+    let body = snapshot.callable_analyses.get(callable).expect("checked method");
+    let next = body.expressions.values().find(|expression| matches!(expression.trait_dispatch.as_ref(), Some(telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(selection)) if selection.requirement.selector.encode() == "next")).expect("direct cursor witness");
+    assert_eq!(snapshot.store.format_type(next.knowledge.ty().expect("next result")), "Option<T>");
+    assert!(body.expressions.values().all(|expression| expression.contextual_realization.is_none()));
+    assert!(!body.semantic_dependencies.iter().any(|dependency| matches!(
+        dependency, telos_semantic::checker::analysis::SemanticDependency::GenericConformance(key)
+            if key.trait_ref.declaration.name.as_ref() == "EmbedReal"
+    )), "declared item equality must not request scalar realization");
+}

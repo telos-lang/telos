@@ -1,0 +1,25 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-producer-fingerprint)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-semantic)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 1m 10s
+     Running tests/core/mod.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/core-ce8f5ba42a838fa7)
+
+running 1 test
+test modules_canonical_artifact::canonical_universe_source_has_no_blocking_diagnostics ... SOURCE_CONSTRAINT <I as Iterate>::0 == <MutSet<T> as Collect>::0 -> <I as Iterate>::0 == T
+SOURCE_CONSTRAINT <I as Iterate>::0 == T -> <I as Iterate>::0 == T
+SOURCE_CONSTRAINT_DEPENDENCY_BLOCK CallableId { owner: Declaration(DeclarationId { module: ModuleId { project: Universe, path: functional.folds }, name: "Folds" }), selector: Selector { base: Named("foldMap"), kind: Method, slots: [Positional, Label("using")] }, side: Class, local: CallableLocalId(0) } GenericConformance(GenericConformanceKey { subject: Canonical(TypeId(1900)), trait_ref: TraitRef { declaration: DeclarationId { module: ModuleId { project: Universe, path: numeric.algebra }, name: "EmbedReal" }, arguments: [] } }) UnknownType(InferenceBlocked)
+SOURCE_CONSTRAINT_DEPENDENCY_SUBJECT <I as Iterate>::0 AssociatedProjection(AssociatedTypeProjection { subject: TypeId(1898), trait_ref: TraitRef { declaration: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, arguments: [] }, requirement: AssociatedTypeRequirementId { owner: DeclarationId { module: ModuleId { project: Universe, path: iteration.iterate }, name: "Iterate" }, index: 0 } })
+
+thread 'modules_canonical_artifact::canonical_universe_source_has_no_blocking_diagnostics' (2181855) panicked at telos-core/tests/core/modules/canonical_artifact.rs:1313:51:
+canonical source semantic image: SemanticUpdate(Blocked(UnknownType(InferenceBlocked)))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    modules_canonical_artifact::canonical_universe_source_has_no_blocking_diagnostics
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1520 filtered out; finished in 8.34s
+
+error: test failed, to rerun pass `-p telos-core --test core`

@@ -1,0 +1,45 @@
+    Blocking waiting for file lock on build directory
+    Finished `test` profile [unoptimized] target(s) in 1m 02s
+     Running tests/semantic.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/semantic-72f7307cefbaa030)
+
+running 24 tests
+test semantic::capabilities::generic_associated_constraints::associated_projection_identity_keeps_generic_trait_arguments_with_method_binders ... ok
+test semantic::capabilities::generic_associated_constraints::associated_specialization_elaborates_to_conforms_and_equivalent ... FAILED
+test semantic::capabilities::generic_associated_constraints::call_result_reduces_projections_nested_in_tuple ... ok
+test semantic::capabilities::generic_associated_constraints::canonical_complete_pack_subject_roundtrips_only_congruent_lanes ... ok
+test semantic::capabilities::generic_associated_constraints::canonical_equality_orientation_is_symmetric ... ok
+test semantic::capabilities::generic_associated_constraints::chain_constructor_equality_without_caller_evidence_is_rejected ... ok
+test semantic::capabilities::generic_associated_constraints::contextual_projection_in_method_signature_forms_with_generic_evidence ... ok
+test semantic::capabilities::generic_associated_constraints::deferred_projection_with_generic_substitution_normalizes_to_symbolic ... ok
+test semantic::capabilities::generic_associated_constraints::exact_associated_binding_survives_a_concrete_generic_conformance_assumption ... ok
+test semantic::capabilities::generic_associated_constraints::explicit_cursor_witness_reduces_header_item_equality_inside_option ... ok
+test semantic::capabilities::generic_associated_constraints::generic_evidence_environment_tracks_equivalences_and_refinements ... ok
+test semantic::capabilities::generic_associated_constraints::generic_iterator_chain_uses_distinct_argument_bindings_with_lexical_equality ... ok
+test semantic::capabilities::generic_associated_constraints::infer_generic_method_call_with_associated_specialization ... ok
+test semantic::capabilities::generic_associated_constraints::match_impl_domain_head_matches_tuple_and_unit_against_tuple_from_packs ... ok
+test semantic::capabilities::generic_associated_constraints::matching_associated_equality_proves_generic_constructor_call ... ok
+test semantic::capabilities::generic_associated_constraints::owner_and_method_evidence_compose_for_projection ... ok
+test semantic::capabilities::generic_associated_constraints::projection_equality_is_non_injective_for_type_member_projections ... ok
+test semantic::capabilities::generic_associated_constraints::projection_in_parameter_participates_in_inference ... ok
+test semantic::capabilities::generic_associated_constraints::source_conformance_method_constraint_reduces_implementation_item ... ok
+test semantic::capabilities::generic_associated_constraints::stable_metadata_roundtrips_associated_projections ... ok
+test semantic::capabilities::generic_associated_constraints::trait_default_equality_clause_substitutes_receiver_for_self ... ok
+test semantic::capabilities::generic_associated_constraints::trait_method_binders_do_not_become_associated_projection_trait_arguments ... ok
+test semantic::capabilities::generic_associated_constraints::unconstrained_projection_subject_does_not_reverse_search ... ok
+test semantic::capabilities::generic_associated_constraints::where_clause_kind_fact_unifies_with_generic_parameter ... ok
+
+failures:
+
+---- semantic::capabilities::generic_associated_constraints::associated_specialization_elaborates_to_conforms_and_equivalent stdout ----
+
+thread 'semantic::capabilities::generic_associated_constraints::associated_specialization_elaborates_to_conforms_and_equivalent' (2196701) panicked at telos-semantic/tests/semantic/capabilities/generic_associated_constraints.rs:66:17:
+Equality must be canonically oriented (left <= right)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    semantic::capabilities::generic_associated_constraints::associated_specialization_elaborates_to_conforms_and_equivalent
+
+test result: FAILED. 23 passed; 1 failed; 0 ignored; 0 measured; 2966 filtered out; finished in 14.06s
+
+error: test failed, to rerun pass `-p telos-semantic --test semantic`
