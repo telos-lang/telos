@@ -11,3 +11,5 @@ Commit coherent reviewed paths/hunks, preserve evidence and known limits, and pu
 Latest focused continuation: fe753e858 fixes unnecessary scalar realization under established lexical equality (5/5 incremental algebraic tests). The strict canonical singleton now terminates with a step-budget exhaustion in IterSupport.collect; see the latest section of the full consolidation checkpoint. Workstream A remains active.
 
 Latest inherited-discovery continuation: 0fe9d197f preserves guarded projection selection while excluding certified leaf contracts from inherited target scans (14/14 completeness, 3/3 incremental controls). Canonical analysis advances past IterSupport.collect and now exhausts its unchanged step budget in IterSupport.group. See the latest full consolidation checkpoint.
+
+Latest projection replay continuation: 91a5e8fc1 restores fresh source-built canonical singleton (1/1, 23.05s; unit 2/2 and incremental 3/3) without raising budget or changing schema. Explicit full artifact production/admission and source-denied matrix remain open; header-implied transport remains outstanding. See the full consolidation checkpoint.

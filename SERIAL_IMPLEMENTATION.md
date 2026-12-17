@@ -86,6 +86,7 @@ Recent source commits:
 | `eaa7b609c` | Latest qualification and integration checkpoint |
 | `fe753e858` | Lexical equality before scalar realization; focused 5/5 |
 | `0fe9d197f` | Certified leaf exclusion in inherited discovery; focused 14/14 + incremental 3/3 |
+| `91a5e8fc1` | Restricted blocked projection fallback replay; unit 2/2, incremental 3/3, strict source-built canonical singleton 1/1 |
 
 Latest evidence: materializer check passed, focused witness 1/1, derived
 conformance 47/47, algebraic candidate 1/1 and incremental algebraic 4/4 (53
@@ -97,26 +98,29 @@ three failures reproduce on the preceding matched semantic baseline:
 annotations), and `conditional_selected_call_capability_publishes_impl_binding_and_proof`
 (missing receiver-owner binding in callable capture).
 
-**Blocking:** canonical singleton still exits 101. fe753e858 removed the
-unnecessary EmbedReal demand in Either.merge under its L == R contract
-(5/5 incremental algebraic tests). The previous step-exhausted owner
-IterSupport.collect was attributed to repeated guarded associated-projection
-proofs (~2094 steps per normalization) and global inherited target scans.
-0fe9d197f excludes authenticated leaf traits from inherited discovery
-(14/14 unit, 3/3 incremental controls); the canonical failure advances to
-IterSupport.group, BudgetExceeded(Steps, limit 10000, used 10007).
-No cap adjustment or artifact fallback. The remaining step consumption is
-not yet localized. See foundation-collect-cost.*, foundation-collect-projection-excerpt.log
-and foundation-inherited-prune-* in the qualification directory.
-The initial untracked stable-tuples/impl-spec/code/target directory is preserved.
+**Canonical compiler program:** restored. fe753e858 resolved the unnecessary
+EmbedReal demand in Either.merge. 0fe9d197f moved the previous step cap from
+IterSupport.collect to IterSupport.group; metering attributed the latter to
+fourteen completed repetitions of the same blocked projection proof (9391
+steps total). 91a5e8fc1 admits restricted checker-local replay of completed
+context-independent blocked parameter goals, preserving cancellation, depth,
+step charges and consulted discovery/surface/plan reads. Final qualification
+2/2 unit, 3/3 incremental, canonical singleton 1/1 (23.05s), default budget.
+See foundation-group-cost.* and foundation-projection-memo-* receipts.
+
+**Remaining blockers:** fresh full artifact production/admission and the
+eleven source-denied witnesses have not yet run; header-implied executable
+transport remains outstanding, along with inherited semantic regressions and
+full acceptance. The pre-existing untracked stable-tuples/impl-spec/code/target
+directory is preserved; the source-denied script requires entirely clean
+checkout, not merely tracked cleanliness.
 
 ### Next actions, in dependency order
 
-1. Attribute remaining step consumption in IterSupport.group. Assess exact
-   cross-projection proof reuse and additional authenticated inherited
-   candidate narrowing; retain membership/surface dependencies and honest
-   budget/cancellation. Reconstruct fresh canonical Universe and localize
-   further blockers without changing resource limits as a workaround.
+1. Produce and independently admit a fresh full Universe artifact using the
+   source-built canonical product, outside the pinned path. Resolve the
+   source-denied script clean-checkout precondition, then run the strict
+   eleven-witness matrix and preserve receipts. Do not use pinned fallback.
 2. Connect `materialize_exact_header_witness` to a shared callable-entry
    layout; publish explicit header dispatch/forwarding coordinates through
    checker, lowering, compiler, runtime and portable metadata. Preserve the
