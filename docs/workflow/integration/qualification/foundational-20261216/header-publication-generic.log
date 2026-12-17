@@ -1,0 +1,371 @@
+    Finished `test` profile [unoptimized] target(s) in 0.08s
+     Running tests/semantic.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/semantic-72f7307cefbaa030)
+
+running 25 tests
+test semantic::capabilities::generic_conformance::associated_equality_caller_forwards_evidence_to_generic_helper ... ok
+test semantic::capabilities::generic_conformance::associated_equality_rejects_insufficient_or_contradictory_caller_evidence ... ok
+test semantic::capabilities::generic_conformance::bounded_generic_caller_forwards_evidence_to_bounded_callee ... ok
+test semantic::capabilities::generic_conformance::callable_pack_value_classifier_retains_lane_domains ... FAILED
+test semantic::capabilities::generic_conformance::concrete_missing_conformance_is_rejected_at_call_site ... ok
+test semantic::capabilities::generic_conformance::conditional_selected_call_capability_keeps_same_trait_subjects_distinct ... ok
+test semantic::capabilities::generic_conformance::conditional_selected_call_capability_publishes_derived_impl_proof ... ok
+test semantic::capabilities::generic_conformance::conditional_selected_call_capability_publishes_impl_binding_and_proof ... FAILED
+test semantic::capabilities::generic_conformance::conforming_concrete_argument_discharges_direct_bound ... ok
+test semantic::capabilities::generic_conformance::direct_conformance_proof_preserves_exact_and_terminal_outcomes ... ok
+test semantic::capabilities::generic_conformance::dynamic_does_not_discharge_static_conformance_bound ... ok
+test semantic::capabilities::generic_conformance::failed_bounded_call_does_not_contaminate_later_analysis ... ok
+test semantic::capabilities::generic_conformance::generic_conformance_bound_source_index_targets_trait_declaration ... ok
+test semantic::capabilities::generic_conformance::generic_conformance_constraint_lowering_and_ordering ... ok
+test semantic::capabilities::generic_conformance::generic_evidence_layout_is_order_independent_and_subject_sensitive ... ok
+test semantic::capabilities::generic_conformance::generic_evidence_layout_overflow_is_a_checked_failure ... ok
+test semantic::capabilities::generic_conformance::generic_helper_binds_fresh_callee_parameter_to_rigid_caller_parameter ... ok
+test semantic::capabilities::generic_conformance::generic_method_assumed_trait_dispatch_ambiguity ... ok
+test semantic::capabilities::generic_conformance::generic_method_assumed_trait_dispatch_positive_and_structural_negative ... ok
+test semantic::capabilities::generic_conformance::owner_and_callable_conformance_assumptions_compose_lexically ... ok
+test semantic::capabilities::generic_conformance::receiver_owner_evidence_is_published_without_owner_inference ... ok
+test semantic::capabilities::generic_conformance::repeated_associated_projection_in_applied_field_retains_lexical_evidence ... ok
+test semantic::capabilities::generic_conformance::stable_metadata_preserves_direct_conformance_constraint ... ok
+test semantic::capabilities::generic_conformance::trait_default_method_forwards_evidence_to_bounded_constructor ... ok
+test semantic::capabilities::generic_conformance::trait_pack_value_classifier_headers_and_symbolic_bounds ... FAILED
+
+failures:
+
+---- semantic::capabilities::generic_conformance::callable_pack_value_classifier_retains_lane_domains stdout ----
+
+thread 'semantic::capabilities::generic_conformance::callable_pack_value_classifier_retains_lane_domains' (1141650) panicked at telos-semantic/tests/semantic/support/fixture.rs:400:9:
+unexpected semantic errors: [
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `Pack`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 32,
+                end: 36,
+            },
+        },
+        primary_range: CopyRange {
+            start: 32,
+            end: 36,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                0,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `T`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 79,
+                end: 80,
+            },
+        },
+        primary_range: CopyRange {
+            start: 79,
+            end: 80,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                1,
+            ),
+        ),
+    },
+    SemanticDiagnostic {
+        code: AnnotationUnresolved,
+        severity: Error,
+        message: "unresolved type `T`",
+        primary: SemanticSourceSpan {
+            module: ModuleId {
+                project: Universe,
+                path: <root>,
+            },
+            range: CopyRange {
+                start: 85,
+                end: 86,
+            },
+        },
+        primary_range: CopyRange {
+            start: 85,
+            end: 86,
+        },
+        labels: [],
+        notes: [],
+        helps: [],
+        guidance: [],
+        explanations: [],
+        fixes: [],
+        root_cause: Some(
+            DiagnosticCauseId(
+                2,
+            ),
+        ),
+    },
+]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- semantic::capabilities::generic_conformance::conditional_selected_call_capability_publishes_impl_binding_and_proof stdout ----
+
+thread 'semantic::capabilities::generic_conformance::conditional_selected_call_capability_publishes_impl_binding_and_proof' (1141663) panicked at telos-semantic/tests/semantic/support/fixture.rs:404:9:
+semantic analyzer produced internal incidents: [
+    InternalSemanticIncident {
+        id: InternalSemanticIncidentId(
+            0,
+        ),
+        kind: RelationInvariantViolation,
+        module: ModuleId {
+            project: Universe,
+            path: <root>,
+        },
+        callable: Some(
+            CallableId {
+                owner: Declaration(
+                    DeclarationId {
+                        module: ModuleId {
+                            project: Universe,
+                            path: <root>,
+                        },
+                        name: "Probe",
+                    },
+                ),
+                selector: Selector {
+                    base: Named(
+                        "capture",
+                    ),
+                    kind: Method,
+                    slots: [
+                        Positional,
+                    ],
+                },
+                side: Class,
+                local: CallableLocalId(
+                    0,
+                ),
+            },
+        ),
+        expression: Some(
+            ExpressionId {
+                owner: BodyId(
+                    0,
+                ),
+                local: LocalExpressionId(
+                    2,
+                ),
+            },
+        ),
+        range: None,
+        details: Message {
+            message: "receiver specialization is missing a required owner binding",
+        },
+    },
+]
+
+---- semantic::capabilities::generic_conformance::trait_pack_value_classifier_headers_and_symbolic_bounds stdout ----
+
+thread 'semantic::capabilities::generic_conformance::trait_pack_value_classifier_headers_and_symbolic_bounds' (1142767) panicked at telos-semantic/tests/semantic/capabilities/generic_conformance.rs:1302:5:
+diagnostics: {
+    ModuleId {
+        project: Synthetic(
+            SyntheticProjectId(
+                1,
+            ),
+        ),
+        path: <root>,
+    }: [
+        SemanticDiagnostic {
+            code: AnnotationUnresolved,
+            severity: Error,
+            message: "unresolved type `Pack`",
+            primary: SemanticSourceSpan {
+                module: ModuleId {
+                    project: Synthetic(
+                        SyntheticProjectId(
+                            1,
+                        ),
+                    ),
+                    path: <root>,
+                },
+                range: CopyRange {
+                    start: 21,
+                    end: 25,
+                },
+            },
+            primary_range: CopyRange {
+                start: 21,
+                end: 25,
+            },
+            labels: [],
+            notes: [],
+            helps: [],
+            guidance: [],
+            explanations: [],
+            fixes: [],
+            root_cause: None,
+        },
+        SemanticDiagnostic {
+            code: AnnotationUnresolved,
+            severity: Error,
+            message: "unresolved type `Pack`",
+            primary: SemanticSourceSpan {
+                module: ModuleId {
+                    project: Synthetic(
+                        SyntheticProjectId(
+                            1,
+                        ),
+                    ),
+                    path: <root>,
+                },
+                range: CopyRange {
+                    start: 58,
+                    end: 62,
+                },
+            },
+            primary_range: CopyRange {
+                start: 58,
+                end: 62,
+            },
+            labels: [],
+            notes: [],
+            helps: [],
+            guidance: [],
+            explanations: [],
+            fixes: [],
+            root_cause: None,
+        },
+        SemanticDiagnostic {
+            code: AnnotationUnresolved,
+            severity: Error,
+            message: "unresolved type `Pack`",
+            primary: SemanticSourceSpan {
+                module: ModuleId {
+                    project: Synthetic(
+                        SyntheticProjectId(
+                            1,
+                        ),
+                    ),
+                    path: <root>,
+                },
+                range: CopyRange {
+                    start: 128,
+                    end: 132,
+                },
+            },
+            primary_range: CopyRange {
+                start: 128,
+                end: 132,
+            },
+            labels: [],
+            notes: [],
+            helps: [],
+            guidance: [],
+            explanations: [],
+            fixes: [],
+            root_cause: Some(
+                DiagnosticCauseId(
+                    0,
+                ),
+            ),
+        },
+        SemanticDiagnostic {
+            code: AnnotationUnresolved,
+            severity: Error,
+            message: "unresolved type `T`",
+            primary: SemanticSourceSpan {
+                module: ModuleId {
+                    project: Synthetic(
+                        SyntheticProjectId(
+                            1,
+                        ),
+                    ),
+                    path: <root>,
+                },
+                range: CopyRange {
+                    start: 175,
+                    end: 176,
+                },
+            },
+            primary_range: CopyRange {
+                start: 175,
+                end: 176,
+            },
+            labels: [],
+            notes: [],
+            helps: [],
+            guidance: [],
+            explanations: [],
+            fixes: [],
+            root_cause: Some(
+                DiagnosticCauseId(
+                    1,
+                ),
+            ),
+        },
+        SemanticDiagnostic {
+            code: AnnotationUnresolved,
+            severity: Error,
+            message: "unresolved type `T`",
+            primary: SemanticSourceSpan {
+                module: ModuleId {
+                    project: Synthetic(
+                        SyntheticProjectId(
+                            1,
+                        ),
+                    ),
+                    path: <root>,
+                },
+                range: CopyRange {
+                    start: 181,
+                    end: 182,
+                },
+            },
+            primary_range: CopyRange {
+                start: 181,
+                end: 182,
+            },
+            labels: [],
+            notes: [],
+            helps: [],
+            guidance: [],
+            explanations: [],
+            fixes: [],
+            root_cause: Some(
+                DiagnosticCauseId(
+                    2,
+                ),
+            ),
+        },
+    ],
+}
+
+
+failures:
+    semantic::capabilities::generic_conformance::callable_pack_value_classifier_retains_lane_domains
+    semantic::capabilities::generic_conformance::conditional_selected_call_capability_publishes_impl_binding_and_proof
+    semantic::capabilities::generic_conformance::trait_pack_value_classifier_headers_and_symbolic_bounds
+
+test result: FAILED. 22 passed; 3 failed; 0 ignored; 0 measured; 2957 filtered out; finished in 40.82s
+
+error: test failed, to rerun pass `-p telos-semantic --test semantic`
