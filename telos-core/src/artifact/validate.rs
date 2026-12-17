@@ -13432,10 +13432,19 @@ class Probe {
 
     #[test]
     fn stable_tuple_checked_pack_exact_literal_and_lane_projection() {
+        run_checked_pack_projection(false);
+    }
+
+    #[test]
+    fn stable_tuple_checked_pack_composed_range_projection() {
+        run_checked_pack_projection(true);
+    }
+
+    fn run_checked_pack_projection(slice: bool) {
         use telos_compiler_artifact::executable::instruction::{PortableInstructionV1 as I, PortableAccessV1, PortableSendKindV1};
         use telos_compiler_artifact::executable::compatibility::ExecutableCompatibilityV1;
         use telos_compiler_artifact::executable::module::{PortableModuleV1, PortableSourceMapV1};
-        use telos_compiler_artifact::executable::prototype::{ConstantId, PrototypeId, SourceMapId, PortableResolvedCallEnvironmentSiteV1};
+        use telos_compiler_artifact::executable::prototype::{ConstantId, PrototypeId, SourceMapId, PortableResolvedCallEnvironmentSiteV1, PortableRangeKeyV1, PortableTupleAtSiteV1, PortableTupleOperationV1, PortableSendSiteKindV1, PortableSendSiteV2};
         use telos_compiler_artifact::executable::semantic::{PortableCallEnvironmentV1, PortableTypeBindingV1, PortableTypeRecipeId};
         use telos_compiler_artifact::module_world::SpanV1;
         let source: Arc<str> = Arc::from(r#"
@@ -13446,6 +13455,10 @@ class Probe {
     }
 }
 "#);
+        let source: Arc<str> = if slice {
+            Arc::from(source.replace("Int, Int, String, name:", "Int, Int, name:")
+                .replace("*p.positionals,", "*p.positionals[0..1],"))
+        } else { source };
         let parsed = telos_ast::parse_source(&source, 0).unwrap();
         let module = telos_modules::identity::ModuleId::universe(telos_modules::identity::ModulePath::from_components(vec![
             telos_modules::identity::ModuleComponent::from_identifier("object").unwrap(),
@@ -13460,7 +13473,8 @@ class Probe {
         use telos_semantic::caller_contract::{CheckedPackProducerProof as P, CheckedPackLiteral as L};
         assert!(matches!(&shape.contributions[0].proof, Some(P::Literal(L::Int(decimal))) if decimal.as_ref() == "7"));
         let Some(P::Projection { root, steps }) = &shape.contributions[1].proof else { panic!("missing projection proof"); };
-        assert_eq!(steps.len(), 1);
+        assert_eq!(steps.len(), if slice { 2 } else { 1 });
+        let getter = steps[0].expression;
         let span = |expr: &telos_semantic::checker::analysis::ExpressionAnalysis| SpanV1 {
             start: expr.range.start as u64, end: expr.range.end as u64,
         };
@@ -13470,7 +13484,7 @@ class Probe {
         image.modules.push(PortableModuleV1 { identity: stable_module.clone(), initializer: PrototypeId(0), linked_reads: vec![], source: SourceMapId(0), eager: false });
         image.source_maps.push(PortableSourceMapV1 { logical_uri: "universe://object.telos".into(), module: stable_module, line_starts: vec![0], source_span: None });
         image.constants = vec![ConstantRecipeV1::Symbol { text: "__module__".into() }, ConstantRecipeV1::Symbol { text: "complete".into() }, ConstantRecipeV1::Integer { bits: 7 }, ConstantRecipeV1::Symbol { text: "positionals".into() }, ConstantRecipeV1::Symbol { text: "labeled".into() }];
-        let mut prototype = probe_prototype(vec![
+        let mut code = vec![
             I::ReserveScratchLocal { operand0: 4 },  // 0 receiver
             I::GetGlobal { operand0: 0 },
             I::SetLocal { operand0: 4 },
@@ -13504,18 +13518,29 @@ class Probe {
             I::ReleaseScratchLocal { operand0: 5 },
             I::ReleaseScratchLocal { operand0: 4 },
             I::Return {},
-        ]);
+        ];
+        let offset = if slice { 4 } else { 0 };
+        if slice {
+            image.constants.extend([ConstantRecipeV1::Integer { bits: 0 }, ConstantRecipeV1::Integer { bits: 1 },
+                ConstantRecipeV1::Symbol { text: "[_]".into() }]);
+            code.splice(14..14, [
+                I::Constant { operand0: 5 }, I::Constant { operand0: 6 },
+                I::BuildRange { has_lower: true, has_upper: true, upper_inclusive: false },
+                I::Invoke { operand0: 1, operand1: 7 },
+            ]);
+        }
+        let mut prototype = probe_prototype(code);
         prototype.owner = PrototypeOwnerV1::Callable { callable: to_stable_callable(owner) };
         prototype.arity = 3;
         prototype.parameters.fixed_positionals = 3;
         prototype.max_slots = 10;
-        prototype.constants = vec![ConstantId(0), ConstantId(1), ConstantId(2), ConstantId(3), ConstantId(4)];
+        prototype.constants = (0..image.constants.len() as u32).map(ConstantId).collect();
         prototype.spans[8] = span(&analysis.expressions[&shape.contributions[0].producer]);
         prototype.spans[12] = span(&analysis.expressions[root]);
-        prototype.spans[13] = span(&analysis.expressions[&shape.contributions[1].producer]);
-        prototype.spans[24] = span(&analysis.expressions[&shape.contributions[2].producer]);
-        prototype.spans[29] = span(call);
-        prototype.resolved_call_environments.push(PortableResolvedCallEnvironmentSiteV1 { instruction: 29, environment: 0 });
+        prototype.spans[13] = span(&analysis.expressions[&getter]);
+        prototype.spans[24 + offset] = span(&analysis.expressions[&shape.contributions[2].producer]);
+        prototype.spans[29 + offset] = span(call);
+        prototype.resolved_call_environments.push(PortableResolvedCallEnvironmentSiteV1 { instruction: (29 + offset) as u32, environment: 0 });
         let projects = telos_modules::ProjectUniverse::new();
         let mut exporter = telos_semantic::metadata::export::MetadataExporter::new(
             &snapshot.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic,
@@ -13534,18 +13559,72 @@ class Probe {
             }],
             conformance_slots: vec![],
         });
+        if slice {
+            use telos_semantic::core_surface::tuple_calls::{TupleAtSourceKey, CanonicalTupleCallOperation};
+            let expr = &analysis.expressions[&steps[1].expression];
+            let observation = expr.tuple_at_source_observation.as_ref().expect("checked range observation");
+            assert_eq!(observation.contract().operation(), CanonicalTupleCallOperation::RangeSlice);
+            assert!(observation.requires_executable_result(), "range descriptor must be mandatory");
+            let key = &analysis.expressions[&observation.key_expression()];
+            let mut endpoints = analysis.expressions.values().filter(|e| e.range != key.range && key.range.contains_range(&e.range)).collect::<Vec<_>>();
+            endpoints.sort_by_key(|e| e.range.start);
+            assert_eq!(endpoints.len(), 2);
+            prototype.spans[14] = span(endpoints[0]);
+            prototype.spans[15] = span(endpoints[1]);
+            prototype.spans[16] = span(key);
+            prototype.spans[17] = span(expr);
+            let TupleAtSourceKey::ExactRange { lower: Some(lower), upper: Some(upper), inclusive: false } = observation.key() else {
+                panic!("expected exact exclusive Range");
+            };
+            let (payload, result) = observation.recipe_types().unwrap();
+            assert_eq!(payload, result);
+            let mut recipe = |ty| {
+                let digest = crate::artifact::semantic::stable_type_digest(exporter.type_fingerprint(ty).unwrap());
+                let id = PortableTypeRecipeId(pool.type_recipes.len() as u32);
+                pool.type_recipes.push(PortableTypeRecipeV1::Canonical { digest });
+                let root = pool.exact_value_types.len() as u32;
+                pool.exact_value_types.push(PortableRuntimeTypeRecipeV1::Closed { ty: id });
+                root
+            };
+            let receiver = recipe(observation.receiver());
+            let result = recipe(result);
+            let lower = recipe(lower.term);
+            let upper = recipe(upper.term);
+            let ordinals = telos_semantic::artifact::export::callable_analysis_identity_ordinals(owner, analysis).unwrap();
+            prototype.send_sites.push(PortableSendSiteV2 {
+                instruction: 17, kind: PortableSendSiteKindV1::Proven, caller_surface: Some(receiver),
+                proven_arguments: None, proven_result: Some(result), actual_scalar_arguments: None,
+                tuple_at: Some(PortableTupleAtSiteV1 {
+                    expression: ordinals.expression(expr.id).unwrap(), receiver_slot: u32::MAX,
+                    literal_bits: 0, receiver, key: result, payload: result, result,
+                    operation: PortableTupleOperationV1::RangeSlice, key_symbol: None,
+                    key_range: Some(PortableRangeKeyV1 { lower: Some(lower), upper: Some(upper), upper_inclusive: false }),
+                }),
+            });
+        }
         image.prototypes.push(prototype);
         image.semantic_pools.push(pool);
+        // Match the production validation order: the pack chain may consume
+        // the independently validated slice result, never merely its row.
+        validate_tuple_at_literal_sites(&image, &snapshot).expect("valid slice evidence");
         validate_checked_pack_call_environments(&image, &snapshot).expect("valid checked pack attachment and producer flow");
-        for mutation in 0..3 {
+        for mutation in 0..if slice { 9 } else { 3 } {
             let mut changed = image.clone();
             match mutation {
                 0 => changed.constants[2] = ConstantRecipeV1::Integer { bits: 8 },
                 1 => changed.prototypes[0].code[12] = I::GetLocal { operand0: 2 },
                 2 => changed.prototypes[0].code[13] = I::Invoke { operand0: 0, operand1: 4 },
+                3 => changed.constants[6] = ConstantRecipeV1::Integer { bits: 2 },
+                4 => changed.prototypes[0].code[16] = I::BuildRange { has_lower: true, has_upper: true, upper_inclusive: true },
+                5 => changed.prototypes[0].send_sites.clear(),
+                6 => changed.prototypes[0].send_sites[0].tuple_at.as_mut().unwrap().receiver_slot = 1,
+                7 => changed.prototypes[0].send_sites[0].tuple_at.as_mut().unwrap().key_range.as_mut().unwrap().upper = Some(0),
+                8 => changed.prototypes[0].code[17] = I::Invoke { operand0: 1, operand1: 4 },
                 _ => unreachable!(),
             }
-            assert!(validate_checked_pack_call_environments(&changed, &snapshot).is_err(), "mutation {mutation} admitted");
+            assert!(validate_tuple_at_literal_sites(&changed, &snapshot)
+                .and_then(|()| validate_checked_pack_call_environments(&changed, &snapshot)).is_err(),
+                "mutation {mutation} admitted");
         }
     }
 
