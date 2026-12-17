@@ -65,6 +65,10 @@ pub enum ConstNativeOperation {
     StringIdentity,
     /// `Bool.not`.
     BoolNot,
+    /// Canonical projection of the visible positional lane of a Tuple.
+    TuplePositionals,
+    /// Canonical projection of the visible labeled lane of a Tuple.
+    TupleLabeled,
     /// Canonical normalized union of proper type values.
     TypeUnion,
     /// Canonical normalized intersection of proper type values.
@@ -135,6 +139,8 @@ const ROWS: &[(UniverseKey, &str, ConstNativeOperation)] = &[
     (UniverseKey::String, "byteSlice(_,_)", ConstNativeOperation::StringByteSlice),
     (UniverseKey::String, "toString", ConstNativeOperation::StringIdentity),
     (UniverseKey::Bool, "not", ConstNativeOperation::BoolNot),
+    (UniverseKey::Tuple, "positionals", ConstNativeOperation::TuplePositionals),
+    (UniverseKey::Tuple, "labeled", ConstNativeOperation::TupleLabeled),
 ];
 
 impl ConstNativeRegistry {
@@ -432,6 +438,24 @@ pub(crate) fn apply_with_variant_admission(
             string(values, receiver).ok_or_else(unsupported)?;
             Ok(receiver)
         }
+        Op::TuplePositionals | Op::TupleLabeled => {
+            if !arguments.is_empty() {
+                return Err(unsupported());
+            }
+            let tuple = match *values.get(receiver).map_err(|_| unsupported())? {
+                StaticValueData::Unit => return Ok(receiver),
+                StaticValueData::Tuple(id) => values.get_tuple_data(id).map_err(|_| unsupported())?,
+                _ => return Err(unsupported()),
+            };
+            // Slice the visible lanes. The store handles Unit, whole-view
+            // identity, canonical interning, and composition onto the root.
+            let (pos_len, lab_len) = match operation {
+                Op::TuplePositionals => (tuple.positional_len, 0),
+                Op::TupleLabeled => (0, tuple.labeled_len),
+                _ => unreachable!(),
+            };
+            values.intern_tuple_slice(receiver, 0, pos_len, 0, lab_len).map_err(|_| unsupported())
+        }
         Op::BoolNot => match values.get(receiver).map_err(|_| unsupported())? {
             StaticValueData::Bool(value) => {
                 let value = !*value;
@@ -465,4 +489,40 @@ pub(crate) fn apply(
             .intern_variant_reconstructed(variant, ty, fields)
             .map_err(|_| ConstNativeFailure::UnsupportedOperands)
     })
+}
+
+#[cfg(test)]
+mod tuple_projection_tests {
+    use super::*;
+
+    #[test]
+    fn stable_tuple_const_native_projects_visible_lanes() {
+        use ConstNativeOperation as Op;
+        let mut values = StaticValueStore::new();
+        let a = values.intern_int(1);
+        let b = values.intern_int(2);
+        let c = values.intern_bool(true);
+        let d = values.intern_bool(false);
+        let ready = values.intern_symbol_id("ready");
+        let hidden = values.intern_symbol_id("hidden");
+        let root = values.intern_tuple_lanes(vec![a, b], vec![(hidden, d), (ready, c)]).unwrap();
+        let visible = values.intern_tuple_slice(root, 1, 1, 1, 1).unwrap();
+        let pos = apply(Op::TuplePositionals, visible, &[], None, &mut values).unwrap();
+        let lab = apply(Op::TupleLabeled, visible, &[], None, &mut values).unwrap();
+        let pos_expected = values.intern_tuple(vec![b]).unwrap();
+        let lab_expected = values.intern_tuple_lanes(vec![], vec![(ready, c)]).unwrap();
+        assert_eq!(pos, pos_expected);
+        assert_eq!(lab, lab_expected);
+        assert_eq!(apply(Op::TuplePositionals, pos, &[], None, &mut values).unwrap(), pos);
+        assert_eq!(apply(Op::TupleLabeled, lab, &[], None, &mut values).unwrap(), lab);
+        let unit = values.intern_unit();
+        assert_eq!(apply(Op::TupleLabeled, pos, &[], None, &mut values).unwrap(), unit);
+        assert_eq!(apply(Op::TuplePositionals, unit, &[], None, &mut values).unwrap(), unit);
+        assert!(apply(Op::TuplePositionals, a, &[], None, &mut values).is_err());
+        assert!(apply(Op::TupleLabeled, root, &[a], None, &mut values).is_err());
+        for (selector, operation) in [("positionals", Op::TuplePositionals), ("labeled", Op::TupleLabeled)] {
+            let callable = CallableId::method(universe_declaration(UniverseKey::Tuple), Selector::getter(selector).unwrap(), DispatchSide::Instance);
+            assert_eq!(ConstNativeRegistry::canonical().operation(&callable), Some(operation));
+        }
+    }
 }
