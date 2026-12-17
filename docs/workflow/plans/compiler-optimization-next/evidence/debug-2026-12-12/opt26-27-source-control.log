@@ -1,0 +1,77 @@
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-semantic)
+    Finished `test` profile [unoptimized] target(s) in 37.39s
+     Running tests/semantic.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/semantic-ad734f03615d45b3)
+
+running 51 tests
+
+thread 'semantic::integration::editor_type_hints::source_index_retains_explicit_annotation_truth' (403741) panicked at telos-semantic/tests/semantic/integration/editor_type_hints.rs:26:5:
+assertion failed: !binding("inferred",
+            SourceBindingKind::MethodParameter).has_explicit_annotation
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test semantic::integration::editor_type_hints::source_index_retains_explicit_annotation_truth ... FAILED
+test semantic::capabilities::bindings::source_index_reports_let_mut_only_as_mutable ... ok
+test semantic::integration::source_index::bodyless_intrinsic_type_and_generic_parameters_are_indexed ... ok
+test semantic::integration::source_index::canonical_targets_survive_revision_changes ... ok
+test semantic::capabilities::generic_conformance::generic_conformance_bound_source_index_targets_trait_declaration ... ok
+test semantic::integration::source_index::compiler_scope_index_covers_closure_and_destructure_bindings ... ok
+test semantic::capabilities::dispatch::class_side_dispatch::class_side_methods_getters_and_setters_share_semantic_and_source_index_identity ... ok
+test semantic::integration::source_index::data_and_associated_data_publish_distinct_variant_and_static_case_targets ... ok
+test semantic::integration::source_index::dependency_paths_exports_and_exposed_children_use_canonical_targets ... ok
+test semantic::integration::source_index::exact_import_site_product_controls_compound_path_occurrences ... ok
+test semantic::integration::source_index::for_binding_is_owned_by_loop_scope_and_is_immutable ... ok
+test semantic::integration::source_index::formal_products_attach_by_callable_and_checker_ids ... ok
+test semantic::capabilities::dispatch::class_side_dispatch::source_index_records_class_side ... ok
+test semantic::integration::source_index::imported_binding_reads_target_the_canonical_remote_symbol ... ok
+test semantic::integration::source_index::imports_attach_only_to_canonical_linked_targets ... ok
+test semantic::integration::source_index::intrinsic_impl_type_member_source_site_keeps_owner_and_selector_identity ... ok
+test semantic::integration::source_index::intrinsic_static_facade_source_site_targets_authored_declaration ... ok
+test semantic::integration::source_index::intrinsic_type_member_source_site_targets_canonical_owner_and_selector ... ok
+test semantic::integration::source_index::lexical_scope_preserves_source_order_and_nested_shadowing ... ok
+test semantic::integration::source_index::module_body_closure_parameters_attach_to_exact_module_sites_by_analysis_owner ... ok
+test semantic::integration::source_index::occurrence_index_selects_nested_site_and_keeps_unresolved_hint_advisory ... ok
+test semantic::integration::source_index::occurrence_interval_queries_remain_bounded_for_large_indexes ... ok
+occurrence sort owned key only=120.867 ms borrowed sort plus interval build=71.369 ms
+test semantic::integration::source_index::optimization_borrowed_occurrence_sort_matches_owned_keys ... ok
+test semantic::integration::source_index::plain_initializer_generic_parameters_have_source_targets ... ok
+test semantic::integration::source_index::plain_while_uses_lexical_body_scope_without_fake_selector_occurrence ... ok
+test semantic::integration::source_index::product_expansion_parameters_and_record_remainders_have_source_targets ... ok
+test semantic::integration::source_index::production_import_indexing_fails_closed_without_canonical_product ... ok
+
+thread 'semantic::integration::data_source_index::projected_data_component_use_targets_the_declaration_component_identity' (403738) panicked at telos-semantic/tests/semantic/integration/data_source_index.rs:80:5:
+assertion `left == right` failed
+  left: None
+ right: Some(DataComponent(DataComponentId { owner: DeclarationId { module: ModuleId { project: Universe, path: <root> }, name: "Point" }, index: 0 }))
+test semantic::integration::data_source_index::tuple_data_components_publish_canonical_source_targets ... ok
+test semantic::integration::source_index::canonical_tuple_intrinsic_impl_member_publishes_through_associated_surface ... ok
+test semantic::integration::source_index::same_scope_redeclaration_keeps_first_lexical_target ... ok
+test semantic::integration::source_index::source_index_covers_enum_variants_fields_and_behaviors ... ok
+test semantic::integration::source_index::source_index_keeps_same_named_impl_callables_distinct_by_target ... ok
+test semantic::integration::source_index::source_index_projects_trait_and_members_to_canonical_targets ... ok
+test semantic::integration::source_index::source_index_publishes_canonical_member_source_metadata ... ok
+test semantic::integration::source_index::source_index_publishes_impl_target_and_member_with_canonical_identity ... ok
+test semantic::integration::source_index::source_index_records_callable_reference_member_and_receiver ... ok
+test semantic::integration::source_index::source_index_records_implicit_receiver_identity ... ok
+test semantic::integration::source_index::source_site_identity_is_owner_qualified ... ok
+test semantic::integration::source_index::source_site_ref_rejects_stale_snapshot ... ok
+test semantic::integration::source_index::structural_projection_occurrences_navigate_to_owner_qualified_source_members ... ok
+test semantic::integration::source_index::supertrait_references_are_indexed_to_canonical_trait_targets ... ok
+test semantic::integration::source_index::type_reference_index_covers_enum_headers_variants_and_behaviors ... ok
+test semantic::integration::data_source_index::record_data_components_publish_canonical_source_targets ... ok
+test semantic::integration::data_source_index::projected_data_component_use_targets_the_declaration_component_identity ... FAILED
+test semantic::integration::source_index::callable_binding_origins_preserve_shared_module_values_and_local_shadowing ... ok
+test semantic::integration::source_index::constructor_body_bindings_attach_to_their_hidden_source_identity ... ok
+test semantic::integration::source_index::implicit_self_getter_target_projects_to_bare_read_without_overriding_parameter ... ok
+test semantic::integration::source_index::published_module_body_analysis_attaches_bindings_through_source_index ... ok
+test semantic::integration::source_index::resolved_module_source_callables_publish_exact_formal_attachments ... ok
+test semantic::integration::source_index::universe_numbers_runtime_binding_attaches_to_its_module_source_site ... ok
+test semantic::source_semantics::source_index::associated_expression_attaches_to_one_formal_source_site ... ok
+
+failures:
+
+failures:
+    semantic::integration::data_source_index::projected_data_component_use_targets_the_declaration_component_identity
+    semantic::integration::editor_type_hints::source_index_retains_explicit_annotation_truth
+
+test result: FAILED. 49 passed; 2 failed; 0 ignored; 0 measured; 2884 filtered out; finished in 9.67s
+
+error: test failed, to rerun pass `-p telos-semantic --test semantic`

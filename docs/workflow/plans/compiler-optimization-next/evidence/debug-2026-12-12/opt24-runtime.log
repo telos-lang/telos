@@ -1,0 +1,19 @@
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 32.40s
+     Running tests/core/mod.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/core-cf7b349081dbe3ff)
+
+running 1 test
+
+thread 'modules_linking::whole_module_and_reexport_reads_keep_canonical_runtime_targets' (399451) panicked at telos-core/tests/core/modules/linking.rs:22:66:
+canonical numbers source: Resolution(ModuleNotFound("Universe module universe:numbers is not part of the Universe graph"))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test modules_linking::whole_module_and_reexport_reads_keep_canonical_runtime_targets ... FAILED
+
+failures:
+
+failures:
+    modules_linking::whole_module_and_reexport_reads_keep_canonical_runtime_targets
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1496 filtered out; finished in 0.06s
+
+error: test failed, to rerun pass `-p telos-core --test core`

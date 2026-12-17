@@ -1,0 +1,14 @@
+
+running 1 test
+untouched=1 body_padding=16 hash_calls=3/1 copied_bytes=336/20 deletions=10/1 pairs=2/1 fingerprint_entry_visits=54/6 map_visits=2/2
+baseline/candidate milliseconds: [(0.25383300000000003, 0.0515), (0.082667, 0.039708), (0.083958, 0.035583000000000004), (0.082292, 0.03808400000000001), (0.079417, 0.032)]
+untouched=32 body_padding=16 hash_calls=34/1 copied_bytes=9512/20 deletions=258/1 pairs=33/1 fingerprint_entry_visits=1542/6 map_visits=33/33
+baseline/candidate milliseconds: [(1.698417, 0.130625), (1.756333, 0.090041), (1.8051670000000002, 0.0935), (1.583833, 0.08779200000000001), (1.575208, 0.08775000000000001)]
+untouched=256 body_padding=16 hash_calls=258/1 copied_bytes=75816/20 deletions=2050/1 pairs=257/1 fingerprint_entry_visits=12294/6 map_visits=257/257
+baseline/candidate milliseconds: [(12.870292000000001, 0.916875), (13.339917, 0.7941670000000001), (12.9125, 0.670333), (13.230291, 0.664375), (13.207916, 0.694125)]
+untouched=256 body_padding=256 hash_calls=258/1 copied_bytes=567336/20 deletions=2050/1 pairs=257/1 fingerprint_entry_visits=12294/6 map_visits=257/257
+baseline/candidate milliseconds: [(21.807167, 0.8671660000000001), (20.85425, 0.673042), (21.332, 0.677208), (21.160292000000002, 0.665042), (21.311625, 0.6754169999999999)]
+test session::tests::structural_selection_delta_debug_scale ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 843 filtered out; finished in 0.28s
+

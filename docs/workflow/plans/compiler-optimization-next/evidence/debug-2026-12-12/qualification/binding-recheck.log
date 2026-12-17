@@ -1,0 +1,9 @@
+    Finished `test` profile [unoptimized] target(s) in 0.19s
+     Running unittests src/lib.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/telos_core-26517da592186fdc)
+
+running 1 test
+binding join scan_ms=172.985 empty_scan_ms=40.503 nonempty_scan_ms=132.482 indexed_ms=18.630 (including construction)
+test modules::semantic_lowering::tests::optimization_binding_join_preserves_order_and_empty_inputs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 734 filtered out; finished in 0.20s
+

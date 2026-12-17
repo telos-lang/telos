@@ -1,0 +1,68 @@
+   Compiling telos-compiler-artifact v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-compiler-artifact)
+    Finished `test` profile [unoptimized] target(s) in 39.83s
+     Running tests/query_allocation_test.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/query_allocation_test-c221bdcdbf81c045)
+
+running 1 test
+test query_decode_enforces_measured_transaction_and_section_allocation_bounds ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/query_portable_fingerprint_test.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/query_portable_fingerprint_test-b0da4cb588df7880)
+
+running 1 test
+test structural_query_fingerprint_is_portable_stable_owner_evidence ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/round_trip_test.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/round_trip_test-e5395b4d756e0999)
+
+running 25 tests
+test class_instantiation_rows_reject_disorder_unknown_declarations_and_duplicate_requirements ... ok
+test current_worlds_refuse_to_encode_unavailable_class_instantiation ... ok
+test declaration_shell_query_round_trips_nominal_and_alias_product_families ... ok
+test declaration_shell_round_trips_classless_nominal_shell ... ok
+test complete_compiler_artifact_round_trips_through_binary_container ... ok
+test runtime_obligation_duplicates_reject_exact_and_producer_only_repetitions ... ok
+test compatibility_identity_verifies_matching_and_rejects_foreign ... ok
+test class_instantiation_rows_round_trip_declared_abstractness_and_requirements ... ok
+test runtime_obligations_at_one_span_preserve_each_distinct_capability ... ok
+test metadata_type_owner_availability_requires_its_persisted_runtime_requirement ... ok
+test runtime_obligations_reject_inconsistent_read_and_provenance_targets ... ok
+test semantic_world_project_inventory_matches_wire_bytes_and_finds_nested_foreign_owner ... ok
+test canonical_static_program_pattern_table_validation_and_v39_round_trip ... ok
+test semantic_world_round_trips_multiple_conformance_heads_for_one_impl ... ok
+test native_type_relation_binary_operations_require_v40_and_round_trip ... ok
+test legacy_world_decodes_class_instantiation_as_unavailable_not_concrete ... FAILED
+test stable_tuple_semantic_world_v56_preserves_scoped_open_shape_and_rejects_legacy ... ok
+test semantic_world_v4_only_authority_rejections_are_not_projected_to_v3 ... ok
+test type_form_identity_operations_require_v41_and_round_trip ... FAILED
+test v4_query_image_rejects_v5_conformance_head_owner ... ok
+test semantic_world_v4_validation_matches_projected_v3_for_shared_hostile_cases ... ok
+test static_application_args_and_reify_kinded_result_require_v39_and_round_trip ... ok
+test v4_static_alias_projection_handles_out_of_order_and_duplicate_rows ... ok
+test v4_static_definition_rejects_missing_or_foreign_alias_authority ... ok
+test v4_static_aliases_survive_validation_projection_with_or_without_hierarchy ... ok
+
+failures:
+
+---- legacy_world_decodes_class_instantiation_as_unavailable_not_concrete stdout ----
+
+thread 'legacy_world_decodes_class_instantiation_as_unavailable_not_concrete' (111904) panicked at telos-compiler-artifact/tests/round_trip_test.rs:1507:81:
+V17 world stays decodable: LimitExceeded("module payload item budget exceeded")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- type_form_identity_operations_require_v41_and_round_trip stdout ----
+
+thread 'type_form_identity_operations_require_v41_and_round_trip' (111916) panicked at telos-compiler-artifact/tests/round_trip_test.rs:1808:9:
+assertion `left == right` failed
+  left: 63
+ right: 41
+
+
+failures:
+    legacy_world_decodes_class_instantiation_as_unavailable_not_concrete
+    type_form_identity_operations_require_v41_and_round_trip
+
+test result: FAILED. 23 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p telos-compiler-artifact --test round_trip_test`

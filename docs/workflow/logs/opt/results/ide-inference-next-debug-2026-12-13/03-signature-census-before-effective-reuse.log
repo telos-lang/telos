@@ -1,0 +1,220 @@
+   Compiling telos-observability v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-observability)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-semantic)
+warning: unused import: `SymbolLiteralKind`
+  --> telos-semantic/src/checker/expression.rs:42:45
+   |
+42 |     SetPropertyExpr, Statement, SymbolExpr, SymbolLiteralKind, TupleLiteralEntry, TypeAnnotation, TypeAnnotationExpr, UnaryExpr, UnaryOp, Un...
+   |                                             ^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `query_bootstrap_trait_header_with_dependencies`, `query_field_signature_with_inputs`, and `query_static_definition`
+  --> telos-semantic/src/session.rs:22:5
+   |
+22 |     query_bootstrap_trait_header_with_dependencies, query_callable_body_with_formal_inputs, query_callable_definition, query_callable_signat...
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+23 |     query_data_declaration, query_data_declaration_with_dependencies, query_declaration_shell, query_declaration_surface, query_enum_declara...
+24 |     query_enum_declaration_with_dependencies, query_enum_requirements, query_field_signature_with_inputs, query_hierarchy_edge, query_linked...
+   |                                                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+25 |     query_source_formal_attachment, query_source_structure, query_static_case_signature, query_static_definition,
+   |                                                                                          ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused variable: `id`
+    --> telos-semantic/src/artifact/export.rs:2605:14
+     |
+2605 |         for (id, expression) in &analysis.expressions {
+     |              ^^ help: if this is intentional, prefix it with an underscore: `_id`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `member`
+    --> telos-semantic/src/session.rs:7962:18
+     |
+7962 |             for (member, identity) in class_def
+     |                  ^^^^^^ help: if this is intentional, prefix it with an underscore: `_member`
+
+warning: unused variable: `module`
+     --> telos-semantic/src/session.rs:12558:14
+      |
+12558 |         for (module, shard) in &self.semantic_structure_shards {
+      |              ^^^^^^ help: if this is intentional, prefix it with an underscore: `_module`
+
+warning: type `PortableSemanticObservation` is more private than the item `CheckedBodyDependencyFrontier::observations`
+   --> telos-semantic/src/artifact/export/checked_body_frontier.rs:240:5
+    |
+240 |     pub(super) observations: Box<[PortableSemanticObservation]>,
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ field `CheckedBodyDependencyFrontier::observations` is reachable at visibility `pub(in crate::artifact::export)`
+    |
+note: but type `PortableSemanticObservation` is only usable at visibility `pub(self)`
+   --> telos-semantic/src/artifact/export/checked_body_frontier.rs:232:1
+    |
+232 | struct PortableSemanticObservation {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: `#[warn(private_interfaces)]` on by default
+
+warning: function `validate_relocated_conformance_evidence_fingerprint` is never used
+    --> telos-semantic/src/artifact/import.rs:2441:4
+     |
+2441 | fn validate_relocated_conformance_evidence_fingerprint(
+     |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `import_callable_resolution_authority` is never used
+    --> telos-semantic/src/artifact/import.rs:5893:15
+     |
+5893 | pub(super) fn import_callable_resolution_authority(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `has_record_row_parameters` is never used
+    --> telos-semantic/src/checker/call.rs:2472:8
+     |
+2463 | impl<'a> GenericApplicationDomains<'a> {
+     | -------------------------------------- method in this implementation
+...
+2472 |     fn has_record_row_parameters(&self, ctx: &CheckingContext<'_>) -> bool {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `project_tuple_elements` is never used
+  --> telos-semantic/src/checker/composition.rs:92:15
+   |
+92 | pub(crate) fn project_tuple_elements(store: &TypeStore, knowledge: &TypeKnowledge) -> Result<Vec<TypeKnowledge>, TypeKnowledge> {
+   |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_syntax` is never used
+   --> telos-semantic/src/checker/declaration_signature.rs:998:15
+    |
+998 | pub(crate) fn semantic_signature_for_syntax(
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_syntax_with_resolver` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1015:15
+     |
+1015 | pub(crate) fn semantic_signature_for_syntax_with_resolver(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_syntax_with_owner` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1067:15
+     |
+1067 | pub(crate) fn semantic_signature_for_syntax_with_owner(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_member` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1731:15
+     |
+1731 | pub(crate) fn semantic_signature_for_member(ctx: &mut CheckingContext<'_>, owner: &DeclarationId, member: &ClassMember) -> Option<Callable...
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: enum `GraphSolveResult` is never used
+  --> telos-semantic/src/checker/flow/worklist.rs:42:17
+   |
+42 | pub(crate) enum GraphSolveResult<'solver> {
+   |                 ^^^^^^^^^^^^^^^^
+
+warning: methods `enqueue`, `pop_dirty`, `update_edge_state`, and `solve_graph_with_transfers` are never used
+   --> telos-semantic/src/checker/flow/worklist.rs:66:19
+    |
+ 61 | impl CfgWorklistSolver {
+    | ---------------------- methods in this implementation
+...
+ 66 |     pub(crate) fn enqueue(&mut self, node: FlowNodeId) {
+    |                   ^^^^^^^
+...
+ 72 |     pub(crate) fn pop_dirty(&mut self) -> Option<FlowNodeId> {
+    |                   ^^^^^^^^^
+...
+ 81 |     pub(crate) fn update_edge_state(
+    |                   ^^^^^^^^^^^^^^^^^
+...
+107 |     pub(crate) fn solve_graph_with_transfers<'ast>(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `conformance_evidence_identity_uncached` is never used
+    --> telos-semantic/src/conformance_identity.rs:2296:15
+     |
+2296 | pub(crate) fn conformance_evidence_identity_uncached(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `qualify_detached_callable_body_in_shadow_receiver` is never used
+    --> telos-semantic/src/db/query.rs:7230:15
+     |
+7230 | pub(crate) fn qualify_detached_callable_body_in_shadow_receiver(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `conformance_evidence_fingerprint_uncached` is never used
+    --> telos-semantic/src/impls.rs:2887:15
+     |
+2887 | pub(crate) fn conformance_evidence_fingerprint_uncached(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `source_enum_signature_dependencies_ready` is never used
+     --> telos-semantic/src/session.rs:17242:4
+      |
+17242 | fn source_enum_signature_dependencies_ready(
+      |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `owned_len` is never used
+    --> telos-semantic/src/signature.rs:1065:19
+     |
+1023 | impl<T: CallableTableEntry> CallableIndexedTable<T> {
+     | --------------------------------------------------- method in this implementation
+...
+1065 |     pub(crate) fn owned_len(&self) -> usize {
+     |                   ^^^^^^^^^
+
+warning: methods `intern_tuple_residual_node` and `intern_tuple_static_values` are never used
+    --> telos-semantic/src/static_eval/machine.rs:2433:19
+     |
+1162 | impl<'a> StaticEvaluator<'a> {
+     | ---------------------------- methods in this implementation
+...
+2433 |     pub(crate) fn intern_tuple_residual_node(&mut self, elements: Box<[StaticEvalTerm]>, result_type: TypeId) -> Result<StaticResidualRef,...
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+2465 |     pub(crate) fn intern_tuple_static_values(&mut self, elements: Vec<StaticValueRef>) -> Result<StaticValueRef, Stop> {
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: associated function `from_budgeted_entries` is never used
+  --> telos-semantic/src/types/substitution.rs:54:19
+   |
+40 | impl TypeSubstitution {
+   | --------------------- associated function in this implementation
+...
+54 |     pub(crate) fn from_budgeted_entries(entries: Vec<(TypeParameterId, TypeId)>, allocations: &mut AllocationBudget) -> Result<Self, Analysi...
+   |                   ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `scoped_type_known_kind` is never used
+   --> telos-semantic/src/types/type_member.rs:787:4
+    |
+787 | fn scoped_type_known_kind(store: &mut TypeStore, scoped: crate::types::id::ScopedTypeId) -> Option<KindId> {
+    |    ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `scoped_subject_intrinsic_owner_and_kind` is never used
+   --> telos-semantic/src/types/type_member.rs:826:4
+    |
+826 | fn scoped_subject_intrinsic_owner_and_kind(
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `resolve_scoped_intrinsic_projection_operation` is never used
+   --> telos-semantic/src/types/type_member.rs:882:15
+    |
+882 | pub(crate) fn resolve_scoped_intrinsic_projection_operation(
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `telos-semantic` (lib) generated 26 warnings (run `cargo fix --lib -p telos-semantic` to apply 5 suggestions)
+    Finished `test` profile [unoptimized] target(s) in 1m 14s
+     Running tests/semantic_product_request.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/semantic_product_request-cbe8fe4d4b8c0552)
+
+running 1 test
+test baseline_signature_work_census_on_body_edits ... siblings=0 revision=1 expression="a + 1" visits=2194 provider_calls=2194 traversal_ms=297.779 bootstrap_ms=288.087 counters={BaselineSignatureVisits: 2194, BaselineSignatureProviderCalls: 2194, BootstrapSignatureContractProjections: 2194, BootstrapContractInputHashes: 2194, BootstrapContractProductHashes: 2194, EffectiveSignatureConstructions: 2195, EffectiveSignatureInputHashes: 2195, EffectiveSignatureProductHashes: 2195, EffectiveSignaturePublications: 2195}
+siblings=0 revision=2 expression="a + 2" visits=2194 provider_calls=2194 traversal_ms=184.577 bootstrap_ms=173.228 counters={BaselineSignatureVisits: 2194, BaselineSignatureProviderCalls: 2194, BootstrapSignatureContractProjections: 2194, BootstrapContractInputHashes: 2194, EffectiveSignatureConstructions: 2194, EffectiveSignatureInputHashes: 2194, EffectiveSignatureProductHashes: 2194, EffectiveSignatureProvenanceRefreshes: 2194}
+siblings=0 revision=3 expression="a < 1" visits=2194 provider_calls=2194 traversal_ms=184.376 bootstrap_ms=173.050 counters={BaselineSignatureVisits: 2194, BaselineSignatureProviderCalls: 2194, BootstrapSignatureContractProjections: 2194, BootstrapContractInputHashes: 2194, EffectiveSignatureConstructions: 2194, EffectiveSignatureInputHashes: 2194, EffectiveSignatureProductHashes: 2194, EffectiveSignatureProvenanceRefreshes: 2194}
+siblings=0 revision=4 expression="a + 1" visits=2194 provider_calls=2194 traversal_ms=193.524 bootstrap_ms=181.332 counters={BaselineSignatureVisits: 2194, BaselineSignatureProviderCalls: 2194, BootstrapSignatureContractProjections: 2194, BootstrapContractInputHashes: 2194, EffectiveSignatureConstructions: 2194, EffectiveSignatureInputHashes: 2194, EffectiveSignatureProductHashes: 2194, EffectiveSignatureProvenanceRefreshes: 2194}
+siblings=64 revision=1 expression="a + 1" visits=2194 provider_calls=2194 traversal_ms=353.595 bootstrap_ms=342.730 counters={BaselineSignatureVisits: 2194, BaselineSignatureProviderCalls: 2194, BootstrapSignatureContractProjections: 2194, BootstrapContractInputHashes: 2194, BootstrapContractProductHashes: 2194, EffectiveSignatureConstructions: 2259, EffectiveSignatureInputHashes: 2259, EffectiveSignatureProductHashes: 2259, EffectiveSignaturePublications: 2259}
+siblings=64 revision=2 expression="a + 2" visits=2194 provider_calls=2194 traversal_ms=184.557 bootstrap_ms=173.267 counters={BaselineSignatureVisits: 2194, BaselineSignatureProviderCalls: 2194, BootstrapSignatureContractProjections: 2194, BootstrapContractInputHashes: 2194, EffectiveSignatureConstructions: 2194, EffectiveSignatureInputHashes: 2194, EffectiveSignatureProductHashes: 2194, EffectiveSignatureProvenanceRefreshes: 2194}
+siblings=64 revision=3 expression="a < 1" visits=2194 provider_calls=2194 traversal_ms=192.698 bootstrap_ms=180.553 counters={BaselineSignatureVisits: 2194, BaselineSignatureProviderCalls: 2194, BootstrapSignatureContractProjections: 2194, BootstrapContractInputHashes: 2194, EffectiveSignatureConstructions: 2194, EffectiveSignatureInputHashes: 2194, EffectiveSignatureProductHashes: 2194, EffectiveSignatureProvenanceRefreshes: 2194}
+siblings=64 revision=4 expression="a + 1" visits=2194 provider_calls=2194 traversal_ms=185.423 bootstrap_ms=173.971 counters={BaselineSignatureVisits: 2194, BaselineSignatureProviderCalls: 2194, BootstrapSignatureContractProjections: 2194, BootstrapContractInputHashes: 2194, EffectiveSignatureConstructions: 2194, EffectiveSignatureInputHashes: 2194, EffectiveSignatureProductHashes: 2194, EffectiveSignatureProvenanceRefreshes: 2194}
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 8.34s
+

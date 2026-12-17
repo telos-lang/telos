@@ -1,0 +1,9 @@
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-semantic)
+    Finished `test` profile [unoptimized] target(s) in 1m 18s
+     Running tests/semantic.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/semantic-ad734f03615d45b3)
+
+running 1 test
+test semantic::incremental::recomputation_metrics::production_module_delta_body_edit_reuses_structural_world ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2933 filtered out; finished in 3.80s
+

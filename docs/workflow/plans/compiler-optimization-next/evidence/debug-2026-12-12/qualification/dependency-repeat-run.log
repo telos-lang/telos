@@ -1,0 +1,2 @@
+{"label": "indexed-off-1", "scans": [], "detailed": false, "action": "check", "exit": 0, "wall_ms": 22792.213667, "peak_rss_bytes": 1148420096}
+{"label": "scan-off-1", "scans": ["vm", "roots", "join"], "detailed": false, "action": "check", "exit": 0, "wall_ms": 27711.248125, "peak_rss_bytes": 1065385984}

@@ -1,0 +1,45 @@
+   Compiling telos-compiler-artifact v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-compiler-artifact)
+   Compiling telos-modules v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-modules)
+   Compiling telos-observability v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-observability)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-semantic)
+error[E0061]: this function takes 7 arguments but 6 arguments were supplied
+    --> telos-semantic/src/artifact/export/checked_body_roundtrip.rs:893:24
+     |
+ 893 |             let base = export_callable_analysis_record(callable, source, &bindings, &types, &snapshot.store, limits)?;
+     |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^                                                       ------ argument #6 of type `std::option::Option<&DataSemanticTable>` is missing
+     |
+note: function defined here
+    --> telos-semantic/src/artifact/export.rs:2811:4
+     |
+2811 | fn export_callable_analysis_record(
+     |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+2817 |     data_semantics: Option<&crate::data_semantics::DataSemanticTable>,
+     |     -----------------------------------------------------------------
+help: provide the argument
+     |
+ 893 |             let base = export_callable_analysis_record(callable, source, &bindings, &types, &snapshot.store, /* std::option::Option<&DataSemanticTable> */, limits)?;
+     |                                                                                                              ++++++++++++++++++++++++++++++++++++++++++++++
+
+error[E0061]: this function takes 7 arguments but 6 arguments were supplied
+    --> telos-semantic/src/artifact/export/checked_body_roundtrip.rs:934:34
+     |
+ 934 | ...d_base = export_callable_analysis_record(callable, &recovered, &relocated_bindings, &relocated_types, &receiving, limits)?;
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^                                                                          ------ argument #6 of type `std::option::Option<&DataSemanticTable>` is missing
+     |
+note: function defined here
+    --> telos-semantic/src/artifact/export.rs:2811:4
+     |
+2811 | fn export_callable_analysis_record(
+     |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+2817 |     data_semantics: Option<&crate::data_semantics::DataSemanticTable>,
+     |     -----------------------------------------------------------------
+help: provide the argument
+     |
+ 934 |             let recovered_base = export_callable_analysis_record(callable, &recovered, &relocated_bindings, &relocated_types, &receiving, /* std::option::Option<&DataSemanticTable> */, limits)?;
+     |                                                                                                                                           ++++++++++++++++++++++++++++++++++++++++++++++
+
+For more information about this error, try `rustc --explain E0061`.
+error: could not compile `telos-semantic` (lib) due to 2 previous errors
+warning: build failed, waiting for other jobs to finish...

@@ -1,0 +1,14 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-producer-fingerprint)
+   Compiling telos-observability v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-observability)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-semantic)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 1m 05s
+     Running unittests src/lib.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/telos_core-26517da592186fdc)
+
+running 2 tests
+test typing::loader::optimization_tests::optimization_pool_callable_index_matches_universe_scan ... metadata ordinal scan visits=1255025 selected=2436 scan_ms=249.462 build_ms=8.020 indexed_ms=3.543
+ok
+test typing::loader::optimization_tests::optimization_universe_binding_identity_is_vm_local_and_gc_safe ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 733 filtered out; finished in 6.97s
+

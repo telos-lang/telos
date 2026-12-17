@@ -1,0 +1,33 @@
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 8.30s
+     Running tests/core/mod.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/core-cf7b349081dbe3ff)
+
+running 1 test
+keys loaded
+product=full phase=PackageGraphRealization count=1 elapsed_ms=0.105
+product=full phase=PackageDependencyAdmission count=1 elapsed_ms=48.649
+product=full phase=PackageCapture count=1 elapsed_ms=145.833
+product=full phase=PackageCompilerProjection count=1 elapsed_ms=17.648
+product=full phase=PackageVmCreate count=1 elapsed_ms=1574.871
+product=full phase=PackagePrefixInstall count=1 elapsed_ms=3.138
+product=full phase=PackageExecutableCapture count=1 elapsed_ms=3.911
+product=full phase=PackageExecutableValidate count=1 elapsed_ms=8.883
+product=full phase=PackageExecutableAttach count=1 elapsed_ms=0.145
+product=full phase=PackagePublicationAdmission count=1 elapsed_ms=53.708
+product=full elapsed_ms=1927.916
+product=compiler phase=PackageGraphRealization count=1 elapsed_ms=0.104
+product=compiler phase=PackageDependencyAdmission count=1 elapsed_ms=50.328
+product=compiler phase=PackageCapture count=1 elapsed_ms=140.806
+product=compiler phase=PackageCompilerProjection count=1 elapsed_ms=15.285
+product=compiler phase=PackageVmCreate count=0 elapsed_ms=0.000
+product=compiler phase=PackagePrefixInstall count=0 elapsed_ms=0.000
+product=compiler phase=PackageExecutableCapture count=0 elapsed_ms=0.000
+product=compiler phase=PackageExecutableValidate count=0 elapsed_ms=0.000
+product=compiler phase=PackageExecutableAttach count=0 elapsed_ms=0.000
+product=compiler phase=PackagePublicationAdmission count=1 elapsed_ms=51.715
+product=compiler elapsed_ms=308.500
+full_bytes=18788 compiler_bytes=16552
+test modules_plan_parity::compiler_only_library_product_parity_and_cache_isolation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1496 filtered out; finished in 8.04s
+

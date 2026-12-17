@@ -1,0 +1,7 @@
+
+running 2 tests
+test source_index::tests::scan_counter_recorders_are_observable_without_scanning ... ok
+test source_index::tests::same_local_binding_ordinal_keeps_distinct_module_lambda_sites_and_source_free_projection ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 843 filtered out; finished in 0.01s
+

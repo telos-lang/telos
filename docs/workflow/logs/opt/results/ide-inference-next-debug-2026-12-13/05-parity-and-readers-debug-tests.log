@@ -1,0 +1,8 @@
+
+running 3 tests
+test semantic::incremental::recomputation_metrics::a6_high_fanout_recomputes_exact_consumers_not_reverse_importers ... ok
+test semantic::incremental::recomputation_metrics::a6_high_fanout_unused_provider_body_edit_has_no_external_semantic_recompute ... ok
+test semantic::incremental::recomputation_metrics::cold_and_incremental_snapshots_have_presentation_parity_across_mutations ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 2935 filtered out; finished in 129.04s
+

@@ -1,0 +1,9 @@
+    Finished `test` profile [unoptimized] target(s) in 0.23s
+     Running unittests src/lib.rs (/Users/altunhasanli/telos-perf-targets/archon-perf-observability-debug/debug/deps/telos_semantic-a56b77083e71a996)
+
+running 1 test
+100000 roots: old_ms=509.395 entry_ms=265.314 five-pair median
+test types::store::artifact::artifact_owner_catalog_regressions::optimization_root_entry_debug_scale ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 846 filtered out; finished in 4.30s
+

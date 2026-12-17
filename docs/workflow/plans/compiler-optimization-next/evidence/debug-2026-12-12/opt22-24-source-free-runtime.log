@@ -1,0 +1,7 @@
+
+running 2 tests
+test modules_package_chain::option_presence_option_presence_survives_source_free_package_loading ... ok
+test modules_package_chain::selected_default_and_family_observe_subclass_override_without_source ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1495 filtered out; finished in 9.65s
+

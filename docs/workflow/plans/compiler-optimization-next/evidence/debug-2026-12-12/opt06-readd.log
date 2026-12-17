@@ -1,0 +1,6 @@
+
+running 1 test
+test session::publication_tests::removed_module_is_not_resurrected_after_failed_remove_and_readd ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 843 filtered out; finished in 3.77s
+

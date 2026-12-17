@@ -1,0 +1,4 @@
+error: process didn't exit successfully: `sccache /Users/altunhasanli/.rustup/toolchains/nightly-2026-07-10-aarch64-apple-darwin/bin/rustc -vV` (exit status: 1)
+--- stdout
+sccache: incremental compilation is prohibited: Unset CARGO_INCREMENTAL to continue.
+
