@@ -3085,6 +3085,7 @@ impl<'vm> Compiler<'vm> {
                             }
                             telos_semantic::materialization::MaterializationDescriptor::Sequence { .. }
                             | telos_semantic::materialization::MaterializationDescriptor::Tuple(_)
+                            | telos_semantic::materialization::MaterializationDescriptor::LabeledTuple { .. }
                             | telos_semantic::materialization::MaterializationDescriptor::Record(_)
                             | telos_semantic::materialization::MaterializationDescriptor::Pack { .. }
                             | telos_semantic::materialization::MaterializationDescriptor::Range(_)

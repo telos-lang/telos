@@ -1,0 +1,7 @@
+    Finished `test` profile [unoptimized] target(s) in 0.12s
+     Running unittests src/lib.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/telos_core-6f7bb476cf206c7e)
+
+running 1 test
+test modules::semantic_lowering::tests::labeled_tuple_children_include_registered_values_in_lane_order ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 776 filtered out; finished in 0.04s

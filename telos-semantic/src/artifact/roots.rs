@@ -2074,10 +2074,10 @@ fn register_static_value_type_roots(
     match data {
         StaticValueData::Type(ty) | StaticValueData::TestCarrier(ty) => roots.ty(*ty)?,
         StaticValueData::Tuple(id) => {
-            if let Ok(items) = store.get_tuple(*id) {
-                for item in items {
-                    register_static_value_type_roots(roots, store, item, seen, depth + 1)?;
-                }
+            let positionals = store.tuple_positionals(*id).map_err(|e| ValidationError::ReferentialIntegrity(e.to_string()))?;
+            let labeled = store.tuple_labeled_values(*id).map_err(|e| ValidationError::ReferentialIntegrity(e.to_string()))?;
+            for item in positionals.into_iter().chain(labeled) {
+                register_static_value_type_roots(roots, store, item, seen, depth + 1)?;
             }
         }
         StaticValueData::Sequence(id) => {

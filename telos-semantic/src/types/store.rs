@@ -2320,11 +2320,16 @@ impl TypeStore {
                 return Some(self.classifier_of_kind(self.kind_of(ty)));
             }
             StaticValueData::Tuple(id) => {
-                let children = self.values.get_tuple(id).ok()?.to_vec();
-                let elements = children
-                    .into_iter()
-                    .map(|child| Some(TupleTypeElement::unlabeled(self.value_classifier_cached(child.value_id(), memo)?)))
-                    .collect::<Option<Vec<_>>>()?;
+                let positionals = self.values.tuple_positionals(id).ok()?;
+                let labeled = self.values.tuple_labeled(id).ok()?;
+                let mut elements = Vec::with_capacity(positionals.len() + labeled.len());
+                for child in positionals {
+                    elements.push(TupleTypeElement::unlabeled(self.value_classifier_cached(child.value_id(), memo)?));
+                }
+                for (label, child) in labeled {
+                    let label: Box<str> = self.values.get_symbol(label)?.into();
+                    elements.push(TupleTypeElement::labeled(label, self.value_classifier_cached(child.value_id(), memo)?));
+                }
                 return Some(self.tuple(elements.into_boxed_slice()));
             }
             StaticValueData::Pack(id) => {

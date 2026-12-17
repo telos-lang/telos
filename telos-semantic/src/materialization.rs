@@ -59,6 +59,10 @@ pub enum MaterializationDescriptor {
         elements: Arc<[MaterializationDescriptor]>,
     },
     Tuple(Arc<[MaterializationDescriptor]>),
+    LabeledTuple {
+        positionals: Arc<[MaterializationDescriptor]>,
+        labeled: Arc<[(Arc<str>, MaterializationDescriptor)]>,
+    },
     Record(Arc<[(crate::field_key::FieldKey, MaterializationDescriptor)]>),
     Pack {
         positionals: Arc<[MaterializationDescriptor]>,
@@ -85,6 +89,7 @@ impl MaterializationDescriptor {
             }
             Self::Sequence { .. }
             | Self::Tuple(_)
+            | Self::LabeledTuple { .. }
             | Self::Record(_)
             | Self::Pack { .. }
             | Self::Range(_) => MaterializationCapability::Sequence,
@@ -118,12 +123,16 @@ impl MaterializationDescriptor {
                 Self::Symbol(Arc::from(s))
             }
             StaticValueData::Tuple(id) => {
-                let elements = store.get_tuple(*id).ok()?;
-                let mut descs = Vec::with_capacity(elements.len());
-                for elem in elements {
-                    descs.push(Self::from_static_value(store, elem)?);
+                let positionals = store.tuple_positionals(*id).ok()?.into_iter()
+                    .map(|elem| Self::from_static_value(store, elem)).collect::<Option<Vec<_>>>()?;
+                let labeled = store.tuple_labeled(*id).ok()?.into_iter()
+                    .map(|(label, elem)| Some((Arc::from(store.get_symbol(label)?), Self::from_static_value(store, elem)?)))
+                    .collect::<Option<Vec<_>>>()?;
+                if labeled.is_empty() {
+                    Self::Tuple(positionals.into())
+                } else {
+                    Self::LabeledTuple { positionals: positionals.into(), labeled: labeled.into() }
                 }
-                Self::Tuple(Arc::from(descs))
             }
             StaticValueData::Sequence(sequence_id) => {
                 let sequence = store.get_sequence(*sequence_id).ok()?;

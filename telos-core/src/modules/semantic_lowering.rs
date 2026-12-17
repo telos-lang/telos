@@ -464,6 +464,10 @@ pub enum StaticConstantRuntimeDescriptor {
         elements: Arc<[StaticConstantRuntimeDescriptor]>,
     },
     Tuple(Arc<[StaticConstantRuntimeDescriptor]>),
+    LabeledTuple {
+        positionals: Arc<[StaticConstantRuntimeDescriptor]>,
+        labeled: Arc<[(Arc<str>, StaticConstantRuntimeDescriptor)]>,
+    },
     Record(Arc<[(telos_semantic::field_key::FieldKey, StaticConstantRuntimeDescriptor)]>),
     Pack {
         positionals: Arc<[StaticConstantRuntimeDescriptor]>,
@@ -6296,9 +6300,10 @@ fn static_value_contains_surface(
         | StaticValueData::Symbol(_)
         | StaticValueData::SelectorPattern(_) => false,
         StaticValueData::Type(ty) | StaticValueData::TestCarrier(ty) => type_contains_surface(store, *ty, visited),
-        StaticValueData::Tuple(tid) => values
-            .get_tuple(*tid)
-            .is_ok_and(|elems| elems.iter().any(|e| static_value_contains_surface(store, e.value_id(), visited))),
+        StaticValueData::Tuple(tid) => values.tuple_positionals(*tid)
+            .is_ok_and(|elems| elems.iter().any(|e| static_value_contains_surface(store, e.value_id(), visited)))
+            || values.tuple_labeled_values(*tid)
+                .is_ok_and(|elems| elems.iter().any(|e| static_value_contains_surface(store, e.value_id(), visited))),
         StaticValueData::Sequence(sid) => values.get_sequence(*sid).is_ok_and(|seq| {
             type_contains_surface(store, seq.result_type, visited) || seq.elements.iter().any(|e| static_value_contains_surface(store, e.value_id(), visited))
         }),
@@ -6423,7 +6428,8 @@ fn collect_static_value_non_surface_roots(
         | StaticValueData::SelectorPattern(_) => {}
         StaticValueData::Type(ty) | StaticValueData::TestCarrier(ty) => collect_maximal_non_surface_roots(store, *ty, out, visited),
         StaticValueData::Tuple(tid) => {
-            if let Ok(elems) = values.get_tuple(*tid) {
+            for lane in [values.tuple_positionals(*tid), values.tuple_labeled_values(*tid)] {
+                let Ok(elems) = lane else { continue };
                 for elem in elems {
                     collect_static_value_non_surface_roots(store, elem.value_id(), out, visited);
                 }
@@ -7543,9 +7549,11 @@ fn static_value_children(
 
     let children = match store.get(value).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))? {
         StaticValueData::Tuple(id) => store
-            .get_tuple(*id)
+            .tuple_positionals(*id)
             .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?
-            .to_vec(),
+            .into_iter()
+            .chain(store.tuple_labeled_values(*id).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?)
+            .collect(),
         StaticValueData::Sequence(id) => store
             .get_sequence(*id)
             .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?
@@ -7657,15 +7665,23 @@ fn project_static_constant_runtime_descriptor(
     let data = store.get(value).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
     let child = |value| project_static_constant_runtime_descriptor(module, snapshot, projects, runtime_data_type_roots, upstream_contracts, origin, value);
     let projected = match data {
-        StaticValueData::Tuple(id) => StaticConstantRuntimeDescriptor::Tuple(
-            store
-                .get_tuple(*id)
+        StaticValueData::Tuple(id) => {
+            let positionals = store.tuple_positionals(*id)
                 .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?
-                .iter()
-                .map(|value| child(*value))
-                .collect::<Result<Vec<_>, _>>()?
-                .into(),
-        ),
+                .into_iter().map(child).collect::<Result<Vec<_>, _>>()?;
+            let labeled = store.tuple_labeled(*id)
+                .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?
+                .into_iter().map(|(symbol, value)| {
+                    let label = store.get_symbol(symbol)
+                        .ok_or_else(|| ProjectionError::StaticDataProjection("static Tuple label is missing".into()))?;
+                    Ok((Arc::from(label), child(value)?))
+                }).collect::<Result<Vec<_>, ProjectionError>>()?;
+            if labeled.is_empty() {
+                StaticConstantRuntimeDescriptor::Tuple(positionals.into())
+            } else {
+                StaticConstantRuntimeDescriptor::LabeledTuple { positionals: positionals.into(), labeled: labeled.into() }
+            }
+        },
         StaticValueData::Sequence(id) => {
             let sequence = store
                 .get_sequence(*id)
@@ -13281,6 +13297,18 @@ mod tests {
         assert!(requires_registration(&values, tuple, &mut BTreeMap::new()).expect("tuple child"));
         assert!(requires_registration(&values, nested, &mut BTreeMap::new()).expect("deep tuple child"));
         assert!(requires_registration(&values, record, &mut BTreeMap::new()).expect("record child"));
+    }
+
+    #[test]
+    fn labeled_tuple_children_include_registered_values_in_lane_order() {
+        let mut values = StaticValueStore::default();
+        let one = values.intern_int(1);
+        let wrapped = user_variant(&mut values, "Wrap", vec![one]);
+        let z = values.intern_symbol_id("z");
+        let a = values.intern_symbol_id("a");
+        let tuple = values.intern_tuple_lanes(vec![one], vec![(z, wrapped), (a, one)]).unwrap();
+        assert_eq!(static_value_children(&values, tuple).unwrap(), vec![one, wrapped, one]);
+        assert!(requires_registration(&values, tuple, &mut BTreeMap::new()).unwrap());
     }
 
     #[test]

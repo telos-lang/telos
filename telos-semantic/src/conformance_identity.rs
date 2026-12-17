@@ -684,12 +684,29 @@ impl<'store> PortableIdentity<'store> {
                 17u8.hash(&mut hasher);
                 self.ty(*ty).hash(&mut hasher);
             }
-            StaticValueData::Tuple(tid) => match self.store.values().get_tuple(*tid) {
-                Ok(elements) => {
+            StaticValueData::Tuple(tid) => {
+                let values = self.store.values();
+                let (Ok(positionals), Ok(labeled)) = (values.tuple_positionals(*tid), values.tuple_labeled(*tid)) else {
+                    return unresolved("static tuple", tid.raw());
+                };
+                // Keep the historical positional-only digest. Labeled values
+                // have a distinct domain and ordered label/value identity.
+                if labeled.is_empty() {
                     8u8.hash(&mut hasher);
-                    sequence(elements.iter().map(|elem| self.static_value(elem.value_id()))).hash(&mut hasher);
+                } else {
+                    19u8.hash(&mut hasher);
                 }
-                Err(_) => return unresolved("static tuple", tid.raw()),
+                sequence(positionals.iter().map(|elem| self.static_value(elem.value_id()))).hash(&mut hasher);
+                if !labeled.is_empty() {
+                    let mut entries = Vec::with_capacity(labeled.len());
+                    for (label, elem) in labeled {
+                        let Some(label) = values.get_symbol(label) else {
+                            return unresolved("static tuple label", tid.raw());
+                        };
+                        entries.push(hashed(&(label, self.static_value(elem.value_id()))));
+                    }
+                    sequence(entries.into_iter()).hash(&mut hasher);
+                }
             },
             StaticValueData::Data(did) => match self.store.values().get_data(*did) {
                 Ok(data) => {

@@ -80,6 +80,18 @@ impl VM {
                 }
                 crate::product::finish_tuple(self, values, Vec::new()).map_err(|error| RuntimeError::Internal(format!("{error:?}")))?
             }
+            D::LabeledTuple { positionals, labeled } => {
+                let mut pos = Vec::with_capacity(positionals.len());
+                for element in positionals.iter() {
+                    pos.push(self.materialize_descriptor_in_transaction(element, owner, pending)?);
+                }
+                let mut lab = Vec::with_capacity(labeled.len());
+                for (label, element) in labeled.iter() {
+                    let symbol = self.interner.intern(label);
+                    lab.push((symbol, self.materialize_descriptor_in_transaction(element, owner, pending)?));
+                }
+                crate::product::finish_tuple(self, pos, lab).map_err(|error| RuntimeError::Internal(format!("{error:?}")))?
+            }
             D::Record(fields) => {
                 let mut values = Vec::with_capacity(fields.len());
                 for (key, field) in fields.iter() {
@@ -197,7 +209,7 @@ impl VM {
             D::Materialized(descriptor) => self.descriptor_variants_registered(descriptor),
             D::Sequence { elements, .. } | D::Tuple(elements) => elements.iter().all(|element| self.runtime_descriptor_ready(element)),
             D::Record(fields) => fields.iter().all(|(_, field)| self.runtime_descriptor_ready(field)),
-            D::Pack { positionals, labeled } => {
+            D::LabeledTuple { positionals, labeled } | D::Pack { positionals, labeled } => {
                 positionals.iter().all(|element| self.runtime_descriptor_ready(element))
                     && labeled.iter().all(|(_, element)| self.runtime_descriptor_ready(element))
             }
@@ -308,6 +320,18 @@ impl VM {
                 }
                 crate::product::finish_tuple(self, values, Vec::new()).map_err(|e| RuntimeError::Internal(format!("{e:?}")))?
             }
+            MaterializationDescriptor::LabeledTuple { positionals, labeled } => {
+                let mut pos = Vec::with_capacity(positionals.len());
+                for element in positionals.iter() {
+                    pos.push(self.materialize_descriptor(element, owner)?);
+                }
+                let mut lab = Vec::with_capacity(labeled.len());
+                for (label, element) in labeled.iter() {
+                    let symbol = self.interner.intern(label);
+                    lab.push((symbol, self.materialize_descriptor(element, owner)?));
+                }
+                crate::product::finish_tuple(self, pos, lab).map_err(|error| RuntimeError::Internal(format!("{error:?}")))?
+            }
             MaterializationDescriptor::Record(fields) => {
                 let mut rec_fields = Vec::with_capacity(fields.len());
                 for (key, element) in fields.iter() {
@@ -376,7 +400,7 @@ impl VM {
                 elements.iter().all(|element| self.descriptor_variants_registered(element))
             }
             MaterializationDescriptor::Record(fields) => fields.iter().all(|(_, field)| self.descriptor_variants_registered(field)),
-            MaterializationDescriptor::Pack { positionals, labeled } => {
+            MaterializationDescriptor::LabeledTuple { positionals, labeled } | MaterializationDescriptor::Pack { positionals, labeled } => {
                 positionals.iter().all(|element| self.descriptor_variants_registered(element))
                     && labeled.iter().all(|(_, element)| self.descriptor_variants_registered(element))
             }
@@ -694,6 +718,34 @@ mod tests {
         assert!(matches!(vm.heap.get(tuple_values[1].as_obj().unwrap()), Object::Str(_)));
         assert_eq!(vm.record_view_value(record).expect("materialized Record").entries(), vec![(key, Value::int(8))]);
         assert_eq!(vm.temp_root_depth(), 0, "owner publication releases temporary roots");
+    }
+
+    #[test]
+    fn labeled_tuple_materialization_preserves_lanes_and_owner_identity() {
+        use MaterializationDescriptor as M;
+        use StaticConstantRuntimeDescriptor as D;
+        let mut vm = VM::new();
+        let owner = vm.module_registry.iter().next().unwrap().0.clone();
+        let descriptor = M::LabeledTuple {
+            positionals: Arc::from([M::Int(StaticInt::Small(7))]),
+            labeled: Arc::from([(Arc::from("z"), M::Int(StaticInt::Small(8))), (Arc::from("a"), M::Int(StaticInt::Small(9)))]),
+        };
+        let runtime = D::LabeledTuple {
+            positionals: Arc::from([D::Materialized(M::Int(StaticInt::Small(7)))]),
+            labeled: Arc::from([(Arc::from("z"), D::Materialized(M::Int(StaticInt::Small(8)))), (Arc::from("a"), D::Materialized(M::Int(StaticInt::Small(9))))]),
+        };
+        for (name, runtime_descriptor) in [("__labeled_tuple_plain", None), ("__labeled_tuple_recursive", Some(Arc::new(runtime)))] {
+            let spec = StaticConstantLoweringSpec { id: StaticConstantId::new(owner.clone(), name), descriptor: descriptor.clone(), runtime_descriptor };
+            let reference = vm.ensure_static_constant_materialized(&spec).unwrap();
+            let value = vm.resolve_static_constant(reference).unwrap();
+            let repeated = vm.ensure_static_constant_materialized(&spec).unwrap();
+            assert_eq!(vm.resolve_static_constant(repeated).unwrap(), value);
+            vm.force_gc();
+            let view = vm.tuple_view_value(value).unwrap();
+            assert_eq!(view.positionals(), vec![Value::int(7)]);
+            assert_eq!(view.labeled_entries(), vec![(vm.interner.find("z").unwrap(), Value::int(8)), (vm.interner.find("a").unwrap(), Value::int(9))]);
+        }
+        assert_eq!(vm.temp_root_depth(), 0);
     }
 
     #[test]

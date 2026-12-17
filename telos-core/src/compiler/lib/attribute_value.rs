@@ -102,6 +102,21 @@ impl Compiler<'_> {
                     fields: checked_product_count("attribute configuration record", fields.len(), range)?,
                 }
             }
+            D::LabeledTuple { positionals, labeled } => {
+                for value in positionals.iter() {
+                    self.emit_attribute_configuration(value, range)?;
+                }
+                for (label, value) in labeled.iter() {
+                    let label = self.vm.interner.intern(label);
+                    let label = self.add_constant(Value::symbol(label), range)?;
+                    self.emit(Bytecode::Constant(label), range);
+                    self.emit_attribute_configuration(value, range)?;
+                }
+                Bytecode::BuildTuple {
+                    positional: checked_product_count("attribute configuration Tuple positionals", positionals.len(), range)?,
+                    labeled: checked_product_count("attribute configuration Tuple labels", labeled.len(), range)?,
+                }
+            }
             D::Pack { positionals, labeled } => {
                 for value in positionals.iter() {
                     self.emit_attribute_configuration(value, range)?;

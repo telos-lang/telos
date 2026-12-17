@@ -139,7 +139,7 @@ fn remap_static_constant_data_recipes(
                     remap(field, pool_id);
                 }
             }
-            D::Pack { positionals, labeled } => {
+            D::LabeledTuple { positionals, labeled } | D::Pack { positionals, labeled } => {
                 for element in Arc::make_mut(positionals) {
                     remap(element, pool_id);
                 }

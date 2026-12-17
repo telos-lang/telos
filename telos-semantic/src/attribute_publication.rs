@@ -433,10 +433,18 @@ fn hash_static_value(value: StaticValueRef, store: &StaticValueStore, type_store
         StaticValueData::SelectorPattern(pattern) => pattern.hash(hasher),
         StaticValueData::Type(ty) | StaticValueData::TestCarrier(ty) => hash_type_structure(*ty, type_store, hasher, depth + 1),
         StaticValueData::Tuple(id) => {
-            if let Ok(items) = store.get_tuple(*id) {
-                items.len().hash(hasher);
-                for item in items {
+            if let (Ok(positionals), Ok(labeled)) = (store.tuple_positionals(*id), store.tuple_labeled(*id)) {
+                positionals.len().hash(hasher);
+                for item in positionals {
                     hash_static_value(item, store, type_store, hasher, depth + 1);
+                }
+                // Preserve the digest for positional-only values.
+                if !labeled.is_empty() {
+                    labeled.len().hash(hasher);
+                    for (label, item) in labeled {
+                        store.get_symbol(label).hash(hasher);
+                        hash_static_value(item, store, type_store, hasher, depth + 1);
+                    }
                 }
             }
         }

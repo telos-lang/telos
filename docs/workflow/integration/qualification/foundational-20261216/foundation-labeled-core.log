@@ -1,0 +1,31 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-producer-fingerprint)
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-semantic)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 1m 21s
+     Running unittests src/lib.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/telos_core-6f7bb476cf206c7e)
+
+running 6 tests
+test modules::semantic_lowering::tests::labeled_tuple_children_include_registered_values_in_lane_order ... ok
+test modules::static_constant::tests::labeled_tuple_materialization_preserves_lanes_and_owner_identity ... ok
+test typing::descriptor_materialize::labeled_tuple_materialization_tests::static_labeled_tuple_materializes_both_ordered_lanes ... ok
+test typing::descriptor_plan::tests::labeled_tuple_singleton_plan_preserves_both_ordered_lanes ... ok
+test typing::membership::tests::labeled_tuple_static_value_membership_checks_order_and_both_lanes ... FAILED
+test typing::relation::tests::labeled_tuple_static_value_reconstruction_preserves_lanes ... ok
+
+failures:
+
+---- typing::membership::tests::labeled_tuple_static_value_membership_checks_order_and_both_lanes stdout ----
+
+thread 'typing::membership::tests::labeled_tuple_static_value_membership_checks_order_and_both_lanes' (1670890) panicked at telos-core/src/typing/membership.rs:4778:13:
+assertion `left == right` failed
+  left: Member
+ right: NotMember
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    typing::membership::tests::labeled_tuple_static_value_membership_checks_order_and_both_lanes
+
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 771 filtered out; finished in 43.27s
+
+error: test failed, to rerun pass `-p telos-core --lib`

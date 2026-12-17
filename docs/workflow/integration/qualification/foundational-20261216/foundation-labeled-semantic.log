@@ -1,0 +1,12 @@
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-semantic)
+    Finished `test` profile [unoptimized] target(s) in 16.41s
+     Running tests/semantic.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/semantic-72f7307cefbaa030)
+
+running 5 tests
+test semantic::foundations::static_values_structural::labeled_tuple_materialization_preserves_visible_lanes_and_order ... ok
+test semantic::foundations::static_values_structural::paired_value_import_preserves_nested_pack_slices ... ok
+test semantic::foundations::static_values_structural::selector_slots_use_visible_pack_identity_at_construction ... ok
+test semantic::foundations::static_values_structural::structural_constant_descriptors_preserve_nested_values_and_labels ... ok
+test semantic::foundations::static_values_structural::structural_static_values_are_canonical_typed_and_acyclic ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 2982 filtered out; finished in 0.01s

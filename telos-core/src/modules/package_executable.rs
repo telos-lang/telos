@@ -2775,14 +2775,21 @@ fn materialize_static_value_in_vm(
     let data = store.get(value_ref).map_err(|error| crate::error::RuntimeError::Internal(error.to_string()))?;
     let val = match data {
         StaticValueData::Tuple(id) => {
-            let elements = store.get_tuple(*id).map_err(|error| crate::error::RuntimeError::Internal(error.to_string()))?;
+            let elements = store.tuple_positionals(*id).map_err(|error| crate::error::RuntimeError::Internal(error.to_string()))?;
             let mut values = Vec::with_capacity(elements.len());
             for element in elements {
                 let item = materialize_static_value_in_vm(vm, owner_snapshot, generations, projects, element)?;
                 vm.push_temp_root(item);
                 values.push(item);
             }
-            crate::product::finish_tuple(vm, values, Vec::new()).map_err(|error| crate::error::RuntimeError::Internal(format!("{error:?}")))?
+            let mut labeled = Vec::new();
+            for (label, element) in store.tuple_labeled(*id).map_err(|error| crate::error::RuntimeError::Internal(error.to_string()))? {
+                let symbol = vm.interner.intern(store.get_symbol(label).ok_or_else(|| crate::error::RuntimeError::Internal("missing static Tuple label".into()))?);
+                let item = materialize_static_value_in_vm(vm, owner_snapshot, generations, projects, element)?;
+                vm.push_temp_root(item);
+                labeled.push((symbol, item));
+            }
+            crate::product::finish_tuple(vm, values, labeled).map_err(|error| crate::error::RuntimeError::Internal(format!("{error:?}")))?
         }
         StaticValueData::Sequence(id) => {
             let sequence = store

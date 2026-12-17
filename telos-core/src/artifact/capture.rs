@@ -2063,6 +2063,10 @@ fn project_materialization_descriptor(
             kind: seq_kind(*kind),
             elements: elements.iter().map(|e| project_materialization_descriptor(e, identity)).collect::<super::semantic::ProjectionResult<Vec<_>>>()?,
         },
+        M::LabeledTuple { .. } => return Err(super::semantic::SemanticProjectionError {
+            family: "attribute static Tuple",
+            reason: "labeled Tuple requires an explicit attribute descriptor wire profile".into(),
+        }),
         M::Tuple(elements) => P::Tuple {
             elements: elements.iter().map(|e| project_materialization_descriptor(e, identity)).collect::<super::semantic::ProjectionResult<Vec<_>>>()?,
         },
@@ -2133,6 +2137,10 @@ fn project_static_descriptor(
                 .map(|e| project_static_descriptor(e, projector, identity))
                 .collect::<Result<Vec<_>, _>>()?,
         },
+        S::LabeledTuple { .. } => return Err(super::semantic::SemanticProjectionError {
+            family: "attribute static Tuple",
+            reason: "labeled Tuple requires an explicit attribute descriptor wire profile".into(),
+        }),
         S::Tuple(elements) => P::Tuple {
             elements: elements
                 .iter()
