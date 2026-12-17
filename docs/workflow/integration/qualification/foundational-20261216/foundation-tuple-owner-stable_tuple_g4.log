@@ -1,0 +1,23 @@
+    Finished `test` profile [unoptimized] target(s) in 0.18s
+     Running tests/semantic.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/semantic-72f7307cefbaa030)
+
+running 17 tests
+test semantic::foundations::expression_composition::stable_tuple_g4_concat_publication ... ok
+test semantic::foundations::expression_composition::stable_tuple_g4_dependent_key_source_observation ... ok
+test semantic::foundations::expression_composition::stable_tuple_g4_generic_literal_publication ... ok
+test semantic::foundations::expression_composition::stable_tuple_g4_open_receiver_owner_specialization ... ok
+test semantic::foundations::expression_composition::stable_tuple_g4_source_lookup_observation ... ok
+test semantic::foundations::expression_composition::stable_tuple_g4_source_lookup_observation_revoked_on_invalid_context ... ok
+test semantic::foundations::expression_composition::stable_tuple_g4_static_int_parameter_publication ... ok
+test semantic::foundations::expression_composition::stable_tuple_g4_variadic_literal_publication ... ok
+test semantic::foundations::inference::stable_tuple_g4_complete_pack_inference_reconstructs_both_lanes ... ok
+test semantic::foundations::inference::stable_tuple_g4_complete_pack_inference_rejects_foreign_lane_authority ... ok
+test semantic::foundations::inference::stable_tuple_g4_concat_materializes_explicit_binding_in_order ... ok
+test semantic::foundations::inference::stable_tuple_g4_symbolic_complete_pack_forwarding ... ok
+test semantic::foundations::static_constants::stable_tuple_g4_at_static_key_demand_replays_only_selected_body ... ok
+test semantic::foundations::tuple_callable_registry::stable_tuple_g4_prefix_rejects_absent_and_changed_native_declaration ... ok
+test semantic::foundations::tuple_slice::stable_tuple_g4c_const_endpoint_incremental_invalidation ... ok
+test semantic::foundations::tuple_slice::stable_tuple_g4c_open_tail_generic_calculus_and_projection ... ok
+test semantic::foundations::tuple_slice::stable_tuple_g4c_slice_narrowing_and_observations ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 2969 filtered out; finished in 20.57s

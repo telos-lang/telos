@@ -1,0 +1,9 @@
+    Blocking waiting for file lock on build directory
+    Finished `test` profile [unoptimized] target(s) in 19.65s
+     Running tests/core/mod.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/core-ce8f5ba42a838fa7)
+
+running 1 test
+test modules_canonical_artifact::canonical_universe_source_has_no_blocking_diagnostics ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1519 filtered out; finished in 19.68s
+

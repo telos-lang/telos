@@ -419,7 +419,14 @@ pub(crate) fn observe_tuple_at_key(
         || call.owner != key_expression.owner
         || target.specialization.as_ref().is_none_or(|specialization| specialization.receiver != receiver)
         || !typed.publication_dependencies.is_empty()
-        || !ctx.sequence_dependencies().is_empty()
+        // Literal integer indexing of a checked receiver can contribute
+        // value evidence to an enclosing inference graph. Its observation
+        // stays provisional until that graph accepts its publication owners.
+        || (!ctx.sequence_dependencies().is_empty()
+            && !(operation == crate::core_surface::tuple_calls::CanonicalTupleCallOperation::RaisingIntegerLookup
+                && matches!(&key, TupleAtSourceKey::Exact { origin: TupleAtKeyOrigin::Literal, .. })
+                && ctx.phase == crate::checker::context::EvaluationPhase::Runtime
+                && ctx.static_iteration_path.is_empty()))
     {
         return Ok(None);
     }

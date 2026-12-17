@@ -3443,6 +3443,7 @@ impl<'a> CheckingContext<'a> {
     pub(crate) fn finish_inference_context(&mut self, context: crate::checker::inference::InferenceContextId) {
         self.sequence_publication.dispose(context, &mut self.sequence_literals);
         self.sequence_publication.flush_tuples(&mut self.tuple_constructions);
+        self.sequence_publication.flush_tuple_lookups(&mut self.expressions);
         self.deferred_applications.retain(|owner, _| owner.0 != context);
         self.inference_contexts.remove(&context);
     }
@@ -3565,15 +3566,18 @@ impl<'a> CheckingContext<'a> {
         for requirements in requirements {
             self.sequence_publication.locally_ready(requirements.owner, &mut self.sequence_literals);
             self.sequence_publication.flush_tuples(&mut self.tuple_constructions);
+            self.sequence_publication.flush_tuple_lookups(&mut self.expressions);
         }
         self.sequence_publication.locally_ready(owner, &mut self.sequence_literals);
         self.sequence_publication.flush_tuples(&mut self.tuple_constructions);
+        self.sequence_publication.flush_tuple_lookups(&mut self.expressions);
         Ok(())
     }
 
     pub(crate) fn reject_sequence_owner(&mut self, owner: super::sequence_publication::PublicationOwner) {
         self.sequence_publication.reject(owner, &mut self.sequence_literals);
         self.sequence_publication.flush_tuples(&mut self.tuple_constructions);
+        self.sequence_publication.flush_tuple_lookups(&mut self.expressions);
         self.deferred_applications.remove(&owner);
     }
 
@@ -4953,13 +4957,16 @@ impl<'a> CheckingContext<'a> {
         analysis.denotation = typed.denotation.clone();
         analysis.status = typed.status.clone();
         analysis.causal_invalidity = typed.causal_invalidity;
-        if analysis.status.is_ready() && analysis.causal_invalidity == crate::checker::causal::CausalInvalidity::Clean {
-            analysis.tuple_at_source_observation = typed
-                .tuple_at_source_observation
-                .as_ref()
-                .filter(|observation| observation.belongs_to(id, analysis.callable.as_ref()))
-                .cloned();
-        }
+        let deferred_tuple_lookup = if analysis.status.is_ready() && analysis.causal_invalidity == crate::checker::causal::CausalInvalidity::Clean {
+            let observation = typed.tuple_at_source_observation.as_ref()
+                .filter(|observation| observation.belongs_to(id, analysis.callable.as_ref())).cloned();
+            if typed.publication_dependencies.is_empty() {
+                analysis.tuple_at_source_observation = observation;
+                None
+            } else {
+                observation
+            }
+        } else { None };
         if !analysis.status.is_ready() || analysis.causal_invalidity != crate::checker::causal::CausalInvalidity::Clean {
             analysis.checked_case_call_transfer = None;
             analysis.checked_case_operator = None;
@@ -4977,6 +4984,10 @@ impl<'a> CheckingContext<'a> {
         self.expressions
             .insert_source(id, analysis.clone())
             .expect("checking context expression products are source mutable");
+        if let Some(observation) = deferred_tuple_lookup {
+            self.sequence_publication.stage_tuple_lookup(observation, typed.publication_dependencies.clone(), &mut self.expressions);
+            analysis = self.expressions.get(&id).expect("published expression").clone();
+        }
         self.capture_static_iteration_expression(id, analysis.clone());
         analysis
     }

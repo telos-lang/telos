@@ -1,0 +1,8 @@
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-semantic)
+    Finished `test` profile [unoptimized] target(s) in 15.67s
+     Running tests/semantic.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/semantic-72f7307cefbaa030)
+
+running 1 test
+test semantic::foundations::tuple_projection::structural_tuple_self_preserves_receiver_for_generic_argument_inference ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2985 filtered out; finished in 2.38s

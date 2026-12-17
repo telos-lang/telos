@@ -1,0 +1,17 @@
+    Blocking waiting for file lock on build directory
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-semantic)
+    Finished `test` profile [unoptimized] target(s) in 1m 05s
+     Running tests/semantic.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/semantic-72f7307cefbaa030)
+
+running 9 tests
+test semantic::foundations::exact_static_int::tuple_projection_normalizes_exact_huge_absent_indices_to_never ... ok
+test semantic::foundations::tuple_projection::stable_tuple_g5_ambiguous_getter_blocks_named_projection ... ok
+test semantic::foundations::tuple_projection::stable_tuple_g5_conditional_getter_surface_blocks_named_structural_fallback ... ok
+test semantic::foundations::tuple_projection::stable_tuple_g5_inaccessible_getter_blocks_named_projection ... ok
+test semantic::foundations::tuple_projection::stable_tuple_g5_prohibits_unstable_ordinal ... ok
+test semantic::foundations::tuple_projection::stable_tuple_g5_projection ... ok
+test semantic::foundations::tuple_projection::stable_tuple_g5_union_requires_common_coordinate ... ok
+test semantic::foundations::tuple_projection::stable_tuple_g5_validate_projection_prefix_rejects_shadowing_and_conditional_getters ... ok
+test semantic::foundations::tuple_projection::structural_tuple_self_preserves_receiver_for_generic_argument_inference ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 2977 filtered out; finished in 10.53s

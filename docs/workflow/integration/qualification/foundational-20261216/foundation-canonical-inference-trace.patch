@@ -1,0 +1,40 @@
+diff --git a/telos-semantic/src/checker/call.rs b/telos-semantic/src/checker/call.rs
+index f0ad70366..355600516 100644
+--- a/telos-semantic/src/checker/call.rs
++++ b/telos-semantic/src/checker/call.rs
+@@ -3198,6 +3198,9 @@ fn apply_generic_callable_in_context(
+                 if matches!(record.tail, super::row_inference::InferenceRecordTail::Var(_)));
+         let argument_typed =
+             analyze_application_argument_owned(ctx, argument, &argument_expected, Some(publication_owner), row_constraint_owned_by_application);
++        if matches!(ctx.current_module.path.to_string().as_str(), "numeric.complex" | "collection.range_map") && (matches!(call_range.start, 3455 | 7902 | 8261 | 17407)) {
++            eprintln!("FOUNDATION_ARG owner={:?} call={call_range:?} arg={:?} expected={argument_expected:?} actual={:?} status={:?} symbolic={:?}", ctx.current_callable, argument.range(), argument_typed.knowledge.ty().map(|ty| (ctx.store.format_type(ty),ctx.store.get(ty))),argument_typed.status,argument_typed.symbolic_result);
++        }
+         record_generic_argument_capture(ctx, &argument_typed);
+         if capture_case_call_arguments && let Some(argument_expression) = argument_typed.expression_id {
+             checked_case_call_argument_facts.push(super::context::CheckedCaseCallArgumentFact {
+@@ -3915,6 +3918,9 @@ fn apply_generic_callable_in_context(
+                     }
+                 })
+         };
++        if matches!(ctx.current_module.path.to_string().as_str(), "numeric.complex" | "collection.range_map") {
++            eprintln!("FOUNDATION_UNDER owner={:?} callable={callable:?} target={:?} range={call_range:?} outcome={underconstrained:?} expected={expected:?} return={:?}", ctx.current_callable, target.target, signature.return_type.ty().map(|t| ctx.store.format_type(t)));
++        }
+         let parameter = underconstrained
+             .unsolved_vars
+             .iter()
+@@ -4038,6 +4044,15 @@ fn apply_generic_callable_in_context(
+         crate::checker::inference::InferenceOutcome::Conflicting(conflict) => {
+             let session = session_handle.borrow();
+             let range = conflict_source_range(ctx, &session, conflict, call_range);
++            if matches!(ctx.current_module.path.to_string().as_str(), "numeric.complex" | "collection.range_map") {
++                if let crate::checker::inference::InferenceFailureReason::StructuralMismatch { left, right } = &conflict.failure
++                    && let (InferenceTerm::Canonical(left), InferenceTerm::Canonical(right)) = (left.as_ref(), right.as_ref()) {
++                    eprintln!("FOUNDATION_TYPES left={} {:#?} right={} {:#?}",ctx.store.format_type(*left),ctx.store.get(*left),ctx.store.format_type(*right),ctx.store.get(*right));
++                }
++            }
++            if matches!(ctx.current_module.path.to_string().as_str(), "numeric.complex" | "collection.range_map") {
++                eprintln!("FOUNDATION_CONFLICT owner={:?} callable={:?} target={:?} call={call_range:?} range={range:?} conflict={conflict:?} expected={expected:?} return={:?}", ctx.current_callable, target.callable, target.target, signature.return_type.ty().map(|t| ctx.store.format_type(t)));
++            }
+             let parameter = match &conflict.failure {
+                 crate::checker::inference::InferenceFailureReason::ConflictingBounds { var, .. }
+                 | crate::checker::inference::InferenceFailureReason::OccursCheck { var }
