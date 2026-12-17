@@ -1,0 +1,86 @@
+{
+  "profile": "debug; runtime-counters disabled",
+  "scope": "synthetic nonidentical subtype queries; P2 versus P3 warm comparison",
+  "rows": [
+    {
+      "unrelated_declarations": 0,
+      "queries_per_round": 32,
+      "p2_cold_first_query_ns": 154417,
+      "p3_cold_first_query_ns": 573084,
+      "p2_round_ns": [
+        1334667,
+        1285083,
+        1302458,
+        1304792,
+        1465667
+      ],
+      "p3_round_ns": [
+        917916,
+        908084,
+        939541,
+        929125,
+        963041
+      ],
+      "p2_median_ns_per_query": 40774.75,
+      "p3_median_ns_per_query": 29035.15625,
+      "ratio": 1.4043234225750034
+    },
+    {
+      "unrelated_declarations": 128,
+      "queries_per_round": 32,
+      "p2_cold_first_query_ns": 3453167,
+      "p3_cold_first_query_ns": 614292,
+      "p2_round_ns": [
+        28407000,
+        30472167,
+        29166500,
+        28592375,
+        28199084
+      ],
+      "p3_round_ns": [
+        1185083,
+        932958,
+        1404125,
+        935792,
+        956083
+      ],
+      "p2_median_ns_per_query": 893511.71875,
+      "p3_median_ns_per_query": 29877.59375,
+      "ratio": 29.90574563087096
+    },
+    {
+      "unrelated_declarations": 1024,
+      "queries_per_round": 32,
+      "p2_cold_first_query_ns": 7319458,
+      "p3_cold_first_query_ns": 3679916,
+      "p2_round_ns": [
+        245014125,
+        246715000,
+        253283084,
+        244865875,
+        262758917
+      ],
+      "p3_round_ns": [
+        1116333,
+        895042,
+        1006167,
+        961625,
+        1031792
+      ],
+      "p2_median_ns_per_query": 7709843.75,
+      "p3_median_ns_per_query": 31442.71875,
+      "ratio": 245.2028341219698
+    }
+  ],
+  "normal_regression_passed": 20,
+  "form_matrix_pairs": 245,
+  "ordered_world_matrix_pairs": 54,
+  "cycle_matrix_pairs": 16,
+  "source_sha256": {
+    "telos-core/src/typing/relation.rs": "c9419f6f7cdd9db0fd1d37c9c1f2ab558ed9021ac78f1ada78a4739c89739c62",
+    "telos-core/src/typing/registry.rs": "a186075374f460a9927c78103529460848bef91d89d09bf19960a26fdef6477a",
+    "telos-core/src/vm/interception.rs": "70695092b3cd1f5512c35f0969b79c1c99f8a761d8bc3db587259f452bfa49f3"
+  },
+  "note": "Timing run predates a test-only addition; production code unchanged. Shared host.",
+  "counter_regression_passed": 3
+}

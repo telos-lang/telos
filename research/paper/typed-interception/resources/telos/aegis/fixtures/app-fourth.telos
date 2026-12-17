@@ -1,0 +1,57 @@
+//! Fourth-arm workload over the extended application snapshot.
+from universe.system import System
+from .domain import Worker, VectorKernelJob, VectorKernelArtifact, Key, Pair, Artifact, Correlated
+from .replication import ReplicatedWorker, correlatedBuild(_, _, on)
+from .gateway import Gateway, VectorKernelText, Ticket, Route, lowerVector(_), buildExposed(_, _, on)
+from .retained import Capture, BuildArgs
+from .broad_gateway import BroadGateway
+from .assertions import require(_, _)
+from .native_workload import runDirect(), runNativeContinuations()
+from .comparison_workload import runReplication(), runGateway(), runRetained(), runFailures()
+from .scheduling import runScheduling()
+from .authority import runAuthority()
+from .publication import runPublication()
+from .broad_gateway import runBroadControls()
+
+// Run the unchanged original workload first: an extension must not regress it.
+runDirect()
+runReplication()
+runGateway()
+runRetained()
+runFailures()
+runNativeContinuations()
+runScheduling()
+runAuthority()
+runPublication()
+runBroadControls()
+
+let a = Worker("A")
+let b = Worker("B")
+let direct = a.build(VectorKernelJob("vector add"), on: "REMOTE")
+require(direct.worker == "A" and direct.source == "REMOTE:vector add", "direct fourth arm")
+let service = ReplicatedWorker(a, b)
+let pair: Pair<VectorKernelArtifact> = service.build(VectorKernelJob("vector add"), on: "REMOTE")
+require(pair.first.worker == "A" and pair.second.worker == "B" and pair.first.source == direct.source, "fourth replicas")
+let gateway = Gateway(a, b)
+let mapped: Pair<VectorKernelArtifact> = gateway.build(VectorKernelText(" vector add "), on: "cloud")
+require(mapped.first.source == direct.source and mapped.second.worker == "B", "fourth argument mapping")
+let load: Pair<VectorKernelArtifact> = gateway.load<VectorKernelArtifact>(Ticket<VectorKernelArtifact>("read", Key<VectorKernelArtifact>(direct)))
+require(load.first.source == direct.source and load.second.worker == "A", "fourth generic retrieval")
+let broad: Correlated = correlatedBuild(service, VectorKernelJob("vector add"), on: "REMOTE")
+require(broad is Pair<VectorKernelArtifact>, "fourth union")
+let route = Route<VectorKernelText, VectorKernelJob, VectorKernelArtifact>(
+  |request| { lowerVector(request) },
+  |worker, job, target| { worker.build(job, on: target) },
+)
+let retained = Capture.capture<VectorKernelText, VectorKernelJob, VectorKernelArtifact>(route, VectorKernelText("vector add"), "cloud", a)
+let replay = retained.replicate(b).proceed()
+require(replay.first.source == direct.source and replay.second.worker == "B", "fourth continuation")
+let checked = BroadGateway(a, b,
+  |request| { VectorKernelJob("vector add") },
+  |first, second| { Pair<Artifact>(first, second) },
+  checked: true,
+)
+let checkedPair = checked.build(VectorKernelText("vector add"), on: "cloud")
+require(checkedPair.first is VectorKernelArtifact and checkedPair.second is VectorKernelArtifact, "fourth broad admission")
+require(a.calls == 7 and b.calls == 6, "fourth workload counts")
+System.print("PASS application fourth-arm extension")

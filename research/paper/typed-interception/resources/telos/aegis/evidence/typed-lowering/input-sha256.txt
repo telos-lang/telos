@@ -1,0 +1,4 @@
+0361a855440252a9b13a4d72c839061e99b23d2defe49ef03820331a25bde827  target/debug/telos-before-typed-lowering
+b5ac6ea6828ccd9a981582b7465b093cad0036598f8a8536c26cee77ad0b02da  artifacts/universe.telosc
+3729616429c0146e28d7c353429ac92cbe67e5fde4bc4f699f7d933f92b6c047  research/paper/typed-interception/resources/telos/aegis/fixtures/generic-lowering-contract.telos
+fec3c9d273879d533d6b9b2e7c7ad4f7e41a5a3d2d1f3ff466abec5b7dab7451  research/paper/typed-interception/resources/telos/aegis/fixtures/native-typed-lowering.telos

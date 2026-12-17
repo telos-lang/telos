@@ -1,0 +1,39 @@
+[project]
+name = "aegis"
+version = "0.1.0"
+description = "Python baselines for arm-indexed interception research"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=8,<10", "mypy>=1.15,<3", "pyright>=1.1.396,<2", "ruff>=0.9,<1"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/aegis"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src", "tests", "typing_tests/positive"]
+show_error_codes = true
+
+[tool.pyright]
+pythonVersion = "3.12"
+typeCheckingMode = "strict"
+include = ["src", "tests", "typing_tests/positive"]
+exclude = ["typing_tests/negative", "typing_tests/probes", ".venv"]
+extraPaths = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]

@@ -1,0 +1,52 @@
+{
+  "input_sha256": {
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/artifacts/universe.telosc": "b5ac6ea6828ccd9a981582b7465b093cad0036598f8a8536c26cee77ad0b02da",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/evaluation/profile_native.py": "1978703c5b947802efe6a4835fb9ac13d0e48c905d611813d9b73952348441cc",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/evaluation/workloads/mediated.telos": "8530f48c310c37da2d00e4b8850a57f6f35b78957287010775b4b48d3711da49",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/.telos": "3e5b61fbf5119cb5531987983a7a9b47ad86818c58bbc04a153c217b8ab17903",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/assertions.telos": "082b7d6fad3428b220a6b7daf6ca2253065307f9ef8aecc174e6dc5fe093fdd3",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/authority.telos": "127bbbdf3119d55975309355cd7b27d09ccbc7ebd8cb2b8cd1677956e15f0961",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/broad_gateway.telos": "8ae291f914891d9eab2ecbb995a48d84c1cf58f608c6131055c8b37d0bbe67e8",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/comparison_workload.telos": "55529d51da19d01462e3feea14cf159f21e7cc214ca2fbd38bb3014fa34039b3",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/domain.telos": "a63e627960cfefa4e0f64fece5f5b5eef6b30c1aecaae5aa46dcb015af1a8bd9",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/gateway.telos": "db006d1542c1c8c0cbba313b7228740dee64920eed993e3170bccb1abf215846",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/interception.telos": "c71512d38b41ff8e67e316eaac5e39e72f93844d187407b6846ee4ff0b89cc45",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/main.telos": "a287d83b29bca0279e025b0892ca8c373f1a84eb887df09918a19cc4270c218b",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/native_arguments.telos": "13c052feb38cb467e62a6242eace5a1ed6c6500afa33448757c3865c60d628f2",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/native_workload.telos": "30169cc6a880be56010f7d184f0cee0966cfb245c4e9d0370d4dcb4745ceb554",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/publication.telos": "1af4b4436f159044f78a62bd2df186d984da1ffbad8e1f6eeef7fe97e2ffd1f4",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/replication.telos": "5d7d021ad7d267953d567b8c8630b230e93ec0101d5d7ddbf4eca9f7a57927f4",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/retained.telos": "4400a4ddffe985f7461f31349eac0646fbf8b0862451f0eb6401ab7f6e5fd7f5",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/scheduling.telos": "4ab00d81061419dc2b0ebb8bc7b312ca6f63776485de05d7a4ed59f245edfb3b",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/telos/aegis/src/transforming.telos": "ec8997ab41fd08096f5f38a027920149018a0f7514c084c93bf620ee0abfe09d",
+    "/Users/altunhasanli/telos-lang/.worktrees/interception-isolated/target/debug/telos-before-typed-lowering": "0361a855440252a9b13a4d72c839061e99b23d2defe49ef03820331a25bde827"
+  },
+  "sampling_seconds": 3,
+  "interval_ms": 1,
+  "modes": {
+    "typed-replication": {
+      "operations": 24000,
+      "checksum": 408000,
+      "worker_calls": [
+        24000,
+        24000
+      ],
+      "instrumented_ns": 17490903792,
+      "sampling_wall_seconds": 4.574337083000046,
+      "profile": "typed-replication-sample.txt"
+    },
+    "native-transform": {
+      "operations": 500,
+      "checksum": 8500,
+      "worker_calls": [
+        500,
+        500
+      ],
+      "instrumented_ns": 11549439042,
+      "sampling_wall_seconds": 3.3682422920001045,
+      "profile": "native-transform-sample.txt"
+    }
+  },
+  "errors": {},
+  "changed_inputs": []
+}

@@ -1,0 +1,54 @@
+Using CPython 3.12.11 interpreter at: /opt/homebrew/opt/python@3.12/bin/python3.12
+Creating virtual environment at: .venv
+Resolved 16 packages in 10ms
+   Building aegis @ file:///Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis
+      Built aegis @ file:///Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis
+Prepared 1 package in 1.00s
+Installed 15 packages in 357ms
+ + aegis==0.1.0 (from file:///Users/altunhasanli/telos-lang/.worktrees/interception-isolated/research/paper/typed-interception/resources/python/aegis)
+ + ast-serialize==0.13.1
+ + iniconfig==2.3.1
+ + librt==0.17.0
+ + mypy==2.4.1
+ + mypy-extensions==1.2.0
+ + nodeenv==1.12.0
+ + packaging==26.4
+ + pathspec==1.1.1
+ + pluggy==1.7.0
+ + pygments==2.21.0
+ + pyright==1.1.414
+ + pytest==9.2.0
+ + ruff==0.17.7
+ + typing-extensions==4.16.0
+I001 [*] Import block is un-sorted or un-formatted
+  --> src/aegis/services.py:8:1
+   |
+ 6 |   """
+ 7 |
+ 8 | / from typing import Protocol, assert_never, overload, final
+ 9 | |
+10 | | from aegis.domain import (
+11 | |     Artifact,
+12 | |     Backend,
+13 | |     CorrelatedPair,
+14 | |     Expression,
+15 | |     ExpressionArtifact,
+16 | |     Job,
+17 | |     Key,
+18 | |     ModuleArtifact,
+19 | |     ModuleJob,
+20 | |     Pair,
+21 | |     Statement,
+22 | |     StatementArtifact,
+23 | | )
+   | |_^
+help: Organize imports
+  |
+7 |
+  - from typing import Protocol, assert_never, overload, final
+8 + from typing import Protocol, assert_never, final, overload
+9 |
+  |
+
+Found 1 error.
+[*] 1 fixable with `--fix`.

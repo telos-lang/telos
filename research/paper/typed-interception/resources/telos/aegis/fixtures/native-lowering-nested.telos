@@ -1,0 +1,102 @@
+//! Generic typed lowering through actual native transforming proxies.
+//! No Dynamic arguments, per-arm value conversion or handwritten routing.
+from universe.system import System
+from universe.diagnostic.argument import ArgumentError
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercepted, MappedArmOf, Transformation
+from universe.callable.dispatch import TransformedSurface, TransformSend, LowerArguments
+
+class Input<+T> {
+  value: T
+  init Self(_ item: T) { _value = item }
+}
+
+class Pair<+T> {
+  first: T
+  second: T
+  init Self(_ a: T, _ b: T) { _first = a; _second = b }
+}
+
+protocol Compute {
+  compute(_ n: Int, flag: Bool) -> Int
+  reset() -> Int
+  ...
+}
+
+class Worker {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  calls -> Int { _calls }
+  compute(_ n: Int, flag: Bool) -> Int {
+    _calls = _calls + 1
+    if flag { n + 1 } else { n - 1 }
+  }
+  reset() -> Int { _calls = _calls + 1; _calls }
+}
+
+/// Generic mapper and transformer; the mapper is called once per source lane.
+class Replicate<S> {
+  _secondary: S
+  mut _handlers: Int
+  mut _lanes: Int
+  mut _failAt: Int
+  init Self(_ secondary: S) {
+    _secondary = secondary
+    _handlers = 0
+    _lanes = 0
+    _failAt = 0
+  }
+  secondary -> S { _secondary }
+  handlers -> Int { _handlers }
+  lanes -> Int { _lanes }
+  noteHandler() -> Unit { _handlers = _handlers + 1 }
+  noteLane() -> Unit {
+    _lanes = _lanes + 1
+    if _lanes == _failAt { throw ArgumentError("mapper refused lane") }
+  }
+  failAt(_ lane: Int) -> Unit { _failAt = lane }
+}
+
+impl<S> LowerArguments<Input> for Replicate<S> {
+  lower<T>(_ value: Input<T>) -> T {
+    self.noteLane()
+    value.value
+  }
+}
+
+impl<S> TransformSend<S, Input, Pair> for Replicate<S> {
+  transformSend<Site, Arm>(around t: Transformation<S, Input, Pair, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<TransformedSurface<S, Input, Pair>>,
+          Arm |= Intercepted<TransformedSurface<S, Input, Pair>>,
+          Arm |= MappedArmOf<S, Input, Pair>
+  {
+    self.noteHandler()
+    let lowered = t.lowered<Replicate<S>>(using: self)
+    Pair(t.proceed(with: lowered), t.forward(to: self.secondary, with: lowered))
+  }
+}
+
+fn require(_ condition: Bool, _ message: String) -> Unit {
+  if not condition { throw ArgumentError(message) }
+}
+
+protocol Inner {
+  compute(_ n: Input<Int>, flag: Input<Bool>) -> Pair<Int>
+  reset() -> Pair<Int>
+  ...
+}
+let a = Worker()
+let b = Worker()
+let c = Worker()
+let d = Worker()
+let leftMapper = Replicate<Compute>(b)
+let rightMapper = Replicate<Compute>(d)
+let left = Proxy.transforming<Compute, Worker, Input, Pair, Replicate<Compute>>(of: a, via: leftMapper)
+let right = Proxy.transforming<Compute, Worker, Input, Pair, Replicate<Compute>>(of: c, via: rightMapper)
+let outerMapper = Replicate<Inner>(right)
+let outer = Proxy.transforming<Inner, Inner, Input, Pair, Replicate<Inner>>(of: left, via: outerMapper)
+let result: Pair<Pair<Int>> = outer.compute(Input<Input<Int>>(Input<Int>(7)), flag: Input<Input<Bool>>(Input<Bool>(true)))
+require(result.first.first == 8 and result.first.second == 8 and result.second.first == 8 and result.second.second == 8, "nested values")
+require(outerMapper.lanes == 2 and leftMapper.lanes == 2 and rightMapper.lanes == 2, "per-layer lowering")
+require(a.calls == 1 and b.calls == 1 and c.calls == 1 and d.calls == 1, "four workers exactly once")
+System.print("PASS nested typed argument lowering")

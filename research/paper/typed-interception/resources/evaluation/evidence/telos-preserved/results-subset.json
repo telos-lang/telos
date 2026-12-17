@@ -1,0 +1,103 @@
+{
+  "app-native": {
+    "status": "pass",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 0
+      }
+    ],
+    "markers": [
+      "PASS T02 T03 native transforming replication",
+      "PASS T08 native nested replication and enclosure"
+    ]
+  },
+  "nonidentity-fixed": {
+    "status": "pass",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 0
+      }
+    ],
+    "markers": [
+      "PASS T05 fixed native argument mapping and checked lowering"
+    ]
+  },
+  "nonidentity-nested": {
+    "status": "pass",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 0
+      }
+    ],
+    "markers": [
+      "PASS T05 T08 nested fixed argument and result mapping"
+    ]
+  },
+  "app-fourth-native": {
+    "status": "pass",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 0
+      }
+    ],
+    "markers": [
+      "PASS T12 native fourth-arm mapped surface"
+    ]
+  },
+  "upstream-transform-wrong-result": {
+    "status": "expected-rejection",
+    "phases": [
+      {
+        "phase": "check",
+        "exit": 0
+      },
+      {
+        "phase": "compile",
+        "exit": 0
+      },
+      {
+        "phase": "run",
+        "exit": 5
+      }
+    ],
+    "markers": [
+      "value does not satisfy the selected interception contract"
+    ]
+  }
+}

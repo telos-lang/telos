@@ -1,0 +1,342 @@
+//! Nonidentity argument lowering and typed result replication.
+//!
+//! Exposed requests differ nominally from source jobs. A route relates exposed
+//! input, lowered source job and source result. Endpoint conversion and lowering
+//! precede worker effects. The gateway declares its own overload family rather
+//! than relying on native whole-surface MapArguments transformation.
+
+from universe.diagnostic.argument import ArgumentError
+from .domain import Worker, Expression, Statement, ModuleJob, ExpressionArtifact, StatementArtifact
+from .domain import ModuleArtifact, Key, Pair, Correlated
+from .replication import Replication
+
+/// Exposed text request for an expression.
+///
+/// Retains raw input until lowering; it is not a source job.
+export class ExpressionText {
+  /// Raw text, potentially including surrounding whitespace.
+  text: String
+
+  /// Creates an exposed request without validation.
+  ///
+  /// @param value — Raw source text.
+  init Self(_ value: String) { _text = value }
+}
+
+/// Exposed text request for a statement.
+///
+/// Retains raw input until lowering; it is not a source job.
+export class StatementText {
+  /// Raw text, potentially including surrounding whitespace.
+  text: String
+
+  /// Creates an exposed request without validation.
+  ///
+  /// @param value — Raw source text.
+  init Self(_ value: String) { _text = value }
+}
+
+/// Exposed module request with independent name and entry-point fields.
+///
+/// Lowering normalizes both fields and joins them with a colon; empty fields are rejected before
+/// execution.
+export class ModuleManifest {
+  /// Raw module name.
+  name: String
+
+  /// Raw entry-point name.
+  entry: String
+
+  /// Retains the two fields without validating or combining them.
+  ///
+  /// @param moduleName — Raw module name.
+  /// @param entryPoint — Raw entry-point name.
+  init Self(_ moduleName: String, _ entryPoint: String) {
+    _name = moduleName
+    _entry = entryPoint
+  }
+}
+
+/// Scoped envelope around a synthetic typed key.
+///
+/// The scope is a fixture admission check, not authentication or per-resource authorization.
+///
+/// @typeparam T — Value type retained by the enclosed key.
+export class Ticket<+T> {
+  /// Requested scope, checked against read at lowering time.
+  scope: String
+
+  /// Underlying typed key.
+  key: Key<T>
+
+  /// Wraps a key without admitting retrieval.
+  ///
+  /// @param permission — Scope to validate during lowering.
+  /// @param item — Key to retain.
+  init Self(_ permission: String, _ item: Key<T>) {
+    _scope = permission
+    _key = item
+  }
+}
+
+/// Closed union of exposed build requests.
+///
+/// Generic tickets belong to the separate retrieval operation.
+export type Request = ExpressionText | StatementText | ModuleManifest
+
+/// Strips surrounding whitespace and rejects empty text.
+///
+/// @param text — Raw source text or manifest field.
+/// @returns — Nonempty trimmed text.
+/// @raises ArgumentError — The normalized text is empty.
+export fn normalize(_ text: String) -> String {
+  let value = text.trim()
+  if value == "" {
+    throw ArgumentError("empty source")
+  }
+  value
+}
+
+/// Maps an endpoint name to a synthetic worker backend tag.
+///
+/// The accepted names are edge and cloud, mapped to LOCAL and REMOTE. No network connection is
+/// performed.
+///
+/// @param endpoint — Exposed endpoint name.
+/// @returns — Corresponding source backend tag.
+/// @raises ArgumentError — The endpoint is unknown.
+export fn backend(_ endpoint: String) -> String {
+  if endpoint == "edge" { return "LOCAL" }
+  if endpoint == "cloud" { return "REMOTE" }
+  throw ArgumentError("unknown endpoint")
+}
+
+/// Lowers an exposed expression to a source Expression.
+///
+/// Trims the source fields before constructing the job.
+///
+/// @param request — Exposed request.
+/// @returns — Normalized source job.
+/// @raises ArgumentError — A normalized input field is empty.
+export fn lowerExpression(_ request: ExpressionText) -> Expression {
+  Expression(normalize(request.text))
+}
+
+/// Lowers an exposed statement to a source Statement.
+///
+/// Trims the source fields before constructing the job.
+///
+/// @param request — Exposed request.
+/// @returns — Normalized source job.
+/// @raises ArgumentError — A normalized input field is empty.
+export fn lowerStatement(_ request: StatementText) -> Statement {
+  Statement(normalize(request.text))
+}
+
+/// Lowers an exposed module manifest to a source ModuleJob.
+///
+/// Trims each field separately and joins the name and entry point with a colon.
+///
+/// @param request — Exposed request.
+/// @returns — Normalized source job.
+/// @raises ArgumentError — A normalized input field is empty.
+export fn lowerModule(_ request: ModuleManifest) -> ModuleJob {
+  ModuleJob(normalize(request.name) + ":" + normalize(request.entry))
+}
+
+/// Type-preserving ticket admission and key unwrapping.
+export class TicketLowering {
+  /// Validates a read ticket and returns its original key.
+  ///
+  /// No worker is invoked.
+  ///
+  /// @typeparam T — Key value type.
+  /// @param ticket — Scoped retrieval request.
+  /// @returns — The enclosed key.
+  /// @raises ArgumentError — The scope is not read.
+  Self.lowerTicket<T>(_ ticket: Ticket<T>) -> Key<T> {
+    if ticket.scope != "read" {
+      throw ArgumentError("invalid ticket scope")
+    }
+    ticket.key
+  }
+}
+
+/// Explicit typed relation between an exposed request, source job and result.
+///
+/// The lowerer produces the same job type consumed by the source callback. The caller supplies this
+/// relation explicitly; it is not compiler-derived arm evidence.
+///
+/// @typeparam E — Exposed argument type.
+/// @typeparam J — Lowered source job type.
+/// @typeparam R — Source result type.
+export class Route<E, J, R> {
+  _lower: (E) -> J
+  _source: (Worker, J, String) -> R
+
+  /// Retains two compatible callbacks without executing them.
+  ///
+  /// @param lowering — Conversion from exposed input to source job.
+  /// @param source — Source operation accepting worker, job and backend.
+  init Self(_ lowering: (E) -> J, _ source: (Worker, J, String) -> R) {
+    _lower = lowering
+    _source = source
+  }
+
+  /// Evaluates the retained argument conversion.
+  ///
+  /// @param request — Exposed input.
+  /// @returns — Lowered source job.
+  lower(_ request: E) -> J { _lower.call(request) }
+
+  /// Executes the retained source operation on a supplied worker.
+  ///
+  /// The job has already been lowered; this operation does not repeat normalization.
+  ///
+  /// @param worker — Source receiver.
+  /// @param job — Lowered source job.
+  /// @param target — Backend tag.
+  /// @returns — Result under the source operation contract.
+  invoke(_ worker: Worker, _ job: J, on target: String) -> R {
+    _source.call(worker, job, target)
+  }
+}
+
+/// Generic argument lowering and two-receiver result mapping.
+export class Transformation {
+  /// Lowers once and executes the same typed route on both workers.
+  ///
+  /// Endpoint validation and argument lowering precede receiver effects. Calls run primary first;
+  /// secondary failure does not roll back primary effects.
+  ///
+  /// @typeparam E — Exposed input type.
+  /// @typeparam J — Source job type.
+  /// @typeparam R — Source result type.
+  /// @param route — Typed lowering and source operation.
+  /// @param request — Exposed input.
+  /// @param endpoint — Exposed endpoint.
+  /// @param first — Primary worker.
+  /// @param second — Secondary worker.
+  /// @returns — Ordered pair under the route's result contract.
+  /// @raises ArgumentError — Input validation, lowering or worker admission fails.
+  Self.transform<E, J, R>(
+    _ route: Route<E, J, R>,
+    _ request: E,
+    _ endpoint: String,
+    _ first: Worker,
+    _ second: Worker,
+  ) -> Pair<R> {
+    let target = backend(endpoint)
+    let job = route.lower(request)
+    Replication.replicate<R>(first, second, using: |worker| {
+      route.invoke(worker, job, on: target)
+    })
+  }
+}
+
+/// Explicit mapped build and retrieval surface over two workers.
+///
+/// Each overload supplies its own route to the shared transformation algorithm. This is a
+/// handwritten alternative to native nonidentity argument mapping.
+export class Gateway {
+  _first: Worker
+  _second: Worker
+
+  /// Retains two existing workers without executing either.
+  ///
+  /// @param primary — Worker invoked first.
+  /// @param secondary — Worker invoked second.
+  init Self(_ primary: Worker, _ secondary: Worker) {
+    _first = primary
+    _second = secondary
+  }
+
+  /// Lowers an expression request and replicates its source operation.
+  ///
+  /// Both receivers share the lowered job and backend.
+  ///
+  /// @param request — Exposed input.
+  /// @param endpoint — Exposed endpoint name.
+  /// @returns — Pair retaining the selected artifact type.
+  /// @raises ArgumentError — Input or endpoint is invalid, or a worker has been stopped.
+  build(_ request: ExpressionText, on endpoint: String) -> Pair<ExpressionArtifact> {
+    let route = Route<ExpressionText, Expression, ExpressionArtifact>(
+      |value| { lowerExpression(value) },
+      |worker, job, target| { worker.build(job, on: target) },
+    )
+    Transformation.transform<ExpressionText, Expression, ExpressionArtifact>(
+      route,
+      request,
+      endpoint,
+      _first,
+      _second,
+    )
+  }
+
+  /// Lowers a statement request and replicates its source operation.
+  ///
+  /// Both receivers share the lowered job and backend.
+  ///
+  /// @param request — Exposed input.
+  /// @param endpoint — Exposed endpoint name.
+  /// @returns — Pair retaining the selected artifact type.
+  /// @raises ArgumentError — Input or endpoint is invalid, or a worker has been stopped.
+  build(_ request: StatementText, on endpoint: String) -> Pair<StatementArtifact> {
+    let route = Route<StatementText, Statement, StatementArtifact>(
+      |value| { lowerStatement(value) },
+      |worker, job, target| { worker.build(job, on: target) },
+    )
+    Transformation.transform<StatementText, Statement, StatementArtifact>(
+      route,
+      request,
+      endpoint,
+      _first,
+      _second,
+    )
+  }
+
+  /// Lowers a module manifest request and replicates its source operation.
+  ///
+  /// Both receivers share the lowered job and backend.
+  ///
+  /// @param request — Exposed input.
+  /// @param endpoint — Exposed endpoint name.
+  /// @returns — Pair retaining the selected artifact type.
+  /// @raises ArgumentError — Input or endpoint is invalid, or a worker has been stopped.
+  build(_ request: ModuleManifest, on endpoint: String) -> Pair<ModuleArtifact> {
+    let route = Route<ModuleManifest, ModuleJob, ModuleArtifact>(
+      |value| { lowerModule(value) },
+      |worker, job, target| { worker.build(job, on: target) },
+    )
+    Transformation.transform<ModuleManifest, ModuleJob, ModuleArtifact>(
+      route,
+      request,
+      endpoint,
+      _first,
+      _second,
+    )
+  }
+
+  /// Admits a read ticket and retrieves its value from both workers.
+  ///
+  /// Scope is checked once before either retrieval.
+  ///
+  /// @typeparam T — Key value type.
+  /// @param ticket — Scoped retrieval request.
+  /// @returns — Pair indexed by the key's value type.
+  /// @raises ArgumentError — Scope is invalid or a worker has been stopped.
+  load<T>(_ ticket: Ticket<T>) -> Pair<T> {
+    let key = TicketLowering.lowerTicket<T>(ticket)
+    Replication.replicate<T>(_first, _second, using: |worker| { worker.load<T>(key) })
+  }
+}
+
+/// Sends a union-typed request through native selection of the explicit gateway overloads.
+///
+/// @param gateway — Explicit mapped service.
+/// @param request — Any exposed build request.
+/// @param endpoint — Exposed endpoint name.
+/// @returns — Exact union of arm-specific pair results.
+export fn buildExposed(_ gateway: Gateway, _ request: Request, on endpoint: String) -> Correlated {
+  gateway.build(request, on: endpoint)
+}

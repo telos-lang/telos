@@ -1,0 +1,78 @@
+//! Runtime negative: a site-admissible pair with the wrong selected-arm result.
+from universe.system import System
+
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercepted, MappedArmOf, Transformation, TransformedSurface, TransformSend
+
+base class Node {}
+class Expr is Node {}
+class Stmt is Node {}
+
+base class BuildResult {}
+class ExprResult is BuildResult {}
+class StmtResult is BuildResult {}
+
+class Dual<+T> {
+  _first: T
+  _second: T
+  init Self(_ first: T, _ second: T) {
+    _first = first
+    _second = second
+  }
+  first -> T { _first }
+  second -> T { _second }
+}
+
+type Same<T> = T
+
+class Builder {
+  mut _arm: Int
+  init Self() { _arm = 0 }
+  arm -> Int { _arm }
+  build(_ node: Node) -> BuildResult {
+    _arm = 1
+    BuildResult()
+  }
+  build(_ node: Expr) -> ExprResult {
+    _arm = 2
+    ExprResult()
+  }
+  build(_ node: Stmt) -> StmtResult {
+    _arm = 3
+    StmtResult()
+  }
+}
+
+class Doubler {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  note() -> Unit { _calls = _calls + 1 }
+  calls -> Int { _calls }
+}
+
+impl<S> TransformSend<S, Same, Dual> for Doubler {
+  transformSend<Site, ExposedArm>(around t: Transformation<S, Same, Dual, Site, ExposedArm>) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, Dual>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, Same, Dual>>,
+          ExposedArm |= MappedArmOf<S, Same, Dual>
+  {
+    self.note()
+    let result = t.proceed(with: t.arguments)
+    Dual<BuildResult>(ExprResult(), StmtResult())
+  }
+}
+
+
+let builder = Builder()
+let doubler = Doubler()
+let proxy = Proxy.transforming<Builder::Surface, Builder, Same, Dual, Doubler>(of: builder, via: doubler)
+let broad: Node = Expr()
+let out: Dual<BuildResult> = proxy.build(broad)
+let observed: Any = out
+let exprPair = if observed is Dual<ExprResult> { 1 } else { 0 }
+let stmtPair = if observed is Dual<StmtResult> { 1 } else { 0 }
+let selectedArm = builder.arm
+let calls = doubler.calls
+
+System.print(exprPair)
+System.print(selectedArm)

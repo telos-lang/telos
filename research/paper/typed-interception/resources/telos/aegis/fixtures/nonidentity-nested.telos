@@ -1,0 +1,115 @@
+//! Fixed structural nonidentity map with explicit checked lowering.
+//! The generic typed lowering helper is not used: the handler reconstructs
+//! this fixture's source product through an explicit Dynamic boundary.
+from universe.system import System
+from universe.diagnostic.argument import ArgumentError
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercepted, MappedArmOf, Transformation, TransformedSurface, TransformSend
+
+class Wrapped<+T> {
+  value: T
+  init Self(_ item: T) { _value = item }
+}
+class Pair<+T> {
+  first: T
+  second: T
+  init Self(_ a: T, _ b: T) { _first = a; _second = b }
+}
+protocol Compute {
+  compute(_ n: Int, flag: Bool) -> Int
+  ...
+}
+class Worker {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  calls -> Int { _calls }
+  compute(_ n: Int, flag: Bool) -> Int {
+    _calls = _calls + 1
+    if flag { n + 1 } else { n - 1 }
+  }
+}
+class Lower {
+  _secondary: Compute
+  mut _calls: Int
+  mut _wrong: Bool
+  mut _saved: Dynamic
+  init Self(_ secondary: Compute) {
+    _secondary = secondary
+    _calls = 0
+    _wrong = false
+    _saved = 0
+  }
+  secondary -> Compute { _secondary }
+  calls -> Int { _calls }
+  wrong() -> Unit { _wrong = true }
+  note() -> Unit { _calls = _calls + 1 }
+  keep(_ value: Dynamic) -> Unit { _saved = value }
+  replay(_ args: Dynamic) -> Dynamic { _saved.call(with: args) }
+  lower(_ raw: (Wrapped<Int>, flag: Wrapped<Bool>)) -> Dynamic {
+    let n: Wrapped<Int> = raw[0]
+    let flag: Wrapped<Bool> = raw[#flag]
+    if _wrong { return (n, flag: flag) }
+    (n.value, flag: flag.value)
+  }
+}
+impl<S> TransformSend<S, Wrapped, Pair> for Lower {
+  transformSend<Site, Arm>(around t: Transformation<S, Wrapped, Pair, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<TransformedSurface<S, Wrapped, Pair>>,
+          Arm |= Intercepted<TransformedSurface<S, Wrapped, Pair>>,
+          Arm |= MappedArmOf<S, Wrapped, Pair>
+  {
+    self.note()
+    self.keep(t.continuation)
+    let raw: Dynamic = t.arguments
+    let lowered: Dynamic = self.lower(raw)
+    let first = t.proceed(with: lowered)
+    let other: Dynamic = self.secondary
+    let second = t.forward(to: other, with: lowered)
+    Pair(first, second)
+  }
+}
+fn require(_ condition: Bool, _ message: String) -> Unit {
+  if not condition { throw ArgumentError(message) }
+}
+
+//! Outer arguments are mapped again; the outer source is the inner exposed surface.
+class OuterLower {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  calls -> Int { _calls }
+  note() -> Unit { _calls = _calls + 1 }
+  lower(_ raw: (Wrapped<Wrapped<Int>>, flag: Wrapped<Wrapped<Bool>>)) -> Dynamic {
+    let n: Wrapped<Wrapped<Int>> = raw[0]
+    let flag: Wrapped<Wrapped<Bool>> = raw[#flag]
+    (n.value, flag: flag.value)
+  }
+}
+impl<S> TransformSend<S, Wrapped, Pair> for OuterLower {
+  transformSend<Site, Arm>(around t: Transformation<S, Wrapped, Pair, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<TransformedSurface<S, Wrapped, Pair>>,
+          Arm |= Intercepted<TransformedSurface<S, Wrapped, Pair>>,
+          Arm |= MappedArmOf<S, Wrapped, Pair>
+  {
+    self.note()
+    let raw: Dynamic = t.arguments
+    let args: Dynamic = self.lower(raw)
+    let result = t.proceed(with: args)
+    Pair(result, result)
+  }
+}
+/// Explicit fixed structural contract of the generated inner surface.
+/// Symbolic transformed aliases are not yet admitted for nonidentity creation.
+protocol Inner {
+  compute(_ n: Wrapped<Int>, flag: Wrapped<Bool>) -> Pair<Int>
+  ...
+}
+let a = Worker()
+let b = Worker()
+let lower = Lower(b)
+let inner = Proxy.transforming<Compute, Worker, Wrapped, Pair, Lower>(of: a, via: lower)
+let outerHandler = OuterLower()
+let outer = Proxy.transforming<Inner, Inner, Wrapped, Pair, OuterLower>(of: inner, via: outerHandler)
+let result: Pair<Pair<Int>> = outer.compute(Wrapped<Wrapped<Int>>(Wrapped<Int>(7)), flag: Wrapped<Wrapped<Bool>>(Wrapped<Bool>(true)))
+require(result.first.first == 8 and result.second.second == 8, "nested mapped result")
+require(a.calls == 1 and b.calls == 1 and lower.calls == 1 and outerHandler.calls == 1, "exact nested handler and worker counts")
+System.print("PASS T05 T08 nested fixed argument and result mapping")

@@ -1,0 +1,14 @@
+
+running 9 tests
+test typing::relation::tests::r07_runtime_relation_decision_never_refutes_non_definitive_outcomes ... ok
+test typing::relation::tests::metadata_hierarchy_publications_invalidate_hierarchy_and_specializations ... ok
+test typing::relation::tests::metadata_hierarchy_reuses_baseline_and_observes_live_edges ... ok
+test typing::relation::tests::metadata_hierarchy_static_values_survive_and_remain_local_to_forks ... ok
+test vm::proxy::tests::fixed_mapping_kernel_rejects_collapsed_domains ... ok
+test vm::interception::tests::mapped_capture_refinement_kernel_preserves_identity_and_relation_fallback ... ok
+test vm::interception::tests::fixed_mapping_kernel_preserves_paired_source_contract ... ok
+test typing::relation::tests::exact_static_data_static_args_and_pack_tuple_forms_relate ... ok
+test typing::relation::tests::superclass_template_and_variance_drive_generic_subtyping ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 758 filtered out; finished in 0.02s
+

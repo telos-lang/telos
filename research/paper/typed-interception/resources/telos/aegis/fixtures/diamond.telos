@@ -1,0 +1,37 @@
+//! Native two-argument dispatch with an explicit intersection arm.
+from universe.system import System
+from universe.diagnostic.argument import ArgumentError
+
+base class Job {}
+class VectorJob is Job {}
+base class Target {}
+class Accelerator is Target {}
+
+base class Plan {}
+class GeneralResult is Plan {}
+class VectorResult is Plan {}
+class AcceleratedResult is Plan {}
+class IntersectionResult is Plan {}
+
+type VectorPlan = VectorResult | IntersectionResult
+type AcceleratedPlan = AcceleratedResult | IntersectionResult
+
+class Scheduler {
+  schedule(_ job: Job, on target: Target) -> Plan { GeneralResult() }
+  schedule(_ job: VectorJob, on target: Target) -> VectorPlan { VectorResult() }
+  schedule(_ job: Job, on target: Accelerator) -> AcceleratedPlan { AcceleratedResult() }
+  schedule(_ job: VectorJob, on target: Accelerator) -> IntersectionResult { IntersectionResult() }
+}
+fn require(_ condition: Bool, _ label: String) -> Unit {
+  if not condition { throw ArgumentError(label) }
+}
+fn broad(_ s: Scheduler, _ job: Job, _ target: Target) -> Plan {
+  s.schedule(job, on: target)
+}
+let s = Scheduler()
+require(s.schedule(Job(), on: Target()) is GeneralResult, "general")
+require(s.schedule(VectorJob(), on: Target()) is VectorResult, "vector")
+require(s.schedule(Job(), on: Accelerator()) is AcceleratedResult, "accelerated")
+require(s.schedule(VectorJob(), on: Accelerator()) is IntersectionResult, "intersection")
+require(broad(s, VectorJob(), Accelerator()) is IntersectionResult, "broad live dispatch")
+System.print("PASS T04 native dispatch diamond")

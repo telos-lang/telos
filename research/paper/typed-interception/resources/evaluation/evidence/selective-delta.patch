@@ -1,0 +1,369 @@
+--- a/telos-core/src/vm/argument_lowering.rs
++++ b/telos-core/src/vm/argument_lowering.rs
+@@ -329,7 +329,13 @@
+                 let view = ArgumentView::from_layout(base, layout, authority.0, authority.1);
+                 match self.activate_captured_method_as_with_environment(mapper, method, view, SourceRange::default(), environment, conformance)? {
+                     CallOutcome::Returned(value) => returned = Some(value),
+-                    outcome => return Ok(outcome),
++                    // This native operation owns the traversal control. A
++                    // checked caller result belongs to the complete product,
++                    // not to the current mapper callback's single-lane frame.
++                    CallOutcome::EnteredFrame | CallOutcome::EnteredControl => {
++                        return Ok(CallOutcome::EnteredControl);
++                    }
++                    CallOutcome::SwitchedFiber => return Ok(CallOutcome::SwitchedFiber),
+                 }
+             }
+         })();
+--- a/telos-core/src/vm/proxy.rs
++++ b/telos-core/src/vm/proxy.rs
+@@ -808,17 +808,28 @@
+     /// on that stub, not select a body on its hidden target or union lanes.
+     /// Generic and rest families retain their existing representation until
+     /// their binders and symbolic domains can be preserved here as well.
+-    fn nominal_fixed_proxy_arms(&mut self, head: ObjRef, surface: RuntimeTypeRef) -> PhResult<Option<Box<[crate::typing::overlay::RuntimeSurfaceRouteArm]>>> {
++    fn nominal_fixed_proxy_arms(
++        &mut self,
++        head: ObjRef,
++        surface: RuntimeTypeRef,
++        require_fixed_map: bool,
++    ) -> PhResult<Option<Box<[crate::typing::overlay::RuntimeSurfaceRouteArm]>>> {
+         use crate::typing::overlay::{RuntimeCallableParameter, RuntimeOverlayTypeNode, RuntimeSurfaceRouteArm};
+         use telos_common::selector::{Selector, SelectorKind, SelectorSlot};
+-        let Some(crate::method::MethodRoute::Head { arms }) = self.heap.method(head).route.as_deref().cloned() else {
+-            return Ok(None);
+-        };
+         if self.heap.method(head).signature.rest.is_some() {
+             return Ok(None);
+         }
+-        let Some(candidates) = arms.into_iter().collect::<Option<Vec<_>>>() else {
+-            return Ok(None);
++        let candidates = match self.heap.method(head).route.as_deref().cloned() {
++            Some(crate::method::MethodRoute::Head { arms }) => {
++                let Some(candidates) = arms.into_iter().collect::<Option<Vec<_>>>() else {
++                    return Ok(None);
++                };
++                candidates
++            }
++            // Preserve the existing ordinary-proxy path. A fixed map also
++            // needs singleton declaration families to be represented.
++            None if require_fixed_map => vec![head],
++            _ => return Ok(None),
+         };
+         let Ok(selector) = Selector::try_decode_exact(self.resolve_symbol(self.heap.method(head).signature.selector)) else {
+             return Ok(None);
+@@ -831,6 +842,11 @@
+         for &arm in &candidates {
+             let leaf = self.resolve_inherited_alias_leaf(arm, "proxy nominal route arm alias has no delegate")?;
+             self.ensure_method_semantics(leaf)?;
++            // C::Surface owns public declarations, not private members
++            // merely visible to the creator or a target-specific method.
++            if require_fixed_map && self.heap.method(leaf).visibility != MemberVisibility::Public {
++                return Ok(None);
++            }
+             let Some(record) = self
+                 .typing_registry
+                 .method_semantics
+@@ -971,6 +987,34 @@
+         Ok(())
+     }
+ 
++    /// Two distinct source arms must not collapse to the same exposed domain.
++    /// Even if their result types agree, choosing one source identity would
++    /// manufacture mapping provenance. This fixed-slice check does not claim
++    /// global overlap/meet coherence for arbitrary mapped families.
++    fn verify_distinct_fixed_mapped_domains(&self, exposed: &[crate::typing::overlay::RuntimeSurfaceRouteArm]) -> PhResult<()> {
++        let parts = exposed
++            .iter()
++            .map(|arm| {
++                crate::typing::environment::runtime_surface_callable_parts(arm.signature, &self.runtime_typing_context, &self.typing_registry)
++                    .ok_or_else(|| RuntimeError::NotAllowed("mapped fixed arm has no callable contract".into()))
++            })
++            .collect::<Result<Vec<_>, _>>()?;
++        for (i, (left, _)) in parts.iter().enumerate() {
++            for (right, _) in parts.iter().skip(i + 1) {
++                if left.len() == right.len()
++                    && left.iter().zip(right).all(|(a, b)| {
++                        a.label == b.label
++                            && a.exact_rest_mode() == b.exact_rest_mode()
++                            && crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, a.ty, b.ty)
++                    })
++                {
++                    return Err(RuntimeError::NotAllowed("nonidentity argument mapping collapses distinct exposed arm domains".into()).into());
++                }
++            }
++        }
++        Ok(())
++    }
++
+     fn verify_mapped_arms_monotone(&self, exposed: &[crate::typing::overlay::RuntimeSurfaceRouteArm]) -> PhResult<()> {
+         if exposed.len() <= 1 {
+             return Ok(());
+@@ -1125,6 +1169,7 @@
+             let spec = Arc::new(ProxyStubRuntimeSpec {
+                 source_surface: key.surface,
+                 exposed_arms: None,
++                fixed_source_arms: None,
+                 rest: None,
+                 source_binders: Box::new([]),
+                 delivery,
+@@ -1171,6 +1216,7 @@
+                     let semantic_source_method =
+                         self.resolve_inherited_alias_leaf(target_method, "generated proxy source inherited alias has no exact delegate")?;
+                     if let (ProxySynthesisMode::Transforming, Some(result_map)) = (key.mode, key.transform)
++                        && key.argument_map.is_none()
+                         && matches!(self.heap.method(semantic_source_method).kind, MethodKind::RouteHead)
+                     {
+                         let mut nominal_arms = self.nominal_route_head_arms(semantic_source_method)?;
+@@ -1239,19 +1285,34 @@
+                         {
+                             Some(existing)
+                         } else {
+-                            self.nominal_fixed_proxy_arms(leaf, key.surface)?
++                            self.nominal_fixed_proxy_arms(leaf, key.surface, key.argument_map.is_some())?
++                        };
++                        let source = if key.argument_map.is_some() {
++                            Some(
++                                arms.clone()
++                                    .ok_or_else(|| RuntimeError::NotAllowed("nonidentity nominal proxy requires a complete fixed source family".into()))?,
++                            )
++                        } else {
++                            None
+                         };
+                         if let (Some(arms), ProxySynthesisMode::Transforming, Some(map)) = (&mut arms, key.mode, key.transform) {
++                            if let Some(argument_map) = key.argument_map {
++                                self.map_structural_proxy_argument_arms(arms, argument_map)?;
++                                self.verify_distinct_fixed_mapped_domains(arms)?;
++                            }
+                             self.map_structural_proxy_result_arms(arms, map)?;
+                             self.verify_mapped_arms_monotone(arms)?;
+                         }
+-                        arms
++                        arms.map(|exposed| (exposed, source))
+                     } else {
+                         None
+                     }
+                 } else {
+                     None
+                 };
++                if !structural && key.argument_map.is_some() && nominal_exposed.is_none() {
++                    return Err(RuntimeError::NotAllowed("fixed nominal mapped route has no complete declared arm pair".into()).into());
++                }
+                 let signature = if structural {
+                     // Source exact selector authority includes physical arity
+                     // and labels, even if the implementation is a rest method.
+@@ -1292,21 +1353,25 @@
+                     if arms.is_empty() {
+                         return Err(RuntimeError::Internal("structural proxy stub has no routable source arm".into()).into());
+                     }
++                    let fixed_source_arms = key.argument_map.map(|_| arms.clone().into_boxed_slice());
+                     if let (ProxySynthesisMode::Transforming, Some(result_map)) = (key.mode, key.transform) {
+                         if let Some(argument_map) = key.argument_map {
+                             self.map_structural_proxy_argument_arms(&mut arms, argument_map)?;
++                            self.verify_distinct_fixed_mapped_domains(&arms)?;
+                         }
+                         self.map_structural_proxy_result_arms(&mut arms, result_map)?;
+                         self.verify_mapped_arms_monotone(&arms)?;
+                     }
+                     Arc::new(ProxyStubRuntimeSpec {
+                         exposed_arms: Some(arms.into_boxed_slice()),
++                        fixed_source_arms,
+                         source_binders,
+                         ..(*spec).clone()
+                     })
+-                } else if let Some(arms) = nominal_exposed {
++                } else if let Some((arms, fixed_source_arms)) = nominal_exposed {
+                     Arc::new(ProxyStubRuntimeSpec {
+                         exposed_arms: Some(arms),
++                        fixed_source_arms,
+                         source_binders,
+                         ..(*spec).clone()
+                     })
+@@ -1531,9 +1596,9 @@
+                 (None, Some(_), _, Some(surface)) => surface,
+                 (None, None, None, Some(_)) => unreachable!("rejected when resolving shape_class"),
+             };
+-            if argument_map.is_some() {
+-                let row = crate::typing::environment::runtime_surface_row(surface, &self.runtime_typing_context, &self.typing_registry)
+-                    .ok_or_else(|| RuntimeError::NotAllowed("nonidentity argument mapping requires a reified fixed structural source".into()))?;
++            if argument_map.is_some()
++                && let Some(row) = crate::typing::environment::runtime_surface_row(surface, &self.runtime_typing_context, &self.typing_registry)
++            {
+                 if row.is_recursive || row.rest_entries.iter().any(|entry| !entry.optional) {
+                     return Err(RuntimeError::NotAllowed("nonidentity argument mapping does not yet support recursive or rest sources".into()).into());
+                 }
+@@ -1551,6 +1616,10 @@
+                         }
+                     }
+                 }
++            } else if argument_map.is_some() && (nominal_surface.is_none() || only.is_some()) {
++                // Do not acquire a nominal family from the target's method
++                // dictionary or from an ungrounded transformed alias.
++                return Err(RuntimeError::NotAllowed("nonidentity argument mapping requires a reified fixed source declaration".into()).into());
+             }
+             let target_class = shape_class;
+             let (access_class, access_origin) = authority;
+@@ -1620,6 +1689,16 @@
+             };
+             let structural = mode != ProxySynthesisMode::Attenuating
+                 && crate::typing::environment::runtime_surface_row(surface, &self.runtime_typing_context, &self.typing_registry).is_some();
++            let shape = if argument_map.is_some() && !structural {
++                shape
++                    .iter()
++                    .copied()
++                    .filter(|(_, method)| self.heap.method(*method).visibility == MemberVisibility::Public)
++                    .collect::<Vec<_>>()
++                    .into_boxed_slice()
++            } else {
++                shape
++            };
+             let mut key_shape = shape
+                 .iter()
+                 .map(|&(selector, method)| (selector, (!structural).then_some(method)))
+@@ -1778,6 +1857,19 @@
+                 }
+                 Some((Some(arms), None))
+             }
++        } else if state.transform.as_ref().is_some_and(|transform| transform.argument_map.is_some()) {
++            let exposed = spec
++                .exposed_arms
++                .clone()
++                .ok_or_else(|| RuntimeError::NotAllowed("fixed mapped stub lacks exposed arms".into()))?;
++            let source = spec
++                .fixed_source_arms
++                .clone()
++                .ok_or_else(|| RuntimeError::NotAllowed("fixed mapped stub lacks retained source arms".into()))?;
++            if exposed.is_empty() || exposed.len() != source.len() || self.heap.method(method).signature.selector != selector {
++                return Err(RuntimeError::NotAllowed("fixed mapped stub has inconsistent published arm pairs".into()).into());
++            }
++            Some((None, Some((exposed, source))))
+         } else {
+             None
+         };
+@@ -1818,7 +1910,7 @@
+                         arguments,
+                         // This source-owned symbolic slice is monomorphic.
+                         // Do not let a wider target infer a different G.
+-                        type_arguments: spec.rest.as_ref().map(|_| Vec::new()),
++                        type_arguments: (spec.rest.is_some() || spec.fixed_source_arms.is_some()).then(Vec::new),
+                         surface: spec.source_surface,
+                         source_site,
+                         caller_environment,
+@@ -2680,6 +2772,7 @@
+         stub.proxy_stub = Some(Arc::new(ProxyStubRuntimeSpec {
+             source_surface: source,
+             exposed_arms: Some(Box::new([])),
++            fixed_source_arms: None,
+             rest: None,
+             source_binders: Box::new([]),
+             delivery: ProxyStubDelivery::Forward,
+--- a/telos-core/src/method/object.rs
++++ b/telos-core/src/method/object.rs
+@@ -572,6 +572,10 @@
+     /// nominal path that retains individual declaration metadata or binders.
+     /// These are descriptive contracts, never executable target handles.
+     pub exposed_arms: Option<Box<[crate::typing::overlay::RuntimeSurfaceRouteArm]>>,
++    /// Unmapped fixed source contracts aligned with exposed_arms. Present
++    /// only for nonidentity argument transformation; these are declaration
++    /// contracts, not selected target bodies.
++    pub fixed_source_arms: Option<Box<[crate::typing::overlay::RuntimeSurfaceRouteArm]>>,
+     /// Source-owned symbolic rest metadata, present iff this stub represents
+     /// a certified rest declaration.
+     pub rest: Option<Box<ProxyRestStubSpec>>,
+--- a/telos-semantic/src/checker/call.rs
++++ b/telos-semantic/src/checker/call.rs
+@@ -5857,19 +5857,43 @@
+             Some(crate::types::store::StaticArgument::Term(ty))
+                 if crate::types::projection::is_identity_type_map(ctx.store, ty)
+         );
+-        // The executable nonidentity slice is intentionally restricted to
+-        // reifiable fixed structural source arms. A nominal/generic/rest
+-        // family needs its own binder/domain evidence before being admitted.
++        // Nonidentity mapping admits complete ground fixed source families.
++        // Nominal behavioral surfaces must first project their public source
++        // declarations; generic/rest/opaque routes remain unsupported.
+         let fixed_source = crate::core_surface::proxy_handler_surface_parameter(&callable)
+             .and_then(|index| bindings.iter().find(|(parameter, _)| ctx.store.type_parameter(**parameter).index == index))
+             .is_some_and(|(_, argument)| {
+                 use crate::types::store::{StaticArgument, TypeData};
+                 let StaticArgument::Term(source) = *argument else { return false };
++                let (source, nominal) = if matches!(ctx.store.get(source), TypeData::Surface(_)) {
++                    (source, false)
++                } else if let Some(subject) = crate::types::projection::behavioral_surface_subject(ctx.store, source) {
++                    // Fixed monomorphic class declarations only in this tranche.
++                    // Never ground a source from the target's inferred type.
++                    if !matches!(ctx.store.get(subject), TypeData::Nominal { .. }) {
++                        return false;
++                    }
++                    let Some(projected) = crate::types::relation::TypeHierarchy::behavioral_surface(&ctx.hierarchy, ctx.store, subject) else {
++                        return false;
++                    };
++                    (projected, true)
++                } else {
++                    return false;
++                };
+                 let TypeData::Surface(row) = ctx.store.get(source) else { return false };
+                 let row = ctx.store.surface_row(*row);
+                 crate::core_surface::ground_attenuation_surface(ctx.store, source).is_some()
+                     && row.rest_entries.iter().all(|entry| entry.optional)
+                     && row.entries.iter().filter(|entry| !entry.optional).all(|entry| {
++                        // Nominal fixed metadata currently supports exact
++                        // method selectors, not property/setter or rest routes.
++                        if nominal
++                            && (!matches!(entry.selector.kind, telos_common::selector::SelectorKind::Method)
++                                || entry.arms.is_empty()
++                                || entry.arms.iter().any(|arm| !arm.routable))
++                        {
++                            return false;
++                        }
+                         entry.arms.iter().filter(|arm| arm.routable).all(|arm| {
+                             matches!(ctx.store.get(arm.signature), TypeData::Callable(signature)
+                                 if signature.parameters.iter().all(|parameter| parameter.rest == telos_ast::ast::RestMode::None))
+--- a/research/paper/typed-interception/resources/python/aegis/src/aegis/services.py
++++ b/research/paper/typed-interception/resources/python/aegis/src/aegis/services.py
+@@ -5,7 +5,7 @@
+ prove each branch implements its declared overload.
+ """
+ 
+-from typing import Protocol, assert_never, overload, final
++from typing import Protocol, assert_never, final, overload
+ 
+ from aegis.domain import (
+     Artifact,
+--- a/research/paper/typed-interception/resources/telos/aegis/qualify.py
++++ b/research/paper/typed-interception/resources/telos/aegis/qualify.py
+@@ -69,11 +69,17 @@
+     "nested-transforming": ("run", ("PASS T08 nested transforming interception",)),
+     "transform-structural": ("check-blocker", ("error[type.annotation.unsupported]", "duplicate protocol member selector")),
+     "diamond-structural": ("check-blocker", ("error[route.non-monotone-result]",)),
+-    "nonidentity-map": ("check-blocker", ("Proxy.transforming currently requires an identity argument map",)),
++    "nonidentity-map": ("run", ("PASS fixed nominal argument mapping",)),
++    "nonidentity-unsupported-generic": ("negative", ("Proxy.transforming currently requires an identity argument map",)),
+     "nonidentity-fixed": ("run", ("PASS T05 fixed native argument mapping and checked lowering",)),
+     "nonidentity-nested": ("run", ("PASS T05 T08 nested fixed argument and result mapping",)),
+     "generic-lowering-contract": ("run", ("PASS generic LowerArguments conformance and fixed product",)),
+     "native-typed-lowering": ("run", ("PASS T05 generic native typed lowering",)),
++    "native-lowering-overloads": ("run", ("PASS typed lowering heterogeneous fixed selectors",)),
++    "native-lowering-gc": ("run", ("PASS typed lowering partial result survives forced GC",)),
++    "native-lowering-nested": ("run", ("PASS nested typed argument lowering",)),
++    "native-lowering-wrong-mapper": ("negative", ("error[type.generic.constraint_unsatisfied]", "LowerArguments")),
++    "native-lowering-nominal": ("run", ("PASS typed lowering nominal fixed overloads",)),
+     "app-typed-inputs": ("run", ("PASS Aegis typed deferred source inputs",)),
+ }
+ 
+--- a/research/paper/typed-interception/resources/telos/aegis/fixtures/nonidentity-map.telos
++++ b/research/paper/typed-interception/resources/telos/aegis/fixtures/nonidentity-map.telos
+@@ -1,5 +1,6 @@
+ //! Probe actual nonidentity MapArguments using a unary wrapper.
+ from universe.system import System
++from universe.diagnostic.argument import ArgumentError
+ from universe.proxy import Proxy
+ from universe.callable.dispatch import CallSite, Intercepted, MappedArmOf, Transformation, TransformedSurface, TransformSend
+ class Wrapped<+T> {
+@@ -26,4 +27,5 @@
+ }
+ let p = Proxy.transforming<Target::Surface, Target, Wrapped, Same, Handler>(of: Target(), via: Handler())
+ let out: Int = p.compute(Wrapped<Int>(7))
+-System.print(out)
++if out != 8 { throw ArgumentError("wrong nominal mapped result") }
++System.print("PASS fixed nominal argument mapping")

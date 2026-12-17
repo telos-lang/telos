@@ -1,0 +1,24 @@
+//! Closed-surface attenuation of a worker's administrative operation.
+from universe.system import System
+from universe.proxy import Capability
+from universe.diagnostic.argument import ArgumentError
+protocol Reader {
+  read() -> Int
+}
+class Worker {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  read() -> Int { _calls = _calls + 1; _calls }
+  shutdown() -> Unit { _calls = 100 }
+  calls -> Int { _calls }
+}
+fn require(_ condition: Bool, _ label: String) -> Unit {
+  if not condition { throw ArgumentError(label) }
+}
+let worker = Worker()
+let capability = Capability.attenuate<Reader, Worker>(worker)
+require(capability.read() == 1, "authorized")
+let leaked: Dynamic = capability
+let denied = (|| { leaked.shutdown() }).attempt().isErr
+require(denied and worker.calls == 1 and capability is not Worker, "attenuation")
+System.print("PASS T09 closed capability")

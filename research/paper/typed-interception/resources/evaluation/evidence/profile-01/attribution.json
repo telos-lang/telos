@@ -1,0 +1,44 @@
+{
+  "native-transform": {
+    "main_thread_samples": 2211,
+    "inclusive": {
+      "adapter_construction": 1162,
+      "capture": 1642,
+      "semantic_subtype": 1634,
+      "parameter_interning": 1145,
+      "route_resolution": 22,
+      "map_result_grounding": 2,
+      "value_contract": 7,
+      "target_surface": 2,
+      "handler_setup": 180,
+      "generic_conformance": 445,
+      "continuation_resume": 32,
+      "handler_result": 4
+    },
+    "exclusive": {
+      "capture": 1642,
+      "handler_setup": 180,
+      "other": 353,
+      "continuation_resume": 32,
+      "handler_result": 4
+    },
+    "capture_exclusive_subphases": {
+      "subtype_adapter": 1157,
+      "subtype_other": 477,
+      "route_resolution": 4,
+      "map_result_grounding": 2,
+      "target_surface": 1,
+      "other_capture": 1
+    }
+  },
+  "typed-replication": {
+    "main_thread_samples": 1508,
+    "inclusive": {
+      "generic_conformance": 356
+    },
+    "exclusive": {
+      "other": 1508
+    },
+    "capture_exclusive_subphases": {}
+  }
+}

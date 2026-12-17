@@ -1,0 +1,17 @@
+//! Native fourth-arm mapped surface, independent of the explicit extension workload.
+from universe.system import System
+from universe.proxy import Proxy
+from .domain import Worker, VectorKernelJob, VectorKernelArtifact, Same, Pair
+from .transforming import BuildService, Replicate
+from .assertions import require(_, _)
+
+let a = Worker("A")
+let b = Worker("B")
+let mediator = Replicate<BuildService>(b)
+let proxy = Proxy.transforming<BuildService, Worker, Same, Pair, Replicate<BuildService>>(of: a, via: mediator)
+System.print("TRACE native fourth-arm mapped surface created")
+let pair: Pair<VectorKernelArtifact> = proxy.build(VectorKernelJob("vector add"), on: "REMOTE")
+require(pair.first.worker == "A" and pair.second.worker == "B", "native fourth-arm worker identity")
+require(pair.first.source == "REMOTE:vector add" and pair.second.source == pair.first.source, "native fourth-arm output")
+require(a.calls == 1 and b.calls == 1, "native fourth-arm count")
+System.print("PASS T12 native fourth-arm mapped surface")
