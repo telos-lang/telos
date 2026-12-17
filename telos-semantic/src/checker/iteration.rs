@@ -69,7 +69,11 @@ pub(crate) fn normalize_projection(ctx: &mut CheckingContext<'_>, ty: TypeId) ->
     let view = ctx.conformance_semantics;
     let evidence = ctx.effective_generic_evidence().into_owned();
     let mut used_goals = std::collections::BTreeSet::new();
+    let mut proof_reads = crate::generic_evidence::ContextualProofReads::default();
+    let generation = ctx.projection_proof_generation();
     let res = ctx.control.relation(|budget, cancellation| {
+        let mut memo = ctx.control.projection_proof_memo.borrow_mut();
+        memo.bind_authority(ctx.store, generation);
         let mut normalization = crate::types::ProjectionNormalizationContext::new(
             ProjectionNormalizationMode::Generic {
                 evidence: &evidence,
@@ -84,9 +88,11 @@ pub(crate) fn normalize_projection(ctx: &mut CheckingContext<'_>, ty: TypeId) ->
             cancellation,
         )
         .with_inhabitance_resolver(&ctx.resolver)
-        .with_used_proof_goals(&mut used_goals);
+        .with_used_proof_goals(&mut used_goals)
+        .with_checker_proof_memo(&mut memo, &mut proof_reads);
         normalize_type(ctx.store, ty, &mut normalization)
     });
+    ctx.record_contextual_dispatch_catalog_reads(&proof_reads);
     for key in used_goals {
         ctx.record_proof_dependency(crate::proof_fact::ProofFact::Conforms { key });
     }

@@ -1266,12 +1266,25 @@ pub struct ConformanceProofObservationSink {
 
 /// Recursive proof session context owning memoization, cycle tracking,
 /// query budget, cancellation, and semantic authorities.
-#[derive(Default)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct ContextualProofReads {
     pub(crate) goals: BTreeSet<GenericConformanceKey>,
     pub(crate) discovery: BTreeSet<crate::impls::ConformanceDiscoveryKey>,
     pub(crate) trait_surfaces: BTreeSet<DeclarationId>,
     pub(crate) witness_plans: BTreeSet<crate::identity::ConformanceHeadId>,
+    // The restricted projection memo cannot replay a path that entered a
+    // different semantic engine or selected an exact witness.
+    pub(crate) projection_replay_unsupported: bool,
+}
+
+impl ContextualProofReads {
+    pub(crate) fn merge(&mut self, other: Self) {
+        self.goals.extend(other.goals);
+        self.discovery.extend(other.discovery);
+        self.trait_surfaces.extend(other.trait_surfaces);
+        self.witness_plans.extend(other.witness_plans);
+        self.projection_replay_unsupported |= other.projection_replay_unsupported;
+    }
 }
 
 pub struct ConformanceProofContext<'a> {
@@ -1428,6 +1441,11 @@ fn normalize_term_in_context(term: &TypeTerm, context: &mut ConformanceProofCont
                 return Ok(TypeTerm::Canonical(ty));
             };
 
+            if let Some(reads) = context.contextual_reads.as_mut()
+                && !matches!(store.get(ty), crate::types::store::TypeData::Parameter(_))
+            {
+                reads.projection_replay_unsupported = true;
+            }
             let mut norm_ctx = crate::types::ProjectionNormalizationContext::new(mode, &mut context.budget, &context.cancellation)
                 .with_proof_depth(context.proof_depth_base + context.stack.len() as u64, context.preserve_relation_pairs);
             let normalized = crate::types::normalize_type(store, ty, &mut norm_ctx);
@@ -1541,6 +1559,11 @@ pub fn prove_constraint(constraint: &GenericConstraint, substitution: &TypeSubst
         constraint.clone()
     };
 
+    if let Some(reads) = context.contextual_reads.as_mut()
+        && !matches!(&subst_constraint, GenericConstraint::Conforms { .. })
+    {
+        reads.projection_replay_unsupported = true;
+    }
     match subst_constraint {
         GenericConstraint::Conforms { subject, trait_ref } => {
             let normalized_subject = match normalize_term_in_context(&subject, context) {
@@ -2336,6 +2359,9 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                 }
                             }
                             if child_proven {
+                                if let Some(reads) = context.contextual_reads.as_mut() {
+                                    reads.projection_replay_unsupported = true;
+                                }
                                 let store = context.store.as_deref_mut().unwrap();
                                 match crate::impls::resolve_conformance_evidence_with_control(
                                     index,
@@ -2364,6 +2390,9 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                             }
                         }
                         1 => {
+                            if let Some(reads) = context.contextual_reads.as_mut() {
+                                reads.projection_replay_unsupported = true;
+                            }
                             let head = &matches[0];
                             if let Some(plan) = plans.get(&head.head_id) {
                                 if let Some(reads) = context.contextual_reads.as_mut() {
@@ -2477,6 +2506,9 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
         if surfaces.contains(&key.trait_ref.declaration) {
             let candidate_rules = rules.rules_for_trait(&key.trait_ref.declaration);
             for rule in candidate_rules {
+                if let Some(reads) = context.contextual_reads.as_mut() {
+                    reads.witness_plans.insert(rule.head_id.clone());
+                }
                 if let TypeTerm::Canonical(target_type) = key.subject {
                     let mut impl_bindings = TypeSubstitution::new();
                     impl_bindings.bind(rule.target_parameter, target_type);
@@ -2513,6 +2545,11 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                                 Err(failure) => (Vec::new(), Some(failure)),
                             };
 
+                        if failure_proof.is_none()
+                            && let Some(reads) = context.contextual_reads.as_mut()
+                        {
+                            reads.projection_replay_unsupported = true;
+                        }
                         if failure_proof.is_none()
                             && let Some(surface) = surfaces.get(&key.trait_ref.declaration)
                             && let Some(signature) = &surface.generic_signature
@@ -2743,6 +2780,12 @@ pub fn prove_conformance_with_context(key: &GenericConformanceKey, context: &mut
     // candidate goals. This frontier never enters the global proof graph.
     if let Some(reads) = &mut context.contextual_reads {
         reads.goals.insert(key.clone());
+        reads.trait_surfaces.insert(key.trait_ref.declaration.clone());
+        if context.lexical_evidence.is_some() || !key.trait_ref.arguments.is_empty()
+            || !matches!(key.subject, TypeTerm::Canonical(ty) if context.store.as_deref().is_some_and(|store| matches!(store.get(ty), crate::types::store::TypeData::Parameter(_))))
+        {
+            reads.projection_replay_unsupported = true;
+        }
     }
 
     // Only the context-independent proof session publishes DB roots. Nested
@@ -2777,7 +2820,12 @@ pub fn prove_conformance_with_context(key: &GenericConformanceKey, context: &mut
 
     if let Some(state) = context.memo.get(key) {
         match state {
-            ProofMemoState::Visiting => return GenericConformanceProof::Blocked(BlockReason::RecursiveFixpoint),
+            ProofMemoState::Visiting => {
+                if let Some(reads) = context.contextual_reads.as_mut() {
+                    reads.projection_replay_unsupported = true;
+                }
+                return GenericConformanceProof::Blocked(BlockReason::RecursiveFixpoint);
+            }
             ProofMemoState::Completed(proof) => return proof.clone(),
         }
     }

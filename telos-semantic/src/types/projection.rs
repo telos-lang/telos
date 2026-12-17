@@ -52,6 +52,24 @@ pub enum ProjectionNormalizationMode<'a> {
     },
 }
 
+/// Checker-body-local memo for the restricted context-independent fallback.
+/// The cache never provides a positive witness or certifies absence.
+#[derive(Default)]
+pub(crate) struct ProjectionProofMemo {
+    entries: BTreeMap<(GenericConformanceKey, u64, u16, u64), (u16, crate::generic_evidence::ContextualProofReads)>,
+    authority: Option<(super::id::TypeStoreId, u64, u64)>,
+}
+
+impl ProjectionProofMemo {
+    pub(crate) fn bind_authority(&mut self, store: &TypeStore, generation: u64) {
+        let authority = (store.id(), store.variance_epoch(), generation);
+        if self.authority != Some(authority) {
+            self.entries.clear();
+            self.authority = Some(authority);
+        }
+    }
+}
+
 /// Bounded state carried through one recursive normalization query.
 pub struct ProjectionNormalizationContext<'a> {
     pub mode: ProjectionNormalizationMode<'a>,
@@ -62,6 +80,8 @@ pub struct ProjectionNormalizationContext<'a> {
     proven_conformances: Option<&'a BTreeMap<GenericConformanceKey, crate::generic_evidence::GenericConformanceEvidence>>,
     used_proof_goals: Option<&'a mut BTreeSet<GenericConformanceKey>>,
     pending_proof_goals: BTreeSet<GenericConformanceKey>,
+    checker_proof_memo: Option<&'a mut ProjectionProofMemo>,
+    checker_proof_reads: Option<&'a mut crate::generic_evidence::ContextualProofReads>,
     normalization_depth: usize,
     // Absolute entry depth inherited from a surrounding proof traversal.
     depth_base: u64,
@@ -88,6 +108,8 @@ impl<'a> ProjectionNormalizationContext<'a> {
             proven_conformances: None,
             used_proof_goals: None,
             pending_proof_goals: BTreeSet::new(),
+            checker_proof_memo: None,
+            checker_proof_reads: None,
             normalization_depth: 0,
             depth_base: 0,
             peak_depth: 0,
@@ -95,6 +117,14 @@ impl<'a> ProjectionNormalizationContext<'a> {
             inhabitance_resolver: None,
             inhabitance_tables: None,
         }
+    }
+
+    pub(crate) fn with_checker_proof_memo(
+        mut self, memo: &'a mut ProjectionProofMemo, reads: &'a mut crate::generic_evidence::ContextualProofReads,
+    ) -> Self {
+        self.checker_proof_memo = Some(memo);
+        self.checker_proof_reads = Some(reads);
+        self
     }
 
     pub(crate) fn with_proof_depth(mut self, depth: u64, preserve_relation_pairs: bool) -> Self {
@@ -1253,15 +1283,62 @@ fn normalize_selected_conformance_projection(
         return ProjectionNormalizationResult::Recursive;
     }
     let key = GenericConformanceKey::new(TypeTerm::Canonical(subject), trait_ref.clone());
-    let proof = {
+    // Restricted to the canonical fallback for rigid parameter goals with
+    // no trait arguments or lexical environment. A complete root evaluation
+    // may repeat the same inference blockage across associated requirements
+    // and enclosing type forms. Never seed a recursive proof session.
+    let depth = context.depth_base + context.normalization_depth as u64;
+    let variance_epoch = store.variance_epoch();
+    let memo_key = (key.clone(), depth, context.budget.max_type_depth, variance_epoch);
+    let eligible = lexical.is_none() && index.is_some() && plans.is_some()
+        && matches!(store.get(subject), TypeData::Parameter(_)) && trait_ref.arguments.is_empty()
+        && !context.preserve_relation_pairs && context.checker_proof_reads.is_some();
+    let cached = if eligible {
+        context.checker_proof_memo.as_deref().and_then(|memo| memo.entries.get(&memo_key)).cloned()
+    } else { None };
+    let proof = if let Some((peak, reads)) = cached {
+        if context.cancel.is_cancelled() {
+            GenericConformanceProof::Cancelled
+        } else if let Err(report) = context.budget.charge_step() {
+            GenericConformanceProof::BudgetExceeded(report)
+        } else {
+            context.peak_depth = context.peak_depth.max(peak);
+            context.checker_proof_reads.as_deref_mut().unwrap().merge(reads);
+            GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked))
+        }
+    } else {
+        let before = *context.budget;
         let mut proof_context = ConformanceProofContext::new(
             lexical, index, plans, Some(surfaces), Some(declarations), Some(hierarchy), Some(store),
         ).with_derived_rules(Some(rules))
-            .with_budget_and_cancellation(*context.budget, context.cancel.clone())
-            .with_proof_depth(context.depth_base + context.normalization_depth as u64, context.preserve_relation_pairs);
+            .with_budget_and_cancellation(before, context.cancel.clone())
+            .with_proof_depth(depth, context.preserve_relation_pairs);
+        if eligible {
+            proof_context.contextual_reads = Some(Default::default());
+        }
         let proof = prove_conformance_with_context(&key, &mut proof_context);
         *context.budget = proof_context.budget;
         context.peak_depth = context.peak_depth.max(proof_context.relation_peak_depth);
+        if let Some(reads) = proof_context.contextual_reads.take() {
+            // Other budget activity (relations, fixed points, grants, etc.)
+            // is not covered by this restricted replay.
+            let steps_only = before.activity_marker().zip(context.budget.activity_marker()).is_some_and(
+                |(a, b)| b.checked_sub(a) == context.budget.steps_taken.checked_sub(before.steps_taken));
+            let only_blocked_discovery = proof_context.memo.values().all(|state| matches!(
+                state, crate::generic_evidence::ProofMemoState::Completed(
+                    GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)) | GenericConformanceProof::Missing
+                )
+            ));
+            if steps_only && only_blocked_discovery && !reads.projection_replay_unsupported
+                && proof_context.store.as_deref().is_some_and(|store| store.variance_epoch() == variance_epoch)
+                && matches!(proof, GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)))
+                && !context.cancel.is_cancelled()
+                && let Some(memo) = context.checker_proof_memo.as_deref_mut()
+            {
+                memo.entries.insert(memo_key, (proof_context.relation_peak_depth, reads.clone()));
+            }
+            context.checker_proof_reads.as_deref_mut().unwrap().merge(reads);
+        }
         proof
     };
     let result = match proof {
@@ -2461,6 +2538,115 @@ mod proven_condition_tests {
             trait_header_conformance_proofs: Some(Default::default()),
             fingerprint: Default::default(),
         })
+    }
+
+    #[test]
+    fn checker_projection_memo_replays_only_completed_blocked_parameter_goals() {
+        use crate::derived_conformance::{DerivedConformanceRule, DerivedConformanceRuleIndex};
+        use crate::generic_evidence::ContextualProofReads;
+        use crate::identity::ConformanceHeadId;
+        use crate::impls::{ConformanceContribution, ConformanceTarget, ConformanceWitnessPlans};
+        use crate::traits::TraitSurface;
+        use crate::types::id::KindId;
+        use crate::types::parameter::{GenericConstraint, GenericSignature, TypeParameterData, TypeParameterOwner};
+
+        let module = ModuleId::universe_root();
+        let decl = |name: &str| DeclarationId::new(module.clone(), name.into());
+        let mut store = TypeStore::new();
+        let owner = TypeParameterOwner::Declaration(decl("MemoCaller"));
+        let param = store.intern_type_parameter(TypeParameterData::new(owner.clone(), 0, "T", KindId::TYPE));
+        let subject = store.parameter_form(param);
+        let gate = decl("MemoGate");
+        let iterable = decl("MemoIterable");
+        let gate_ref = TraitRef::new(gate.clone(), vec![]);
+        let iterable_ref = TraitRef::new(iterable.clone(), vec![]);
+        let mut surfaces = TraitSurfaceTable::new();
+        surfaces.insert(Arc::new(TraitSurface::new(gate.clone(), None)));
+        surfaces.insert(Arc::new(TraitSurface::new(iterable.clone(), None)));
+        let concrete_decl = decl("MemoConcrete");
+        let concrete = store.nominal_type(concrete_decl.clone());
+        let concrete_impl = ImplId::new(module.clone(), ImplLocalId(1));
+        let source = crate::diagnostic::SemanticSourceSpan::new(module.clone(), Default::default());
+        let mut index = ConformanceIndex::new();
+        index.insert(ConformanceContribution {
+            head_id: ConformanceHeadId::new(concrete_impl.clone(), 0), impl_id: concrete_impl,
+            source_module: module.clone(), trait_ref: gate_ref.clone(),
+            target: ConformanceTarget::Declaration(concrete_decl), target_head: concrete,
+            generic_signature: None, authorized: true, eligible: true,
+            source: source.clone(), diagnostics: Box::new([]),
+        });
+        let rule_impl = ImplId::new(module.clone(), ImplLocalId(2));
+        let rule_head = ConformanceHeadId::new(rule_impl.clone(), 0);
+        let rule_owner = TypeParameterOwner::Impl(rule_impl.clone());
+        let rule_param = store.intern_type_parameter(TypeParameterData::new(rule_owner.clone(), 0, "U", KindId::TYPE));
+        let rule_subject = store.parameter_form(rule_param);
+        let mut signature = GenericSignature::new(rule_owner, Box::new([rule_param]));
+        signature.constraints = Box::new([GenericConstraint::Conforms {
+            subject: TypeTerm::Canonical(rule_subject), trait_ref: gate_ref.clone(),
+        }]);
+        let plan = ConformanceAssociatedTypePlan::empty(rule_impl.clone(), &store);
+        let rule = DerivedConformanceRule::new(
+            rule_head.clone(), rule_impl, module, rule_param, rule_subject, iterable_ref.clone(),
+            signature, plan, BTreeMap::new(), BTreeMap::new(), source, &store,
+        );
+        let mut rules = DerivedConformanceRuleIndex::new();
+        rules.insert(rule);
+        let evidence = GenericEvidenceEnvironment::try_from_constraints(
+            &[GenericConstraint::Conforms { subject: TypeTerm::Canonical(subject), trait_ref: iterable_ref.clone() }],
+            owner, &surfaces,
+        ).unwrap();
+        let first = store.associated_projection(subject, iterable_ref.clone(), crate::traits::AssociatedTypeRequirementId::new(iterable.clone(), 0));
+        let second = store.associated_projection(subject, iterable_ref.clone(), crate::traits::AssociatedTypeRequirementId::new(iterable.clone(), 1));
+        let plans = ConformanceWitnessPlans::default();
+        let declarations = DeclarationTypeTable::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let cancellation = CancellationToken::new();
+        let mut memo = ProjectionProofMemo::default();
+        let mut run = |ty, generation, budget: &mut QueryBudget, cancel: &CancellationToken, memo: &mut ProjectionProofMemo| {
+            let mut reads = ContextualProofReads::default();
+            memo.bind_authority(&store, generation);
+            let result = normalize_type(&mut store, ty, &mut ProjectionNormalizationContext::new(
+                ProjectionNormalizationMode::Generic {
+                    evidence: &evidence, conformance_index: Some(&index), witness_plans: Some(&plans),
+                    trait_surfaces: &surfaces, derived_rules: Some(&rules), declarations: &declarations,
+                    hierarchy: &hierarchy,
+                }, budget, cancel,
+            ).with_checker_proof_memo(memo, &mut reads));
+            (result, reads)
+        };
+        let blocked = ProjectionNormalizationResult::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked));
+        let mut cold = QueryBudget::default();
+        let (result, reads) = run(first, 1, &mut cold, &cancellation, &mut memo);
+        assert_eq!(result, blocked);
+        assert_eq!(memo.entries.len(), 1);
+        assert!(reads.goals.contains(&GenericConformanceKey::new(TypeTerm::Canonical(subject), gate_ref)));
+        assert!(reads.witness_plans.contains(&rule_head));
+        assert!(reads.trait_surfaces.contains(&gate));
+        assert!(!reads.discovery.is_empty());
+        let mut warm = QueryBudget::new(3);
+        let (result, replayed) = run(second, 1, &mut warm, &cancellation, &mut memo);
+        assert_eq!(result, blocked);
+        assert_eq!(reads, replayed);
+        assert_eq!(warm.steps_taken, 3);
+        assert!(cold.steps_taken > warm.steps_taken);
+        let mut exhausted = QueryBudget::new(2);
+        let (result, _) = run(first, 1, &mut exhausted, &cancellation, &mut memo);
+        assert!(matches!(result, ProjectionNormalizationResult::BudgetExceeded(_)));
+        assert_eq!(memo.entries.len(), 1);
+        let mut other_depth = QueryBudget { max_type_depth: 1, ..QueryBudget::default() };
+        let (result, _) = run(first, 1, &mut other_depth, &cancellation, &mut memo);
+        assert!(matches!(result, ProjectionNormalizationResult::BudgetExceeded(_)));
+        assert_eq!(memo.entries.len(), 1);
+        let mut changed = QueryBudget::new(3);
+        let (result, _) = run(first, 2, &mut changed, &cancellation, &mut memo);
+        assert!(matches!(result, ProjectionNormalizationResult::BudgetExceeded(_)));
+        assert!(memo.entries.is_empty());
+        let mut cold = QueryBudget::default();
+        assert_eq!(run(first, 2, &mut cold, &cancellation, &mut memo).0, blocked);
+        cancellation.cancel();
+        let mut cancelled = QueryBudget::default();
+        assert_eq!(run(second, 2, &mut cancelled, &cancellation, &mut memo).0, ProjectionNormalizationResult::Cancelled);
+        assert_eq!(cancelled.steps_taken, 0);
     }
 
     #[test]

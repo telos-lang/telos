@@ -388,6 +388,7 @@ pub struct CheckerControl {
     /// Architecture: `docs/spec/arch/semantic/foundations/relation-outcomes.md`.
     pub(crate) relation_cache: Rc<RefCell<crate::types::relation::ScopedRelationCache<RelationDependencyEvidence>>>,
     pub(crate) probe_helpers: Rc<RefCell<crate::checker::probe_helpers::ProbeHelperCaches>>,
+    pub(crate) projection_proof_memo: Rc<RefCell<crate::types::projection::ProjectionProofMemo>>,
 }
 
 impl SpecializationControl for CheckerControl {
@@ -414,6 +415,7 @@ impl CheckerControl {
             finite_grants: Rc::new(RefCell::new(BTreeMap::new())),
             relation_cache: Rc::new(RefCell::new(crate::types::relation::ScopedRelationCache::default())),
             probe_helpers: Rc::new(RefCell::new(crate::checker::probe_helpers::ProbeHelperCaches::default())),
+            projection_proof_memo: Rc::new(RefCell::new(Default::default())),
         }
     }
 
@@ -2174,6 +2176,10 @@ pub struct CheckingContext<'a> {
 
 impl<'a> CheckingContext<'a> {
     /// Returns lexical evidence while branch proof escape validation is gated.
+    pub(crate) fn projection_proof_generation(&self) -> u64 {
+        self.hierarchy.relation_generation
+    }
+
     pub(crate) fn effective_generic_evidence(&self) -> std::borrow::Cow<'_, crate::generic_evidence::GenericEvidenceEnvironment> {
         if CHECKER_BRANCH_PROOF_REFINEMENT_ENABLED && !self.flow.proofs.positive.is_empty() {
             std::borrow::Cow::Owned(self.generic_evidence.with_branch_assumptions(&self.flow.proofs))
@@ -7204,7 +7210,7 @@ impl<'a> CheckingContext<'a> {
     /// assumptions. Observe them for attempted goals, even if no witness was
     /// selected. This is conservative module-level source invalidation, not
     /// a claim that a contextual proposition has a reusable global proof.
-    fn record_contextual_dispatch_catalog_reads(&self, reads: &crate::generic_evidence::ContextualProofReads) {
+    pub(crate) fn record_contextual_dispatch_catalog_reads(&self, reads: &crate::generic_evidence::ContextualProofReads) {
         let Some(db) = self.observation_db else {
             return;
         };

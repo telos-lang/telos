@@ -1,0 +1,27 @@
+diff --git a/telos-semantic/src/checker/iteration.rs b/telos-semantic/src/checker/iteration.rs
+index 655fde63a..5e9ecb87b 100644
+--- a/telos-semantic/src/checker/iteration.rs
++++ b/telos-semantic/src/checker/iteration.rs
+@@ -69,7 +69,9 @@ pub(crate) fn normalize_projection(ctx: &mut CheckingContext<'_>, ty: TypeId) ->
+     let view = ctx.conformance_semantics;
+     let evidence = ctx.effective_generic_evidence().into_owned();
+     let mut used_goals = std::collections::BTreeSet::new();
++    let trace_owner = ctx.current_callable.as_ref().map(|id| format!("{id:?}")).unwrap_or_default();
+     let res = ctx.control.relation(|budget, cancellation| {
++        let before = budget.steps_taken;
+         let mut normalization = crate::types::ProjectionNormalizationContext::new(
+             ProjectionNormalizationMode::Generic {
+                 evidence: &evidence,
+@@ -85,7 +87,11 @@ pub(crate) fn normalize_projection(ctx: &mut CheckingContext<'_>, ty: TypeId) ->
+         )
+         .with_inhabitance_resolver(&ctx.resolver)
+         .with_used_proof_goals(&mut used_goals);
+-        normalize_type(ctx.store, ty, &mut normalization)
++        let result = normalize_type(ctx.store, ty, &mut normalization);
++        if normalization.budget.steps_taken.saturating_sub(before) >= 100 {
++            eprintln!("FOUNDATION_GROUP owner={trace_owner} type={} before={before} after={} result={result:?}", ctx.store.format_type(ty), normalization.budget.steps_taken);
++        }
++        result
+     });
+     for key in used_goals {
+         ctx.record_proof_dependency(crate::proof_fact::ProofFact::Conforms { key });
