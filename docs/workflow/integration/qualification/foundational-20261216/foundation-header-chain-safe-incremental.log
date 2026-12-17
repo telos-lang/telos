@@ -1,0 +1,8 @@
+    Blocking waiting for file lock on build directory
+    Finished `test` profile [unoptimized] target(s) in 59.79s
+     Running tests/semantic.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/semantic-72f7307cefbaa030)
+
+running 1 test
+test semantic::incremental::derived_conformance::header_item_equality_edit_refreshes_explicit_cursor_result ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2988 filtered out; finished in 5.20s

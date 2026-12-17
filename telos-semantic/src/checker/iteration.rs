@@ -89,7 +89,8 @@ pub(crate) fn normalize_projection(ctx: &mut CheckingContext<'_>, ty: TypeId) ->
         )
         .with_inhabitance_resolver(&ctx.resolver)
         .with_used_proof_goals(&mut used_goals)
-        .with_checker_proof_memo(&mut memo, &mut proof_reads);
+        .with_checker_proof_memo(&mut memo, &mut proof_reads)
+        .with_checker_header_lexical_evidence(&ctx.generic_evidence);
         normalize_type(ctx.store, ty, &mut normalization)
     });
     ctx.record_contextual_dispatch_catalog_reads(&proof_reads);

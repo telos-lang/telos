@@ -1,0 +1,9 @@
+HEADER_BAG_NORM BagIter<T> -> Normalized(TypeId(1508)) Some("BagIter<T>")
+HEADER_BAG_NORM <I as Iterate>::1 -> Blocked(UnknownType(InferenceBlocked)) None
+HEADER_BAG_NORM Option<<<I as Iterate>::1 as Iter>::0> -> Normalized(TypeId(6710)) Some("Option<T>")
+HEADER_BAG_NORM Option<<<I as Iterate>::1 as Iter>::0> -> Normalized(TypeId(6710)) Some("Option<T>")
+HEADER_BAG_NORM Option<<<I as Iterate>::1 as Iter>::0> -> Normalized(TypeId(6710)) Some("Option<T>")
+HEADER_BAG_NORM Option<<<I as Iterate>::1 as Iter>::0> -> Normalized(TypeId(6710)) Some("Option<T>")
+HEADER_SESSION_RETURN 11528 UnknownType(InferenceBlocked)
+canonical source semantic image: SemanticUpdate(Blocked(UnknownType(InferenceBlocked)))
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1520 filtered out; finished in 7.11s

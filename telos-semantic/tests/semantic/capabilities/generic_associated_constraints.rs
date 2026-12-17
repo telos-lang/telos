@@ -1018,3 +1018,47 @@ class Probe {
     assert_eq!(tuple.elements[0].ty, f.ty("Num"));
     assert_eq!(tuple.elements[1].ty, f.ty("Text"));
 }
+
+/// A direct runtime witness for the cursor does not by itself reduce its
+/// associated result. The source header and the declared item equality
+/// together supply the additional semantic refinement.
+#[test]
+fn explicit_cursor_witness_reduces_header_item_equality_inside_option() {
+    let fixture = Fixture::new(r#"
+trait Stepper {
+    type Item
+    next -> Option<Self::Item>
+}
+trait Stream where Self::Cursor |= Stepper, <Self::Cursor as Stepper>::Item == Self::Item {
+    type Item
+    type Cursor
+}
+class Sink<T> {
+    adding(_ value: T) -> Sink<T> { self }
+    Self.read<S>(_ cursor: <S as Stream>::Cursor, _ initial: Sink<T>) -> Sink<T>
+        where S |= Stream, <S as Stream>::Cursor |= Stepper, <S as Stream>::Item == T
+    {
+        let mut result = initial
+        let mut step = cursor.next
+        while step.isSome {
+            let value = step.unwrap
+            result = result.adding(value)
+            step = cursor.next
+        }
+        return result
+    }
+}
+"#);
+    fixture.assert_no_error_diagnostics();
+    let read = fixture.callable("Sink", "read", DispatchSide::Class);
+    let snapshot = &fixture.analysis.snapshot;
+    let mut store = snapshot.store.as_ref().clone();
+    let parameter = snapshot.declarations.generic_signature(&fixture.decl("Sink")).unwrap().parameters[0];
+    let expected = store.parameter_form(parameter);
+    let item = fixture.binding(read, "value").current.ty().expect("unwrapped item");
+    assert_eq!(item, expected, "expected T, got {}", store.format_type(item));
+    let step = fixture.binding(read, "step").current.ty().expect("typed step");
+    let TypeData::Applied { arguments, .. } = store.get(step) else { panic!("expected Option application"); };
+    assert_eq!(arguments[0].as_type_id(), Some(expected));
+    assert!(matches!(fixture.expression(read, "cursor.next").trait_dispatch, Some(telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(_))));
+}

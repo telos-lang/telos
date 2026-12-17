@@ -1,0 +1,10 @@
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-semantic)
+    Finished `test` profile [unoptimized] target(s) in 19.20s
+     Running tests/semantic.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/semantic-72f7307cefbaa030)
+
+running 1 test
+test semantic::capabilities::derived_conformance::header_assumed_dispatch_preserves_nested_associated_result ... NESTED read: Known(TypeEvidence { ty: TypeId(3122), status: Assumed, origin: CallableSignature, provenance: EvidenceSet { ranges: [CopyRange { start: 337, end: 348 }], descriptions: [] } }) Some("Wrapped<<<S as Stream>::1 as Stepper>::0>") diagnostics={}
+NESTED direct: Known(TypeEvidence { ty: TypeId(3117), status: Assumed, origin: CallableSignature, provenance: EvidenceSet { ranges: [CopyRange { start: 449, end: 460 }], descriptions: [] } }) Some("Wrapped<<S as Stepper>::0>") diagnostics={}
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2989 filtered out; finished in 1.68s

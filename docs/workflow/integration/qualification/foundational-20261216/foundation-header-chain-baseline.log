@@ -1,0 +1,24 @@
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-semantic)
+    Finished `test` profile [unoptimized] target(s) in 15.54s
+     Running tests/semantic.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/semantic-72f7307cefbaa030)
+
+running 1 test
+test semantic::capabilities::derived_conformance::header_assumed_dispatch_chains_cursor_and_item_equality ... CHAIN cursor: Some("<S as Stream>::1")
+CHAIN step: Some("Option<<<S as Stream>::1 as Stepper>::0>")
+CHAIN value: Some("<<S as Stream>::1 as Stepper>::0")
+
+thread 'semantic::capabilities::derived_conformance::header_assumed_dispatch_chains_cursor_and_item_equality' (2044305) panicked at telos-semantic/tests/semantic/capabilities/derived_conformance.rs:814:5:
+assertion `left == right` failed: item did not retain its lexical equality: <<S as Stream>::1 as Stepper>::0
+  left: TypeId(3115)
+ right: TypeId(3105)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    semantic::capabilities::derived_conformance::header_assumed_dispatch_chains_cursor_and_item_equality
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2990 filtered out; finished in 1.63s
+
+error: test failed, to rerun pass `-p telos-semantic --test semantic`

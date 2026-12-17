@@ -1,0 +1,1136 @@
+diff --git a/telos-semantic/src/db/query.rs b/telos-semantic/src/db/query.rs
+index 374237abb..e2ea7c858 100644
+--- a/telos-semantic/src/db/query.rs
++++ b/telos-semantic/src/db/query.rs
+@@ -8373,6 +8373,14 @@ fn query_callable_body_with_requirement_inner(
+                     QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
+                     QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report.clone()),
+                     QueryOutcome::Blocked(reason) => {
++                        if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                            eprintln!("HEADER_DEPENDENCY_BLOCK {:?} {:?} {:?}", callable, dependency, reason);
++                            if let QueryKey::GenericConformance(goal) = &dependency {
++                                if let crate::types::parameter::TypeTerm::Canonical(subject) = goal.subject {
++                                    eprintln!("HEADER_DEPENDENCY_SUBJECT {} {:?}", store.format_type(subject), store.get(subject));
++                                }
++                            }
++                        }
+                         let reason = if formal_inputs.is_some() {
+                             attribute_body_dispatch_block(reason.clone(), &dependency)
+                         } else {
+diff --git a/telos-semantic/src/session.rs b/telos-semantic/src/session.rs
+index 49f7fb5c8..95082279a 100644
+--- a/telos-semantic/src/session.rs
++++ b/telos-semantic/src/session.rs
+@@ -2889,7 +2889,15 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(product) => product,
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             };
+             module_static_binding_catalogs.insert(module_id.clone(), catalog);
+@@ -2935,7 +2943,15 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(_) => {}
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+         }
+@@ -4485,7 +4501,15 @@ impl SemanticWorkspaceSession {
+                 }
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+         }
+@@ -4599,7 +4623,15 @@ impl SemanticWorkspaceSession {
+                     }
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 }
+             }
+@@ -5751,7 +5783,15 @@ impl SemanticWorkspaceSession {
+                             }
+                             QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                             QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                            QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                            QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                             QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                         }
+                     }
+@@ -5972,7 +6012,15 @@ impl SemanticWorkspaceSession {
+                             QueryOutcome::Ready(header) => header,
+                             QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                             QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                            QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                            QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                             QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                         };
+                         resolver.publish_trait_header(Arc::clone(&header));
+@@ -6114,7 +6162,15 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(product) => product,
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             };
+             if let Some(info) = &product.alias_info {
+@@ -6208,7 +6264,15 @@ impl SemanticWorkspaceSession {
+                 }
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+         }
+@@ -6751,7 +6815,15 @@ impl SemanticWorkspaceSession {
+                     QueryOutcome::Ready(surface) => surface,
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 };
+                 trait_surfaces.insert(surface);
+@@ -6807,7 +6879,15 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(_) => {}
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+         }
+@@ -6852,7 +6932,15 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(_) => {}
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+         }
+@@ -6949,7 +7037,10 @@ impl SemanticWorkspaceSession {
+                         if std::env::var_os("TELOS_SEMANTIC_REPLAY_TRACE").is_some() {
+                             eprintln!("baseline callable bootstrap blocked: {key:?}: {reason:?}");
+                         }
+-                        return Err(QueryOutcome::Blocked(reason));
++                        if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
+                     }
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 }
+@@ -6992,7 +7083,15 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(_) => {}
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+         }
+@@ -7027,7 +7126,15 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Ready(_) => {}
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     }
+                 }
+@@ -7037,7 +7144,15 @@ impl SemanticWorkspaceSession {
+                     QueryOutcome::Ready(_) => {}
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 }
+             }
+@@ -7066,7 +7181,10 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                         QueryOutcome::Blocked(reason) => {
+-                            return Err(QueryOutcome::Blocked(reason));
++                            if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
+                         }
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     }
+@@ -7080,7 +7198,15 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(_) => {}
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+         }
+@@ -7190,7 +7316,10 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                         QueryOutcome::Blocked(reason) => {
+-                            return Err(QueryOutcome::Blocked(reason));
++                            if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
+                         }
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     };
+@@ -7235,7 +7364,10 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                         QueryOutcome::Blocked(reason) => {
+-                            return Err(QueryOutcome::Blocked(reason));
++                            if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
+                         }
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     };
+@@ -7501,7 +7633,15 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Ready(signature) => (*signature).clone(),
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     }
+                 } else {
+@@ -7553,7 +7693,15 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(_) => {}
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+         }
+@@ -7590,7 +7738,15 @@ impl SemanticWorkspaceSession {
+                     QueryOutcome::Ready(signature) => signature,
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 };
+                 callable_signatures.insert((*published).clone());
+@@ -7785,7 +7941,10 @@ impl SemanticWorkspaceSession {
+                 ) {
+                     QueryOutcome::Ready(signature) => field_signatures.insert((*signature).clone()),
+                     QueryOutcome::Blocked(reason) => {
+-                        return Err(QueryOutcome::Blocked(reason));
++                        if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
+                     }
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+@@ -7938,7 +8097,15 @@ impl SemanticWorkspaceSession {
+                         }
+                         callable_signatures.insert(signature)
+                     }
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+@@ -7966,6 +8133,9 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                 QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
+                     return Err(QueryOutcome::Blocked(reason));
+                 }
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+@@ -8274,7 +8444,15 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(_) => {}
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+             let current_fingerprint = self.db.ready_product_fingerprint(&key);
+@@ -8569,7 +8747,15 @@ impl SemanticWorkspaceSession {
+                 );
+                 match outcome {
+                     QueryOutcome::Ready(signature) => field_signatures.insert((*signature).clone()),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+@@ -8630,7 +8816,15 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(surface) => surface,
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             };
+             if let Some(product) = self.db.product(&key).and_then(|product| product.as_declaration_surface_product()) {
+@@ -9524,7 +9718,15 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Ready(_) => {}
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     }
+ 
+@@ -9596,7 +9798,15 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Ready(_) => {}
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     }
+                     // Enum root requirements are declaration contracts owned by
+@@ -9755,7 +9965,15 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Ready(signature) => {
+                             callable_signatures.insert((*signature).clone());
+                         }
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+@@ -9779,7 +9997,15 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Ready(signature) => {
+                             callable_signatures.insert((*signature).clone());
+                         }
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+@@ -9789,7 +10015,15 @@ impl SemanticWorkspaceSession {
+                 for signature in effective.generated_data_getters.values() {
+                     match query_bootstrap_callable_signature(&mut self.db, &self.store, Arc::new(signature.clone())) {
+                         QueryOutcome::Ready(signature) => callable_signatures.insert((*signature).clone()),
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+@@ -9900,7 +10134,10 @@ impl SemanticWorkspaceSession {
+                                 callable_signatures.insert(signature);
+                             }
+                             QueryOutcome::Blocked(reason) => {
+-                                return Err(QueryOutcome::Blocked(reason));
++                                if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
+                             }
+                             QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                             QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+@@ -10039,7 +10276,15 @@ impl SemanticWorkspaceSession {
+                                     }
+                                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                                    QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                                 }
+                                 continue;
+@@ -10160,7 +10405,15 @@ impl SemanticWorkspaceSession {
+                                         }
+                                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                                        QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                                     }
+                                     continue;
+@@ -10201,7 +10454,15 @@ impl SemanticWorkspaceSession {
+                                 }
+                                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                                QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                             }
+                         }
+@@ -10300,7 +10561,15 @@ impl SemanticWorkspaceSession {
+                                         }
+                                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                                        QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                                     }
+                                     continue;
+@@ -10341,7 +10610,15 @@ impl SemanticWorkspaceSession {
+                                 }
+                                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                                QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                             }
+                         }
+@@ -10484,7 +10761,15 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(product) => product,
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             };
+             module_static_bindings.insert(module_id.clone(), bindings);
+@@ -10825,7 +11110,15 @@ impl SemanticWorkspaceSession {
+                             deferred_pass1_bodies.insert(callable.clone());
+                             convergence_work.callable_bodies.insert(callable);
+                         }
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     }
+                 }
+@@ -11030,7 +11323,10 @@ impl SemanticWorkspaceSession {
+                                         convergence_work.callable_bodies.insert(callable_id);
+                                     }
+                                     QueryOutcome::Blocked(reason) => {
+-                                        return Err(QueryOutcome::Blocked(reason));
++                                        if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
+                                     }
+                                     QueryOutcome::Failed(err) => return Err(QueryOutcome::Failed(err)),
+                                 }
+@@ -11228,7 +11524,10 @@ impl SemanticWorkspaceSession {
+                                         convergence_work.callable_bodies.insert(callable);
+                                     }
+                                     QueryOutcome::Blocked(reason) => {
+-                                        return Err(QueryOutcome::Blocked(reason));
++                                        if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_BODY_BLOCK {callable:?} {reason:?}");
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
+                                     }
+                                     QueryOutcome::Failed(err) => return Err(QueryOutcome::Failed(err)),
+                                 }
+@@ -11362,7 +11661,15 @@ impl SemanticWorkspaceSession {
+                                         },
+                                     ) {
+                                         QueryOutcome::Ready(signature) => (*signature).clone(),
+-                                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                                        QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+@@ -11502,7 +11809,10 @@ impl SemanticWorkspaceSession {
+                                         convergence_work.callable_bodies.insert(callable_id);
+                                     }
+                                     QueryOutcome::Blocked(reason) => {
+-                                        return Err(QueryOutcome::Blocked(reason));
++                                        if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
+                                     }
+                                     QueryOutcome::Failed(err) => return Err(QueryOutcome::Failed(err)),
+                                 }
+@@ -11983,7 +12293,10 @@ impl SemanticWorkspaceSession {
+                 return Err(QueryOutcome::Cancelled);
+             }
+             if let Some((_, reason)) = convergence_work.take_terminal_static_constant_block() {
+-                return Err(QueryOutcome::Blocked(reason));
++                if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
+             }
+             convergence_budget.charge_scc_iteration().map_err(QueryOutcome::BudgetExceeded)?;
+             #[cfg(feature = "perf-observability")]
+@@ -12156,7 +12469,10 @@ impl SemanticWorkspaceSession {
+                             return Err(QueryOutcome::BudgetExceeded(report));
+                         }
+                         QueryOutcome::Blocked(reason) => {
+-                            return Err(QueryOutcome::Blocked(reason));
++                            if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
+                         }
+                         QueryOutcome::Failed(error) => {
+                             return Err(QueryOutcome::Failed(error));
+@@ -12347,7 +12663,10 @@ impl SemanticWorkspaceSession {
+                 }
+             }
+             if let Some((_, reason)) = convergence_work.take_terminal_static_constant_block() {
+-                return Err(QueryOutcome::Blocked(reason));
++                if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
+             }
+             convergence_work.absorb_db_frontier(&self.db, &mut convergence_change_cursor);
+             convergence_work.generic_proofs.extend(deferred_proofs);
+@@ -12578,7 +12897,15 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(product) => product,
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             };
+             module_static_bindings.insert(module_id, bindings);
+@@ -12669,7 +12996,15 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(product) => product,
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             };
+             module_static_bindings.insert(module_id.clone(), refreshed);
+@@ -12719,7 +13054,10 @@ impl SemanticWorkspaceSession {
+                 return Err(QueryOutcome::Cancelled);
+             }
+             if let Some((_, reason)) = convergence_work.take_terminal_static_constant_block() {
+-                return Err(QueryOutcome::Blocked(reason));
++                if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
+             }
+             let progress_before = ConvergenceProgress::capture(&self.db);
+             let mut made_progress = false;
+@@ -13076,7 +13414,10 @@ impl SemanticWorkspaceSession {
+                 }
+             }
+             if let Some((_, reason)) = convergence_work.take_terminal_static_constant_block() {
+-                return Err(QueryOutcome::Blocked(reason));
++                if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
+             }
+             convergence_work.absorb_db_frontier(&self.db, &mut convergence_change_cursor);
+             if !convergence_work.witness_routes.is_empty() || !convergence_work.conformance_heads.is_empty() {
+@@ -13345,7 +13686,15 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(_) => {}
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+             for attachment in module_index.attachments.values() {
+@@ -13353,7 +13702,15 @@ impl SemanticWorkspaceSession {
+                     QueryOutcome::Ready(_) => {}
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 }
+             }
+@@ -13606,7 +13963,15 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(product) => product,
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             };
+             module_static_bindings.insert(module_id, module_bindings);
+@@ -13713,7 +14078,15 @@ impl SemanticWorkspaceSession {
+                     QueryOutcome::Ready(product) => product,
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 }
+             };
+@@ -14363,7 +14736,15 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Ready(p) => p,
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     };
+                     diagnostics_map
+@@ -14454,7 +14835,15 @@ impl SemanticWorkspaceSession {
+                                 QueryOutcome::Ready(projection) => projection,
+                                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                                QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                             };
+                             diagnostics_map
+@@ -14699,7 +15088,15 @@ impl SemanticWorkspaceSession {
+                         QueryOutcome::Ready(p) => p,
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     };
+                     diagnostics_map
+@@ -14791,7 +15188,15 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(product) => product,
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             };
+             if let Some(old_analysis) = callable_analyses.get(&callable_id) {
+@@ -15400,7 +15805,15 @@ impl SemanticWorkspaceSession {
+                     QueryOutcome::Ready(()) => {}
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 }
+             }
+@@ -15448,7 +15861,15 @@ impl SemanticWorkspaceSession {
+                 QueryOutcome::Ready(()) => {}
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+             let absent = match &key {
+@@ -16910,7 +17331,15 @@ fn publish_source_data_declaration(
+         QueryOutcome::Ready(_) => {}
+         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++        QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+     }
+     resolver.update_data_semantics(data_semantics);
+@@ -18972,7 +19401,15 @@ fn publish_associated_nested_data_type_member(
+             QueryOutcome::Ready(_) => {}
+             QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+             QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-            QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++            QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+             QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+         }
+     }
+@@ -19087,7 +19524,15 @@ fn publish_associated_nested_algebraic_declarations(
+                         QueryOutcome::Ready(_) => {}
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     }
+                     enum_semantics.insert_enum(product.info.clone());
+@@ -19111,7 +19556,15 @@ fn publish_associated_nested_algebraic_declarations(
+                         QueryOutcome::Ready(_) => {}
+                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                         QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                        QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                     }
+                     data_semantics.insert_data(product.info.clone());
+@@ -19125,7 +19578,15 @@ fn publish_associated_nested_algebraic_declarations(
+                     QueryOutcome::Ready(surface) => surfaces.insert(nested.clone(), surface),
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 }
+                 let surface = dispatch.surface(nested).cloned().unwrap_or_default();
+@@ -21689,7 +22150,15 @@ fn settle_generic_conformance_barrier(
+                     QueryOutcome::BudgetExceeded(report) => {
+                         return Err(QueryOutcome::BudgetExceeded(report));
+                     }
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 }
+                 if previous != db.ready_product_fingerprint(&query_key) {
+@@ -21771,7 +22240,15 @@ fn settle_conformance_heads_and_routes(
+                 }
+                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+             }
+         }
+@@ -21801,7 +22278,15 @@ fn settle_conformance_heads_and_routes(
+                     }
+                     QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                     QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+-                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
++                    QueryOutcome::Blocked(reason) => {
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_BLOCK {} {reason:?}", line!());
++                    }
++                    if std::env::var_os("TELOS_HEADER_CHAIN_TRACE").is_some() {
++                        eprintln!("HEADER_SESSION_RETURN {} {reason:?}", line!());
++                    }
++                    return Err(QueryOutcome::Blocked(reason));
++                },
+                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                 }
+             }

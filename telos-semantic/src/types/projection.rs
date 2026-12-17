@@ -82,6 +82,7 @@ pub struct ProjectionNormalizationContext<'a> {
     pending_proof_goals: BTreeSet<GenericConformanceKey>,
     checker_proof_memo: Option<&'a mut ProjectionProofMemo>,
     checker_proof_reads: Option<&'a mut crate::generic_evidence::ContextualProofReads>,
+    checker_header_lexical_evidence: Option<&'a GenericEvidenceEnvironment>,
     normalization_depth: usize,
     // Absolute entry depth inherited from a surrounding proof traversal.
     depth_base: u64,
@@ -110,6 +111,7 @@ impl<'a> ProjectionNormalizationContext<'a> {
             pending_proof_goals: BTreeSet::new(),
             checker_proof_memo: None,
             checker_proof_reads: None,
+            checker_header_lexical_evidence: None,
             normalization_depth: 0,
             depth_base: 0,
             peak_depth: 0,
@@ -124,6 +126,13 @@ impl<'a> ProjectionNormalizationContext<'a> {
     ) -> Self {
         self.checker_proof_memo = Some(memo);
         self.checker_proof_reads = Some(reads);
+        self
+    }
+
+    /// The declaration-owned environment, excluding branch-local proof
+    /// facts, is the only authority for the restricted header equality path.
+    pub(crate) fn with_checker_header_lexical_evidence(mut self, evidence: &'a GenericEvidenceEnvironment) -> Self {
+        self.checker_header_lexical_evidence = Some(evidence);
         self
     }
 
@@ -872,12 +881,144 @@ fn normalize_associated_binding(
     }
 }
 
+/// A tracked checker may reduce a nested projection using one exact lexical
+/// source header and a unique, explicitly constrained source-owned endpoint.
+/// This is equality authority only: it neither creates an assumed witness
+/// nor substitutes an arbitrary associated binding from the source trait.
+fn checker_header_projection_refinement(
+    store: &mut TypeStore,
+    original: TypeId,
+    projection: &AssociatedTypeProjection,
+    context: &mut ProjectionNormalizationContext<'_>,
+) -> Result<Option<TypeId>, super::outcome::DiscoveryStop> {
+    use crate::types::parameter::GenericConstraint;
+    use super::outcome::DiscoveryControl;
+    let ProjectionNormalizationMode::Generic { evidence: effective, trait_surfaces, .. } = &context.mode else {
+        return Ok(None);
+    };
+    // Only the checker currently supplies a sink that publishes header
+    // surface reads. Staged/retained proof bindings have their own precedence.
+    if context.checker_proof_reads.is_none() || context.current_exact_evidence.is_some()
+        || context.proven_conformances.is_some()
+    {
+        return Ok(None);
+    }
+    let Some(evidence) = context.checker_header_lexical_evidence else { return Ok(None); };
+    let TypeData::AssociatedProjection(cursor) = store.get(projection.subject).clone() else {
+        return Ok(None);
+    };
+    // One-hop rigid source profile. No equality search through other lexical
+    // sources, no normalized or inherited application matching.
+    if !matches!(store.get(cursor.subject), TypeData::Parameter(_))
+        || cursor.requirement.owner != cursor.trait_ref.declaration
+        || projection.requirement.owner != projection.trait_ref.declaration
+    {
+        return Ok(None);
+    }
+    let source = GenericConformanceKey::new(TypeTerm::Canonical(cursor.subject), cursor.trait_ref.clone());
+    if !evidence.assumed_conformance(&source).is_some_and(|a| a.has_direct_runtime_authority()) {
+        return Ok(None);
+    }
+    let Some(source_surface) = trait_surfaces.get(&source.trait_ref.declaration) else {
+        return Ok(None);
+    };
+    let reads = context.checker_proof_reads.as_deref_mut().expect("checked read sink");
+    reads.trait_surfaces.insert(source.trait_ref.declaration.clone());
+    let Some(signature) = &source_surface.generic_signature else { return Ok(None); };
+    if signature.parameters.len() != source.trait_ref.arguments.len()
+        || source_surface.associated_type(&cursor.requirement).is_none()
+    {
+        return Ok(None);
+    }
+    let mut control = DiscoveryControl::new(context.budget, context.cancel);
+    for _ in signature.constraints.iter() {
+        control.step()?;
+    }
+    let constraints = crate::traits::instantiate_trait_generic_contract_for_term(
+        store, signature, &source.subject, &source.trait_ref,
+    );
+    let implied = TypeTerm::Canonical(projection.subject);
+    let original_term = TypeTerm::Canonical(original);
+    let mut has_conformance = false;
+    let mut counterpart = None;
+    for constraint in constraints {
+        control.step()?;
+        match constraint {
+            GenericConstraint::Conforms { subject, trait_ref }
+                if subject == implied && trait_ref == projection.trait_ref => has_conformance = true,
+            GenericConstraint::Equivalent { left, right } => {
+                let other = if left == original_term { right } else if right == original_term { left } else { continue };
+                let TypeTerm::Canonical(other) = other else { return Ok(None); };
+                if other == original { continue; }
+                // An alternative equality endpoint is not a unique reduction.
+                if counterpart.is_some_and(|previous| previous != other) {
+                    return Ok(None);
+                }
+                counterpart = Some(other);
+            }
+            _ => {}
+        }
+    }
+    control.poll()?;
+    let Some(counterpart) = counterpart.filter(|_| has_conformance) else { return Ok(None); };
+    let TypeData::AssociatedProjection(endpoint) = store.get(counterpart) else { return Ok(None); };
+    if endpoint.subject != cursor.subject || endpoint.trait_ref != cursor.trait_ref
+        || endpoint.requirement.owner != source.trait_ref.declaration
+        || source_surface.associated_type(&endpoint.requirement).is_none()
+    {
+        return Ok(None);
+    }
+    // Admit only the source projection with an already unique rigid
+    // parameter refinement. Other header equalities remain symbolic/owned
+    // by the ordinary proof engine; never choose a projection representative.
+    let Some(TypeTerm::Canonical(refined)) = evidence.unique_refinement(&TypeTerm::Canonical(counterpart)) else {
+        return Ok(None);
+    };
+    if !matches!(store.get(*refined), TypeData::Parameter(_)) {
+        return Ok(None);
+    }
+    let Some(implied_surface) = trait_surfaces.get(&projection.trait_ref.declaration) else { return Ok(None); };
+    reads.trait_surfaces.insert(projection.trait_ref.declaration.clone());
+    if implied_surface.generic_signature.as_ref().map_or(0, |sig| sig.parameters.len()) != projection.trait_ref.arguments.len()
+        || implied_surface.associated_type(&projection.requirement).is_none()
+    {
+        return Ok(None);
+    }
+    // Do not override an existing distinct direct lexical refinement.
+    for other in effective.equivalent_terms(&original_term) {
+        control.step()?;
+        if other != original_term && !effective.are_equivalent(&other, &TypeTerm::Canonical(*refined)).is_proven() {
+            return Ok(None);
+        }
+    }
+    control.poll()?;
+    reads.projection_replay_unsupported = true;
+    Ok(Some(*refined))
+}
+
 fn normalize_projection(
     store: &mut TypeStore,
-    _original: TypeId,
+    original: TypeId,
     projection: AssociatedTypeProjection,
     context: &mut ProjectionNormalizationContext<'_>,
 ) -> ProjectionNormalizationResult {
+    // A proven source-header equality is a lexical refinement, not a
+    // conformance binding fallback. Reduce the outer projection before
+    // asking for an unrelated exact binding of its symbolic cursor subject.
+    match checker_header_projection_refinement(store, original, &projection, context) {
+        Ok(Some(endpoint)) => {
+            if !context.active.insert(projection.clone()) {
+                return ProjectionNormalizationResult::Recursive;
+            }
+            let result = normalize_type(store, endpoint, context);
+            context.active.remove(&projection);
+            return result;
+        }
+        Ok(None) => {}
+        Err(super::outcome::DiscoveryStop::Cancelled) => return ProjectionNormalizationResult::Cancelled,
+        Err(super::outcome::DiscoveryStop::BudgetExceeded(report)) => return ProjectionNormalizationResult::BudgetExceeded(report),
+        Err(super::outcome::DiscoveryStop::InternalFailure(message)) => return ProjectionNormalizationResult::InternalFailure(message.into_boxed_str()),
+    }
     let subject = match normalize_type(store, projection.subject, context) {
         result @ (ProjectionNormalizationResult::Normalized(_) | ProjectionNormalizationResult::Symbolic(_)) => result,
         result => return result,
@@ -2538,6 +2679,122 @@ mod proven_condition_tests {
             trait_header_conformance_proofs: Some(Default::default()),
             fingerprint: Default::default(),
         })
+    }
+
+    #[test]
+    fn tracked_header_projection_refinement_requires_exact_declared_equality_chain() {
+        use crate::generic_evidence::ContextualProofReads;
+        use crate::traits::{AssociatedTypeRequirementId, TraitAssociatedTypeRequirement, TraitSurface};
+        use crate::types::id::KindId;
+        use crate::types::parameter::{GenericConstraint, GenericSignature, SelfRole, SelfTypeTerm, TypeParameterData, TypeParameterOwner};
+        use crate::proof_fact::{ProofFact, ProofFactSet};
+        use crate::identity::{DispatchSide, ExpressionId, BodyId, LocalExpressionId};
+
+        let module = ModuleId::universe_root();
+        let decl = |name: &str| DeclarationId::new(module.clone(), name.into());
+        let owner = TypeParameterOwner::Declaration(decl("HeaderCaller"));
+        let mut store = TypeStore::new();
+        let mut parameter = |index, name| {
+            let id = store.intern_type_parameter(TypeParameterData::new(owner.clone(), index, name, KindId::TYPE));
+            store.parameter_form(id)
+        };
+        let subject = parameter(0, "S");
+        let result = parameter(1, "T");
+        let competing = parameter(2, "U");
+        let stream = decl("HeaderStream");
+        let stepper = decl("HeaderStepper");
+        let stream_ref = TraitRef::new(stream.clone(), vec![]);
+        let stepper_ref = TraitRef::new(stepper.clone(), vec![]);
+        let cursor_req = AssociatedTypeRequirementId::new(stream.clone(), 0);
+        let item_req = AssociatedTypeRequirementId::new(stream.clone(), 1);
+        let alternative_req = AssociatedTypeRequirementId::new(stream.clone(), 2);
+        let next_req = AssociatedTypeRequirementId::new(stepper.clone(), 0);
+        let self_ty = store.self_type(SelfTypeTerm { owner: stream.clone(), side: DispatchSide::Instance, role: SelfRole::InstanceType });
+        let cursor_template = store.associated_projection(self_ty, stream_ref.clone(), cursor_req.clone());
+        let item_template = store.associated_projection(self_ty, stream_ref.clone(), item_req.clone());
+        let alternative_template = store.associated_projection(self_ty, stream_ref.clone(), alternative_req.clone());
+        let nested_template = store.associated_projection(cursor_template, stepper_ref.clone(), next_req.clone());
+        let cursor = store.associated_projection(subject, stream_ref.clone(), cursor_req.clone());
+        let item = store.associated_projection(subject, stream_ref.clone(), item_req.clone());
+        let nested = store.associated_projection(cursor, stepper_ref.clone(), next_req.clone());
+        let wrong_subject = store.associated_projection(competing, stream_ref.clone(), cursor_req.clone());
+        let wrong_nested = store.associated_projection(wrong_subject, stepper_ref.clone(), next_req.clone());
+        let term = TypeTerm::Canonical;
+        let equality = |left, right| GenericConstraint::Equivalent { left: term(left), right: term(right) };
+        let conformance = GenericConstraint::Conforms { subject: term(cursor_template), trait_ref: stepper_ref.clone() };
+        let header_equality = equality(nested_template, item_template);
+        let surfaces = |constraints: Vec<GenericConstraint>, include_implied: bool| {
+            let mut signature = GenericSignature::new(TypeParameterOwner::Declaration(stream.clone()), Box::new([]));
+            signature.constraints = constraints.into_boxed_slice();
+            let mut source = TraitSurface::new(stream.clone(), Some(signature));
+            let associated = |requirement: &AssociatedTypeRequirementId, name: &str| TraitAssociatedTypeRequirement {
+                requirement: requirement.clone(), name: name.into(), domain: KindId::TYPE.into(),
+                source: crate::diagnostic::SemanticSourceSpan::new(module.clone(), Default::default()),
+            };
+            for (req, name) in [(&cursor_req, "Cursor"), (&item_req, "Item"), (&alternative_req, "Other")] {
+                source.associated_types.insert(req.clone(), associated(req, name));
+            }
+            let mut table = TraitSurfaceTable::new();
+            table.insert(Arc::new(source));
+            if include_implied {
+                let mut surface = TraitSurface::new(stepper.clone(), None);
+                surface.associated_types.insert(next_req.clone(), associated(&next_req, "Item"));
+                table.insert(Arc::new(surface));
+            }
+            table
+        };
+        let table = surfaces(vec![conformance.clone(), header_equality.clone()], true);
+        let source_bound = GenericConstraint::Conforms { subject: term(subject), trait_ref: stream_ref.clone() };
+        let item_equality = equality(item, result);
+        let environment = |constraints: &[GenericConstraint]| GenericEvidenceEnvironment::try_from_constraints(constraints, owner.clone(), &table).unwrap();
+        let lexical = environment(&[source_bound.clone(), item_equality.clone()]);
+        let no_source = environment(&[item_equality.clone()]);
+        let no_equality = environment(&[source_bound.clone()]);
+        let conflict = environment(&[source_bound.clone(), item_equality.clone(), equality(nested, competing)]);
+        let mut facts = ProofFactSet::new();
+        facts.insert_positive(ProofFact::Equal { left: item, right: result }, ExpressionId::new(BodyId(1), LocalExpressionId(0)));
+        let branch = no_equality.with_branch_assumptions(&facts);
+        let declarations = DeclarationTypeTable::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let cancellation = CancellationToken::new();
+        let mut run = |ty, declared: &GenericEvidenceEnvironment, effective: &GenericEvidenceEnvironment, table: &TraitSurfaceTable, budget: &mut QueryBudget, cancel: &CancellationToken| {
+            let mut memo = ProjectionProofMemo::default();
+            let mut reads = ContextualProofReads::default();
+            let TypeData::AssociatedProjection(projection) = store.get(ty).clone() else { panic!("projection"); };
+            let outcome = checker_header_projection_refinement(&mut store, ty, &projection, &mut ProjectionNormalizationContext::new(
+                ProjectionNormalizationMode::Generic {
+                    evidence: effective, conformance_index: None, witness_plans: None, trait_surfaces: table,
+                    derived_rules: None, declarations: &declarations, hierarchy: &hierarchy,
+                }, budget, cancel,
+            ).with_checker_proof_memo(&mut memo, &mut reads).with_checker_header_lexical_evidence(declared));
+            (outcome, reads)
+        };
+        let mut budget = QueryBudget::default();
+        let (outcome, reads) = run(nested, &lexical, &lexical, &table, &mut budget, &cancellation);
+        assert_eq!(outcome, Ok(Some(result)));
+        assert_eq!(reads.trait_surfaces, BTreeSet::from([stream.clone(), stepper.clone()]));
+        assert!(reads.projection_replay_unsupported);
+        for (ty, declared, effective) in [
+            (wrong_nested, &lexical, &lexical),
+            (nested, &no_source, &no_source),
+            (nested, &no_equality, &no_equality),
+            (nested, &no_equality, &branch),
+            (nested, &conflict, &conflict),
+        ] {
+            assert_eq!(run(ty, declared, effective, &table, &mut QueryBudget::default(), &cancellation).0, Ok(None));
+        }
+        for table in [
+            surfaces(vec![header_equality.clone()], true),
+            surfaces(vec![conformance.clone(), header_equality.clone()], false),
+            surfaces(vec![conformance.clone(), header_equality.clone(), equality(nested_template, alternative_template)], true),
+        ] {
+            assert_eq!(run(nested, &lexical, &lexical, &table, &mut QueryBudget::default(), &cancellation).0, Ok(None));
+        }
+        let reversed = surfaces(vec![equality(item_template, nested_template), conformance], true);
+        assert_eq!(run(nested, &lexical, &lexical, &reversed, &mut QueryBudget::default(), &cancellation).0, Ok(Some(result)));
+        assert!(matches!(run(nested, &lexical, &lexical, &table, &mut QueryBudget::new(0), &cancellation).0, Err(super::super::outcome::DiscoveryStop::BudgetExceeded(_))));
+        cancellation.cancel();
+        assert!(matches!(run(nested, &lexical, &lexical, &table, &mut QueryBudget::default(), &cancellation).0, Err(super::super::outcome::DiscoveryStop::Cancelled)));
     }
 
     #[test]

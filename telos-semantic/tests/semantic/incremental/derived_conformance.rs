@@ -1594,3 +1594,59 @@ fn rejected_guard_observes_existing_witness_plan_change() {
         prior = Some((head.clone(), exact_fp, gate_fp, subject_fp, plan.fingerprint, body_revision));
     }
 }
+
+#[test]
+fn header_item_equality_edit_refreshes_explicit_cursor_result() {
+    use telos_semantic::checker::analysis::SemanticDependency;
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join(".telos"), "").unwrap();
+    let provider_path = root.path().join("provider.telos");
+    let consumer_path = root.path().join("consumer.telos");
+    let provider = r#"
+trait Stepper {
+    type Item
+    next -> Option<Self::Item>
+}
+trait Stream where Self::Cursor |= Stepper, <Self::Cursor as Stepper>::Item == Self::Item {
+    type Item
+    type Cursor
+}
+export Stepper
+export Stream
+"#;
+    let changed = provider.replace(", <Self::Cursor as Stepper>::Item == Self::Item", "");
+    let consumer = r#"
+from .provider import Stepper, Stream
+class Sink<T> {
+    Self.read<S>(_ cursor: <S as Stream>::Cursor) -> Dynamic
+        where S |= Stream, <S as Stream>::Cursor |= Stepper, <S as Stream>::Item == T
+    {
+        cursor.next
+    }
+}
+"#;
+    let mutation = |path: &std::path::Path, revision, text: &str| WorkspaceSourceBatchMutation::SetOverlay {
+        source: location(path), text: Arc::from(text), revision: SourceRevision(revision), recovered_program: None,
+    };
+    let inspect = |snapshot: &SemanticSnapshot| {
+        assert!(!snapshot.has_errors(), "{:?}", snapshot.diagnostics);
+        let consumer_module = snapshot.module_for_display_path(&consumer_path).unwrap();
+        let provider_module = snapshot.module_for_display_path(&provider_path).unwrap();
+        let body = snapshot.callable_analyses.iter().find(|(id, _)| id.module() == consumer_module && id.selector.encode() == "read(_)").unwrap().1;
+        let result = body.expressions.values().find(|expression| expression.trait_dispatch.as_ref().is_some_and(|site| matches!(site,
+            telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(selection) if selection.requirement.selector.encode() == "next"
+        ))).expect("checked explicit cursor dispatch");
+        let ty = result.knowledge.ty().expect("typed result");
+        let rendered = snapshot.store.format_type(ty);
+        let observed = body.semantic_dependencies.contains(&SemanticDependency::TraitSurface(DeclarationId::new(provider_module.clone(), "Stream".into())));
+        (rendered, observed)
+    };
+    let mut session = SemanticWorkspaceSession::new();
+    let initial = session.apply_module_mutations([mutation(&provider_path, 1, provider), mutation(&consumer_path, 1, consumer)]).unwrap();
+    assert_eq!(inspect(&initial.snapshot), ("Option<T>".into(), true));
+    let edited = session.apply_module_mutations([mutation(&provider_path, 2, &changed)]).unwrap();
+    let cold = SemanticWorkspaceSession::new().apply_module_mutations([mutation(&provider_path, 2, &changed), mutation(&consumer_path, 1, consumer)]).unwrap();
+    let after = inspect(&edited.snapshot);
+    assert_ne!(after.0, "Option<T>", "removed header equality must not preserve refined result");
+    assert_eq!(after, inspect(&cold.snapshot));
+}

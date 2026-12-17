@@ -1,0 +1,11 @@
+HEADER_BAG_NORM BagIter<T> -> Normalized(TypeId(1508)) Some("BagIter<T>")
+HEADER_BAG_NORM <I as Iterate>::1 -> Blocked(UnknownType(InferenceBlocked)) None
+HEADER_BAG_NORM Option<<<I as Iterate>::1 as Iter>::0> -> Normalized(TypeId(6710)) Some("Option<T>")
+HEADER_BAG_NORM Option<<<I as Iterate>::1 as Iter>::0> -> Normalized(TypeId(6710)) Some("Option<T>")
+HEADER_BAG_NORM Option<<<I as Iterate>::1 as Iter>::0> -> Normalized(TypeId(6710)) Some("Option<T>")
+HEADER_BAG_NORM Option<<<I as Iterate>::1 as Iter>::0> -> Normalized(TypeId(6710)) Some("Option<T>")
+HEADER_DEPENDENCY_BLOCK CallableId { owner: Conformance(ImplId { module: ModuleId { project: Universe, path: collection.mutable_set }, local: ImplLocalId(5) }), selector: Selector { base: Named("collect"), kind: Method, slots: [Positional] }, side: Class, local: CallableLocalId(0) } GenericConformance(GenericConformanceKey { subject: Canonical(TypeId(3721)), trait_ref: TraitRef { declaration: DeclarationId { module: ModuleId { project: Universe, path: numeric.algebra }, name: "EmbedReal" }, arguments: [] } }) UnknownType(InferenceBlocked)
+HEADER_DEPENDENCY_SUBJECT T Parameter(TypeParameterId(746))
+HEADER_BODY_BLOCK CallableId { owner: Conformance(ImplId { module: ModuleId { project: Universe, path: collection.mutable_set }, local: ImplLocalId(5) }), selector: Selector { base: Named("collect"), kind: Method, slots: [Positional] }, side: Class, local: CallableLocalId(0) } UnknownType(InferenceBlocked)
+canonical source semantic image: SemanticUpdate(Blocked(UnknownType(InferenceBlocked)))
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1520 filtered out; finished in 6.98s

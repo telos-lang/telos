@@ -1,0 +1,10 @@
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-semantic)
+    Finished `test` profile [unoptimized] target(s) in 49.73s
+     Running unittests src/lib.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/telos_semantic-ad03c5ef84de9c59)
+
+running 3 tests
+test types::projection::proven_condition_tests::checker_projection_memo_replays_only_completed_blocked_parameter_goals ... ok
+test types::projection::proven_condition_tests::successful_normalization_reports_used_exact_and_derived_goals_only ... ok
+test types::projection::proven_condition_tests::tracked_header_projection_refinement_requires_exact_declared_equality_chain ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 912 filtered out; finished in 0.01s
