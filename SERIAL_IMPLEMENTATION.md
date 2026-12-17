@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-17 (after worktree cleanup)
 
-**Recorded source/checkpoint baseline:** `a8c25e080fb4ffceb6f6c7ffeff8b8e00ec1ad3c`
+**Recorded source/checkpoint baseline:** `0fb9bd7464e70fce388d107810e173a5c339d342`
 
 **Active owner:** A — foundational consolidation. **No handoff yet.**
 
@@ -90,8 +90,16 @@ Recent source commits:
 | `99618683d` | Structural Tuple Self and owner-gated exact lookup publication; canonical diagnostics clean, focused 31/31, fresh artifact and source-denied SlotMap pass |
 | `6e64cbd8b` | Lane-aware static graph traversal, identity and materialization; source-denied matrix 9/11 |
 | `a8c25e080` | Hidden module receiver proof and checked Pack installation authority; strict source-denied matrix 10/11 |
+| `0fb9bd746` | Atomic semantic header entry suffix plan: exact and coordinate-forwarded witnesses; derived/incremental 64/64, generic evidence unit 30/30 |
 
-Latest evidence: materializer check passed, focused witness 1/1, derived
+Latest header entry qualification: final derived/incremental 64/64 (102.90s),
+generic evidence unit 30/30, corrected focused 1/1. The initial mixed fixture
+assumed textual constraint order; corrected test compares canonical coordinates
+without production change. Receipts foundation-header-entry-*. No executable
+consumer or wire version added; last strict source-denied matrix remains the
+qualified a8c25e080 checkpoint, not a new matrix run.
+
+Historical materializer evidence: materializer check passed, focused witness 1/1, derived
 conformance 47/47, algebraic candidate 1/1 and incremental algebraic 4/4 (53
 test executions including one repeated test). Previous publication tranche:
 lexical 7/7, derived 46/46, lowering 1/1, generic conformance 22/25. The latter
@@ -153,11 +161,13 @@ without deletion to the external qualification directory; checkout clean.
    qualified; V48 preserved. The strict matrix is 10/11. Track Invocation
    arity for the appropriate serial owner. Do not add an attribute wire schema
    merely to qualify the passive fixture. Never use pinned fallback.
-2. Connect `materialize_exact_header_witness` to a shared callable-entry
-   layout; publish explicit header dispatch/forwarding coordinates through
-   checker, lowering, compiler, runtime and portable metadata. Preserve the
-   direct prefix and marker sources with zero direct slots. Never borrow an
-   arbitrary parent requirement or erase the ordinal into ordinary Forwarded.
+2. Semantic suffix planning now available via `plan_header_witness_entry`.
+   Reconcile checker/compiler composition order (owner, implicit receiver,
+   impl domain and method constraints); preserve existing direct ABI. Connect
+   the plan to the actual checked dispatch and generic-call products, lowering,
+   compiler, runtime and independent portable admission. Preserve the direct
+   prefix and marker sources with zero direct slots. Never borrow an arbitrary
+   parent requirement or erase the ordinal into ordinary Forwarded.
 3. Complete derived/forwarded/default and recursion/ambiguity handling as
    required by canonical callers. Independently validate proof identity,
    relocated coordinates, selected requirement and call-frame census before
