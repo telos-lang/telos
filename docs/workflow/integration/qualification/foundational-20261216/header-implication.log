@@ -1,0 +1,15 @@
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-semantic)
+    Finished `test` profile [unoptimized] target(s) in 54.42s
+     Running unittests src/lib.rs (../interception-isolated/target/debug/deps/telos_semantic-ad03c5ef84de9c59)
+
+running 7 tests
+test generic_evidence::refinement_tests::branch_equivalence_dependencies_prefer_lexical_paths ... ok
+test generic_evidence::refinement_tests::controlled_supertrait_and_lexical_scans_share_budget_and_depth ... ok
+test generic_evidence::refinement_tests::lexical_equality_is_congruent_through_applied_type_arguments ... ok
+test generic_evidence::refinement_tests::lexical_header_equivalence_preserves_missing_surface_and_unresolved_arguments ... ok
+test generic_evidence::refinement_tests::lexical_header_implication_retains_exact_cursor_subject_and_constraint_coordinate ... ok
+test generic_evidence::refinement_tests::lexical_implication_retains_unresolved_paths_without_competing_with_positive_assumptions ... ok
+test generic_evidence::refinement_tests::lexical_subtype_assumption_is_directional_and_respects_equivalence ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 902 filtered out; finished in 0.01s
+

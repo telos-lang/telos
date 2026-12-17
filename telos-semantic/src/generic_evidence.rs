@@ -1530,23 +1530,49 @@ impl From<crate::types::outcome::DiscoveryStop> for GenericEquivalenceProof {
     }
 }
 
-fn lexical_conformance_implication(
+/// The source assumption is not necessarily a witness for the requested
+/// proposition. In particular, a trait header can constrain a different
+/// subject. Preserve the instantiated header coordinate instead of conflating
+/// that implication with direct evidence or supertrait inheritance.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum LexicalConformanceImplication {
+    Direct { source: AssumedConformanceEvidence },
+    Supertrait { source: AssumedConformanceEvidence, instantiated: GenericConformanceKey },
+    Header {
+        source: AssumedConformanceEvidence,
+        /// Index in the source trait's complete generic constraint sequence.
+        constraint_index: usize,
+        instantiated: GenericConformanceKey,
+    },
+}
+
+impl LexicalConformanceImplication {
+    /// Compatibility projection for proposition-only proof consumers. This is
+    /// NOT a conversion to an executable witness for the implied proposition.
+    fn into_source(self) -> AssumedConformanceEvidence {
+        match self {
+            Self::Direct { source } | Self::Supertrait { source, .. } | Self::Header { source, .. } => source,
+        }
+    }
+}
+
+pub(crate) fn lexical_conformance_implication(
     key: &GenericConformanceKey,
     context: &mut ConformanceProofContext,
-) -> Result<Option<AssumedConformanceEvidence>, GenericConformanceProof> {
+) -> Result<Option<LexicalConformanceImplication>, GenericConformanceProof> {
     use crate::types::outcome::DiscoveryControl;
     let Some(env) = context.lexical_evidence else { return Ok(None) };
     let depth = context.proof_depth_base + context.stack.len() as u64;
     let mut control = DiscoveryControl::new(&mut context.budget, &context.cancellation);
     control.poll()?;
     if let Some(assumed) = env.assumed_conformance(key) {
-        return Ok(Some(assumed.clone()));
+        return Ok(Some(LexicalConformanceImplication::Direct { source: assumed.clone() }));
     }
     for equiv_subject in env.equivalent_terms(&key.subject) {
         control.step()?;
         let equiv_key = GenericConformanceKey::new(equiv_subject, key.trait_ref.clone());
         if let Some(assumed) = env.assumed_conformance(&equiv_key) {
-            return Ok(Some(assumed.clone()));
+            return Ok(Some(LexicalConformanceImplication::Direct { source: assumed.clone() }));
         }
     }
 
@@ -1557,7 +1583,7 @@ fn lexical_conformance_implication(
         let subject = lexical_subject_match(env, context.store.as_deref(), &assumed_key.subject, &key.subject);
         let direct = subject.and(lexical_trait_match(context.store.as_deref(), &assumed_key.trait_ref, &key.trait_ref));
         match direct {
-            LexicalMatch::Proven => return Ok(Some(evidence.clone())),
+            LexicalMatch::Proven => return Ok(Some(LexicalConformanceImplication::Direct { source: evidence.clone() })),
             LexicalMatch::Unresolved => retain_lexical_block(&mut blocked, undecided.clone()),
             LexicalMatch::Distinct => {}
         }
@@ -1589,7 +1615,10 @@ fn lexical_conformance_implication(
             )? {
                 Some(closure) => for parent in closure {
                     match subject.and(lexical_trait_match(Some(store), &parent, &key.trait_ref)) {
-                        LexicalMatch::Proven => return Ok(Some(evidence.clone())),
+                        LexicalMatch::Proven => return Ok(Some(LexicalConformanceImplication::Supertrait {
+                            source: evidence.clone(),
+                            instantiated: GenericConformanceKey::new(assumed_key.subject.clone(), parent),
+                        })),
                         LexicalMatch::Unresolved => retain_lexical_block(&mut blocked, undecided.clone()),
                         LexicalMatch::Distinct => {}
                     }
@@ -1607,10 +1636,16 @@ fn lexical_conformance_implication(
             for _ in signature.constraints.iter() {
                 control.step()?;
             }
-            for constraint in crate::traits::instantiate_trait_generic_contract_for_term(store, signature, &assumed_key.subject, &assumed_key.trait_ref) {
+            for (constraint_index, constraint) in crate::traits::instantiate_trait_generic_contract_for_term(
+                store, signature, &assumed_key.subject, &assumed_key.trait_ref,
+            ).into_iter().enumerate() {
                 if let GenericConstraint::Conforms { subject, trait_ref } = constraint {
                     match lexical_subject_match(env, Some(store), &subject, &key.subject).and(lexical_trait_match(Some(store), &trait_ref, &key.trait_ref)) {
-                        LexicalMatch::Proven => return Ok(Some(evidence.clone())),
+                        LexicalMatch::Proven => return Ok(Some(LexicalConformanceImplication::Header {
+                            source: evidence.clone(),
+                            constraint_index,
+                            instantiated: GenericConformanceKey::new(subject, trait_ref),
+                        })),
                         LexicalMatch::Unresolved => retain_lexical_block(&mut blocked, undecided.clone()),
                         LexicalMatch::Distinct => {}
                     }
@@ -1682,7 +1717,10 @@ fn lexical_header_equivalence(
 
 fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut ConformanceProofContext) -> GenericConformanceProof {
     let lexical_block = match lexical_conformance_implication(key, context) {
-        Ok(Some(evidence)) => return GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(evidence)),
+        // Preserve existing proposition-only proof behavior while the executable
+        // witness transport is reconciled. Do not invent a lexical slot for a
+        // header implication's distinct subject.
+        Ok(Some(implication)) => return GenericConformanceProof::Proven(GenericConformanceEvidence::Assumed(implication.into_source())),
         Ok(None) => None,
         Err(GenericConformanceProof::Blocked(reason)) => Some(reason),
         Err(stop) => return stop,
@@ -2723,6 +2761,88 @@ mod refinement_tests {
         assert!(reads.contains(&missing));
         assert!(run(&[missing_assumption.clone(), child_assumption], subject, parent_ref.clone()).0.is_proven());
         assert!(run(&[missing_assumption], subject, TraitRef::new(missing, vec![])).0.is_proven());
+    }
+
+    #[test]
+    fn lexical_header_implication_retains_exact_cursor_subject_and_constraint_coordinate() {
+        use crate::traits::AssociatedTypeRequirementId;
+        use crate::types::parameter::GenericSignature;
+        let mut store = TypeStore::new();
+        let iterable = declaration("HeaderIterable");
+        let iterator = declaration("HeaderIterator");
+        let parent = declaration("HeaderParent");
+        let irrelevant = declaration("HeaderIrrelevant");
+        let owner = TypeParameterOwner::Declaration(iterable.clone());
+        let item_param = store.intern_type_parameter(TypeParameterData::new(owner.clone(), 0, "Item", KindId::TYPE));
+        let item_form = store.parameter_form(item_param);
+        let self_ty = store.self_type(SelfTypeTerm {
+            owner: iterable.clone(), side: crate::identity::DispatchSide::Instance, role: SelfRole::InstanceType,
+        });
+        let cursor_requirement = AssociatedTypeRequirementId::new(iterable.clone(), 0);
+        let declared_cursor = store.associated_projection(
+            self_ty, TraitRef::new(iterable.clone(), vec![item_form]), cursor_requirement.clone(),
+        );
+        let mut signature = GenericSignature::new(owner, Box::new([item_param]));
+        signature.constraints = Box::new([
+            GenericConstraint::Equivalent { left: TypeTerm::Canonical(item_form), right: TypeTerm::Canonical(item_form) },
+            GenericConstraint::Conforms {
+                subject: TypeTerm::Canonical(declared_cursor),
+                trait_ref: TraitRef::new(iterator.clone(), vec![item_form]),
+            },
+        ]);
+        let mut iterable_surface = TraitSurface::new(iterable.clone(), Some(signature));
+        let parent_ref = TraitRef::new(parent.clone(), vec![]);
+        iterable_surface.direct_supertraits = Box::new([parent_ref.clone()]);
+        let iterator_owner = TypeParameterOwner::Declaration(iterator.clone());
+        let iterator_param = store.intern_type_parameter(TypeParameterData::new(iterator_owner.clone(), 0, "Item", KindId::TYPE));
+        let mut surfaces = TraitSurfaceTable::new();
+        surfaces.insert(Arc::new(iterable_surface));
+        surfaces.insert(Arc::new(TraitSurface::new(iterator.clone(), Some(GenericSignature::new(iterator_owner, Box::new([iterator_param]))))));
+        surfaces.insert(Arc::new(TraitSurface::new(parent, None)));
+        surfaces.insert(Arc::new(TraitSurface::new(irrelevant.clone(), None)));
+        let subject = parameter(&mut store, "HeaderScope", 0);
+        let item = store.nominal(declaration("HeaderItem"));
+        let wrong_item = store.nominal(declaration("HeaderWrongItem"));
+        let source_key = GenericConformanceKey::new(TypeTerm::Canonical(subject), TraitRef::new(iterable.clone(), vec![item]));
+        let cursor = store.associated_projection(subject, source_key.trait_ref.clone(), cursor_requirement);
+        let goal = GenericConformanceKey::new(TypeTerm::Canonical(cursor), TraitRef::new(iterator.clone(), vec![item]));
+        let constraint = GenericConstraint::Conforms { subject: source_key.subject.clone(), trait_ref: source_key.trait_ref.clone() };
+        let env = GenericEvidenceEnvironment::try_from_constraints(
+            &[constraint], TypeParameterOwner::Declaration(declaration("HeaderScope")), &surfaces,
+        ).unwrap();
+        let source = env.assumed_conformance(&source_key).unwrap().clone();
+        // The header proposition is logically available but not a direct
+        // lexical evidence-layout entry. Discovery must not mutate the layout.
+        assert!(env.assumed_conformance(&goal).is_none());
+        let layout = env.layout().clone();
+        let mut run = |key: &GenericConformanceKey, budget, cancellation| {
+            let mut context = ConformanceProofContext::new(Some(&env), None, None, Some(&surfaces), None, None, Some(&mut store))
+                .with_budget_and_cancellation(budget, cancellation);
+            context.contextual_reads = Some(ContextualProofReads::default());
+            let result = lexical_conformance_implication(key, &mut context);
+            (result, context.contextual_reads.take().unwrap().trait_surfaces)
+        };
+        let (result, reads) = run(&goal, QueryBudget::default(), CancellationToken::new());
+        assert_eq!(result, Ok(Some(LexicalConformanceImplication::Header {
+            source: source.clone(), constraint_index: 1, instantiated: goal.clone(),
+        })));
+        assert!(reads.contains(&iterable));
+        assert_eq!(run(&source_key, QueryBudget::default(), CancellationToken::new()).0,
+            Ok(Some(LexicalConformanceImplication::Direct { source: source.clone() })));
+        let parent_goal = GenericConformanceKey::new(source_key.subject.clone(), parent_ref);
+        assert_eq!(run(&parent_goal, QueryBudget::default(), CancellationToken::new()).0,
+            Ok(Some(LexicalConformanceImplication::Supertrait { source: source.clone(), instantiated: parent_goal.clone() })));
+        let wrong = GenericConformanceKey::new(goal.subject.clone(), TraitRef::new(iterator, vec![wrong_item]));
+        assert_eq!(run(&wrong, QueryBudget::default(), CancellationToken::new()).0, Ok(None));
+        let absent = GenericConformanceKey::new(goal.subject.clone(), TraitRef::new(irrelevant, vec![]));
+        assert_eq!(run(&absent, QueryBudget::default(), CancellationToken::new()).0, Ok(None));
+        assert!(matches!(run(&goal, QueryBudget::new(0), CancellationToken::new()).0,
+            Err(GenericConformanceProof::BudgetExceeded(_))));
+        let cancelled = CancellationToken::new();
+        cancelled.cancel();
+        assert_eq!(run(&goal, QueryBudget::default(), cancelled).0, Err(GenericConformanceProof::Cancelled));
+        assert_eq!(env.layout(), &layout);
+        assert!(env.assumed_conformance(&goal).is_none());
     }
 
     #[test]
