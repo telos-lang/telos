@@ -19,3 +19,5 @@ Fresh artifact baseline at 20a1aeb93: cold full production and independent sourc
 Latest canonical diagnostics continuation: 99618683d restores structural Tuple Self and gates exact literal lookup publication on accepted inference owners. Canonical source diagnostics clean, focused 31/31, fresh full artifact capture and separate source-denied SlotMap pass. Shared labeled static-value publication and current eleven-witness matrix remain open. Workstream A active.
 
 Latest lane-preserving static publication: 6e64cbd8b resolves both labeled static source-denied failures; full strict matrix 9/11, canonical diagnostics clean, fresh full artifact and independent SlotMap pass. V47 and Invocation retain prior failures, header executable transport remains open. See source-denied-6e64cbd8b and full checkpoint. Workstream A active.
+
+V47 receiver authority recovered at a8c25e080: final checked Pack unit 7/7, V47 and V48 positive/negative package controls pass, strict matrix 10/11. Invocation remains unresolved; next A target is header-implied executable witness transport. See source-denied-a8c25e080 and full checkpoint.

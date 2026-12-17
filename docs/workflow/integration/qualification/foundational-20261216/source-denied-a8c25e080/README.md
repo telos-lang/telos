@@ -1,0 +1,3 @@
+# Source-denied matrix at a8c25e080
+
+Unmodified qualification script, clean candidate at a8c25e080fb4ffceb6f6c7ffeff8b8e00ec1ad3c, explicit fresh external artifact foundation-v47-receiver/universe.telosc. Debug/shared target/configured flags, strict selection, source bootstrap denied. Matrix 10/11 in 51.59s; all ten Stable Tuple/Range witnesses pass, Invocation retains its existing generic-arity failure. Before/after digests identical. The fresh artifact production/SlotMap test used the initial receiver correction; final tightened admission and both package controls plus this full matrix used the final implementation. No pinned artifact was changed.

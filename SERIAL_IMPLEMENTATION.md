@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-17 (after worktree cleanup)
 
-**Recorded source/checkpoint baseline:** `6e64cbd8b41b1da74334b11d8bcf72a5d4cae5f9`
+**Recorded source/checkpoint baseline:** `a8c25e080fb4ffceb6f6c7ffeff8b8e00ec1ad3c`
 
 **Active owner:** A — foundational consolidation. **No handoff yet.**
 
@@ -89,6 +89,7 @@ Recent source commits:
 | `91a5e8fc1` | Restricted blocked projection fallback replay; unit 2/2, incremental 3/3, strict source-built canonical singleton 1/1 |
 | `99618683d` | Structural Tuple Self and owner-gated exact lookup publication; canonical diagnostics clean, focused 31/31, fresh artifact and source-denied SlotMap pass |
 | `6e64cbd8b` | Lane-aware static graph traversal, identity and materialization; source-denied matrix 9/11 |
+| `a8c25e080` | Hidden module receiver proof and checked Pack installation authority; strict source-denied matrix 10/11 |
 
 Latest evidence: materializer check passed, focused witness 1/1, derived
 conformance 47/47, algebraic candidate 1/1 and incremental algebraic 4/4 (53
@@ -129,7 +130,14 @@ core tests pass strictly with the explicit artifact. Full strict matrix 9/11,
 unchanged before/after digest; both labeled static failures resolved.
 Current artifact: `.build/qualification/foundation-labeled-static/universe.telosc`
 (same SHA-256 as above). Receipts: `source-denied-6e64cbd8b/` and
-`foundation-labeled-*`. V47 and Invocation remain at the same failure signatures.
+`foundation-labeled-*`. V47 and Invocation remained at the same failure signatures at that revision.
+At a8c25e080, the direct hidden module receiver read is authenticated by
+frame dataflow and independent callable installation. Final checked Pack
+unit suite 7/7; V47 and V48 source-free controls pass; full strict matrix
+10/11 (51.59s), all ten Stable Tuple/Range witnesses passing. Invocation
+retains the generic application error. Receipts: source-denied-a8c25e080/
+and foundation-v47-flow-*. Fresh artifact produced on the initial correction
+(same digest), final matrix uses the tightened validator and explicit artifact.
 Independent legacy Pack/Tuple membership test fails (5/6 broader core filter);
 its premise conflicts with V69 finish_pack -> finish_tuple, not repaired here.
 Active attribute descriptor and surface-value labeled Tuple wire profiles remain
@@ -141,11 +149,10 @@ without deletion to the external qualification directory; checkout clean.
 
 ### Next actions, in dependency order
 
-1. The shared labeled static-value blocker is resolved for both existing
-   witnesses. Reconcile the outstanding V47 receiver/provider identity (preserve
-   V48 foreign-provider and hostile controls), and track Invocation arity for
-   the appropriate serial owner. Do not add an attribute wire schema merely to
-   qualify the passive fixture. Never use pinned fallback.
+1. Labeled static-value witnesses and V47 local receiver identity are now
+   qualified; V48 preserved. The strict matrix is 10/11. Track Invocation
+   arity for the appropriate serial owner. Do not add an attribute wire schema
+   merely to qualify the passive fixture. Never use pinned fallback.
 2. Connect `materialize_exact_header_witness` to a shared callable-entry
    layout; publish explicit header dispatch/forwarding coordinates through
    checker, lowering, compiler, runtime and portable metadata. Preserve the
