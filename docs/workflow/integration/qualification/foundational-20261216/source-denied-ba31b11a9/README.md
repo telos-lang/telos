@@ -1,0 +1,3 @@
+# Source-denied matrix at ba31b11a9
+
+Unmodified qualify-source-denied.sh, clean candidate at ba31b11a97492bed73802a8afd8a820169ed67f7. Explicit fresh external CLI Universe artifact and matching state generation 78dc05eb7af199310b894d15bfb055123bf1b1e95b7f6ba0a8e657fe827da8fb; TELOS_UNIVERSE_STATE=foundation-callable-layout/state (absolute path at execution). Debug/shared target/configured Rust flags, strict selection and source denial. Matrix 10/11, 48.93s, unchanged before/after artifact digest. Invocation retains prior generic-arity diagnostic; ten Tuple/Range witnesses pass. No pinned artifact change.

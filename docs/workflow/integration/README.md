@@ -23,3 +23,5 @@ Latest lane-preserving static publication: 6e64cbd8b resolves both labeled stati
 V47 receiver authority recovered at a8c25e080: final checked Pack unit 7/7, V47 and V48 positive/negative package controls pass, strict matrix 10/11. Invocation remains unresolved; next A target is header-implied executable witness transport. See source-denied-a8c25e080 and full checkpoint.
 
 Header entry planning 0fb9bd746: atomic exact/forwarded semantic suffix with full coordinates, final derived/incremental 64/64 and generic evidence unit 30/30. No executable activation yet. Next reconcile canonical callable layout construction and preserve header dispatch/forwarding authority through actual checker, compiler, runtime and portable products. See full checkpoint and foundation-header-entry-* receipts.
+
+Callable composition ba31b11a9: shared owner/receiver/domain/method order, 31/31 evidence units, fresh CLI and direct artifact production, strict matrix 10/11. Inherent-impl source-backed 19/23, four unclassified failures recorded; signature/binder parity and header executable activation remain open. See full checkpoint, foundation-callable-layout-* and source-denied-ba31b11a9/.

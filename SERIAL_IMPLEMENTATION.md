@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-17 (after worktree cleanup)
 
-**Recorded source/checkpoint baseline:** `0fb9bd7464e70fce388d107810e173a5c339d342`
+**Recorded source/checkpoint baseline:** `ba31b11a97492bed73802a8afd8a820169ed67f7`
 
 **Active owner:** A — foundational consolidation. **No handoff yet.**
 
@@ -91,8 +91,21 @@ Recent source commits:
 | `6e64cbd8b` | Lane-aware static graph traversal, identity and materialization; source-denied matrix 9/11 |
 | `a8c25e080` | Hidden module receiver proof and checked Pack installation authority; strict source-denied matrix 10/11 |
 | `0fb9bd746` | Atomic semantic header entry suffix plan: exact and coordinate-forwarded witnesses; derived/incremental 64/64, generic evidence unit 30/30 |
+| `ba31b11a9` | Shared owner/receiver/domain/method composition; exact conditional callable lookup; generic evidence 31/31, fresh Universe and strict matrix 10/11 |
 
-Latest header entry qualification: final derived/incremental 64/64 (102.90s),
+Latest callable composition qualification: 31/31 generic evidence unit;
+fresh capture/validation/source-denied SlotMap 1/1 (62.41s); CLI cold external
+Universe state and artifact produced successfully (210 modules). Strict matrix
+10/11 on ba31b11a9, 48.93s; Invocation retains prior arity errors. The
+source-backed inherent-impl suite is 19/23 including mixed owner/method witness.
+Four failures (two parser, one fail-closed assertion, one constructor subtype
+activation) are not matched-baseline classified; do not assume inherited.
+Initial strict core attempts were blocked by stale default state generation
+or an inapplicable source-denial flag; final run uses the matching CLI state.
+See foundation-callable-layout-* and source-denied-ba31b11a9/. No schema or
+header executable activation.
+
+Previous header entry qualification: final derived/incremental 64/64 (102.90s),
 generic evidence unit 30/30, corrected focused 1/1. The initial mixed fixture
 assumed textual constraint order; corrected test compares canonical coordinates
 without production change. Receipts foundation-header-entry-*. No executable
@@ -162,12 +175,15 @@ without deletion to the external qualification directory; checkout clean.
    arity for the appropriate serial owner. Do not add an attribute wire schema
    merely to qualify the passive fixture. Never use pinned fallback.
 2. Semantic suffix planning now available via `plan_header_witness_entry`.
-   Reconcile checker/compiler composition order (owner, implicit receiver,
-   impl domain and method constraints); preserve existing direct ABI. Connect
-   the plan to the actual checked dispatch and generic-call products, lowering,
-   compiler, runtime and independent portable admission. Preserve the direct
-   prefix and marker sources with zero direct slots. Never borrow an arbitrary
-   parent requirement or erase the ordinal into ordinary Forwarded.
+   Shared `try_for_callable_parts` now preserves compiler owner/receiver/
+   impl-domain/method order. Complete signature-discovery and binder-level
+   parity (covering impls, constructor factory/variant recovery; no name-only
+   authority), and compare the four inherent-impl failures against the prior
+   source baseline. Connect the plan to actual checked dispatch and generic
+   call products, lowering, compiler, runtime and independent portable
+   admission. Preserve the direct prefix and marker sources with zero direct
+   slots. Never borrow an arbitrary parent requirement or erase the ordinal
+   into ordinary Forwarded.
 3. Complete derived/forwarded/default and recursion/ambiguity handling as
    required by canonical callers. Independently validate proof identity,
    relocated coordinates, selected requirement and call-frame census before
