@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-17 (after worktree cleanup)
 
-**Recorded source/checkpoint baseline:** `b9d71abcead86d303be3d692f4939b37e5481c31`
+**Recorded source/checkpoint baseline:** `7b8b750c106ac9a2af6ab9cdb03897ef65660197`
 
 **Active owner:** A — foundational consolidation. **No handoff yet.**
 
@@ -97,6 +97,21 @@ Recent source commits:
 
 | `b9d71abce` | Restricted nested header-associated equality refinement; exact authority, explicit-witness source and incremental tests pass; canonical safe candidate rebuilds |
 
+| `7b8b750c1` | Source conformance method constraints normalized through staged associated bindings; canonical safe artifact and strict matrix 10/11 |
+
+Latest source constraint correction: MutSet.collect's item constraint is now
+normalized from I::Item == <MutSet<T> as Collect>::Item to I::Item == T.
+Experimental activation advances past that body; next observed blocker is
+Folds.foldMap (functional.folds), global EmbedReal demand on <I as Iterate>::Item
+when passing the nested cursor item to the callback. Generalize exact header
+equality authority for two symbolic associated projections without bypassing
+guarded candidate discovery, forging witnesses, or suppressing global roots
+indiscriminately. Recovery-v2 patch remains applicable, activation withdrawn.
+Safe source regression 1/1; derived/incremental 65/65; associated suite 23/24
+(same orientation assertion); new fresh canonical 210-module artifact,
+strict matrix 10/11 at 7b8b750c1. Receipts foundation-source-constraint-* and
+source-denied-7b8b750c1/.
+
 Latest header-associated result correction: restricted checker refinement
 reduces nested Iter item through the declared Iterate item equality to a
 rigid caller parameter. No witness authority created. Experimental activation
@@ -108,7 +123,7 @@ Recovery v2 patch supersedes the earlier activation patch; both remain
 retained, neither applied. Safe candidate canonical CLI artifact passes
 210/210, exact units 3/3, direct witness 1/1, cross-module edit 1/1.
 Associated constraints filter 22/23; orientation assertion unmatched,
-not changed. Strict matrix remains last measured at ba31b11a9 (10/11).
+not changed. Strict matrix at that tranche was last measured at ba31b11a9 (10/11).
 
 Latest header coordinate census: 31/31 evidence units, source-backed exact
 materialization/entry 1/1, fresh 210-module CLI Universe passes, same artifact
