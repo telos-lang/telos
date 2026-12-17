@@ -1,0 +1,11 @@
+   Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-semantic)
+    Finished `test` profile [unoptimized] target(s) in 47.02s
+     Running unittests src/lib.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/telos_semantic-ad03c5ef84de9c59)
+
+running 3 tests
+test generic_evidence::refinement_tests::header_witness_layout_preserves_direct_prefix_and_distinct_paths ... ok
+test generic_evidence::refinement_tests::lexical_header_equivalence_preserves_missing_surface_and_unresolved_arguments ... ok
+test generic_evidence::refinement_tests::lexical_header_implication_retains_exact_cursor_subject_and_constraint_coordinate ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 908 filtered out; finished in 0.01s
+

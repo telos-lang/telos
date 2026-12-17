@@ -312,6 +312,70 @@ impl GenericEvidenceLayout {
     }
 }
 
+/// One declared header obligation instantiated through a particular lexical
+/// conformance. The ordinal counts *all* header constraints, not just
+/// conformances. Different sources or ordinals are different transport paths
+/// even when they imply the same proposition.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct HeaderConformanceCoordinate {
+    pub source: GenericConformanceKey,
+    pub constraint_index: usize,
+    pub instantiated: GenericConformanceKey,
+}
+
+/// Executable witness identity for one requirement of a header proposition.
+/// A header witness is never a direct slot of the source conformance.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct HeaderWitnessCoordinate {
+    pub header: HeaderConformanceCoordinate,
+    pub requirement: TraitRequirementId,
+}
+
+/// Proposed one-hop transport suffix. Direct evidence numbering is unchanged.
+/// This product does not authorize dispatch or publish executable slots until
+/// call-entry production and independent artifact admission consume it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HeaderWitnessLayout {
+    direct_len: usize,
+    slots: Box<[(HeaderWitnessCoordinate, u16)]>,
+    slot_map: BTreeMap<HeaderWitnessCoordinate, u16>,
+}
+
+impl HeaderWitnessLayout {
+    pub fn direct_len(&self) -> usize { self.direct_len }
+
+    pub fn slots(&self) -> &[(HeaderWitnessCoordinate, u16)] { &self.slots }
+
+    pub fn slot_for(&self, coordinate: &HeaderWitnessCoordinate) -> Option<u16> {
+        self.slot_map.get(coordinate).copied()
+    }
+}
+
+/// A stopped or unavailable layout computation never publishes a partial
+/// suffix. In particular, missing surfaces are not empty requirement sets.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum HeaderWitnessLayoutError {
+    MissingSurface(DeclarationId),
+    MissingSourceAssumption(GenericConformanceKey),
+    InvalidTraitArity(GenericConformanceKey),
+    UnresolvedSubject(GenericConformanceKey),
+    SlotCapacityExceeded(usize),
+    Cancelled,
+    BudgetExceeded(BudgetReport),
+    InternalFailure(String),
+}
+
+impl From<crate::types::outcome::DiscoveryStop> for HeaderWitnessLayoutError {
+    fn from(stop: crate::types::outcome::DiscoveryStop) -> Self {
+        use crate::types::outcome::DiscoveryStop;
+        match stop {
+            DiscoveryStop::Cancelled => Self::Cancelled,
+            DiscoveryStop::BudgetExceeded(report) => Self::BudgetExceeded(report),
+            DiscoveryStop::InternalFailure(message) => Self::InternalFailure(message),
+        }
+    }
+}
+
 /// Evidence-backed canonical refinement; unavailable outcomes retain their cause.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum GenericTypeRefinement {
@@ -715,6 +779,86 @@ impl GenericEvidenceEnvironment {
     /// Tests runtime slot count, not absence of lexical assumptions.
     pub fn is_empty(&self) -> bool {
         self.layout.is_empty()
+    }
+
+    /// Plan the first-level header witness suffix from the transported lexical
+    /// contract, in declaration constraint order and trait requirement order.
+    /// Marker source traits participate even if they have no direct slots.
+    /// Flow-only facts are excluded. Repeated source constraints are
+    /// coalesced; different header paths are not coalesced by proposition.
+    ///
+    /// The caller supplies the same type arena used for the lexical contract.
+    /// As with the direct layout, TypeId ordering never assigns slot indices.
+    /// This is intentionally one hop: transitive header transport needs a
+    /// separate recursion/cycle authority contract.
+    pub fn plan_header_witness_layout(
+        &self,
+        store: &mut TypeStore,
+        surfaces: &TraitSurfaceTable,
+        budget: &mut QueryBudget,
+        cancellation: &CancellationToken,
+    ) -> Result<HeaderWitnessLayout, HeaderWitnessLayoutError> {
+        use crate::types::outcome::DiscoveryControl;
+        let mut control = DiscoveryControl::new(budget, cancellation);
+        control.poll()?;
+        let direct_len = self.layout.len();
+        let mut seen_sources = BTreeSet::new();
+        let mut slots = Vec::new();
+        let mut slot_map = BTreeMap::new();
+        for constraint in self.constraints.iter() {
+            control.step()?;
+            let GenericConstraint::Conforms { subject, trait_ref } = constraint else { continue };
+            let source = GenericConformanceKey::new(subject.clone(), trait_ref.clone());
+            let assumption = self.conformances.get(&source)
+                .ok_or_else(|| HeaderWitnessLayoutError::MissingSourceAssumption(source.clone()))?;
+            if !matches!(assumption.origin, AssumedConformanceOrigin::GenericParameter { .. }) {
+                continue;
+            }
+            if !seen_sources.insert(source.clone()) {
+                continue;
+            }
+            let surface = surfaces.get(&trait_ref.declaration)
+                .ok_or_else(|| HeaderWitnessLayoutError::MissingSurface(trait_ref.declaration.clone()))?;
+            let arity = surface.generic_signature.as_ref().map_or(0, |signature| signature.parameters.len());
+            if trait_ref.arguments.len() != arity {
+                return Err(HeaderWitnessLayoutError::InvalidTraitArity(source));
+            }
+            let Some(signature) = &surface.generic_signature else { continue };
+            if matches!(subject, TypeTerm::Infer(_)) && !signature.constraints.is_empty() {
+                return Err(HeaderWitnessLayoutError::UnresolvedSubject(source));
+            }
+            for _ in signature.constraints.iter() {
+                control.step()?;
+            }
+            for (constraint_index, constraint) in crate::traits::instantiate_trait_generic_contract_for_term(
+                store, signature, subject, trait_ref,
+            ).into_iter().enumerate() {
+                let GenericConstraint::Conforms { subject, trait_ref } = constraint else { continue };
+                let instantiated = GenericConformanceKey::new(subject, trait_ref);
+                if matches!(instantiated.subject, TypeTerm::Infer(_)) {
+                    return Err(HeaderWitnessLayoutError::UnresolvedSubject(instantiated));
+                }
+                let implied_surface = surfaces.get(&instantiated.trait_ref.declaration)
+                    .ok_or_else(|| HeaderWitnessLayoutError::MissingSurface(instantiated.trait_ref.declaration.clone()))?;
+                let implied_arity = implied_surface.generic_signature.as_ref().map_or(0, |signature| signature.parameters.len());
+                if implied_arity != instantiated.trait_ref.arguments.len() {
+                    return Err(HeaderWitnessLayoutError::InvalidTraitArity(instantiated));
+                }
+                let header = HeaderConformanceCoordinate {
+                    source: source.clone(), constraint_index, instantiated,
+                };
+                for requirement in implied_surface.requirement_layout().ordered_requirements() {
+                    control.step()?;
+                    let coordinate = HeaderWitnessCoordinate { header: header.clone(), requirement: requirement.clone() };
+                    let index = direct_len.checked_add(slots.len()).ok_or(HeaderWitnessLayoutError::SlotCapacityExceeded(usize::MAX))?;
+                    let slot = u16::try_from(index).map_err(|_| HeaderWitnessLayoutError::SlotCapacityExceeded(index))?;
+                    slot_map.insert(coordinate.clone(), slot);
+                    slots.push((coordinate, slot));
+                }
+            }
+        }
+        control.poll()?;
+        Ok(HeaderWitnessLayout { direct_len, slots: slots.into_boxed_slice(), slot_map })
     }
 
     pub fn assumed_conformance(&self, key: &GenericConformanceKey) -> Option<&AssumedConformanceEvidence> {
@@ -1540,9 +1684,7 @@ pub(crate) enum LexicalConformanceImplication {
     Supertrait { source: AssumedConformanceEvidence, instantiated: GenericConformanceKey },
     Header {
         source: AssumedConformanceEvidence,
-        /// Index in the source trait's complete generic constraint sequence.
-        constraint_index: usize,
-        instantiated: GenericConformanceKey,
+        coordinate: HeaderConformanceCoordinate,
     },
 }
 
@@ -1643,8 +1785,11 @@ pub(crate) fn lexical_conformance_implication(
                     match lexical_subject_match(env, Some(store), &subject, &key.subject).and(lexical_trait_match(Some(store), &trait_ref, &key.trait_ref)) {
                         LexicalMatch::Proven => return Ok(Some(LexicalConformanceImplication::Header {
                             source: evidence.clone(),
-                            constraint_index,
-                            instantiated: GenericConformanceKey::new(subject, trait_ref),
+                            coordinate: HeaderConformanceCoordinate {
+                                source: assumed_key.clone(),
+                                constraint_index,
+                                instantiated: GenericConformanceKey::new(subject, trait_ref),
+                            },
                         })),
                         LexicalMatch::Unresolved => retain_lexical_block(&mut blocked, undecided.clone()),
                         LexicalMatch::Distinct => {}
@@ -2824,7 +2969,9 @@ mod refinement_tests {
         };
         let (result, reads) = run(&goal, QueryBudget::default(), CancellationToken::new());
         assert_eq!(result, Ok(Some(LexicalConformanceImplication::Header {
-            source: source.clone(), constraint_index: 1, instantiated: goal.clone(),
+            source: source.clone(), coordinate: HeaderConformanceCoordinate {
+                source: source_key.clone(), constraint_index: 1, instantiated: goal.clone(),
+            },
         })));
         assert!(reads.contains(&iterable));
         assert_eq!(run(&source_key, QueryBudget::default(), CancellationToken::new()).0,
@@ -3354,6 +3501,104 @@ mod refinement_tests {
         let mut surfaces = TraitSurfaceTable::new();
         surfaces.insert(Arc::new(surface));
         (surfaces, trait_declaration)
+    }
+
+    #[test]
+    fn header_witness_layout_preserves_direct_prefix_and_distinct_paths() {
+        use crate::traits::AssociatedTypeRequirementId;
+        use crate::types::parameter::GenericSignature;
+        use crate::proof_fact::{ProofFact, ProofFactSet};
+
+        // Allocate lexical subjects in opposite orders to prove numbering
+        // follows the contract sequence rather than arena identity ordering.
+        let run = |reverse: bool| {
+            let mut store = TypeStore::new();
+            let (first, second) = if reverse {
+                let second = parameter(&mut store, "HeaderOwner", 1);
+                let first = parameter(&mut store, "HeaderOwner", 0);
+                (first, second)
+            } else {
+                let first = parameter(&mut store, "HeaderOwner", 0);
+                let second = parameter(&mut store, "HeaderOwner", 1);
+                (first, second)
+            };
+            let (mut surfaces, requirement_owner) = evidence_trait_surface();
+            let marker = declaration("HeaderMarker");
+            let marker_ref = TraitRef::new(marker.clone(), vec![]);
+            let required_ref = TraitRef::new(requirement_owner, vec![]);
+            let self_ty = store.self_type(SelfTypeTerm {
+                owner: marker.clone(), side: crate::identity::DispatchSide::Instance, role: SelfRole::InstanceType,
+            });
+            let associated = AssociatedTypeRequirementId::new(marker.clone(), 0);
+            let projection = store.associated_projection(self_ty, marker_ref.clone(), associated.clone());
+            let mut signature = GenericSignature::new(TypeParameterOwner::Declaration(marker.clone()), Box::new([]));
+            let header = GenericConstraint::Conforms { subject: TypeTerm::Canonical(projection), trait_ref: required_ref.clone() };
+            signature.constraints = Box::new([
+                GenericConstraint::Equivalent { left: TypeTerm::Canonical(self_ty), right: TypeTerm::Canonical(self_ty) },
+                header.clone(),
+                header,
+            ]);
+            surfaces.insert(Arc::new(TraitSurface::new(marker.clone(), Some(signature))));
+            let source = |ty| GenericConformanceKey::new(TypeTerm::Canonical(ty), marker_ref.clone());
+            let direct = GenericConformanceKey::new(TypeTerm::Canonical(first), required_ref.clone());
+            let bound = |key: &GenericConformanceKey| GenericConstraint::Conforms { subject: key.subject.clone(), trait_ref: key.trait_ref.clone() };
+            let first_source = source(first);
+            let second_source = source(second);
+            let constraints = [bound(&direct), bound(&second_source), bound(&first_source), bound(&second_source)];
+            let owner = TypeParameterOwner::Declaration(declaration("HeaderOwner"));
+            let env = GenericEvidenceEnvironment::try_from_constraints(&constraints, owner.clone(), &surfaces).unwrap();
+            assert_eq!(env.len(), 2, "source marker has no direct requirements");
+            let direct_layout = env.layout().clone();
+            let mut facts = ProofFactSet::new();
+            let branch_subject = parameter(&mut store, "HeaderOwner", 2);
+            facts.insert_positive(ProofFact::Conforms { key: source(branch_subject) }, proof_expression(9));
+            let flow = env.with_branch_assumptions(&facts);
+            let plan = |environment: &GenericEvidenceEnvironment, store: &mut TypeStore| {
+                environment.plan_header_witness_layout(store, &surfaces, &mut QueryBudget::default(), &CancellationToken::new()).unwrap()
+            };
+            let layout = plan(&env, &mut store);
+            assert_eq!(layout, plan(&flow, &mut store), "flow facts never allocate frame slots");
+            assert_eq!(layout.direct_len(), 2);
+            assert_eq!(layout.slots().len(), 8);
+            assert_eq!(env.layout(), &direct_layout);
+            let mut logical = Vec::new();
+            for (index, (coordinate, slot)) in layout.slots().iter().enumerate() {
+                let subject = if index < 4 { second } else { first };
+                let expected_source = source(subject);
+                let expected_projection = store.associated_projection(subject, marker_ref.clone(), associated.clone());
+                assert_eq!(coordinate.header.source, expected_source);
+                assert_eq!(coordinate.header.constraint_index, 1 + (index % 4) / 2);
+                assert_eq!(coordinate.header.instantiated, GenericConformanceKey::new(TypeTerm::Canonical(expected_projection), required_ref.clone()));
+                assert_eq!(*slot, 2 + index as u16);
+                assert_eq!(layout.slot_for(coordinate), Some(*slot));
+                assert!(env.slot_for(&GenericEvidenceSlotKey::new(coordinate.header.instantiated.clone(), coordinate.requirement.clone())).is_none());
+                logical.push((if subject == second { 1 } else { 0 }, coordinate.header.constraint_index, coordinate.requirement.selector.encode(), *slot));
+            }
+            let mut forged = layout.slots()[0].0.clone();
+            forged.header.constraint_index = 0; // equality, not conformance
+            assert_eq!(layout.slot_for(&forged), None);
+            forged = layout.slots()[0].0.clone();
+            forged.header.instantiated.subject = TypeTerm::Canonical(first);
+            assert_eq!(layout.slot_for(&forged), None);
+
+            let empty = TraitSurfaceTable::new();
+            assert!(matches!(env.plan_header_witness_layout(&mut store, &empty, &mut QueryBudget::default(), &CancellationToken::new()),
+                Err(HeaderWitnessLayoutError::MissingSurface(_))));
+            assert!(matches!(env.plan_header_witness_layout(&mut store, &surfaces, &mut QueryBudget::new(0), &CancellationToken::new()),
+                Err(HeaderWitnessLayoutError::BudgetExceeded(_))));
+            let cancellation = CancellationToken::new();
+            cancellation.cancel();
+            assert_eq!(env.plan_header_witness_layout(&mut store, &surfaces, &mut QueryBudget::default(), &cancellation),
+                Err(HeaderWitnessLayoutError::Cancelled));
+
+            let wrong_arity = GenericConformanceKey::new(TypeTerm::Canonical(first), TraitRef::new(marker.clone(), vec![first]));
+            let invalid = GenericEvidenceEnvironment::try_from_constraints(&[bound(&wrong_arity)], owner, &surfaces).unwrap();
+            assert_eq!(invalid.plan_header_witness_layout(&mut store, &surfaces, &mut QueryBudget::default(), &CancellationToken::new()),
+                Err(HeaderWitnessLayoutError::InvalidTraitArity(wrong_arity)));
+
+            logical
+        };
+        assert_eq!(run(false), run(true));
     }
 
     fn logical_layout(store: &TypeStore, environment: &GenericEvidenceEnvironment) -> Vec<(u32, String)> {
