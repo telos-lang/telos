@@ -1,0 +1,51 @@
+   Compiling telos-modules v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-modules)
+    Finished `test` profile [unoptimized] target(s) in 1.31s
+     Running tests/import_resolution_reuse.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/import_resolution_reuse-731f0012c41377e6)
+
+running 5 tests
+test body_only_edit_zero_import_resolutions ... ok
+test export_only_edit_zero_import_resolutions ... ok
+test negative_resolution_survives_unrelated_and_invalidates_on_candidate ... ok
+test prefix_provenance_compound_imports ... ok
+test twenty_imports_edit_one_resolves_one_reuses_nineteen ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/workspace_session.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/workspace_session-34f236b7ad121024)
+
+running 32 tests
+test body_only_edit_preserves_interface_fingerprint_and_stops_propagation ... ok
+test cache_negative_result_resolves_when_source_is_added ... ok
+test direct_file_inside_standalone_package_uses_package_identity ... ok
+test disk_snapshot_is_not_an_open_overlay ... ok
+test exact_reverse_edge_replacement_leaves_no_stale_dependency ... ok
+test failed_disk_refresh_does_not_invalidate_committed_source_cache ... ok
+test failed_reclassification_transaction_does_not_mutate_committed_identity_state ... ok
+test failed_transaction_does_not_mutate_committed_state ... ok
+test interface_invalid_current_edit_publishes_partial_state_without_stale_interface ... ok
+test intermediate_directory_without_package_ph_is_not_package ... ok
+test invalid_transitive_dependency_publishes_partial_state ... ok
+test mixed_overlay_and_disk_batch_rebuilds_once ... ok
+test nested_standalone_package_ownership_is_preserved ... ok
+test package_marker_addition_and_removal_reclassifies_open_sources ... ok
+test persistent_project_precedes_ancestor_standalone_package ... ok
+test project_edits_reuse_resolved_project_and_module_identity ... ok
+test provider_source_override_keeps_canonical_identity_during_reclassification ... ok
+test real_standalone_file_changes_owner_when_package_marker_is_added ... ok
+test remove_source_hard_purges_module_products ... ok
+test removed_source_reports_identity_change ... ok
+test removed_symlink_alias_does_not_capture_unsaved_recreation ... ok
+test runtime_cycle_retains_semantic_source_but_blocks_runtime_link_row ... ok
+test scanner_style_disk_snapshot_replaces_overlay_without_opening_it ... ok
+test standalone_move_is_remove_then_add_identity_transition ... ok
+test standalone_overlay_has_stable_identity_and_disk_fallback ... ok
+test standalone_package_supports_relative_children ... ok
+test standalone_sibling_files_do_not_form_package ... ok
+test topology_is_retained_in_session_aligned_with_generation_and_published_in_update ... ok
+test virtual_universe_module_keeps_identity_for_marker_first_and_combined_batches ... ok
+test virtual_universe_module_keeps_identity_when_package_marker_arrives_during_overlay ... ok
+test virtual_universe_module_keeps_identity_when_package_marker_arrives_second ... ok
+test workspace_root_reset_rebuilds_project_graph_and_preserves_open_overlay ... ok
+
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+
