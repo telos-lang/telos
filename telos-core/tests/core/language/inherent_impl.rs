@@ -14,6 +14,24 @@ fn named(vm: &VM, module: telos_core::heap::ObjRef, name: &str) -> Value {
 }
 
 #[test]
+fn header_assumed_dispatch_cannot_lower_without_entry_transport() {
+    use std::sync::Arc;
+    use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
+    let source = r#"
+trait Stepper { next -> String }
+trait Stream where Self::Cursor |= Stepper { type Cursor }
+class Inspector {
+    Self.read<S>(_ cursor: <S as Stream>::Cursor) -> String where S |= Stream {
+        cursor.next
+    }
+}
+"#;
+    let error = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source)))
+        .expect_err("header dispatch may not use an ordinary direct executable slot");
+    assert!(error.to_string().contains("header witness dispatch requires executable entry transport"), "{error:?}");
+}
+
+#[test]
 fn class_impl_instance_and_class_side_methods_dispatch() {
     let source = r#"
 class User {}

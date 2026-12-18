@@ -3662,6 +3662,9 @@ fn validate_unbound_family_sites(
                             return Err(invalid("unbound assumed member evidence disagrees with checked acquisition"));
                         }
                     }
+                    telos_semantic::trait_dispatch::TraitDispatchSite::HeaderAssumed { .. } => {
+                        return Err(invalid("header witness family has no executable transport profile"));
+                    }
                     telos_semantic::trait_dispatch::TraitDispatchSite::Existential(selection) => {
                         let entry = existential_members
                             .iter()
@@ -4067,6 +4070,9 @@ fn validate_acquired_family_sites(
                         {
                             return Err(invalid("assumed Family member evidence disagrees with checked acquisition"));
                         }
+                    }
+                    telos_semantic::trait_dispatch::TraitDispatchSite::HeaderAssumed { .. } => {
+                        return Err(invalid("header witness family has no executable transport profile"));
                     }
                     telos_semantic::trait_dispatch::TraitDispatchSite::Existential(selection) => {
                         let entry = existential_members

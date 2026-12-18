@@ -2115,6 +2115,7 @@ impl<'borrow, 'identity> CallableConformanceEvidenceExport<'borrow, 'identity> {
                 requirement: export_callable_requirement_identity(&selection.requirement, self.types.identity_context()),
                 signature: export_callable_signature(&selection.signature, self.types)?,
             },
+            TraitDispatchSite::HeaderAssumed { .. } => return Err(referential("header witness dispatch has no portable transport profile")),
             TraitDispatchSite::Existential(selection) => wire::CallableTraitDispatchSiteV1::Existential {
                 trait_ref: export_trait_ref_identity(&selection.trait_ref, self.types)?,
                 requirement: export_callable_requirement_identity(&selection.requirement, self.types.identity_context()),

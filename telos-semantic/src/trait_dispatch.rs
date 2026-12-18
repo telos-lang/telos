@@ -570,6 +570,12 @@ pub enum TraitDispatchSite {
     },
     Evidenced(TraitDispatchSelection),
     Assumed(AssumedTraitDispatchSelection),
+    /// A lexical header obligation, distinct from a direct assumed slot.
+    /// Executable and portable consumers must authenticate the suffix before use.
+    HeaderAssumed {
+        coordinate: crate::generic_evidence::HeaderWitnessCoordinate,
+        signature: CallableSemanticSignature,
+    },
     /// Dispatch through the packed evidence of an existential receiver.
     Existential(ExistentialDispatchSelection),
 }

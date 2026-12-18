@@ -1329,7 +1329,7 @@ pub fn checked_call(authority: &ExpressionAnalysis, range: SourceRange) -> Resul
                 return Err(StaticBlockReason::ConditionalDispatch);
             }
         },
-        Some(TraitDispatchSite::AbstractRequirement { .. }) => return Err(StaticBlockReason::MissingAuthority),
+        Some(TraitDispatchSite::HeaderAssumed { .. } | TraitDispatchSite::AbstractRequirement { .. }) => return Err(StaticBlockReason::MissingAuthority),
         // The target is the packed value's own conformance, known only at runtime.
         Some(TraitDispatchSite::Existential(_)) => return Err(StaticBlockReason::DynamicSend),
     };

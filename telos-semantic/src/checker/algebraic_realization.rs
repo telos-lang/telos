@@ -525,7 +525,16 @@ fn classify_realization_candidate(
     // a class-side embedding and can suspend otherwise valid body checking.
     // An established lexical equality already admits the unchanged scalar.
     // Do not request class-side evidence merely because its type ID differs.
-    if ctx.lexical_types_equivalent(scalar_type, target_type) || target_type == ctx.store.any() {
+    if target_type == ctx.store.any() {
+        return None;
+    }
+    // Realization is speculative and may proceed only after lexical equality
+    // is definitively not proven. A blocked/cancelled/budgeted header judgment
+    // is not a Boolean negative and must not mint an EmbedReal demand.
+    if !matches!(
+        ctx.lexical_type_equivalence(scalar_type, target_type),
+        crate::generic_evidence::GenericEquivalenceProof::NotProven
+    ) {
         return None;
     }
     if !expected_is_concrete(expected) && !realization_context_is_algebraic(ctx, expected, target_type) {

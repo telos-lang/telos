@@ -1118,3 +1118,62 @@ impl<T> Collector for Sink<T> {
             if key.trait_ref.declaration.name.as_ref() == "EmbedReal"
     )), "declared item equality must not request scalar realization");
 }
+
+/// Header equality must admit two still-symbolic associated projections
+/// without choosing either projection as a canonical representative.
+///
+/// The cursor conformance is repeated directly on the method so the next call
+/// uses ordinary direct runtime authority. The equality between the nested
+/// cursor item and the outer stream item exists only in the Stream header.
+#[test]
+fn symbolic_header_item_equality_admits_callback_without_scalar_realization() {
+    let fixture = Fixture::new(r#"
+trait Stepper {
+    type Item
+    next -> Option<Self::Item>
+}
+trait Stream where Self::Cursor |= Stepper, <Self::Cursor as Stepper>::Item == Self::Item {
+    type Item
+    type Cursor
+}
+class Probe {
+    Self.consume<S>(
+        _ cursor: <S as Stream>::Cursor,
+        using f: (<S as Stream>::Item) -> Unit
+    ) -> Unit
+        where S |= Stream, <S as Stream>::Cursor |= Stepper
+    {
+        let value = cursor.next.unwrap
+        f.call(value)
+    }
+}
+"#);
+    fixture.assert_no_error_diagnostics();
+
+    let consume = fixture.callable("Probe", "consume", DispatchSide::Class);
+    let value = fixture.binding(consume, "value").current.ty().expect("callback value is typed");
+    assert!(
+        matches!(fixture.analysis.snapshot.store.get(value), TypeData::AssociatedProjection(_)),
+        "header equality must admit the symbolic projection without rewriting it"
+    );
+    assert!(
+        consume.expressions.values().all(|expression| expression.contextual_realization.is_none()),
+        "header equality must be consumed before contextual scalar realization"
+    );
+    assert!(
+        !consume.semantic_dependencies.iter().any(|dependency| matches!(
+            dependency,
+            telos_semantic::checker::analysis::SemanticDependency::GenericConformance(key)
+                if key.trait_ref.declaration.name.as_ref() == "EmbedReal"
+        )),
+        "symbolic header equality must not publish an EmbedReal dependency"
+    );
+    assert!(
+        consume.semantic_dependencies.iter().any(|dependency| matches!(
+            dependency,
+            telos_semantic::checker::analysis::SemanticDependency::TraitSurface(declaration)
+                if declaration == &fixture.decl("Stream")
+        )),
+        "the declaration-owned Stream header surface must be tracked"
+    );
+}

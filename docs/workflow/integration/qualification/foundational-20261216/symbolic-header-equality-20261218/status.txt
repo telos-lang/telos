@@ -1,0 +1,4 @@
+generic_associated=101
+algebraic_realization=101
+canonical_boundary=expected_a2_header_entry_transport
+head_algebraic_reproduces_current_3_failures=yes

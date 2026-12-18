@@ -692,6 +692,147 @@ impl Stream for BadStream {
 }
 
 #[test]
+fn header_assumed_dispatch_retains_projection_coordinate_and_direct_precedence() {
+    use telos_semantic::generic_evidence::GenericEvidenceEnvironment;
+    use telos_semantic::identity::DispatchSide;
+    use telos_semantic::trait_dispatch::TraitDispatchSite;
+    use telos_semantic::types::outcome::{CancellationToken, QueryBudget};
+
+    let fixture = Fixture::new(r#"
+trait Stepper { next -> String }
+trait Stream where Self::Cursor |= Stepper { type Cursor }
+
+class Inspector {
+    Self.read<S>(_ cursor: <S as Stream>::Cursor) -> String where S |= Stream {
+        cursor.next
+    }
+    Self.direct<S>(_ cursor: <S as Stream>::Cursor) -> String where S |= Stream, <S as Stream>::Cursor |= Stepper {
+        cursor.next
+    }
+}
+"#);
+    fixture.assert_no_error_diagnostics();
+    let snapshot = &fixture.analysis.snapshot;
+    let read = fixture.callable("Inspector", "read", DispatchSide::Class);
+    let expression = fixture.expression(read, "cursor.next");
+    let Some(TraitDispatchSite::HeaderAssumed { coordinate, signature }) = &expression.trait_dispatch else {
+        panic!("expected explicit header dispatch, got {:?}", expression.trait_dispatch);
+    };
+    assert_eq!(coordinate.header.source.trait_ref.declaration, fixture.decl("Stream"));
+    assert_eq!(coordinate.header.instantiated.trait_ref.declaration, fixture.decl("Stepper"));
+    assert_eq!(coordinate.header.constraint_index, 0);
+    assert_eq!(coordinate.requirement.selector.encode(), "next");
+    assert_eq!(signature.callable, coordinate.requirement.source_callable());
+    let generics = snapshot.callable_signatures.get(&read.callable).unwrap().generics.as_ref().unwrap();
+    let environment = GenericEvidenceEnvironment::try_from_constraints(&generics.constraints, generics.owner.clone(), &snapshot.trait_surfaces).unwrap();
+    let mut store = snapshot.store.as_ref().clone();
+    let layout = environment.plan_header_witness_layout(&mut store, &snapshot.trait_surfaces, &mut QueryBudget::default(), &CancellationToken::new()).unwrap();
+    assert_eq!(layout.direct_len(), 0);
+    assert_eq!(layout.slot_for(coordinate), Some(0));
+    assert_eq!(layout.headers(), &[coordinate.header.clone()]);
+    assert!(matches!(
+        telos_semantic::static_callable::checked_call(expression, expression.range),
+        Err(telos_semantic::static_callable::StaticBlockReason::MissingAuthority)
+    ), "header dispatch must not degrade to a direct static call");
+
+    let direct = fixture.callable("Inspector", "direct", DispatchSide::Class);
+    assert!(matches!(fixture.expression(direct, "cursor.next").trait_dispatch, Some(TraitDispatchSite::Assumed(_))));
+}
+
+#[test]
+fn header_assumed_dispatch_preserves_nested_associated_result() {
+    use telos_semantic::identity::DispatchSide;
+    use telos_semantic::trait_dispatch::TraitDispatchSite;
+    let fixture = Fixture::new(r#"
+class Wrapped<T> {}
+trait Stepper {
+    type Item
+    next -> Wrapped<Self::Item>
+}
+trait Stream where Self::Cursor |= Stepper, <Self::Cursor as Stepper>::Item == Self::Item {
+    type Item
+    type Cursor
+}
+class Inspector {
+    Self.read<S>(_ cursor: <S as Stream>::Cursor) -> Wrapped<<S as Stream>::Item> where S |= Stream {
+        cursor.next
+    }
+    Self.direct<S>(_ cursor: S) -> Wrapped<<S as Stepper>::Item> where S |= Stepper {
+        cursor.next
+    }
+}
+"#);
+    for name in ["read", "direct"] {
+        let callable = fixture.callable("Inspector", name, DispatchSide::Class);
+        let expr = fixture.expression(callable, "cursor.next");
+        let store = &fixture.analysis.snapshot.store;
+        eprintln!("NESTED {name}: {:?} {:?} diagnostics={:?}", expr.knowledge, expr.knowledge.ty().map(|ty| store.format_type(ty)), fixture.analysis.snapshot.diagnostics);
+        assert!(expr.knowledge.ty().is_some(), "{name}: unresolved result");
+        assert!(matches!(&expr.trait_dispatch, Some(TraitDispatchSite::HeaderAssumed { .. } | TraitDispatchSite::Assumed(_))));
+    }
+    fixture.assert_no_error_diagnostics();
+}
+
+#[test]
+fn header_assumed_dispatch_chains_cursor_and_item_equality() {
+    let fixture = Fixture::new(r#"
+trait Stepper {
+    type Item
+    next -> Option<Self::Item>
+}
+trait Stream where Self::Cursor |= Stepper, <Self::Cursor as Stepper>::Item == Self::Item {
+    type Item
+    type Cursor
+    iter -> Self::Cursor
+}
+class Sink<T> {
+    adding(_ value: T) -> Sink<T> { self }
+    Self.read<S>(_ source: S, _ initial: Sink<T>) -> Sink<T> where S |= Stream, <S as Stream>::Item == T {
+        let mut result = initial
+        let mut cursor = source.iter
+        let mut step = cursor.next
+        while step.isSome {
+            let value = step.unwrap
+            result = result.adding(value)
+            step = cursor.next
+        }
+        return result
+    }
+}
+"#);
+    fixture.assert_no_error_diagnostics();
+    let read = fixture.callable("Sink", "read", telos_semantic::identity::DispatchSide::Class);
+    let store = &fixture.analysis.snapshot.store;
+    for name in ["cursor", "step", "value"] {
+        let binding = fixture.binding(read, name);
+        eprintln!("CHAIN {name}: {:?}", binding.current.ty().map(|ty| store.format_type(ty)));
+    }
+    let value = fixture.binding(read, "value").current.ty().expect("unwrapped item");
+    let signature = fixture.analysis.snapshot.declarations.generic_signature(&fixture.decl("Sink")).unwrap();
+    let mut store = store.as_ref().clone();
+    let expected = store.parameter_form(signature.parameters[0]);
+    assert_eq!(value, expected, "item did not retain its lexical equality: {}", store.format_type(value));
+}
+
+#[test]
+fn header_assumed_dispatch_does_not_choose_between_distinct_requirements() {
+    let fixture = Fixture::new(r#"
+trait First { next -> String }
+trait Second { next -> String }
+trait Stream where Self::Cursor |= First, Self::Cursor |= Second { type Cursor }
+class Inspector {
+    Self.read<S>(_ cursor: <S as Stream>::Cursor) -> String where S |= Stream {
+        cursor.next
+    }
+}
+"#);
+    assert!(!fixture.diagnostics(DiagnosticCode::TraitDispatchAmbiguous).is_empty(),
+        "distinct header requirement candidates cannot be selected by layout order: {:?}", fixture.analysis.snapshot.diagnostics);
+    let read = fixture.callable("Inspector", "read", telos_semantic::identity::DispatchSide::Class);
+    assert!(fixture.expression(read, "cursor.next").trait_dispatch.is_none());
+}
+
+#[test]
 fn assumed_trait_evidence_entails_associated_conformance() {
     let fixture = Fixture::new(
         r#"

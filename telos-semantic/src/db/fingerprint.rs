@@ -3766,6 +3766,13 @@ fn hash_trait_dispatch_site(site: Option<&crate::trait_dispatch::TraitDispatchSi
             identity.generic_conformance_key(&selection.conformance).hash(hasher);
             selection.requirement.hash(hasher);
         }
+        Some(crate::trait_dispatch::TraitDispatchSite::HeaderAssumed { coordinate, .. }) => {
+            5u8.hash(hasher);
+            identity.generic_conformance_key(&coordinate.header.source).hash(hasher);
+            coordinate.header.constraint_index.hash(hasher);
+            identity.generic_conformance_key(&coordinate.header.instantiated).hash(hasher);
+            coordinate.requirement.hash(hasher);
+        }
         Some(crate::trait_dispatch::TraitDispatchSite::Existential(selection)) => {
             4u8.hash(hasher);
             identity.trait_ref(&selection.trait_ref).hash(hasher);

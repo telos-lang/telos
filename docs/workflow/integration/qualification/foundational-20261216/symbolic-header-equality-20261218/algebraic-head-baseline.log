@@ -1,0 +1,58 @@
+   Compiling telos-common v0.1.0 (/private/tmp/telos-foundation-head-baseline/telos-common)
+   Compiling telos-type-meta-derive v0.1.0 (/private/tmp/telos-foundation-head-baseline/telos-type-meta-derive)
+   Compiling telos-observability v0.1.0 (/private/tmp/telos-foundation-head-baseline/telos-observability)
+   Compiling telos-ast v0.1.0 (/private/tmp/telos-foundation-head-baseline/telos-ast)
+   Compiling telos-native-meta v0.1.0 (/private/tmp/telos-foundation-head-baseline/telos-native-meta)
+   Compiling telos-native-surface v0.1.0 (/private/tmp/telos-foundation-head-baseline/telos-native-surface)
+   Compiling telos-diagnostics v0.1.0 (/private/tmp/telos-foundation-head-baseline/telos-diagnostics)
+   Compiling telos-modules v0.1.0 (/private/tmp/telos-foundation-head-baseline/telos-modules)
+   Compiling telos-type-meta v0.1.0 (/private/tmp/telos-foundation-head-baseline/telos-type-meta)
+   Compiling telos-doc v0.1.0 (/private/tmp/telos-foundation-head-baseline/telos-doc)
+   Compiling telos-compiler-artifact v0.1.0 (/private/tmp/telos-foundation-head-baseline/telos-compiler-artifact)
+   Compiling telos-semantic v0.1.0 (/private/tmp/telos-foundation-head-baseline/telos-semantic)
+    Finished `test` profile [unoptimized] target(s) in 1m 42s
+     Running tests/semantic.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/semantic-bbfc585e5feedf0d)
+
+running 14 tests
+test semantic::capabilities::algebraic_realization::assumed_generic_class_side_zero_and_one_preserve_type_form_and_self ... ok
+test semantic::capabilities::algebraic_realization::explicit_user_algebra_resolves_from_associated_scalar_type ... FAILED
+test semantic::capabilities::algebraic_realization::importing_user_conformance_does_not_widen_inferred_default ... FAILED
+test semantic::capabilities::algebraic_realization::inferred_imaginary_literal_keeps_canonical_default_without_user_conformance ... FAILED
+test semantic::capabilities::algebraic_realization::instance_dispatch_cannot_consume_class_side_zero ... ok
+test semantic::capabilities::algebraic_realization::instance_side_zero_cannot_satisfy_generic_type_form_dispatch ... ok
+test semantic::capabilities::algebraic_realization::integer_imaginary_literal_does_not_realize_against_float_scalar ... ok
+test semantic::capabilities::algebraic_realization::ordinary_float_horner_expression_is_stack_safe_without_realization ... ok
+test semantic::capabilities::algebraic_realization::typed_expression_remains_a_lightweight_recursive_carrier ... ok
+test semantic::incremental::algebraic_realization::add_conformance_invalidates_negative_dispatch_bucket ... ok
+test semantic::incremental::algebraic_realization::generic_lexical_equality_does_not_demand_class_side_embedding ... ok
+test semantic::incremental::algebraic_realization::generic_union_admission_does_not_demand_class_side_embedding ... ok
+test semantic::incremental::algebraic_realization::remove_conformance_invalidates_positive_dispatch_bucket ... ok
+test semantic::incremental::algebraic_realization::unrelated_conformance_keeps_realization_consumer_reusable ... ok
+
+failures:
+
+---- semantic::capabilities::algebraic_realization::explicit_user_algebra_resolves_from_associated_scalar_type stdout ----
+
+thread 'semantic::capabilities::algebraic_realization::explicit_user_algebra_resolves_from_associated_scalar_type' (2752759) panicked at telos-semantic/tests/semantic/capabilities/algebraic_realization.rs:136:5:
+unexpected diagnostics: [SemanticDiagnostic { code: NameUnresolved, severity: Error, message: "unresolved name `cos`", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: numeric.float_complex }, range: CopyRange { start: 4449, end: 4452 } }, primary_range: CopyRange { start: 4449, end: 4452 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(0)) }, SemanticDiagnostic { code: NameUnresolved, severity: Error, message: "unresolved name `sin`", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: numeric.float_complex }, range: CopyRange { start: 4532, end: 4535 } }, primary_range: CopyRange { start: 4532, end: 4535 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(1)) }, SemanticDiagnostic { code: NameUnresolved, severity: Error, message: "unresolved name `cos`", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: numeric.float_complex }, range: CopyRange { start: 4610, end: 4613 } }, primary_range: CopyRange { start: 4610, end: 4613 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(2)) }, SemanticDiagnostic { code: NameUnresolved, severity: Error, message: "unresolved name `sin`", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: numeric.float_complex }, range: CopyRange { start: 4631, end: 4634 } }, primary_range: CopyRange { start: 4631, end: 4634 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(3)) }]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- semantic::capabilities::algebraic_realization::importing_user_conformance_does_not_widen_inferred_default stdout ----
+
+thread 'semantic::capabilities::algebraic_realization::importing_user_conformance_does_not_widen_inferred_default' (2752788) panicked at telos-semantic/tests/semantic/capabilities/algebraic_realization.rs:204:5:
+unexpected diagnostics: [SemanticDiagnostic { code: NameUnresolved, severity: Error, message: "unresolved name `cos`", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: numeric.float_complex }, range: CopyRange { start: 4449, end: 4452 } }, primary_range: CopyRange { start: 4449, end: 4452 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(0)) }, SemanticDiagnostic { code: NameUnresolved, severity: Error, message: "unresolved name `sin`", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: numeric.float_complex }, range: CopyRange { start: 4532, end: 4535 } }, primary_range: CopyRange { start: 4532, end: 4535 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(1)) }, SemanticDiagnostic { code: NameUnresolved, severity: Error, message: "unresolved name `cos`", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: numeric.float_complex }, range: CopyRange { start: 4610, end: 4613 } }, primary_range: CopyRange { start: 4610, end: 4613 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(2)) }, SemanticDiagnostic { code: NameUnresolved, severity: Error, message: "unresolved name `sin`", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: numeric.float_complex }, range: CopyRange { start: 4631, end: 4634 } }, primary_range: CopyRange { start: 4631, end: 4634 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(3)) }]
+
+---- semantic::capabilities::algebraic_realization::inferred_imaginary_literal_keeps_canonical_default_without_user_conformance stdout ----
+
+thread 'semantic::capabilities::algebraic_realization::inferred_imaginary_literal_keeps_canonical_default_without_user_conformance' (2753934) panicked at telos-semantic/tests/semantic/capabilities/algebraic_realization.rs:173:5:
+unexpected diagnostics: [SemanticDiagnostic { code: NameUnresolved, severity: Error, message: "unresolved name `cos`", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: numeric.float_complex }, range: CopyRange { start: 4449, end: 4452 } }, primary_range: CopyRange { start: 4449, end: 4452 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(0)) }, SemanticDiagnostic { code: NameUnresolved, severity: Error, message: "unresolved name `sin`", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: numeric.float_complex }, range: CopyRange { start: 4532, end: 4535 } }, primary_range: CopyRange { start: 4532, end: 4535 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(1)) }, SemanticDiagnostic { code: NameUnresolved, severity: Error, message: "unresolved name `cos`", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: numeric.float_complex }, range: CopyRange { start: 4610, end: 4613 } }, primary_range: CopyRange { start: 4610, end: 4613 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(2)) }, SemanticDiagnostic { code: NameUnresolved, severity: Error, message: "unresolved name `sin`", primary: SemanticSourceSpan { module: ModuleId { project: Universe, path: numeric.float_complex }, range: CopyRange { start: 4631, end: 4634 } }, primary_range: CopyRange { start: 4631, end: 4634 }, labels: [], notes: [], helps: [], guidance: [], explanations: [], fixes: [], root_cause: Some(DiagnosticCauseId(3)) }]
+
+
+failures:
+    semantic::capabilities::algebraic_realization::explicit_user_algebra_resolves_from_associated_scalar_type
+    semantic::capabilities::algebraic_realization::importing_user_conformance_does_not_widen_inferred_default
+    semantic::capabilities::algebraic_realization::inferred_imaginary_literal_keeps_canonical_default_without_user_conformance
+
+test result: FAILED. 11 passed; 3 failed; 0 ignored; 0 measured; 2976 filtered out; finished in 33.90s
+
+error: test failed, to rerun pass `-p telos-semantic --test semantic`

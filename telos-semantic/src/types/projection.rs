@@ -1177,6 +1177,9 @@ fn normalize_projection(
             // including supertraits implied by assumed conformances.
             let subject_term = TypeTerm::Canonical(subject);
             let key = GenericConformanceKey::new(subject_term.clone(), trait_ref.clone());
+            let direct_assumed = evidence
+                .assumed_conformance(&key)
+                .is_some_and(crate::generic_evidence::AssumedConformanceEvidence::has_direct_runtime_authority);
             let has_assumed = evidence.assumed_conformance(&key).is_some()
                 || evidence.equivalent_terms(&subject_term).iter().any(|equiv| {
                     evidence
@@ -1215,6 +1218,21 @@ fn normalize_projection(
                     let result = normalize_type(store, refinement_ty, context);
                     context.active.remove(&projection);
                     return result;
+                }
+
+                // A direct lexical conformance on a rigid generic parameter
+                // establishes formation authority but does not specialize the
+                // parameter to any concrete implementation. Global exact or
+                // derived candidate discovery therefore cannot provide a
+                // canonical associated binding here; selecting one would make
+                // an unrelated implementation override the lexical abstraction.
+                if direct_assumed
+                    && matches!(store.get(subject), TypeData::Parameter(_))
+                    && trait_surfaces
+                        .get(&trait_ref.declaration)
+                        .is_some_and(|surface| surface.associated_type(&projection.requirement).is_some())
+                {
+                    return ProjectionNormalizationResult::Symbolic(rewritten);
                 }
 
                 if let Some(rules) = derived_rules
@@ -2795,6 +2813,109 @@ mod proven_condition_tests {
         assert!(matches!(run(nested, &lexical, &lexical, &table, &mut QueryBudget::new(0), &cancellation).0, Err(super::super::outcome::DiscoveryStop::BudgetExceeded(_))));
         cancellation.cancel();
         assert!(matches!(run(nested, &lexical, &lexical, &table, &mut QueryBudget::default(), &cancellation).0, Err(super::super::outcome::DiscoveryStop::Cancelled)));
+    }
+
+    #[test]
+    fn rigid_lexical_projection_stays_symbolic_before_derived_candidate_discovery() {
+        use crate::derived_conformance::{DerivedConformanceRule, DerivedConformanceRuleIndex};
+        use crate::identity::ConformanceHeadId;
+        use crate::impls::{ConformanceAssociatedTypePlan, ConformanceIndex, ConformanceWitnessPlans};
+        use crate::traits::{AssociatedTypeRequirementId, TraitAssociatedTypeRequirement, TraitSurface};
+        use crate::types::id::KindId;
+        use crate::types::parameter::{GenericConstraint, GenericSignature, TypeParameterData, TypeParameterOwner};
+
+        let module = ModuleId::universe_root();
+        let decl = |name: &str| DeclarationId::new(module.clone(), name.into());
+        let owner = TypeParameterOwner::Declaration(decl("RigidLexicalCaller"));
+        let mut store = TypeStore::new();
+        let parameter = store.intern_type_parameter(TypeParameterData::new(owner.clone(), 0, "T", KindId::TYPE));
+        let subject = store.parameter_form(parameter);
+        let iterable = decl("RigidIterable");
+        let gate = decl("RigidGate");
+        let iterable_ref = TraitRef::new(iterable.clone(), vec![]);
+        let gate_ref = TraitRef::new(gate.clone(), vec![]);
+        let requirement = AssociatedTypeRequirementId::new(iterable.clone(), 0);
+
+        let mut iterable_surface = TraitSurface::new(iterable.clone(), None);
+        iterable_surface.associated_types.insert(
+            requirement.clone(),
+            TraitAssociatedTypeRequirement {
+                requirement: requirement.clone(),
+                name: "Item".into(),
+                domain: KindId::TYPE.into(),
+                source: crate::diagnostic::SemanticSourceSpan::new(module.clone(), Default::default()),
+            },
+        );
+        let mut surfaces = TraitSurfaceTable::new();
+        surfaces.insert(Arc::new(iterable_surface));
+        surfaces.insert(Arc::new(TraitSurface::new(gate.clone(), None)));
+
+        let evidence = GenericEvidenceEnvironment::try_from_constraints(
+            &[GenericConstraint::Conforms {
+                subject: TypeTerm::Canonical(subject),
+                trait_ref: iterable_ref.clone(),
+            }],
+            owner,
+            &surfaces,
+        )
+        .unwrap();
+
+        // Make a derived rule discoverable for the same trait. The rigid
+        // lexical witness remains abstract and must not be replaced by this
+        // globally discoverable implementation path.
+        let impl_id = ImplId::new(module.clone(), ImplLocalId(91));
+        let head = ConformanceHeadId::new(impl_id.clone(), 0);
+        let rule_owner = TypeParameterOwner::Impl(impl_id.clone());
+        let rule_parameter = store.intern_type_parameter(TypeParameterData::new(rule_owner.clone(), 0, "U", KindId::TYPE));
+        let rule_subject = store.parameter_form(rule_parameter);
+        let mut signature = GenericSignature::new(rule_owner, Box::new([rule_parameter]));
+        signature.constraints = Box::new([GenericConstraint::Conforms {
+            subject: TypeTerm::Canonical(rule_subject),
+            trait_ref: gate_ref,
+        }]);
+        let plan = ConformanceAssociatedTypePlan::empty(impl_id.clone(), &store);
+        let mut rules = DerivedConformanceRuleIndex::new();
+        rules.insert(DerivedConformanceRule::new(
+            head,
+            impl_id,
+            module,
+            rule_parameter,
+            rule_subject,
+            iterable_ref.clone(),
+            signature,
+            plan,
+            BTreeMap::new(),
+            BTreeMap::new(),
+            crate::diagnostic::SemanticSourceSpan::new(ModuleId::universe_root(), Default::default()),
+            &store,
+        ));
+
+        let projection = store.associated_projection(subject, iterable_ref, requirement);
+        let index = ConformanceIndex::new();
+        let plans = ConformanceWitnessPlans::default();
+        let declarations = DeclarationTypeTable::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let cancellation = CancellationToken::new();
+        let mut budget = QueryBudget::new(2);
+        let result = normalize_type(
+            &mut store,
+            projection,
+            &mut ProjectionNormalizationContext::new(
+                ProjectionNormalizationMode::Generic {
+                    evidence: &evidence,
+                    conformance_index: Some(&index),
+                    witness_plans: Some(&plans),
+                    trait_surfaces: &surfaces,
+                    derived_rules: Some(&rules),
+                    declarations: &declarations,
+                    hierarchy: &hierarchy,
+                },
+                &mut budget,
+                &cancellation,
+            ),
+        );
+        assert_eq!(result, ProjectionNormalizationResult::Symbolic(projection));
+        assert_eq!(budget.steps_taken, 2, "rigid lexical projection must stop after root and subject normalization");
     }
 
     #[test]

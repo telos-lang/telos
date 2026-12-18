@@ -4717,6 +4717,9 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
                         },
                     );
                 }
+                Some(telos_semantic::trait_dispatch::TraitDispatchSite::HeaderAssumed { .. }) => {
+                    return Err(ProjectionError::UnsupportedContextualRealizationEvidence("header witness dispatch requires executable entry transport"));
+                }
                 Some(telos_semantic::trait_dispatch::TraitDispatchSite::Existential(selection)) => {
                     let spec = project_existential_requirement_invocation_spec(selection, &requirement_slots, snapshot)?;
                     let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::ExistentialRequirementInvoke);
@@ -10825,6 +10828,9 @@ pub(crate) fn project_trait_requirement_invocation_for_site(
                 call_environment_recipe: None,
             }))
         }
+        telos_semantic::trait_dispatch::TraitDispatchSite::HeaderAssumed { .. } => {
+            Err(ProjectionError::UnsupportedContextualRealizationEvidence("header witness dispatch requires executable entry transport"))
+        }
         telos_semantic::trait_dispatch::TraitDispatchSite::AbstractRequirement { requirement } => {
             let Some(raw_slot) = trait_default_surface_slot(callable_id, requirement, requirement_slots, snapshot) else {
                 return Err(ProjectionError::MissingTraitRequirementSlot(requirement.clone()));
@@ -10937,6 +10943,9 @@ fn project_callable_reference_resolution(
                         }
                         return Ok(CallableReferenceLoweringSpec::MakeAssumedFamily { invocation, result_type });
                     }
+                    telos_semantic::trait_dispatch::TraitDispatchSite::HeaderAssumed { .. } => {
+                        return Err(ProjectionError::UnsupportedContextualRealizationEvidence("header witness family requires executable entry transport"));
+                    }
                     telos_semantic::trait_dispatch::TraitDispatchSite::Existential(selection) => {
                         if selector != &selection.requirement.selector {
                             return Err(ProjectionError::InvalidCallableReferenceSpec);
@@ -10996,6 +11005,9 @@ fn project_callable_reference_resolution(
                             {
                                 pattern_assumed_invocations.push((index, invocation));
                             }
+                        }
+                        telos_semantic::trait_dispatch::TraitDispatchSite::HeaderAssumed { .. } => {
+                            return Err(ProjectionError::UnsupportedContextualRealizationEvidence("header witness family requires executable entry transport"));
                         }
                         telos_semantic::trait_dispatch::TraitDispatchSite::Existential(selection) => {
                             let invocation = project_existential_requirement_invocation_spec(selection, requirement_slots, snapshot)?;
@@ -11084,6 +11096,9 @@ fn project_callable_reference_resolution(
                         {
                             pattern_assumed_invocations.push((index, invocation));
                         }
+                    }
+                    telos_semantic::trait_dispatch::TraitDispatchSite::HeaderAssumed { .. } => {
+                        return Err(ProjectionError::UnsupportedContextualRealizationEvidence("header witness family requires executable entry transport"));
                     }
                     telos_semantic::trait_dispatch::TraitDispatchSite::Existential(selection) => {
                         pattern_existential_invocations.push((index, project_existential_requirement_invocation_spec(selection, requirement_slots, snapshot)?));

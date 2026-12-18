@@ -2994,6 +2994,7 @@ impl<'a> CheckingContext<'a> {
             .map(|site| match site {
                 crate::trait_dispatch::TraitDispatchSite::Evidenced(selection) => selection.requirement.owner.clone(),
                 crate::trait_dispatch::TraitDispatchSite::Assumed(selection) => selection.requirement.owner.clone(),
+                crate::trait_dispatch::TraitDispatchSite::HeaderAssumed { coordinate, .. } => coordinate.requirement.owner.clone(),
                 crate::trait_dispatch::TraitDispatchSite::AbstractRequirement { requirement } => requirement.owner.clone(),
                 crate::trait_dispatch::TraitDispatchSite::Existential(selection) => selection.requirement.owner.clone(),
             })
@@ -4728,28 +4729,109 @@ impl<'a> CheckingContext<'a> {
         self.internal_failure_policy = policy;
     }
 
-    pub(crate) fn lexical_types_equivalent(&self, actual: TypeId, expected: TypeId) -> bool {
-        if actual == expected || self.generic_evidence.are_types_equivalent(self.store, actual, expected).is_proven() {
-            return true;
+    /// Proves checker-local lexical equality without manufacturing a runtime
+    /// conformance witness or choosing a canonical representative for symbolic
+    /// associated projections.
+    ///
+    /// Direct lexical and branch-local equalities retain their existing
+    /// authority. Header equality is evaluated only from declaration-owned
+    /// generic evidence and returns its full operational proof state.
+    pub(crate) fn lexical_type_equivalence(
+        &mut self,
+        actual: TypeId,
+        expected: TypeId,
+    ) -> crate::generic_evidence::GenericEquivalenceProof {
+        use crate::generic_evidence::GenericEquivalenceProof;
+
+        if self.control.is_cancelled() {
+            return GenericEquivalenceProof::Cancelled;
         }
+        if actual == expected || self.generic_evidence.are_types_equivalent(self.store, actual, expected).is_proven() {
+            return GenericEquivalenceProof::Proven;
+        }
+        let left_term = crate::types::parameter::TypeTerm::Canonical(actual);
+        let right_term = crate::types::parameter::TypeTerm::Canonical(expected);
         if CHECKER_BRANCH_PROOF_REFINEMENT_ENABLED && !self.flow.proofs.positive.is_empty() {
-            let left_term = crate::types::parameter::TypeTerm::Canonical(actual);
-            let right_term = crate::types::parameter::TypeTerm::Canonical(expected);
             if let Some(deps) = self
                 .generic_evidence
                 .branch_equivalence_dependencies(&self.flow.proofs, &left_term, &right_term)
             {
                 self.record_proof_dependencies(deps.positive);
-                return true;
+                return GenericEquivalenceProof::Proven;
             }
             if self.effective_generic_evidence().are_types_equivalent(self.store, actual, expected).is_proven() {
                 for fact in &self.flow.proofs.positive {
                     self.record_proof_dependency(fact.clone());
                 }
-                return true;
+                return GenericEquivalenceProof::Proven;
             }
         }
-        false
+
+        // Projection refinement already handles header equalities that have an
+        // authenticated rigid endpoint. The checker-level judgment is needed
+        // only when both endpoints remain symbolic associated projections.
+        // Keep unrelated nominal/scalar mismatches on the existing constant-
+        // time relation path instead of spending the callable's proof budget
+        // scanning trait headers.
+        if !matches!(self.store.get(actual), TypeData::AssociatedProjection(_))
+            || !matches!(self.store.get(expected), TypeData::AssociatedProjection(_))
+        {
+            return GenericEquivalenceProof::NotProven;
+        }
+
+        // Header implications are declaration-owned. Do not feed branch-added
+        // conformances into this proof context: a branch fact may prove a local
+        // relation, but cannot become declaration-transported header authority.
+        let trait_surfaces = self
+            .conformance_semantics
+            .map(|view| view.trait_surfaces)
+            .or(self.trait_surface_table);
+        let evidence = &self.generic_evidence;
+        let control = self.control.clone();
+        let mut reads = crate::generic_evidence::ContextualProofReads::default();
+        let proof = control.relation(|budget, cancellation| {
+            let mut context = crate::generic_evidence::ConformanceProofContext::new(
+                Some(evidence),
+                None,
+                None,
+                trait_surfaces,
+                None,
+                None,
+                Some(&mut *self.store),
+            );
+            context.contextual_reads = Some(crate::generic_evidence::ContextualProofReads::default());
+            context.budget = *budget;
+            context.cancellation = cancellation.clone();
+            let proof = crate::generic_evidence::lexical_header_equivalence(&left_term, &right_term, &mut context);
+            *budget = context.budget;
+            reads = context.contextual_reads.take().unwrap_or_default();
+            proof
+        });
+        for declaration in reads.trait_surfaces {
+            self.record_semantic_dependency(SemanticDependency::TraitSurface(declaration));
+        }
+        proof
+    }
+
+    fn lexical_equivalence_terminal(
+        proof: crate::generic_evidence::GenericEquivalenceProof,
+    ) -> Option<RelationOutcome> {
+        use crate::generic_evidence::GenericEquivalenceProof;
+        match proof {
+            GenericEquivalenceProof::Proven => Some(RelationOutcome::proven(())),
+            GenericEquivalenceProof::NotProven => None,
+            GenericEquivalenceProof::Ambiguous => Some(RelationOutcome::Blocked(
+                crate::types::outcome::BlockReason::UnknownType(UnknownReason::InferenceAmbiguous),
+            )),
+            GenericEquivalenceProof::Blocked(reason) => Some(RelationOutcome::Blocked(reason)),
+            GenericEquivalenceProof::Dynamic(obligation) => Some(RelationOutcome::DynamicBoundary(obligation)),
+            GenericEquivalenceProof::Recursive => Some(RelationOutcome::Blocked(
+                crate::types::outcome::BlockReason::RecursiveFixpoint,
+            )),
+            GenericEquivalenceProof::Cancelled => Some(RelationOutcome::Cancelled),
+            GenericEquivalenceProof::BudgetExceeded(report) => Some(RelationOutcome::BudgetExceeded(report)),
+            GenericEquivalenceProof::InternalFailure(message) => Some(RelationOutcome::InternalFailure(message.to_string())),
+        }
     }
 
     pub fn apply_assignability(
@@ -4784,12 +4866,34 @@ impl<'a> CheckingContext<'a> {
         };
         let expected = expected_norm.as_ref().unwrap_or(expected);
 
-        let mut outcome = match (actual.ty(), expected.ty()) {
-            _ if self.control.is_cancelled() => RelationOutcome::Cancelled,
-            (Some(actual_ty), Some(expected_ty)) if self.lexical_types_equivalent(actual_ty, expected_ty) => RelationOutcome::proven(()),
-            _ => self
-                .control
-                .relation(|budget, cancellation| check_assignability_bounded(self.store, &self.hierarchy, actual, expected, budget, cancellation)),
+        let lexical = match (actual.ty(), expected.ty()) {
+            (Some(actual_ty), Some(expected_ty)) => Some(self.lexical_type_equivalence(actual_ty, expected_ty)),
+            _ => None,
+        };
+        let lexical_terminal = lexical.and_then(Self::lexical_equivalence_terminal);
+        let mut outcome = match lexical_terminal {
+            Some(outcome)
+                if outcome.is_proven()
+                    || outcome.is_cancelled()
+                    || outcome.is_budget_exceeded()
+                    || outcome.is_internal_failure() =>
+            {
+                outcome
+            }
+            lexical_terminal => {
+                let relation = self
+                    .control
+                    .relation(|budget, cancellation| check_assignability_bounded(self.store, &self.hierarchy, actual, expected, budget, cancellation));
+                if relation.is_proven()
+                    || relation.is_cancelled()
+                    || relation.is_budget_exceeded()
+                    || relation.is_internal_failure()
+                {
+                    relation
+                } else {
+                    lexical_terminal.unwrap_or(relation)
+                }
+            }
         };
         if !outcome.is_proven() && !outcome.is_cancelled() && !outcome.is_budget_exceeded() && !outcome.is_internal_failure()
             && let (Some(actual_ty), Some(expected_ty)) = (actual.ty(), expected.ty())
@@ -4847,23 +4951,38 @@ impl<'a> CheckingContext<'a> {
             None
         };
         let actual = actual_norm.as_ref().unwrap_or(actual);
-        let outcome = if self.control.is_cancelled() {
-            RelationOutcome::Cancelled
-        } else if actual.ty().is_some_and(|actual_ty| self.lexical_types_equivalent(actual_ty, expected)) {
-            RelationOutcome::proven(())
-        } else {
-            let outcome = self
-                .control
-                .relation(|budget, cancellation| check_knowledge_against_type_bounded(self.store, &self.hierarchy, actual, expected, budget, cancellation));
-            if !outcome.is_proven() && !outcome.is_cancelled() && !outcome.is_budget_exceeded() && !outcome.is_internal_failure()
-                && let Some(actual_ty) = actual.ty()
-                && let Some(fallback) = self.check_lexical_existential_pack(actual_ty, expected)
+        let lexical = actual.ty().map(|actual_ty| self.lexical_type_equivalence(actual_ty, expected));
+        let lexical_terminal = lexical.and_then(Self::lexical_equivalence_terminal);
+        let mut outcome = match lexical_terminal {
+            Some(outcome)
+                if outcome.is_proven()
+                    || outcome.is_cancelled()
+                    || outcome.is_budget_exceeded()
+                    || outcome.is_internal_failure() =>
             {
-                fallback
-            } else {
                 outcome
             }
+            lexical_terminal => {
+                let relation = self
+                    .control
+                    .relation(|budget, cancellation| check_knowledge_against_type_bounded(self.store, &self.hierarchy, actual, expected, budget, cancellation));
+                if relation.is_proven()
+                    || relation.is_cancelled()
+                    || relation.is_budget_exceeded()
+                    || relation.is_internal_failure()
+                {
+                    relation
+                } else {
+                    lexical_terminal.unwrap_or(relation)
+                }
+            }
         };
+        if !outcome.is_proven() && !outcome.is_cancelled() && !outcome.is_budget_exceeded() && !outcome.is_internal_failure()
+            && let Some(actual_ty) = actual.ty()
+            && let Some(fallback) = self.check_lexical_existential_pack(actual_ty, expected)
+        {
+            outcome = fallback;
+        }
         // Callers such as final return validation may project the outcome to
         // Blocked without an expression diagnostic; preserve the exact stop.
         self.record_relation_terminal(&outcome);
@@ -7059,27 +7178,106 @@ impl<'a> CheckingContext<'a> {
             }
         }
 
+        // Restricted first-level header dispatch: an exact associated
+        // projection of a directly assumed source. Other subject forms and
+        // equivalent/normalized paths need a separate completeness contract.
+        // Slot numbering is not required for discovery: inspecting the complete
+        // callable suffix here would demand unrelated, possibly unavailable surfaces.
+        if let crate::types::store::TypeData::AssociatedProjection(projection) = self.store.get(receiver)
+            && let Some(view) = self.conformance_semantics
+        {
+            use crate::generic_evidence::{GenericConformanceKey, HeaderWitnessLayoutError as E};
+            use crate::types::parameter::TypeTerm;
+            let source = GenericConformanceKey::new(TypeTerm::Canonical(projection.subject), projection.trait_ref.clone());
+            if self.generic_evidence.assumed_conformance(&source).is_some_and(|assumption| assumption.has_direct_runtime_authority())
+            {
+                self.record_semantic_dependency(SemanticDependency::TraitSurface(source.trait_ref.declaration.clone()));
+                let Some(source_surface) = view.trait_surfaces.get(&source.trait_ref.declaration) else {
+                    return Some(ResolvedDispatchResult::TraitTerminal(crate::trait_dispatch::TraitDispatchTerminal::Unknown(
+                        UnknownReason::InferenceBlocked,
+                    )));
+                };
+                if source_surface.generic_signature.as_ref().is_some_and(|sig| !sig.constraints.is_empty()) {
+                    let result = self.control.relation(|budget, cancellation| {
+                        crate::generic_evidence::instantiate_header_coordinates(
+                            &source, source_surface, self.store,
+                            &mut crate::types::outcome::DiscoveryControl::new(budget, cancellation),
+                        )
+                    });
+                    let headers = match result {
+                        Ok(headers) => headers,
+                        Err(error) => {
+                            use crate::trait_dispatch::TraitDispatchTerminal as T;
+                            let terminal = match error {
+                                E::Cancelled => T::Cancelled,
+                                E::BudgetExceeded(report) => T::BudgetExceeded(report),
+                                E::MissingSurface(declaration) => {
+                                    self.record_semantic_dependency(SemanticDependency::TraitSurface(declaration));
+                                    T::Unknown(UnknownReason::InferenceBlocked)
+                                }
+                                other => T::InternalFailure(format!("header witness layout: {other:?}").into_boxed_str()),
+                            };
+                            return Some(ResolvedDispatchResult::TraitTerminal(terminal));
+                        }
+                    };
+                    for header in headers {
+                        let key = &header.instantiated;
+                        if key.subject != TypeTerm::Canonical(receiver) {
+                            continue;
+                        }
+                        self.record_semantic_dependency(SemanticDependency::TraitSurface(key.trait_ref.declaration.clone()));
+                        let Some(surface) = view.trait_surfaces.get(&key.trait_ref.declaration) else {
+                            return Some(ResolvedDispatchResult::TraitTerminal(crate::trait_dispatch::TraitDispatchTerminal::Unknown(
+                                UnknownReason::InferenceBlocked,
+                            )));
+                        };
+                        let arity = surface.generic_signature.as_ref().map_or(0, |sig| sig.parameters.len());
+                        if key.trait_ref.arguments.len() != arity {
+                            return Some(ResolvedDispatchResult::TraitTerminal(crate::trait_dispatch::TraitDispatchTerminal::InternalFailure(
+                                "header dispatch trait argument arity mismatch".into(),
+                            )));
+                        }
+                        for member in surface.members_for_selector(selector, side) {
+                            // Only directly owned requirement applications
+                            // have a qualified exact materializer profile.
+                            if member.requirement.owner != key.trait_ref.declaration {
+                                continue;
+                            }
+                            let coordinate = crate::generic_evidence::HeaderWitnessCoordinate {
+                                header: header.clone(),
+                                requirement: member.requirement.clone(),
+                            };
+                            assumed_candidates.push((key.clone(), member.clone(), surface.clone(), Some(coordinate)));
+                        }
+                    }
+                }
+            }
+        }
         if assumed_candidates.is_empty() {
             return None;
         }
         // Bounds `T |= Child` and `T |= Parent` both expose `Parent`'s
         // requirement with one contract; coherence makes them the same
         // obligation. Keep the bound that owns the requirement directly.
-        assumed_candidates.sort_by_key(|(key, member, _)| key.trait_ref.declaration != member.requirement.owner);
+        assumed_candidates.sort_by_key(|(key, member, _, header)| (header.is_some(), key.trait_ref.declaration != member.requirement.owner));
         let mut seen = Vec::<(crate::traits::TraitRequirementId, crate::traits::TraitRef)>::new();
         let store = &mut *self.store;
-        assumed_candidates.retain(|(key, member, surface)| {
+        assumed_candidates.retain(|(key, member, surface, header)| {
             let identity = (member.requirement.clone(), assumed_requirement_application(store, key, member, surface));
             if seen.contains(&identity) {
                 false
             } else {
-                seen.push(identity);
+                // Existing direct evidence for the same contract wins.
+                // Distinct header paths are not coalesced with one another.
+                if header.is_none() {
+                    seen.push(identity);
+                }
                 true
             }
         });
 
         if assumed_candidates.len() == 1 {
-            let (conformance_key, mut member, surface) = assumed_candidates.remove(0);
+            let (conformance_key, mut member, surface, header) = assumed_candidates.remove(0);
             if member.default_present {
                 if let Some(canonical_signature) = self
                     .conformance_semantics
@@ -7117,7 +7315,12 @@ impl<'a> CheckingContext<'a> {
             let callable = member.callable.clone();
             self.dependencies.insert(callable.clone());
             self.record_semantic_dependency(SemanticDependency::TraitSurface(surface.declaration.clone()));
-            let site = if existential_key.as_ref() == Some(&conformance_key) {
+            let site = if let Some(coordinate) = header {
+                crate::trait_dispatch::TraitDispatchSite::HeaderAssumed {
+                    coordinate,
+                    signature: member.signature.clone(),
+                }
+            } else if existential_key.as_ref() == Some(&conformance_key) {
                 crate::trait_dispatch::TraitDispatchSite::Existential(crate::trait_dispatch::ExistentialDispatchSelection {
                     trait_ref: conformance_key.trait_ref.clone(),
                     requirement: member.requirement.clone(),
@@ -7147,10 +7350,10 @@ impl<'a> CheckingContext<'a> {
                 visited_owners: vec![].into_boxed_slice(),
             }))))
         } else {
-            self.record_ambiguous_trait_requirements(assumed_candidates.iter().map(|(_, member, _)| member));
+            self.record_ambiguous_trait_requirements(assumed_candidates.iter().map(|(_, member, _, _)| member));
             let ambiguous = assumed_candidates
                 .into_iter()
-                .map(|(_, member, _)| ResolvedDispatch {
+                .map(|(_, member, _, _)| ResolvedDispatch {
                     callable: member.callable.clone(),
                     signature: crate::checker::declaration_signature::project_semantic_signature(&member.signature),
                     visibility: member.visibility,
@@ -8818,6 +9021,7 @@ fn push_assumed_trait_candidates(
         crate::generic_evidence::GenericConformanceKey,
         crate::traits::TraitSurfaceMember,
         std::sync::Arc<crate::traits::TraitSurface>,
+        Option<crate::generic_evidence::HeaderWitnessCoordinate>,
     )>,
     key: &crate::generic_evidence::GenericConformanceKey,
     surface: &std::sync::Arc<crate::traits::TraitSurface>,
@@ -8835,10 +9039,10 @@ fn push_assumed_trait_candidates(
                         application: application.clone(),
                         additional: Box::new([]),
                     }));
-                    candidates.push((key.clone(), candidate, surface.clone()));
+                    candidates.push((key.clone(), candidate, surface.clone(), None));
                 }
             }
-            None => candidates.push((key.clone(), member.clone(), surface.clone())),
+            None => candidates.push((key.clone(), member.clone(), surface.clone(), None)),
         }
     }
 }

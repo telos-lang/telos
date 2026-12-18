@@ -2230,7 +2230,11 @@ pub(crate) fn lexical_conformance_implication(
 
 /// A lexical header equality search must distinguish absence of a matching
 /// implication from unavailable or undecided header authority.
-fn lexical_header_equivalence(
+///
+/// This is exposed to checker admission as a proof judgment, not as a Boolean
+/// convenience predicate. Callers must preserve operational terminal states
+/// until they deliberately choose relation or realization policy.
+pub(crate) fn lexical_header_equivalence(
     left: &TypeTerm, right: &TypeTerm, context: &mut ConformanceProofContext,
 ) -> GenericEquivalenceProof {
     let Some(env) = context.lexical_evidence else { return GenericEquivalenceProof::NotProven };
@@ -2239,6 +2243,8 @@ fn lexical_header_equivalence(
     }
     let mut control = crate::types::outcome::DiscoveryControl::new(&mut context.budget, &context.cancellation);
     let mut blocked = None;
+    let mut proven = false;
+    let mut conflicting_endpoint = false;
     for assumed in env.conformances().keys() {
         if let Err(stop) = control.step() { return stop.into(); }
         if let Some(reads) = &mut context.contextual_reads {
@@ -2268,11 +2274,23 @@ fn lexical_header_equivalence(
         for constraint in crate::traits::instantiate_trait_generic_contract_for_term(store, signature, &assumed.subject, &assumed.trait_ref) {
             if let GenericConstraint::Equivalent { left: cl, right: cr } = constraint {
                 let compare = |a, b| lexical_term_match(env, Some(store), a, b);
-                let forward = compare(&cl, left).and(compare(&cr, right));
-                let reverse = compare(&cl, right).and(compare(&cr, left));
-                if forward == LexicalMatch::Proven || reverse == LexicalMatch::Proven {
-                    return GenericEquivalenceProof::Proven;
-                }
+                let cl_left = compare(&cl, left);
+                let cr_right = compare(&cr, right);
+                let cl_right = compare(&cl, right);
+                let cr_left = compare(&cr, left);
+                let forward = cl_left.and(cr_right);
+                let reverse = cl_right.and(cr_left);
+                proven |= forward == LexicalMatch::Proven || reverse == LexicalMatch::Proven;
+
+                // A declaration-owned header that relates one queried endpoint
+                // to two definitively distinct counterparts is inconsistent for
+                // this judgment. Do not select the matching equality by source
+                // order; preserve ambiguity instead.
+                conflicting_endpoint |= (cl_left == LexicalMatch::Proven && cr_right == LexicalMatch::Distinct)
+                    || (cr_left == LexicalMatch::Proven && cl_right == LexicalMatch::Distinct)
+                    || (cl_right == LexicalMatch::Proven && cr_left == LexicalMatch::Distinct)
+                    || (cr_right == LexicalMatch::Proven && cl_left == LexicalMatch::Distinct);
+
                 if forward == LexicalMatch::Unresolved || reverse == LexicalMatch::Unresolved {
                     retain_lexical_block(&mut blocked, BlockReason::UnknownType(UnknownReason::InferenceBlocked));
                 }
@@ -2280,7 +2298,13 @@ fn lexical_header_equivalence(
         }
     }
     if let Err(stop) = control.poll() { return stop.into(); }
-    blocked.map_or(GenericEquivalenceProof::NotProven, GenericEquivalenceProof::Blocked)
+    if proven && conflicting_endpoint {
+        GenericEquivalenceProof::Ambiguous
+    } else if proven {
+        GenericEquivalenceProof::Proven
+    } else {
+        blocked.map_or(GenericEquivalenceProof::NotProven, GenericEquivalenceProof::Blocked)
+    }
 }
 
 fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut ConformanceProofContext) -> GenericConformanceProof {
@@ -3517,11 +3541,24 @@ mod refinement_tests {
         signature.constraints = Box::new([GenericConstraint::Equivalent { left: TypeTerm::Canonical(param_form), right: TypeTerm::Canonical(b) }]);
         let mut surfaces = TraitSurfaceTable::new();
         surfaces.insert(Arc::new(TraitSurface::new(trait_decl.clone(), Some(signature))));
+
+        let conflict_trait = declaration("LexicalEqConflict");
+        let conflict_owner = TypeParameterOwner::Declaration(conflict_trait.clone());
+        let conflict_param = store.intern_type_parameter(TypeParameterData::new(conflict_owner.clone(), 0, "T", KindId::TYPE));
+        let conflict_form = store.parameter_form(conflict_param);
+        let mut conflict_signature = GenericSignature::new(conflict_owner, Box::new([conflict_param]));
+        conflict_signature.constraints = Box::new([
+            GenericConstraint::Equivalent { left: TypeTerm::Canonical(conflict_form), right: TypeTerm::Canonical(b) },
+            GenericConstraint::Equivalent { left: TypeTerm::Canonical(conflict_form), right: TypeTerm::Canonical(c) },
+        ]);
+        surfaces.insert(Arc::new(TraitSurface::new(conflict_trait.clone(), Some(conflict_signature))));
+
         let assume = |trait_ref| GenericConstraint::Conforms { subject: TypeTerm::Canonical(subject), trait_ref };
         let valid = assume(TraitRef::new(trait_decl.clone(), vec![a]));
+        let conflicting = assume(TraitRef::new(conflict_trait, vec![a]));
         let malformed = assume(TraitRef::new(trait_decl.clone(), vec![]));
         let missing_assumption = assume(TraitRef::new(missing.clone(), vec![]));
-        let mut run = |constraints: &[GenericConstraint], left, right| {
+        let mut run = |constraints: &[GenericConstraint], left, right, budget: QueryBudget, cancellation: CancellationToken| {
             // Build the source assumptions explicitly to exercise malformed
             // authority without relying on parser/checker recovery.
             let conformances = constraints.iter().map(|constraint| {
@@ -3532,20 +3569,45 @@ mod refinement_tests {
                 })
             }).collect();
             let env = GenericEvidenceEnvironment::new(constraints.into(), conformances, GenericEvidenceLayout::empty());
-            let mut context = ConformanceProofContext::new(Some(&env), None, None, Some(&surfaces), None, None, Some(&mut store));
+            let mut context = ConformanceProofContext::new(Some(&env), None, None, Some(&surfaces), None, None, Some(&mut store))
+                .with_budget_and_cancellation(budget, cancellation);
             context.contextual_reads = Some(ContextualProofReads::default());
             let proof = prove_constraint(&GenericConstraint::Equivalent { left: TypeTerm::Canonical(left), right: TypeTerm::Canonical(right) }, &TypeSubstitution::new(), &mut context);
             let GenericObligationProof::Equivalent(proof) = proof else { unreachable!() };
             (proof, context.contextual_reads.take().unwrap().trait_surfaces)
         };
-        assert_eq!(run(&[valid.clone()], a, b).0, GenericEquivalenceProof::Proven);
-        assert_eq!(run(&[valid.clone()], open, b).0, GenericEquivalenceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
-        assert_eq!(run(&[valid.clone()], c, b).0, GenericEquivalenceProof::NotProven);
-        assert_eq!(run(&[malformed], a, b).0, GenericEquivalenceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
-        let (proof, reads) = run(&[missing_assumption.clone()], a, b);
+        let default = || (QueryBudget::default(), CancellationToken::new());
+        let (budget, cancel) = default();
+        assert_eq!(run(&[valid.clone()], a, b, budget, cancel).0, GenericEquivalenceProof::Proven);
+        let (budget, cancel) = default();
+        assert_eq!(run(&[valid.clone()], open, b, budget, cancel).0, GenericEquivalenceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
+        let (budget, cancel) = default();
+        assert_eq!(run(&[valid.clone()], c, b, budget, cancel).0, GenericEquivalenceProof::NotProven);
+        let (budget, cancel) = default();
+        assert_eq!(run(&[malformed], a, b, budget, cancel).0, GenericEquivalenceProof::Blocked(BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
+        let (budget, cancel) = default();
+        let (proof, reads) = run(&[missing_assumption.clone()], a, b, budget, cancel);
         assert_eq!(proof, GenericEquivalenceProof::Blocked(BlockReason::SuppressedDependency));
         assert!(reads.contains(&missing));
-        assert_eq!(run(&[missing_assumption, valid], b, a).0, GenericEquivalenceProof::Proven);
+        let (budget, cancel) = default();
+        assert_eq!(run(&[missing_assumption, valid.clone()], b, a, budget, cancel).0, GenericEquivalenceProof::Proven);
+        let (budget, cancel) = default();
+        assert_eq!(
+            run(&[conflicting], a, b, budget, cancel).0,
+            GenericEquivalenceProof::Ambiguous,
+            "conflicting declaration-owned header endpoints must not select the first equality"
+        );
+
+        assert!(matches!(
+            run(&[valid.clone()], a, b, QueryBudget::new(0), CancellationToken::new()).0,
+            GenericEquivalenceProof::BudgetExceeded(_)
+        ));
+        let cancelled = CancellationToken::new();
+        cancelled.cancel();
+        assert_eq!(
+            run(&[valid], a, b, QueryBudget::default(), cancelled).0,
+            GenericEquivalenceProof::Cancelled
+        );
     }
 
     #[test]

@@ -399,6 +399,9 @@ pub fn resolve_bound_behavioral_family(
                         Some(crate::trait_dispatch::TraitDispatchSite::Assumed(selection)) => {
                             owner = Some((selection.requirement.owner.clone(), selection.requirement.side));
                         }
+                        Some(crate::trait_dispatch::TraitDispatchSite::HeaderAssumed { coordinate, .. }) => {
+                            owner = Some((coordinate.requirement.owner.clone(), coordinate.requirement.side));
+                        }
                         Some(crate::trait_dispatch::TraitDispatchSite::AbstractRequirement { requirement }) => {
                             owner = Some((requirement.owner.clone(), requirement.side));
                         }

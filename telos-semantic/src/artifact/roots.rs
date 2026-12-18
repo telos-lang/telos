@@ -607,6 +607,11 @@ impl<'borrow, 'identity> Roots<'borrow, 'identity> {
                 self.trait_ref(&selection.trait_ref)?;
                 self.callable_signature(&selection.signature)
             }
+            TraitDispatchSite::HeaderAssumed { coordinate, signature } => {
+                self.generic_conformance_key(&coordinate.header.source)?;
+                self.generic_conformance_key(&coordinate.header.instantiated)?;
+                self.callable_signature(signature)
+            }
             TraitDispatchSite::Assumed(selection) => {
                 self.generic_conformance_key(&selection.conformance)?;
                 self.callable_signature(&selection.signature)
