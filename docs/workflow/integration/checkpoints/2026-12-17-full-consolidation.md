@@ -156,3 +156,37 @@ Experimental dispatch activation withdrawn again. foundation-header-dispatch-rec
 Recovered dispatch experiment and targeted classifier trace identifies the exact MutSet.collect expression: pattern-bound value in result.insert(value), source <<I as Iterate>::Cursor as Iter>::Item, expected T, lexical I::Item == <MutSet<T> as Collect>::Item. normalize_source_signature_in_store previously normalized parameters/return but not generic constraints. Extend source-plan normalization to every type-bearing position of each method constraint, using existing constraint normalization traversal under SourceConformance mode (no global lookup). Retain each whole original clause on unsuccessful reduction, preserve binder identity, source shape and clause order. Canonical trace directly confirms I::Item == <MutSet<T> as Collect>::Item -> I::Item == T; next abort now at Folds.foldMap(_ using:) in functional.folds, GenericConformance(<I as Iterate>::Item |= numeric.algebra.EmbedReal), blocked UnknownType(InferenceBlocked). Actual call f.call(value) requires equality of two symbolic associated projections without a rigid parameter endpoint. Investigate tracked lexical header equality admission before scalar realization and relation/inference consumers; preserve operational outcomes and surface dependency reads. Do not simply drop failed global demands, do not bypass guarded projection selection indiscriminately. No production header dispatch activation, recovered patch v2 remains unapplied. All temporary traces removed.
 
 Final safe focused regression source_conformance_method_constraint_reduces_implementation_item 1/1, verifies published equality with T, direct cursor witness Option<T>, no realization or EmbedReal dependency. Derived and incremental 65/65 (111.59s); generic associated constraints 23/24, same preexisting-at-b9d71abce orientation assertion (unmatched older baseline, untouched). Fresh CLI safe artifact rebuilt and validated 210 modules, generation 03460e195feaf6f42d00558c4830d1d46a7d36155527231923e3176048542f7a, explicit output .build/qualification/foundation-source-constraint/universe.telosc SHA-256 0cd7e259f9ac56eb7ad93aff3d7430d9e0f34a168eb177b7df217cdbb3b0e921 (changed from previous). Strict clean source commit 7b8b750c1 matrix 10/11 (80.53s including rebuild), all ten Stable Tuple/Range witnesses pass, Invocation fails. Receipts source-denied-7b8b750c1/ and foundation-source-constraint-*, foundation-header-realization-*. No pinned replacement, no schema, no release build or new worktree. A remains active.
+
+
+---
+
+## 2026-12-18 — A1 symbolic header equality qualified
+
+Source commit: `2efb1b3a5224948558e73caa468a19a05e2703e3`.
+
+The foundational stream has crossed the source-semantic activation gate that previously stopped in `Folds.foldMap`. Checker admission now consumes an authenticated declaration-owned header equality between two still-symbolic associated projections without normalizing either side to an arbitrary representative. The equality query preserves `Proven`, `NotProven`, ambiguity, blocked state, cancellation, budget exhaustion and internal failure until caller policy is applied. Contextual scalar realization proceeds only after definitive `NotProven`, so the former spurious `<I as Iterate>::Item |= EmbedReal` demand is no longer published.
+
+The preserved `HeaderAssumed` semantic dispatch implementation is now active. Header coordinate identity remains distinct from ordinary direct evidence slots. Conflicting equality endpoints fail closed as ambiguous and header surface reads are retained as semantic dependencies.
+
+Canonical source activation exposed a query-budget regression in `IterSupport.group`. The cause was generic projection normalization continuing into global derived/exact candidate discovery after a rigid parameter already had exact direct lexical conformance authority. The corrected path returns the authenticated associated projection symbolically before global candidate discovery, but only when the exact source assumption has direct runtime authority and the associated requirement is a member of the source trait surface. This reduced the recovered group body from >10,000 steps to approximately 5.1k in localization runs and preserves malformed/missing-member negative behavior.
+
+Qualification receipt:
+
+```text
+docs/workflow/integration/qualification/foundational-20261216/
+  symbolic-header-equality-20261218/
+```
+
+Focused A1 tests pass. `generic_associated_constraints` is 24/25; the only failure remains the pre-existing canonical-orientation assertion. `algebraic_realization` is 11/14; a clean `git archive HEAD` baseline reproduces the same three unrelated `cos`/`sin` diagnostics from `universe:numeric.float_complex`.
+
+A fresh strict debug CLI Universe build now completes canonical source semantic analysis. It then stops at the intended next boundary:
+
+```text
+lowering projection error in universe:collection.bag:
+contextual realization cannot lower this generic evidence shape:
+header witness dispatch requires executable entry transport
+```
+
+### Active next stage — A2 executable header witness transport
+
+Do not transfer ownership to B yet. A2 must connect the already-qualified `GenericEvidenceEnvironment::plan_header_witness_entry` product to executable call environments and `HeaderAssumed` lowering. The direct generic-evidence prefix remains ABI-stable. Header requirements form an authenticated suffix keyed by complete `HeaderWitnessCoordinate` identity. Exact suffix entries must originate in completed exact proof authority; forwarded entries must bind the exact caller header coordinate and actual caller frame slot. Nested calls must consume the active caller environment rather than reconstructing a closed recipe. Unsupported derived/conditional/default/recursive shapes continue to fail closed until individually represented and qualified.

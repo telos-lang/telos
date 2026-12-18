@@ -1,8 +1,8 @@
 # Telos — serial implementation ledger
 
-**Last updated:** 2026-12-17 (after worktree cleanup)
+**Last updated:** 2026-12-18 (A1 symbolic header equality qualified)
 
-**Recorded source/checkpoint baseline:** `7b8b750c106ac9a2af6ab9cdb03897ef65660197`
+**Recorded source/checkpoint baseline:** `2efb1b3a5224948558e73caa468a19a05e2703e3`
 
 **Active owner:** A — foundational consolidation. **No handoff yet.**
 
@@ -98,8 +98,13 @@ Recent source commits:
 | `b9d71abce` | Restricted nested header-associated equality refinement; exact authority, explicit-witness source and incremental tests pass; canonical safe candidate rebuilds |
 
 | `7b8b750c1` | Source conformance method constraints normalized through staged associated bindings; canonical safe artifact and strict matrix 10/11 |
+| `2efb1b3a5` | Authenticated symbolic header equality, recovered `HeaderAssumed` semantic dispatch, rigid direct-lexical projection fast path; canonical source semantics complete and stop fail-closed at A2 executable entry transport |
 
-Latest source constraint correction: MutSet.collect's item constraint is now
+**Current A boundary (2026-12-18):** A1 is complete. `Folds.foldMap` now consumes the exact declaration-owned equality between two symbolic associated projections without rewriting either projection or publishing `EmbedReal`. Operational proof states remain explicit; conflicting header endpoints are ambiguous. The recovered `HeaderAssumed` semantic path is active. A fresh canonical Universe run completes source semantic analysis and then fails only in lowering at `universe:collection.bag` with `header witness dispatch requires executable entry transport`. `IterSupport.group` also no longer exhausts the 10,000-step query budget: direct rigid lexical associated projections stop before global candidate discovery and the group body was observed around 5.1k steps versus the recovered >10k failure. Focused A1 tests pass; generic associated constraints are 24/25 with the inherited equality-orientation assertion only. Algebraic realization is 11/14, and a pristine HEAD archive reproduces the same three unrelated `cos`/`sin` import diagnostics. Receipt: `qualification/foundational-20261216/symbolic-header-equality-20261218/`.
+
+**Next implementation is A2 executable header witness transport.** Connect `plan_header_witness_entry` to actual call environments; preserve the direct evidence prefix, append authenticated header coordinates as a suffix, materialize exact entries from completed proof authority, forward only the exact caller coordinate/slot, and lower `HeaderAssumed` against that authenticated suffix. Do not reinterpret a header coordinate as an ordinary direct slot and do not weaken the current fail-closed artifact/runtime consumers.
+
+Historical source constraint correction: MutSet.collect's item constraint is now
 normalized from I::Item == <MutSet<T> as Collect>::Item to I::Item == T.
 Experimental activation advances past that body; next observed blocker is
 Folds.foldMap (functional.folds), global EmbedReal demand on <I as Iterate>::Item
