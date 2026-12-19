@@ -1,0 +1,2 @@
+/tmp/tuples-b.fFd0Br/final.telosc: container valid, 7 sections
+external authorization: not checked (requires resolver evidence)

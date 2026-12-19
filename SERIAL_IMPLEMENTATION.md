@@ -273,7 +273,11 @@ generic argument counts before execution. The [A6 incident](docs/workflow/plans/
 records the original conflict. The user authorized the Stable Tuples
 cutover on this candidate on 2026-12-19, including migration of Pack tests
 to Tuple while preserving lane and proof assertions. This decision leaves
-language-wide ratification to spec 43. A retains ownership through A-core.
+language-wide ratification to spec 43. At `1925c2e7a` the corrected Family activation and Tuple classifiers
+passed focused tests. The fresh matrix repeated 10/11. The same four
+inherent impl failures appeared before and after the changes (21/25).
+A retains ownership pending the [A2-08 decision](docs/workflow/plans/stable-tuples/qualification/2026-12-19-b-entry/recursive-witness.md)
+and remaining A-core qualification.
 
 Former branches: `feat/stable-tuples-closure`,
 `feat/stable-tuples-pack-authority-candidate`. Former `const-data` and

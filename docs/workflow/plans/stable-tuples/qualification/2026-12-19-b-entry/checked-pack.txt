@@ -1,0 +1,11 @@
+running 8 tests
+test artifact::validate::tests::stable_tuple_checked_pack_attachment_and_producer_census ... ok
+test artifact::validate::tests::stable_tuple_checked_pack_canonical_provider_flow ... ok
+test artifact::validate::tests::stable_tuple_checked_pack_composed_range_projection ... ok
+test artifact::validate::tests::stable_tuple_checked_pack_exact_literal_and_lane_projection ... ok
+test artifact::validate::tests::stable_tuple_checked_pack_exact_primitive_literal_payloads ... ok
+test artifact::validate::tests::stable_tuple_checked_pack_hidden_module_receiver_flow ... ok
+test artifact::validate::tests::stable_tuple_checked_pack_immutable_local_alias ... ok
+test typing::membership::tests::labeled_tuple_static_value_membership_checks_order_and_both_lanes ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 770 filtered out; finished in 28.37s

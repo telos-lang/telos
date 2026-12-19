@@ -1,0 +1,13 @@
+Compiling telos-semantic v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-semantic)
+    Finished `test` profile [unoptimized] target(s) in 58.82s
+     Running tests/semantic.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/semantic-72f7307cefbaa030)
+
+running 6 tests
+test semantic::capabilities::generic_conformance::callable_pack_value_classifier_retains_lane_domains ... ok
+test semantic::capabilities::generic_conformance::conditional_selected_call_capability_keeps_same_trait_subjects_distinct ... ok
+test semantic::capabilities::generic_conformance::conditional_selected_call_capability_publishes_derived_impl_proof ... ok
+test semantic::capabilities::generic_conformance::conditional_selected_call_capability_publishes_impl_binding_and_proof ... ok
+test semantic::capabilities::generic_conformance::trait_pack_value_classifier_headers_and_symbolic_bounds ... ok
+test semantic::impls::queries::test_rejected_duplicate_inherent_impl_keeps_accepted_computed_key_owner ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 2990 filtered out; finished in 7.11s

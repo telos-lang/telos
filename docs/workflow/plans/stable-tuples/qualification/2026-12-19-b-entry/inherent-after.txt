@@ -1,0 +1,74 @@
+Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-producer-fingerprint)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 36.03s
+     Running tests/core/mod.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/core-ce8f5ba42a838fa7)
+
+running 25 tests
+test language::inherent_impl::bodyless_requirements_produce_no_lowering_members_or_method_objects ... ok
+test language::inherent_impl::bound_family_retains_the_selected_specialized_impl ... FAILED
+test language::inherent_impl::class_impl_instance_and_class_side_methods_dispatch ... ok
+test language::inherent_impl::conditional_operator_decline_preserves_reflected_fallback ... FAILED
+test language::inherent_impl::conditional_operators_execute_trait_slots_and_preserve_operand_evaluation ... ok
+test language::inherent_impl::conditional_symbolic_rest_family_preserves_selected_evidence ... ok
+test language::inherent_impl::data_impl_method_uses_existing_data_behavior_class ... ok
+test language::inherent_impl::duplicate_impl_is_rejected_before_runtime_compilation ... ok
+test language::inherent_impl::enum_root_impl_method_is_available_on_each_case ... ok
+test language::inherent_impl::exact_case_impl_emits_variant_method_bytecode ... ok
+test language::inherent_impl::exact_enum_case_impl_dispatches_with_defaults_overrides_and_payloads ... ok
+test language::inherent_impl::header_assumed_dispatch_executes_through_a_marker_bound ... ok
+test language::inherent_impl::header_witness_roots_include_the_generic_cursor_impl ... ok
+test language::inherent_impl::impl_compilation_without_semantic_lowering_fails_closed ... FAILED
+test language::inherent_impl::impl_installation_is_independent_of_source_order ... ok
+test language::inherent_impl::impl_members_do_not_add_storage_or_change_product_layouts ... FAILED
+test language::inherent_impl::inherited_impl_method_uses_ordinary_class_hierarchy_dispatch ... ok
+test language::inherent_impl::multiple_impl_fragments_are_installed_before_later_top_level_calls ... ok
+test language::inherent_impl::p4_conditional_bound_family_escapes_creator_with_forwarded_evidence ... ok
+test language::inherent_impl::p4_conditional_bound_family_preserves_captured_conformance_environment ... ok
+test language::inherent_impl::p4_conditional_inherent_call_preserves_conformance_environment ... ok
+test language::inherent_impl::projected_method_activation_completes_receiver_and_method_evidence ... ok
+test language::inherent_impl::reentrant_conditional_method_uses_own_receiver_and_nested_closures_capture_it ... ok
+test language::inherent_impl::specialized_class_side_impl_requires_the_applied_receiver ... ok
+test language::inherent_impl::specialized_data_impl_executes_only_for_the_applicable_receiver ... ok
+
+failures:
+
+---- language::inherent_impl::bound_family_retains_the_selected_specialized_impl stdout ----
+
+thread 'language::inherent_impl::bound_family_retains_the_selected_specialized_impl' (524047) panicked at telos-core/tests/core/language/inherent_impl.rs:412:55:
+conditional bound family should execute: Guest(ProgramCompile(Parse(SyntaxError { kind: UnrecognizedToken { token: "7", expected: ["label slot"] }, range: 98..99 })))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- language::inherent_impl::conditional_operator_decline_preserves_reflected_fallback stdout ----
+
+thread 'language::inherent_impl::conditional_operator_decline_preserves_reflected_fallback' (524069) panicked at telos-core/tests/core/language/inherent_impl.rs:733:6:
+conditional decline source compiles: ModuleLoad(Parse { module: ModuleId { project: Resolved(ResolvedProjectId(1)), path: main }, source: "/private/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/.tmpKpB3lA/main.telos", error: SyntaxError { kind: Message("method parameters require explicit type annotations"), range: 236..245 } })
+
+---- language::inherent_impl::impl_compilation_without_semantic_lowering_fails_closed stdout ----
+
+thread 'language::inherent_impl::impl_compilation_without_semantic_lowering_fails_closed' (524248) panicked at telos-core/tests/core/language/inherent_impl.rs:225:5:
+assertion failed: matches!(result,
+    Err(PhError::Compile(CompilerError::MissingImplLoweringSemantics(_))))
+
+---- language::inherent_impl::impl_members_do_not_add_storage_or_change_product_layouts stdout ----
+Traceback (most recent call last):
+  synthetic#15:<root>.telos:16   in <main>
+× method activation: subtype constraint `Canonical(TypeId(2920)) <: Canonical(TypeId(849))` was not satisfied (Refuted(TypeMismatch { actual: TypeId(5966), expected: TypeId(849) }))
+   ╭─[synthetic#15:<root>.telos:16:12]
+16 │ let user = User()
+   ·            ──────
+   ·            ╰── method activation: subtype constraint `Canonical(TypeId(2920)) <: Canonical(TypeId(849))` was not satisfied (Refuted(TypeMismatch { actual: TypeId(5966), expected: TypeId(849) }))
+   ╰────
+
+thread 'language::inherent_impl::impl_members_do_not_add_storage_or_change_product_layouts' (524403) panicked at telos-core/tests/core/language/inherent_impl.rs:173:55:
+layout probe should execute: Guest(ModuleInitialization(ModuleInitializationError { id: ModuleId { project: Synthetic(SyntheticProjectId(15)), path: <root> }, display_name: "synthetic#15:<root>", source: Some("\nclass User {\n  _name: String\n}\nimpl User { label() -> String { \"user\" } }\n\ndata Point(_ x: Int, _ y: Int)\nimpl Point { sum() -> Int { self.x + self.y } }\n\ndata Status {\n  Ready\n  Failed(reason: String)\n}\nimpl Status { isTerminal() -> Bool { true } }\n\nlet user = User()\nlet point = Point(2, 3)\nlet failed = Status::Failed(reason: \"no\")\n"), failure: Initializer { cause: Runtime(Message("method activation: subtype constraint `Canonical(TypeId(2920)) <: Canonical(TypeId(849))` was not satisfied (Refuted(TypeMismatch { actual: TypeId(5966), expected: TypeId(849) }))")) }, chain: [ModuleId { project: Synthetic(SyntheticProjectId(15)), path: <root> }] }))
+
+
+failures:
+    language::inherent_impl::bound_family_retains_the_selected_specialized_impl
+    language::inherent_impl::conditional_operator_decline_preserves_reflected_fallback
+    language::inherent_impl::impl_compilation_without_semantic_lowering_fails_closed
+    language::inherent_impl::impl_members_do_not_add_storage_or_change_product_layouts
+
+test result: FAILED. 21 passed; 4 failed; 0 ignored; 0 measured; 1497 filtered out; finished in 27.73s
+
+error: test failed, to rerun pass `-p telos-core --test core`

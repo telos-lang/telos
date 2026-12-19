@@ -5,7 +5,7 @@ Candidate `368d0875da0575ab48264097381c6fe72d48b0fc` contains the A3/A4 Rust cha
 `examples/telos-typing` and `packages/telos-semantic`. The generated spec target
 moved to the archive recorded in the A0 receipt.
 
-## Decision required under plan §7
+## Original decision request under plan §7
 
 [Recognized products §4](../../../../../spec/lang/product/recognized-products.md#4-unit)
 keeps Pack distinct from Unit. [Draft 34](../../spec/34-proper-pack-identity-retirement.md)
@@ -80,7 +80,7 @@ remains open.
 | --- | --- |
 | `3b6fb9f16` recognizes a single remainder in a Tuple classifier. The tests retain both static argument identities and lane domains. | [4 parser controls](parser2.txt) and [2 classifier tests](owner.txt) passed. |
 | `ca7308127` checks membership through both builders and rejects reversed positionals, swapped labels and renamed labels. | [1 membership test](member2.txt) passed. |
-| `c2b550c76` projects the captured conditional receiver onto the selected owner without repeating dispatch. | [3 conditional capability tests](owner.txt) passed. |
+| `c2b550c76` projected the captured receiver onto its owner. The core comparison below superseded this approach. | [3 conditional capability tests](owner.txt) passed. |
 | `47dc1dea3` registers the synthetic project required for static key fingerprints and preserves the dependency assertions. | [1 computed-key test](duplicate.txt) passed. |
 
 The [semantic unit selection](sem-lib.txt) passed all 15 tests, including
@@ -90,3 +90,36 @@ The 150-test selection was not repeated in full.
 
 [Recursive witness composition](recursive-witness.md) remains a separate
 A2-08 decision. The rejection guards remain in force.
+
+## A6 comparison at 1925c2e7a
+
+The first owner projection passed the semantic selection but caused two
+additional core failures. Both activation sites tried to populate a second
+direct environment with no proof for slot zero. The correction retains
+target provenance and applies the callable value specialized at acquisition.
+The [six semantic tests](semantic-final.txt) passed, including the assertion
+that activation publishes no duplicate specialization.
+
+The [before](inherent-before.txt) and [after](inherent-after.txt) runs used
+the same `language::inherent_impl::` filter, one test thread, 32 MiB Rust
+stack and strict artifact loading with each compiler's own Universe state.
+The baseline used the saved pre-edit core test binary from the entry matrix.
+Both runs passed 21 of 25 with identical individual results. The captured
+Printable and ClosedAdd regressions both passed. Earlier attempts that hit
+a stale state manifest, producer mismatch or stack overflow are excluded.
+
+Four class D failures remain with the inherent impl suite owners.
+Two fixtures fail parsing at a selector slot and a missing parameter type.
+The missing-lowering test fails its expected error match. The layout probe
+fails a runtime subtype constraint. No expectation was relaxed.
+
+The [fresh Universe](universe-final.txt) rebuilt all 210 modules with zero
+query reuse. [Independent verification](verify-final.txt) found seven
+sections. The [strict matrix](matrix-final.txt) passed all ten Tuple and
+Range tests. [Invocation](invocation-final.txt) retained both arity errors.
+The digest matched the entry artifact before and after testing. The
+[seven checked-Pack controls and membership test](checked-pack.txt) passed
+on the preceding candidate before the activation correction.
+
+A6 focused corrections are IMPLEMENTED and FOCUSED_TESTED. The A2-08
+decision remains open. No B transfer or release certification is claimed.
