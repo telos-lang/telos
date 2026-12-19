@@ -126,6 +126,7 @@ A `*` date was inferred because the source lacked an explicit ratification date.
 | [TDR-0108](./accepted/0108-type-descriptor-is-the-public-runtime-reification.md) | 2026-11-13 | Source-owned `TypeDescriptor` is the public runtime reification model | Type-system design 2026-11 | Accepted |
 | [TDR-0109](./accepted/0109-callable-reflection-preserves-declaration-shape.md) | 2026-11-13 | Callable reflection preserves declaration shape, rest contracts, and constness | Typed reflection 2026-11 | Accepted |
 | [TDR-0110](./accepted/0110-class-subclassability-is-opt-in.md) | 2026-11-13 | Class subclassability is opt-in | Class policy 2026-11 | Accepted |
+| [TDR-0111](./accepted/0111-stable-tuples-single-ordered-product.md) | 2026-12-14 | Stable Tuples and the single ordered product model | Stable Tuples | Accepted |
 
 ## Proposed registry
 
