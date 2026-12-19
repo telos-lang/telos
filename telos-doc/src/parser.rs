@@ -1,7 +1,7 @@
 //! Telosdoc structural parser.
 
 use crate::diagnostic::{DocDiagnostic, DocDiagnosticCode, DocDiagnosticSeverity};
-use crate::directive::DocDirectiveSyntax;
+use crate::directive::{DocDirectiveSyntax, ExpectationNamespace, ExpectationOption};
 use crate::example::{DocExampleMode, DocExampleSyntax};
 use crate::raw::{RawDocBlock, RawDocLine};
 use crate::reference::{DocReferenceSyntax, ReferenceTarget, parse_reference_target};
@@ -120,6 +120,18 @@ impl<'a> DocParser<'a> {
             if trimmed.starts_with('@') {
                 in_summary = false;
                 body_lines[line_index].clear();
+                if is_expectation_directive_start(trimmed) {
+                    if let Some(directive) = self.parse_expectation_directive(
+                        line,
+                        line_start..line_end,
+                        &mut lines,
+                        &mut current_offset,
+                        &mut body_lines,
+                    ) {
+                        directives.push(directive);
+                    }
+                    continue;
+                }
                 let segments = directive_segments(line);
                 let last_segment = segments.len().saturating_sub(1);
                 for (index, (start, end)) in segments.into_iter().enumerate() {
@@ -307,6 +319,56 @@ impl<'a> DocParser<'a> {
                     range: dir_range,
                 })
             }
+            "@msg" => {
+                let rest_of_line = extract_after_words(trimmed, 1);
+                if !rest_of_line.trim().is_empty() {
+                    desc_lines.push(rest_of_line.trim().to_string());
+                }
+                if consume_continuations {
+                    self.consume_continuation_lines(lines, current_offset, &mut desc_lines, &mut final_end, body_lines);
+                }
+                let full_msg = desc_lines.join(" ");
+                let dir_range = self.map_range(dir_start, final_end);
+                Some(DocDirectiveSyntax::Msg {
+                    message: DocMarkdownFragment {
+                        text: full_msg.into_boxed_str(),
+                        source_range: dir_range,
+                    },
+                    range: dir_range,
+                })
+            }
+            "@note" => {
+                let rest_of_line = extract_after_words(trimmed, 1);
+                if !rest_of_line.trim().is_empty() {
+                    desc_lines.push(rest_of_line.trim().to_string());
+                }
+                if consume_continuations {
+                    self.consume_continuation_lines(lines, current_offset, &mut desc_lines, &mut final_end, body_lines);
+                }
+                let full_note = desc_lines.join(" ");
+                let dir_range = self.map_range(dir_start, final_end);
+                Some(DocDirectiveSyntax::Note {
+                    note: DocMarkdownFragment {
+                        text: full_note.into_boxed_str(),
+                        source_range: dir_range,
+                    },
+                    range: dir_range,
+                })
+            }
+            "@issue" => {
+                let rest_of_line = extract_after_words(trimmed, 1).trim();
+                let dir_range = self.map_range(dir_start, final_end);
+                let (label, destination) = parse_markdown_link(rest_of_line);
+                Some(DocDirectiveSyntax::Issue {
+                    label: label.into(),
+                    destination: destination.into(),
+                    raw: DocMarkdownFragment {
+                        text: rest_of_line.into(),
+                        source_range: dir_range,
+                    },
+                    range: dir_range,
+                })
+            }
             other => {
                 self.diagnostics.push(DocDiagnostic {
                     code: DocDiagnosticCode::UnknownDirective,
@@ -341,6 +403,271 @@ impl<'a> DocParser<'a> {
             body_lines[line_index].clear();
             lines.next();
         }
+    }
+
+    fn parse_expectation_directive(
+        &mut self,
+        first_line: &str,
+        line_range: std::ops::Range<usize>,
+        lines: &mut std::iter::Peekable<std::iter::Enumerate<std::str::Split<'_, char>>>,
+        current_offset: &mut usize,
+        body_lines: &mut [String],
+    ) -> Option<DocDirectiveSyntax> {
+        let trimmed = first_line.trim_start();
+        let leading_spaces = first_line.len() - trimmed.len();
+        let dir_start = line_range.start + leading_spaces;
+        let mut final_end = line_range.end;
+
+        // Parse `@expect` and optional `.segment`s.
+        let bytes = trimmed.as_bytes();
+        let mut head_end = "@expect".len();
+        while head_end < bytes.len() && bytes[head_end] == b'.' {
+            let seg_start = head_end + 1;
+            let mut seg_end = seg_start;
+            while seg_end < bytes.len() && (bytes[seg_end].is_ascii_alphanumeric() || bytes[seg_end] == b'_') {
+                seg_end += 1;
+            }
+            if seg_end == seg_start {
+                self.diagnostics.push(DocDiagnostic {
+                    code: DocDiagnosticCode::InvalidDirective,
+                    severity: DocDiagnosticSeverity::Error,
+                    range: self.map_range(dir_start, line_range.end),
+                    message: "malformed expectation namespace".into(),
+                    labels: Box::new([]),
+                });
+                return None;
+            }
+            head_end = seg_end;
+        }
+
+        if head_end < bytes.len() && !bytes[head_end].is_ascii_whitespace() && bytes[head_end] != b'(' {
+            self.diagnostics.push(DocDiagnostic {
+                code: DocDiagnosticCode::InvalidDirective,
+                severity: DocDiagnosticSeverity::Error,
+                range: self.map_range(dir_start, line_range.end),
+                message: "invalid expectation directive head".into(),
+                labels: Box::new([]),
+            });
+            return None;
+        }
+
+        let ns_suffix = if head_end > "@expect".len() {
+            &trimmed["@expect.".len()..head_end]
+        } else {
+            ""
+        };
+        let namespace = ExpectationNamespace::parse(ns_suffix);
+        let namespace_range = self.map_range(dir_start, dir_start + head_end);
+
+        // Parse optional `(...)` immediately attached to the head.
+        let mut options = Vec::new();
+        let mut after_opts_start_in_current = head_end;
+        let mut current_line_str: String = trimmed.to_string();
+        let mut current_line_norm_start = dir_start;
+
+        if trimmed.as_bytes().get(head_end) == Some(&b'(') {
+            let args_norm_start = dir_start + head_end;
+            let mut depth = 0usize;
+            let mut in_string = false;
+            let mut escaped = false;
+            let mut collected = String::new();
+            let mut scan_pos = head_end;
+            let mut closed = false;
+
+            loop {
+                let slice = &current_line_str[scan_pos..];
+                let mut found_close_offset = None;
+                for (rel_idx, ch) in slice.char_indices() {
+                    if in_string {
+                        if escaped {
+                            escaped = false;
+                        } else if ch == '\\' {
+                            escaped = true;
+                        } else if ch == '"' {
+                            in_string = false;
+                        }
+                    } else {
+                        match ch {
+                            '"' => in_string = true,
+                            '(' => depth += 1,
+                            ')' => {
+                                depth = depth.saturating_sub(1);
+                                if depth == 0 {
+                                    found_close_offset = Some(scan_pos + rel_idx);
+                                    break;
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+
+                if let Some(close_idx) = found_close_offset {
+                    collected.push_str(&current_line_str[scan_pos..close_idx]);
+                    after_opts_start_in_current = close_idx + 1;
+                    closed = true;
+                    break;
+                } else {
+                    collected.push_str(&current_line_str[scan_pos..]);
+                    collected.push('\n');
+                    if let Some((next_idx, next_line)) = lines.next() {
+                        let next_len = next_line.len();
+                        current_line_norm_start = *current_offset;
+                        final_end = *current_offset + next_len;
+                        *current_offset = final_end + 1;
+                        body_lines[next_idx].clear();
+                        current_line_str = next_line.to_string();
+                        scan_pos = 0;
+                    } else {
+                        break;
+                    }
+                }
+            }
+
+            if !closed {
+                self.diagnostics.push(DocDiagnostic {
+                    code: DocDiagnosticCode::InvalidDirective,
+                    severity: DocDiagnosticSeverity::Error,
+                    range: self.map_range(dir_start, final_end),
+                    message: "unclosed option list in expectation directive".into(),
+                    labels: Box::new([]),
+                });
+                return None;
+            }
+
+            // Strip leading '(' from collected.
+            let inner = collected.strip_prefix('(').unwrap_or(&collected);
+            options = self.parse_expectation_options(inner, args_norm_start + 1);
+        }
+
+        let after_opts = &current_line_str[after_opts_start_in_current..];
+        let ws_len = after_opts.len() - after_opts.trim_start().len();
+        let payload_start_in_line = after_opts_start_in_current + ws_len;
+        let payload_rest = &current_line_str[payload_start_in_line..];
+
+        if let Some(after_triple) = payload_rest.strip_prefix("\"\"\"") {
+            if after_triple.trim().is_empty() {
+                // Triple-quoted multiline block literal.
+                let payload_open_norm = current_line_norm_start + payload_start_in_line;
+                let mut interior_lines: Vec<String> = Vec::new();
+                let mut closed = false;
+                while let Some((next_idx, next_line)) = lines.next() {
+                    let next_len = next_line.len();
+                    let next_start = *current_offset;
+                    final_end = next_start + next_len;
+                    *current_offset = final_end + 1;
+                    body_lines[next_idx].clear();
+                    if next_line.trim() == "\"\"\"" {
+                        closed = true;
+                        break;
+                    }
+                    interior_lines.push(next_line.to_string());
+                }
+                if !closed {
+                    self.diagnostics.push(DocDiagnostic {
+                        code: DocDiagnosticCode::InvalidDirective,
+                        severity: DocDiagnosticSeverity::Error,
+                        range: self.map_range(dir_start, final_end),
+                        message: "unterminated triple-quoted expectation payload".into(),
+                        labels: Box::new([]),
+                    });
+                    return None;
+                }
+
+                let normalized_payload = normalize_triple_quoted_lines(&interior_lines);
+                let dir_range = self.map_range(dir_start, final_end);
+                let payload_range = self.map_range(payload_open_norm, final_end);
+                return Some(DocDirectiveSyntax::Expect {
+                    namespace,
+                    namespace_range,
+                    options: options.into_boxed_slice(),
+                    payload: normalized_payload.into_boxed_str(),
+                    payload_range,
+                    is_multiline_literal: true,
+                    range: dir_range,
+                });
+            }
+        }
+
+        let payload_trimmed = payload_rest.trim_end();
+        let payload_norm_start = current_line_norm_start + payload_start_in_line;
+        let payload_norm_end = payload_norm_start + payload_trimmed.len();
+        let dir_range = self.map_range(dir_start, final_end);
+        let payload_range = self.map_range(payload_norm_start, payload_norm_end);
+        Some(DocDirectiveSyntax::Expect {
+            namespace,
+            namespace_range,
+            options: options.into_boxed_slice(),
+            payload: payload_trimmed.into(),
+            payload_range,
+            is_multiline_literal: false,
+            range: dir_range,
+        })
+    }
+
+    fn parse_expectation_options(&self, raw: &str, base_norm_offset: usize) -> Vec<ExpectationOption> {
+        let mut options = Vec::new();
+        let mut start = 0usize;
+        let mut in_string = false;
+        let mut escaped = false;
+        let mut paren_depth = 0usize;
+
+        for (idx, ch) in raw.char_indices() {
+            if in_string {
+                if escaped {
+                    escaped = false;
+                } else if ch == '\\' {
+                    escaped = true;
+                } else if ch == '"' {
+                    in_string = false;
+                }
+                continue;
+            }
+            match ch {
+                '"' => in_string = true,
+                '(' | '[' | '{' => paren_depth += 1,
+                ')' | ']' | '}' => paren_depth = paren_depth.saturating_sub(1),
+                ',' if paren_depth == 0 => {
+                    if let Some(opt) = self.parse_single_option(&raw[start..idx], base_norm_offset + start) {
+                        options.push(opt);
+                    }
+                    start = idx + 1;
+                }
+                _ => {}
+            }
+        }
+        if start < raw.len() {
+            if let Some(opt) = self.parse_single_option(&raw[start..], base_norm_offset + start) {
+                options.push(opt);
+            }
+        }
+        options
+    }
+
+    fn parse_single_option(&self, segment: &str, seg_norm_offset: usize) -> Option<ExpectationOption> {
+        let trimmed = segment.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        let leading = segment.len() - segment.trim_start().len();
+        let opt_norm_start = seg_norm_offset + leading;
+        let opt_norm_end = opt_norm_start + trimmed.len();
+
+        let colon_pos = trimmed.find(':')?;
+        let name_raw = trimmed[..colon_pos].trim_end();
+        let val_part = &trimmed[colon_pos + 1..];
+        let val_leading = val_part.len() - val_part.trim_start().len();
+        let val_raw = val_part.trim();
+        let val_norm_start = opt_norm_start + colon_pos + 1 + val_leading;
+        let val_norm_end = val_norm_start + val_raw.len();
+
+        Some(ExpectationOption {
+            name: name_raw.into(),
+            name_range: self.map_range(opt_norm_start, opt_norm_start + name_raw.len()),
+            value: val_raw.into(),
+            value_range: self.map_range(val_norm_start, val_norm_end),
+            range: self.map_range(opt_norm_start, opt_norm_end),
+        })
     }
 
     fn extract_references(&self, text: &str) -> Vec<DocReferenceSyntax> {
@@ -487,4 +814,185 @@ fn map_normalized_offset(lines: &[RawDocLine], offset: usize) -> usize {
 
 fn map_normalized_range(lines: &[RawDocLine], start: usize, end: usize) -> SourceRange {
     SourceRange::new(map_normalized_offset(lines, start), map_normalized_offset(lines, end))
+}
+
+fn is_expectation_directive_start(trimmed: &str) -> bool {
+    let Some(rest) = trimmed.strip_prefix("@expect") else {
+        return false;
+    };
+    rest.is_empty() || rest.starts_with('.') || rest.starts_with('(') || rest.starts_with(|c: char| c.is_ascii_whitespace())
+}
+
+fn normalize_triple_quoted_lines(interior_lines: &[String]) -> String {
+    if interior_lines.is_empty() {
+        return String::new();
+    }
+    let min_indent = interior_lines
+        .iter()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| line.bytes().take_while(|b| *b == b' ' || *b == b'\t').count())
+        .min()
+        .unwrap_or(0);
+
+    let normalized: Vec<&str> = interior_lines
+        .iter()
+        .map(|line| {
+            if line.trim().is_empty() {
+                ""
+            } else {
+                &line[min_indent.min(line.len())..]
+            }
+        })
+        .collect();
+    normalized.join("\n")
+}
+
+fn parse_markdown_link(raw: &str) -> (&str, &str) {
+    let trimmed = raw.trim();
+    if let Some(after_open) = trimmed.strip_prefix('[') {
+        if let Some(close_bracket) = after_open.find("](") {
+            let label = &after_open[..close_bracket];
+            let rest = &after_open[close_bracket + 2..];
+            if let Some(close_paren) = rest.rfind(')') {
+                let destination = &rest[..close_paren];
+                return (label.trim(), destination.trim());
+            }
+        }
+    }
+    ("", trimmed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::normalize::form_doc_blocks;
+    use telos_ast::scan_comment_trivia;
+
+    fn parse_single_block(src: &str) -> DocParseResult {
+        let trivia = scan_comment_trivia(src).expect("comment trivia");
+        let blocks = form_doc_blocks(src, &trivia);
+        assert_eq!(blocks.len(), 1, "expected 1 block, got {}", blocks.len());
+        parse_documentation(&blocks[0])
+    }
+
+    #[test]
+    fn parses_expectation_namespaces_and_options() {
+        let src = "\
+/// @expect 42
+/// @expect.value.static 6 * 7
+/// @expect.type Int
+/// @expect.type.runtime (Int, String)
+/// @expect.type.binding Any
+/// @expect.class Int
+/// @expect.diagnostic(phase: semantic, severity: error) \"class.not_base\"
+/// @expect.error(type: RuntimeError) \"boom\"
+/// @expect.stdout(exact: true) \"hi\\n\"
+/// @expect.stderr \"err\"
+/// @expect.tuple.lookup.presence Guaranteed
+/// @expect.tuple.lookup.slot Positional(1)
+/// @expect (1, 2)
+/// @expect(tolerance: 0.01) 3.14
+";
+        let res = parse_single_block(src);
+        assert!(res.diagnostics.is_empty(), "unexpected diagnostics: {:?}", res.diagnostics);
+        assert_eq!(res.document.directives.len(), 14);
+
+        match &res.document.directives[0] {
+            DocDirectiveSyntax::Expect { namespace, payload, options, .. } => {
+                assert_eq!(*namespace, ExpectationNamespace::Value);
+                assert_eq!(payload.as_ref(), "42");
+                assert!(options.is_empty());
+            }
+            other => panic!("unexpected directive: {other:?}"),
+        }
+        match &res.document.directives[6] {
+            DocDirectiveSyntax::Expect { namespace, options, payload, .. } => {
+                assert_eq!(*namespace, ExpectationNamespace::Diagnostic);
+                assert_eq!(options.len(), 2);
+                assert_eq!(options[0].name.as_ref(), "phase");
+                assert_eq!(options[0].value.as_ref(), "semantic");
+                assert_eq!(options[1].name.as_ref(), "severity");
+                assert_eq!(options[1].value.as_ref(), "error");
+                assert_eq!(payload.as_ref(), "\"class.not_base\"");
+            }
+            other => panic!("unexpected directive: {other:?}"),
+        }
+        match &res.document.directives[12] {
+            DocDirectiveSyntax::Expect { namespace, options, payload, .. } => {
+                assert_eq!(*namespace, ExpectationNamespace::Value);
+                assert!(options.is_empty());
+                assert_eq!(payload.as_ref(), "(1, 2)");
+            }
+            other => panic!("unexpected directive: {other:?}"),
+        }
+        match &res.document.directives[13] {
+            DocDirectiveSyntax::Expect { namespace, options, payload, .. } => {
+                assert_eq!(*namespace, ExpectationNamespace::Value);
+                assert_eq!(options.len(), 1);
+                assert_eq!(options[0].name.as_ref(), "tolerance");
+                assert_eq!(options[0].value.as_ref(), "0.01");
+                assert_eq!(payload.as_ref(), "3.14");
+            }
+            other => panic!("unexpected directive: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn parses_triple_quoted_expectation_and_metadata_directives() {
+        let src = "\
+/// @expect.stdout \"\"\"
+///   Hello
+///     Telos
+///
+/// \"\"\"
+/// @msg Output must match.
+/// @issue [bug.1](https://example.com/1)
+/// @note Informative note.
+";
+        let res = parse_single_block(src);
+        assert!(res.diagnostics.is_empty(), "unexpected diagnostics: {:?}", res.diagnostics);
+        assert_eq!(res.document.directives.len(), 4);
+
+        match &res.document.directives[0] {
+            DocDirectiveSyntax::Expect { namespace, payload, is_multiline_literal, .. } => {
+                assert_eq!(*namespace, ExpectationNamespace::Stdout);
+                assert!(*is_multiline_literal);
+                assert_eq!(payload.as_ref(), "Hello\n  Telos\n");
+            }
+            other => panic!("unexpected directive: {other:?}"),
+        }
+        assert!(matches!(&res.document.directives[1], DocDirectiveSyntax::Msg { message, .. } if message.text.as_ref() == "Output must match."));
+        match &res.document.directives[2] {
+            DocDirectiveSyntax::Issue { label, destination, .. } => {
+                assert_eq!(label.as_ref(), "bug.1");
+                assert_eq!(destination.as_ref(), "https://example.com/1");
+            }
+            other => panic!("unexpected directive: {other:?}"),
+        }
+        assert!(matches!(&res.document.directives[3], DocDirectiveSyntax::Note { note, .. } if note.text.as_ref() == "Informative note."));
+    }
+
+    #[test]
+    fn unknown_expectation_namespace_is_silently_retained() {
+        let src = "\
+/// @expect.future.feature 123
+/// @expect \"@param not split\"
+";
+        let res = parse_single_block(src);
+        assert!(res.diagnostics.is_empty(), "expected zero diagnostics, got: {:?}", res.diagnostics);
+        assert_eq!(res.document.directives.len(), 2);
+        match &res.document.directives[0] {
+            DocDirectiveSyntax::Expect { namespace, payload, .. } => {
+                assert_eq!(*namespace, ExpectationNamespace::Unknown("future.feature".into()));
+                assert_eq!(payload.as_ref(), "123");
+            }
+            other => panic!("unexpected directive: {other:?}"),
+        }
+        match &res.document.directives[1] {
+            DocDirectiveSyntax::Expect { payload, .. } => {
+                assert_eq!(payload.as_ref(), "\"@param not split\"");
+            }
+            other => panic!("unexpected directive: {other:?}"),
+        }
+    }
 }

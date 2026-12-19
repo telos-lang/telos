@@ -13,3 +13,5 @@ mod corpus;
 
 #[path = "output.rs"]
 mod output;
+
+mod stable_tuples;

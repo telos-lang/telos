@@ -10,7 +10,7 @@ pub mod reference;
 pub mod syntax;
 
 pub use diagnostic::{DocDiagnostic, DocDiagnosticCode, DocDiagnosticLabel, DocDiagnosticSeverity};
-pub use directive::DocDirectiveSyntax;
+pub use directive::{DocDirectiveSyntax, ExpectationNamespace, ExpectationOption};
 pub use example::{DocExampleMode, DocExampleSyntax};
 pub use normalize::form_doc_blocks;
 pub use parser::{DocParseResult, parse_documentation};
