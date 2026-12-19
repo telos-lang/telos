@@ -116,11 +116,11 @@ class ForwardProxy {
   Self.wrap<S, T, I, J>(_ target: T, via handler: I, other: J) -> S
     where S |= Protocol, T <: S, I |= Intercept<S>, J |= Intercept<S>
   {
-    Proxy<S>(of: target, via: handler)
+    Proxy<S, _, _>(of: target, via: handler)
   }
 }
 let directResult = proxied.compute(7, debug: false)
-let forwarded = ForwardProxy.wrap<ComputeSurface>(target, via: handler, other: Handler())
+let forwarded = ForwardProxy.wrap<ComputeSurface, _, _, _>(target, via: handler, other: Handler())
 let forwardedResult = forwarded.compute(9, debug: true)
 "#
     );
