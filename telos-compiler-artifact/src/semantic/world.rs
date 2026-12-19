@@ -2576,10 +2576,19 @@ impl Wire for CallableTupleAtV1 {
         self.receiver.write(out)?;
         self.callable.write(out)?;
         self.declaration_revision.write(out)?;
-        self.option_origin.write(out)?;
+        let schema = out.tuple_fixture_schema.unwrap_or(SEMANTIC_WORLD_SCHEMA_CURRENT);
+        if schema < SEMANTIC_WORLD_SCHEMA_V67 {
+            self.option_origin.ok_or_else(|| invalid("pre-V67 Tuple lookup requires Option origin"))?.write(out)?;
+        } else {
+            self.option_origin.write(out)?;
+        }
         self.key.write(out)?;
         self.result.write(out)?;
-        self.operation.write(out)?;
+        if schema >= SEMANTIC_WORLD_SCHEMA_V65 {
+            self.operation.write(out)?;
+        } else if !matches!(self.operation, CallableTupleOperationV1::SafeIntegerLookup) {
+            return Err(invalid("pre-V65 Tuple lookup requires safe integer operation"));
+        }
         Ok(())
     }
     fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
@@ -6964,6 +6973,7 @@ impl SemanticWorldV4 {
             return Err(invalid("native Range requires semantic world schema V71"));
         }
         let mut out = BinaryWriter::new();
+        out.tuple_fixture_schema = Some(schema);
         out.legacy_pre_v58_world = schema < SEMANTIC_WORLD_SCHEMA_V58;
         out.legacy_v60_world = schema <= SEMANTIC_WORLD_SCHEMA_V60;
         out.legacy_pre_v70_world = schema < SEMANTIC_WORLD_SCHEMA_V70;

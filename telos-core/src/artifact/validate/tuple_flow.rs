@@ -16,6 +16,10 @@ enum Origin {
     // An immutable local initialized by one independently proved formal read.
     LocalAlias(BindingId, usize),
     Reserved(BindingId),
+    // Non-captured scratch slot joining checked arm values of one expression (e.g. `match`).
+    MatchScratch(ExpressionId, bool),
+    // Value read from an initialized `MatchScratch` slot at the expression's join span.
+    MatchValue(ExpressionId),
     Scratch,
     ScratchValue(usize),
     Produced(usize),
@@ -87,6 +91,7 @@ pub(super) fn scalar_selector_matches(
     let Some(candidate) = expression.actual_scalar_arguments.as_deref() else { return false };
     if expression.callable.as_ref() != Some(&candidate.target) { return false; }
     let Some(signature) = snapshot.callable_signatures.get(&candidate.target) else { return false };
+    if !candidate.matches_module_lane(&snapshot.store, signature, expression.call_specialization.as_ref()) { return false; }
     let positional = signature.parameters.iter().any(|p| matches!(p.rest, RestMode::Positional | RestMode::Complete));
     let labeled = signature.parameters.iter().any(|p| matches!(p.rest, RestMode::Labeled | RestMode::Complete));
     if !(positional || labeled) { return false; }
@@ -359,7 +364,17 @@ impl TupleFlow {
     }
 
     pub(super) fn proves(&self, ip: usize, depth: usize, id: ExpressionId) -> bool {
-        self.producer(ip, depth).and_then(|producer| self.expression(producer)) == Some(id)
+        let Some(values) = self.states.get(ip).and_then(|state| state.as_ref()).map(|state| &state.values) else {
+            return false;
+        };
+        let Some(index) = values.len().checked_sub(depth + 1) else {
+            return false;
+        };
+        match values.get(index) {
+            Some(Exact(Origin::Produced(producer))) => self.expression(*producer) == Some(id),
+            Some(Exact(Origin::MatchValue(actual))) => *actual == id,
+            _ => false,
+        }
     }
 
     /// Initial scalar proof profile: immutable entry parameter reads whose
@@ -388,15 +403,16 @@ impl TupleFlow {
 
     /// A checked pack receiver must be the exact lexical module or a
     /// canonical finalized module read, preserved through scratch locals.
-    pub(super) fn proves_checked_pack_receiver(
+    pub(super) fn proves_module_receiver(
         &self,
         image: &ExecutableImageV1,
         prototype: &PortablePrototypeV1,
         body: &TupleBody<'_>,
         ip: usize,
         target: &CallableId,
+        operands: usize,
     ) -> bool {
-        let Some(producer) = self.producer(ip, 1) else { return false; };
+        let Some(producer) = self.producer(ip, operands) else { return false; };
         let Some(source) = image.source_maps.get(prototype.source.0 as usize) else { return false; };
         if source.module != to_stable_module(body.callable.module()) { return false; }
         match prototype.code.get(producer) {
@@ -551,18 +567,17 @@ impl TupleFlow {
             },
         };
 
-        // Restrict the new checked-pack authority to noncaptured frame cells.
-        // A previous closure can otherwise mutate a slot through a live alias.
+        // Track all frame slots captured by nested closures so neither
+        // checked-pack authority nor `MatchScratch` can alias a captured cell.
         let mut captured_slots = BTreeSet::new();
-        if prototype.has_checked_pack_call_environments() {
-            children.for_each_child(image, index, |_, child| {
-                for capture in &child.upvalues {
-                    if let UpvalueCaptureV1::Local(slot) = capture {
-                        captured_slots.insert(*slot as usize);
-                    }
+        children.for_each_child(image, index, |_, child| {
+            for capture in &child.upvalues {
+                if let UpvalueCaptureV1::Local(slot) = capture {
+                    captured_slots.insert(*slot as usize);
                 }
-            });
-        }
+            }
+        });
+        let has_pack_envs = prototype.has_checked_pack_call_environments();
         let mut entry = vec![Unknown; prototype_entry_slots(index, prototype)?];
         match prototype.owner {
             PrototypeOwnerV1::Callable { .. } => {
@@ -577,7 +592,7 @@ impl TupleFlow {
                 }
                 // A captured receiver cell may be changed through an alias.
                 // Do not grant checked pack receiver authority to that cell.
-                if !captured_slots.contains(&0) {
+                if !(has_pack_envs && captured_slots.contains(&0)) {
                     entry[0] = Exact(Origin::Receiver);
                 }
                 for binding in analysis.bindings.values() {
@@ -589,7 +604,7 @@ impl TupleFlow {
                             continue;
                         }
                         let n = parameter.index as usize;
-                        if captured_slots.contains(&(n + 1)) { continue; }
+                        if has_pack_envs && captured_slots.contains(&(n + 1)) { continue; }
                         if let Some(slot) = entry.get_mut(n + 1)
                             && let Some(formal) = signature.parameters.get(n)
                             && formal.id == *parameter
@@ -777,9 +792,25 @@ impl TupleFlow {
             let span = &prototype.spans[ip];
             let declaration = declarations.get(&(span.start, span.end)).copied().flatten();
             let result = match prototype.code[ip] {
-                Op::ReserveScratchLocal { operand0 } if captured_slots.contains(&(operand0 as usize)) => None,
-                Op::ReserveScratchLocal { .. } => declaration.map(|id| Exact(Origin::Reserved(id)))
-                    .or_else(|| prototype.has_checked_pack_call_environments().then_some(Exact(Origin::Scratch))),
+                Op::ReserveScratchLocal { operand0 } => {
+                    let slot = operand0 as usize;
+                    if let Some(id) = declaration {
+                        (!(has_pack_envs && captured_slots.contains(&slot))).then_some(Exact(Origin::Reserved(id)))
+                    } else if captured_slots.contains(&slot) {
+                        None
+                    } else if let Some(expr_id) = by_span.get(&(span.start, span.end)).copied().flatten()
+                        && analysis.expressions.get(&expr_id).is_some_and(|expr| {
+                            expr.callable.is_none()
+                                && expr.binding_read.is_none()
+                                && expr.denotation.is_none()
+                                && expr.knowledge.ty().is_some()
+                        })
+                    {
+                        Some(Exact(Origin::MatchScratch(expr_id, false)))
+                    } else {
+                        has_pack_envs.then_some(Exact(Origin::Scratch))
+                    }
+                }
                 Op::SetLocal { operand0 } => {
                     let slot = usize::from(operand0);
                     let value = state.values.last().cloned();
@@ -798,6 +829,42 @@ impl TupleFlow {
                         matches.next().is_none().then_some(first.binding)
                     };
                     *target = match (&*target, declaration, value) {
+                        (Exact(Origin::MatchScratch(expr_id, _)), None, Some(Exact(Origin::Produced(producer)))) => {
+                            let valid_arm = analysis.expressions.get(expr_id).is_some_and(|join_expr| {
+                                span.start >= join_expr.range.start as u64
+                                    && span.end <= join_expr.range.end as u64
+                                    && expression(producer).is_some_and(|arm_expr| {
+                                        arm_expr.range.start >= join_expr.range.start
+                                            && arm_expr.range.end <= join_expr.range.end
+                                            && arm_expr.status.is_ready()
+                                            && arm_expr.causal_invalidity == telos_semantic::checker::causal::CausalInvalidity::Clean
+                                            && arm_expr.knowledge.ty().is_some()
+                                    })
+                            });
+                            if valid_arm {
+                                Exact(Origin::MatchScratch(*expr_id, true))
+                            } else {
+                                ProvenanceFact::Conflict
+                            }
+                        }
+                        (Exact(Origin::MatchScratch(expr_id, _)), None, Some(Exact(Origin::MatchValue(arm_id)))) => {
+                            let valid_arm = analysis.expressions.get(expr_id).is_some_and(|join_expr| {
+                                span.start >= join_expr.range.start as u64
+                                    && span.end <= join_expr.range.end as u64
+                                    && analysis.expressions.get(&arm_id).is_some_and(|arm_expr| {
+                                        arm_expr.range.start >= join_expr.range.start
+                                            && arm_expr.range.end <= join_expr.range.end
+                                            && arm_expr.status.is_ready()
+                                            && arm_expr.causal_invalidity == telos_semantic::checker::causal::CausalInvalidity::Clean
+                                            && arm_expr.knowledge.ty().is_some()
+                                    })
+                            });
+                            if valid_arm {
+                                Exact(Origin::MatchScratch(*expr_id, true))
+                            } else {
+                                ProvenanceFact::Conflict
+                            }
+                        }
                         (Exact(Origin::Scratch | Origin::ScratchValue(_)), _, Some(Exact(Origin::Produced(producer)))) =>
                             Exact(Origin::ScratchValue(producer)),
                         (Exact(Origin::Reserved(expected)), Some(actual), Some(Exact(Origin::Produced(producer)))) if *expected == actual => {
@@ -805,7 +872,7 @@ impl TupleFlow {
                             if expression(producer).is_some_and(|init| {
                                 init.range.start >= binding.range.end && binding.declared_type().is_none_or(|ty| init.knowledge.ty() == Some(ty))
                             }) {
-                                if prototype.has_checked_pack_call_environments()
+                                if has_pack_envs
                                     && !captured_slots.contains(&slot) && !binding.mutable && binding.parameter.is_none()
                                     && expression(producer).is_some_and(|init| scalar_parameter_source_matches(analysis, signature, init))
                                     && matches!(prototype.code.get(producer), Some(Op::GetLocal { .. } | Op::GetLocalChecked { .. }))
@@ -814,6 +881,27 @@ impl TupleFlow {
                                 } else {
                                     Exact(Origin::Binding(actual))
                                 }
+                            } else {
+                                Unknown
+                            }
+                        }
+                        (Exact(Origin::Reserved(expected)), Some(actual), Some(Exact(Origin::MatchValue(expr_id)))) if *expected == actual => {
+                            let binding = analysis.bindings.get(&actual).ok_or_else(|| fail(ip, "missing binding"))?;
+                            if analysis.expressions.get(&expr_id).is_some_and(|init| {
+                                init.range.start >= binding.range.end
+                                    && binding.declared_type().is_none_or(|declared| {
+                                        init.knowledge.ty().is_some_and(|init_ty| {
+                                            init_ty == declared
+                                                || telos_semantic::types::relation::is_subtype(
+                                                    &mut (*snapshot.store).clone(),
+                                                    snapshot.hierarchy.as_ref(),
+                                                    init_ty,
+                                                    declared,
+                                                )
+                                        })
+                                    })
+                            }) {
+                                Exact(Origin::Binding(actual))
                             } else {
                                 Unknown
                             }
@@ -844,15 +932,21 @@ impl TupleFlow {
                     let slot = state.values.get(usize::from(operand0));
                     match (expression(ip).and_then(|e| e.binding_read), slot) {
                         (None, Some(Exact(Origin::Receiver))) if operand0 == 0
-                            && prototype.has_checked_pack_call_environments()
+                            && (has_pack_envs || has_scalar_site(prototype))
                             && matches!(prototype.code[ip], Op::GetLocal { .. })
                             && matches!(prototype.owner, PrototypeOwnerV1::Callable { .. })
                             && analysis.callable.is_module_function() =>
                         {
                             Some(Exact(Origin::Produced(ip)))
                         }
-                        (None, Some(Exact(Origin::ScratchValue(producer)))) if prototype.has_checked_pack_call_environments() =>
+                        (None, Some(Exact(Origin::ScratchValue(producer)))) if has_pack_envs =>
                             Some(Exact(Origin::Produced(*producer))),
+                        (None, Some(Exact(Origin::MatchScratch(expr_id, true))))
+                            if matches!(prototype.code[ip], Op::GetLocal { .. })
+                                && by_span.get(&(span.start, span.end)).copied().flatten() == Some(*expr_id) =>
+                        {
+                            Some(Exact(Origin::MatchValue(*expr_id)))
+                        }
                         (Some(id), Some(Exact(Origin::Binding(actual)))) if id == *actual => Some(Exact(Origin::Produced(ip))),
                         (Some(id), Some(Exact(Origin::LocalAlias(actual, _)))) if id == *actual => Some(Exact(Origin::Produced(ip))),
                         (Some(id), Some(Exact(Origin::Binding(_) | Origin::LocalAlias(_, _) | Origin::Receiver)))
@@ -904,14 +998,13 @@ impl TupleFlow {
                         // write through a closure, even if the original operand
                         // has an identical type. Revoke the cell's authority
                         // before establishing the child's capture facts.
-                        if prototype.has_checked_pack_call_environments() {
-                            for descriptor in &child_prototype.upvalues {
-                                if let UpvalueCaptureV1::Local(slot) = descriptor
-                                    && let Some(value) = state.values.get_mut(*slot as usize)
-                                    && matches!(value, Exact(Origin::Scratch | Origin::ScratchValue(_)))
-                                {
-                                    *value = ProvenanceFact::Conflict;
-                                }
+                        for descriptor in &child_prototype.upvalues {
+                            if let UpvalueCaptureV1::Local(slot) = descriptor
+                                && let Some(value) = state.values.get_mut(*slot as usize)
+                                && (matches!(value, Exact(Origin::MatchScratch(..)))
+                                    || (has_pack_envs && matches!(value, Exact(Origin::Scratch | Origin::ScratchValue(_)))))
+                            {
+                                *value = ProvenanceFact::Conflict;
                             }
                         }
                         let captures = child_prototype
@@ -940,7 +1033,7 @@ impl TupleFlow {
                 Op::Dup {} => state.values.last().cloned(),
                 // These origins are not expression authority by themselves;
                 // the checked-pack receiver verifier checks the exact target.
-                Op::GetGlobal { operand0 } if prototype.has_checked_pack_call_environments()
+                Op::GetGlobal { operand0 } if (prototype.has_checked_pack_call_environments() || has_scalar_site(prototype))
                     && local_symbol(prototype, image, operand0) == Some("__module__") => Some(Exact(Origin::Produced(ip))),
                 Op::GetLinked { .. } if prototype.has_checked_pack_call_environments() => Some(Exact(Origin::Produced(ip))),
                 Op::Invoke { .. } | Op::InvokeSpecialized { .. } | Op::Constant { .. } => Some(Exact(Origin::Produced(ip))),

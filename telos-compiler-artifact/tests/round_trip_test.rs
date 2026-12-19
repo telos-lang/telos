@@ -1250,6 +1250,11 @@ fn semantic_world_v4_validation_matches_projected_v3_for_shared_hostile_cases() 
         name: "value".into(),
     };
     let mut module_bindings = callable.clone();
+    module_bindings.callable_analyses[0].bindings[0].authority = CallableBindingAuthorityV1::BodyLocalSource {
+        site_owner: CallableAnalysisSourceOwnerV1::Module { module: module.clone() },
+        site_local: 0,
+        declaration_range: SpanV1 { start: 0, end: 1 },
+    };
     module_bindings.module_static_bindings.push(ModuleStaticBindingIndexV1 {
         module: module.clone(),
         bindings: vec![ModuleStaticBindingRecordV1 {
@@ -1266,6 +1271,20 @@ fn semantic_world_v4_validation_matches_projected_v3_for_shared_hostile_cases() 
         }],
     });
     assert_v4_validation_matches_projected_v3(&module_bindings, "module static binding authority", true);
+    let mut self_alias = module_bindings.clone();
+    self_alias.callable_analyses[0].bindings[0].authority = CallableBindingAuthorityV1::ModuleValue {
+        module: module.clone(),
+        name: "value".into(),
+        import_binding: None,
+    };
+    assert_v4_validation_matches_projected_v3(&self_alias, "module declaration owns local non-import module value slot", true);
+    let mut wrong_self_alias_name = module_bindings.clone();
+    wrong_self_alias_name.callable_analyses[0].bindings[0].authority = CallableBindingAuthorityV1::ModuleValue {
+        module: module.clone(),
+        name: "other".into(),
+        import_binding: None,
+    };
+    assert_v4_validation_matches_projected_v3(&wrong_self_alias_name, "module declaration cannot own mismatched module value name", false);
     let mut imported_binding = module_bindings.clone();
     imported_binding.callable_analyses[0].bindings[0].authority = CallableBindingAuthorityV1::ModuleValue {
         module: module.clone(),

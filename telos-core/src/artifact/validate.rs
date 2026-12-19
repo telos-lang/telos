@@ -1292,6 +1292,29 @@ fn validate_actual_scalar_argument_sites(
             }
             let pool = image.semantic_pools.get(prototype.semantics.0 as usize)
                 .ok_or_else(|| fail("semantic pool is absent"))?;
+            if candidate.target.is_module_function()
+                && snapshot.callable_signatures.get(&candidate.target).is_some_and(|signature| signature.generics.is_some())
+            {
+                let Some(PortableInstructionV1::InvokeSpecialized { operand2, .. }) = prototype.code.get(ip) else {
+                    return Err(fail("generic scalar invocation lost its environment"));
+                };
+                let environment = pool.call_environments.get(usize::from(*operand2)).ok_or_else(|| fail("absent scalar environment"))?;
+                let spec = call.call_specialization.as_ref().ok_or_else(|| fail("missing scalar specialization"))?;
+                let [(parameter, argument)] = spec.bindings.as_ref() else { return Err(fail("invalid scalar specialization")); };
+                let [binding] = environment.bindings.as_slice() else { return Err(fail("invalid scalar binding count")); };
+                let lane = argument.as_type_id().ok_or_else(|| fail("scalar lane is not a type pack"))?;
+                let stable = exporter.export_type_parameter(*parameter).map_err(|_| fail("missing scalar lane binder"))?;
+                let digest = super::semantic::stable_type_digest(exporter.type_fingerprint(lane).map_err(|_| fail("missing scalar lane type"))?);
+                let PortableRuntimeTypeRecipeV1::Closed { ty } = binding.recipe else { return Err(fail("expected closed scalar lane")); };
+                if environment.callable != to_stable_callable(&candidate.target)
+                    || !flow.proves_module_receiver(image, prototype, &body, ip, &candidate.target, arity)
+                    || !environment.conformance_slots.is_empty()
+                    || binding.parameter != super::semantic::portable_type_parameter(&stable)
+                    || !matches!(pool.type_recipes.get(ty.0 as usize), Some(PortableTypeRecipeV1::Canonical { digest: actual }) if *actual == digest)
+                {
+                    return Err(fail("scalar invocation disagrees with checked module lane"));
+                }
+            }
             for (physical, (slot, checked)) in row.contributions.iter().zip(candidate.contributions.iter()).enumerate() {
                 if ordinals.expression(checked.producer) != Some(slot.producer)
                     || slot.label != checked.label.as_deref().map(str::to_owned)
@@ -1400,7 +1423,7 @@ fn validate_checked_pack_call_environments(
             {
                 return Err(fail("foreign checked pack provider requires executable schema 48"));
             }
-            if !target.is_module_function() || !flow.proves_checked_pack_receiver(image, prototype, &body, ip, target) {
+            if !target.is_module_function() || !flow.proves_module_receiver(image, prototype, &body, ip, target, 1) {
                 return Err(fail("checked module receiver differs from the canonical callable provider"));
             }
             let signature = snapshot.callable_signatures.get(target).ok_or_else(|| fail("missing canonical declaration"))?;

@@ -33,6 +33,7 @@ pub struct BinaryWriter<'a> {
     pub(crate) legacy_pre_v73_world: bool,
     pub(crate) legacy_pre_v74_world: bool,
     pub(crate) legacy_pre_v75_world: bool,
+    pub(crate) tuple_fixture_schema: Option<u32>,
 }
 
 impl std::fmt::Debug for BinaryWriter<'_> {
@@ -71,6 +72,7 @@ impl<'a> BinaryWriter<'a> {
             legacy_pre_v73_world: false,
             legacy_pre_v74_world: false,
             legacy_pre_v75_world: false,
+            tuple_fixture_schema: None,
         }
     }
 
@@ -92,6 +94,7 @@ impl<'a> BinaryWriter<'a> {
             legacy_pre_v73_world: false,
             legacy_pre_v74_world: false,
             legacy_pre_v75_world: false,
+            tuple_fixture_schema: None,
         }
     }
 
@@ -111,6 +114,7 @@ impl<'a> BinaryWriter<'a> {
             legacy_pre_v73_world: false,
             legacy_pre_v74_world: false,
             legacy_pre_v75_world: false,
+            tuple_fixture_schema: None,
         }
     }
 
@@ -132,6 +136,7 @@ impl<'a> BinaryWriter<'a> {
             legacy_pre_v73_world: false,
             legacy_pre_v74_world: false,
             legacy_pre_v75_world: false,
+            tuple_fixture_schema: None,
         }
     }
 
@@ -152,6 +157,7 @@ impl<'a> BinaryWriter<'a> {
             legacy_pre_v73_world: false,
             legacy_pre_v74_world: false,
             legacy_pre_v75_world: false,
+            tuple_fixture_schema: None,
         }
     }
 
@@ -176,6 +182,7 @@ impl<'a> BinaryWriter<'a> {
             legacy_pre_v73_world: false,
             legacy_pre_v74_world: false,
             legacy_pre_v75_world: false,
+            tuple_fixture_schema: None,
         }
     }
 

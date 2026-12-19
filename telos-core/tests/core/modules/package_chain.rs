@@ -2750,9 +2750,9 @@ let first = staticAt<0>(row)
 let last = staticAt<-1>(row)
 let missing = staticAt<100>(row)
 System.print(first == Some(42) and last == Some(true) and missing == Option<Never>::None)
-System.print(TypeDescriptor(of: first) == TypeDescriptor.reflect<Option<Int>>() and
-  TypeDescriptor(of: last) == TypeDescriptor.reflect<Option<Bool>>() and
-  TypeDescriptor(of: missing) == TypeDescriptor.reflect<Option<Never>>())
+System.print(TypeDescriptor(of: first) == TypeDescriptor(of: Option<Int>::Some(0)) and
+  TypeDescriptor(of: last) == TypeDescriptor(of: Option<Bool>::Some(false)) and
+  TypeDescriptor(of: missing) == TypeDescriptor(of: Option<Never>::None))
 "#),
     ]);
     let built = build_full_package_telosc(&project, &universe, &[], &limits).expect("publish static generic module calls");
@@ -2952,6 +2952,12 @@ fn stable_tuple_v46_scalar_arguments_survive_source_free_package() {
         ("main.telos", r#"
 from universe.reflect.type_descriptor import TypeDescriptor
 
+fn positional<*Ts>(*values: *Ts) -> Tuple<*Ts> = values
+fn labeled<**Ls>(**values: **Ls) -> Tuple<**Ls> = values
+let pos = positional(1, true)
+let lab = labeled(name: #n, ready: true)
+System.print(TypeDescriptor(of: pos) == TypeDescriptor.reflect<(Int, Bool)>())
+System.print(TypeDescriptor(of: lab) == TypeDescriptor.reflect<(name: Symbol, ready: Bool)>())
 class Capture {
     capture(_ head: Int, ***tail: Any) -> (***: Any) = tail
     probe(_ flag: Bool, _ spare: Bool) -> (***: Any) = self.capture(0, ready: flag, trace: true)
@@ -2973,29 +2979,44 @@ System.print(TypeDescriptor(of: cached) == TypeDescriptor.reflect<(ready: Bool, 
     assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V46);
     let sites = image.prototypes.iter().flat_map(|prototype| prototype.send_sites.iter())
         .filter_map(|site| site.actual_scalar_arguments.as_ref()).collect::<Vec<_>>();
-    assert_eq!(sites.len(), 2, "direct literal and immutable parameter rest witnesses: {:?}", image.prototypes.iter().map(|p| (&p.owner, p.send_sites.iter().filter(|s| s.actual_scalar_arguments.is_some()).count())).collect::<Vec<_>>());
-    assert!(sites.iter().all(|row| row.contributions.len() == 3
+    let (generic, ordinary): (Vec<_>, Vec<_>) = sites.into_iter().partition(|row| row.contributions.len() == 2);
+    assert_eq!(generic.len(), 2, "both solved generic lanes require checked operands");
+    assert!(generic.iter().all(|row| row.contributions.iter().all(|slot| slot.recipe.is_some())));
+    assert_eq!(ordinary.len(), 2, "direct literal and immutable parameter rest witnesses: {:?}", image.prototypes.iter().map(|p| (&p.owner, p.send_sites.iter().filter(|s| s.actual_scalar_arguments.is_some()).count())).collect::<Vec<_>>());
+    assert!(ordinary.iter().all(|row| row.contributions.len() == 3
         && row.contributions[1].label.as_deref() == Some("ready")
         && row.contributions.iter().all(|slot| slot.recipe.is_some())));
     std::fs::remove_dir_all(project.join("src")).unwrap();
 
     // Mutations remain structurally valid: rebuild the enclosing container
     // and its digests so rejection exercises the core proof boundary.
-    for mutation in 0..3 {
+    for mutation in 0..4 {
         let mut hostile = image.clone();
-        let body = hostile.prototypes.iter_mut().find(|p| matches!(p.owner, telos_compiler_artifact::executable::prototype::PrototypeOwnerV1::Callable { .. })
-            && p.send_sites.iter().any(|s| s.actual_scalar_arguments.is_some())
-            && p.code.iter().any(|op| matches!(op, I::GetLocal { operand0: 1 }))).expect("parameter-producing callable");
-        let site = body.send_sites.iter_mut().find(|s| s.actual_scalar_arguments.is_some()).unwrap();
-        let row = site.actual_scalar_arguments.as_mut().unwrap();
-        match mutation {
-            0 => row.contributions[1].recipe = row.contributions[0].recipe,
-            1 => row.expression = u32::MAX,
-            2 => {
-                let op = body.code.iter_mut().find(|op| matches!(op, I::GetLocal { operand0: 1 })).unwrap();
-                *op = I::GetLocal { operand0: 2 };
+        if mutation == 3 {
+            let body = hostile.prototypes.iter_mut().find(|p| p.send_sites.iter().any(|s|
+                s.actual_scalar_arguments.as_ref().is_some_and(|row| row.contributions.len() == 2))).unwrap();
+            let mut ips = body.send_sites.iter().filter(|s| s.actual_scalar_arguments.as_ref()
+                .is_some_and(|row| row.contributions.len() == 2)).map(|s| s.instruction as usize);
+            let (first, second) = (ips.next().unwrap(), ips.next().unwrap());
+            let I::InvokeSpecialized { operand2: foreign, .. } = body.code[second] else { panic!("missing labeled specialization") };
+            let I::InvokeSpecialized { operand2, .. } = &mut body.code[first] else { panic!("missing positional specialization") };
+            assert_ne!(*operand2, foreign);
+            *operand2 = foreign;
+        } else {
+            let body = hostile.prototypes.iter_mut().find(|p| matches!(p.owner, telos_compiler_artifact::executable::prototype::PrototypeOwnerV1::Callable { .. })
+                && p.send_sites.iter().any(|s| s.actual_scalar_arguments.is_some())
+                && p.code.iter().any(|op| matches!(op, I::GetLocal { operand0: 1 }))).expect("parameter-producing callable");
+            let site = body.send_sites.iter_mut().find(|s| s.actual_scalar_arguments.is_some()).unwrap();
+            let row = site.actual_scalar_arguments.as_mut().unwrap();
+            match mutation {
+                0 => row.contributions[1].recipe = row.contributions[0].recipe,
+                1 => row.expression = u32::MAX,
+                2 => {
+                    let op = body.code.iter_mut().find(|op| matches!(op, I::GetLocal { operand0: 1 })).unwrap();
+                    *op = I::GetLocal { operand0: 2 };
+                }
+                _ => unreachable!(),
             }
-            _ => unreachable!(),
         }
         let payload = hostile.encode().expect("structurally valid hostile image");
         let mut header = container.header().clone();
@@ -3020,7 +3041,7 @@ System.print(TypeDescriptor(of: cached) == TypeDescriptor.reflect<(ready: Bool, 
         let captured = output.handle();
         vm.set_output(Box::new(output));
         loaded.install_into(&mut vm).expect("execute V46 package");
-        assert_eq!(captured.bytes(), b"true\ntrue\ntrue\n", "runtime type identity in {mode:?}");
+        assert_eq!(captured.bytes(), b"true\ntrue\ntrue\ntrue\ntrue\n", "runtime type identity in {mode:?}");
     }
 }
 
@@ -5427,8 +5448,7 @@ Probe.run()
         );
     }
     {
-        let mut downgraded = world_bytes.to_vec();
-        downgraded[..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V67.to_le_bytes());
+        let downgraded = world.encode_for_legacy_schema_fixture(SEMANTIC_WORLD_SCHEMA_V67).unwrap();
         let err = SemanticWorldV4::decode(&downgraded, &limits).expect_err("V67 world carrying RangeSlice admitted");
         assert!(
             format!("{err:?}").contains("RangeSlice Tuple observations require semantic world schema V68"),
@@ -5733,5 +5753,123 @@ if not ok {
     assert_eq!(
         vm_last.runtime_counters.tuple.metadata_element_reifications, 1,
         "P11: descriptorLast must reify only the single selected metadata element"
+    );
+}
+
+#[test]
+fn stable_tuple_match_scratch_provenance_rejects_forged_and_unwritten_paths() {
+    use super::modules_package_chain_support::with_edited_executable;
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
+
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(
+        &scratch.path().join("packages"),
+        "match_scratch_provenance",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
+fn pick(_ opt: Option<Int>, _ idx: Int) -> String {
+  let pair = match opt {
+    Some(_) => (1, "a")
+    None => (2, "b")
+  }
+  let _ = pair.at(idx)
+  return pair[1]
+}
+System.print(pick(Some(1), 1))
+System.print(pick(None, 1))
+"#,
+            ),
+        ],
+    );
+    let built = build_full_package_telosc(&project, &universe, &[], &limits).expect("build match scratch provenance package");
+    std::fs::remove_dir_all(project.join("src")).unwrap();
+
+    // Baseline: unmutated artifact must pass validation and execute cleanly.
+    let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits).expect("admit valid match scratch provenance");
+    let mut vm = universe.new_vm().unwrap();
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute valid match scratch provenance");
+    assert_eq!(captured.bytes(), b"a\nb\n");
+
+    // Hostile Mutation A: forge an out-of-match span on a write into the match scratch slot.
+    let mut forged_write_mutated = false;
+    let forged_bytes = with_edited_executable(&built.bytes, &limits, |image| {
+        for proto in &mut image.prototypes {
+            let Some(scratch_slot) = proto.code.iter().enumerate().find_map(|(reserve_ip, inst)| match inst {
+                I::ReserveScratchLocal { operand0 }
+                    if !matches!(proto.code.get(reserve_ip + 1), Some(I::SetLocal { operand0: s }) if s == operand0)
+                        && proto.code.iter().filter(|op| matches!(op, I::SetLocal { operand0: s } if s == operand0)).count() >= 2 =>
+                {
+                    Some(*operand0)
+                }
+                _ => None,
+            }) else {
+                continue;
+            };
+            if !proto.send_sites.iter().any(|site| site.tuple_at.is_some()) {
+                continue;
+            }
+            for (ip, inst) in proto.code.iter().enumerate() {
+                if matches!(inst, I::SetLocal { operand0 } if *operand0 == scratch_slot) {
+                    if let Some(span) = proto.spans.get_mut(ip) {
+                        span.start = 0;
+                        span.end = 1;
+                        forged_write_mutated = true;
+                        break;
+                    }
+                }
+            }
+        }
+    });
+    assert!(forged_write_mutated, "test must locate and mutate a match scratch SetLocal span");
+    let forged_err = load_package_telosc_from_bytes(&forged_bytes, &universe, &[], &limits)
+        .err()
+        .expect("validator must reject forged out-of-match write into match scratch slot");
+    assert!(
+        format!("{forged_err:?}").contains("mandatory Tuple at") || format!("{forged_err:?}").contains("disagrees with checked producers"),
+        "unexpected forged-write error: {forged_err:?}"
+    );
+
+    // Hostile Mutation B: drop all writes to the match scratch slot so GetLocal reads an unwritten path.
+    let mut unwritten_mutated = false;
+    let unwritten_bytes = with_edited_executable(&built.bytes, &limits, |image| {
+        for proto in &mut image.prototypes {
+            let Some(scratch_slot) = proto.code.iter().enumerate().find_map(|(reserve_ip, inst)| match inst {
+                I::ReserveScratchLocal { operand0 }
+                    if !matches!(proto.code.get(reserve_ip + 1), Some(I::SetLocal { operand0: s }) if s == operand0)
+                        && proto.code.iter().filter(|op| matches!(op, I::SetLocal { operand0: s } if s == operand0)).count() >= 2 =>
+                {
+                    Some(*operand0)
+                }
+                _ => None,
+            }) else {
+                continue;
+            };
+            if !proto.send_sites.iter().any(|site| site.tuple_at.is_some()) {
+                continue;
+            }
+            for inst in &mut proto.code {
+                if matches!(inst, I::SetLocal { operand0 } if *operand0 == scratch_slot) {
+                    *inst = I::SetLocal { operand0: scratch_slot - 1 };
+                    unwritten_mutated = true;
+                }
+            }
+        }
+    });
+    assert!(unwritten_mutated, "test must locate and drop match scratch SetLocal writes");
+    let unwritten_err = load_package_telosc_from_bytes(&unwritten_bytes, &universe, &[], &limits)
+        .err()
+        .expect("validator must reject unwritten match scratch slot reaching TupleAt");
+    assert!(
+        format!("{unwritten_err:?}").contains("mandatory Tuple at") || format!("{unwritten_err:?}").contains("disagrees with checked producers"),
+        "unexpected unwritten-path error: {unwritten_err:?}"
     );
 }
