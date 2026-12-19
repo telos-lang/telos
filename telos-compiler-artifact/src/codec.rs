@@ -32,6 +32,7 @@ pub struct BinaryWriter<'a> {
     pub(crate) legacy_pre_v70_world: bool,
     pub(crate) legacy_pre_v73_world: bool,
     pub(crate) legacy_pre_v74_world: bool,
+    pub(crate) legacy_pre_v75_world: bool,
 }
 
 impl std::fmt::Debug for BinaryWriter<'_> {
@@ -69,6 +70,7 @@ impl<'a> BinaryWriter<'a> {
             legacy_pre_v70_world: false,
             legacy_pre_v73_world: false,
             legacy_pre_v74_world: false,
+            legacy_pre_v75_world: false,
         }
     }
 
@@ -89,6 +91,7 @@ impl<'a> BinaryWriter<'a> {
             legacy_pre_v70_world: false,
             legacy_pre_v73_world: false,
             legacy_pre_v74_world: false,
+            legacy_pre_v75_world: false,
         }
     }
 
@@ -107,6 +110,7 @@ impl<'a> BinaryWriter<'a> {
             legacy_pre_v70_world: false,
             legacy_pre_v73_world: false,
             legacy_pre_v74_world: false,
+            legacy_pre_v75_world: false,
         }
     }
 
@@ -127,6 +131,7 @@ impl<'a> BinaryWriter<'a> {
             legacy_pre_v70_world: false,
             legacy_pre_v73_world: false,
             legacy_pre_v74_world: false,
+            legacy_pre_v75_world: false,
         }
     }
 
@@ -146,6 +151,7 @@ impl<'a> BinaryWriter<'a> {
             legacy_pre_v70_world: false,
             legacy_pre_v73_world: false,
             legacy_pre_v74_world: false,
+            legacy_pre_v75_world: false,
         }
     }
 
@@ -169,6 +175,7 @@ impl<'a> BinaryWriter<'a> {
             legacy_pre_v70_world: false,
             legacy_pre_v73_world: false,
             legacy_pre_v74_world: false,
+            legacy_pre_v75_world: false,
         }
     }
 

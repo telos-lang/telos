@@ -2745,6 +2745,9 @@ pub(crate) fn import_callable_expression_dispatch_authority(
                     PortableTraitDispatch::AbstractRequirement { requirement } => crate::trait_dispatch::TraitDispatchSite::AbstractRequirement {
                         requirement: import_callable_requirement_identity_with_allocation_budget(requirement, importer.allocations)?,
                     },
+                    PortableTraitDispatch::HeaderAssumed { .. } => {
+                        import_callable_trait_dispatch_site(site, &record.conformance_evidence, &mut importer)?
+                    }
                     PortableTraitDispatch::Assumed {
                         conformance,
                         requirement,
@@ -5833,6 +5836,20 @@ fn import_callable_trait_dispatch_site(
         Portable::AbstractRequirement { requirement } => crate::trait_dispatch::TraitDispatchSite::AbstractRequirement {
             requirement: import_callable_requirement_identity_with_allocation_budget(requirement, importer.allocations)?,
         },
+        Portable::HeaderAssumed { ordinal, source, instantiated, requirement, signature } => {
+            use crate::generic_evidence::{HeaderConformanceCoordinate, HeaderWitnessCoordinate};
+            crate::trait_dispatch::TraitDispatchSite::HeaderAssumed {
+                coordinate: HeaderWitnessCoordinate {
+                    header: HeaderConformanceCoordinate {
+                        source: import_generic_conformance_key_with_allocation_budget(source, importer.relocation, importer.allocations)?,
+                        constraint_index: ordinal.0 as usize,
+                        instantiated: import_generic_conformance_key_with_allocation_budget(instantiated, importer.relocation, importer.allocations)?,
+                    },
+                    requirement: import_callable_requirement_identity_with_allocation_budget(requirement, importer.allocations)?,
+                },
+                signature: import_callable_signature(signature, importer.relocation, importer.store, importer.allocations)?,
+            }
+        }
         Portable::Assumed {
             conformance,
             requirement,

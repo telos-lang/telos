@@ -413,6 +413,7 @@ pub struct HeaderWitnessEntry {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum HeaderWitnessEntrySource {
     Exact(MaterializedHeaderWitness),
+    Evidenced(MaterializedEvidencedHeaderWitness),
     Forwarded {
         caller_coordinate: HeaderWitnessCoordinate,
         caller_slot: u16,
@@ -452,6 +453,21 @@ pub struct MaterializedHeaderWitness {
     pub slot: u16,
     pub source: Arc<ConformanceEvidence>,
     pub prerequisite: Arc<ConformanceEvidence>,
+    pub requirement: TraitRequirementId,
+    pub selection: crate::impls::RequirementSelectionTemplate,
+}
+
+/// Header witness materialized from a checked derived source conformance.
+///
+/// The source proof is retained independently from the prerequisite proof so
+/// executable lowering can preserve both the source authority and the selected
+/// requirement identity. This is still an in-memory semantic product; portable
+/// encoding remains a later admission boundary.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MaterializedEvidencedHeaderWitness {
+    pub slot: u16,
+    pub source: GenericConformanceEvidence,
+    pub prerequisite: GenericConformanceEvidence,
     pub requirement: TraitRequirementId,
     pub selection: crate::impls::RequirementSelectionTemplate,
 }
@@ -1017,6 +1033,36 @@ impl GenericEvidenceEnvironment {
         budget: &mut QueryBudget,
         cancellation: &CancellationToken,
     ) -> Result<HeaderWitnessEntryPlan, HeaderWitnessMaterializationError> {
+        self.plan_header_witness_entry_with_source_evidence(
+            caller,
+            substitution,
+            &BTreeMap::new(),
+            snapshot,
+            store,
+            budget,
+            cancellation,
+        )
+    }
+
+    /// Build the one-hop suffix using the exact conformance evidence already
+    /// discharged for the callee's direct generic bounds at this call site.
+    ///
+    /// Supplied evidence is keyed by the specialized callee conformance. It
+    /// cannot replace lexical forwarding: a direct caller header coordinate
+    /// remains the preferred transport authority. It is consulted only when
+    /// the source is not directly forwardable, allowing open derived sources
+    /// to retain the proof selected by call checking instead of being
+    /// re-proved as an unrelated closed conformance.
+    pub fn plan_header_witness_entry_with_source_evidence(
+        &self,
+        caller: &GenericEvidenceEnvironment,
+        substitution: &TypeSubstitution,
+        source_evidence: &BTreeMap<GenericConformanceKey, GenericConformanceEvidence>,
+        snapshot: &crate::SemanticSnapshot,
+        store: &mut TypeStore,
+        budget: &mut QueryBudget,
+        cancellation: &CancellationToken,
+    ) -> Result<HeaderWitnessEntryPlan, HeaderWitnessMaterializationError> {
         use HeaderWitnessMaterializationError as E;
         let layout = self.plan_header_witness_layout(store, &snapshot.trait_surfaces, budget, cancellation)?;
         let mut entries = Vec::with_capacity(layout.slots().len());
@@ -1039,6 +1085,17 @@ impl GenericEvidenceEnvironment {
                     caller_coordinate: specialized,
                     caller_slot,
                 }
+            } else if let Some(evidence) = source_evidence.get(&specialized.header.source) {
+                HeaderWitnessEntrySource::Evidenced(Self::materialize_planned_evidenced_header_witness(
+                    &specialized,
+                    *slot,
+                    evidence,
+                    caller,
+                    snapshot,
+                    store,
+                    budget,
+                    cancellation,
+                )?)
             } else {
                 HeaderWitnessEntrySource::Exact(Self::materialize_planned_exact_header_witness(
                     &specialized, *slot, snapshot, store, budget, cancellation,
@@ -1049,6 +1106,174 @@ impl GenericEvidenceEnvironment {
         crate::types::outcome::DiscoveryControl::new(budget, cancellation).poll()
             .map_err(|stop| E::Layout(stop.into()))?;
         Ok(HeaderWitnessEntryPlan { layout, entries: entries.into_boxed_slice() })
+    }
+
+    fn materialize_planned_evidenced_header_witness(
+        coordinate: &HeaderWitnessCoordinate,
+        slot: u16,
+        source_evidence: &GenericConformanceEvidence,
+        caller: &GenericEvidenceEnvironment,
+        snapshot: &crate::SemanticSnapshot,
+        store: &mut TypeStore,
+        budget: &mut QueryBudget,
+        cancellation: &CancellationToken,
+    ) -> Result<MaterializedEvidencedHeaderWitness, HeaderWitnessMaterializationError> {
+        use HeaderWitnessMaterializationError as E;
+        use crate::impls::RequirementSelectionTemplate;
+        use crate::types::outcome::DiscoveryControl;
+
+        if source_evidence.key() != coordinate.header.source {
+            return Err(E::SourceMismatch);
+        }
+        let exact_source = match source_evidence {
+            GenericConformanceEvidence::Exact(exact) => exact.clone(),
+            GenericConformanceEvidence::Derived(derived) => {
+                derived.exact_source().cloned().ok_or(E::UnsupportedSourceEvidence)?
+            }
+            GenericConformanceEvidence::Assumed(_) | GenericConformanceEvidence::CompilerDerived(_) => {
+                return Err(E::UnsupportedSourceEvidence);
+            }
+        };
+        let source_key = &coordinate.header.source;
+        let TypeTerm::Canonical(source_ty) = source_key.subject else {
+            return Err(E::UnresolvedSource);
+        };
+        if exact_source.conformance_key() != *source_key {
+            return Err(E::SourceMismatch);
+        }
+
+        let signature = snapshot
+            .trait_surfaces
+            .get(&source_key.trait_ref.declaration)
+            .and_then(|surface| surface.generic_signature.as_ref())
+            .ok_or(E::HeaderContractMismatch)?;
+        if signature.constraints.len() != exact_source.trait_header_contract.len() {
+            return Err(E::HeaderContractMismatch);
+        }
+
+        let mut control = DiscoveryControl::new(budget, cancellation);
+        for _ in signature.constraints.iter() {
+            control.step().map_err(|stop| E::Layout(stop.into()))?;
+        }
+        let concrete_header = crate::traits::instantiate_trait_generic_contract(
+            store,
+            signature,
+            source_ty,
+            &source_key.trait_ref,
+        );
+        let index = coordinate.header.constraint_index;
+        let implied_constraint = GenericConstraint::Conforms {
+            subject: coordinate.header.instantiated.subject.clone(),
+            trait_ref: coordinate.header.instantiated.trait_ref.clone(),
+        };
+        if concrete_header.get(index) != Some(&implied_constraint) {
+            return Err(E::HeaderContractMismatch);
+        }
+
+        let normalized = {
+            let mut normalization = crate::types::ProjectionNormalizationContext::new(
+                crate::types::ProjectionNormalizationMode::Exact {
+                    conformance_index: &snapshot.conformance_index,
+                    witness_plans: &snapshot.conformance_witness_plans,
+                    trait_surfaces: &snapshot.trait_surfaces,
+                    derived_rules: None,
+                    declarations: &snapshot.declarations,
+                    hierarchy: snapshot.hierarchy.as_ref(),
+                },
+                budget,
+                cancellation,
+            )
+            .with_current_exact_evidence(source_ty, &source_key.trait_ref, &exact_source.associated_types);
+            crate::impls::normalize_exact_trait_contract_constraint(
+                store,
+                implied_constraint,
+                &mut normalization,
+            )
+            .map_err(E::Normalization)?
+        };
+        if exact_source.trait_header_contract.get(index) != Some(&normalized) {
+            return Err(E::HeaderContractMismatch);
+        }
+        let GenericConstraint::Conforms { subject, trait_ref } = normalized else {
+            return Err(E::HeaderContractMismatch);
+        };
+        let proof_key = GenericConformanceKey::new(subject, trait_ref);
+        let prerequisite = {
+            let mut context = ConformanceProofContext::new(
+                Some(caller),
+                Some(&snapshot.conformance_index),
+                Some(&snapshot.conformance_witness_plans),
+                Some(&snapshot.trait_surfaces),
+                Some(&snapshot.declarations),
+                Some(snapshot.hierarchy.as_ref()),
+                Some(store),
+            )
+            .with_derived_rules(Some(&snapshot.derived_conformance_rules))
+            .with_budget_and_cancellation(std::mem::take(budget), cancellation.clone());
+            let proof = prove_conformance_with_context(&proof_key, &mut context);
+            *budget = context.budget;
+            match proof {
+                GenericConformanceProof::Proven(evidence) if evidence.key() == proof_key => evidence,
+                GenericConformanceProof::Proven(_) => return Err(E::SourceMismatch),
+                terminal => return Err(E::SourceProof(terminal)),
+            }
+        };
+
+        // A prerequisite whose own header contains executable conformances
+        // needs a recursively transported suffix. Keep this first A2 lane
+        // fail-closed until recursive entry composition is represented.
+        let prerequisite_header = match &prerequisite {
+            GenericConformanceEvidence::Exact(exact) => Some(exact.trait_header_contract.as_ref()),
+            GenericConformanceEvidence::Derived(derived) => {
+                derived.exact_source().map(|exact| exact.trait_header_contract.as_ref())
+            }
+            GenericConformanceEvidence::Assumed(_) | GenericConformanceEvidence::CompilerDerived(_) => None,
+        }
+        .ok_or(E::UnsupportedPrerequisiteEvidence)?;
+        if prerequisite_header
+            .iter()
+            .any(|constraint| matches!(constraint, GenericConstraint::Conforms { .. }))
+        {
+            return Err(E::UnsupportedPrerequisiteEvidence);
+        }
+
+        let requirement = &coordinate.requirement;
+        if requirement.owner != proof_key.trait_ref.declaration
+            || !snapshot
+                .trait_surfaces
+                .get(&requirement.owner)
+                .is_some_and(|surface| surface.get(requirement).is_some())
+        {
+            return Err(E::MissingRequirement);
+        }
+        let selection = match &prerequisite {
+            GenericConformanceEvidence::Exact(exact) => exact.requirements.get(requirement),
+            GenericConformanceEvidence::Derived(derived) => derived.requirements().get(requirement),
+            GenericConformanceEvidence::Assumed(_) | GenericConformanceEvidence::CompilerDerived(_) => None,
+        }
+        .ok_or(E::MissingRequirement)?;
+        if !matches!(
+            selection,
+            RequirementSelectionTemplate::ConformanceCallable { .. }
+                | RequirementSelectionTemplate::TraitDefault { .. }
+                | RequirementSelectionTemplate::InherentCallable {
+                    conditional_impl: None,
+                    applicability: None,
+                    ..
+                }
+        ) {
+            return Err(E::UnsupportedRequirementSelection);
+        }
+        DiscoveryControl::new(budget, cancellation)
+            .poll()
+            .map_err(|stop| E::Layout(stop.into()))?;
+        Ok(MaterializedEvidencedHeaderWitness {
+            slot,
+            source: source_evidence.clone(),
+            selection: selection.clone(),
+            prerequisite,
+            requirement: requirement.clone(),
+        })
     }
 
     // Only callers that rebuilt the canonical layout may enter this path.
@@ -1164,6 +1389,7 @@ impl GenericEvidenceEnvironment {
         }
         let selection = prerequisite.requirements.get(requirement).ok_or(E::MissingRequirement)?;
         if !matches!(selection, RequirementSelectionTemplate::ConformanceCallable { .. }
+            | RequirementSelectionTemplate::TraitDefault { .. }
             | RequirementSelectionTemplate::InherentCallable { conditional_impl: None, applicability: None, .. })
         {
             return Err(E::UnsupportedRequirementSelection);
@@ -1628,6 +1854,19 @@ fn specialize_header_coordinate(
             ControlledSubstitutionError::Stopped(stop) => E::Layout(stop.into()),
         })?;
         let GenericConstraint::Conforms { subject, trait_ref } = specialized else { unreachable!() };
+        // Call specialization represents an owner-relative `Self` argument
+        // as the canonical TypeStore node, while lexical trait-default
+        // authority represents the same subject as `TypeTerm::SelfType`.
+        // Header forwarding authenticates complete coordinates, so normalize
+        // only this lossless representation boundary before coordinate
+        // comparison. This is identity normalization, not an equality proof.
+        let subject = match subject {
+            TypeTerm::Canonical(ty) => match store.get(ty) {
+                crate::types::store::TypeData::SelfType(term) => TypeTerm::SelfType(term.clone()),
+                _ => TypeTerm::Canonical(ty),
+            },
+            other => other,
+        };
         Ok::<_, E>(GenericConformanceKey::new(subject, trait_ref))
     };
     Ok(HeaderWitnessCoordinate {

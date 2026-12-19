@@ -439,6 +439,15 @@ impl CallProofProjection<'_> {
             .map(|member| member.requirement.selector.clone())
             .unwrap_or_else(|| key.requirement.selector.clone());
 
+        // Default bodies use receiver dispatch rather than the selected impl's
+        // generic environment, including when reached through a header suffix.
+        if matches!(selection, RequirementSelectionTemplate::TraitDefault { .. }) {
+            return Ok(RuntimeConformanceSlotRecipe::Selection {
+                callable,
+                selector,
+                nested_slots: Box::new([]),
+            });
+        }
         if is_nested {
             match selection {
                 RequirementSelectionTemplate::ConditionalInherent { .. } | RequirementSelectionTemplate::InherentCallable { conditional_impl: Some(_), .. } => {
@@ -3759,6 +3768,264 @@ impl ProgramCompiler {
                 }
             }
         }
+        let mut conditional_call_keys = BTreeSet::<(ModuleId, CallEnvironmentSite, telos_semantic::identity::CallableId)>::new();
+        // Keys of bilateral alternate orientations. Their recipes are keyed by
+        // callable only, so they never replace the selected site recipe.
+        let mut alternate_call_keys = BTreeSet::<(ModuleId, CallEnvironmentSite, telos_semantic::identity::CallableId)>::new();
+        // Header proofs can introduce impl bindings absent from the direct
+        // call proofs. Plan once in the metadata arena before freezing roots.
+        let mut planned_calls = Vec::new();
+        for (callable, analysis) in analyzed.semantic.executable_analyses() {
+            if !analyzed.runtime_modules.contains(callable.owner.module()) {
+                continue;
+            }
+            let caller_callable = callable;
+            let caller_evidence = callable_generic_evidence(&analyzed.semantic, caller_callable)?;
+
+            let mut calls = Vec::new();
+            let mut conditional_applications = Vec::new();
+            for expression in analysis.expressions.values() {
+                let call_site = CallEnvironmentSite::for_expression(expression);
+                let mut capabilities = Vec::new();
+                if let Some(capability) = expression.conditional_capability.as_ref() {
+                    capabilities.push(capability);
+                }
+                for (reference_id, resolution) in analysis.callable_reference_resolutions.iter() {
+                    if analysis
+                        .expressions
+                        .get(reference_id)
+                        .is_none_or(|reference| reference.range != expression.range)
+                    {
+                        continue;
+                    }
+                    if let telos_semantic::checker::associated::CallableReferenceResolutionKind::BoundFamily { members, .. }
+                    | telos_semantic::checker::associated::CallableReferenceResolutionKind::UnboundFamily { members, .. } = &resolution.kind
+                    {
+                        for capability in members.iter().filter_map(|member| member.conditional_capability.as_ref()) {
+                            if !capabilities
+                                .iter()
+                                .any(|existing: &&telos_semantic::dispatch::ConditionalSelectedCallCapability| existing.selection == capability.selection)
+                            {
+                                capabilities.push(capability);
+                            }
+                        }
+                    }
+                }
+                let specialization = expression.call_specialization.as_ref();
+                if capabilities.is_empty() {
+                    if specialization.is_some() {
+                        conditional_applications.push((expression, specialization, None));
+                    }
+                } else {
+                    for capability in capabilities {
+                        conditional_call_keys.insert((callable.owner.module().clone(), call_site, capability.selection.callable.clone()));
+                        conditional_applications.push((expression, specialization, Some(capability)));
+                    }
+                }
+                // The alternate bilateral orientation never shares the
+                // selected orientation's call specialization.
+                if let Some(capability) = expression.alternate_conditional_capability.as_ref() {
+                    conditional_call_keys.insert((callable.owner.module().clone(), call_site, capability.selection.callable.clone()));
+                    alternate_call_keys.insert((callable.owner.module().clone(), call_site, capability.selection.callable.clone()));
+                    conditional_applications.push((expression, None, Some(capability)));
+                }
+            }
+            for (expression, specialization, capability) in conditional_applications {
+                let call_site = CallEnvironmentSite::for_expression(expression);
+                let callee = specialization
+                    .map(|specialization| call_environment_target(analysis, expression.range, specialization))
+                    .or_else(|| capability.map(|capability| &capability.selection.callable))
+                    .expect("a specialization or conditional capability was checked above");
+                let is_trait_requirement_call = capability.is_none()
+                    && (matches!(
+                        expression.trait_dispatch.as_ref(),
+                        Some(
+                            telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(_)
+                                | telos_semantic::trait_dispatch::TraitDispatchSite::HeaderAssumed { .. }
+                                | telos_semantic::trait_dispatch::TraitDispatchSite::AbstractRequirement { .. }
+                        )
+                    ) || (analysis.family_applications.contains_key(&expression.id)
+                        && callee
+                            .try_declaration_owner()
+                            .is_some_and(|owner| analyzed.semantic.trait_surfaces.get(owner).is_some())));
+                let callee_evidence = if is_trait_requirement_call {
+                    callable_method_generic_evidence(&analyzed.semantic, callee)?
+                } else {
+                    callable_generic_evidence(&analyzed.semantic, callee)?
+                };
+                if let Some(capability) = capability {
+                    let provenance = capability.applicability.conformance_provenance.as_deref().ok_or_else(|| {
+                        ProgramCompileError::GenericEvidenceLayout(format!(
+                            "selected conditional impl {:?} has no published proof provenance",
+                            capability.selection.impl_id
+                        ))
+                    })?;
+                    let impl_domain = inherent_impl_domain_for_callable(&analyzed.semantic, callee, Some(&capability.selection.impl_id)).ok_or_else(|| {
+                        ProgramCompileError::GenericEvidenceLayout(format!(
+                            "selected conditional impl {:?} does not match the source impl of callable {:?}",
+                            capability.selection.impl_id, callee
+                        ))
+                    })?;
+                    let signature_obligations = impl_domain
+                        .constraints
+                        .iter()
+                        .filter(|constraint| matches!(constraint, telos_semantic::types::parameter::GenericConstraint::Conforms { .. }))
+                        .count();
+                    if signature_obligations != provenance.len() {
+                        return Err(ProgramCompileError::GenericEvidenceLayout(format!(
+                            "selected conditional impl {:?} publishes {} proof sources for {} conformance slots",
+                            capability.selection.impl_id,
+                            provenance.len(),
+                            signature_obligations
+                        )));
+                    }
+                }
+                let mut callee_instantiation = telos_semantic::types::instantiation::GenericInstantiation::default();
+                if let Some(specialization) = specialization {
+                    for &(parameter, argument) in specialization.bindings.iter() {
+                        bind_static_argument(
+                            &analyzed.semantic.store,
+                            &mut callee_instantiation,
+                            parameter,
+                            argument,
+                            &specialization.callable,
+                        )?;
+                    }
+                }
+                if let Some(capability) = capability {
+                    for (&parameter, &ty) in &capability.applicability.bindings {
+                        callee_instantiation.bind_type(parameter, ty);
+                    }
+                }
+                // An evidenced trait selection instantiates the selected impl's
+                // own parameters; method-level specialization binds only the
+                // callable's generics.
+                if let Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection)) = expression.trait_dispatch.as_ref()
+                    && let telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(derived) = &selection.evidence
+                {
+                    for (&parameter, &ty) in derived.impl_bindings.bindings().iter() {
+                        if callee_instantiation.argument(parameter).is_none() {
+                            callee_instantiation.bind_type(parameter, ty);
+                        }
+                    }
+                }
+                if let Some(covering) = analyzed
+                    .semantic
+                    .callable_definitions
+                    .get(callee)
+                    .and_then(|definition| definition.inherent_body_context.as_ref())
+                    .and_then(|context| context.covering.as_ref())
+                {
+                    for (&impl_parameter, &declaration_parameter) in &covering.impl_to_decl {
+                        match (
+                            callee_instantiation.argument(impl_parameter),
+                            callee_instantiation.argument(declaration_parameter),
+                        ) {
+                            (Some(impl_argument), Some(declaration_argument)) if impl_argument != declaration_argument => {
+                                return Err(ProgramCompileError::GenericEvidenceLayout(format!(
+                                    "conflicting covering-impl evidence bindings for {impl_parameter:?} and {declaration_parameter:?} at {callee:?}"
+                                )));
+                            }
+                            (Some(argument), None) => {
+                                bind_static_argument(&analyzed.semantic.store, &mut callee_instantiation, declaration_parameter, argument, callee)?;
+                            }
+                            (None, Some(argument)) => {
+                                bind_static_argument(&analyzed.semantic.store, &mut callee_instantiation, impl_parameter, argument, callee)?;
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                // A receiver specialization substitutes the callee owner's
+                // class parameters into the checked signature before the
+                // where clauses are discharged, so the published binding keys
+                // already name them concretely while the call specialization
+                // binds only the callable's own generics. Recover each unbound
+                // owner parameter from the unique binding key its slot
+                // pattern matches.
+                bind_receiver_owner_parameters_from_bindings(
+                    &mut forward_type_store,
+                    &mut callee_instantiation,
+                    callee,
+                    callee_evidence.layout().slots.iter().map(|(slot_key, _)| slot_key),
+                    specialization.into_iter().flat_map(|specialization| specialization.conformances.iter()),
+                )?;
+                // Header-implied witnesses are an authenticated suffix after
+                // the canonical direct evidence prefix. The semantic planner
+                // owns coordinate matching, exact proof materialization and
+                // caller-slot authentication; executable lowering only
+                // projects that completed plan into the existing dense runtime
+                // conformance environment.
+                let mut header_substitution = telos_semantic::types::substitution::TypeSubstitution::new();
+                for (&parameter, &ty) in callee_instantiation.type_bindings() {
+                    header_substitution.bind(parameter, ty);
+                }
+                for (&parameter, &value) in callee_instantiation.value_bindings() {
+                    header_substitution.bind_value(parameter, value);
+                }
+                let mut header_source_evidence = BTreeMap::new();
+                for binding in specialization
+                    .into_iter()
+                    .flat_map(|specialization| specialization.conformances.iter())
+                    .chain(
+                        capability
+                            .into_iter()
+                            .flat_map(|capability| capability.applicability.conformance_provenance.iter().flatten()),
+                    )
+                {
+                    if let Some(evidence) = checked_call_conformance(&binding.source) {
+                        match header_source_evidence.entry(binding.callee_conformance.clone()) {
+                            std::collections::btree_map::Entry::Vacant(entry) => {
+                                entry.insert(evidence);
+                            }
+                            std::collections::btree_map::Entry::Occupied(entry) if entry.get() == &evidence => {}
+                            std::collections::btree_map::Entry::Occupied(_) => {
+                                return Err(ProgramCompileError::GenericEvidenceLayout(format!(
+                                    "conflicting checked source evidence for header conformance {:?} at call to {callee:?}",
+                                    binding.callee_conformance
+                                )));
+                            }
+                        }
+                    }
+                }
+
+                let mut header_budget = telos_semantic::types::outcome::QueryBudget::default();
+                let header_cancellation = telos_semantic::types::outcome::CancellationToken::new();
+                let header_plan = callee_evidence
+                    .plan_header_witness_entry_with_source_evidence(
+                        &caller_evidence,
+                        &header_substitution,
+                        &header_source_evidence,
+                        &analyzed.semantic,
+                        &mut forward_type_store,
+                        &mut header_budget,
+                        &header_cancellation,
+                    )
+                    .map_err(|error| {
+                        ProgramCompileError::GenericEvidenceLayout(format!(
+                            "header witness entry planning failed at call to {callee:?} from {caller_callable:?}: {error:?}"
+                        ))
+                    })?;
+                for (ordinal, entry) in header_plan.entries().iter().enumerate() {
+                    use telos_semantic::generic_evidence::HeaderWitnessEntrySource;
+                    let exact;
+                    let prerequisite = match &entry.source {
+                        HeaderWitnessEntrySource::Forwarded { .. } => continue,
+                        HeaderWitnessEntrySource::Exact(witness) => {
+                            exact = GenericConformanceEvidence::Exact(witness.prerequisite.clone());
+                            &exact
+                        }
+                        HeaderWitnessEntrySource::Evidenced(witness) => &witness.prerequisite,
+                    };
+                    add_call_conformance_roots(
+                        &mut runtime_call_root_specs, callable.owner.module(), call_site, callee, prerequisite, &format!("header-{ordinal}"),
+                    );
+                }
+                calls.push((expression, specialization, capability, callee, callee_evidence, callee_instantiation, header_plan));
+            }
+            planned_calls.push((caller_callable, caller_evidence, calls));
+        }
+
         // Canonicalize producers before any metadata pool allocation. Positional
         // root references and their runtime recipes must share this exact order.
         use telos_semantic::metadata::stable_identity::{
@@ -3939,10 +4206,6 @@ impl ProgramCompiler {
         let mut runtime_call_environment_recipes = BTreeMap::<ModuleId, BTreeMap<CallEnvironmentSite, Arc<RuntimeCallEnvironmentRecipe>>>::new();
         let mut conditional_call_environment_recipes =
             BTreeMap::<ModuleId, BTreeMap<(CallEnvironmentSite, telos_semantic::identity::CallableId), Arc<RuntimeCallEnvironmentRecipe>>>::new();
-        let mut conditional_call_keys = BTreeSet::<(ModuleId, CallEnvironmentSite, telos_semantic::identity::CallableId)>::new();
-        // Keys of bilateral alternate orientations. Their recipes are keyed by
-        // callable only, so they never replace the selected site recipe.
-        let mut alternate_call_keys = BTreeSet::<(ModuleId, CallEnvironmentSite, telos_semantic::identity::CallableId)>::new();
         let mut call_bindings = BTreeMap::<
             (ModuleId, CallEnvironmentSite, telos_semantic::identity::CallableId),
             Vec<(telos_type_meta::StableTypeParameterRef, RuntimeTypeRecipe)>,
@@ -4205,109 +4468,10 @@ impl ProgramCompiler {
             forward_recipes.insert(publication, Arc::new(entries));
         }
 
-        for (callable, analysis) in analyzed.semantic.executable_analyses() {
-            if !analyzed.runtime_modules.contains(callable.owner.module()) {
-                continue;
-            }
+        for (callable, caller_evidence, calls) in planned_calls {
             let caller_callable = callable;
-            let caller_evidence = callable_generic_evidence(&analyzed.semantic, caller_callable)?;
-
-            let mut conditional_applications = Vec::new();
-            for expression in analysis.expressions.values() {
+            for (expression, specialization, capability, callee, callee_evidence, callee_instantiation, header_plan) in calls {
                 let call_site = CallEnvironmentSite::for_expression(expression);
-                let mut capabilities = Vec::new();
-                if let Some(capability) = expression.conditional_capability.as_ref() {
-                    capabilities.push(capability);
-                }
-                for (reference_id, resolution) in analysis.callable_reference_resolutions.iter() {
-                    if analysis
-                        .expressions
-                        .get(reference_id)
-                        .is_none_or(|reference| reference.range != expression.range)
-                    {
-                        continue;
-                    }
-                    if let telos_semantic::checker::associated::CallableReferenceResolutionKind::BoundFamily { members, .. }
-                    | telos_semantic::checker::associated::CallableReferenceResolutionKind::UnboundFamily { members, .. } = &resolution.kind
-                    {
-                        for capability in members.iter().filter_map(|member| member.conditional_capability.as_ref()) {
-                            if !capabilities
-                                .iter()
-                                .any(|existing: &&telos_semantic::dispatch::ConditionalSelectedCallCapability| existing.selection == capability.selection)
-                            {
-                                capabilities.push(capability);
-                            }
-                        }
-                    }
-                }
-                let specialization = expression.call_specialization.as_ref();
-                if capabilities.is_empty() {
-                    if specialization.is_some() {
-                        conditional_applications.push((expression, specialization, None));
-                    }
-                } else {
-                    for capability in capabilities {
-                        conditional_call_keys.insert((callable.owner.module().clone(), call_site, capability.selection.callable.clone()));
-                        conditional_applications.push((expression, specialization, Some(capability)));
-                    }
-                }
-                // The alternate bilateral orientation never shares the
-                // selected orientation's call specialization.
-                if let Some(capability) = expression.alternate_conditional_capability.as_ref() {
-                    conditional_call_keys.insert((callable.owner.module().clone(), call_site, capability.selection.callable.clone()));
-                    alternate_call_keys.insert((callable.owner.module().clone(), call_site, capability.selection.callable.clone()));
-                    conditional_applications.push((expression, None, Some(capability)));
-                }
-            }
-            for (expression, specialization, capability) in conditional_applications {
-                let call_site = CallEnvironmentSite::for_expression(expression);
-                let callee = specialization
-                    .map(|specialization| call_environment_target(analysis, expression.range, specialization))
-                    .or_else(|| capability.map(|capability| &capability.selection.callable))
-                    .expect("a specialization or conditional capability was checked above");
-                let is_trait_requirement_call = capability.is_none()
-                    && (matches!(
-                        expression.trait_dispatch.as_ref(),
-                        Some(
-                            telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(_)
-                                | telos_semantic::trait_dispatch::TraitDispatchSite::AbstractRequirement { .. }
-                        )
-                    ) || (analysis.family_applications.contains_key(&expression.id)
-                        && callee
-                            .try_declaration_owner()
-                            .is_some_and(|owner| analyzed.semantic.trait_surfaces.get(owner).is_some())));
-                let callee_evidence = if is_trait_requirement_call {
-                    callable_method_generic_evidence(&analyzed.semantic, callee)?
-                } else {
-                    callable_generic_evidence(&analyzed.semantic, callee)?
-                };
-                if let Some(capability) = capability {
-                    let provenance = capability.applicability.conformance_provenance.as_deref().ok_or_else(|| {
-                        ProgramCompileError::GenericEvidenceLayout(format!(
-                            "selected conditional impl {:?} has no published proof provenance",
-                            capability.selection.impl_id
-                        ))
-                    })?;
-                    let impl_domain = inherent_impl_domain_for_callable(&analyzed.semantic, callee, Some(&capability.selection.impl_id)).ok_or_else(|| {
-                        ProgramCompileError::GenericEvidenceLayout(format!(
-                            "selected conditional impl {:?} does not match the source impl of callable {:?}",
-                            capability.selection.impl_id, callee
-                        ))
-                    })?;
-                    let signature_obligations = impl_domain
-                        .constraints
-                        .iter()
-                        .filter(|constraint| matches!(constraint, telos_semantic::types::parameter::GenericConstraint::Conforms { .. }))
-                        .count();
-                    if signature_obligations != provenance.len() {
-                        return Err(ProgramCompileError::GenericEvidenceLayout(format!(
-                            "selected conditional impl {:?} publishes {} proof sources for {} conformance slots",
-                            capability.selection.impl_id,
-                            provenance.len(),
-                            signature_obligations
-                        )));
-                    }
-                }
                 let layout_len = callee_evidence.layout().len();
                 let mut slots: Vec<Option<crate::typing::RuntimeConformanceSlotRecipe>> = vec![None; layout_len];
                 let selection_kind = |selection: Option<&telos_semantic::impls::RequirementSelectionTemplate>| match selection {
@@ -4318,82 +4482,11 @@ impl ProgramCompiler {
                     Some(telos_semantic::impls::RequirementSelectionTemplate::DataComponent { .. }) => "data-component",
                     None => "missing",
                 };
-                let mut callee_instantiation = telos_semantic::types::instantiation::GenericInstantiation::default();
-                if let Some(specialization) = specialization {
-                    for &(parameter, argument) in specialization.bindings.iter() {
-                        bind_static_argument(
-                            &analyzed.semantic.store,
-                            &mut callee_instantiation,
-                            parameter,
-                            argument,
-                            &specialization.callable,
-                        )?;
-                    }
-                }
-                if let Some(capability) = capability {
-                    for (&parameter, &ty) in &capability.applicability.bindings {
-                        callee_instantiation.bind_type(parameter, ty);
-                    }
-                }
-                // An evidenced trait selection instantiates the selected impl's
-                // own parameters; method-level specialization binds only the
-                // callable's generics.
-                if let Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection)) = expression.trait_dispatch.as_ref()
-                    && let telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(derived) = &selection.evidence
-                {
-                    for (&parameter, &ty) in derived.impl_bindings.bindings().iter() {
-                        if callee_instantiation.argument(parameter).is_none() {
-                            callee_instantiation.bind_type(parameter, ty);
-                        }
-                    }
-                }
-                if let Some(covering) = analyzed
-                    .semantic
-                    .callable_definitions
-                    .get(callee)
-                    .and_then(|definition| definition.inherent_body_context.as_ref())
-                    .and_then(|context| context.covering.as_ref())
-                {
-                    for (&impl_parameter, &declaration_parameter) in &covering.impl_to_decl {
-                        match (
-                            callee_instantiation.argument(impl_parameter),
-                            callee_instantiation.argument(declaration_parameter),
-                        ) {
-                            (Some(impl_argument), Some(declaration_argument)) if impl_argument != declaration_argument => {
-                                return Err(ProgramCompileError::GenericEvidenceLayout(format!(
-                                    "conflicting covering-impl evidence bindings for {impl_parameter:?} and {declaration_parameter:?} at {callee:?}"
-                                )));
-                            }
-                            (Some(argument), None) => {
-                                bind_static_argument(&analyzed.semantic.store, &mut callee_instantiation, declaration_parameter, argument, callee)?;
-                            }
-                            (None, Some(argument)) => {
-                                bind_static_argument(&analyzed.semantic.store, &mut callee_instantiation, impl_parameter, argument, callee)?;
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-                let mut materialization_store = (*analyzed.semantic.store).clone();
-                // A receiver specialization substitutes the callee owner's
-                // class parameters into the checked signature before the
-                // where clauses are discharged, so the published binding keys
-                // already name them concretely while the call specialization
-                // binds only the callable's own generics. Recover each unbound
-                // owner parameter from the unique binding key its slot
-                // pattern matches.
-                bind_receiver_owner_parameters_from_bindings(
-                    &mut materialization_store,
-                    &mut callee_instantiation,
-                    callee,
-                    callee_evidence.layout().slots.iter().map(|(slot_key, _)| slot_key),
-                    specialization.into_iter().flat_map(|specialization| specialization.conformances.iter()),
-                )?;
                 for (slot_key, slot_idx) in callee_evidence.layout().slots.iter() {
                     let idx = *slot_idx as usize;
                     let instantiated_subject = match &slot_key.conformance.subject {
                         telos_semantic::types::parameter::TypeTerm::Canonical(ty) => telos_semantic::types::instantiation::materialize_type(
-                            &mut materialization_store,
+                            &mut forward_type_store,
                             *ty,
                             &callee_instantiation,
                             telos_semantic::types::instantiation::RowMaterializationMode::PreserveUnboundStableTail,
@@ -4411,7 +4504,7 @@ impl ProgramCompiler {
                             .iter()
                             .map(|&arg| {
                                 telos_semantic::types::instantiation::materialize_type(
-                                    &mut materialization_store,
+                                    &mut forward_type_store,
                                     arg,
                                     &callee_instantiation,
                                     telos_semantic::types::instantiation::RowMaterializationMode::PreserveUnboundStableTail,
@@ -4475,7 +4568,7 @@ impl ProgramCompiler {
                                             .cloned()
                                     },
                                 };
-                                slots[idx] = Some(projection.selected_slot(&mut materialization_store, &evidence, slot_key, nested_slots, false)?);
+                                slots[idx] = Some(projection.selected_slot(&mut forward_type_store, &evidence, slot_key, nested_slots, false)?);
                             }
                             telos_semantic::checker::analysis::GenericCallConformanceSource::Forwarded { caller_conformance } => {
                                 let caller_slot_key =
@@ -4540,7 +4633,7 @@ impl ProgramCompiler {
                         )));
                     }
                 }
-                let resolved_slots = slots
+                let mut resolved_slots = slots
                     .into_iter()
                     .enumerate()
                     .map(|(slot, recipe)| {
@@ -4551,6 +4644,89 @@ impl ProgramCompiler {
                         })
                     })
                     .collect::<Result<Vec<_>, _>>()?;
+
+                if header_plan.layout().direct_len() != resolved_slots.len() {
+                    return Err(ProgramCompileError::GenericEvidenceLayout(format!(
+                        "header witness direct prefix mismatch at call to {callee:?}: semantic prefix {}, executable prefix {}",
+                        header_plan.layout().direct_len(),
+                        resolved_slots.len()
+                    )));
+                }
+                for (ordinal, entry) in header_plan.entries().iter().enumerate() {
+                    let expected_slot = header_plan.layout().direct_len()
+                        .checked_add(ordinal)
+                        .ok_or_else(|| ProgramCompileError::GenericEvidenceLayout(
+                            "header witness executable slot index overflow".into()
+                        ))?;
+                    if usize::from(entry.slot) != expected_slot {
+                        return Err(ProgramCompileError::GenericEvidenceLayout(format!(
+                            "header witness suffix is not dense at call to {callee:?}: expected slot {expected_slot}, planned {}",
+                            entry.slot
+                        )));
+                    }
+                    let recipe = match &entry.source {
+                        telos_semantic::generic_evidence::HeaderWitnessEntrySource::Forwarded {
+                            caller_coordinate: _,
+                            caller_slot,
+                        } => {
+                            // plan_header_witness_entry authenticated the complete
+                            // specialized HeaderWitnessCoordinate against the
+                            // caller layout in the same semantic arena used for
+                            // planning. Rebuilding that layout in a fresh cloned
+                            // arena can assign different TypeIds to newly formed
+                            // projections and is not independent authority.
+                            crate::typing::RuntimeConformanceSlotRecipe::Forwarded(*caller_slot)
+                        }
+                        telos_semantic::generic_evidence::HeaderWitnessEntrySource::Exact(witness) => {
+                            let prerequisite = GenericConformanceEvidence::Exact(witness.prerequisite.clone());
+                            let slot_key = telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(
+                                prerequisite.key(),
+                                witness.requirement.clone(),
+                            );
+                            let projection = CallProofProjection {
+                                snapshot: &analyzed.semantic,
+                                caller: caller_callable,
+                                caller_evidence: &caller_evidence,
+                                type_binding: &|parameter, ty| {
+                                    call_type_recipes
+                                        .get(&(caller_callable.owner.module().clone(), call_site, callee.clone(), parameter, ty))
+                                        .cloned()
+                                },
+                            };
+                            projection.selected_slot(
+                                &mut forward_type_store,
+                                &prerequisite,
+                                &slot_key,
+                                Vec::new(),
+                                false,
+                            )?
+                        }
+                        telos_semantic::generic_evidence::HeaderWitnessEntrySource::Evidenced(witness) => {
+                            let slot_key = telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(
+                                witness.prerequisite.key(),
+                                witness.requirement.clone(),
+                            );
+                            let projection = CallProofProjection {
+                                snapshot: &analyzed.semantic,
+                                caller: caller_callable,
+                                caller_evidence: &caller_evidence,
+                                type_binding: &|parameter, ty| {
+                                    call_type_recipes
+                                        .get(&(caller_callable.owner.module().clone(), call_site, callee.clone(), parameter, ty))
+                                        .cloned()
+                                },
+                            };
+                            projection.selected_slot(
+                                &mut forward_type_store,
+                                &witness.prerequisite,
+                                &slot_key,
+                                Vec::new(),
+                                false,
+                            )?
+                        }
+                    };
+                    resolved_slots.push(recipe);
+                }
                 call_conformance_slots.insert((callable.owner.module().clone(), call_site, callee.clone()), resolved_slots);
             }
         }

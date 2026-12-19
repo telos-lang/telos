@@ -178,6 +178,105 @@ impl Owner for Carrier {
 }
 
 #[test]
+fn header_witness_entry_forwards_canonical_self_argument_to_lexical_self_coordinate() {
+    use telos_semantic::generic_evidence::{GenericEvidenceEnvironment, HeaderWitnessEntrySource};
+    use telos_semantic::identity::DispatchSide;
+    use telos_semantic::types::outcome::{CancellationToken, QueryBudget};
+    use telos_semantic::types::parameter::{SelfRole, SelfTypeTerm};
+    use telos_semantic::types::substitution::TypeSubstitution;
+
+    let fixture = Fixture::new(r#"
+trait Cursor {
+    next -> Int
+}
+
+trait Iterable
+    where Self::Cursor |= Cursor
+{
+    type Cursor
+}
+
+class Helper {
+    Self.consume<I>(_ source: I) -> Int
+        where I |= Iterable
+    {
+        0
+    }
+}
+"#);
+    fixture.assert_no_error_diagnostics();
+    let snapshot = &fixture.analysis.snapshot;
+    let iterable = fixture.decl("Iterable");
+    let surface = snapshot.trait_surfaces.get(&iterable).expect("Iterable surface");
+    let caller = GenericEvidenceEnvironment::try_for_trait_default(
+        surface,
+        snapshot.store.as_ref(),
+        &snapshot.trait_surfaces,
+    )
+    .expect("trait-default lexical evidence");
+
+    let consume = fixture.callable("Helper", "consume", DispatchSide::Class);
+    let generics = snapshot
+        .callable_signatures
+        .get(&consume.callable)
+        .and_then(|signature| signature.generics.as_ref())
+        .expect("consume generics");
+    let callee = GenericEvidenceEnvironment::try_from_constraints(
+        &generics.constraints,
+        generics.owner.clone(),
+        &snapshot.trait_surfaces,
+    )
+    .expect("callee evidence");
+
+    let self_term = SelfTypeTerm {
+        owner: iterable,
+        side: DispatchSide::Instance,
+        role: SelfRole::InstanceType,
+    };
+    let mut store = snapshot.store.as_ref().clone();
+    let self_type = store.self_type(self_term.clone());
+    let mut substitution = TypeSubstitution::new();
+    substitution.bind(generics.parameters[0], self_type);
+
+    let cancellation = CancellationToken::new();
+    let caller_layout = caller
+        .plan_header_witness_layout(
+            &mut store,
+            &snapshot.trait_surfaces,
+            &mut QueryBudget::default(),
+            &cancellation,
+        )
+        .expect("caller header layout");
+    let plan = callee
+        .plan_header_witness_entry(
+            &caller,
+            &substitution,
+            snapshot,
+            &mut store,
+            &mut QueryBudget::default(),
+            &cancellation,
+        )
+        .expect("Self-specialized header entry must forward");
+
+    assert_eq!(plan.layout().direct_len(), callee.len());
+    assert_eq!(plan.entries().len(), caller_layout.slots().len());
+    for (entry, (caller_coordinate, caller_slot)) in plan.entries().iter().zip(caller_layout.slots()) {
+        assert_eq!(
+            entry.source,
+            HeaderWitnessEntrySource::Forwarded {
+                caller_coordinate: caller_coordinate.clone(),
+                caller_slot: *caller_slot,
+            }
+        );
+        assert_eq!(
+            caller_coordinate.header.source.subject,
+            TypeTerm::SelfType(self_term.clone()),
+            "lexical caller authority must retain owner-relative Self identity"
+        );
+    }
+}
+
+#[test]
 fn exact_header_witness_materializes_marker_source_and_correlated_prerequisite() {
     use telos_semantic::generic_evidence::{GenericEvidenceEnvironment, HeaderWitnessMaterializationError as E};
     use telos_semantic::types::outcome::{CancellationToken, QueryBudget};
@@ -281,6 +380,20 @@ class Probe {
         let Source::Exact(materialized) = &entry.source else { panic!("expected exact proof"); };
         assert_eq!(materialized, &materialize(&mut store, coordinate, &substitution,
             &mut QueryBudget::default(), &cancellation).unwrap());
+    }
+    // Exercise the checked-source lane independently of closed discovery.
+    let checked_source = telos_semantic::generic_evidence::GenericConformanceEvidence::Exact(witness.source.clone());
+    let checked_sources = std::collections::BTreeMap::from([(checked_source.key(), checked_source.clone())]);
+    let evidenced = env.plan_header_witness_entry_with_source_evidence(&empty, &substitution, &checked_sources,
+        snapshot, &mut store, &mut QueryBudget::default(), &cancellation).unwrap();
+    assert_eq!(evidenced.layout(), &layout);
+    for (entry, expected) in evidenced.entries().iter().zip(exact.entries()) {
+        let Source::Evidenced(actual) = &entry.source else { panic!("expected checked source transport"); };
+        let Source::Exact(expected) = &expected.source else { panic!("expected exact baseline"); };
+        assert_eq!(actual.source, checked_source);
+        assert_eq!(actual.prerequisite, telos_semantic::generic_evidence::GenericConformanceEvidence::Exact(expected.prerequisite.clone()));
+        assert_eq!(actual.selection, expected.selection);
+        assert_eq!(actual.requirement, expected.requirement);
     }
     let replay = fixture.callable("Probe", "replay", telos_semantic::identity::DispatchSide::Class);
     let replay_generics = snapshot.callable_signatures.get(&replay.callable).unwrap().generics.as_ref().unwrap();

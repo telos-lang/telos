@@ -2115,7 +2115,14 @@ impl<'borrow, 'identity> CallableConformanceEvidenceExport<'borrow, 'identity> {
                 requirement: export_callable_requirement_identity(&selection.requirement, self.types.identity_context()),
                 signature: export_callable_signature(&selection.signature, self.types)?,
             },
-            TraitDispatchSite::HeaderAssumed { .. } => return Err(referential("header witness dispatch has no portable transport profile")),
+            TraitDispatchSite::HeaderAssumed { coordinate, signature } => wire::CallableTraitDispatchSiteV1::HeaderAssumed {
+                ordinal: wire::HeaderConstraintOrdinalV1(u32::try_from(coordinate.header.constraint_index)
+                    .map_err(|_| referential("header constraint ordinal exceeds u32"))?),
+                source: export_generic_conformance_key(&coordinate.header.source, self.types)?,
+                instantiated: export_generic_conformance_key(&coordinate.header.instantiated, self.types)?,
+                requirement: export_callable_requirement_identity(&coordinate.requirement, self.types.identity_context()),
+                signature: export_callable_signature(signature, self.types)?,
+            },
             TraitDispatchSite::Existential(selection) => wire::CallableTraitDispatchSiteV1::Existential {
                 trait_ref: export_trait_ref_identity(&selection.trait_ref, self.types)?,
                 requirement: export_callable_requirement_identity(&selection.requirement, self.types.identity_context()),
@@ -9925,7 +9932,7 @@ class Probe {
 
     #[test]
     fn v74_checked_pack_producer_evidence_round_trip() {
-        use telos_compiler_artifact::semantic::world::{SEMANTIC_WORLD_SCHEMA_V74, SEMANTIC_WORLD_SCHEMA_V73, SemanticWorldV4};
+        use telos_compiler_artifact::semantic::world::{SEMANTIC_WORLD_SCHEMA_CURRENT, SEMANTIC_WORLD_SCHEMA_V73, SemanticWorldV4};
         let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("pack_argument_test").unwrap()]));
         let source: Arc<str> = Arc::from(r#"
 fn complete<***Es>(***values: ***Es) -> Tuple<***Es> { values }
@@ -9969,7 +9976,7 @@ class Probe {
         assert!(matches!(&row.contributions[0].proof.0, Some(P::Literal { literal: L::Int { decimal } }) if decimal.as_ref() == "7"));
         assert!(matches!(&row.contributions[1].proof.0, Some(P::Projection { steps, .. }) if steps.len() == 1));
         let bytes = world.encode().unwrap();
-        assert_eq!(&bytes[..4], &SEMANTIC_WORLD_SCHEMA_V74.to_le_bytes());
+        assert_eq!(&bytes[..4], &SEMANTIC_WORLD_SCHEMA_CURRENT.to_le_bytes());
         assert_eq!(SemanticWorldV4::decode(&bytes, &limits).unwrap(), world);
         assert!(world.encode_for_legacy_schema_fixture(SEMANTIC_WORLD_SCHEMA_V73).is_err());
         let alias_owner = world.callable_analyses.iter().position(|a| a.checked_pack_arguments.0.iter().any(|r|

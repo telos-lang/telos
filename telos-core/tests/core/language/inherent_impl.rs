@@ -14,21 +14,36 @@ fn named(vm: &VM, module: telos_core::heap::ObjRef, name: &str) -> Value {
 }
 
 #[test]
-fn header_assumed_dispatch_cannot_lower_without_entry_transport() {
-    use std::sync::Arc;
-    use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
+fn header_assumed_dispatch_executes_through_a_marker_bound() {
     let source = r#"
 trait Stepper { next -> String }
 trait Stream where Self::Cursor |= Stepper { type Cursor }
+class CursorImpl {}
+impl Stepper for CursorImpl { next -> String = "stepped" }
+class Source {}
+impl Stream for Source { type Cursor = CursorImpl }
 class Inspector {
     Self.read<S>(_ cursor: <S as Stream>::Cursor) -> String where S |= Stream {
         cursor.next
     }
 }
+let result = Inspector.read<Source>(CursorImpl())
 "#;
-    let error = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source)))
-        .expect_err("header dispatch may not use an ordinary direct executable slot");
-    assert!(error.to_string().contains("header witness dispatch requires executable entry transport"), "{error:?}");
+    let (vm, module) = vm_support::run_inline(source).expect("header-only witness should execute");
+    assert_eq!(named(&vm, module, "result").to_string(&vm), "stepped");
+}
+
+#[test]
+fn header_witness_roots_include_the_generic_cursor_impl() {
+    // union calls addingAll with Set<T>. The Iter witness for SetIter<T>
+    // introduces a separate impl binder that must survive metadata export.
+    let source = r#"
+let left = Set<Int>().adding(1)
+let right = Set<Int>().adding(2).adding(1)
+let result = left.union(right).size
+"#;
+    let (vm, module) = vm_support::run_inline(source).expect("generic iterator witness should execute");
+    assert_eq!(named(&vm, module, "result"), Value::int(2));
 }
 
 #[test]

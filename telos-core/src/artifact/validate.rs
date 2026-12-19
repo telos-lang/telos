@@ -860,6 +860,7 @@ pub(crate) fn validate_package_executable_image_with_proof_snapshot(
         let activations = collect_executable_provenance(&image, &context, false)?;
         validate_tuple_at_installations(&image, snapshot, &activations)?;
         validate_proxy_handler_sites(&image, snapshot, proof_snapshot, &activations)?;
+        validate_header_dispatch_sites(&image, snapshot, &activations)?;
         validate_acquired_family_sites(&image, snapshot, &activations)?;
     }
     Ok(ValidatedExecutableImage {
@@ -1044,6 +1045,7 @@ pub(crate) fn validate_executable_image(
     validate_actual_scalar_argument_sites(&image, formal_image.snapshot())?;
     validate_checked_pack_call_environments(&image, formal_image.snapshot())?;
     validate_tuple_at_installations(&image, formal_image.snapshot(), &activations)?;
+    validate_header_dispatch_sites(&image, formal_image.snapshot(), &activations)?;
     validate_acquired_family_sites(&image, formal_image.snapshot(), &activations)?;
     validation_stage!(ExecutableRoutes);
     let route_arms = validate_typed_routes(&image, context.snapshot)?;
@@ -3224,6 +3226,68 @@ fn certify_static_getters(
     Ok(getters)
 }
 
+// Reconstruct the lexical coordinate from imported bounds. Neither a matching
+// requirement selector nor an in-range slot alone proves header authority.
+fn validate_header_dispatch_sites(
+    image: &ExecutableImageV1,
+    snapshot: &telos_semantic::SemanticSnapshot,
+    activations: &[Option<PrototypeActivationProvenance>],
+) -> Result<(), ExecutableValidationError> {
+    use telos_semantic::trait_dispatch::TraitDispatchSite;
+    let mut sites = BTreeMap::new();
+    let mut store = None;
+    for (caller, analysis) in snapshot.executable_analyses() {
+        let mut layout = None;
+        for expression in analysis.expressions.values() {
+            let Some(TraitDispatchSite::HeaderAssumed { coordinate, .. }) = expression.trait_dispatch.as_ref() else {
+                continue;
+            };
+            let invalid = |reason: &str| ExecutableValidationError::PackageAuthority(format!("header dispatch in {caller:?}: {reason}"));
+            let layout = match &layout {
+                Some(existing) => existing,
+                None => {
+                    let evidence = crate::modules::compile::callable_generic_evidence(snapshot, caller)
+                        .map_err(|_| invalid("missing lexical evidence"))?;
+                    layout.insert(evidence.plan_header_witness_layout(
+                        store.get_or_insert_with(|| (*snapshot.store).clone()),
+                        &snapshot.trait_surfaces,
+                        &mut Default::default(),
+                        &telos_semantic::types::outcome::CancellationToken::new(),
+                    ).map_err(|_| invalid("cannot reconstruct witness layout"))?)
+                }
+            };
+            let slot = layout.slot_for(coordinate).ok_or_else(|| invalid("coordinate is absent from lexical layout"))?;
+            let key = (to_stable_callable(caller), expression.range.start as u64, expression.range.end as u64);
+            let expected = (slot, &coordinate.requirement);
+            if sites.insert(key, expected).is_some_and(|prior| prior != expected) {
+                return Err(invalid("conflicting witness coordinates at one call"));
+            }
+        }
+    }
+    if sites.is_empty() {
+        return Ok(());
+    }
+    for (index, prototype) in image.prototypes.iter().enumerate() {
+        let Some(ProvenanceFact::Exact(Some(owner))) = activations.get(index).and_then(Option::as_ref).map(|a| &a.conformance_caller) else {
+            continue;
+        };
+        let pool = &image.semantic_pools[prototype.semantics.0 as usize];
+        for (instruction, op) in prototype.code.iter().enumerate() {
+            let PortableInstructionV1::InvokeTraitRequirement { slot, .. } = op else { continue };
+            let span = &prototype.spans[instruction];
+            let Some((expected, requirement)) = sites.get(&(owner.clone(), span.start, span.end)) else { continue };
+            if !pool.trait_requirement_invocations.get(*slot as usize).is_some_and(|actual| {
+                actual.requirement_slot == *expected && trait_family_requirement_matches(&actual.requirement, requirement)
+            }) {
+                return Err(ExecutableValidationError::InvalidInstruction {
+                    prototype: index, instruction, operand: "header witness", detail: "invocation disagrees with lexical coordinate".into(),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Authenticate a captured caller witness slot against the exact checked
 /// acquisition expression and lexical owner. Existing requirement invocation
 /// rows are not by themselves sufficient authority to acquire a capability.
@@ -3293,6 +3357,7 @@ fn validate_assumed_family_sites(
                     };
                     let req = match site {
                         TraitDispatchSite::Assumed(selection) => &selection.requirement,
+                        TraitDispatchSite::HeaderAssumed { coordinate, .. } => &coordinate.requirement,
                         TraitDispatchSite::AbstractRequirement { requirement } => requirement,
                         _ => continue,
                     };
@@ -3572,7 +3637,8 @@ fn validate_unbound_family_sites(
                     matches!(
                         member.trait_dispatch,
                         Some(
-                            telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(_)
+                            telos_semantic::trait_dispatch::TraitDispatchSite::HeaderAssumed { .. }
+                            | telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(_)
                                 | telos_semantic::trait_dispatch::TraitDispatchSite::AbstractRequirement { .. }
                         )
                     )
@@ -3635,7 +3701,8 @@ fn validate_unbound_family_sites(
                             return Err(invalid("unbound trait requirement layout disagrees with checked acquisition"));
                         }
                     }
-                    telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(_)
+                    telos_semantic::trait_dispatch::TraitDispatchSite::HeaderAssumed { .. }
+                    | telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(_)
                     | telos_semantic::trait_dispatch::TraitDispatchSite::AbstractRequirement { .. } => {
                         let entry = assumed_members
                             .iter()
@@ -3661,9 +3728,6 @@ fn validate_unbound_family_sites(
                         {
                             return Err(invalid("unbound assumed member evidence disagrees with checked acquisition"));
                         }
-                    }
-                    telos_semantic::trait_dispatch::TraitDispatchSite::HeaderAssumed { .. } => {
-                        return Err(invalid("header witness family has no executable transport profile"));
                     }
                     telos_semantic::trait_dispatch::TraitDispatchSite::Existential(selection) => {
                         let entry = existential_members
@@ -3985,7 +4049,8 @@ fn validate_acquired_family_sites(
                     matches!(
                         member.trait_dispatch,
                         Some(
-                            telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(_)
+                            telos_semantic::trait_dispatch::TraitDispatchSite::HeaderAssumed { .. }
+                            | telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(_)
                                 | telos_semantic::trait_dispatch::TraitDispatchSite::AbstractRequirement { .. }
                         )
                     )
@@ -4047,7 +4112,8 @@ fn validate_acquired_family_sites(
                             return Err(invalid("trait Family antecedent evidence disagrees with checked acquisition"));
                         }
                     }
-                    telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(_)
+                    telos_semantic::trait_dispatch::TraitDispatchSite::HeaderAssumed { .. }
+                    | telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(_)
                     | telos_semantic::trait_dispatch::TraitDispatchSite::AbstractRequirement { .. } => {
                         let entry = assumed_members
                             .iter()
@@ -4070,9 +4136,6 @@ fn validate_acquired_family_sites(
                         {
                             return Err(invalid("assumed Family member evidence disagrees with checked acquisition"));
                         }
-                    }
-                    telos_semantic::trait_dispatch::TraitDispatchSite::HeaderAssumed { .. } => {
-                        return Err(invalid("header witness family has no executable transport profile"));
                     }
                     telos_semantic::trait_dispatch::TraitDispatchSite::Existential(selection) => {
                         let entry = existential_members
@@ -6291,6 +6354,79 @@ impl<'a> ForwardingCallerIndex<'a> {
     }
 }
 
+// A suffix slot may only be forwarded at the exact destination chosen by
+// the checked specialization. Nested and direct recipes keep the direct limit.
+fn validate_header_forwarding(
+    snapshot: &telos_semantic::SemanticSnapshot,
+    caller: &telos_semantic::identity::CallableId,
+    prototype: &PortablePrototypeV1,
+    row: usize,
+    environment: &telos_compiler_artifact::executable::semantic::PortableCallEnvironmentV1,
+    direct: usize,
+    store: &mut telos_semantic::types::store::TypeStore,
+) -> Result<(), String> {
+    use telos_semantic::generic_evidence::HeaderWitnessEntrySource;
+    use telos_semantic::types::store::StaticArgument;
+    let caller_evidence = crate::modules::compile::callable_generic_evidence(snapshot, caller).map_err(|e| e.to_string())?;
+    let analysis = snapshot.callable_analyses.get(caller).ok_or("missing forwarding caller analysis")?;
+    let mut checked = false;
+    let resolved = prototype.resolved_call_environments.iter()
+        .filter(|site| site.environment as usize == row)
+        .map(|site| site.instruction as usize);
+    let embedded = prototype.code.iter().enumerate().filter_map(|(ip, op)| {
+        let environment = match op {
+            PortableInstructionV1::InvokeSpecialized { operand2, .. } => *operand2,
+            PortableInstructionV1::InvokeConditional { call_environment_recipe, .. } => *call_environment_recipe,
+            _ => return None,
+        };
+        (usize::from(environment) == row).then_some(ip)
+    });
+    for ip in resolved.chain(embedded) {
+        let span = prototype.spans.get(ip).ok_or("missing forwarding site span")?;
+        let mut calls = analysis.expressions.values()
+            .filter(|expr| expr.range.start as u64 == span.start && expr.range.end as u64 == span.end)
+            .filter_map(|expr| expr.call_specialization.as_ref())
+            .filter(|call| to_stable_callable(&call.callable) == environment.callable);
+        let call = calls.next().ok_or_else(|| format!("no checked header call from {caller:?} to {:?}", environment.callable))?;
+        if calls.next().is_some() {
+            return Err("ambiguous checked header call".into());
+        }
+        let mut substitution = telos_semantic::types::substitution::TypeSubstitution::new();
+        for &(parameter, argument) in call.bindings.iter() {
+            match argument {
+                StaticArgument::Term(ty) => substitution.bind(parameter, ty),
+                StaticArgument::Value(value) => substitution.bind_value(parameter, value),
+                StaticArgument::RecordRow(_) | StaticArgument::DynamicType => {}
+            }
+        }
+        let callee = crate::modules::compile::callable_generic_evidence(snapshot, &call.callable).map_err(|e| e.to_string())?;
+        let plan = callee.plan_header_witness_entry(
+            &caller_evidence, &substitution, snapshot, store, &mut Default::default(),
+            &telos_semantic::types::outcome::CancellationToken::new(),
+        ).map_err(|e| format!("cannot authenticate forwarded header: {e:?}"))?;
+        let prefix = plan.layout().direct_len();
+        if environment.conformance_slots.len() != prefix + plan.entries().len() {
+            return Err("incomplete header witness environment".into());
+        }
+        for (index, recipe) in environment.conformance_slots.iter().enumerate() {
+            let entry = index.checked_sub(prefix).and_then(|i| plan.entries().get(i));
+            match (entry.map(|entry| &entry.source), recipe) {
+                (Some(HeaderWitnessEntrySource::Forwarded { caller_slot, .. }), PortableConformanceSlotV1::Forwarded { slot })
+                    if caller_slot == slot => {}
+                (Some(HeaderWitnessEntrySource::Forwarded { .. }), _) => return Err("wrong forwarded header slot".into()),
+                (_, PortableConformanceSlotV1::Forwarded { slot }) if usize::from(*slot) >= direct || entry.is_some() =>
+                    return Err("header slot lacks a matching coordinate".into()),
+                _ => {}
+            }
+        }
+        checked = true;
+    }
+    if !checked {
+        return Err(format!("header forwarding has no consuming call to {:?}", environment.callable));
+    }
+    Ok(())
+}
+
 fn validate_forwarded_conformance_authority(
     image: &ExecutableImageV1,
     context: &ExecutableValidationContext<'_>,
@@ -6299,6 +6435,7 @@ fn validate_forwarded_conformance_authority(
     let mut checked = BTreeSet::new();
     let mut limits = BTreeMap::<StableCallableRef, usize>::new();
     let mut caller_index = None;
+    let mut header_store = None;
     for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
         let pool_index = prototype.semantics.0 as usize;
         let Some(pool) = image.semantic_pools.get(pool_index) else { continue };
@@ -6346,20 +6483,21 @@ fn validate_forwarded_conformance_authority(
                 }
                 _ => return Err(invalid(format!("prototype {prototype_index} has no exact caller conformance authority"))),
             };
-            validate_conformance_slots(pool_index, row, pool, context, &environment.conformance_slots, Some(limit)).map_err(|error| match error {
-                ExecutableValidationError::InvalidSemanticProduct {
-                    pool,
-                    family: "forwarded conformance slot",
-                    row,
-                    detail,
-                } => ExecutableValidationError::InvalidSemanticProduct {
-                    pool,
-                    family: "forwarded conformance slot",
-                    row,
-                    detail: format!("{detail}; prototype {prototype_index}, authority {caller:?}, caller slot count {limit}"),
-                },
-                error => error,
-            })?;
+            let uses_header = |recipe: &PortableConformanceSlotV1| matches!(recipe,
+                PortableConformanceSlotV1::Forwarded { slot } if usize::from(*slot) >= limit);
+            if environment.conformance_slots.iter().any(uses_header) {
+                let Some(ProvenanceFact::Exact(Some(owner))) = caller else {
+                    return Err(invalid("header forwarding requires a lexical caller".into()));
+                };
+                let snapshot = context.snapshot.ok_or_else(|| invalid("missing caller snapshot".into()))?;
+                let id = caller_index.as_ref().and_then(|index| index.resolve(owner, snapshot.callable_signatures.iter().map(|(id, _)| id)))
+                    .ok_or_else(|| invalid("missing forwarding caller".into()))?;
+                validate_header_forwarding(snapshot, id, prototype, row, environment, limit,
+                    header_store.get_or_insert_with(|| (*snapshot.store).clone())).map_err(invalid)?;
+            }
+            for recipe in environment.conformance_slots.iter().filter(|recipe| !uses_header(recipe)) {
+                validate_conformance_slot(pool_index, row, pool, context, recipe, Some(limit))?;
+            }
             checked.insert((pool_index, row));
         }
     }
