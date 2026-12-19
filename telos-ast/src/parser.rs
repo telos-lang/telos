@@ -3904,6 +3904,13 @@ impl<'source> Parser<'source> {
     /// such as `(Int, Int)`, `(Int,)` or `()`, which is a type form and not a
     /// grouped classifier.
     fn tuple_type_form_ahead(&self) -> bool {
+        // A single remainder such as (*: Type) needs no trailing comma.
+        let mut inner = self.tokens[self.pos + 1..].iter().map(|lexeme| &lexeme.token).filter(|token| !matches!(token, Token::Newline));
+        if matches!(inner.next(), Some(Token::Asterisk | Token::DoubleAsterisk | Token::TripleAsterisk))
+            && matches!(inner.next(), Some(Token::Colon))
+        {
+            return true;
+        }
         let mut depth = 0usize;
         let mut saw_comma = false;
         let mut empty = true;

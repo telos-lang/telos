@@ -3263,6 +3263,17 @@ fn explicit_is_method_call_stays_ordinary_dispatch() {
 }
 
 #[test]
+fn classifier_single_tuple_remainder_preserves_each_lane_without_a_comma() {
+    for lane in ["*", "**", "***"] {
+        let source = format!("data Holder<G: ({lane}: Type)>()");
+        let program = parse_source(&source, 0).expect("single remainder classifier");
+        let Statement::Data(data) = &program.statements[0] else { panic!() };
+        let Some(ClassifierSyntax::Form(form)) = &data.generic_parameters[0].kind else { panic!() };
+        assert!(matches!(form.expr, TypeAnnotationExpr::Tuple { .. }));
+    }
+}
+
+#[test]
 fn classifier_arrow_parameter_list_carries_pack_modes() {
     let p = parse_source("data Holder<F: (*Type, Int) -> Type>()\n", 0).expect("classifier arrow with modes should parse");
     let Statement::Data(data) = &p.statements[0] else { panic!() };

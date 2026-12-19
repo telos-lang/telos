@@ -1223,7 +1223,7 @@ class Runner {
 }
 
 /// Control for the already supported non-trait binder path. The classifier
-/// is a proper Pack value type, not a kinded pack expansion parameter.
+/// is a proper Tuple value type, not a kinded pack expansion parameter.
 #[test]
 fn callable_pack_value_classifier_retains_lane_domains() {
     use telos_semantic::types::id::KindId;
@@ -1233,7 +1233,7 @@ fn callable_pack_value_classifier_retains_lane_domains() {
     let fixture = Fixture::new(
         r#"
 class Probe {
-  Self.retain<G: Pack<*: Type>, A: Pack<***: Type>, T>(_ value: T) -> T { value }
+  Self.retain<G: (*: Type), A: (***: Type), T>(_ value: T) -> T { value }
 }
 "#,
     );
@@ -1250,9 +1250,9 @@ class Probe {
         let parameter = store.type_parameter(generics.parameters[index]);
         assert_eq!(parameter.kind, KindId::TYPE);
         assert_eq!(parameter.mode, GenericParameterMode::Single);
-        let classifier = parameter.value_classifier.expect("proper Pack value classifier");
-        let TypeData::Pack(pack) = store.get(classifier) else {
-            panic!("expected Pack classifier, got {:?}", store.get(classifier));
+        let classifier = parameter.value_classifier.expect("proper Tuple value classifier");
+        let TypeData::Tuple(pack) = store.get(classifier) else {
+            panic!("expected Tuple classifier, got {:?}", store.get(classifier));
         };
         assert!(pack.elements.is_empty());
         assert_eq!(pack.positional_remainder, AnonymousTupleRemainder::Typed(store.type_classifier()));
@@ -1261,24 +1261,21 @@ class Probe {
     assert!(store.type_parameter(generics.parameters[2]).value_classifier.is_none());
 }
 
-/// Proper Pack value classifiers in trait headers must not be mistaken for
+/// Proper Tuple value classifiers in trait headers must not be mistaken for
 /// legacy kinded type-pack binders. Generic conformance bounds must retain
 /// their static argument identities, even when no runtime witness is needed.
 // F007.07a: generalized static trait evidence now owns this acceptance oracle.
 #[test]
 fn trait_pack_value_classifier_headers_and_symbolic_bounds() {
-    // Use the canonical structural Pack classifier directly. Synthetic
-    // workspaces do not necessarily link source-owned Universe aliases.
-    // PositionalPack<Type> and CompletePack<Type> expand to these forms.
     use std::sync::Arc;
     use telos_modules::{SourceId, SourceLocation, SourceRevision, WorkspaceSourceBatchMutation};
 
     let source = r#"
-trait AcceptPack<G: Pack<*: Type>> {}
-trait ApplyPack<G: Pack<*: Type>, A: Pack<***: Type>> {}
+trait AcceptPack<G: (*: Type)> {}
+trait ApplyPack<G: (*: Type), A: (***: Type)> {}
 
 class Probe {
-  Self.retain<G: Pack<*: Type>, A: Pack<***: Type>, T>(_ value: T) -> T
+  Self.retain<G: (*: Type), A: (***: Type), T>(_ value: T) -> T
     where T |= AcceptPack<G>, T |= ApplyPack<G, A>
   {
     value
