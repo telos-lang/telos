@@ -1,5 +1,6 @@
 # Build artifacts
 /target
+/docs/workflow/plans/stable-tuples/impl-spec/code/target/
 /.amp/portals/*
 .telos/
 

@@ -1,0 +1,40 @@
+Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 39.35s
+     Running unittests src/lib.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/telos_core-6f7bb476cf206c7e)
+
+running 32 tests
+test artifact::semantic::type_recipe_canonicalization_tests::stable_tuple_open_executable_recipe_projection_and_source_free_materialization ... ok
+test artifact::semantic::type_recipe_canonicalization_tests::stable_tuple_attributes_v2_reflection_root_survives_source_free_relocation ... ok
+test artifact::validate::tests::stable_tuple_checked_pack_canonical_provider_flow ... ok
+test artifact::validate::tests::stable_tuple_checked_pack_attachment_and_producer_census ... ok
+test artifact::validate::tests::stable_tuple_checked_pack_composed_range_projection ... ok
+test artifact::validate::tests::stable_tuple_checked_pack_exact_literal_and_lane_projection ... ok
+test artifact::validate::tests::stable_tuple_checked_pack_hidden_module_receiver_flow ... ok
+test artifact::validate::tests::stable_tuple_checked_pack_immutable_local_alias ... ok
+test artifact::validate::tests::stable_tuple_scalar_operand_flow_authenticates_rest_selector_and_recipe ... ok
+test compiler::lib::scope::send_site_attachment_tests::stable_tuple_actual_scalar_candidates_attach_only_to_matching_ordinary_sends ... ok
+test artifact::validate::tests::stable_tuple_checked_pack_exact_primitive_literal_payloads ... ok
+test modules::canonical_artifact::stable_tuple_g5_rebuilt_prefix_artifact::source_denied_child ... ok
+test modules::semantic_lowering::tests::stable_tuple_actual_scalar_recipes_project_only_from_matching_producers ... ok
+test primitive::tuple::tests::stable_tuple_g4_strict_integer_lookup_kernel ... ok
+test primitive::tuple::tests::stable_tuple_g4c_runtime_slice_preserves_labels_and_bounds ... ok
+test primitive::tuple::tests::stable_tuple_g4c_slice_bound_normalization_matches_reference ... ok
+test primitive::tuple::tests::stable_tuple_g7_tuple_slice_root_view_gc_exactness_and_parity ... ok
+test product::tests::stable_tuple_descriptor_type_preserves_checked_components_and_visible_slice ... ok
+test product::tests::stable_tuple_empty_slice_checks_source_and_lane_bounds_before_unit ... ok
+test typing::environment::tests::stable_tuple_g4_concat_recipe_preserves_open_lanes ... ok
+test typing::environment::tests::stable_tuple_recipe_normalizes_bottom_tails_across_base_overlay_scoped ... ok
+test typing::environment::tests::stable_tuple_source_free_metadata_load_and_instantiation ... ok
+test typing::membership::tests::stable_tuple_forged_overlay_topology_cannot_grant_membership ... ok
+test typing::membership::tests::stable_tuple_g4_checked_native_result_rejects_inconsistent_operands_and_recipes ... ok
+test typing::membership::tests::stable_tuple_g4_native_lookup_constructs_exact_option ... ok
+test typing::membership::tests::stable_tuple_g4_native_lookup_instantiates_checked_template ... ok
+test typing::membership::tests::stable_tuple_ordered_membership_base_and_overlay ... ok
+test typing::membership::tests::stable_tuple_production_runtime_matches_independent_oracle ... ok
+test typing::overlay::tests::stable_tuple_overlay_checked_and_transactional_formation ... ok
+test typing::relation::tests::stable_tuple_runtime_conversion_preserves_open_lanes_and_admission ... ok
+test vm::dispatch::tests::stable_tuple_scalar_rest_retains_actual_types_and_reifies_unknown_components ... ok
+test modules::canonical_artifact::stable_tuple_g5_rebuilt_prefix_artifact::rebuilt_canonical_getter_prefix_rejects_stale_projection has been running for over 60 seconds
+test modules::canonical_artifact::stable_tuple_g5_rebuilt_prefix_artifact::rebuilt_canonical_getter_prefix_rejects_stale_projection ... ok
+
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 746 filtered out; finished in 99.69s

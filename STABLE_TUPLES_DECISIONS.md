@@ -56,3 +56,28 @@ workstream status. Qualification receipts own test results.
   both optimization modes for acceptance. Preserve negative cases and
   exact expectations. Do not restore archive versions of candidate proof,
   schema, interception or unrelated package work.
+
+## Corpus and implementation order
+
+Use the dual-mode B7 runner during B2–B5 to expose interactions. Integrate
+it under the existing language-corpus target. Use the fresh candidate
+artifact for both modes. Check negative diagnostics and runtime error kinds.
+The optimization switch takes effect at VM compilation. Negative semantic
+rejections precede that switch.
+
+Two contradictory fixture annotations require correction before execution.
+Empty labeled and complete captures have type Unit under specs 03 and 04.
+Spec 24 requires the concrete visible runtime type. Keep the joined static
+type and check both concrete results separately at the two callers. Add
+the invariant Option check for the same union. These changes follow the
+archived fixture corrections and preserve the original value assertions.
+
+The live candidate already has bounded same-frame immutable local proofs,
+getter and Range chains and active caller substitution. Keep those paths
+and require provider and alias substitution negatives. Explicit static
+unqualified calls must use the same binder as qualified calls. Preserve
+the distinction between omitted and explicitly empty argument lists.
+
+For V75/V48 relocation, preserve the source callable ordinal in every
+owner decoder. Require a canonical nonzero decimal suffix for secondary
+contributions. Primary contributions remain unsuffixed.

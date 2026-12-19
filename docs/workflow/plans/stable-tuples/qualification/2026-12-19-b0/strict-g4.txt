@@ -1,0 +1,108 @@
+running 10 tests
+test core_outgoing_packs_completion::stable_tuple_rejected_inference_downgrades_computed_key_reservation_and_validation ... FAILED
+test language::data_e2e::stable_tuple_exact_symbol_and_computed_key_lowering_agree_at_runtime ... FAILED
+test language::data_e2e::stable_tuple_g4_dependent_endpoint_getters ... FAILED
+test language::data_e2e::stable_tuple_g4_endpoint_artifact_rejects_forgery ... ok
+test language::data_e2e::stable_tuple_g4_endpoint_semantic_replay_rejects_erasure ... ok
+test language::data_e2e::stable_tuple_g4_mandatory_precise_result_source_execution ... FAILED
+test language::data_e2e::stable_tuple_g4_native_at_broad_carrier_identity ... FAILED
+test language::data_e2e::stable_tuple_g4_native_at_broad_open_receiver ... FAILED
+test language::data_e2e::stable_tuple_g4_native_raising_subscript_routes ... ok
+test modules_package_chain::stable_tuple_g4c_range_slice_survives_portable_package_without_source ... FAILED
+
+failures:
+
+---- core_outgoing_packs_completion::stable_tuple_rejected_inference_downgrades_computed_key_reservation_and_validation stdout ----
+Traceback (most recent call last):
+  synthetic#1:<root>.telos:9   in <main>
+× method activation: subtype constraint `Canonical(TypeId(2920)) <: Canonical(TypeId(849))` was not satisfied (Refuted(TypeMismatch { actual: TypeId(5966), expected: TypeId(849) }))
+   ╭─[synthetic#1:<root>.telos:9:29]
+ 9 │ let ok = result[0] == 1 and result.ok == 42 and result.labelAt(0) == #ok
+   ·                             ─────────
+   ·                             ╰── method activation: subtype constraint `Canonical(TypeId(2920)) <: Canonical(TypeId(849))` was not satisfied (Refuted(TypeMismatch { actual: TypeId(5966), expected: TypeId(849) }))
+   ╰────
+
+thread 'core_outgoing_packs_completion::stable_tuple_rejected_inference_downgrades_computed_key_reservation_and_validation' (550802) panicked at telos-core/tests/core/collections/outgoing_packs_completion.rs:1040:37:
+downgraded computed-key Tuple executes: Guest(ModuleInitialization(ModuleInitializationError { id: ModuleId { project: Synthetic(SyntheticProjectId(1)), path: <root> }, display_name: "synthetic#1:<root>", source: Some("\nfn dyn_id<T>(_ x: T) -> Dynamic { x }\nlet mut trace = 0\nlet result = (\n  dyn_id(1),\n  [if true { trace = trace + 1; #ok } else { #other }]:\n    if true { trace = trace * 10; 42 } else { 0 }\n)\nlet ok = result[0] == 1 and result.ok == 42 and result.labelAt(0) == #ok\n"), failure: Initializer { cause: Runtime(Message("method activation: subtype constraint `Canonical(TypeId(2920)) <: Canonical(TypeId(849))` was not satisfied (Refuted(TypeMismatch { actual: TypeId(5966), expected: TypeId(849) }))")) }, chain: [ModuleId { project: Synthetic(SyntheticProjectId(1)), path: <root> }] }))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- language::data_e2e::stable_tuple_exact_symbol_and_computed_key_lowering_agree_at_runtime stdout ----
+Traceback (most recent call last):
+  synthetic#2:<root>.telos:9   in <main>
+× internal error (this is a Telos bug, please report): compiler-projected and receiver-derived runtime bindings conflict
+   ╭─[synthetic#2:<root>.telos:9:14]
+ 9 │ let result = exact == computed and exact.labelAt(0) == #move(_) and exact.labe…
+   ·              ─────────────────
+   ·              ╰── internal error (this is a Telos bug, please report): compiler-projected and receiver-derived runtime bindings conflict
+   ╰────
+
+thread 'language::data_e2e::stable_tuple_exact_symbol_and_computed_key_lowering_agree_at_runtime' (550821) panicked at telos-core/tests/core/language/data_e2e.rs:1160:43:
+checked exact and computed Tuple construction: Guest(ModuleInitialization(ModuleInitializationError { id: ModuleId { project: Synthetic(SyntheticProjectId(2)), path: <root> }, display_name: "synthetic#2:<root>", source: Some("\nclass Probe {\n  Self.build(_ key: Symbol) -> (name: Int, **: Bool) {\n    (name: 7, [key]: true)\n  }\n}\nlet exact = (#move(_): 1, #move(_,to): \"two\", [#[_]]: true)\nlet computed = ([#move(_)]: 1, [#move(_,to)]: \"two\", [#[_]]: true)\nlet result = exact == computed and exact.labelAt(0) == #move(_) and exact.labelAt(1) == #move(_,to) and exact.labelAt(2) == #[_]\nlet runtime = Probe.build(#ready)\nlet runtimeResult = runtime.labelAt(0) == #name and runtime.labelAt(1) == #ready\n"), failure: Initializer { cause: Runtime(Internal("compiler-projected and receiver-derived runtime bindings conflict")) }, chain: [ModuleId { project: Synthetic(SyntheticProjectId(2)), path: <root> }] }))
+
+---- language::data_e2e::stable_tuple_g4_dependent_endpoint_getters stdout ----
+Traceback (most recent call last):
+  proj#1:main.telos:9   in <main>
+      let wide = widened((7, "text"))
+  proj#1:main.telos:7   in widened(_)
+× internal error (this is a Telos bug, please report): compiler-projected and receiver-derived runtime bindings conflict
+   ╭─[proj#1:main.telos:7:49]
+ 7 │ fn widened(_ t: (Any, String)) -> Option<Any> { t.first }
+   ·                                                 ───────
+   ·                                                 ╰── internal error (this is a Telos bug, please report): compiler-projected and receiver-derived runtime bindings conflict
+   ╰────
+
+thread 'language::data_e2e::stable_tuple_g4_dependent_endpoint_getters' (550832) panicked at telos-core/tests/core/language/data_e2e.rs:1801:6:
+dependent Tuple endpoint getters: Guest(ModuleInitialization(ModuleInitializationError { id: ModuleId { project: Resolved(ResolvedProjectId(1)), path: main }, display_name: "proj#1:main", source: Some("\nlet row = (7, first: \"field\", last: true)\nlet first = row.first\nlet last = row.last\nlet emptyFirst = ().first\nlet emptyLast = ().last\nfn widened(_ t: (Any, String)) -> Option<Any> { t.first }\nfn openLast(_ t: (Int, *: String, ready: Bool)) -> Option<Bool> { t.last }\nlet wide = widened((7, \"text\"))\nlet open = openLast((7, \"text\", ready: false))\n"), failure: Initializer { cause: Runtime(Internal("compiler-projected and receiver-derived runtime bindings conflict")) }, chain: [ModuleId { project: Resolved(ResolvedProjectId(1)), path: main }] }))
+
+---- language::data_e2e::stable_tuple_g4_mandatory_precise_result_source_execution stdout ----
+Traceback (most recent call last):
+  proj#1:main.telos:37   in <main>
+      let widened = Probe.widened((7, "text"))
+  proj#1:main.telos:11   in widened(_)
+× internal error (this is a Telos bug, please report): compiler-projected and receiver-derived runtime bindings conflict
+   ╭─[proj#1:main.telos:11:58]
+11 │     Self.widened(_ t: (Any, String)) -> Option<String> { t.at(1) }
+   ·                                                          ───────
+   ·                                                          ╰── internal error (this is a Telos bug, please report): compiler-projected and receiver-derived runtime bindings conflict
+   ╰────
+
+thread 'language::data_e2e::stable_tuple_g4_mandatory_precise_result_source_execution' (551619) panicked at telos-core/tests/core/language/data_e2e.rs:1671:46:
+checked source precise Tuple calls: Guest(ModuleInitialization(ModuleInitializationError { id: ModuleId { project: Resolved(ResolvedProjectId(1)), path: main }, display_name: "proj#1:main", source: Some("\nconst key: Int = 1\nclass Probe {\n    Self.staticAt<I: Int>(_ t: (Int, String)) -> Option<(Int, String)::At<I>> { t.at(I) }\n    Self.forwardAt<J: Int>(_ t: (Int, String)) -> Option<(Int, String)::At<J>> { Probe.staticAt<J>(t) }\n    Self.read(_ t: (Int, String)) -> Option<Int> { t.at(0) }\n    Self.generic<T>(_ t: (T, String)) -> Option<(T, String)::At<0>> { t.at(0) }\n    Self.genericMiss<T>(_ t: (T, String)) -> Option<(T, String)::At<2>> { t.at(2) }\n    Self.genericLast<T>(_ t: (T, String)) -> Option<(T, String)::At<-1>> { t.at(-1) }\n    Self.miss(_ t: (Int, String)) -> Option<Never> { t.at(2) }\n    Self.widened(_ t: (Any, String)) -> Option<String> { t.at(1) }\n    readLocal(_ t: (Int, String)) -> Option<String> { t.at(1) }\n    Self.open(_ t: (Int, *: String, ready: Bool, **: Symbol)) -> Option<Int> { t.at(0) }\n    Self.signed(_ t: (Int, String)) -> Option<String> { t.at(-1) }\n    Self.positive(_ t: (Int, String)) -> Option<String> { t.at(+1) }\n    Self.constant(_ t: (Int, String)) -> Option<String> { t.at(key) }\n    Self.local(_ t: (Int, String)) -> Option<Never> {\n        let first = t.at(0)\n        let absent = t.at(2)\n        absent\n    }\n    Self.sequence(_ t: (Int, String)) -> Option<String> {\n        let first = t.at(0)\n        let absent = t.at(2)\n        t.at(1)\n    }\n}\nlet staticHuge = Probe.staticAt<1000000000000000000000000000000000000>((7, \"text\"))\nlet staticNegative = Probe.staticAt<-1000000000000000000000000000000000000>((7, \"text\"))\nlet staticForwarded = Probe.forwardAt<-1>((7, \"text\"))\nlet hit = Probe.read((7, \"text\"))\nlet genericInt = Probe.generic<Int>((7, \"text\"))\nlet genericBool = Probe.generic<Bool>((true, \"text\"))\nlet genericMiss = Probe.genericMiss<Int>((7, \"text\"))\nlet genericLast = Probe.genericLast<Bool>((true, \"text\"))\nlet miss = Probe.miss((7, \"text\"))\nlet widened = Probe.widened((7, \"text\"))\nlet sequence = Probe.sequence((7, \"text\"))\nlet local = Probe.local((7, \"text\"))\nfn localRead(_ t: (Int, String)) -> Option<Int> { t.at(0) }\nlet moduleHit = localRead((7, \"text\"))\nlet instanceHit = Probe().readLocal((7, \"text\"))\nlet openHit = Probe.open((7, \"text\", ready: true, extra: #tail))\nlet signed = Probe.signed((7, \"text\"))\nlet positive = Probe.positive((7, \"text\"))\nlet constant = Probe.constant((7, \"text\"))\n"), failure: Initializer { cause: Runtime(Internal("compiler-projected and receiver-derived runtime bindings conflict")) }, chain: [ModuleId { project: Resolved(ResolvedProjectId(1)), path: main }] }))
+
+---- language::data_e2e::stable_tuple_g4_native_at_broad_carrier_identity stdout ----
+Traceback (most recent call last):
+  proj#1:main.telos:13   in <main>
+      let wider = widened((10, "text"), 0)
+  proj#1:main.telos:12   in widened(_,_)
+× internal error (this is a Telos bug, please report): compiler-projected and receiver-derived runtime bindings conflict
+   ╭─[proj#1:main.telos:12:63]
+12 │ fn widened(_ t: (Any, String), _ index: Int) -> Option<Any> { t.at(index) }
+   ·                                                               ───────────
+   ·                                                               ╰── internal error (this is a Telos bug, please report): compiler-projected and receiver-derived runtime bindings conflict
+   ╰────
+
+thread 'language::data_e2e::stable_tuple_g4_native_at_broad_carrier_identity' (551822) panicked at telos-core/tests/core/language/data_e2e.rs:1423:46:
+checked native broad Tuple lookup: Guest(ModuleInitialization(ModuleInitializationError { id: ModuleId { project: Resolved(ResolvedProjectId(1)), path: main }, display_name: "proj#1:main", source: Some("\nfn lookup(_ t: (Int, String, last: Bool), _ index: Int) -> Option<Int | String | Bool> { t.at(index) }\nlet t = (10, \"text\", last: true)\nlet first = lookup(t, 0)\nlet second = lookup(t, 1)\nlet last = lookup(t, -1)\nlet miss = lookup(t, 3)\nlet huge = lookup(t, -1000000000000000000000000000000000000)\nlet expected = Option<Int | String | Bool>::None\nlet empty = ().at(0)\nlet emptyExpected = Option<Never>::None\nfn widened(_ t: (Any, String), _ index: Int) -> Option<Any> { t.at(index) }\nlet wider = widened((10, \"text\"), 0)\nlet widerMiss = widened((10, \"text\"), 2)\nlet widerExpected = Option<Any>::None\n"), failure: Initializer { cause: Runtime(Internal("compiler-projected and receiver-derived runtime bindings conflict")) }, chain: [ModuleId { project: Resolved(ResolvedProjectId(1)), path: main }] }))
+
+---- language::data_e2e::stable_tuple_g4_native_at_broad_open_receiver stdout ----
+
+thread 'language::data_e2e::stable_tuple_g4_native_at_broad_open_receiver' (551930) panicked at telos-core/tests/core/language/data_e2e.rs:1590:9:
+assertion failed: telos_core::typing::identity::equivalent(&vm.runtime_typing_context,
+    &vm.typing_registry, exact(name), exact("hit"))
+
+---- modules_package_chain::stable_tuple_g4c_range_slice_survives_portable_package_without_source stdout ----
+
+thread 'modules_package_chain::stable_tuple_g4c_range_slice_survives_portable_package_without_source' (552337) panicked at telos-core/tests/core/modules/package_chain.rs:5399:9:
+Codec(UnexpectedEof)
+
+
+failures:
+    core_outgoing_packs_completion::stable_tuple_rejected_inference_downgrades_computed_key_reservation_and_validation
+    language::data_e2e::stable_tuple_exact_symbol_and_computed_key_lowering_agree_at_runtime
+    language::data_e2e::stable_tuple_g4_dependent_endpoint_getters
+    language::data_e2e::stable_tuple_g4_mandatory_precise_result_source_execution
+    language::data_e2e::stable_tuple_g4_native_at_broad_carrier_identity
+    language::data_e2e::stable_tuple_g4_native_at_broad_open_receiver
+    modules_package_chain::stable_tuple_g4c_range_slice_survives_portable_package_without_source
+
+test result: FAILED. 3 passed; 7 failed; 0 ignored; 0 measured; 1512 filtered out; finished in 41.34s
