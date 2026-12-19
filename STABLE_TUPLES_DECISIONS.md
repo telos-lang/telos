@@ -210,3 +210,21 @@ Evidence — Commit `da00e4c367` explicitly permits same-module, same-name
 `import_binding: None` `ModuleValue` authority within `binding.declaration_source`.
 Decision — Updated the test expectation to `true` for the matching local slot
 and added a hostile negative case for a mismatched name (`"other"`, expecting `false`).
+
+## B8 — lazy MetadataTuple covariant activation (P10/P11)
+
+Observed — Under `--features runtime-counters`,
+`stable_tuple_g7_tuple_fusion_lazy_metadata_and_virtual_rest_counters` passed P10
+(`descriptorCount`: 0 reifications) and P08 (`virtual_rest_elisions >= 1`), but
+failed P11 (`descriptorLast`: expected 1 metadata element reification, observed 2).
+Evidence — In `telos-core/src/vm/send.rs` (`is_tuple_covariant_activation`),
+calling `reflected_value_membership(self, receiver, projected_tuple)` directly on
+a lazy `MetadataTupleObject` entered `membership.rs` and called
+`materialize_metadata_tuple_all`, eagerly reifying every element before
+`Tuple::last` ran.
+Decision — Check non-materializing
+`crate::typing::relation::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, receiver_ty, projected_tuple) == Some(true)`
+first in `is_tuple_covariant_activation`, falling back to
+`reflected_value_membership(self, receiver, projected_tuple) == Member` only when
+`subtype` does not return `Some(true)`. This preserves full covariant receiver
+verification without forcing eager metadata materialization.

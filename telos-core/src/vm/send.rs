@@ -1519,8 +1519,17 @@ impl VM {
                                     &self.typing_registry,
                                 )
                                 .is_some_and(|projected_tuple| {
-                                    crate::typing::membership::reflected_value_membership(self, receiver, projected_tuple)
-                                        == crate::typing::membership::ReflectedMembership::Member
+                                    // Prefer non-materializing subtype proof first so lazy MetadataTuple
+                                    // receivers do not eagerly reify all elements (P10/P11).
+                                    crate::typing::relation::subtype(
+                                        &self.runtime_typing_context,
+                                        &self.typing_registry,
+                                        &self.heap,
+                                        receiver_ty,
+                                        projected_tuple,
+                                    ) == Some(true)
+                                        || crate::typing::membership::reflected_value_membership(self, receiver, projected_tuple)
+                                            == crate::typing::membership::ReflectedMembership::Member
                                 }) || crate::typing::relation::subtype(
                                     &self.runtime_typing_context,
                                     &self.typing_registry,
