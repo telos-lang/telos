@@ -250,7 +250,7 @@ impl<S> Intercept<S> for Gate {
 
 class Wrap {
   Self.over(_ target: Compute, via gate: Gate) -> Compute::Surface {
-    Proxy<Compute>(of: target, via: gate)
+    Proxy<Compute, _, _>(of: target, via: gate)
   }
 }
 
@@ -842,10 +842,10 @@ fn compile_capability_project(name: &str, source: &str) -> (tempfile::TempDir, R
 #[test]
 fn capability_attenuate_rejects_dynamic_target() {
     for creation in [
-        "Capability.attenuate<Reader>(target)",
+        "Capability.attenuate<Reader, _>(target)",
         "Capability.attenuate<Reader, Dynamic>(target)",
         "Proxy(of: target, via: Gate())",
-        "Proxy<Reader>(of: target, via: Gate())",
+        "Proxy<Reader, _, _>(of: target, via: Gate())",
     ] {
         let source = format!(
             r#"
@@ -1112,7 +1112,7 @@ impl<S> Intercept<S> for Gate {
 }
 let file = File()
 let gate = Gate()
-let proxy = Proxy<Reader>(of: file, via: gate)
+let proxy = Proxy<Reader, _, _>(of: file, via: gate)
 let read = proxy.read()
 let leaked: Dynamic = proxy
 let wrote = (|| { leaked.write(99) }).attempt().isErr
@@ -1156,7 +1156,7 @@ impl<S> Intercept<S> for Gate {
   }
 }
 let gate = Gate()
-let proxy = Proxy<Parser>(of: GeneralParser(), via: gate)
+let proxy = Proxy<Parser, _, _>(of: GeneralParser(), via: gate)
 let good = proxy.parse(42)
 // A Dynamic annotation alone can retain the receiver's flow-refined type.
 // Cross an actual dynamic-return boundary so the negative send reaches the VM.
@@ -1218,7 +1218,7 @@ impl<S> Intercept<S> for Gate {
 class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
 let target = Broad()
 let gate = Gate()
-let proxy = Proxy<Collector>(of: target, via: gate)
+let proxy = Proxy<Collector, _, _>(of: target, via: gate)
 let empty = proxy.collect()
 let many = proxy.collect(1, 2, 3)
 let erased = Opaque.pass(proxy)
@@ -1316,7 +1316,7 @@ impl<S> Intercept<S> for Gate {
 class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
 let target = Broad()
 let gate = Gate()
-let proxy = Proxy<Collector>(of: target, via: gate)
+let proxy = Proxy<Collector, _, _>(of: target, via: gate)
 let exact = proxy.collect(true)
 let rest = proxy.collect(1, 2)
 let erased = Opaque.pass(proxy)
@@ -1400,7 +1400,7 @@ impl<S> Intercept<S> for Gate {
 let target = Broad()
 let alternate = Alternate()
 let gate = Gate()
-let proxy = Proxy<Collector>(of: target, via: gate)
+let proxy = Proxy<Collector, _, _>(of: target, via: gate)
 let first = proxy.collect(2, 7, mode: true)
 let replayed: Int = gate.replay()
 let replaced: Int = gate.replace(Pack(3, 8, mode: false))
@@ -1460,7 +1460,7 @@ impl<S> Intercept<S> for Gate {
 }
 class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
 let gate = Gate()
-let proxy = Proxy<Collector>(of: Broad(), via: gate)
+let proxy = Proxy<Collector, _, _>(of: Broad(), via: gate)
 let direct = proxy.collect(1, 2)
 let leaked = Opaque.pass(proxy)
 let error = (|| { let bad: Int = leaked.collect(1, 2); bad }).on(TypeError) |e| { e }
@@ -1530,8 +1530,8 @@ impl<S> Intercept<S> for Gate {
 }
 class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
 let trace = Trace()
-let inner = Proxy<Inner>(of: Target(trace), via: Gate(trace, 2, 3))
-let outer = Proxy<Outer>(of: inner, via: Gate(trace, 1, 4))
+let inner = Proxy<Inner, _, _>(of: Target(trace), via: Gate(trace, 2, 3))
+let outer = Proxy<Outer, _, _>(of: inner, via: Gate(trace, 1, 4))
 let result = outer.collect(7, 8)
 let order = trace.value
 let leaked = Opaque.pass(outer)
@@ -1611,7 +1611,7 @@ impl<S> Intercept<S> for Gate {
 let inner = Proxy.transforming<Collector, Target, Same, Pair, Doubler>(of: Target(), via: Doubler())
 let direct: Pair<Int> = inner.collect(1, 2)
 let directValue = direct.first
-let outer = Proxy<MappedCollector>(of: inner, via: Gate())
+let outer = Proxy<MappedCollector, _, _>(of: inner, via: Gate())
 let stacked = outer.collect(1, 2, 3)
 let stackedValue = stacked.second
 let nested = Proxy.transforming<MappedCollector, MappedCollector, Same, Pair, Doubler>(of: inner, via: Doubler())
@@ -1838,9 +1838,9 @@ let allPos: Pair<Animal> = mappedNom.collectAll(Animal(), 2, flag: true)
 let allPosVal = allPos.first.tag
 
 // Structural protocol symbolic rest + stacking compositions
-let ordOverXform = Proxy<ExposedStruct>(of: mappedStruct, via: Gate())
+let ordOverXform = Proxy<ExposedStruct, _, _>(of: mappedStruct, via: Gate())
 let ordOverVal = ordOverXform.collectLab(x: Dog(1)).first.tag
-let ordBase = Proxy<StructSource>(of: structTarget, via: Gate())
+let ordBase = Proxy<StructSource, _, _>(of: structTarget, via: Gate())
 let xformOverOrd = Proxy.transforming<StructSource, StructSource, Same, Pair, RepeatDoubler>(of: ordBase, via: handler)
 let xformOverVal = xformOverOrd.shadowExact(false).second
 let twoLayer = Proxy.transforming<ExposedStruct, ExposedStruct, Same, BoxTag, Tagger>(of: mappedStruct, via: Tagger())
@@ -1980,7 +1980,7 @@ impl<S> Intercept<S> for Gate {
   { inv.proceed() }
 }
 let inner = Proxy.transforming<Inner, Impl, Same, Pair, Wrap>(of: Impl(), via: Wrap())
-let bad = Proxy<WrongOuter>(of: inner, via: Gate())
+let bad = Proxy<WrongOuter, _, _>(of: inner, via: Gate())
 "#;
     let (_s3, compiled_bad_stack) = compile_capability_project("badstack", bad_stack_src);
     if let Ok(prog) = compiled_bad_stack {
@@ -2097,7 +2097,7 @@ class Wrapper {
   Self.wrapProto<U, T>(_ target: T, via g: Gate) -> BoxProto<U>
     where T <: BoxProto<U>
   {
-    Proxy<BoxProto<U>>(of: target, via: g)
+    Proxy<BoxProto<U>, _, _>(of: target, via: g)
   }
 }
 
@@ -2109,26 +2109,26 @@ class BadDyn {
 }
 
 let g = Gate()
-let protoDirect: BoxProto<Int> = Proxy<BoxProto<Int>>(of: MyIntAdapter(), via: g)
+let protoDirect: BoxProto<Int> = Proxy<BoxProto<Int>, _, _>(of: MyIntAdapter(), via: g)
 let protoWrapped: BoxProto<Int> = Wrapper.wrapProto<Int, MyIntAdapter>(MyIntAdapter(), via: g)
 let protoDirectVal = protoDirect.wrap(11) + protoDirect.collect(1, 2)
 let protoWrapVal = protoWrapped.collect(4, 5, 6)
 
 // Non-inheriting structural adapter matching Container<Int>::Surface (no Container<T> inheritance!)
-let containerAdapterProxy = Proxy<Container<Int>::Surface>(of: MyIntAdapter(), via: g)
+let containerAdapterProxy = Proxy<Container<Int>::Surface, _, _>(of: MyIntAdapter(), via: g)
 let containerWrapVal = containerAdapterProxy.wrap(7)
 let containerRestVal = containerAdapterProxy.collect(1, 2, 3)
 let containerPickDog = containerAdapterProxy.pick(Dog())
 
 // Reversed owner generic positions SubContainer<String, Int>::Surface (A=String, B=Int -> Container<B=Int>)
-let subProxy = Proxy<SubContainer<String, Int>::Surface>(of: DualSubAdapter<String, Int>(0), via: g)
+let subProxy = Proxy<SubContainer<String, Int>::Surface, _, _>(of: DualSubAdapter<String, Int>(0), via: g)
 let subCollectVal = subProxy.collect(10, 20)
 let subMapped = Proxy.transforming<Container<Int>::Surface, MyIntAdapter, Same, Boxed, Boxer>(of: MyIntAdapter(), via: Boxer())
 let subMappedVal = subMapped.collect(1, 2).value
 
 // Method-local generic single/rest route (`source_binders` authentication & stacked layer)
-let poly = Proxy<PolySource::Surface>(of: PolyImpl(), via: g)
-let polyStacked = Proxy<PolySource::Surface>(of: poly, via: g)
+let poly = Proxy<PolySource::Surface, _, _>(of: PolyImpl(), via: g)
+let polyStacked = Proxy<PolySource::Surface, _, _>(of: poly, via: g)
 let polyIdVal = polyStacked.id<Int>(88)
 let polyRestVal = polyStacked.collectPoly<String>(12, "hi", "there")
 let polyMapped = Proxy.transforming<PolySource::Surface, PolyImpl, Same, Boxed, Boxer>(of: PolyImpl(), via: Boxer())
@@ -2254,7 +2254,7 @@ class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
 let target = Broad()
 let innerGate = Gate()
 let outerGate = Gate()
-let proxy = Proxy<LabeledCollector>(of: target, via: innerGate)
+let proxy = Proxy<LabeledCollector, _, _>(of: target, via: innerGate)
 
 let emptyCapture = proxy.collect(3, mode: true)
 let oneLabel = proxy.collect(4, mode: false, alpha: 7)
@@ -2262,7 +2262,7 @@ let multiLabel = proxy.collect(5, mode: true, alpha: 10, beta: 20)
 let erased = Opaque.pass(proxy)
 let checkedDynamic: Int = erased.collect(6, mode: true, gamma: 8)
 
-let stacked = Proxy<LabeledCollector>(of: proxy, via: outerGate)
+let stacked = Proxy<LabeledCollector, _, _>(of: proxy, via: outerGate)
 let stackedResult = stacked.collect(2, mode: false, x: 9)
 
 // Valid replacement Pack matching the multiLabel invocation (`collect(_,mode,alpha,beta)`).
@@ -2470,14 +2470,14 @@ class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
 // 1) Labeled -> Labeled
 let labTarget = LabeledTarget()
 let labGate = Gate()
-let labProxy = Proxy<LabeledOnlySource>(of: labTarget, via: labGate)
+let labProxy = Proxy<LabeledOnlySource, _, _>(of: labTarget, via: labGate)
 let labEmpty = labProxy.collect()
 let labTwo = labProxy.collect(a: 3, b: 4)
 
 // 2) Split -> Split (all 4 capture combinations + prefixed format)
 let splitTarget = SplitTarget()
 let splitGate = Gate()
-let splitProxy = Proxy<SplitSource>(of: splitTarget, via: splitGate)
+let splitProxy = Proxy<SplitSource, _, _>(of: splitTarget, via: splitGate)
 let s00 = splitProxy.collect()
 let s10 = splitProxy.collect(3, 4)
 let s01 = splitProxy.collect(tag: "hi", key: "abc")
@@ -2487,7 +2487,7 @@ let splitFmt = splitProxy.format(2, 3, 4, mode: true, k: 7)
 // 3) Split -> Complete (all 4 capture combinations + prefixed format)
 let completeForSplit = CompleteTarget()
 let splitCompleteGate = Gate()
-let scProxy = Proxy<SplitSource>(of: completeForSplit, via: splitCompleteGate)
+let scProxy = Proxy<SplitSource, _, _>(of: completeForSplit, via: splitCompleteGate)
 let sc00 = scProxy.collect()
 let sc10 = scProxy.collect(3, 4)
 let sc01 = scProxy.collect(tag: "hi", key: "abc")
@@ -2497,7 +2497,7 @@ let scFmt = scProxy.format(2, 3, 4, mode: true, k: 7)
 // 4) Complete -> Complete (all 4 capture combinations + prefixed format + Dynamic + replacement)
 let completeTarget = CompleteTarget()
 let completeGate = Gate()
-let ccProxy = Proxy<CompleteSource>(of: completeTarget, via: completeGate)
+let ccProxy = Proxy<CompleteSource, _, _>(of: completeTarget, via: completeGate)
 let cc00 = ccProxy.collect()
 let cc10 = ccProxy.collect(3, 4)
 let cc01 = ccProxy.collect(a: 6, b: 7)
@@ -2510,7 +2510,7 @@ let ccRepl: Int = completeGate.replace(Pack(6, 7, x: 8))
 // 5) Complete -> Split (all 4 capture combinations, contracts prove coverage)
 let splitForComplete = SplitTarget()
 let csGate = Gate()
-let csProxy = Proxy<CompleteSource>(of: splitForComplete, via: csGate)
+let csProxy = Proxy<CompleteSource, _, _>(of: splitForComplete, via: csGate)
 let cs00 = csProxy.collect()
 let cs10 = csProxy.collect(3, 4)
 let cs01 = csProxy.collect(a: 6, b: 7)
@@ -2747,13 +2747,13 @@ class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
 let target = WideTarget()
 let gate = CounterGate()
 
-let pEmpty: EmptyPackSource = Proxy<EmptyPackSource>(of: target, via: gate)
-let pPos: FinitePosSource = Proxy<FinitePosSource>(of: target, via: gate)
-let pLab: FiniteLabSource = Proxy<FiniteLabSource>(of: target, via: gate)
-let pOpenPos: OpenPosSource = Proxy<OpenPosSource>(of: target, via: gate)
-let pOpenLab: OpenLabSource = Proxy<OpenLabSource>(of: target, via: gate)
-let pComplete: CompletePackSource = Proxy<CompletePackSource>(of: target, via: gate)
-let pContrast: ElementVsLaneSource = Proxy<ElementVsLaneSource>(of: target, via: gate)
+let pEmpty: EmptyPackSource = Proxy<EmptyPackSource, _, _>(of: target, via: gate)
+let pPos: FinitePosSource = Proxy<FinitePosSource, _, _>(of: target, via: gate)
+let pLab: FiniteLabSource = Proxy<FiniteLabSource, _, _>(of: target, via: gate)
+let pOpenPos: OpenPosSource = Proxy<OpenPosSource, _, _>(of: target, via: gate)
+let pOpenLab: OpenLabSource = Proxy<OpenLabSource, _, _>(of: target, via: gate)
+let pComplete: CompletePackSource = Proxy<CompletePackSource, _, _>(of: target, via: gate)
+let pContrast: ElementVsLaneSource = Proxy<ElementVsLaneSource, _, _>(of: target, via: gate)
 
 // Positive calls across all 7 whole-Pack categories
 let okEmpty = pEmpty.empty()
@@ -3013,9 +3013,9 @@ impl<S> TransformSend<S, Same, Boxed> for Boxer {
 
 let gate = Gate()
 let target = CrossTarget()
-let posOverSplit = Proxy<PosOverSplit>(of: target, via: gate)
-let labOverComplete = Proxy<LabOverComplete>(of: target, via: gate)
-let genericNominal = Proxy<BoxContainer<Int>::Surface>(of: target, via: gate)
+let posOverSplit = Proxy<PosOverSplit, _, _>(of: target, via: gate)
+let labOverComplete = Proxy<LabOverComplete, _, _>(of: target, via: gate)
+let genericNominal = Proxy<BoxContainer<Int>::Surface, _, _>(of: target, via: gate)
 let genericMapped = Proxy.transforming<BoxContainer<Int>::Surface, CrossTarget, Same, Boxed, Boxer>(of: target, via: Boxer())
 
 // Cross-layout executions: Pos->Split, Lab->Complete, generic nominal BoxContainer<Int>::Surface
@@ -3145,7 +3145,7 @@ impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
     where Site |= CallSite<S>, Arm |= Intercepted<S> { inv.proceed() }
 }
-let p = Proxy<Wide>(of: Narrow(), via: Gate())
+let p = Proxy<Wide, _, _>(of: Narrow(), via: Gate())
 "#,
         ),
         (
@@ -3160,7 +3160,7 @@ impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
     where Site |= CallSite<S>, Arm |= Intercepted<S> { inv.proceed() }
 }
-let p = Proxy<Shadowed>(of: Incomplete(), via: Gate())
+let p = Proxy<Shadowed, _, _>(of: Incomplete(), via: Gate())
 "#,
         ),
         (
@@ -3177,7 +3177,7 @@ impl<S> Intercept<S> for Gate {
 }
 class Checker {
   Self.make<T>(_ target: T) -> Req where T <: OptHolder {
-    Proxy<Req>(of: target, via: Gate())
+    Proxy<Req, _, _>(of: target, via: Gate())
   }
 }
 "#,
@@ -3201,7 +3201,7 @@ impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
     where Site |= CallSite<S>, Arm |= Intercepted<S> { inv.proceed() }
 }
-let p = Proxy<DualRest>(of: Impl(), via: Gate())
+let p = Proxy<DualRest, _, _>(of: Impl(), via: Gate())
 "#,
         ),
         (
@@ -3294,8 +3294,8 @@ impl<S> Intercept<S> for ProbeGate {
 
 let gate = ProbeGate()
 let target = WideTarget()
-let p = Proxy<PosShadowed>(of: target, via: gate)
-let g = Proxy<GenBox<Int>::Surface>(of: target, via: gate)
+let p = Proxy<PosShadowed, _, _>(of: target, via: gate)
+let g = Proxy<GenBox<Int>::Surface, _, _>(of: target, via: gate)
 
 // None of these pre-entry violations may enter the interceptor or target:
 let dynP = Opaque.erase(p)
@@ -3309,8 +3309,8 @@ let hitsBeforeRepl = gate.hits
 let callsBeforeRepl = target.calls
 
 // Replacement-Pack violations may invoke interceptor once, but MUST reject before target!
-let pBadRepl = Proxy<PosShadowed>(of: target, via: BadReplGate())
-let pArityRepl = Proxy<PosShadowed>(of: target, via: ArityReplGate())
+let pBadRepl = Proxy<PosShadowed, _, _>(of: target, via: BadReplGate())
+let pArityRepl = Proxy<PosShadowed, _, _>(of: target, via: ArityReplGate())
 let rBadReplType = if (|| { pBadRepl.collect(7, 8) }).attempt().isErr { 1 } else { 0 }
 let rBadReplArity = if (|| { pArityRepl.collect(7, 8) }).attempt().isErr { 1 } else { 0 }
 let callsAfterRepl = target.calls
@@ -3421,7 +3421,7 @@ class Wrap {
   }
 }
 let file = File()
-let proxy = Wrap.over<Reader>(file, via: Gate())
+let proxy = Wrap.over<Reader, _, _>(file, via: Gate())
 let read = proxy.read()
 let erased: Dynamic = proxy
 let writeRejected = (|| { erased.write(99) }).attempt().isErr
@@ -3522,8 +3522,8 @@ impl<S> Intercept<S> for Gate {
     inv.proceed()
   }
 }
-let first = Proxy<Reader>(of: First(), via: Gate())
-let second = Proxy<Reader>(of: Second(), via: Gate())
+let first = Proxy<Reader, _, _>(of: First(), via: Gate())
+let second = Proxy<Reader, _, _>(of: Second(), via: Gate())
 let sameClass = if first.class === second.class { 1 } else { 0 }
 let firstValue = first.read()
 let secondValue = second.read()
@@ -3558,7 +3558,7 @@ impl<S> Intercept<S> for Gate {
     inv.proceed()
   }
 }
-let proxy = Proxy<Reader>(of: Writer(), via: Gate())
+let proxy = Proxy<Reader, _, _>(of: Writer(), via: Gate())
 "#;
     let error = compile_capability_project("proxyinvalidtarget", source)
         .1
@@ -3891,7 +3891,7 @@ class Weaver<P> {
 }
 let builder = Builder()
 let doubler = Doubler()
-let proxy = Weaver<Builder::Surface>(builder).transforming<Tagged>(doubler).build
+let proxy = Weaver<Builder::Surface>(builder).transforming<Tagged, _>(doubler).build
 let broad: Node = Expr()
 let out = proxy.build(broad)
 let observed: Any = out
@@ -4187,7 +4187,7 @@ impl<S> Intercept<S> for Gate {
 }
 class Wrap {
   Self.over(_ target: WideLabel, via gate: Gate) -> WideLabel::Surface {
-    Proxy<WideLabel>(of: target, via: gate)
+    Proxy<WideLabel, _, _>(of: target, via: gate)
   }
 }
 let gate = Gate()

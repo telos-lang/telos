@@ -727,16 +727,14 @@ pub(crate) enum CallKeyProjection {
     NotCallKey,
 }
 
-/// Declaration-order indices of `Call<S>`'s associated requirements.
+/// Declaration-order indices of `CallSite<S>`'s associated requirements.
 pub(crate) const CALL_REQUIREMENT_SEL: u32 = 0;
-/// `Call<S>::Generics`.
+/// `CallSite<S>::Generics`.
 pub(crate) const CALL_REQUIREMENT_GENERICS: u32 = 1;
-/// `Call<S>::Pack`.
-pub(crate) const CALL_REQUIREMENT_PACK: u32 = 2;
-/// `Call<S>::Arguments`, equal to `Pack`.
-pub(crate) const CALL_REQUIREMENT_ARGUMENTS: u32 = 3;
-/// `Call<S>::Result`.
-pub(crate) const CALL_REQUIREMENT_RESULT: u32 = 4;
+/// `CallSite<S>::Arguments`.
+pub(crate) const CALL_REQUIREMENT_ARGUMENTS: u32 = 2;
+/// `CallSite<S>::Result`.
+pub(crate) const CALL_REQUIREMENT_RESULT: u32 = 3;
 /// `MappedArmOf<S, FA, FR>::Source`.
 pub(crate) const MAPPED_ARM_REQUIREMENT_SOURCE: u32 = 0;
 
@@ -778,7 +776,7 @@ pub(crate) fn call_key_projection(
     }
     match (requirement.index, &key.pack) {
         (CALL_REQUIREMENT_RESULT, _) => CallKeyProjection::Reduced(key.result),
-        (CALL_REQUIREMENT_PACK | CALL_REQUIREMENT_ARGUMENTS, crate::typing::overlay::RuntimeCallKeyPack::Caller(pack)) => CallKeyProjection::Reduced(*pack),
+        (CALL_REQUIREMENT_ARGUMENTS, crate::typing::overlay::RuntimeCallKeyPack::Caller(pack)) => CallKeyProjection::Reduced(*pack),
         // `Sel` and `Generics` are value-level requirements with no runtime
         // type term; arm-lane packs have no overlay pack node yet.
         (CALL_REQUIREMENT_SEL | CALL_REQUIREMENT_GENERICS, _) => CallKeyProjection::Unrepresentable,
@@ -4725,7 +4723,7 @@ mod tests {
         ));
         let (arm, _) = call_key(&mut context, crate::typing::overlay::RuntimeCallKeyPack::Lanes(Box::new([caller_pack])));
         assert!(matches!(
-            call_key_projection(&context, arm, &call_requirement("Call", &dispatch, CALL_REQUIREMENT_PACK)),
+            call_key_projection(&context, arm, &call_requirement("Call", &dispatch, CALL_REQUIREMENT_ARGUMENTS)),
             CallKeyProjection::Unrepresentable
         ));
     }
