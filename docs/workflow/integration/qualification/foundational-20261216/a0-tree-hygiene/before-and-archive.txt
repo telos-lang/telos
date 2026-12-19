@@ -1,0 +1,48 @@
+D  examples/telos-typing/docs/spec/design/typing/01-protocol-foundation.md
+D  examples/telos-typing/docs/spec/design/typing/02-type-expression-foundation.md
+D  examples/telos-typing/docs/spec/design/typing/03-type-parameters-and-generic-signatures.md
+AM examples/telos-typing/src/.telos
+A  examples/telos-typing/src/expression.telos
+AM examples/telos-typing/src/foundation.telos
+AM examples/telos-typing/src/proofs.telos
+D  examples/telos-typing/src/typing/variance.telos
+ M packages/telos-semantic/src/.telos
+ M packages/telos-semantic/src/conformance/.telos
+ M packages/telos-semantic/src/conformance/proof.telos
+ M packages/telos-semantic/src/constraint/.telos
+ M packages/telos-semantic/src/types/.telos
+ M packages/telos-semantic/src/types/relation.telos
+ M packages/telos-semantic/tests/conformance_proof_test.telos
+ M packages/telos-semantic/tests/main.telos
+ M packages/telos-semantic/tests/relation_test.telos
+?? docs/workflow/plans/stable-tuples/impl-spec/code/target/
+?? packages/telos-semantic/src/constraint/environment.telos
+?? packages/telos-semantic/src/session.telos
+?? packages/telos-semantic/src/types/derive.telos
+?? packages/telos-semantic/src/types/proof.telos
+?? packages/telos-semantic/tests/session_test.telos
+ examples/telos-typing/src/.telos                   |  88 +++++++
+ examples/telos-typing/src/foundation.telos         |  31 +++
+ examples/telos-typing/src/proofs.telos             |  13 ++
+ packages/telos-semantic/src/.telos                 |  38 +++
+ packages/telos-semantic/src/conformance/.telos     |   2 +
+ .../telos-semantic/src/conformance/proof.telos     |  76 ++++--
+ packages/telos-semantic/src/constraint/.telos      |  12 +
+ packages/telos-semantic/src/types/.telos           |  27 ++-
+ packages/telos-semantic/src/types/relation.telos   |  28 ++-
+ .../tests/conformance_proof_test.telos             | 146 ++++++++++++
+ packages/telos-semantic/tests/main.telos           |   2 +
+ packages/telos-semantic/tests/relation_test.telos  | 254 +++++++++++++++++++++
+ 12 files changed, 694 insertions(+), 23 deletions(-)
+ .../spec/design/typing/01-protocol-foundation.md   | 3781 --------------------
+ .../design/typing/02-type-expression-foundation.md | 2428 -------------
+ .../03-type-parameters-and-generic-signatures.md   | 3317 -----------------
+ examples/telos-typing/src/.telos                   |    0
+ examples/telos-typing/src/expression.telos         |    0
+ examples/telos-typing/src/foundation.telos         |    0
+ examples/telos-typing/src/proofs.telos             |    0
+ examples/telos-typing/src/typing/variance.telos    |    7 -
+ 8 files changed, 9533 deletions(-)
+5b2b0b695efb21d7e7642bc4a4a6ca4feed5c8ae
+stash@{0}: On feat-attributes: preserve pre-existing packages/url work before feat-attributes push
+/Users/altunhasanli/telos-lang/.archives/consolidation-20261217/preserved-stable-tuples-spec-target

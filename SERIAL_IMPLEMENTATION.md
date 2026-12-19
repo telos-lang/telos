@@ -1,6 +1,6 @@
 # Telos — serial implementation ledger
 
-**Last updated:** 2026-12-18 (A1 symbolic header equality qualified)
+**Last updated:** 2026-12-19 (A6 entry review)
 
 **Recorded source/checkpoint baseline:** `2efb1b3a5224948558e73caa468a19a05e2703e3`
 
@@ -266,6 +266,13 @@ without deletion to the external qualification directory; checkout clean.
 [canonical Universe](telos-core/src/modules/canonical_universe.rs).
 
 ## 4. B — Stable Tuples, Range, Pack and G8 (queued)
+
+At `368d0875d` the strict source-denied runner passed all ten Tuple and
+Range witnesses using the A4 Universe. Invocation failed on two explicit
+generic argument counts before execution. The [A6 incident](docs/workflow/plans/stable-tuples/qualification/2026-12-19-b-entry/incident.md)
+records the Pack identity decision required before changing membership
+or classifier expectations. A retains ownership pending that decision
+and the remaining A-core checks.
 
 Former branches: `feat/stable-tuples-closure`,
 `feat/stable-tuples-pack-authority-candidate`. Former `const-data` and
