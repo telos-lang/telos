@@ -2534,8 +2534,6 @@ fn test_rejected_duplicate_impl_definition_is_not_published() {
 
 #[test]
 fn test_rejected_duplicate_inherent_impl_keeps_accepted_computed_key_owner() {
-    let module = test_module();
-    let callable = impl_callable("User", Selector::method("project", [telos_common::selector::SelectorSlot::Positional]).unwrap());
     let source = r#"
 const AcceptedKey: Symbol = #accepted
 const RejectedKey: Symbol = #rejected
@@ -2547,9 +2545,23 @@ impl User {
   project(_ value: { [RejectedKey]: Int }) -> { [RejectedKey]: Int } { value }
 }
 "#;
+    // Computed keys publish stable constant fingerprints. Register their project.
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("main.telos"), source).unwrap();
+    let mut projects = ProjectUniverse::new();
+    let project = projects.load_synthetic_root("test", root.path(), "main").unwrap();
+    let module = ModuleId::resolved(project, ModulePath::root());
+    let callable = CallableId::new(
+        DeclarationId::new(module.clone(), "User".into()),
+        Selector::method("project", [telos_common::selector::SelectorSlot::Positional]).unwrap(),
+        DispatchSide::Instance,
+    );
+    let input = single_module_input(module.clone(), source);
+    let mut linked = (*input.linked).clone();
+    linked.universe = Arc::new(projects);
     let mut session = SemanticWorkspaceSession::new();
     let output = session
-        .update(single_module_input(module.clone(), source))
+        .update(SemanticWorkspaceInput::new(Arc::new(linked), input.sources, 1))
         .expect("semantic test update should succeed");
     assert!(
         output
