@@ -160,6 +160,7 @@ pub fn runtime_attribute_construction(attribute: &Attribute) -> Expr {
     Expr::UnqualifiedCall(Box::new(UnqualifiedCallExpr {
         name: attribute.name.clone(),
         name_range: None,
+        type_arguments: None,
         args: attribute.arguments.clone(),
         range: attribute.range,
     }))

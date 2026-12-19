@@ -1896,7 +1896,7 @@ structure!(IndexExpr { object, args ; selector_range, range });
 structure!(SetIndexExpr { object, args, value ; selector_range, range });
 structure!(AssignmentExpr { name, value ; range });
 structure!(CallExpr { callee, args ; range });
-structure!(UnqualifiedCallExpr { name, args ; name_range, range });
+structure!(UnqualifiedCallExpr { name, args, type_arguments ; name_range, range });
 #[allow(deprecated)]
 impl StructuralHash for PackItem {
     fn hash_structure(&self, state: &mut impl Hasher) {

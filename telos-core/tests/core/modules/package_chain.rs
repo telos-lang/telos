@@ -2733,6 +2733,40 @@ System.print(Probe().readFirst((7, ready: false)) is Option<Int>)
 }
 
 #[test]
+fn stable_tuple_unqualified_static_key_calls_survive_source_free_package() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(&scratch.path().join("packages"), "statickeycall", &[], &[
+        (".telos", "expose .main\n"),
+        ("main.telos", r#"
+from universe.reflect.type_descriptor import TypeDescriptor
+type Row = (Int, String, ready: Bool)
+fn staticAt<I: Int>(_ value: Row) -> Option<Row::At<I>> {
+  return value.at(I)
+}
+let row = (42, "tail", ready: true)
+let first = staticAt<0>(row)
+let last = staticAt<-1>(row)
+let missing = staticAt<100>(row)
+System.print(first == Some(42) and last == Some(true) and missing == Option<Never>::None)
+System.print(TypeDescriptor(of: first) == TypeDescriptor.reflect<Option<Int>>() and
+  TypeDescriptor(of: last) == TypeDescriptor.reflect<Option<Bool>>() and
+  TypeDescriptor(of: missing) == TypeDescriptor.reflect<Option<Never>>())
+"#),
+    ]);
+    let built = build_full_package_telosc(&project, &universe, &[], &limits).expect("publish static generic module calls");
+    std::fs::remove_dir_all(project.join("src")).unwrap();
+    let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits).expect("source-free static generic call admission");
+    let mut vm = universe.new_vm().unwrap();
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute static key calls");
+    assert_eq!(captured.bytes(), b"true\ntrue\n");
+}
+
+#[test]
 fn stable_tuple_v47_checked_pack_forwarding_survives_source_free_package() {
     use telos_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
     use telos_compiler_artifact::digest::ArtifactDigest;

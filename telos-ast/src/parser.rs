@@ -10580,6 +10580,29 @@ impl<'source> Parser<'source> {
                 }
             }
 
+            // An adjacent lowercase callable head followed by a balanced
+            // generic list and '(' is a call, not a generic type value.
+            // Use the same disambiguation as an explicit receiver send.
+            if let Expr::Var { value, range: name_range } = &expr
+                && self.method_type_arguments_follow(value)
+            {
+                let name = value.clone();
+                let name_range = *name_range;
+                let type_arguments = Some(self.parse_method_type_arguments()?);
+                self.expect(&Token::LParen, &["\"(\""])?;
+                let args = self.parse_arg_list()?;
+                self.expect(&Token::RParen, &["\")\""])?;
+                expr = Expr::UnqualifiedCall(Box::new(UnqualifiedCallExpr {
+                    name,
+                    name_range: Some(name_range),
+                    type_arguments,
+                    args,
+                    range: (start..self.prev_end).into(),
+                }));
+                trailing_target = TrailingTarget::MemberSend;
+                continue;
+            }
+
             if matches!(self.peek(), Token::Less | Token::ShiftLeft) && self.cur_start() == self.prev_end && self.is_type_arguments_ahead() {
                 if let Some(origin) = Self::expr_to_type_annotation(&expr) {
                     self.eat_less();
@@ -10732,6 +10755,7 @@ impl<'source> Parser<'source> {
                     Expr::Var { value, range: name_range } => Expr::UnqualifiedCall(Box::new(UnqualifiedCallExpr {
                         name: value,
                         name_range: Some(name_range),
+                        type_arguments: None,
                         args,
                         range,
                     })),
@@ -11193,6 +11217,7 @@ impl<'source> Parser<'source> {
                         Expr::Var { value, range: name_range } => Expr::UnqualifiedCall(Box::new(UnqualifiedCallExpr {
                             name: value,
                             name_range: Some(name_range),
+                            type_arguments: None,
                             args,
                             range,
                         })),
@@ -12373,6 +12398,7 @@ impl<'source> Parser<'source> {
                 Ok(Expr::UnqualifiedCall(Box::new(UnqualifiedCallExpr {
                     name: suffix,
                     name_range: Some(name_range),
+                    type_arguments: None,
                     args: vec![PackItem::Positional {
                         expr: literal,
                         range: coeff_range,
@@ -14152,6 +14178,29 @@ mod tests {
             assert_eq!(error.range, range);
             assert!(error.to_string().contains(message), "unexpected diagnostic: {error}");
         }
+    }
+
+    #[test]
+    fn unqualified_call_preserves_explicit_generic_arguments() {
+        for (source, expected) in [
+            ("staticAt<0>(row)", Some(1)),
+            ("staticAt<-1>(row)", Some(1)),
+            ("identity<Int>(1)", Some(1)),
+            ("identity<>()", Some(0)),
+            ("identity(1)", None),
+        ] {
+            let Statement::Expr { expr: Expr::UnqualifiedCall(call), .. } = only_statement(source) else {
+                panic!("expected an unqualified call: {source}");
+            };
+            assert_eq!(call.type_arguments.as_ref().map(Vec::len), expected, "{source}");
+        }
+        let Statement::Expr { expr: Expr::ComparisonChain(_), .. } = only_statement("value < other > (third)") else {
+            panic!("spaced comparisons must not become calls");
+        };
+        let Statement::Expr { expr: Expr::MethodCall(call), .. } = only_statement("Box<Int>(1)") else {
+            panic!("uppercase generic construction must remain a type-form call");
+        };
+        assert!(matches!(call.object, Expr::TypeForm(_)));
     }
 
     #[test]

@@ -7442,6 +7442,11 @@ fn resolve_local_module_rest_extension(
 }
 
 fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &UnqualifiedCallExpr, expected: &ExpectedType) -> TypedExpression {
+    // Resolve the explicit generic list against the selected callable, not
+    // against a type declaration with the same spelling.
+    if let Some(arguments) = &call.type_arguments {
+        ctx.explicit_method_type_arguments.insert(call.range, arguments.clone());
+    }
     if let Some(intrinsic) = crate::bottom_intrinsic::BottomIntrinsic::from_name(&call.name) {
         if !intrinsic.accepts_arity(call.args.len()) {
             ctx.emit_diagnostic(SemanticDiagnostic::error_in(
