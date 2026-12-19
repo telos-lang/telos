@@ -3229,6 +3229,43 @@ fn behavioral_family_spec(_name: &str, selector: &telos_ast::ast::SelectorSpecSy
 /// strongest unambiguous case: one exact acquired operation with one callable
 /// route. Broader single-selector route-set conversion is added only when the
 /// expected callable can be proven to cover the complete route set.
+/// Erase an exact, ordinary canonical Tuple lookup to its broad callable
+/// contract. This is contextual acquisition, not a Family <: Callable rule:
+/// no call-site literal/dependent result authority survives the conversion.
+fn contextual_tuple_bound_callable_type(
+    ctx: &mut CheckingContext<'_>,
+    spec: &BehavioralFamilySpec,
+    members: &[super::associated::BoundBehavioralMember],
+    expected: &ExpectedType,
+) -> Option<TypeId> {
+    let expected_type = expected.ty()?;
+    if !matches!(ctx.store.get(expected_type), TypeData::Callable(_)) {
+        return None;
+    }
+    let BehavioralFamilySpec::Exact(selector) = spec else { return None; };
+    let [member] = members else { return None; };
+    let InvocationTargetId::Behavioral(selected) = &member.target else { return None; };
+    if &selected.selector != selector
+        || member.conditional.is_some()
+        || member.conditional_capability.is_some()
+        || member.trait_dispatch.is_some()
+        || !matches!(ctx.store.get(member.callable_type), TypeData::Callable(_))
+    {
+        return None;
+    }
+    use crate::core_surface::tuple_calls::{self, CanonicalTupleCallOperation};
+    let signature = ctx.resolve_callable_signature(selected)?.clone();
+    let contract = tuple_calls::tuple_callable_contract(ctx.store, selected, &signature)?;
+    if !matches!(contract.operation(), CanonicalTupleCallOperation::SafeIntegerLookup | CanonicalTupleCallOperation::SafeSymbolLookup) {
+        return None;
+    }
+    // Resolve the receiver-specialized Element projection before checking
+    // ordinary callable variance. An unresolved projection is not evidence.
+    let crate::types::ProjectionNormalizationResult::Normalized(callable) =
+        super::iteration::normalize_projection(ctx, member.callable_type) else { return None; };
+    ctx.check_subtype_with_control(callable, expected_type).is_proven().then_some(callable)
+}
+
 fn contextual_unbound_family_callable_type(
     ctx: &mut CheckingContext<'_>,
     receiver_type: TypeId,
@@ -3295,6 +3332,7 @@ fn synthesize_callable_reference(ctx: &mut CheckingContext<'_>, reference: &Call
                 return TypedExpression::unknown(UnknownReason::UncheckedExpression);
             };
             let family_type = super::associated::nominal_bound_family_type(ctx, &acquisition).unwrap_or(acquisition.legacy_family_type);
+            let contextual_callable = contextual_tuple_bound_callable_type(ctx, &spec, &acquisition.members, expected);
             let captured = acquisition
                 .members
                 .iter()
@@ -3316,7 +3354,9 @@ fn synthesize_callable_reference(ctx: &mut CheckingContext<'_>, reference: &Call
                     },
                 );
             }
-            let value_type = if expected.ty().is_some() {
+            let value_type = if let Some(callable) = contextual_callable {
+                callable
+            } else if expected.ty().is_some() {
                 let Ok(value_type) = check_reification_underconstrained(ctx, family_type, expected, reference.range) else {
                     return TypedExpression::unknown(UnknownReason::UncheckedExpression);
                 };

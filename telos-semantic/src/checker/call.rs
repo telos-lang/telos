@@ -6630,6 +6630,14 @@ fn apply_route_call(
                             {
                                 let never = ctx.store.never();
                                 arm_target.signature.return_type = arm_target.signature.return_type.map_type(|_| never);
+                            } else {
+                                match super::static_key_read::normalize_runtime_tuple_subscript_result(ctx, &row) {
+                                    Ok(Some(result)) => {
+                                        arm_target.signature.return_type = arm_target.signature.return_type.map_type(|_| result);
+                                    }
+                                    Ok(None) => {}
+                                    Err(status) => ctx.record_call_status(status),
+                                }
                             }
                             route_tuple_observation = Some(std::sync::Arc::new(row));
                         }
@@ -7451,10 +7459,36 @@ pub(crate) fn apply_union_resolved_call(
     ctx.begin_call_causal_capture();
 
     let shared_scope = prepare_union_generic_inference(ctx, arms, arguments, expected);
-    // Ordinary arguments are also shared by every arm. Their construction
-    // capability waits for the aggregate call even when no shared solver is
-    // needed to supply a contextual closure expectation.
-    let argument_owner = shared_scope.is_none().then(|| {
+    // A scalar key leaf has no sequence/tuple construction product to stage.
+    // Do not manufacture an inference owner for it: exact Tuple lookup
+    // observations require checked operands independent of pending owners.
+    // Keep the ordinary publication gate for all other union applications,
+    // including contextual/generic arguments and inherited pending owners.
+    let canonical_scalar_key = shared_scope.is_none()
+        && ctx.sequence_dependencies().is_empty()
+        && !arms.is_empty()
+        && arms.iter().all(|arm| {
+            matches!(arm,
+                UnionCallArm::Found { receiver, target }
+                    if target.authority == CallTargetAuthority::ExactDispatch
+                        && !target.access_denied
+                        && target.callable.as_ref().is_some_and(|callable| {
+                            callable.selector == *selector && ctx.resolve_callable_signature(callable).is_some_and(|signature| {
+                                crate::core_surface::tuple_calls::tuple_callable_contract(ctx.store, callable, signature)
+                                    .is_some_and(|contract| contract.operation() != crate::core_surface::tuple_calls::CanonicalTupleCallOperation::RangeSlice)
+                            })
+                        })
+                        && target.specialization.as_ref().is_some_and(|s| s.receiver == *receiver)
+            )
+        })
+        && matches!(arguments, [ApplicationArgument::Positional { expression, .. }] if match expression {
+            Expr::Int { .. } | Expr::Symbol(_) => true,
+            Expr::Unary(unary) => matches!(unary.op, telos_ast::ast::UnaryOp::Plus | telos_ast::ast::UnaryOp::Minus)
+                && matches!(&unary.expr, Expr::Int { .. }),
+            Expr::Var { value, .. } => ctx.lookup_binding_info(value).is_some_and(|info| ctx.is_static_binding(info.id)),
+            _ => false,
+        });
+    let argument_owner = (shared_scope.is_none() && !canonical_scalar_key).then(|| {
         let (context, frame) = ctx.create_inference_context();
         super::sequence_publication::PublicationOwner(context, frame)
     });
@@ -7563,6 +7597,7 @@ pub(crate) fn apply_union_resolved_call(
     let mut causal_invalidity = premise.causal_invalidity;
     let mut explanation_parents = Vec::new();
     let mut publication_inputs = Vec::with_capacity(arms.len() + 1);
+    let mut tuple_arm_observations = Vec::new();
     let mut first_callable = None;
     let mut have_callable = false;
     let mut callable_consistent = true;
@@ -7630,6 +7665,12 @@ pub(crate) fn apply_union_resolved_call(
                 ctx.record_call_dependency(result.causal_invalidity, Some(arm_explanation));
                 causal_invalidity = causal_invalidity.join(result.causal_invalidity);
                 meet_union_status(&mut status, result.status.clone());
+                if result.status.is_ready()
+                    && result.causal_invalidity == CausalInvalidity::Clean
+                    && let Some(row) = result.tuple_at_source_observation.as_ref()
+                {
+                    tuple_arm_observations.push((*receiver, row.clone()));
+                }
                 publication_inputs.push(union_publication_knowledge(result.knowledge, &result.status));
                 if result.status.is_ready() {
                     if !have_callable {
@@ -7742,6 +7783,17 @@ pub(crate) fn apply_union_resolved_call(
         }
     }
 
+    let aggregate_tuple = if all_found && callable_consistent && tuple_arm_observations.len() == arms.len() {
+        match super::static_key_read::aggregate_tuple_lookup(ctx, premise, &tuple_arm_observations) {
+            Ok(row) => row,
+            Err(status) => {
+                ctx.record_call_status(status);
+                None
+            }
+        }
+    } else {
+        None
+    };
     let (captured_causal, captured_explanations, captured_status, local_types) = ctx.end_call_causal_capture();
     causal_invalidity = causal_invalidity.join(captured_causal);
     explanation_parents.extend(captured_explanations);
@@ -7753,7 +7805,7 @@ pub(crate) fn apply_union_resolved_call(
             explanation_parents.push(premise_explanation);
         }
     }
-    let knowledge = join_type_knowledge(ctx.store, publication_inputs);
+    let mut knowledge = join_type_knowledge(ctx.store, publication_inputs);
     let status = status.unwrap_or_else(|| match &knowledge {
         TypeKnowledge::Dynamic(reason) => AnalysisStatus::DynamicBoundary(reason.clone()),
         _ => AnalysisStatus::Ready,
@@ -7775,6 +7827,19 @@ pub(crate) fn apply_union_resolved_call(
         }
         ctx.finish_inference_context(owner.0);
     }
+    // Safe Option results are constructed against the aggregate recipe, not
+    // an invariant union of per-arm Option instances. Retain ordinary union
+    // knowledge unless the exact canonical aggregate has executable authority.
+    let tuple_at_source_observation = aggregate_tuple.and_then(|row| {
+        let (_, result) = row.recipe_types()?;
+        if !all_found || !status.is_ready() || causal_invalidity != CausalInvalidity::Clean || knowledge.ty().is_none() {
+            return None;
+        }
+        if row.requires_executable_result() || ctx.phase != crate::checker::context::EvaluationPhase::Runtime {
+            knowledge = knowledge.clone().map_type(|_| result);
+        }
+        (knowledge.ty() == Some(result)).then(|| std::sync::Arc::new(row))
+    });
     let local_type = if ctx.active_case_witness.as_ref().is_some_and(|witness| witness.has_case_transfer_context()) {
         // A union dispatch has no single checked callable transfer. Do not
         // reconstruct a case rigid from an arbitrary matching argument.
@@ -7831,7 +7896,7 @@ pub(crate) fn apply_union_resolved_call(
         callable: (all_found && callable_consistent).then_some(first_callable).flatten().flatten(),
         local_type,
         symbolic_result: None,
-        tuple_at_source_observation: None,
+        tuple_at_source_observation,
     };
     ctx.flow.invalidate_opaque_calls();
     debug_assert_call_result_coherent(&result);

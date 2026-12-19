@@ -2582,37 +2582,25 @@ impl<'a> StaticEvaluator<'a> {
     }
 
     fn build_static_tuple_option_result(&mut self, result_type: TypeId, payload: Option<StaticValueRef>) -> Result<StaticValueRef, Stop> {
-        let (_, enums) = self.semantic_tables.ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
         let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-        let Some((option_decl, _)) = types.applied_nominal_parts(result_type) else {
+        let Some((option_decl, arguments)) = types.applied_nominal_parts(result_type) else {
             return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
         };
-        let enum_info = enums
-            .enum_info(&option_decl)
-            .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-        let target_name = if payload.is_some() { "Some" } else { "None" };
-        let variant = enum_info
-            .variants
-            .iter()
-            .find(|v| v.selector.name() == Some(target_name))
-            .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?
-            .clone();
+        if option_decl != crate::core_surface::CoreDeclarationIds::default().option || arguments.len() != 1 {
+            return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+        }
+        let selector = telos_common::selector::Selector::try_decode_exact(if payload.is_some() { "Some(_)" } else { "None" })
+            .map_err(|_| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        let variant = crate::identity::VariantId::new(option_decl, selector);
         let fields = match payload {
-            Some(value) => {
-                let vinfo = enums
-                    .variant_info(&variant)
-                    .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-                let field_id = vinfo
-                    .fields
-                    .first()
-                    .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?
-                    .id
-                    .clone();
-                vec![(field_id, value)]
-            }
+            Some(value) => vec![(crate::identity::VariantFieldId::new(variant.clone(), 0), value)],
             None => Vec::new(),
         };
-        self.intern_variant_static_value(&variant, result_type, fields)
+        // The observation determines Option<T>, while stored variant values
+        // require the exact case of that same specialization.
+        let types = evaluator_type_store_mut(&mut self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        let exact_case = types.exact_case_type(&variant, result_type).map_err(|_| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        self.intern_variant_static_value(&variant, exact_case, fields)
     }
 
     pub(crate) fn intern_tuple_static_lanes(

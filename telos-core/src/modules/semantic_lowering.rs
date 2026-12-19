@@ -9359,6 +9359,44 @@ pub(crate) fn route_expected_runtime_root_key(ordinal: usize) -> String {
     format!("route-expected-{ordinal}")
 }
 
+/// Select the checked contextual callable only for a singleton ordinary
+/// canonical Tuple acquisition. Otherwise retain the nominal Family type.
+fn retained_bound_family_type(
+    snapshot: &SemanticSnapshot,
+    family_type: TypeId,
+    spec: &BehavioralFamilySpec,
+    members: &[telos_semantic::checker::associated::BoundBehavioralMember],
+    expression_type: Option<TypeId>,
+) -> Result<TypeId, ProjectionError> {
+    let Some(ty) = expression_type else { return Ok(family_type); };
+    if telos_semantic::types::family::bound_family_fragment(&snapshot.store, ty).is_some() {
+        return Ok(ty);
+    }
+    if !matches!(snapshot.store.get(ty), TypeData::Callable(_)) {
+        return Ok(family_type);
+    }
+    use telos_semantic::core_surface::tuple_calls::{self, CanonicalTupleCallOperation};
+    let (BehavioralFamilySpec::Exact(selector), [member]) = (spec, members) else {
+        return Err(ProjectionError::InvalidCallableReferenceSpec);
+    };
+    let InvocationTargetId::Behavioral(selected) = &member.target else {
+        return Err(ProjectionError::InvalidCallableReferenceSpec);
+    };
+    if &selected.selector != selector || member.conditional.is_some()
+        || member.conditional_capability.is_some() || member.trait_dispatch.is_some()
+    {
+        return Err(ProjectionError::InvalidCallableReferenceSpec);
+    }
+    let contract = snapshot.callable_signatures.get(selected)
+        .and_then(|signature| tuple_calls::tuple_callable_contract(&snapshot.store, selected, signature));
+    if !contract.is_some_and(|contract| matches!(contract.operation(),
+        CanonicalTupleCallOperation::SafeIntegerLookup | CanonicalTupleCallOperation::SafeSymbolLookup))
+    {
+        return Err(ProjectionError::InvalidCallableReferenceSpec);
+    }
+    Ok(ty)
+}
+
 /// Returns every exact data-construction result type that executable *body*
 /// lowering may materialize in this module, derived from the module's
 /// executable analyses. Root order follows canonical semantic
@@ -9391,13 +9429,11 @@ pub fn data_construction_type_roots(module: &ModuleId, snapshot: &SemanticSnapsh
                 CallableReferenceResolutionKind::Associated(associated) => {
                     collect_associated_data_construction_roots(associated, snapshot, &mut seen, &mut roots)?;
                 }
-                CallableReferenceResolutionKind::BoundFamily { family_type, .. } => {
-                    let retained_family_type = analysis
-                        .expressions
-                        .get(expr_id)
-                        .and_then(|expression| expression.knowledge.ty())
-                        .filter(|ty| telos_semantic::types::family::bound_family_fragment(&snapshot.store, *ty).is_some())
-                        .unwrap_or(*family_type);
+                CallableReferenceResolutionKind::BoundFamily { family_type, spec, members } => {
+                    let retained_family_type = retained_bound_family_type(
+                        snapshot, *family_type, spec, members,
+                        analysis.expressions.get(expr_id).and_then(|expression| expression.knowledge.ty()),
+                    )?;
                     if telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(&snapshot.store, retained_family_type) {
                         push_data_construction_root(retained_family_type, &mut seen, &mut roots);
                     }
@@ -10945,11 +10981,9 @@ fn project_callable_reference_resolution(
     let range = expr_analysis.range;
     match &resolution.kind {
         CallableReferenceResolutionKind::BoundFamily { family_type, spec, members } => {
-            let retained_family_type = expr_analysis
-                .knowledge
-                .ty()
-                .filter(|ty| telos_semantic::types::family::bound_family_fragment(&snapshot.store, *ty).is_some())
-                .unwrap_or(*family_type);
+            let retained_family_type = retained_bound_family_type(
+                snapshot, *family_type, spec, members, expr_analysis.knowledge.ty(),
+            )?;
             let result_type = if telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(&snapshot.store, retained_family_type) {
                 let runtime_type = runtime_data_type_roots
                     .get(&retained_family_type)

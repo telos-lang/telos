@@ -583,3 +583,127 @@ pub(crate) fn observe_tuple_at_key(
         symbolic_result,
     }))
 }
+
+/// Normalize the broad declared result for a genuinely runtime Int/Symbol
+/// subscript. This is not an exact-key observation or native recipe: the
+/// selected direct-value arm already returns an element of the admitted lane.
+/// Preserve unresolved static/dependent keys and symbolic receivers.
+pub(crate) fn normalize_runtime_tuple_subscript_result(
+    ctx: &mut CheckingContext<'_>,
+    row: &TupleAtSourceObservation,
+) -> Result<Option<crate::types::id::TypeId>, AnalysisStatus> {
+    use crate::core_surface::tuple_calls::CanonicalTupleCallOperation as Op;
+    use crate::types::tuple_calculus::{self, Observation};
+    if !matches!(row.key(), TupleAtSourceKey::Runtime)
+        || !matches!(row.contract().operation(), Op::RaisingIntegerLookup | Op::RaisingSymbolLookup)
+        || ctx.current_expression_id() != Some(row.call())
+    {
+        return Ok(None);
+    }
+    let control = ctx.control.clone();
+    let resolver = &ctx.resolver;
+    let enums = resolver.enum_semantics_table();
+    let data = resolver.data_semantics_table();
+    let observe = |owner: &crate::identity::DeclarationId, is_enum| resolver.observe_inhabitance_owner(owner, is_enum);
+    let observe_missing = |owner: &crate::identity::DeclarationId| resolver.observe_missing_inhabitance_owner(owner);
+    let authority = InhabitanceAuthority {
+        declarations: ctx.declarations,
+        hierarchy: &ctx.hierarchy,
+        enums: enums.as_deref(),
+        data: data.as_deref(),
+        observe: &observe,
+        observe_missing: Some(&observe_missing),
+    };
+    let result = control.relation(|budget, cancel| {
+        let mut control = CalculusControl { budget, cancel, authority: Some(authority) };
+        match row.contract().operation() {
+            Op::RaisingIntegerLookup => tuple_calculus::element(ctx.store, row.receiver(), &mut control),
+            Op::RaisingSymbolLookup => tuple_calculus::labeled_element(ctx.store, row.receiver(), &mut control),
+            _ => unreachable!("direct lookup operations checked above"),
+        }
+    });
+    use crate::types::projection::ProjectionNormalizationResult as P;
+    match result {
+        Ok(Observation::Resolved(ty)) => Ok(Some(ty)),
+        Ok(Observation::Uninhabited) => Ok(Some(ctx.store.never())),
+        Ok(Observation::Symbolic) => Ok(None),
+        Err(P::Cancelled) => Err(AnalysisStatus::Cancelled),
+        Err(P::BudgetExceeded(report)) => Err(AnalysisStatus::BudgetExceeded(report)),
+        Err(P::Blocked(reason)) => Err(AnalysisStatus::Blocked(reason)),
+        Err(other) => {
+            let incident = ctx.publish_analysis_incident(format!("runtime Tuple subscript result normalization failed: {other:?}"));
+            Err(AnalysisStatus::InternalFailure(incident))
+        }
+    }
+}
+
+/// Aggregate the independently selected, exact canonical lookup observations.
+/// The receiver must be the full checked union; a subset or a repeated arm
+/// cannot authorize a joined result. No ordinary call is re-checked here.
+pub(crate) fn aggregate_tuple_lookup(
+    ctx: &mut CheckingContext<'_>,
+    premise: &CallPremise,
+    rows: &[(crate::types::id::TypeId, std::sync::Arc<TupleAtSourceObservation>)],
+) -> Result<Option<TupleAtSourceObservation>, AnalysisStatus> {
+    use crate::core_surface::tuple_calls::CanonicalTupleCallOperation as Op;
+    use crate::types::tuple_calculus::Observation;
+    let Some(receiver) = premise.knowledge.ty() else { return Ok(None) };
+    let TypeData::Union(members) = ctx.store.get(receiver) else { return Ok(None) };
+    let Some((_, first)) = rows.first() else { return Ok(None) };
+    if rows.len() != members.len()
+        || rows.iter().map(|(arm, _)| *arm).collect::<std::collections::BTreeSet<_>>()
+            != members.iter().copied().collect()
+        || !matches!(first.contract().operation(), Op::SafeIntegerLookup | Op::SafeSymbolLookup | Op::RaisingIntegerLookup | Op::RaisingSymbolLookup)
+        || !matches!(first.key(), TupleAtSourceKey::Exact { .. } | TupleAtSourceKey::ExactSymbol { .. })
+        || Some(first.receiver_expression()) != premise.expression
+        || Some(first.call()) != ctx.current_expression_id()
+        || rows.iter().any(|(arm, row)| {
+            row.receiver() != *arm
+                || row.contract() != first.contract()
+                || row.key() != first.key()
+                || row.key_term() != first.key_term()
+                || row.call() != first.call()
+                || row.receiver_expression() != first.receiver_expression()
+                || row.key_expression() != first.key_expression()
+                || !matches!(row.observed_result(), Some(Observation::Resolved(TupleObservedResult::Lookup(_)) | Observation::Uninhabited))
+        })
+    {
+        return Ok(None);
+    }
+    let mut aggregate = (**first).clone();
+    aggregate.receiver = receiver;
+    aggregate.requires_executable_result = false;
+    aggregate.result = None;
+    aggregate.symbolic_result = None;
+    let control = ctx.control.clone();
+    let resolver = &ctx.resolver;
+    let enums = resolver.enum_semantics_table();
+    let data = resolver.data_semantics_table();
+    let observe = |owner: &crate::identity::DeclarationId, is_enum| resolver.observe_inhabitance_owner(owner, is_enum);
+    let observe_missing = |owner: &crate::identity::DeclarationId| resolver.observe_missing_inhabitance_owner(owner);
+    let authority = InhabitanceAuthority {
+        declarations: ctx.declarations,
+        hierarchy: &ctx.hierarchy,
+        enums: enums.as_deref(),
+        data: data.as_deref(),
+        observe: &observe,
+        observe_missing: Some(&observe_missing),
+    };
+    let replay = control.relation(|budget, cancel| {
+        aggregate.replay_exact(ctx.store, &mut CalculusControl { budget, cancel, authority: Some(authority) })
+    });
+    use crate::types::projection::ProjectionNormalizationResult as P;
+    aggregate.result = match replay {
+        Ok(Some(Observation::Resolved(result))) => Some(Observation::Resolved(result)),
+        Ok(_) => return Ok(None),
+        Err(P::Cancelled) => return Err(AnalysisStatus::Cancelled),
+        Err(P::BudgetExceeded(report)) => return Err(AnalysisStatus::BudgetExceeded(report)),
+        Err(P::Blocked(reason)) => return Err(AnalysisStatus::Blocked(reason)),
+        Err(other) => {
+            let incident = ctx.publish_analysis_incident(format!("aggregate Tuple lookup failed: {other:?}"));
+            return Err(AnalysisStatus::InternalFailure(incident));
+        }
+    };
+    aggregate.requires_executable_result = crate::core_surface::tuple_calls::mandatory_tuple_at_result(ctx, &aggregate).is_some();
+    Ok(Some(aggregate))
+}

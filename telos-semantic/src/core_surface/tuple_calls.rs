@@ -1460,7 +1460,7 @@ pub fn validate_tuple_at_observation_prefix(
                         return Err(fail("mandatory symbolic Tuple result disagrees with prefix replay"));
                     }
                 }
-                if tuple_lookup_payload_is_broad(&store, candidate.contract().operation(), candidate.receiver(), payload)
+                if !tuple_lookup_requires_checked_result(&store, candidate, payload)
                     || tuple_at_literal_body_profile(
                         &store,
                         candidate,
@@ -2255,6 +2255,21 @@ fn tuple_lookup_payload_is_broad(store: &TypeStore, operation: CanonicalTupleCal
     }
 }
 
+/// Even when its payload equals the broad lane join, exact safe lookup
+/// over a union must construct Option against the joined receiver contract.
+/// An applied payload can also have a more specific reified case identity
+/// than its checked nominal application. In both cases the ordinary receiver
+/// environment cannot substitute the actual constituent/case for the checked
+/// result index. Retain the existing scalar broad profile for now.
+fn tuple_lookup_requires_checked_result(store: &TypeStore, observation: &TupleAtSourceObservation, payload: TypeId) -> bool {
+    let operation = observation.contract().operation();
+    (matches!(operation, CanonicalTupleCallOperation::SafeIntegerLookup | CanonicalTupleCallOperation::SafeSymbolLookup)
+        && (matches!(store.get(observation.receiver()), TypeData::Union(_))
+            || matches!(store.get(payload), TypeData::Applied { .. }))
+        && matches!(observation.key(), TupleAtSourceKey::Exact { .. } | TupleAtSourceKey::ExactSymbol { .. }))
+        || !tuple_lookup_payload_is_broad(store, operation, observation.receiver(), payload)
+}
+
 /// A published dependent endpoint contract creates its obligation independently
 /// of the receiver expression and the optional observation side table.
 /// Legacy broad endpoint signatures do not claim this contract.
@@ -2431,7 +2446,9 @@ fn validate_tuple_at_publication_obligations(snapshot: &crate::SemanticSnapshot)
             let Some(bound) = receiver.knowledge.ty() else {
                 continue;
             };
-            if tuple_lookup_payload_is_broad(store, operation, bound, *payload) {
+            if tuple_lookup_payload_is_broad(store, operation, bound, *payload)
+                && !call.tuple_at_source_observation.as_ref().is_some_and(|row| tuple_lookup_requires_checked_result(store, row, *payload))
+            {
                 continue;
             }
             let exact = call.tuple_at_source_observation.as_ref().is_some_and(|row| {
@@ -2509,5 +2526,5 @@ pub(crate) fn mandatory_tuple_at_result(ctx: &crate::checker::context::CheckingC
         return None;
     }
     let (_, payload, result) = tuple_at_literal_profile(ctx.store, observation)?;
-    (!tuple_lookup_payload_is_broad(ctx.store, observation.contract().operation(), observation.receiver(), payload)).then_some(result)
+    tuple_lookup_requires_checked_result(ctx.store, observation, payload).then_some(result)
 }
