@@ -4774,7 +4774,12 @@ mod tests {
         let renamed = make_tuple(&mut vm, elements("x", "z"));
         let pack = make_pack(&mut vm, elements("x", "y"));
         assert_eq!(value_matches_static_value_node(&mut vm, matching, pool, node), ReflectedMembership::Member);
-        for value in [swapped, renamed, pack] {
+        // Stable Tuples spec 34 retires separate proper Pack identity.
+        assert_eq!(value_matches_static_value_node(&mut vm, pack, pool, node), ReflectedMembership::Member);
+        let mut reversed = elements("x", "y");
+        reversed.swap(0, 1);
+        let reversed = make_pack(&mut vm, reversed);
+        for value in [swapped, renamed, reversed] {
             assert_eq!(value_matches_static_value_node(&mut vm, value, pool, node), ReflectedMembership::NotMember);
         }
     }
