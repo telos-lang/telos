@@ -7109,14 +7109,19 @@ impl VM {
                     let Some(id) = builder.as_obj() else {
                         return Err(RuntimeError::Internal("pack builder is not an object".into()).into());
                     };
-                    let completed = self
-                        .heap
-                        .pack_builder_mut(id)
-                        .complete()
-                        .map_err(|error| self.pack_builder_error(error))?;
+                    let completed = self.heap.pack_builder_mut(id).complete().map_err(|error| self.pack_builder_error(error))?;
                     let tuple = crate::product::finish_tuple_from_completed(self, completed)
                         .map_err(|error| crate::product::runtime_error(self, "Tuple label", error))?;
                     self.stack.push(tuple);
+                }
+                Bytecode::ObserveSite(site_id) => {
+                    let value = *self.stack.last().ok_or_else(|| RuntimeError::Internal("ObserveSite stack underflow".into()))?;
+                    let mut observer = self
+                        .expectation_observer
+                        .take()
+                        .ok_or_else(|| RuntimeError::Internal("ObserveSite executed without active ExpectationObserver".into()))?;
+                    observer.observe(self, site_id, value);
+                    self.expectation_observer = Some(observer);
                 }
                 Bytecode::FinishPack => {
                     let builder = self.pop()?;

@@ -147,6 +147,27 @@ pub fn parse(source: &str, offset: usize) -> Parse {
     }
 }
 
+/// Parses a standalone type expression fragment, requiring complete consumption to EOF.
+pub fn parse_type_fragment(source: &str) -> ParserResult<TypeAnnotation> {
+    let mut parser = Parser::new(source, 0);
+    parser.skip_newlines();
+    let ty = parser.parse_type_annotation()?;
+    parser.skip_newlines();
+    if let Some(err) = parser.errors.first().cloned() {
+        return Err(err);
+    }
+    if !matches!(parser.peek(), Token::Eof) {
+        let lexeme = &parser.tokens[parser.pos];
+        return Err(SyntaxError {
+            kind: SyntaxErrorKind::ExtraToken {
+                token: parser.cur_text(),
+            },
+            range: lexeme.start..lexeme.end,
+        });
+    }
+    Ok(ty)
+}
+
 /// A source header recovered without parsing or tokenizing the remaining body.
 #[derive(Debug)]
 pub struct ModuleHeaderParse {

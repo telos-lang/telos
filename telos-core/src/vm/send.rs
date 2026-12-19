@@ -1481,68 +1481,150 @@ impl VM {
                     .get(type_environment)
                     .cloned()
                     .ok_or_else(|| RuntimeError::Internal("method activation: projected type environment is unavailable".into()))?;
-                let self_conflict = match (projected.self_type, supplement.type_env.self_type) {
-                    (Some(left), Some(right)) if !crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, left, right) => {
-                        Some((left, right))
+                let is_tuple_covariant_activation = requires_tuple_native_environment
+                    || self.heap.method(leaf).holder == Some(self.universe.classes.resolve(telos_native_meta::UniverseKey::Tuple));
+                if is_tuple_covariant_activation {
+                    // `Tuple<***Es>` is structurally covariant in `***Es`, and
+                    // Tuple methods (`first`, `last`, `at(_)`, `get(_)`, etc.)
+                    // reify `Option<Element>` / projection carriers from the
+                    // checked formal receiver contract (`Tuple<P>`). Verify
+                    // that the concrete runtime receiver is a subtype of the
+                    // compiler-projected `Tuple` contract, and retain the
+                    // compiler-projected environment without narrowing it to the
+                    // concrete runtime receiver.
+                    if let (Some(projected_self), Some(receiver_self)) = (projected.self_type, supplement.type_env.self_type)
+                        && !crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, projected_self, receiver_self)
+                        && crate::typing::relation::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, receiver_self, projected_self)
+                            != Some(true)
+                    {
+                        return Err(RuntimeError::Internal(format!(
+                            "compiler-projected and receiver-derived runtime Self bindings conflict: projected {projected_self:?}, receiver {receiver_self:?}"
+                        ))
+                        .into());
                     }
-                    _ => None,
-                };
+                    let mut retained = projected.clone();
+                    let mut retained_bindings = retained.bindings.to_vec();
+                    for (parameter, receiver_param_ty) in supplement.type_env.bindings.iter() {
+                        match retained_bindings.binary_search_by(|(existing, _)| existing.cmp(parameter)) {
+                            Ok(index) => {
+                                let projected_param_ty = retained_bindings[index].1;
+                                let compatible = crate::typing::identity::equivalent(
+                                    &self.runtime_typing_context,
+                                    &self.typing_registry,
+                                    projected_param_ty,
+                                    *receiver_param_ty,
+                                ) || crate::typing::environment::materialize_complete_pack_as_tuple(
+                                    projected_param_ty,
+                                    &mut self.runtime_typing_context,
+                                    &self.typing_registry,
+                                )
+                                .is_some_and(|projected_tuple| {
+                                    crate::typing::membership::reflected_value_membership(self, receiver, projected_tuple)
+                                        == crate::typing::membership::ReflectedMembership::Member
+                                }) || crate::typing::relation::subtype(
+                                    &self.runtime_typing_context,
+                                    &self.typing_registry,
+                                    &self.heap,
+                                    *receiver_param_ty,
+                                    projected_param_ty,
+                                ) == Some(true);
+                                if !compatible {
+                                    return Err(RuntimeError::Internal(
+                                        "compiler-projected and receiver-derived runtime bindings conflict".into(),
+                                    )
+                                    .into());
+                                }
+                            }
+                            Err(insert_at) => {
+                                retained_bindings.insert(insert_at, (parameter.clone(), *receiver_param_ty));
+                            }
+                        }
+                    }
+                    retained.bindings = retained_bindings.into_boxed_slice();
+                    if retained.self_type.is_none() {
+                        retained.self_type = supplement.type_env.self_type;
+                    }
+                    for (parameter, receiver_val) in supplement.type_env.value_bindings.iter() {
+                        if let Ok(index) = retained.value_bindings.binary_search_by(|(existing, _)| existing.cmp(parameter)) {
+                            let projected_val = retained.value_bindings[index].1;
+                            if !crate::typing::identity::equivalent_values(
+                                &self.runtime_typing_context,
+                                &self.typing_registry,
+                                projected_val,
+                                *receiver_val,
+                            ) {
+                                return Err(RuntimeError::Internal(
+                                    "compiler-projected and receiver-derived runtime bindings conflict".into(),
+                                )
+                                .into());
+                            }
+                        }
+                    }
+                    type_environment = self.runtime_type_environments.intern(retained);
+                } else {
+                    let self_conflict = match (projected.self_type, supplement.type_env.self_type) {
+                        (Some(left), Some(right)) if !crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, left, right) => {
+                            Some((left, right))
+                        }
+                        _ => None,
+                    };
 
-                // A compiler-projected call environment may intentionally keep
-                // an associated/type-member projection symbolic when the caller
-                // frame cannot ground it yet. The selected receiver can carry
-                // the exact owner argument (for example Option<String> after an
-                // Iterate::next result). Let that exact receiver binding finish
-                // an unresolved projected slot, but never let it override a
-                // different ground compiler binding.
-                let mut projected_for_merge = projected.clone();
-                let mut projected_bindings = projected_for_merge.bindings.to_vec();
-                for (parameter, receiver_ty) in supplement.type_env.bindings.iter() {
-                    let Ok(index) = projected_bindings.binary_search_by(|(existing, _)| existing.cmp(parameter)) else {
-                        continue;
-                    };
-                    let projected_ty = projected_bindings[index].1;
-                    if crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, projected_ty, *receiver_ty) {
-                        continue;
+                    // A compiler-projected call environment may intentionally keep
+                    // an associated/type-member projection symbolic when the caller
+                    // frame cannot ground it yet. The selected receiver can carry
+                    // the exact owner argument (for example Option<String> after an
+                    // Iterate::next result). Let that exact receiver binding finish
+                    // an unresolved projected slot, but never let it override a
+                    // different ground compiler binding.
+                    let mut projected_for_merge = projected.clone();
+                    let mut projected_bindings = projected_for_merge.bindings.to_vec();
+                    for (parameter, receiver_ty) in supplement.type_env.bindings.iter() {
+                        let Ok(index) = projected_bindings.binary_search_by(|(existing, _)| existing.cmp(parameter)) else {
+                            continue;
+                        };
+                        let projected_ty = projected_bindings[index].1;
+                        if crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, projected_ty, *receiver_ty) {
+                            continue;
+                        }
+                        let projected_ground = crate::typing::instantiate_ground_type_recipe(
+                            crate::typing::RuntimeTypeRecipe::Closed(projected_ty),
+                            &projected,
+                            &mut self.runtime_typing_context,
+                            &self.typing_registry,
+                        );
+                        let receiver_ground = crate::typing::instantiate_ground_type_recipe(
+                            crate::typing::RuntimeTypeRecipe::Closed(*receiver_ty),
+                            &supplement.type_env,
+                            &mut self.runtime_typing_context,
+                            &self.typing_registry,
+                        );
+                        let receiver_completes_projection = match (projected_ground, receiver_ground) {
+                            (None, Some(_)) => true,
+                            (Some(left), Some(right)) => crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, left, right),
+                            _ => false,
+                        };
+                        if receiver_completes_projection {
+                            projected_bindings[index].1 = *receiver_ty;
+                        }
                     }
-                    let projected_ground = crate::typing::instantiate_ground_type_recipe(
-                        crate::typing::RuntimeTypeRecipe::Closed(projected_ty),
-                        &projected,
-                        &mut self.runtime_typing_context,
-                        &self.typing_registry,
-                    );
-                    let receiver_ground = crate::typing::instantiate_ground_type_recipe(
-                        crate::typing::RuntimeTypeRecipe::Closed(*receiver_ty),
-                        &supplement.type_env,
-                        &mut self.runtime_typing_context,
-                        &self.typing_registry,
-                    );
-                    let receiver_completes_projection = match (projected_ground, receiver_ground) {
-                        (None, Some(_)) => true,
-                        (Some(left), Some(right)) => crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, left, right),
-                        _ => false,
-                    };
-                    if receiver_completes_projection {
-                        projected_bindings[index].1 = *receiver_ty;
-                    }
+                    projected_for_merge.bindings = projected_bindings.into_boxed_slice();
+
+                    let merged = projected_for_merge
+                        .merge_checked_with_values(
+                            &supplement.type_env,
+                            |left, right| crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, left, right),
+                            |left, right| crate::typing::identity::equivalent_values(&self.runtime_typing_context, &self.typing_registry, left, right),
+                        )
+                        .ok_or_else(|| {
+                            RuntimeError::Internal(match self_conflict {
+                                Some((projected, receiver)) => format!(
+                                    "compiler-projected and receiver-derived runtime Self bindings conflict: projected {projected:?}, receiver {receiver:?}"
+                                ),
+                                None => "compiler-projected and receiver-derived runtime bindings conflict".into(),
+                            })
+                        })?;
+                    type_environment = self.runtime_type_environments.intern(merged);
                 }
-                projected_for_merge.bindings = projected_bindings.into_boxed_slice();
-
-                let merged = projected_for_merge
-                    .merge_checked_with_values(
-                        &supplement.type_env,
-                        |left, right| crate::typing::identity::equivalent(&self.runtime_typing_context, &self.typing_registry, left, right),
-                        |left, right| crate::typing::identity::equivalent_values(&self.runtime_typing_context, &self.typing_registry, left, right),
-                    )
-                    .ok_or_else(|| {
-                        RuntimeError::Internal(match self_conflict {
-                            Some((projected, receiver)) => format!(
-                                "compiler-projected and receiver-derived runtime Self bindings conflict: projected {projected:?}, receiver {receiver:?}"
-                            ),
-                            None => "compiler-projected and receiver-derived runtime bindings conflict".into(),
-                        })
-                    })?;
-                type_environment = self.runtime_type_environments.intern(merged);
                 let caller_conformance_environment = self
                     .frames
                     .last()
@@ -4077,11 +4159,11 @@ impl VM {
                         ty: any_type,
                     })
                     .collect::<Vec<_>>();
-                let pack_type = self
+                let tuple_type = self
                     .runtime_typing_context
                     .overlay
-                    .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements.into_boxed_slice()));
-                (any_type, pack_type, any_type)
+                    .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Tuple(elements.into_boxed_slice()));
+                (any_type, tuple_type, any_type)
             }
         };
         let mut bindings = Vec::with_capacity(3);

@@ -5504,7 +5504,9 @@ fn project_actual_scalar_arguments(
         .collect::<Option<Vec<_>>>()?;
     let caller_signature = snapshot.callable_signatures.get(&analysis.callable);
     let runtime_eligible = shape.target.owner.module() == analysis.callable.owner.module()
-        && snapshot.callable_signatures.get(&shape.target).is_some()
+        && snapshot.callable_signatures.get(&shape.target).is_some_and(|signature| {
+            shape.matches_module_lane(store, signature, expression.call_specialization.as_ref())
+        })
         && !contributions.is_empty()
         && shape.contributions.iter().zip(&contributions).all(|(checked, slot)| {
             checked.ty.zip(analysis.expressions.get(&checked.producer)).is_some_and(|(ty, expr)| {

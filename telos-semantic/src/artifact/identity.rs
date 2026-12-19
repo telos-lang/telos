@@ -138,17 +138,24 @@ impl<'a> StableOwnerCatalog<'a> {
         Ok(ConformanceHeadId::new(self.implementation(&stable.source_impl)?, stable.index))
     }
 
+    /// Reconstructs the exact source callable against catalog owner authority.
+    /// The local suffix is decoded separately from the canonical selector,
+    /// using the same representation as the allocation-budgeted path.
     pub(crate) fn callable(&self, stable: &StableCallableRef) -> Result<CallableId, ArtifactError> {
         let owner = match &stable.owner {
             StableCallableOwnerRef::Declaration(owner) => CallableOwnerId::Declaration(self.declaration(owner)?),
             StableCallableOwnerRef::Variant(owner) => CallableOwnerId::Variant(self.variant(owner)?),
             StableCallableOwnerRef::Conformance(owner) => CallableOwnerId::Conformance(self.implementation(owner)?),
         };
-        Ok(CallableId::new(owner, canonical_selector(&stable.selector)?, dispatch_side(stable.side)))
+        let (selector_text, local) =
+            crate::identity::split_source_callable_selector(&stable.selector).ok_or_else(|| referential("callable source disambiguator is malformed"))?;
+        Ok(CallableId::new(owner, canonical_selector(selector_text)?, dispatch_side(stable.side)).with_local(local))
     }
 
     /// Resolve a query callable against exact artifact owner authority while
     /// charging its native identity and selector allocations to the caller.
+    /// Splits and restores the source-callable local coordinate separately
+    /// from canonical selector validation.
     pub(crate) fn callable_with_allocation_budget(&self, stable: &StableCallableRef, allocations: &mut AllocationBudget) -> Result<CallableId, ArtifactError> {
         let owner = match &stable.owner {
             StableCallableOwnerRef::Declaration(declaration) => {

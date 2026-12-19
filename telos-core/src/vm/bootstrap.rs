@@ -70,6 +70,7 @@ impl VM {
                 control_stack: crate::vm::control::ControlStack::new(),
                 current,
                 root_fiber: current,
+                expectation_observer: None,
                 switch_pending: false,
                 native_reentry_depth: 0,
                 native_activation_depth: 0,

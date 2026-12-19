@@ -1011,7 +1011,7 @@ let result = (
   [if true { trace = trace + 1; #ok } else { #other }]:
     if true { trace = trace * 10; 42 } else { 0 }
 )
-let ok = result[0] == 1 and result.ok == 42 and result.labelAt(0) == #ok
+let ok = result[0] == 1 and result[#ok] == 42 and result.labelAt(0) == #ok
 "#;
     let valid_program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(valid_source.into())).expect("compile downgraded computed-key Tuple");
     let snapshot = valid_program.semantic_snapshot.as_ref().expect("semantic snapshot");

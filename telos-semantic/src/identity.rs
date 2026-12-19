@@ -577,6 +577,10 @@ pub fn split_source_callable_selector(text: &str) -> Option<(&str, CallableLocal
     match text.split_once(SOURCE_CALLABLE_LOCAL_SEPARATOR) {
         None => Some((text, CallableLocalId::PRIMARY)),
         Some((selector, local)) => {
+            // Only the canonical nonzero decimal suffix can name this contribution.
+            if !matches!(local.as_bytes().first(), Some(b'1'..=b'9')) {
+                return None;
+            }
             let local = local.parse::<u32>().ok()?;
             (local != 0).then_some((selector, CallableLocalId(local)))
         }

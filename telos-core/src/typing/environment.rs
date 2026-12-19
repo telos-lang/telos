@@ -588,6 +588,64 @@ pub(crate) fn instantiate_reified_type_recipe(
     instantiate_type_ref(ty, env, context, registry, RecipeInstantiationMode::GroundReified, 0)
 }
 
+/// Materializes a ground `CompleteTypePack` runtime type parameter binding
+/// (the `P` in `Tuple<P>`) into its proper `Unit`, `Tuple`, or `OpenTuple`
+/// runtime type for receiver membership verification.
+pub(crate) fn materialize_complete_pack_as_tuple(
+    pack: RuntimeTypeRef,
+    context: &mut crate::typing::context::TypingContextData,
+    registry: &crate::typing::registry::RuntimeTypingRegistry,
+) -> Option<RuntimeTypeRef> {
+    let (pos_ref, lab_ref) = match pack {
+        RuntimeTypeRef::Base { pool, node } => {
+            let loaded = registry.get_pool(pool)?;
+            match &loaded.bundle.types.get(node.0 as usize)?.form {
+                telos_type_meta::type_node::TypeNode::CompleteTypePack { positionals, labeled } => {
+                    (RuntimeTypeRef::Base { pool, node: *positionals }, RuntimeTypeRef::Base { pool, node: *labeled })
+                }
+                telos_type_meta::type_node::TypeNode::Tuple(_)
+                | telos_type_meta::type_node::TypeNode::OpenTuple(_)
+                | telos_type_meta::type_node::TypeNode::Unit => return Some(pack),
+                _ => return None,
+            }
+        }
+        RuntimeTypeRef::Overlay(id) => match context.overlay.type_node(id)? {
+            crate::typing::overlay::RuntimeOverlayTypeNode::CompleteTypePack { positionals, labeled } => (*positionals, *labeled),
+            crate::typing::overlay::RuntimeOverlayTypeNode::Tuple(_)
+            | crate::typing::overlay::RuntimeOverlayTypeNode::OpenTuple { .. }
+            | crate::typing::overlay::RuntimeOverlayTypeNode::Special(_) => return Some(pack),
+            _ => return None,
+        },
+    };
+    let empty = RuntimeTypeEnvironment::new(Vec::new());
+    let mode = RecipeInstantiationMode::GroundReified;
+    if let (Some(pos), Some(lab)) = (
+        instantiate_positional_pack(pos_ref, &empty, context, registry, mode, 0),
+        instantiate_labeled_pack(lab_ref, &empty, context, registry, mode, 0),
+    ) {
+        if pos.is_empty() && lab.is_empty() {
+            return Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Special("Unit".into())));
+        }
+        let mut elements = Vec::with_capacity(pos.len() + lab.len());
+        for elem in pos {
+            elements.push(crate::typing::overlay::RuntimeTupleElement { label: None, ty: elem });
+        }
+        for (label, elem) in lab {
+            elements.push(crate::typing::overlay::RuntimeTupleElement { label: Some(label), ty: elem });
+        }
+        use crate::typing::overlay::RuntimePackRemainder as R;
+        return finish_tuple_recipe(context, registry, elements.into_boxed_slice(), R::None, R::None);
+    }
+    if let (Some((mut pos, positional_remainder)), Some((lab, labeled_remainder))) = (
+        instantiate_tuple_lane(pos_ref, false, &empty, context, registry, mode, 0),
+        instantiate_tuple_lane(lab_ref, true, &empty, context, registry, mode, 0),
+    ) {
+        pos.extend(lab);
+        return finish_tuple_recipe(context, registry, pos.into_boxed_slice(), positional_remainder, labeled_remainder);
+    }
+    None
+}
+
 /// Instantiates bound owner/environment parameters while keeping unbound generic
 /// parameters and `Self` symbolic for signature/contract reflection.
 pub fn instantiate_type_preserving_unbound(

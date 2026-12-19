@@ -1238,7 +1238,16 @@ mod tests {
 
     #[test]
     fn stable_tuple_g7_tuple_slice_root_view_gc_exactness_and_parity() {
-        let mut vm = VM::new();
+        // This qualification witness must work with source bootstrap denied,
+        // using the same pinned canonical authority as the corpus and CI.
+        let path = std::env::var_os("TELOS_TEST_FULL_TELOSC_PATH")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../artifacts/universe.telosc"));
+        let universe = crate::modules::canonical_artifact::load_universe_telosc(
+            &path,
+            &telos_compiler_artifact::limits::ValidationLimits::default(),
+        ).expect("load pinned Universe artifact for G7 view witness");
+        let mut vm = universe.new_vm().expect("create source-free G7 view witness VM");
         let ready = vm.interner.intern("ready");
         let hidden = vm.interner.intern("hidden");
         let name = vm.interner.intern("name");

@@ -5734,6 +5734,16 @@ mod artifact_owner_catalog_regressions {
         assert_eq!(fork.type_parameters_for_owner(&owner), vec![replacement]);
         assert_eq!(fork.get_parameter_variance(&declaration, 0), Some(Variance::Covariant));
         assert_eq!(
+            fork.parameter_variance_bindings()
+                .filter(|((owner, index), _)| owner == &declaration && *index == 0)
+                .collect::<Vec<_>>(),
+            vec![((declaration.clone(), 0), Variance::Covariant)],
+            "an overridden frozen variance must not survive effective enumeration"
+        );
+        assert!(fork.extends_canonical_prefix(&fork), "prefix compatibility must be reflexive");
+        assert!(fork.clone().extends_canonical_prefix(&fork));
+        assert!(!fork.extends_canonical_prefix(&imported), "changed variance must reject the original prefix");
+        assert_eq!(
             fork.type_parameter(old_parameter).name.as_ref(),
             "T",
             "retained historical meanings are immutable"

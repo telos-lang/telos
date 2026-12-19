@@ -921,8 +921,10 @@ fn analyze_application_argument_owned(
         );
         ctx.emit_diagnostic(diagnostic);
     }
-    if let ApplicationArgument::Expansion { range, .. } = argument {
-        if let TypeKnowledge::Known(evidence) = &typed.knowledge {
+    if let ApplicationArgument::Expansion { mode: ExpansionMode::Positional, range, .. } = argument {
+        if let TypeKnowledge::Known(evidence) = &typed.knowledge
+            && !matches!(ctx.store.get(evidence.ty()), TypeData::Unit | TypeData::Tuple(_) | TypeData::Pack(_))
+        {
             let (resolution, _) = crate::checker::iteration::resolve_positional_expansion(ctx, typed.expression_id, evidence.ty(), range);
             if let Some(resolution) = resolution {
                 ctx.positional_expansions
@@ -1051,14 +1053,12 @@ fn can_bind_expansion(mode: ExpansionMode, parameters: &[CallableParameter], bou
             fixed_bound.then(|| parameters.iter().position(|p| p.rest == RestMode::Complete)).flatten()
         }
     }?;
-    matches!(
-        &parameters[rest_idx].contract,
-        CallableParameterContract::Rest {
-            contract: RestValueContractKnowledge::Lane(_),
-            ..
-        }
-    )
-    .then_some(rest_idx)
+    match &parameters[rest_idx].contract {
+        CallableParameterContract::Rest { contract: RestValueContractKnowledge::Lane(_), .. } => Some(rest_idx),
+        CallableParameterContract::Rest { mode: RestMode::Complete, contract: RestValueContractKnowledge::Element(_) }
+            if mode == ExpansionMode::Complete => Some(rest_idx),
+        _ => None,
+    }
 }
 
 pub(crate) fn bind_static_arguments(
@@ -1246,6 +1246,25 @@ fn normalized_parameters<'a>(ctx: &mut CheckingContext<'_>, parameters: &'a [Cal
         }
     }
     std::borrow::Cow::Owned(normalized)
+}
+
+/// A complete spread into a homogeneous rest contributes both lanes. Check
+/// its source once against the open product, preserving the original scalar
+/// contract for all other contributions and the independent kinded lane path.
+fn parameter_for_contribution<'a>(
+    ctx: &mut CheckingContext<'_>,
+    parameter: &'a CallableParameter,
+    argument: ApplicationArgument<'_>,
+) -> std::borrow::Cow<'a, CallableParameter> {
+    use crate::types::store::AnonymousTupleRemainder::Typed;
+    if let ApplicationArgument::Expansion { mode: ExpansionMode::Complete, .. } = argument
+        && let CallableParameterContract::Rest { mode: RestMode::Complete, contract: RestValueContractKnowledge::Element(_) } = &parameter.contract
+    {
+        let mut expanded = parameter.clone();
+        expanded.ty = parameter.ty.map_type(|ty| ctx.store.open_tuple(Box::new([]), Typed(ty), Typed(ty)));
+        return std::borrow::Cow::Owned(expanded);
+    }
+    std::borrow::Cow::Borrowed(parameter)
 }
 
 fn parameter_for_argument<'a>(plan: &ArgumentBindingPlan, argument_index: usize, parameters: &'a [CallableParameter]) -> Option<&'a CallableParameter> {
@@ -1972,7 +1991,9 @@ fn apply_non_generic_callable(
     let parameters = normalized_parameters(ctx, &target.signature.parameters);
 
     for (argument_index, argument) in arguments.iter().copied().enumerate() {
-        let parameter = plan.as_ref().and_then(|plan| parameter_for_argument(plan, argument_index, &parameters));
+        let contribution = plan.as_ref().and_then(|plan| parameter_for_argument(plan, argument_index, &parameters))
+            .map(|parameter| parameter_for_contribution(ctx, parameter, argument));
+        let parameter = contribution.as_deref();
         let expected = parameter
             .and_then(|parameter| parameter.ty.ty())
             .map(|ty| ExpectedType::proper_from(ty, ExpectationOrigin::CallableSignature))
@@ -2064,12 +2085,23 @@ fn apply_non_generic_callable(
         }
     }
 
+    if plan.is_some() {
+        stage_scalar_rest_arguments(ctx, target, &analyzed_arguments);
+    }
+
+    derive_fixed_return(target, premise, call_range)
+}
+
+fn stage_scalar_rest_arguments(
+    ctx: &mut CheckingContext<'_>,
+    target: &CallableApplicationTarget,
+    analyzed_arguments: &[(usize, ApplicationArgument<'_>, TypedExpression)],
+) {
     // Record only directly resolved ordinary scalar rest applications. The
     // publication boundary verifies successful call and exact producer facts.
     // PreAnalyzed operands can denote synthesized expansion projections or
     // union-arm replay, so they cannot establish this source contribution map.
-    if plan.is_some()
-        && matches!(target.authority, CallTargetAuthority::ExactDispatch)
+    if matches!(target.authority, CallTargetAuthority::ExactDispatch)
         && target.signature.parameters.iter().any(|p| p.rest != RestMode::None)
         && let Some(callable) = target.callable.clone()
     {
@@ -2105,8 +2137,6 @@ fn apply_non_generic_callable(
             });
         }
     }
-
-    derive_fixed_return(target, premise, call_range)
 }
 
 /// Transitional semantic fallback.
@@ -3141,7 +3171,8 @@ fn apply_generic_callable_in_context(
                 continue;
             }
         };
-        let parameter = &signature.parameters[parameter_index];
+        let contribution = parameter_for_contribution(ctx, &signature.parameters[parameter_index], argument);
+        let parameter = contribution.as_ref();
         if target.data_constructor_shape.is_none() {
             if let CallableParameterContract::Rest { mode: _, contract } = &parameter.contract {
                 match contract {
@@ -4121,6 +4152,14 @@ fn apply_generic_callable_in_context(
                 );
             }
         }
+    }
+
+    if outcome.is_solved() && !row_pending_ancestor
+        && target.callable.as_ref().is_some_and(|id| id.is_module_function())
+        && let [lane] = lane_args_by_param.as_slice()
+        && !lane.is_empty() && lane.len() == args.len()
+    {
+        stage_scalar_rest_arguments(ctx, target, lane);
     }
 
     let deferred = row_pending_ancestor || matches!(outcome, crate::checker::inference::InferenceOutcome::Underconstrained(_));

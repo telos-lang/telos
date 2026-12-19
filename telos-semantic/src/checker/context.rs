@@ -5226,6 +5226,61 @@ impl<'a> CheckingContext<'a> {
         staged: &crate::caller_contract::CallerArgumentSlots,
         expected_result: Option<TypeId>,
     ) -> Option<crate::caller_contract::CallBoundaryAnalysis> {
+        fn caller_contract_contains_exact_case(store: &crate::types::TypeStore, ty: TypeId) -> bool {
+            use crate::types::store::{StaticArgument, TypeData};
+            match store.get(ty) {
+                TypeData::ExactCase { .. } => true,
+                TypeData::Applied { origin, arguments } => {
+                    caller_contract_contains_exact_case(store, *origin)
+                        || arguments.iter().any(|arg| match arg {
+                            StaticArgument::Term(t) => caller_contract_contains_exact_case(store, *t),
+                            StaticArgument::RecordRow(row) => caller_contract_row_contains_exact_case(store, *row),
+                            StaticArgument::DynamicType | StaticArgument::Value(_) => false,
+                        })
+                }
+                TypeData::Union(members) => members.iter().any(|&m| caller_contract_contains_exact_case(store, m)),
+                TypeData::Tuple(elems) => elems.elements.iter().any(|e| caller_contract_contains_exact_case(store, e.ty)),
+                TypeData::Pack(elems) => elems.elements.iter().any(|e| caller_contract_contains_exact_case(store, e.ty)),
+                TypeData::Record(row_id) => caller_contract_row_contains_exact_case(store, *row_id),
+                TypeData::Callable(call) => {
+                    call.parameters.iter().any(|p| caller_contract_contains_exact_case(store, p.ty))
+                        || caller_contract_contains_exact_case(store, call.return_type)
+                }
+                TypeData::Lambda(lambda_id) => {
+                    let mut free_types = Vec::new();
+                    let lambda = store.arena().get_lambda(*lambda_id);
+                    store.arena().collect_free_types(lambda.body, &mut free_types);
+                    free_types.into_iter().any(|t| caller_contract_contains_exact_case(store, t))
+                }
+                TypeData::TypeMemberProjection(proj) => {
+                    let subject = match proj.subject {
+                        crate::types::type_member::ProjectionSubject::Type(t) => caller_contract_contains_exact_case(store, t),
+                        crate::types::type_member::ProjectionSubject::RecordRow(row) => caller_contract_row_contains_exact_case(store, row),
+                    };
+                    subject
+                        || proj.arguments.iter().any(|arg| match arg {
+                            crate::types::type_member::TypeMemberArgument::Type(t) => caller_contract_contains_exact_case(store, *t),
+                            crate::types::type_member::TypeMemberArgument::RecordRow(row) => caller_contract_row_contains_exact_case(store, *row),
+                            crate::types::type_member::TypeMemberArgument::Const(_) => false,
+                        })
+                }
+                _ => false,
+            }
+        }
+        fn caller_contract_row_contains_exact_case(store: &crate::types::TypeStore, row_id: crate::types::RecordRowId) -> bool {
+            let row = store.record_row(row_id);
+            row.fields.iter().any(|field| caller_contract_contains_exact_case(store, field.ty))
+                || match row.tail {
+                    crate::types::RecordRowTail::Projection(p) => caller_contract_contains_exact_case(store, p),
+                    crate::types::RecordRowTail::Closed | crate::types::RecordRowTail::Parameter(_) => false,
+                    crate::types::RecordRowTail::Anonymous(crate::types::row::AnonymousRecordRemainder::Unconstrained { key_type }) => {
+                        caller_contract_contains_exact_case(store, key_type)
+                    }
+                    crate::types::RecordRowTail::Anonymous(crate::types::row::AnonymousRecordRemainder::Typed { key_type, value_type }) => {
+                        caller_contract_contains_exact_case(store, key_type) || caller_contract_contains_exact_case(store, value_type)
+                    }
+                }
+        }
         let message = crate::caller_contract::message_declaration();
         self.data_info(&message)?;
         let Some(origin) = self.declaration_info(&message).map(|info| info.form) else {
@@ -5241,7 +5296,11 @@ impl<'a> CheckingContext<'a> {
             for slot in slots {
                 let ty = slot
                     .ty
-                    .filter(|ty| self.store.is_proper_type(*ty) && crate::metadata::export::MetadataExporter::is_type_form_exportable(self.store, *ty))
+                    .filter(|ty| {
+                        self.store.is_proper_type(*ty)
+                            && crate::metadata::export::MetadataExporter::is_type_form_exportable(self.store, *ty)
+                            && !caller_contract_contains_exact_case(self.store, *ty)
+                    })
                     .unwrap_or(any);
                 match &slot.label {
                     Some(label) => {
@@ -5249,12 +5308,12 @@ impl<'a> CheckingContext<'a> {
                             duplicate_label = true;
                             break;
                         }
-                        labeled.push(crate::types::store::PackTypeElement {
+                        labeled.push(crate::types::store::TupleTypeElement {
                             label: Some(label.clone()),
                             ty,
                         });
                     }
-                    None => positionals.push(crate::types::store::PackTypeElement { label: None, ty }),
+                    None => positionals.push(crate::types::store::TupleTypeElement { label: None, ty }),
                 }
             }
             if duplicate_label {
@@ -5263,8 +5322,8 @@ impl<'a> CheckingContext<'a> {
                 self.store.classifier_of_kind(crate::types::id::KindId::COMPLETE_TYPE_PACK)
             } else {
                 positionals.extend(labeled);
-                let Ok(arguments) = self.store.pack(positionals.into_boxed_slice()) else {
-                    self.publish_analysis_incident("checked send boundary failed to build caller Pack");
+                let Ok(arguments) = self.store.try_tuple(positionals.into_boxed_slice()) else {
+                    self.publish_analysis_incident("checked send boundary failed to build caller Tuple");
                     return None;
                 };
                 arguments

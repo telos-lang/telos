@@ -223,7 +223,15 @@ fn materialize_type_inner(
                 .iter()
                 .map(|arg| match arg {
                     super::type_member::TypeMemberArgument::Type(arg_ty) => {
-                        let mat = materialize_type_inner(store, *arg_ty, instantiation, row_mode, visiting_rows)?;
+                        // A projection key is a term position. Its canonical representation
+                        // uses exact values, including when the key came from a value binder.
+                        let mat = if let TypeData::Parameter(parameter) = store.get(*arg_ty)
+                            && let Some(value) = instantiation.value_binding(*parameter)
+                        {
+                            store.intern_with_kind(TypeData::Exact(value), super::id::KindId::TYPE)
+                        } else {
+                            materialize_type_inner(store, *arg_ty, instantiation, row_mode, visiting_rows)?
+                        };
                         Ok(super::type_member::TypeMemberArgument::Type(mat))
                     }
                     super::type_member::TypeMemberArgument::Const(c) => Ok(super::type_member::TypeMemberArgument::Const(c.clone())),

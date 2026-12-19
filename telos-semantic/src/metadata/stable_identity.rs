@@ -526,17 +526,23 @@ pub fn from_stable_impl(implementation: &StableImplRef) -> Result<crate::identit
     ))
 }
 
+/// Reconstructs the exact source-callable coordinate under the active owner scope.
+///
+/// The source-local suffix and canonical selector are decoded separately,
+/// preserving both primary and non-primary contributions.
 pub fn from_stable_callable(callable: &StableCallableRef) -> Result<CallableId, String> {
     let owner = match &callable.owner {
         StableCallableOwnerRef::Declaration(declaration) => CallableOwnerId::Declaration(from_stable_declaration(declaration)?),
         StableCallableOwnerRef::Variant(variant) => CallableOwnerId::Variant(from_stable_variant(variant)?),
         StableCallableOwnerRef::Conformance(implementation) => CallableOwnerId::Conformance(from_stable_impl(implementation)?),
     };
-    let selector = Selector::decode(&callable.selector);
-    if selector.encode() != callable.selector.as_ref() {
+    let (selector_text, local) =
+        crate::identity::split_source_callable_selector(&callable.selector).ok_or("callable source disambiguator is malformed")?;
+    let selector = Selector::decode(selector_text);
+    if selector.encode() != selector_text {
         return Err("stable callable selector is not canonical".into());
     }
-    Ok(CallableId::new(owner, selector, from_stable_dispatch_side(callable.side)))
+    Ok(CallableId::new(owner, selector, from_stable_dispatch_side(callable.side)).with_local(local))
 }
 
 pub fn to_field_key_ref(key: &crate::field_key::FieldKey) -> telos_type_meta::field_key::FieldKeyRef {
@@ -594,6 +600,66 @@ mod tests {
         assert!(projected[1].owner.try_declaration().is_none());
         assert!(projected[1].owner.enclosing_declaration().is_some());
         assert!(projected[3].owner.enclosing_declaration().is_none());
+    }
+
+    #[test]
+    fn source_callable_local_roundtrips_through_all_owner_codecs() {
+        use crate::artifact::{StableOwnerCatalog, empty_owner_inputs};
+        use crate::identity::{CallableLocalId, SOURCE_CALLABLE_LOCAL_SEPARATOR};
+        use telos_type_meta::allocation::AllocationBudget;
+
+        let module = ModuleId::universe_root();
+        let declaration = DeclarationId::new(module.clone(), "RouteOwner".into());
+        let owners = [
+            CallableOwnerId::Declaration(declaration.clone()),
+            CallableOwnerId::Variant(VariantId::new(declaration, Selector::getter("Case").unwrap())),
+            CallableOwnerId::Conformance(ImplId::new(module, ImplLocalId(3))),
+        ];
+        let (mut world, projects) = empty_owner_inputs();
+        world.external_projects.push(to_stable_module(&ModuleId::universe_root()).project);
+        let catalog = StableOwnerCatalog::new(&world, &projects).unwrap();
+        let context = StableIdentityContext::new(&projects);
+        for owner in owners {
+            for side in [DispatchSide::Instance, DispatchSide::Class] {
+                for ordinal in [0, 1, 7, u32::MAX] {
+                    let callable = CallableId::new(owner.clone(), Selector::getter("route").unwrap(), side)
+                        .with_local(CallableLocalId(ordinal));
+                    let stable = to_stable_callable(&callable);
+                    assert_eq!(stable, to_stable_callable_with_context(&callable, &context));
+                    if ordinal == 0 {
+                        assert_eq!(stable.selector.as_ref(), callable.selector.encode());
+                    }
+                    assert_eq!(from_stable_callable(&stable).unwrap(), callable);
+                    assert_eq!(catalog.callable(&stable).unwrap(), callable);
+                    assert_eq!(
+                        catalog.callable_with_allocation_budget(&stable, &mut AllocationBudget::new(1 << 20)).unwrap(),
+                        callable
+                    );
+                    assert_eq!(
+                        crate::artifact::import::import_stable_callable_with_allocation_budget(
+                            &stable, &mut AllocationBudget::new(1 << 20)
+                        ).unwrap(),
+                        callable
+                    );
+                }
+            }
+        }
+
+        let primary = CallableId::new(
+            DeclarationId::new(ModuleId::universe_root(), "RouteOwner".into()),
+            Selector::getter("route").unwrap(),
+            DispatchSide::Instance,
+        );
+        for suffix in ["", "0", "01", "+1", "-1", "4294967296", "1x", "1\u{1f}2"] {
+            let mut stable = to_stable_callable(&primary);
+            stable.selector = format!("{}{}{}", primary.selector.encode(), SOURCE_CALLABLE_LOCAL_SEPARATOR, suffix).into_boxed_str();
+            assert!(from_stable_callable(&stable).is_err());
+            assert!(catalog.callable(&stable).is_err());
+            assert!(catalog.callable_with_allocation_budget(&stable, &mut AllocationBudget::new(1 << 20)).is_err());
+            assert!(crate::artifact::import::import_stable_callable_with_allocation_budget(
+                &stable, &mut AllocationBudget::new(1 << 20)
+            ).is_err());
+        }
     }
 
     #[test]

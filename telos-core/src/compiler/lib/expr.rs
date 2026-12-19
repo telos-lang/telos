@@ -135,7 +135,7 @@ impl<'vm> Compiler<'vm> {
     /// seed an existing materialized module read; neither path invents slots.
     fn emit_checked_pack_module_receiver(&mut self, provider: &telos_modules::ModuleId, range: SourceRange) -> Result<(), CompilerError> {
         if provider == &self.vm.heap.module(self.module).id {
-            return self.compile_expr(Expr::CurrentModule { range });
+            return self.compile_expr_want_inner(Expr::CurrentModule { range }, true);
         }
         let target = telos_modules::LinkedReadSpec::Module(provider.clone());
         let index = if let Some(binding) = self.finalized_linked_read(&target) {
@@ -164,7 +164,7 @@ impl<'vm> Compiler<'vm> {
         let labels = self.pack_labels(&args)?;
         let selector = encode_selector(base, &labels, SignatureKind::Method(arity));
         let symbol = self.vm.interner.intern(&selector);
-        self.compile_expr(Expr::CurrentModule { range })?;
+        self.compile_expr_want_inner(Expr::CurrentModule { range }, true)?;
         for arg in args {
             self.compile_pack_item(arg)?;
         }
@@ -980,16 +980,22 @@ impl<'vm> Compiler<'vm> {
     /// [`Self::compile_sacred_call_want`]). Every other expression shape
     /// ignores `want_value` — it still pushes its one value as normal.
     pub(crate) fn compile_expr_want(&mut self, expr: Expr, want_value: bool) -> Result<(), CompilerError> {
+        let range = expr.range();
         if let Some(spec) = self
             .lowering()
-            .and_then(|lowering| lowering.contextual_realizations.get(&expr.range()).cloned())
+            .and_then(|lowering| lowering.contextual_realizations.get(&range).cloned())
         {
-            return self.compile_contextual_realization(expr, spec);
+            self.compile_contextual_realization(expr, spec)?;
+        } else {
+            self.compile_expr_want_inner(expr, want_value)?;
+            if want_value {
+                self.emit_existential_pack_if_present(range)?;
+            }
         }
-        let range = expr.range();
-        self.compile_expr_want_inner(expr, want_value)?;
-        if want_value {
-            self.emit_existential_pack_if_present(range)?;
+        if self.observe_expectations
+            && let Some(&site_id) = self.observation_sites_by_range.get(&range)
+        {
+            self.emit(Bytecode::ObserveSite(site_id), range);
         }
         Ok(())
     }

@@ -10433,7 +10433,7 @@ fn open<***Es>(_ t: Tuple<***Es>) -> Unit {
         assert!(rows.iter().any(|row| matches!(row.key, K::Runtime)));
         assert!(rows.iter().any(|row| matches!(
             row.result,
-            R::Resolved {
+            R::RequiredResolved {
                 presence: P::Impossible,
                 slot: None,
                 ..
@@ -10444,17 +10444,29 @@ fn open<***Es>(_ t: Tuple<***Es>) -> Unit {
                 .callable_analyses
                 .iter()
                 .flat_map(|record| &record.tuple_at.0)
-                .filter(|row| matches!(row.result, R::Symbolic { .. }))
+                .filter(|row| matches!(row.result, R::RequiredSymbolic { .. }))
                 .count(),
             2
         );
 
         let bytes = world.encode().unwrap();
         assert_eq!(&bytes[..4], &SEMANTIC_WORLD_SCHEMA_CURRENT.to_le_bytes());
-        // Nonmandatory candidates retain the V61 wire representation.
-        let mut legacy = bytes.clone();
-        legacy[..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V61.to_le_bytes());
-        assert_eq!(SemanticWorldV4::decode(&legacy, &limits).unwrap(), world);
+        // Current mandatory results cannot pass as V61 advisory candidates.
+        let downgraded = world.encode_for_legacy_schema_fixture(SEMANTIC_WORLD_SCHEMA_V61).unwrap();
+        let err = SemanticWorldV4::decode(&downgraded, &limits).unwrap_err();
+        assert!(format!("{err:?}").contains("mandatory Tuple at result"), "{err:?}");
+
+        // Materialize the separate candidate-only compatibility fixture.
+        let mut legacy = world.clone();
+        for row in legacy.callable_analyses.iter_mut().flat_map(|record| &mut record.tuple_at.0) {
+            row.result = match row.result.clone() {
+                R::RequiredResolved { payload, result, presence, slot } => R::Resolved { payload, result, presence, slot },
+                R::RequiredSymbolic { payload, result } => R::Symbolic { payload, result },
+                other => other,
+            };
+        }
+        let legacy_bytes = legacy.encode_for_legacy_schema_fixture(SEMANTIC_WORLD_SCHEMA_V61).unwrap();
+        assert_eq!(SemanticWorldV4::decode(&legacy_bytes, &limits).unwrap(), legacy);
         let decoded = SemanticWorldV4::decode(&bytes, &limits).unwrap();
         assert_eq!(decoded, world);
         assert!(world.encode_v60_without_tuple_at().is_err(), "legacy writer must not discard evidence");
@@ -10498,39 +10510,41 @@ fn open<***Es>(_ t: Tuple<***Es>) -> Unit {
             assert_eq!(imported_store.format_type(candidate.payload()), payload);
         }
 
-        for mutation in 0..10 {
-            let mut hostile = world.clone();
-            let row = &mut hostile.callable_analyses[owner].tuple_at.0[0];
-            match mutation {
-                0 => row.expression = u32::MAX,
-                1 => row.receiver_expression = row.key_expression,
-                2 => row.callable.selector = "get(_)".into(),
-                3 => row.option_origin = Some(row.receiver),
-                4 => row.key = K::Literal { term: row.receiver },
-                5 => row.declaration_revision = telos_type_meta::fingerprint::Fingerprint128::ZERO,
-                6 => {
-                    if let R::Resolved { result, .. } = &mut row.result {
-                        *result = row.receiver;
-                    } else {
-                        panic!("expected resolved row")
+        for fixture in [&legacy, &world] {
+            for mutation in 0..10 {
+                let mut hostile = fixture.clone();
+                let row = &mut hostile.callable_analyses[owner].tuple_at.0[0];
+                match mutation {
+                    0 => row.expression = u32::MAX,
+                    1 => row.receiver_expression = row.key_expression,
+                    2 => row.callable.selector = "get(_)".into(),
+                    3 => row.option_origin = Some(row.receiver),
+                    4 => row.key = K::Literal { term: row.receiver },
+                    5 => row.declaration_revision = telos_type_meta::fingerprint::Fingerprint128::ZERO,
+                    6 => {
+                        if let R::RequiredResolved { result, .. } | R::Resolved { result, .. } = &mut row.result {
+                            *result = row.receiver;
+                        } else {
+                            panic!("expected resolved row")
+                        }
                     }
-                }
-                7 => {
-                    if let R::Resolved { presence, slot, .. } = &mut row.result {
-                        *presence = P::Conditional;
-                        *slot = Some(S::Positional { index: 0 });
-                    } else {
-                        panic!("expected resolved row")
+                    7 => {
+                        if let R::RequiredResolved { presence, slot, .. } | R::Resolved { presence, slot, .. } = &mut row.result {
+                            *presence = P::Conditional;
+                            *slot = Some(S::Positional { index: 0 });
+                        } else {
+                            panic!("expected resolved row")
+                        }
                     }
+                    8 => row.key = K::Runtime,
+                    9 => row.receiver = row.option_origin.expect("safe lookup row has Option origin"),
+                    _ => unreachable!(),
                 }
-                8 => row.key = K::Runtime,
-                9 => row.receiver = row.option_origin.expect("safe lookup row has Option origin"),
-                _ => unreachable!(),
+                assert!(hostile.validate(&limits).is_err(), "accepted hostile V61 mutation {mutation}");
             }
-            assert!(hostile.validate(&limits).is_err(), "accepted hostile V61 mutation {mutation}");
         }
         // Shape-valid but mathematically incorrect payload/slot pair.
-        let mut hostile = world.clone();
+        let mut hostile = legacy;
         let rows = &mut hostile.callable_analyses[owner].tuple_at.0;
         let replacement = rows
             .iter()

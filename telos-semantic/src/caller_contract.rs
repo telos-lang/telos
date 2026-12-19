@@ -76,8 +76,8 @@ pub struct ActualScalarArgument {
 
 /// Checked semantic candidate for a directly resolved scalar rest call.
 /// Relocation does not confer executable authority.
-/// Dynamic labels, expansions, and generic/replayed applications need their
-/// own contribution admission before this shape can describe them.
+/// A solved module rest lane additionally requires specialization agreement.
+/// Dynamic labels, expansions and replayed applications are excluded.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ActualScalarArguments {
     pub target: CallableId,
@@ -85,6 +85,51 @@ pub struct ActualScalarArguments {
 }
 
 impl ActualScalarArguments {
+    /// Match each actual against the single solved lane, including label order.
+    /// A bound on the formal element cannot establish these component types.
+    pub fn matches_module_lane(
+        &self,
+        store: &crate::types::store::TypeStore,
+        signature: &crate::signature::CallableSemanticSignature,
+        specialization: Option<&crate::checker::analysis::CallSpecialization>,
+    ) -> bool {
+        use crate::signature::{ParameterContract, RestValueContract};
+        use crate::types::store::TypeData;
+        use telos_ast::ast::RestMode;
+
+        if !self.target.is_module_function() || signature.generics.is_none() {
+            return true;
+        }
+        let Some(spec) = specialization else { return false };
+        let Some(header) = &signature.generics else { return false };
+        let [formal] = signature.parameters.as_ref() else { return false };
+        let ParameterContract::Rest { mode, contract: RestValueContract::Lane(lane) } = &formal.contract else { return false };
+        let [(parameter, argument)] = spec.bindings.as_ref() else { return false };
+        let Some(pack) = argument.as_type_id() else { return false };
+        if spec.callable != self.target || signature.callable != self.target
+            || header.parameters.as_ref() != [*parameter] || !header.constraints.is_empty()
+            || !spec.conformances.is_empty() || !matches!(store.get(*lane), TypeData::Parameter(p) if p == parameter)
+        {
+            return false;
+        }
+        let (pos, lab) = match (mode, store.get(pack)) {
+            (RestMode::Positional, TypeData::TypePack(pos)) => (pos.as_ref(), &[][..]),
+            (RestMode::Labeled, TypeData::LabeledTypePack(lab)) => (&[][..], lab.as_ref()),
+            (RestMode::Complete, TypeData::CompleteTypePack { positionals, labeled }) => {
+                let (TypeData::TypePack(pos), TypeData::LabeledTypePack(lab)) = (store.get(*positionals), store.get(*labeled)) else {
+                    return false;
+                };
+                (pos.as_ref(), lab.as_ref())
+            }
+            _ => return false,
+        };
+        self.contributions.len() == pos.len() + lab.len()
+            && self.contributions.iter().zip(pos).all(|(slot, ty)| slot.label.is_none() && slot.ty == Some(*ty))
+            && self.contributions[pos.len()..].iter().zip(lab).all(|(slot, entry)| {
+                slot.label.as_deref() == Some(entry.label.as_ref()) && slot.ty == Some(entry.element)
+            })
+    }
+
     /// Revalidate against the owning expression table before any lowering.
     /// A stale producer, changed type, or different owner invalidates the row.
     pub fn matches_producers(

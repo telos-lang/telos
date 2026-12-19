@@ -1627,6 +1627,7 @@ fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedP
         initialization_order: linked.initialization_order.clone(),
         semantic_metadata: Some(Arc::clone(&package.metadata)),
         semantic_snapshot: Some(Arc::clone(&generation.snapshot)),
+        observe_expectations: false,
     };
     let _identity = ArtifactIdentityScope::enter(base.projects().as_ref(), Some((package.project, package.identity.clone())));
     // Build an owner-routed view over the installed prefix only. Every
