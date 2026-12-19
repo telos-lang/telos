@@ -14,6 +14,11 @@ from ..signature.constraint_semantic import (
   SemanticConstraint,
   SemanticConstraintAuthority,
 )
+from ..constraint.environment import (
+  ConstraintEnvironmentId,
+  ConstraintEnvironment,
+  declarationConstraintEnvironment(_, _, _),
+)
 from .trait_ref import TraitRequirementRef
 from .implementation import (
   ImplementationConformance,
@@ -73,22 +78,23 @@ fn sameTraitRef(
 
 fn assumedEvidence(
   _ store: TypeStore,
-  _ constraints: SemanticConstraintAuthority,
-  _ origin: DeclarationId,
+  _ environment: ConstraintEnvironment,
   _ subject: SemanticTypeId,
   _ requirement: TraitRequirementRef,
 ) -> List<ConformanceEvidence> {
   const result = List<ConformanceEvidence>()
-  const candidates = constraints.entries.iter
-    .filter(|entry| entry.declaration.raw == origin.raw)
-    .map(|entry| (entry.ordinal, entry.result))
 
-  for candidate in candidates {
-    match candidate {
-      (ordinal, Ready(SemanticConstraint::Conformance(assumedSubject, assumedRequirement))) => {
+  for assumption in environment.assumptions {
+    match assumption.proposition {
+      SemanticConstraint::Conformance(assumedSubject, assumedRequirement) => {
         if sameType(store, subject, assumedSubject) and
           sameTraitRef(store, requirement, assumedRequirement) {
-          result.append(ConformanceEvidence::Assumed(origin, ordinal))
+          result.append(
+            ConformanceEvidence::Assumed(
+              assumption.declaration,
+              assumption.ordinal,
+            ),
+          )
         }
       }
       _ => {}
@@ -187,12 +193,24 @@ fn exactImplementationEvidence(
     }
   }
 
-  if exact.size == 1 {
-    return ConformanceProof::Proven(exact.at(0))
-  }
-
   if exact.size > 1 {
     return ConformanceProof::CoherenceConflict(exactImpls)
+  }
+
+  // A single exact implementation is not a unique proof while a generic or
+  // unresolved candidate could still apply to the same requirement. Candidate
+  // discovery has not established coherence until those competitors can be
+  // matched or excluded.
+  if exact.size == 1 and genericCouldMatch {
+    return ConformanceProof::Blocked(
+      AnalysisBlock::Unsupported(
+        "generic or unresolved implementation matching",
+      ),
+    )
+  }
+
+  if exact.size == 1 {
+    return ConformanceProof::Proven(exact.at(0))
   }
 
   match incomplete {
@@ -217,19 +235,17 @@ fn exactImplementationEvidence(
 ///
 /// Lexical assumptions take precedence over implementation lookup, matching the
 /// compiler's generic-evidence model.
-export fn proveConformance(
+export fn proveConformanceInEnvironment(
   _ store: TypeStore,
-  _ constraints: SemanticConstraintAuthority,
+  _ environment: ConstraintEnvironment,
   _ implementations: ImplementationConformanceAuthority,
   _ witnesses: ImplementationWitnessAuthority,
-  _ origin: DeclarationId,
   _ subject: SemanticTypeId,
   _ requirement: TraitRequirementRef,
 ) -> ConformanceProof {
   const assumptions = assumedEvidence(
     store,
-    constraints,
-    origin,
+    environment,
     subject,
     requirement,
   )
@@ -243,6 +259,30 @@ export fn proveConformance(
 
   exactImplementationEvidence(
     store,
+    implementations,
+    witnesses,
+    subject,
+    requirement,
+  )
+}
+
+/// Compatibility entry point using the declaration-local lexical environment.
+export fn proveConformance(
+  _ store: TypeStore,
+  _ constraints: SemanticConstraintAuthority,
+  _ implementations: ImplementationConformanceAuthority,
+  _ witnesses: ImplementationWitnessAuthority,
+  _ origin: DeclarationId,
+  _ subject: SemanticTypeId,
+  _ requirement: TraitRequirementRef,
+) -> ConformanceProof {
+  proveConformanceInEnvironment(
+    store,
+    declarationConstraintEnvironment(
+      ConstraintEnvironmentId(origin.raw),
+      origin,
+      constraints,
+    ),
     implementations,
     witnesses,
     subject,

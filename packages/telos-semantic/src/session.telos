@@ -1,0 +1,136 @@
+//! Generation-bound semantic analysis session.
+//!
+//! A session assembles workspace-wide semantic authority exactly once and
+//! keeps relation queries on the same canonical TypeStore and hierarchy.
+//! This is the ownership boundary for later memoized queries, proofs and
+//! traces; those facilities extend the session rather than rebuilding
+//! upstream authority independently.
+
+from .identity import SemanticTypeId
+from .workspace import SemanticConfig
+from .workspace_graph import WorkspaceIndex
+from .workspace_authority import WorkspaceAuthority
+from .analysis import WorkspaceAnalysis, analyzeWorkspace(_, _, _)
+from .types.store import TypeStore
+from .types.relation import (
+  Relation,
+  RelationAuthority,
+  isSubtypeWithAuthority(_, _, _, _, _),
+  equivalentWithAuthority(_, _, _, _, _),
+)
+from .types.proof import (
+  RelationProofStore,
+  RelationDerivation,
+)
+from .types.derive import (
+  deriveSubtypeWithAuthority(_, _, _, _, _, _),
+  deriveEquivalentWithAuthority(_, _, _, _, _, _),
+)
+
+/// Reusable semantic authority for one workspace generation.
+///
+/// SemanticTypeId values passed to this session must belong to `store`.
+/// Keeping the store and all derived authority together prevents high-level
+/// queries from accidentally mixing independently assembled semantic worlds.
+export class SemanticSession {
+  _workspace: WorkspaceIndex
+  _authority: WorkspaceAuthority
+  _store: TypeStore
+  _config: SemanticConfig
+  _analysis: WorkspaceAnalysis
+  _relations: RelationAuthority
+  _proofs: RelationProofStore
+
+  init Self(
+    _ workspace: WorkspaceIndex,
+    _ authority: WorkspaceAuthority,
+    _ store: TypeStore,
+    _ config: SemanticConfig,
+  ) {
+    _workspace = workspace
+    _authority = authority
+    _store = store
+    _config = config
+    _analysis = analyzeWorkspace(workspace, authority, store)
+    _relations = RelationAuthority(
+      workspace.allDeclarations,
+      _analysis.hierarchy,
+    )
+    _proofs = RelationProofStore()
+  }
+
+  workspace -> WorkspaceIndex = _workspace
+  authority -> WorkspaceAuthority = _authority
+  store -> TypeStore = _store
+  config -> SemanticConfig = _config
+  analysis -> WorkspaceAnalysis = _analysis
+  relations -> RelationAuthority = _relations
+  proofs -> RelationProofStore = _proofs
+
+  /// Produces retained proof evidence for a subtype judgment.
+  deriveSubtype(
+    _ lower: SemanticTypeId,
+    _ upper: SemanticTypeId,
+  ) -> RelationDerivation {
+    deriveSubtypeWithAuthority(
+      _store,
+      _relations,
+      _proofs,
+      lower,
+      upper,
+      _config.relationBudget,
+    )
+  }
+
+  /// Produces retained proof evidence for an equivalence judgment.
+  deriveEquivalent(
+    _ left: SemanticTypeId,
+    _ right: SemanticTypeId,
+  ) -> RelationDerivation {
+    deriveEquivalentWithAuthority(
+      _store,
+      _relations,
+      _proofs,
+      left,
+      right,
+      _config.relationBudget,
+    )
+  }
+
+  /// Fast subtype decision under the session's shared hierarchy authority.
+  subtype(
+    _ lower: SemanticTypeId,
+    _ upper: SemanticTypeId,
+  ) -> Relation {
+    isSubtypeWithAuthority(
+      _store,
+      _relations,
+      lower,
+      upper,
+      _config.relationBudget,
+    )
+  }
+
+  /// Authority-aware equivalence decision.
+  equivalent(
+    _ left: SemanticTypeId,
+    _ right: SemanticTypeId,
+  ) -> Relation {
+    equivalentWithAuthority(
+      _store,
+      _relations,
+      left,
+      right,
+      _config.relationBudget,
+    )
+  }
+}
+
+export fn analyzeSession(
+  _ workspace: WorkspaceIndex,
+  _ authority: WorkspaceAuthority,
+  _ store: TypeStore,
+  _ config: SemanticConfig,
+) -> SemanticSession {
+  SemanticSession(workspace, authority, store, config)
+}

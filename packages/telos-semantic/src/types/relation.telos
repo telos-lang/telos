@@ -550,11 +550,15 @@ export fn isSubtypeWithAuthority(
   ).subtype(sub, sup)
 }
 
-/// Exact canonical equivalence is immediately proven. Non-identical forms may
-/// still be semantically equivalent through hierarchy/normalization authority
-/// that C3 has not yet implemented, so they block instead of being refuted.
-export fn equivalent(
+/// Authority-aware semantic equivalence.
+///
+/// Canonical identity is the only certified equivalence rule today. The
+/// authority parameter is intentionally part of this API now so normalization,
+/// hierarchy and constraint-derived equivalence can grow without introducing
+/// another context-free query surface later.
+export fn equivalentWithAuthority(
   _ store: TypeStore,
+  _ authority: RelationAuthority,
   _ left: SemanticTypeId,
   _ right: SemanticTypeId,
   _ steps: Int,
@@ -570,5 +574,21 @@ export fn equivalent(
 
   Relation::Blocked(
     RelationBlock::MissingAuthority("complete semantic equivalence"),
+  )
+}
+
+/// Convenience equivalence query without workspace relation authority.
+export fn equivalent(
+  _ store: TypeStore,
+  _ left: SemanticTypeId,
+  _ right: SemanticTypeId,
+  _ steps: Int,
+) -> Relation {
+  equivalentWithAuthority(
+    store,
+    RelationAuthority([]),
+    left,
+    right,
+    steps,
   )
 }

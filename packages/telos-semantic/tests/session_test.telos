@@ -1,0 +1,80 @@
+from testkit import Suite
+from telos_parser import SourceDocument
+from telos_semantic import (
+  PackageId,
+  ModuleId,
+  SemanticModuleKind,
+  SemanticModulePath,
+  PackageInput,
+  WorkspacePackageKind,
+  WorkspacePackageInput,
+  WorkspaceAuthority,
+  CoreDeclarationAuthority,
+  SemanticConfig,
+  TypeStore,
+  Relation,
+  parseModuleInput(_, _, _, _),
+  indexWorkspace(_),
+  analyzeSession(_, _, _, _),
+)
+
+let suite = Suite("telos-semantic.session")
+
+fn runSharedRelationAuthority() -> Unit {
+  const moduleInput = parseModuleInput(
+    ModuleId(700),
+    SemanticModuleKind::Package,
+    SemanticModulePath([]),
+    SourceDocument(
+      "class Base\n" +
+      "class Child is Base",
+    ),
+  )
+  const workspace = indexWorkspace([
+    WorkspacePackageInput(
+      PackageInput(
+        PackageId(70),
+        "session",
+        [moduleInput],
+      ),
+      "session",
+      WorkspacePackageKind::Package,
+      [],
+    ),
+  ])
+  const authority = WorkspaceAuthority(
+    [],
+    CoreDeclarationAuthority([]),
+    [],
+  )
+  const store = TypeStore()
+  const session = analyzeSession(
+    workspace,
+    authority,
+    store,
+    SemanticConfig(128, 128),
+  )
+
+  const declarations = workspace.allDeclarations
+  const base = store.nominal(declarations.at(0).id, [])
+  const child = store.nominal(declarations.at(1).id, [])
+
+  match session.subtype(child, base) {
+    Relation::Proven => {}
+    _ => {
+      throw Error(
+        "semantic session must reuse workspace hierarchy authority",
+      )
+    }
+  }
+
+  if session.analysis.hierarchy.metrics.edgeCount != 1 {
+    throw Error("semantic session must publish its shared analysis")
+  }
+}
+
+suite.case("reuses one workspace analysis for relation queries") || {
+  runSharedRelationAuthority()
+}
+
+export suite

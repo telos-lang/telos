@@ -13,6 +13,10 @@ from telos_semantic import (
   DeclarationId,
   Relation,
   RelationAuthority,
+  RelationJudgment,
+  RelationProofRule,
+  RelationProofStore,
+  RelationDerivation,
   TypeStore,
   buildHierarchy(_, _, _),
   buildWorkspaceHierarchy(_, _, _),
@@ -21,6 +25,8 @@ from telos_semantic import (
   indexWorkspace(_),
   isSubtype(_, _, _, _),
   isSubtypeWithAuthority(_, _, _, _, _),
+  deriveSubtypeWithAuthority(_, _, _, _, _, _),
+  deriveSubtype(_, _, _, _, _),
 )
 
 let suite = Suite("telos-semantic.relation")
@@ -344,6 +350,254 @@ fn runWorkspaceGenericHierarchy() -> Unit {
 
 suite.case("instantiates generic superclass templates from subclass arguments") || {
   runWorkspaceGenericHierarchy()
+}
+
+fn runSubtypeProofIdentity() -> Unit {
+  const store = TypeStore()
+  const proofs = RelationProofStore()
+  const a = store.nominal(DeclarationId(90), [])
+
+  match deriveSubtype(store, proofs, a, a, 16) {
+    RelationDerivation::Proven(proof) => {
+      match proofs.get(proof) {
+        telos_semantic.RelationProofNode(
+          RelationJudgment::Subtype(lower, upper),
+          RelationProofRule::Reflexive,
+          premises,
+        ) => {
+          if not store.same(lower, a) or not store.same(upper, a) {
+            throw Error("reflexive proof judgment identity")
+          }
+          if premises.size != 0 {
+            throw Error("reflexive proof must have no premises")
+          }
+        }
+        _ => { throw Error("expected reflexive subtype proof") }
+      }
+    }
+    _ => { throw Error("identity subtype must produce proof evidence") }
+  }
+}
+
+suite.case("records reflexive subtype proof evidence") || {
+  runSubtypeProofIdentity()
+}
+
+fn runTopProof() -> Unit {
+  const store = TypeStore()
+  const proofs = RelationProofStore()
+  const a = store.nominal(DeclarationId(91), [])
+
+  match deriveSubtype(store, proofs, a, store.any, 16) {
+    RelationDerivation::Proven(proof) => {
+      match proofs.get(proof) {
+        telos_semantic.RelationProofNode(
+          RelationJudgment::Subtype(lower, upper),
+          RelationProofRule::AnySupertype,
+          premises,
+        ) => {
+          if not store.same(lower, a) or
+            not store.same(upper, store.any) or
+            premises.size != 0 {
+            throw Error("top proof judgment")
+          }
+        }
+        _ => { throw Error("expected Any supertype proof") }
+      }
+    }
+    _ => { throw Error("subtype of Any must produce proof evidence") }
+  }
+}
+
+suite.case("records certified top subtype proof evidence") || {
+  runTopProof()
+}
+fn runTupleProof() -> Unit {
+  const store = TypeStore()
+  const proofs = RelationProofStore()
+  const a = store.nominal(DeclarationId(93), [])
+  const b = store.nominal(DeclarationId(930), [])
+  const wide = store.union(a, b)
+  const lower = store.tuple([a])
+  const upper = store.tuple([wide])
+
+  match deriveSubtype(store, proofs, lower, upper, 64) {
+    RelationDerivation::Proven(proof) => {
+      match proofs.get(proof) {
+        telos_semantic.RelationProofNode(
+          _,
+          RelationProofRule::Reflexive,
+          _,
+        ) => {}
+        telos_semantic.RelationProofNode(
+          _,
+          RelationProofRule::TupleElementwise,
+          premises,
+        ) => {
+          if premises.size != 1 {
+            throw Error("tuple proof must retain one element premise")
+          }
+        }
+        _ => { throw Error("expected tuple elementwise proof") }
+      }
+    }
+    _ => { throw Error("tuple covariance must produce proof evidence") }
+  }
+}
+
+suite.case("records tuple covariance premises") || { runTupleProof() }
+
+fn runCallableProof() -> Unit {
+  const store = TypeStore()
+  const proofs = RelationProofStore()
+  const a = store.nominal(DeclarationId(94), [])
+  const b = store.nominal(DeclarationId(95), [])
+  const wide = store.union(a, b)
+  const lower = store.callable([wide], a)
+  const upper = store.callable([a], wide)
+
+  match deriveSubtype(store, proofs, lower, upper, 128) {
+    RelationDerivation::Proven(proof) => {
+      match proofs.get(proof) {
+        telos_semantic.RelationProofNode(
+          _,
+          RelationProofRule::CallableVariance,
+          premises,
+        ) => {
+          if premises.size != 2 {
+            throw Error("callable proof must retain parameter and result premises")
+          }
+        }
+        _ => { throw Error("expected callable variance proof") }
+      }
+    }
+    _ => { throw Error("callable variance must produce proof evidence") }
+  }
+}
+
+suite.case("records callable variance premises") || { runCallableProof() }
+
+fn runGenericVarianceProof() -> Unit {
+  const input = parseModuleInput(
+    ModuleId(96),
+    SemanticModuleKind::Module,
+    SemanticModulePath(["proof"]),
+    SourceDocument(
+      "class A\n" +
+      "class B\n" +
+      "class Box<+T: Type>",
+    ),
+  )
+  const index = indexPackage(PackageInput(
+    PackageId(96),
+    "variance-proof",
+    [input],
+  ))
+  const authority = RelationAuthority(index.declarations.toList)
+  const store = TypeStore()
+  const proofs = RelationProofStore()
+  const a = store.nominal(index.declarations.at(0).id, [])
+  const b = store.nominal(index.declarations.at(1).id, [])
+  const wide = store.union(a, b)
+  const box = index.declarations.at(2)
+  const lower = store.nominal(box.id, [a])
+  const upper = store.nominal(box.id, [wide])
+
+  match deriveSubtypeWithAuthority(
+    store,
+    authority,
+    proofs,
+    lower,
+    upper,
+    128,
+  ) {
+    RelationDerivation::Proven(proof) => {
+      match proofs.get(proof) {
+        telos_semantic.RelationProofNode(
+          _,
+          RelationProofRule::NominalVariance(declaration),
+          premises,
+        ) => {
+          if declaration.raw != box.id.raw or premises.size != 1 {
+            throw Error("nominal variance proof structure")
+          }
+        }
+        _ => { throw Error("expected nominal variance proof") }
+      }
+    }
+    _ => { throw Error("covariant nominal application must produce proof") }
+  }
+}
+
+suite.case("records nominal generic variance premises") || {
+  runGenericVarianceProof()
+}
+fn runNominalSuperclassProof() -> Unit {
+  const input = parseModuleInput(
+    ModuleId(97),
+    SemanticModuleKind::Module,
+    SemanticModulePath(["proof"]),
+    SourceDocument(
+      "class Base\n" +
+      "class Child is Base\n" +
+      "class GrandChild is Child",
+    ),
+  )
+  const packageInput = PackageInput(
+    PackageId(97),
+    "hierarchy-proof",
+    [input],
+  )
+  const index = indexPackage(packageInput)
+  const store = TypeStore()
+  const hierarchy = buildHierarchy(packageInput, index, store)
+  const authority = RelationAuthority(index.declarations.toList, hierarchy)
+  const proofs = RelationProofStore()
+  const base = store.nominal(index.declarations.at(0).id, [])
+  const grandChild = store.nominal(index.declarations.at(2).id, [])
+
+  match deriveSubtypeWithAuthority(
+    store,
+    authority,
+    proofs,
+    grandChild,
+    base,
+    128,
+  ) {
+    RelationDerivation::Proven(proof) => {
+      match proofs.get(proof) {
+        telos_semantic.RelationProofNode(
+          _,
+          RelationProofRule::NominalSupertype(declaration),
+          premises,
+        ) => {
+          if declaration.raw != index.declarations.at(2).id.raw or
+            premises.size != 1 {
+            throw Error("outer nominal superclass proof")
+          }
+          match proofs.get(premises.at(0)) {
+            telos_semantic.RelationProofNode(
+              _,
+              RelationProofRule::NominalSupertype(innerDeclaration),
+              innerPremises,
+            ) => {
+              if innerDeclaration.raw != index.declarations.at(1).id.raw or
+                innerPremises.size != 1 {
+                throw Error("transitive nominal superclass proof")
+              }
+            }
+            _ => { throw Error("expected transitive superclass premise") }
+          }
+        }
+        _ => { throw Error("expected nominal superclass proof") }
+      }
+    }
+    _ => { throw Error("transitive superclass must produce proof evidence") }
+  }
+}
+
+suite.case("records transitive nominal superclass premises") || {
+  runNominalSuperclassProof()
 }
 
 export suite

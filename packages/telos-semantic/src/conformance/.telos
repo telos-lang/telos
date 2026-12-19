@@ -21,6 +21,7 @@ from .witness import (
 from .proof import (
   ConformanceEvidence,
   ConformanceProof,
+  proveConformanceInEnvironment(_, _, _, _, _, _),
   proveConformance(_, _, _, _, _, _, _),
 )
 
@@ -41,5 +42,6 @@ export (
   buildImplementationWitnessAuthority(_, _, _, _),
   ConformanceEvidence,
   ConformanceProof,
+  proveConformanceInEnvironment(_, _, _, _, _, _),
   proveConformance(_, _, _, _, _, _, _),
 )

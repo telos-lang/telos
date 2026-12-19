@@ -1,0 +1,66 @@
+//! Lexical semantic constraint environments.
+//!
+//! Constraint formation publishes declaration-scoped propositions. An
+//! environment selects which of those propositions are admissible assumptions
+//! for one semantic judgment. Keeping this context explicit prevents query
+//! caches and proof search from conflating the same proposition under different
+//! lexical assumptions.
+
+from ..identity import DeclarationId
+from ..query import Analysis
+from ..signature.constraint_semantic import (
+  SemanticConstraint,
+  SemanticConstraintAuthority,
+)
+
+/// Identity of one lexical constraint environment.
+///
+/// This is intentionally distinct from DeclarationId: later body scopes and
+/// instantiated generic environments may share an owner while carrying
+/// different assumptions.
+export data ConstraintEnvironmentId(_ raw: Int)
+
+/// Stable reference to a formed declaration constraint.
+export data ConstraintAssumption(
+  _ declaration: DeclarationId,
+  _ ordinal: Int,
+  _ proposition: SemanticConstraint,
+)
+
+/// Immutable lexical assumptions admitted for one semantic judgment.
+export data ConstraintEnvironment(
+  _ id: ConstraintEnvironmentId,
+  _ owner: DeclarationId,
+  _ assumptions: List<ConstraintAssumption>,
+)
+
+/// Forms the declaration-local environment from ready semantic constraints.
+///
+/// Blocked and invalid constraints are not converted into assumptions. Their
+/// authority remains visible in SemanticConstraintAuthority and must be
+/// consulted by proof search before publishing definitive negative results.
+export fn declarationConstraintEnvironment(
+  _ id: ConstraintEnvironmentId,
+  _ owner: DeclarationId,
+  _ authority: SemanticConstraintAuthority,
+) -> ConstraintEnvironment {
+  const assumptions = List<ConstraintAssumption>()
+  for entry in authority.entries {
+    if entry.declaration.raw == owner.raw {
+      match entry.result {
+        Analysis::Ready(proposition) => {
+          assumptions.append(
+            ConstraintAssumption(
+              entry.declaration,
+              entry.ordinal,
+              proposition,
+            ),
+          )
+        }
+        _ => {}
+      }
+    }
+  }
+
+  ConstraintEnvironment(id, owner, assumptions)
+}

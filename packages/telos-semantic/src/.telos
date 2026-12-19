@@ -18,6 +18,7 @@ expose .signature
 expose .constraint
 expose .conformance
 expose .workspace_authority
+expose .session
 
 from .arena import Arena
 from .ordering import (
@@ -108,7 +109,18 @@ from .types import (
   RelationAuthority,
   isSubtype(_, _, _, _),
   isSubtypeWithAuthority(_, _, _, _, _),
+  equivalentWithAuthority(_, _, _, _, _),
   equivalent(_, _, _, _),
+  RelationProofId,
+  RelationJudgment,
+  RelationProofRule,
+  RelationProofNode,
+  RelationProofStore,
+  RelationDerivation,
+  deriveSubtypeWithAuthority(_, _, _, _, _, _),
+  deriveSubtype(_, _, _, _, _),
+  deriveEquivalentWithAuthority(_, _, _, _, _, _),
+  deriveEquivalent(_, _, _, _, _),
   TypeStoreMetrics,
   TypeStore,
   TypeParameterDomain,
@@ -145,6 +157,12 @@ from .analysis import (
   analyzeWorkspace(_, _, _),
 )
 from .workspace import SemanticConfig, SemanticWorkspace
+from .constraint import (
+  ConstraintEnvironmentId,
+  ConstraintAssumption,
+  ConstraintEnvironment,
+  declarationConstraintEnvironment(_, _, _),
+)
 from .conformance import (
   ImplementationConformance,
   ImplementationConformanceEntry,
@@ -160,6 +178,7 @@ from .conformance import (
   buildImplementationWitnessAuthority(_, _, _, _),
   ConformanceEvidence,
   ConformanceProof,
+  proveConformanceInEnvironment(_, _, _, _, _, _),
   proveConformance(_, _, _, _, _, _, _),
 )
 from .signature import (
@@ -195,6 +214,7 @@ from .workspace_graph import (
   WorkspaceIndex,
   indexWorkspace(_),
 )
+from .session import SemanticSession, analyzeSession(_, _, _, _)
 from .workspace_authority import (
   CanonicalDeclarationLocator,
   PreludeBindingInput,
@@ -288,7 +308,18 @@ export (
   RelationAuthority,
   isSubtype(_, _, _, _),
   isSubtypeWithAuthority(_, _, _, _, _),
+  equivalentWithAuthority(_, _, _, _, _),
   equivalent(_, _, _, _),
+  RelationProofId,
+  RelationJudgment,
+  RelationProofRule,
+  RelationProofNode,
+  RelationProofStore,
+  RelationDerivation,
+  deriveSubtypeWithAuthority(_, _, _, _, _, _),
+  deriveSubtype(_, _, _, _, _),
+  deriveEquivalentWithAuthority(_, _, _, _, _, _),
+  deriveEquivalent(_, _, _, _, _),
   TypeStoreMetrics,
   TypeStore,
   TypeParameterDomain,
@@ -331,6 +362,8 @@ export (
   analyzeWorkspace(_, _, _),
   SemanticConfig,
   SemanticWorkspace,
+  SemanticSession,
+  analyzeSession(_, _, _, _),
   ImplementationConformance,
   ImplementationConformanceEntry,
   ImplementationConformanceMetrics,
@@ -343,8 +376,13 @@ export (
   ImplementationWitnessMetrics,
   ImplementationWitnessAuthority,
   buildImplementationWitnessAuthority(_, _, _, _),
+  ConstraintEnvironmentId,
+  ConstraintAssumption,
+  ConstraintEnvironment,
+  declarationConstraintEnvironment(_, _, _),
   ConformanceEvidence,
   ConformanceProof,
+  proveConformanceInEnvironment(_, _, _, _, _, _),
   proveConformance(_, _, _, _, _, _, _),
   ConstraintRelationKind,
   ConstraintObligationSource,

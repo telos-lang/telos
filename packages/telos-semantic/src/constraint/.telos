@@ -1,11 +1,23 @@
+expose .environment
+
 from .source import (
   ConstraintRelationKind,
   ConstraintObligationSource,
   constraintSources(_),
+)
+from .environment import (
+  ConstraintEnvironmentId,
+  ConstraintAssumption,
+  ConstraintEnvironment,
+  declarationConstraintEnvironment(_, _, _),
 )
 
 export (
   ConstraintRelationKind,
   ConstraintObligationSource,
   constraintSources(_),
+  ConstraintEnvironmentId,
+  ConstraintAssumption,
+  ConstraintEnvironment,
+  declarationConstraintEnvironment(_, _, _),
 )

@@ -26,7 +26,21 @@ from .hierarchy import (
   buildWorkspaceHierarchyWithTypes(_, _, _, _),
   buildWorkspaceHierarchy(_, _, _),
 )
-from .relation import RelationBlock, Relation, RelationBudget, RelationAuthority, isSubtype(_, _, _, _), isSubtypeWithAuthority(_, _, _, _, _), equivalent(_, _, _, _)
+from .relation import RelationBlock, Relation, RelationBudget, RelationAuthority, isSubtype(_, _, _, _), isSubtypeWithAuthority(_, _, _, _, _), equivalentWithAuthority(_, _, _, _, _), equivalent(_, _, _, _)
+from .proof import (
+  RelationProofId,
+  RelationJudgment,
+  RelationProofRule,
+  RelationProofNode,
+  RelationProofStore,
+  RelationDerivation,
+)
+from .derive import (
+  deriveSubtypeWithAuthority(_, _, _, _, _, _),
+  deriveSubtype(_, _, _, _, _),
+  deriveEquivalentWithAuthority(_, _, _, _, _, _),
+  deriveEquivalent(_, _, _, _, _),
+)
 from .store import TypeStoreMetrics, TypeStore
 from .parameter_domain import (
   TypeParameterDomain,
@@ -87,7 +101,18 @@ export (
   RelationAuthority,
   isSubtype(_, _, _, _),
   isSubtypeWithAuthority(_, _, _, _, _),
+  equivalentWithAuthority(_, _, _, _, _),
   equivalent(_, _, _, _),
+  RelationProofId,
+  RelationJudgment,
+  RelationProofRule,
+  RelationProofNode,
+  RelationProofStore,
+  RelationDerivation,
+  deriveSubtypeWithAuthority(_, _, _, _, _, _),
+  deriveSubtype(_, _, _, _, _),
+  deriveEquivalentWithAuthority(_, _, _, _, _, _),
+  deriveEquivalent(_, _, _, _, _),
   TypeStoreMetrics,
   TypeStore,
   TypeParameterDomain,

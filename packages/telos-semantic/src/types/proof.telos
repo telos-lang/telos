@@ -1,0 +1,85 @@
+//! First-class semantic relation proof evidence.
+//!
+//! Proofs are generation-local derivations. They deliberately reference
+//! canonical SemanticTypeId values instead of copying type structure. This
+//! keeps proof construction cheap and makes later explanation/tracing layers
+//! consumers of semantic evidence rather than alternative evaluators.
+
+from ..arena import Arena
+from ..identity import (
+  DeclarationId,
+  SemanticTypeId,
+)
+
+/// Generation-local identity of one proof node.
+export data RelationProofId(_ raw: Int)
+
+/// The proposition established by a relation proof.
+export data RelationJudgment {
+  Subtype(_ lower: SemanticTypeId, _ upper: SemanticTypeId)
+  Equivalent(_ left: SemanticTypeId, _ right: SemanticTypeId)
+}
+
+/// Stable semantic rule names.
+///
+/// These are semantic evidence, not presentation strings. Explanation and
+/// pretty-printing libraries can render them differently without changing the
+/// relation kernel.
+export data RelationProofRule {
+  Reflexive
+  NeverSubtype
+  AnySupertype
+  UnionSource
+  UnionTargetMember(_ member: SemanticTypeId)
+  IntersectionTarget
+  IntersectionSourceMember(_ member: SemanticTypeId)
+  TupleElementwise
+  CallableVariance
+  NominalSupertype(_ declaration: DeclarationId)
+  NominalVariance(_ declaration: DeclarationId)
+  CanonicalEquivalent
+}
+
+/// One immutable derivation node. Premises are ordered according to the rule.
+export data RelationProofNode(
+  _ judgment: RelationJudgment,
+  _ rule: RelationProofRule,
+  _ premises: List<RelationProofId>,
+)
+
+/// Arena-owned proof DAG for one semantic generation/query family.
+export class RelationProofStore {
+  _nodes: Arena<RelationProofId, RelationProofNode>
+
+  init Self() {
+    _nodes = Arena<RelationProofId, RelationProofNode>(
+      identity: |index| RelationProofId(index),
+      index: |id| id.raw,
+    )
+  }
+
+  size -> Int = _nodes.size
+
+  get(_ id: RelationProofId) -> RelationProofNode = _nodes.at(id)
+
+  append(
+    _ judgment: RelationJudgment,
+    _ rule: RelationProofRule,
+    _ premises: List<RelationProofId>,
+  ) -> RelationProofId {
+    _nodes.append(RelationProofNode(judgment, rule, premises))
+  }
+}
+
+/// Proof-producing relation outcome.
+///
+/// Refuted and Blocked intentionally retain the existing Relation payloads.
+/// First-class refutation evidence is introduced only when the negative
+/// authority contracts can certify absence/completeness.
+export data RelationDerivation {
+  Proven(_ proof: RelationProofId)
+  Refuted
+  Blocked(_ reason: RelationBlock)
+}
+
+from .relation import RelationBlock

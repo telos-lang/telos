@@ -1,0 +1,504 @@
+//! Proof-producing semantic relation queries.
+//!
+//! This layer mirrors only relation rules whose positive authority is already
+//! certified by relation.telos. Decision APIs remain the fast compatibility
+//! surface; callers that need explanations request a derivation explicitly.
+
+from ..identity import SemanticTypeId
+from ..query import Analysis
+from ..symbol import (
+  TypeParameterVariance,
+  TypeParameterMode,
+)
+from .type import (
+  TupleRemainder,
+  CallableRest,
+  SemanticType,
+)
+from .store import TypeStore
+from .relation import (
+  Relation,
+  RelationBlock,
+  RelationAuthority,
+  isSubtypeWithAuthority(_, _, _, _, _),
+  equivalentWithAuthority(_, _, _, _, _),
+)
+from .proof import (
+  RelationProofId,
+  RelationJudgment,
+  RelationProofRule,
+  RelationProofStore,
+  RelationDerivation,
+)
+
+fn proven(
+  _ proofs: RelationProofStore,
+  _ lower: SemanticTypeId,
+  _ upper: SemanticTypeId,
+  _ rule: RelationProofRule,
+  _ premises: List<RelationProofId>,
+) -> RelationDerivation =
+  RelationDerivation::Proven(
+    proofs.append(
+      RelationJudgment::Subtype(lower, upper),
+      rule,
+      premises,
+    ),
+  )
+
+fn deriveCertifiedSubtype(
+  _ store: TypeStore,
+  _ authority: RelationAuthority,
+  _ proofs: RelationProofStore,
+  _ lower: SemanticTypeId,
+  _ upper: SemanticTypeId,
+  _ steps: Int,
+) -> RelationDerivation {
+  match isSubtypeWithAuthority(store, authority, lower, upper, steps) {
+    Relation::Refuted => return RelationDerivation::Refuted
+    Relation::Blocked(reason) => return RelationDerivation::Blocked(reason)
+    Relation::Proven => {}
+  }
+
+  if store.same(lower, upper) {
+    return proven(
+      proofs,
+      lower,
+      upper,
+      RelationProofRule::Reflexive,
+      [],
+    )
+  }
+
+  if store.same(lower, store.never) {
+    return proven(
+      proofs,
+      lower,
+      upper,
+      RelationProofRule::NeverSubtype,
+      [],
+    )
+  }
+
+  if store.same(upper, store.any) {
+    return proven(
+      proofs,
+      lower,
+      upper,
+      RelationProofRule::AnySupertype,
+      [],
+    )
+  }
+
+  const lowerNode = store.get(lower)
+  const upperNode = store.get(upper)
+
+  match (lowerNode, upperNode) {
+    (SemanticType::Union(members), _) => {
+      const premises = List<RelationProofId>()
+      for member in members {
+        match deriveCertifiedSubtype(
+          store,
+          authority,
+          proofs,
+          member,
+          upper,
+          steps,
+        ) {
+          RelationDerivation::Proven(proof) => premises.append(proof)
+          Refuted => return RelationDerivation::Refuted
+          Blocked(reason) => return RelationDerivation::Blocked(reason)
+        }
+      }
+      return proven(
+        proofs,
+        lower,
+        upper,
+        RelationProofRule::UnionSource,
+        premises,
+      )
+    }
+
+    (_, SemanticType::Union(members)) => {
+      for member in members {
+        match deriveCertifiedSubtype(
+          store,
+          authority,
+          proofs,
+          lower,
+          member,
+          steps,
+        ) {
+          RelationDerivation::Proven(proof) => {
+            return proven(
+              proofs,
+              lower,
+              upper,
+              RelationProofRule::UnionTargetMember(member),
+              [proof],
+            )
+          }
+          _ => {}
+        }
+      }
+    }
+
+    (_, SemanticType::Intersection(members)) => {
+      const premises = List<RelationProofId>()
+      for member in members {
+        match deriveCertifiedSubtype(
+          store,
+          authority,
+          proofs,
+          lower,
+          member,
+          steps,
+        ) {
+          RelationDerivation::Proven(proof) => premises.append(proof)
+          Refuted => return RelationDerivation::Refuted
+          Blocked(reason) => return RelationDerivation::Blocked(reason)
+        }
+      }
+      return proven(
+        proofs,
+        lower,
+        upper,
+        RelationProofRule::IntersectionTarget,
+        premises,
+      )
+    }
+
+    (SemanticType::Intersection(members), _) => {
+      for member in members {
+        match deriveCertifiedSubtype(
+          store,
+          authority,
+          proofs,
+          member,
+          upper,
+          steps,
+        ) {
+          RelationDerivation::Proven(proof) => {
+            return proven(
+              proofs,
+              lower,
+              upper,
+              RelationProofRule::IntersectionSourceMember(member),
+              [proof],
+            )
+          }
+          _ => {}
+        }
+      }
+    }
+
+
+    (SemanticType::Tuple(lowerShape), SemanticType::Tuple(upperShape)) => {
+      if not (lowerShape.positionalRemainder === TupleRemainder::None) or
+        not (lowerShape.labeledRemainder === TupleRemainder::None) or
+        not (upperShape.positionalRemainder === TupleRemainder::None) or
+        not (upperShape.labeledRemainder === TupleRemainder::None) {
+        return RelationDerivation::Blocked(
+          RelationBlock::Unsupported("open tuple subtype proof"),
+        )
+      }
+
+      const premises = List<RelationProofId>()
+      for lowerElement in lowerShape.elements,
+        upperElement in upperShape.elements {
+        match deriveCertifiedSubtype(
+          store,
+          authority,
+          proofs,
+          lowerElement.elementType,
+          upperElement.elementType,
+          steps,
+        ) {
+          RelationDerivation::Proven(proof) => premises.append(proof)
+          Refuted => return RelationDerivation::Refuted
+          Blocked(reason) => return RelationDerivation::Blocked(reason)
+        }
+      }
+      return proven(
+        proofs,
+        lower,
+        upper,
+        RelationProofRule::TupleElementwise,
+        premises,
+      )
+    }
+
+    (SemanticType::Callable(lowerShape), SemanticType::Callable(upperShape)) => {
+      const premises = List<RelationProofId>()
+      for lowerParameter in lowerShape.parameters,
+        upperParameter in upperShape.parameters {
+        if not (lowerParameter.rest === CallableRest::None) or
+          not (upperParameter.rest === CallableRest::None) {
+          return RelationDerivation::Blocked(
+            RelationBlock::Unsupported("variadic callable subtype proof"),
+          )
+        }
+
+        match deriveCertifiedSubtype(
+          store,
+          authority,
+          proofs,
+          upperParameter.parameterType,
+          lowerParameter.parameterType,
+          steps,
+        ) {
+          RelationDerivation::Proven(proof) => premises.append(proof)
+          Refuted => return RelationDerivation::Refuted
+          Blocked(reason) => return RelationDerivation::Blocked(reason)
+        }
+      }
+
+      match deriveCertifiedSubtype(
+        store,
+        authority,
+        proofs,
+        lowerShape.resultType,
+        upperShape.resultType,
+        steps,
+      ) {
+        RelationDerivation::Proven(proof) => premises.append(proof)
+        Refuted => return RelationDerivation::Refuted
+        Blocked(reason) => return RelationDerivation::Blocked(reason)
+      }
+
+      return proven(
+        proofs,
+        lower,
+        upper,
+        RelationProofRule::CallableVariance,
+        premises,
+      )
+    }
+
+    (
+      SemanticType::Nominal(lowerDeclaration, lowerArguments),
+      SemanticType::Nominal(upperDeclaration, upperArguments),
+    ) => {
+      if lowerDeclaration.raw != upperDeclaration.raw {
+        match authority.directSupertype(
+          store,
+          lowerDeclaration,
+          lowerArguments.toList,
+        ) {
+          Analysis::Ready(Some(parent)) => {
+            match deriveCertifiedSubtype(
+              store,
+              authority,
+              proofs,
+              parent,
+              upper,
+              steps,
+            ) {
+              RelationDerivation::Proven(proof) => {
+                return proven(
+                  proofs,
+                  lower,
+                  upper,
+                  RelationProofRule::NominalSupertype(lowerDeclaration),
+                  [proof],
+                )
+              }
+              Refuted => return RelationDerivation::Refuted
+              Blocked(reason) => return RelationDerivation::Blocked(reason)
+            }
+          }
+          Analysis::Blocked(reason) => {
+            return RelationDerivation::Blocked(
+              RelationBlock::MissingAuthority(
+                "instantiated nominal superclass proof",
+              ),
+            )
+          }
+          _ => {}
+        }
+      } else {
+        match authority.declaration(lowerDeclaration) {
+          Some(declaration) => {
+            const premises = List<RelationProofId>()
+            for parameter in declaration.typeParameters,
+              lowerArgument in lowerArguments,
+              upperArgument in upperArguments {
+              if not (parameter.mode === TypeParameterMode::Single) {
+                return RelationDerivation::Blocked(
+                  RelationBlock::Unsupported("generic pack variance proof"),
+                )
+              }
+
+              match parameter.variance {
+                TypeParameterVariance::Invariant => {
+                  if not store.same(lowerArgument, upperArgument) {
+                    return RelationDerivation::Refuted
+                  }
+                  match deriveCertifiedSubtype(
+                    store,
+                    authority,
+                    proofs,
+                    lowerArgument,
+                    upperArgument,
+                    steps,
+                  ) {
+                    RelationDerivation::Proven(proof) => premises.append(proof)
+                    Refuted => return RelationDerivation::Refuted
+                    Blocked(reason) =>
+                      return RelationDerivation::Blocked(reason)
+                  }
+                }
+
+                TypeParameterVariance::Covariant => {
+                  match deriveCertifiedSubtype(
+                    store,
+                    authority,
+                    proofs,
+                    lowerArgument,
+                    upperArgument,
+                    steps,
+                  ) {
+                    RelationDerivation::Proven(proof) => premises.append(proof)
+                    Refuted => return RelationDerivation::Refuted
+                    Blocked(reason) =>
+                      return RelationDerivation::Blocked(reason)
+                  }
+                }
+
+                TypeParameterVariance::Contravariant => {
+                  match deriveCertifiedSubtype(
+                    store,
+                    authority,
+                    proofs,
+                    upperArgument,
+                    lowerArgument,
+                    steps,
+                  ) {
+                    RelationDerivation::Proven(proof) => premises.append(proof)
+                    Refuted => return RelationDerivation::Refuted
+                    Blocked(reason) =>
+                      return RelationDerivation::Blocked(reason)
+                  }
+                }
+              }
+            }
+
+            return proven(
+              proofs,
+              lower,
+              upper,
+              RelationProofRule::NominalVariance(lowerDeclaration),
+              premises,
+            )
+          }
+          None => {}
+        }
+      }
+    }
+
+    _ => {}
+  }
+
+  // The decision kernel has certified this proposition, but this first proof
+  // slice has not yet decomposed its rule. Never invent opaque proof evidence:
+  // report the missing derivation authority explicitly.
+  RelationDerivation::Blocked(
+    RelationBlock::MissingAuthority(
+      "proof rule for certified subtype relation",
+    ),
+  )
+}
+
+/// Produces a semantic subtype derivation in the caller-owned proof arena.
+///
+/// The proof store is explicit so a session can retain and share a DAG across
+/// multiple queries without coupling TypeStore to proof lifetime.
+export fn deriveSubtypeWithAuthority(
+  _ store: TypeStore,
+  _ authority: RelationAuthority,
+  _ proofs: RelationProofStore,
+  _ lower: SemanticTypeId,
+  _ upper: SemanticTypeId,
+  _ steps: Int,
+) -> RelationDerivation {
+  deriveCertifiedSubtype(
+    store,
+    authority,
+    proofs,
+    lower,
+    upper,
+    steps,
+  )
+}
+
+/// Convenience proof query without workspace relation authority.
+export fn deriveSubtype(
+  _ store: TypeStore,
+  _ proofs: RelationProofStore,
+  _ lower: SemanticTypeId,
+  _ upper: SemanticTypeId,
+  _ steps: Int,
+) -> RelationDerivation {
+  deriveSubtypeWithAuthority(
+    store,
+    RelationAuthority([]),
+    proofs,
+    lower,
+    upper,
+    steps,
+  )
+}
+
+
+/// Produces evidence for the currently certified equivalence fragment.
+///
+/// Canonical identity is presently the only positive equivalence rule. This
+/// deliberately mirrors equivalentWithAuthority rather than defining
+/// equivalence as mutual subtyping before normalization authority exists.
+export fn deriveEquivalentWithAuthority(
+  _ store: TypeStore,
+  _ authority: RelationAuthority,
+  _ proofs: RelationProofStore,
+  _ left: SemanticTypeId,
+  _ right: SemanticTypeId,
+  _ steps: Int,
+) -> RelationDerivation {
+  match equivalentWithAuthority(store, authority, left, right, steps) {
+    Relation::Refuted => RelationDerivation::Refuted
+    Relation::Blocked(reason) => RelationDerivation::Blocked(reason)
+    Relation::Proven => {
+      if not store.same(left, right) {
+        return RelationDerivation::Blocked(
+          RelationBlock::MissingAuthority(
+            "proof rule for certified equivalence relation",
+          ),
+        )
+      }
+      RelationDerivation::Proven(
+        proofs.append(
+          RelationJudgment::Equivalent(left, right),
+          RelationProofRule::CanonicalEquivalent,
+          [],
+        ),
+      )
+    }
+  }
+}
+
+/// Convenience equivalence proof query without workspace authority.
+export fn deriveEquivalent(
+  _ store: TypeStore,
+  _ proofs: RelationProofStore,
+  _ left: SemanticTypeId,
+  _ right: SemanticTypeId,
+  _ steps: Int,
+) -> RelationDerivation {
+  deriveEquivalentWithAuthority(
+    store,
+    RelationAuthority([]),
+    proofs,
+    left,
+    right,
+    steps,
+  )
+}

@@ -13,6 +13,8 @@ from telos_semantic import (
   Analysis,
   SemanticConstraint,
   SemanticConstraintAuthority,
+  ConstraintEnvironmentId,
+  declarationConstraintEnvironment(_, _, _),
   ConformanceEvidence,
   ConformanceProof,
   TypeStore,
@@ -22,6 +24,7 @@ from telos_semantic import (
   buildSemanticConstraintAuthority(_, _, _, _),
   buildImplementationConformanceAuthority(_, _, _),
   buildImplementationWitnessAuthority(_, _, _, _),
+  proveConformanceInEnvironment(_, _, _, _, _, _),
   proveConformance(_, _, _, _, _, _, _),
 )
 
@@ -119,6 +122,94 @@ fn runAssumedEvidence() -> Unit {
 
 suite.case("uses lexical conformance assumptions before implementation lookup") || {
   runAssumedEvidence()
+}
+
+fn runEnvironmentIsolation() -> Unit {
+  const workspace = workspaceFor(
+    PackageId(605),
+    ModuleId(6050),
+    "trait GrammarContext {}\n" +
+    "fn parse<C>(_ session: C) -> C " +
+    "where C |= GrammarContext = session\n" +
+    "fn unrelated<C>(_ session: C) -> C = session",
+  )
+  const store = TypeStore()
+  const authority = emptyAuthority()
+  const signatures = buildSignatureAuthority(
+    workspace,
+    authority,
+    store,
+  )
+  const constraints = buildSemanticConstraintAuthority(
+    workspace,
+    authority,
+    store,
+    signatures,
+  )
+  const implementations = buildImplementationConformanceAuthority(
+    workspace,
+    authority,
+    store,
+  )
+  const witnesses = buildImplementationWitnessAuthority(
+    workspace,
+    store,
+    signatures,
+    implementations,
+  )
+  const declarations = workspace.allDeclarations
+  const parseDeclaration = declarations.at(1)
+  const unrelatedDeclaration = declarations.at(2)
+
+  match constraints.entries.at(0).result {
+    Analysis::Ready(
+      SemanticConstraint::Conformance(subject, requirement),
+    ) => {
+      const parseEnvironment = declarationConstraintEnvironment(
+        ConstraintEnvironmentId(1),
+        parseDeclaration.id,
+        constraints,
+      )
+      const unrelatedEnvironment = declarationConstraintEnvironment(
+        ConstraintEnvironmentId(2),
+        unrelatedDeclaration.id,
+        constraints,
+      )
+
+      match proveConformanceInEnvironment(
+        store,
+        parseEnvironment,
+        implementations,
+        witnesses,
+        subject,
+        requirement,
+      ) {
+        ConformanceProof::Proven(ConformanceEvidence::Assumed(_, _)) => {}
+        _ => { throw Error("parse environment must admit its assumption") }
+      }
+
+      match proveConformanceInEnvironment(
+        store,
+        unrelatedEnvironment,
+        implementations,
+        witnesses,
+        subject,
+        requirement,
+      ) {
+        ConformanceProof::Missing => {}
+        _ => {
+          throw Error(
+            "same proposition must not inherit assumptions from another environment",
+          )
+        }
+      }
+    }
+    _ => { throw Error("environment isolation conformance constraint") }
+  }
+}
+
+suite.case("keeps lexical conformance assumptions environment-local") || {
+  runEnvironmentIsolation()
 }
 
 fn runImplementationEvidence() -> Unit {
@@ -281,6 +372,61 @@ fn runGenericImplementationBlock() -> Unit {
 
 suite.case("blocks generic implementation matching until unification exists") || {
   runGenericImplementationBlock()
+}
+
+fn runExactWithGenericCompetitorBlock() -> Unit {
+  const workspace = workspaceFor(
+    PackageId(604),
+    ModuleId(6040),
+    "class Box<T>\n" +
+    "class A\n" +
+    "trait GrammarContext {}\n" +
+    "impl GrammarContext for Box<A> {}\n" +
+    "impl<T> GrammarContext for Box<T> {}",
+  )
+  const store = TypeStore()
+  const authority = emptyAuthority()
+  const signatures = buildSignatureAuthority(
+    workspace,
+    authority,
+    store,
+  )
+  const implementations = buildImplementationConformanceAuthority(
+    workspace,
+    authority,
+    store,
+  )
+  const witnesses = buildImplementationWitnessAuthority(
+    workspace,
+    store,
+    signatures,
+    implementations,
+  )
+  const exact = match implementations.entries.at(0).result {
+    Analysis::Ready(value) => value
+    _ => { throw Error("exact implementation candidate") }
+  }
+
+  match proveConformance(
+    store,
+    SemanticConstraintAuthority([]),
+    implementations,
+    witnesses,
+    exact.declaration,
+    exact.target,
+    exact.requirements.at(0),
+  ) {
+    ConformanceProof::Blocked(_) => {}
+    _ => {
+      throw Error(
+        "unresolved generic competitor must prevent unique exact proof",
+      )
+    }
+  }
+}
+
+suite.case("does not prove exact candidate before generic competitors are excluded") || {
+  runExactWithGenericCompetitorBlock()
 }
 
 export suite
