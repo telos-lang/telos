@@ -448,4 +448,4 @@ built Universe, checks artifact compatibility, source-denied execution,
 semantic/core/IDE regressions and measured performance. Main promotion is a
 separate explicit decision, never an automatic consequence of a focused pass.
 
-**Current stopping boundary: A remains active. B, C and D are queued.**
+**Current stopping boundary: Workstream B (B6–B10) complete; Workstream C and D are queued, followed by A-final.**

@@ -350,6 +350,11 @@ impl Heap {
         self.live_estimated_bytes
     }
 
+    #[cfg(feature = "runtime-counters")]
+    pub fn allocation_totals(&self) -> (u64, u64) {
+        (self.counters.total_allocations, self.counters.total_estimated_bytes)
+    }
+
     fn insert(&mut self, object: Object) -> ObjRef {
         let est = estimated_object_bytes(&object);
         self.live_estimated_bytes = self.live_estimated_bytes.saturating_add(est);

@@ -36,7 +36,7 @@ fn mixed(_ n: Int) -> Int {
   let mut total = 0
   while i < n {
     let value = (i, 1, 2, 3, 4, 5, 6, 7, ready: true, count: 2)
-    total = total + value.count
+    total = total + value[#count]
     i = i + 1
   }
   total

@@ -228,3 +228,16 @@ first in `is_tuple_covariant_activation`, falling back to
 `reflected_value_membership(self, receiver, projected_tuple) == Member` only when
 `subtype` does not return `Some(true)`. This preserves full covariant receiver
 verification without forcing eager metadata materialization.
+
+## B9 — release benchmark harness fixes and baseline
+
+Observed — The initial release timing run of `stable_tuple_bench` panicked in
+`mixed(_)` on `value.count` (`Iterate` conformance blocked with
+`UnderconstrainedTypeVariable`), and `--features runtime-counters` failed to
+compile because `Heap::allocation_totals()` did not exist.
+Decision — Switched `mixed(_)` in `telos-core/examples/stable_tuple_bench.rs`
+from `value.count` to `value[#count]` (matching the labeled Tuple access
+contract) and added `#[cfg(feature = "runtime-counters")] pub fn
+allocation_totals(&self) -> (u64, u64)` in `telos-core/src/heap/mod.rs`.
+Recorded matched release timing (`n = 20000`) and counter (`n = 1000`) outputs
+under `docs/workflow/plans/stable-tuples/qualification/2026-12-19-b9/`.
