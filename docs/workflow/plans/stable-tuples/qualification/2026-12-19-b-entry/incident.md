@@ -68,3 +68,25 @@ A6 still owns the binding failure. The duplicate inherent impl test reports
 `symbolic static constant has no stable project identity` at queries.rs:2553.
 Its matched comparison remains open. This selection does not cover the full
 inherent impl suite or complete A2 recursive witness qualification.
+
+## Candidate decision and focused results
+
+The user authorized the Stable Tuples cutover on this candidate, including
+test migration with lane and proof assertions preserved. This resolves the
+earlier identity question for implementation. Language-wide ratification
+remains open.
+
+| Change | Evidence |
+| --- | --- |
+| `3b6fb9f16` recognizes a single remainder in a Tuple classifier. The tests retain both static argument identities and lane domains. | [4 parser controls](parser2.txt) and [2 classifier tests](owner.txt) passed. |
+| `ca7308127` checks membership through both builders and rejects reversed positionals, swapped labels and renamed labels. | [1 membership test](member2.txt) passed. |
+| `c2b550c76` projects the captured conditional receiver onto the selected owner without repeating dispatch. | [3 conditional capability tests](owner.txt) passed. |
+| `47dc1dea3` registers the synthetic project required for static key fingerprints and preserves the dependency assertions. | [1 computed-key test](duplicate.txt) passed. |
+
+The [semantic unit selection](sem-lib.txt) passed all 15 tests, including
+five publication tests, the Tuple native projection, eight cost controls
+and header layout. The focused reruns covered all four earlier failures.
+The 150-test selection was not repeated in full.
+
+[Recursive witness composition](recursive-witness.md) remains a separate
+A2-08 decision. The rejection guards remain in force.

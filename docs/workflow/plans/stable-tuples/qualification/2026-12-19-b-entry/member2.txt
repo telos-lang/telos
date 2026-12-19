@@ -1,0 +1,9 @@
+   Compiling telos-producer-fingerprint v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-producer-fingerprint)
+   Compiling telos-core v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-core)
+    Finished `test` profile [unoptimized] target(s) in 31.81s
+     Running unittests src/lib.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/telos_core-6f7bb476cf206c7e)
+
+running 1 test
+test typing::membership::tests::labeled_tuple_static_value_membership_checks_order_and_both_lanes ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 777 filtered out; finished in 0.01s

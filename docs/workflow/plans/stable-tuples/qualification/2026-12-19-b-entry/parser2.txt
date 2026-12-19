@@ -1,0 +1,14 @@
+   Compiling console v0.16.4
+   Compiling similar v2.7.0
+   Compiling insta v1.48.0
+   Compiling telos-ast v0.1.0 (/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate/telos-ast)
+    Finished `test` profile [unoptimized] target(s) in 5.30s
+     Running tests/integration.rs (/Users/altunhasanli/telos-lang/.build/target/debug/deps/integration-a019a1cda6b5b0f5)
+
+running 4 tests
+test parser::classifier_pack_prefix_outside_arrow_parameters_is_invalid ... ok
+test parser::classifier_single_tuple_remainder_preserves_each_lane_without_a_comma ... ok
+test parser::classifier_arrow_is_right_associative ... ok
+test parser::classifier_arrow_parameter_list_carries_pack_modes ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 459 filtered out; finished in 0.00s

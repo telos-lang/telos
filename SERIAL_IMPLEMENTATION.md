@@ -270,9 +270,10 @@ without deletion to the external qualification directory; checkout clean.
 At `368d0875d` the strict source-denied runner passed all ten Tuple and
 Range witnesses using the A4 Universe. Invocation failed on two explicit
 generic argument counts before execution. The [A6 incident](docs/workflow/plans/stable-tuples/qualification/2026-12-19-b-entry/incident.md)
-records the Pack identity decision required before changing membership
-or classifier expectations. A retains ownership pending that decision
-and the remaining A-core checks.
+records the original conflict. The user authorized the Stable Tuples
+cutover on this candidate on 2026-12-19, including migration of Pack tests
+to Tuple while preserving lane and proof assertions. This decision leaves
+language-wide ratification to spec 43. A retains ownership through A-core.
 
 Former branches: `feat/stable-tuples-closure`,
 `feat/stable-tuples-pack-authority-candidate`. Former `const-data` and
