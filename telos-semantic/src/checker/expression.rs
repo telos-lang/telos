@@ -5336,6 +5336,27 @@ fn family_callable_application_target(
     }
 
     let mut application_target = callable_value_target(ctx.store, callable_type, authority)?;
+    // Conditional acquisition already specialized the member contract and
+    // retained its proof. Project only the captured receiver onto its owner.
+    if let Some(SemanticDenotation::BehavioralFamily(behavioral)) = denotation
+        && let Some(member) = behavioral.members.iter().find(|member| &member.operation == operation)
+        && let Some(selection) = &member.conditional
+    {
+        if !matches!(&member.target, InvocationTargetId::Behavioral(id) if id == &selection.callable) {
+            return None;
+        }
+        let receiver = behavioral.receiver_application.unwrap_or(behavioral.receiver_type);
+        let owner = &selection.declaring_owner;
+        let projection = crate::types::specialization::specialize_receiver_to_owner(ctx.store, &ctx.hierarchy, receiver, owner, &ctx.control).ok()?;
+        application_target.specialization = Some(crate::dispatch::DispatchSignatureSpecialization {
+            receiver,
+            declaring_owner: owner.clone(),
+            environment: projection.environment,
+            path: projection.path,
+            unspecialized_return: application_target.signature.return_type.clone(),
+            receiver_parameters_unsaturated: projection.receiver_parameters_unsaturated,
+        });
+    }
     if let Some(target) = target {
         application_target.target = Some(target.clone());
         application_target.authority = CallTargetAuthority::ExactDispatch;
