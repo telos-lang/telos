@@ -1,5 +1,7 @@
 # A2-08 shared projection decision
 
+Resolved in the [branch decision record](../../../../../../STABLE_TUPLES_DECISIONS.md). A-residual owns recursive projection before C.
+
 ## Invariant and trigger
 
 Plan §7 requires review when recursive witness composition changes a

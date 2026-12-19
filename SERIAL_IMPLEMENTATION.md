@@ -1,10 +1,11 @@
 # Telos — serial implementation ledger
 
-**Last updated:** 2026-12-19 (A6 entry review)
+**Last updated:** 2026-12-19 (B entry)
 
 **Recorded source/checkpoint baseline:** `2efb1b3a5224948558e73caa468a19a05e2703e3`
 
-**Active owner:** A — foundational consolidation. **No handoff yet.**
+**Active owner:** B — Stable Tuples. [Architectural decisions and implementation instructions](STABLE_TUPLES_DECISIONS.md).
+A-residual follows B before C.
 
 This is the root-level entry point for every subsequent implementer. It records
 ownership, order, recovery pointers and exit gates, not a replacement for the
@@ -52,8 +53,8 @@ CARGO_INCREMENTAL=0 cargo test -p telos-semantic --lib lexical_ -- --test-thread
 
 | Order | Owner / workstream | Status | Transfer gate |
 | --- | --- | --- | --- |
-| A | Foundational consolidation and static proof authority | **ACTIVE** | Fresh canonical Universe, authenticated header transport, foundational regression and source-denied gates |
-| B | Stable Tuples, Pack/Range authority, TelosDoc expectations and G8 | Queued; previous branches retired | Complete checked semantic/runtime/portable authority, strict corpus and G8 qualification |
+| A | Foundational consolidation and static proof authority | A-core transferred, A-residual pending | Fresh canonical Universe, authenticated header transport, foundational regression and source-denied gates |
+| B | Stable Tuples, Pack/Range authority, TelosDoc expectations and G8 | **ACTIVE** | Complete checked semantic/runtime/portable authority, strict corpus and G8 qualification |
 | C | Typed interception and native Aegis | Queued; previous branch retired | Typed transformation, invocation and continuation authority, native and source-denied parity |
 | D | Compiler/runtime optimization and IDE | Queued; previous branch retired | Current-baseline correctness parity, measured optimization and IDE qualification |
 | A-final | Consolidated integrated acceptance | Queued | Combined canonical, semantic, runtime, artifact, IDE and performance acceptance; explicit promotion decision |
@@ -62,7 +63,7 @@ P1-P3 interception runtime relation optimizations already admitted into the
 foundation are not new feature work. P4 belongs to D, after C; do not activate
 it while foundational or interception semantics are unsettled.
 
-## 3. A — foundational consolidation (resume here)
+## 3. A — foundational consolidation (A-core transferred)
 
 ### Current boundary
 
@@ -265,7 +266,7 @@ without deletion to the external qualification directory; checkout clean.
 [algebraic realization](telos-semantic/src/checker/algebraic_realization.rs),
 [canonical Universe](telos-core/src/modules/canonical_universe.rs).
 
-## 4. B — Stable Tuples, Range, Pack and G8 (queued)
+## 4. B — Stable Tuples, Range, Pack and G8 (active)
 
 At `368d0875d` the strict source-denied runner passed all ten Tuple and
 Range witnesses using the A4 Universe. Invocation failed on two explicit
@@ -276,8 +277,9 @@ to Tuple while preserving lane and proof assertions. This decision leaves
 language-wide ratification to spec 43. At `1925c2e7a` the corrected Family activation and Tuple classifiers
 passed focused tests. The fresh matrix repeated 10/11. The same four
 inherent impl failures appeared before and after the changes (21/25).
-A retains ownership pending the [A2-08 decision](docs/workflow/plans/stable-tuples/qualification/2026-12-19-b-entry/recursive-witness.md)
-and remaining A-core qualification.
+The [branch decisions](STABLE_TUPLES_DECISIONS.md) authorize B entry,
+assign recursive A2-08 to A-residual before C and retain its fail-closed
+guard. Reopen the dependency if a B witness requires it.
 
 Former branches: `feat/stable-tuples-closure`,
 `feat/stable-tuples-pack-authority-candidate`. Former `const-data` and
@@ -287,9 +289,7 @@ next implementation checkout.
 
 G1-G7 historical milestones exist; full current G1-G7 and G8 acceptance is
 open. Integrated restricted V74/V48 producer/provider authority, Range
-kernel/static values and metered lane projections have focused passes. The
-source-denied G1-G7 package witnesses were restored and compile-checked, not
-executed successfully on a fresh candidate. Historical archived corpus reached
+kernel/static values and metered lane projections have focused passes. The A6 source-denied run passed all ten Tuple and Range witnesses. Historical archived corpus reached
 58/62 in one continuation; that is NOT current consolidated qualification.
 
 Resume by reviewing the archived delta inventory and latest qualification
