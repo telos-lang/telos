@@ -170,12 +170,12 @@ mod tests {
     fn canonical_universe_presentation_text_is_an_exact_source() {
         let (_uri, location) = source();
         let snapshot = published_snapshot(location, "class Request {}\n");
-        let core = telos_modules::universe_module_from_uri("telos://universe/object/object").expect("canonical module");
+        let core = telos_modules::universe_module_from_uri("telos://universe/object").expect("canonical module");
         let text = snapshot
             .presentation_source(&core)
             .expect("semantic publication must retain canonical core presentation text")
             .to_owned();
-        let core_uri = Url::parse("telos://universe/object/object").expect("canonical URI");
+        let core_uri = Url::parse("telos://universe/object").expect("canonical URI");
 
         let request = context(&core_uri, &text, snapshot);
         assert_eq!(request.compiler_module(), Some(&core));

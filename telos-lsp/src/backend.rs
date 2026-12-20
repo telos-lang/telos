@@ -1867,7 +1867,7 @@ mod tests {
 
     #[test]
     fn virtual_source_text_serves_canonical_builtin_module() {
-        let uri = Url::parse("telos://universe/object/object").unwrap();
+        let uri = Url::parse("telos://universe/object").unwrap();
         let text = super::virtual_source_text(&uri).expect("canonical builtin source must be available");
         assert!(!text.is_empty());
     }

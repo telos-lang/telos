@@ -10,7 +10,7 @@ async fn virtual_builtin_source_text_request_returns_canonical_document() {
     let initialize = lsp.initialize(None).await;
     assert!(initialize.get("result").is_some(), "server initializes before source request");
 
-    let response = lsp.request("telos/sourceText", json!({ "uri": "telos://universe/object/object" })).await;
+    let response = lsp.request("telos/sourceText", json!({ "uri": "telos://universe/object" })).await;
     let text = response["result"].as_str().expect("source provider returns text");
     assert!(!text.is_empty());
     assert!(text.contains("class Object") || text.contains("class object"));
@@ -25,7 +25,7 @@ async fn canonical_universe_source_text_matches_compiler_presentation_publicatio
 
     lsp.open_and_wait("file:///core-presentation-probe.telos", "class Probe {}\n").await;
 
-    let uri = "telos://universe/object/object";
+    let uri = "telos://universe/object";
     let response = lsp.request("telos/sourceText", json!({ "uri": uri })).await;
     let actual = response["result"].as_str().expect("canonical Universe source provider returns text");
     let module = universe_module_from_uri(uri).expect("canonical Universe URI");
@@ -41,7 +41,7 @@ async fn builtin_definition_range_indexes_canonical_universe_presentation() {
     assert!(initialize.get("result").is_some(), "server initializes before definition request");
 
     let uri = "file:///core-definition-range-probe.telos";
-    let int_source_uri = "telos://universe/scalar/number";
+    let int_source_uri = "telos://universe/int";
 
     lsp.open_and_wait(uri, "const value: Int = 42\n").await;
 
@@ -74,7 +74,7 @@ async fn builtin_definition_range_indexes_canonical_universe_presentation() {
     assert_eq!(
         int_source.get(start..end),
         Some("Int"),
-        "definition range must select Int in canonical scalar.number source"
+        "definition range must select Int in canonical int source"
     );
 
     lsp.finish().await;
