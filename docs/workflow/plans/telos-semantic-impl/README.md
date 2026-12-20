@@ -1,0 +1,52 @@
+# `telos-semantic` Implementation Plan
+
+**Branch:** `codex/semantic-proof-kernel-20261219`
+**Worktree:** `/Users/altunhasanli/telos-lang/.worktrees/semantic-proof-kernel`
+**Base Revision:** `bfd749693` (clean snapshot of `consolidation-candidate`)
+**Scope Authority:** Primary target is `packages/telos-semantic`, with full authority to fix compiler/host blockers (Rust `telos-semantic`, `telos-core`, `archon`, workspace tooling) in cleanly separated commits where needed to qualify and advance the self-hosted frontend.
+
+---
+
+## Charter & End Goal
+
+`packages/telos-semantic` is the **canonical, proof-producing, authority-aware, query-driven self-hosted semantic frontend for Telos** (also re-exported through `telos.semantic` in `packages/telos`).
+
+It is **not** a line-by-line port of the Rust `telos-semantic` crate. Its relationship to the production Rust compiler is **normative semantic parity verified by differential qualification**:
+
+- Every significant semantic fact has an identifiable **judgment** ($\Gamma \vdash P$), explicit **authority**, a **decision** (`Proven` / `Refuted` / `Blocked`), optional **first-class evidence** (arena-owned proof DAG / certified refutation), and optional **bounded execution tracing** on an independent budget.
+- Downstream packages (`packages/typing`, `examples/telos-typing`, future IDE/LSP and static analyzers) consume structured proofs and traces rather than re-implementing semantic evaluation.
+- The Rust compiler remains the production executable frontend and differential oracle until `packages/telos-semantic` passes differential parity and deterministic self-analysis (`run1 == run2` on itself).
+
+---
+
+## Live Baseline (Inspected 2026-12-19)
+
+| Metric / Component | Measured State |
+|---|---|
+| Source LOC (`packages/telos-semantic/src/**/*.telos`) | **11,999 lines** (42 files) |
+| Test LOC (`packages/telos-semantic/tests/*.telos`) | **5,683 lines** (21 files) |
+| Total package LOC | **17,682 lines** |
+| Already implemented in working tree | `SemanticSession`, `ConstraintEnvironment` hierarchy (parent + nearest-scope-first assumptions), typed `RelationProofPremiseRole` edges, environment-qualified `QueryKey::Relate`, direct & transitive lexical subtype assumptions, cycle detection & query-local memoization, exact conformance with `exact.size == 1 and genericCouldMatch` coherence guard |
+| Current verification status | All 11 changed Telos files parse; `git diff --check` clean; **runtime test suite has NOT executed yet** due to 4 host/package compilation blockers |
+| Uncommitted host diff | `telos-semantic/src/types/outcome.rs` has `QueryBudget::default().max_steps` bumped `10_000 -> 100_000` (to be replaced cleanly under ADR-02) |
+
+---
+
+## Document Map
+
+| Document | Purpose |
+|---|---|
+| [`00-blockers-and-triage.md`](./00-blockers-and-triage.md) | Root-cause analysis and concrete fix plan for the 4 compilation/qualification blockers (`QueryBudget`, `universe` namespace, `alias_template.telos`, `relation.telos`) so `archon check` and `archon test --test runtime` go green first (`Slice S0`). |
+| [`01-architecture.md`](./01-architecture.md) | Target system architecture: `SemanticSession`, unified single-pass evaluator, `SemanticProofStore` DAG, `ConstraintEnvironment` hierarchy, structured `AuthorityRequirement`, solver-local inference, sparse body-checking products, and context-sensitive query runtime. |
+| [`02-roadmap-and-slices.md`](./02-roadmap-and-slices.md) | Ordered vertical implementation slices (`S0` through `S8`) with file touchpoints, entry/exit gates (`G0–G5`), implementer checklists, and explicit non-goals. |
+| [`03-verification-and-parity.md`](./03-verification-and-parity.md) | Law-based testing, adversarial regression suite (`A01–A15`), zero-overhead performance contracts, Rust-vs-Telos differential oracle, and self-analysis determinism gate. |
+| [`04-decisions-register.md`](./04-decisions-register.md) | **Locked** Architectural Decision Records (`ADR-R1–R6` and `ADR-01–06`) with exact Rust/Telos source evidence, data-structure contracts, and per-ADR checklists. |
+| [`05-self-hosted-ecosystem.md`](./05-self-hosted-ecosystem.md) | 20-point completion definition, how `packages/telos-semantic` fits into greater self-hosted Telos (`telos-parser`, `universe`, `packages/telos`, `packages/typing`, `examples/telos-typing`, future compiler/tooling), boundary contracts, and program gates `G0–G5`. |
+
+---
+
+## Implementer Quick-Start
+
+1. Read [`04-decisions-register.md`](./04-decisions-register.md) first so every locked contract (especially ADR-03 equivalence, ADR-05 closed-record no-width-subtyping, and ADR-06 `EnvironmentCompleteness`) is in working memory.
+2. Execute [`00-blockers-and-triage.md`](./00-blockers-and-triage.md) (**Slice S0**) until Gate **G0** passes in-tree (`archon check` + `archon test --test runtime` across all 21 suites, plus `packages/telos` facade check).
+3. Proceed strictly in slice order (`S1 → S2 → S3 → S4 → S5 → S6 → S7 → S8`) per [`02-roadmap-and-slices.md`](./02-roadmap-and-slices.md), landing each slice only when its exit gate and adversarial fixtures pass.
