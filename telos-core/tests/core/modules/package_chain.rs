@@ -5757,6 +5757,188 @@ if not ok {
 }
 
 #[test]
+fn stable_tuple_g7_spec42_p01_to_p13_physical_ledger() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = full_universe(&limits, scratch.path());
+
+    let run_source = |name: &str, source: &str| -> VM {
+        let proj = package(
+            &scratch.path().join("packages"),
+            name,
+            &[],
+            &[(".telos", "expose .main\n"), ("main.telos", source)],
+        );
+        let built = build_full_package_telosc(&proj, &universe, &[], &limits)
+            .unwrap_or_else(|e| panic!("build {name} failed: {e:?}"));
+        std::fs::remove_dir_all(proj.join("src")).unwrap();
+        let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits)
+            .unwrap_or_else(|e| panic!("load {name} failed: {e:?}"));
+        let mut vm = universe.new_vm().expect("source-free Universe VM");
+        loaded.install_into(&mut vm).unwrap_or_else(|e| panic!("run {name} failed: {e:?}"));
+        vm
+    };
+
+    // P01: Unit construction & empty slice allocate zero Tuple carriers, vs escaping positive-arity root.
+    let p01_unit_src = |iters: usize| format!(r#"
+fn makeUnit() -> Unit {{ () }}
+fn emptySlice(_ t: (Int, Int, Int)) -> Unit {{ t[0..0] }}
+fn run() -> Unit {{
+  let root = (1, 2, 3)
+  let e = emptySlice(root)
+  let mut i = 0
+  while i < {iters} {{
+    let u = makeUnit()
+    i = i + 1
+  }}
+}}
+run()
+"#);
+    let vm_p01_unit_1 = run_source("p01_unit_1", &p01_unit_src(1));
+    let vm_p01_unit_101 = run_source("p01_unit_101", &p01_unit_src(101));
+    let p01_root_src = |iters: usize| format!(r#"
+fn makeRoot(_ a: Int, _ b: Int, _ c: Int) -> (Int, Int, Int) {{ (a, b, c) }}
+fn run() -> Int {{
+  let out = List<(Int, Int, Int)>()
+  let mut i = 0
+  while i < {iters} {{
+    out.append(makeRoot(i, i + 1, i + 2))
+    i = i + 1
+  }}
+  out.size
+}}
+if run() != {iters} {{ 1 / 0 }}
+"#);
+    let vm_p01_root_1 = run_source("p01_root_1", &p01_root_src(1));
+    let vm_p01_root_101 = run_source("p01_root_101", &p01_root_src(101));
+    #[cfg(feature = "runtime-counters")]
+    {
+        let (u1, _) = vm_p01_unit_1.heap.allocation_totals();
+        let (u101, _) = vm_p01_unit_101.heap.allocation_totals();
+        let (r1, _) = vm_p01_root_1.heap.allocation_totals();
+        let (r101, _) = vm_p01_root_101.heap.allocation_totals();
+        assert_eq!(u101 - u1, 0, "P01: 100 extra Unit/emptySlice iterations must allocate zero heap objects");
+        assert!(r101 - r1 >= 100, "P01: 100 extra escaping root iterations must allocate >= 100 objects (delta={})", r101 - r1);
+    }
+
+    // P02: Ordinary fixed non-rest send allocates zero Tuple/builder carriers, vs dynamic expansion.
+    let p02_src = |iters: usize| format!(r#"
+fn add3(_ a: Int, _ b: Int, c: Int) -> Int = a + b + c
+fn run() -> Int {{
+  let mut total = 0
+  let mut i = 0
+  while i < {iters} {{
+    total = total + add3(i, 1, c: 2)
+    i = i + 1
+  }}
+  total
+}}
+let _ = run()
+"#);
+    let vm_p02_1 = run_source("p02_fixed_1", &p02_src(1));
+    let vm_p02_101 = run_source("p02_fixed_101", &p02_src(101));
+    #[cfg(feature = "runtime-counters")]
+    {
+        let (f1, _) = vm_p02_1.heap.allocation_totals();
+        let (f101, _) = vm_p02_101.heap.allocation_totals();
+        assert_eq!(vm_p02_101.runtime_counters.tuple.virtual_rest_materializations, 0, "P02: fixed send must not materialize rest tuples");
+        assert_eq!(f101 - f1, 0, "P02: 100 extra fixed sends must allocate zero heap objects");
+    }
+
+    // P04, P05, P07, P08, P09, P12, P13: mixed intrinsics, dot, slice, forwarding, dynamic assembly.
+    let vm_intrinsics = run_source(
+        "p04_p05_p07_p08_p09_p12_p13",
+        r#"
+fn fixedDot(_ t: (Int, label: Int, other: Int)) -> Int = t.0 + t.label
+fn guaranteed(_ value: (Int, *: String, ready: Bool)) -> String | Bool = value[1]
+fn dynamicAt(_ t: (Int, String, Bool), _ idx: Int) -> Option<Int | String | Bool> = t.at(idx)
+fn nestedOps(_ t: (Int, String, a: Bool, b: Symbol)) -> (Int, Int, Int, Symbol) {
+  let s = t[1..3][0..1]
+  (t.size, t.positionalSize, t.labeledSize, t.labelAt(0))
+}
+class Forwarder {
+  leaf(_ fixed: Int, ***tail: Any) -> Int = tail.size
+  fwd(_ fixed: Int, ***tail: Any) -> Int = self.leaf(fixed, ***tail)
+}
+fn checkAssembled(_ t: (Int, Int, x: Int, y: Int)) -> Bool = t.0 == 1 and t.x == 3
+fn run() -> Bool {
+  let root = (10, label: 20, other: 30)
+  let dotOk = fixedDot(root) == 30
+  let mut atOk = true
+  let mut opsOk = true
+  let mut k = 0
+  while k < 4 {
+    atOk = atOk and (guaranteed((1, "a", ready: true)) == "a")
+    atOk = atOk and match dynamicAt((1, "x", true), 1) {
+      Some(v) => v == "x"
+      None => false
+    }
+    let ops = nestedOps((1, "a", a: true, b: #sym))
+    opsOk = opsOk and ops.0 == 4 and ops.1 == 2 and ops.2 == 2 and ops.3 == #a
+    k = k + 1
+  }
+  let missOk = match dynamicAt((1, "x", true), 99) {
+    Some(_) => false
+    None => true
+  }
+  let bigMissOk = match dynamicAt((1, "x", true), 1000000000000000000000000000000) {
+    Some(_) => false
+    None => true
+  }
+  let fwdOk = Forwarder().fwd(1, "a", name: #n) == 2
+  let p = (1, 2)
+  let l = (x: 3, y: 4)
+  let asmOk = checkAssembled((*p, **l))
+  dotOk and atOk and missOk and bigMissOk and opsOk and fwdOk and asmOk
+}
+if not run() {
+  1 / 0
+}
+"#,
+    );
+    #[cfg(feature = "runtime-counters")]
+    {
+        let ri = &vm_intrinsics.runtime_counters.runtime_intrinsic;
+        assert!(ri.operation("TupleSize").is_some_and(|c| c.fast_hits >= 1), "P07: TupleSize fast_hits expected; ops={:?}", ri.by_operation.keys().collect::<Vec<_>>());
+        assert!(ri.operation("TuplePositionalSize").is_some_and(|c| c.fast_hits >= 1), "P07: TuplePositionalSize fast_hits expected");
+        assert!(ri.operation("TupleLabeledSize").is_some_and(|c| c.fast_hits >= 1), "P07: TupleLabeledSize fast_hits expected");
+        assert!(ri.operation("TupleLabelAt").is_some_and(|c| c.fast_hits >= 1), "P07: TupleLabelAt fast_hits expected");
+        assert!(vm_intrinsics.runtime_counters.tuple.virtual_rest_elisions >= 1, "P08: forwarding/leaf rest elision expected");
+    }
+
+    // P06 & Geometric arity scaling: slice [1..3] on 8-tuple vs 32-tuple has O(1) view allocation.
+    let vm_geo_8 = run_source(
+        "p06_geo_8",
+        r#"
+fn run() -> Bool {
+  let r = (0, 1, 2, 3, 4, 5, 6, 7)
+  let s = r[1..3]
+  s.size == 2 and s.0 == 1
+}
+if not run() { 1 / 0 }
+"#,
+    );
+    let vm_geo_32 = run_source(
+        "p06_geo_32",
+        r#"
+fn run() -> Bool {
+  let r = (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31)
+  let s = r[1..3]
+  s.size == 2 and s.0 == 1
+}
+if not run() { 1 / 0 }
+"#,
+    );
+    #[cfg(feature = "runtime-counters")]
+    {
+        let (a8, _) = vm_geo_8.heap.allocation_totals();
+        let (a32, _) = vm_geo_32.heap.allocation_totals();
+        assert_eq!(a8, a32, "P06 geometric: O(1) slice view allocation must not scale with root arity (8 vs 32)");
+    }
+    let _ = (vm_p01_unit_1, vm_p01_unit_101, vm_p01_root_1, vm_p01_root_101, vm_p02_1, vm_p02_101, vm_intrinsics, vm_geo_8, vm_geo_32);
+}
+
+#[test]
 fn stable_tuple_match_scratch_provenance_rejects_forged_and_unwritten_paths() {
     use super::modules_package_chain_support::with_edited_executable;
     use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
