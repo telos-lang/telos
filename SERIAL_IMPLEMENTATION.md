@@ -1,10 +1,10 @@
 # Telos — serial implementation ledger
 
-**Last updated:** 2026-12-20 (Streams A & B closure; A-final queued)
+**Last updated:** 2026-12-20 (A-final consolidated acceptance recorded)
 
-**Recorded source/checkpoint baseline:** `cb686eb015af3dbde99bc9ef7c04729c5eb4bc02` (+ Streams A/B closure commits)
+**Recorded source/checkpoint baseline:** `c3cf4fbd1` (+ A-final acceptance checkpoint)
 
-**Active owner:** A-final — Consolidated integrated acceptance. Streams A (including A2-08 residual), B, C, and D are complete on `candidate/foundational-consolidation-20261216`. See [Streams A & B closure checkpoint](docs/workflow/integration/checkpoints/2026-12-20-streams-a-b-closure.md).
+**Active owner:** Promotion decision / A-final cleanup. Streams A (including A2-08), B, C, and D are complete and requalified on `candidate/foundational-consolidation-20261216`; see [A-final consolidated acceptance checkpoint](docs/workflow/integration/checkpoints/2026-12-20-a-final-acceptance.md) for passing gates and pre-existing baseline failures surfaced in `telos-lsp`, `archon`, and `k04_specialization_conformance`.
 
 This is the root-level entry point for every subsequent implementer. It records
 ownership, order, recovery pointers and exit gates, not a replacement for the
