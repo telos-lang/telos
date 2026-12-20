@@ -271,7 +271,7 @@ fn project_package_sections(
     let query_image_bytes = query_image.encode()?;
 
     let analyzed = AnalyzedProgram {
-        compile_mode: crate::compiler::attributes::CompileMode::Debug,
+        compile_mode: image.compile_mode,
         project_universe: image.projects.clone(),
         linked: image.linked.clone(),
         semantic: image.snapshot.clone(),

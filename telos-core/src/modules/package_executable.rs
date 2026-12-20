@@ -161,6 +161,8 @@ pub(crate) struct ResolvedPackageGraph {
     pub(crate) dependency_artifacts: DependencyArtifactSet,
     /// Logical target role used to scope stable testing identity.
     pub(crate) test_target_role: Option<telos_compiler_artifact::test_catalog_v2::TestTargetRoleV2>,
+    /// Effective compilation mode from the validated build plan.
+    pub(crate) compile_mode: crate::compiler::attributes::CompileMode,
 }
 
 /// Outcome of one in-process, already resolved check.
@@ -444,13 +446,15 @@ pub(crate) fn build_incremental_package_telosc_from_resolved_graph(
 ) -> Result<(BuiltPackageTelosc, super::package_image::PackageIncrementalCaptureStats), TeloscArtifactError> {
     let target_role = graph.test_target_role.clone();
     let (prefix, root, seed, project_mismatch_reason) = prepare_incremental_package_capture(&graph, universe, limits, prior_loaded, prior_incremental_graph)?;
-    let (image, mut capture_stats) = PackageCompilerImage::capture_from_resolved_root_with_seed(
+    let compile_mode = graph.compile_mode;
+    let (image, mut capture_stats) = PackageCompilerImage::capture_from_resolved_root_with_seed_in_mode(
         root,
         Arc::clone(&prefix.base),
         Arc::new(universe.header().clone()),
         Arc::clone(universe.availability()),
         limits,
         seed,
+        compile_mode,
     )
     .map_err(TeloscArtifactError::PackageCompilerImage)?;
     if capture_stats.warm_start_rejection.is_none() {
@@ -559,15 +563,17 @@ pub(crate) fn check_incremental_package_from_resolved_graph(
     let Ok((prefix, root, seed, _)) = prepare_incremental_package_capture(&graph, universe, limits, prior_loaded, None) else {
         return check_package_from_resolved_graph(graph, universe, limits);
     };
+    let compile_mode = graph.compile_mode;
     crate::perf_span_result!(
         telos_observability::PerfPhase::PackageCapture,
-        || PackageCompilerImage::check_resolved_root_with_seed(
+        || PackageCompilerImage::check_resolved_root_with_seed_in_mode(
             root,
             Arc::clone(&prefix.base),
             Arc::new(universe.header().clone()),
             Arc::clone(universe.availability()),
             limits,
-            seed
+            seed,
+            compile_mode,
         )
         .map_err(TeloscArtifactError::PackageCompilerImage),
         |_| telos_observability::PerfOutcome::OtherFailure,
@@ -630,15 +636,18 @@ pub(crate) fn check_package_from_resolved_graph(
     limits: &ValidationLimits,
 ) -> Result<(), TeloscArtifactError> {
     let (admitted, root) = admit_and_register_root(&graph, universe, limits)?;
+    let compile_mode = graph.compile_mode;
     crate::perf_span_result!(
         telos_observability::PerfPhase::PackageCapture,
         || {
-            PackageCompilerImage::check_resolved_root(
+            PackageCompilerImage::check_resolved_root_with_seed_in_mode(
                 root,
                 Arc::clone(&admitted.base),
                 Arc::new(universe.header().clone()),
                 Arc::clone(universe.availability()),
                 limits,
+                super::package_image::PackageSemanticSessionSeed::Cold,
+                compile_mode,
             )
             .map_err(TeloscArtifactError::PackageCompilerImage)
         },

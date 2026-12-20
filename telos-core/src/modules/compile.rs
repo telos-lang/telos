@@ -2233,7 +2233,40 @@ pub(crate) struct DiscoveredProgramClosure {
     pub(crate) resolved: BTreeMap<(ModuleId, String), ModuleId>,
 }
 
+/// Controls whether discovery expands every exposed child of the root package
+/// (required for package publication) or only ancestors and genuine imports
+/// of the selected entry module (required for independent module tests).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum DiscoveryPurpose {
+    PublishPackage,
+    VerifyIndependentModule {
+        entry: ModuleId,
+    },
+}
+
 pub(crate) fn discover_reachable_dependencies<P: SourceProvider>(
+    resolver: &mut ModuleResolver<'_, P>,
+    universe: &ProjectUniverse,
+    interfaces: BTreeMap<ModuleId, telos_modules::UnlinkedModuleInterface>,
+    sources: BTreeMap<ModuleId, Arc<telos_modules::source::ParsedModuleUnit>>,
+    resolved: BTreeMap<(ModuleId, String), ModuleId>,
+    pending: impl IntoIterator<Item = ModuleId>,
+    standalone_entry: Option<&ModuleId>,
+) -> Result<DiscoveredProgramClosure, ProgramCompileError> {
+    discover_reachable_dependencies_with_purpose(
+        resolver,
+        universe,
+        interfaces,
+        sources,
+        resolved,
+        pending,
+        standalone_entry,
+        DiscoveryPurpose::PublishPackage,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn discover_reachable_dependencies_with_purpose<P: SourceProvider>(
     resolver: &mut ModuleResolver<'_, P>,
     universe: &ProjectUniverse,
     mut interfaces: BTreeMap<ModuleId, telos_modules::UnlinkedModuleInterface>,
@@ -2241,6 +2274,7 @@ pub(crate) fn discover_reachable_dependencies<P: SourceProvider>(
     mut resolved: BTreeMap<(ModuleId, String), ModuleId>,
     pending: impl IntoIterator<Item = ModuleId>,
     standalone_entry: Option<&ModuleId>,
+    purpose: DiscoveryPurpose,
 ) -> Result<DiscoveredProgramClosure, ProgramCompileError> {
     let mut visited = interfaces.keys().cloned().collect::<HashSet<_>>();
     let mut pending = pending.into_iter().collect::<Vec<_>>();
@@ -2276,7 +2310,10 @@ pub(crate) fn discover_reachable_dependencies<P: SourceProvider>(
             }
         }
 
-        if root_project.as_ref() == Some(&current_id.project) && !resolver.has_external_authority(&current_id) {
+        if matches!(purpose, DiscoveryPurpose::PublishPackage)
+            && root_project.as_ref() == Some(&current_id.project)
+            && !resolver.has_external_authority(&current_id)
+        {
             for component in interface.exposed_children.iter() {
                 let child = ModuleId {
                     project: current_id.project,
@@ -2347,6 +2384,7 @@ pub(super) fn link_analyze_finalize_for_package_image(
     runtime_modules: &BTreeSet<ModuleId>,
     semantic_session: &mut telos_semantic::SemanticWorkspaceSession,
     availability: &telos_modules::AvailabilityContract,
+    compile_mode: CompileMode,
 ) -> Result<(Arc<ExecutableLinkedProgram>, Arc<telos_semantic::SemanticSnapshot>), ProgramCompileError> {
     link_analyze_finalize_in_session(
         linker,
@@ -2356,10 +2394,31 @@ pub(super) fn link_analyze_finalize_for_package_image(
         runtime_modules,
         SemanticAnalysisSettings {
             generation: 0,
-            compile_mode: CompileMode::Debug,
+            compile_mode,
             session: Some(semantic_session),
         },
         Some(availability),
+    )
+}
+
+pub(super) fn link_and_analyze_for_verification(
+    linker: &ModuleLinker,
+    entry: ModuleId,
+    resolved: &BTreeMap<(ModuleId, String), ModuleId>,
+    sources: &BTreeMap<ModuleId, Arc<telos_modules::source::ParsedModuleUnit>>,
+    semantic_session: &mut telos_semantic::SemanticWorkspaceSession,
+    compile_mode: CompileMode,
+) -> Result<(Arc<telos_modules::SemanticLinkedProgram>, Arc<telos_semantic::SemanticSnapshot>), ProgramCompileError> {
+    link_and_analyze_in_session(
+        linker,
+        entry,
+        resolved,
+        sources,
+        SemanticAnalysisSettings {
+            generation: 0,
+            compile_mode,
+            session: Some(semantic_session),
+        },
     )
 }
 
@@ -2392,15 +2451,13 @@ pub fn package_semantic_query_budget() -> telos_semantic::db::QueryBudget {
     budget
 }
 
-fn link_analyze_finalize_in_session(
+fn link_and_analyze_in_session(
     linker: &ModuleLinker,
     entry: ModuleId,
     resolved: &BTreeMap<(ModuleId, String), ModuleId>,
     sources: &BTreeMap<ModuleId, Arc<telos_modules::source::ParsedModuleUnit>>,
-    runtime_modules: &BTreeSet<ModuleId>,
     settings: SemanticAnalysisSettings<'_>,
-    availability: Option<&telos_modules::AvailabilityContract>,
-) -> Result<(Arc<ExecutableLinkedProgram>, Arc<telos_semantic::SemanticSnapshot>), ProgramCompileError> {
+) -> Result<(Arc<telos_modules::SemanticLinkedProgram>, Arc<telos_semantic::SemanticSnapshot>), ProgramCompileError> {
     let SemanticAnalysisSettings {
         generation,
         compile_mode,
@@ -2438,6 +2495,19 @@ fn link_analyze_finalize_in_session(
         |_| telos_observability::PerfOutcome::SemanticError,
     )?
     .snapshot;
+    Ok((semantic, snapshot))
+}
+
+fn link_analyze_finalize_in_session(
+    linker: &ModuleLinker,
+    entry: ModuleId,
+    resolved: &BTreeMap<(ModuleId, String), ModuleId>,
+    sources: &BTreeMap<ModuleId, Arc<telos_modules::source::ParsedModuleUnit>>,
+    runtime_modules: &BTreeSet<ModuleId>,
+    settings: SemanticAnalysisSettings<'_>,
+    availability: Option<&telos_modules::AvailabilityContract>,
+) -> Result<(Arc<ExecutableLinkedProgram>, Arc<telos_semantic::SemanticSnapshot>), ProgramCompileError> {
+    let (semantic, snapshot) = link_and_analyze_in_session(linker, entry, resolved, sources, settings)?;
 
     let executable = crate::perf_span_result!(
         telos_observability::PerfPhase::PackageExecutableFinalize,

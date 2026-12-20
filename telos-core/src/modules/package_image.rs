@@ -1,7 +1,10 @@
 //! Source-backed capture of package-owned semantic products over a loaded artifact base.
 
 use super::canonical_artifact::LoadedUniverseArtifact;
-use super::compile::{ProgramCompileError, ProgramSemanticDiagnostics, link_analyze_finalize_for_package_image};
+use super::compile::{
+    DiscoveryPurpose, ProgramCompileError, ProgramSemanticDiagnostics, discover_reachable_dependencies_with_purpose,
+    link_analyze_finalize_for_package_image, link_and_analyze_for_verification,
+};
 use super::package_identity::package_source_digest;
 use super::telosc_compiler_wire::{ComposedArtifactSemanticBase, StagedTeloscCompilerWire};
 use std::collections::{BTreeMap, BTreeSet};
@@ -57,6 +60,7 @@ pub struct PackageCompilerImage {
     pub(crate) identity_external_projects: Vec<StableProjectRef>,
     base_header: Arc<TeloscHeaderV2>,
     pub(crate) certified_wrappers: BTreeMap<telos_semantic::identity::CallableId, super::semantic_lowering::CertifiedWrapperLoweringEntry>,
+    pub(crate) compile_mode: crate::compiler::attributes::CompileMode,
     /// Keeps the composed external artifact authorities alive with this image.
     _base: Arc<ComposedArtifactSemanticBase>,
     availability: Arc<telos_modules::AvailabilityContract>,
@@ -106,12 +110,13 @@ pub(crate) struct CheckRevision {
     pub(crate) disposition: super::package_executable::CheckDisposition,
 }
 
-fn discover_package_sources(
+fn discover_package_sources_with_purpose(
     projects: &telos_modules::ProjectUniverse,
     project: telos_modules::ResolvedProjectId,
     entry: ModuleId,
     source_root: std::path::PathBuf,
     external_modules: Arc<dyn ExternalModuleAuthority>,
+    purpose: DiscoveryPurpose,
 ) -> Result<super::compile::DiscoveredProgramClosure, PackageCompilerImageError> {
     let provider = PackageOwnedSourceProvider {
         project,
@@ -125,10 +130,27 @@ fn discover_package_sources(
     Ok(crate::perf_span_result!(
         telos_observability::PerfPhase::SourceDiscovery,
         || {
-            super::compile::discover_reachable_dependencies(&mut module_resolver, projects, BTreeMap::new(), BTreeMap::new(), BTreeMap::new(), pending, None)
+            discover_reachable_dependencies_with_purpose(&mut module_resolver, projects, BTreeMap::new(), BTreeMap::new(), BTreeMap::new(), pending, None, purpose)
         },
         |_| telos_observability::PerfOutcome::OtherFailure,
     )?)
+}
+
+fn discover_package_sources(
+    projects: &telos_modules::ProjectUniverse,
+    project: telos_modules::ResolvedProjectId,
+    entry: ModuleId,
+    source_root: std::path::PathBuf,
+    external_modules: Arc<dyn ExternalModuleAuthority>,
+) -> Result<super::compile::DiscoveredProgramClosure, PackageCompilerImageError> {
+    discover_package_sources_with_purpose(
+        projects,
+        project,
+        entry,
+        source_root,
+        external_modules,
+        DiscoveryPurpose::PublishPackage,
+    )
 }
 
 impl ResolvedPackageRoot {
@@ -354,8 +376,36 @@ impl PackageCompilerImage {
         limits: &ValidationLimits,
         session_seed: PackageSemanticSessionSeed<'_>,
     ) -> Result<(Self, PackageIncrementalCaptureStats), PackageCompilerImageError> {
-        let (image, stats) =
-            Self::capture_resolved_root_in_mode(root, base, base_header, availability, limits, session_seed, PackageCaptureMode::CompilerImage)?;
+        Self::capture_from_resolved_root_with_seed_in_mode(
+            root,
+            base,
+            base_header,
+            availability,
+            limits,
+            session_seed,
+            crate::compiler::attributes::CompileMode::Debug,
+        )
+    }
+
+    pub(crate) fn capture_from_resolved_root_with_seed_in_mode(
+        root: ResolvedPackageRoot,
+        base: Arc<ComposedArtifactSemanticBase>,
+        base_header: Arc<TeloscHeaderV2>,
+        availability: Arc<telos_modules::AvailabilityContract>,
+        limits: &ValidationLimits,
+        session_seed: PackageSemanticSessionSeed<'_>,
+        compile_mode: crate::compiler::attributes::CompileMode,
+    ) -> Result<(Self, PackageIncrementalCaptureStats), PackageCompilerImageError> {
+        let (image, stats) = Self::capture_resolved_root_in_mode(
+            root,
+            base,
+            base_header,
+            availability,
+            limits,
+            session_seed,
+            PackageCaptureMode::CompilerImage,
+            compile_mode,
+        )?;
         let image = image.ok_or_else(|| PackageCompilerImageError::SemanticImage("compiler-image capture produced no image".into()))?;
         Ok((image, stats))
     }
@@ -384,10 +434,41 @@ impl PackageCompilerImage {
         limits: &ValidationLimits,
         session_seed: PackageSemanticSessionSeed<'_>,
     ) -> Result<(), PackageCompilerImageError> {
-        Self::capture_resolved_root_in_mode(root, base, base_header, availability, limits, session_seed, PackageCaptureMode::CheckOnly).map(|_| ())
+        Self::check_resolved_root_with_seed_in_mode(
+            root,
+            base,
+            base_header,
+            availability,
+            limits,
+            session_seed,
+            crate::compiler::attributes::CompileMode::Debug,
+        )
+    }
+
+    pub(crate) fn check_resolved_root_with_seed_in_mode(
+        root: ResolvedPackageRoot,
+        base: Arc<ComposedArtifactSemanticBase>,
+        base_header: Arc<TeloscHeaderV2>,
+        availability: Arc<telos_modules::AvailabilityContract>,
+        limits: &ValidationLimits,
+        session_seed: PackageSemanticSessionSeed<'_>,
+        compile_mode: crate::compiler::attributes::CompileMode,
+    ) -> Result<(), PackageCompilerImageError> {
+        Self::capture_resolved_root_in_mode(
+            root,
+            base,
+            base_header,
+            availability,
+            limits,
+            session_seed,
+            PackageCaptureMode::CheckOnly,
+            compile_mode,
+        )
+        .map(|_| ())
     }
 
     /// Shared capture body. Returns `None` only for [`PackageCaptureMode::CheckOnly`].
+    #[allow(clippy::too_many_arguments)]
     fn capture_resolved_root_in_mode(
         root: ResolvedPackageRoot,
         base: Arc<ComposedArtifactSemanticBase>,
@@ -396,6 +477,7 @@ impl PackageCompilerImage {
         limits: &ValidationLimits,
         session_seed: PackageSemanticSessionSeed<'_>,
         mode: PackageCaptureMode,
+        compile_mode: crate::compiler::attributes::CompileMode,
     ) -> Result<(Option<Self>, PackageIncrementalCaptureStats), PackageCompilerImageError> {
         let product_request = mode.semantic_product_request();
         let ResolvedPackageRoot {
@@ -560,7 +642,7 @@ impl PackageCompilerImage {
                         || semantic_session.update_executable_module_workspace(
                             update,
                             Arc::clone(&semantic),
-                            super::compile::semantic_attribute_execution_mode(crate::compiler::attributes::CompileMode::Debug),
+                            super::compile::semantic_attribute_execution_mode(compile_mode),
                             cancel,
                         ),
                         |_| telos_observability::PerfOutcome::SemanticError,
@@ -584,6 +666,7 @@ impl PackageCompilerImage {
                     &runtime_modules,
                     &mut semantic_session,
                     &availability,
+                    compile_mode,
                 )
             },
             |_| telos_observability::PerfOutcome::OtherFailure,
@@ -715,6 +798,7 @@ impl PackageCompilerImage {
                 identity_external_projects,
                 base_header,
                 certified_wrappers: BTreeMap::new(),
+                compile_mode,
                 _base: base,
                 availability,
             }),
@@ -729,6 +813,113 @@ impl PackageCompilerImage {
     pub(crate) fn availability(&self) -> &Arc<telos_modules::AvailabilityContract> {
         &self.availability
     }
+}
+
+/// Outcome of verifying a single independent module's semantics without
+/// building a publishable executable image or starting a VM.
+pub struct VerifiedModuleCheckResult {
+    pub entry: ModuleId,
+    pub parsed: Arc<telos_modules::source::ParsedModuleUnit>,
+    pub snapshot: Arc<SemanticSnapshot>,
+    pub compile_mode: crate::compiler::attributes::CompileMode,
+    pub guest_started: bool,
+    pub discovered_modules: BTreeSet<ModuleId>,
+}
+
+/// Verifies a single module in isolation using `DiscoveryPurpose::VerifyIndependentModule`,
+/// retaining its `SemanticSnapshot` and source index for post-check TelosDoc expectations.
+pub(crate) fn verify_independent_module_semantics(
+    mut root: ResolvedPackageRoot,
+    entry_path: ModulePath,
+    base: Arc<ComposedArtifactSemanticBase>,
+    compile_mode: crate::compiler::attributes::CompileMode,
+) -> Result<VerifiedModuleCheckResult, PackageCompilerImageError> {
+    root.entry_path = entry_path.clone();
+    let entry = ModuleId::resolved(root.project, entry_path);
+    let projects = Arc::new(root.projects);
+    let external_modules: Arc<dyn ExternalModuleAuthority> = base.modules().clone();
+    let discovered = discover_package_sources_with_purpose(
+        &projects,
+        root.project,
+        entry.clone(),
+        root.source_root,
+        Arc::clone(&external_modules),
+        DiscoveryPurpose::VerifyIndependentModule { entry: entry.clone() },
+    )?;
+    let parsed = discovered
+        .sources
+        .get(&entry)
+        .cloned()
+        .ok_or_else(|| PackageCompilerImageError::Project("verified entry module was not loaded".into()))?;
+    let linker = ModuleLinker::new(Arc::clone(&projects), discovered.interfaces.clone()).with_external_modules(external_modules);
+    if let Some(universe_snapshot) = base.universe_snapshot() {
+        telos_semantic::prelude::PreludeTypeMap::initialize_from_snapshot(universe_snapshot);
+    } else {
+        return Err(PackageCompilerImageError::ArtifactBase(
+            "composed package base has no Universe semantic generation".into(),
+        ));
+    }
+    let mut semantic_session = base
+        .semantic_session(telos_semantic::identity::WorkspaceId::from_raw(1))
+        .map_err(|error| PackageCompilerImageError::SemanticImage(error.to_string()))?
+        .with_product_request(telos_semantic::request::SemanticProductRequest::canonical_compiler_image());
+    let (_semantic, snapshot) = link_and_analyze_for_verification(
+        &linker,
+        entry.clone(),
+        &discovered.resolved,
+        &discovered.sources,
+        &mut semantic_session,
+        compile_mode,
+    )?;
+    let discovered_modules = discovered.interfaces.keys().cloned().collect();
+    Ok(VerifiedModuleCheckResult {
+        entry,
+        parsed,
+        snapshot,
+        compile_mode,
+        guest_started: false,
+        discovered_modules,
+    })
+}
+
+/// Convenience helper to verify a single module inside a package root against
+/// a loaded Universe artifact without building a full package image.
+pub fn verify_package_module_semantics(
+    project_root: &Path,
+    entry_path: ModulePath,
+    universe: &LoadedUniverseArtifact,
+    compile_mode: crate::compiler::attributes::CompileMode,
+) -> Result<VerifiedModuleCheckResult, PackageCompilerImageError> {
+    let limits = ValidationLimits::default();
+    let mut allocations = telos_type_meta::allocation::AllocationBudget::new(usize::try_from(limits.max_total_allocation_bytes).unwrap_or(usize::MAX));
+    let resolver = NoPackageResolver;
+    let base = StagedTeloscCompilerWire::compose_artifact_semantic_base(Vec::new(), Arc::clone(&universe.formal_image), &resolver, &limits, &mut allocations)
+        .map_err(|error| PackageCompilerImageError::ArtifactBase(error.to_string()))?;
+    let mut project_universe = base.projects().as_ref().clone();
+    let project = project_universe.load_root(project_root).map_err(ProgramCompileError::Project)?;
+    let resolved_project = project_universe
+        .get_project(project)
+        .ok_or_else(|| PackageCompilerImageError::Project("loaded package project was not registered".into()))?;
+    let manifest = resolved_project
+        .manifest
+        .as_ref()
+        .ok_or_else(|| PackageCompilerImageError::Project("module verification requires a valid project manifest".into()))?;
+    let package_name = manifest.name.clone();
+    let package_version = manifest.version.as_deref().unwrap_or("0.0.0").to_owned();
+    let source_root = resolved_project.source_root.clone();
+    verify_independent_module_semantics(
+        ResolvedPackageRoot {
+            projects: project_universe,
+            project,
+            package_name,
+            package_version,
+            entry_path: entry_path.clone(),
+            source_root,
+        },
+        entry_path,
+        Arc::new(base),
+        compile_mode,
+    )
 }
 
 fn reject_owned_errors(snapshot: &Arc<SemanticSnapshot>, scope: &ArtifactProjectionScope) -> Result<(), PackageCompilerImageError> {

@@ -201,3 +201,43 @@ pub fn run_source_lane(
     let plan = plan_source_tests(package_name, &discovered, filter, ids, only_failed_ids, shard, shard_cursor);
     Ok(execute_source_plan(&plan, toolchain))
 }
+
+#[derive(Clone, Debug)]
+pub struct ModuleExpectationOutcome {
+    pub results: Vec<telos_semantic::expectations::ExpectationResult>,
+    pub guest_started: bool,
+    pub discovered_modules: BTreeSet<telos_modules::ModuleId>,
+    pub compile_mode: telos_core::compiler::attributes::CompileMode,
+}
+
+impl ModuleExpectationOutcome {
+    pub fn passed(&self) -> bool {
+        !self.results.is_empty()
+            && self
+                .results
+                .iter()
+                .all(|res| res.status == telos_semantic::expectations::ExpectationOutcomeStatus::Pass)
+    }
+}
+
+/// Verifies a single independent module's `@expect.*` semantic expectations
+/// using `telos_semantic::expectations` directly (no second matcher) without
+/// starting a VM or eagerly checking unrelated exposed sibling negatives.
+pub fn verify_module_expectations(
+    project_root: &Path,
+    entry_path: telos_modules::ModulePath,
+    toolchain: &Toolchain,
+    compile_mode: telos_core::compiler::attributes::CompileMode,
+) -> Result<ModuleExpectationOutcome, String> {
+    let verified = telos_core::modules::verify_package_module_semantics(project_root, entry_path, toolchain.universe.as_ref(), compile_mode)
+        .map_err(|error| error.to_string())?;
+    let attached = telos_semantic::expectations::attach_module_expectations(&verified.snapshot, &verified.entry)
+        .map_err(|error| error.message.to_string())?;
+    let results = telos_semantic::expectations::evaluate_semantic_expectations(&verified.snapshot, &attached);
+    Ok(ModuleExpectationOutcome {
+        results,
+        guest_started: verified.guest_started,
+        discovered_modules: verified.discovered_modules,
+        compile_mode: verified.compile_mode,
+    })
+}

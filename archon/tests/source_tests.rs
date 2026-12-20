@@ -142,3 +142,94 @@ fn source_fixtures_plan_into_shared_identities_without_compiling() {
     assert_eq!(narrowed.len(), 1);
     assert_eq!(narrowed[0].filter_name(), "source_fixtures::source::dogfood/return-mismatch");
 }
+
+#[test]
+fn telosdoc_a1_b2_independent_module_semantic_negative_and_controls() {
+    use archon::source_test::verify_module_expectations;
+    use telos_core::compiler::attributes::CompileMode;
+    use telos_modules::{ModuleComponent, ModulePath};
+    use telos_semantic::expectations::ExpectationOutcomeStatus;
+
+    let (_scratch, toolchain) = load_test_toolchain();
+    let temp = tempfile::tempdir().expect("tempdir");
+    let pkg = temp.path().join("neg_pkg");
+    std::fs::create_dir_all(pkg.join("src")).unwrap();
+    std::fs::write(pkg.join("Archon.toml"), "[package]\nname = \"neg_pkg\"\nnamespace = \"neg_pkg\"\nversion = \"0.1.0\"\n\n[lib]\n").unwrap();
+    std::fs::write(
+        pkg.join("src/.telos"),
+        "expose .valid\nexpose .bad_base\nexpose .wrong_code\nexpose .unexpected_ok\n",
+    )
+    .unwrap();
+    std::fs::write(
+        pkg.join("src/valid.telos"),
+        "/// @expect.type Int\nlet x = 1\n",
+    )
+    .unwrap();
+    std::fs::write(
+        pkg.join("src/bad_base.telos"),
+        "/// @expect.diagnostic \"class.not_base\"\nclass MyNone is None {}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        pkg.join("src/wrong_code.telos"),
+        "/// @expect.diagnostic \"class.not_found\"\nclass MyNone is None {}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        pkg.join("src/unexpected_ok.telos"),
+        "/// @expect.diagnostic \"class.not_base\"\nclass ValidClass {}\n",
+    )
+    .unwrap();
+
+    // 1. Positive: real `class MyNone is None {}` expecting `class.not_base` passes with guest_started=false.
+    let bad_base = verify_module_expectations(
+        &pkg,
+        ModulePath::from_components([ModuleComponent::from_identifier("bad_base").unwrap()]),
+        &toolchain,
+        CompileMode::Debug,
+    )
+    .expect("verify bad_base");
+    assert!(!bad_base.guest_started);
+    assert!(bad_base.passed(), "expected class.not_base to pass: {:?}", bad_base.results);
+
+    // 2. Negative control: wrong expected diagnostic code fails.
+    let wrong_code = verify_module_expectations(
+        &pkg,
+        ModulePath::from_components([ModuleComponent::from_identifier("wrong_code").unwrap()]),
+        &toolchain,
+        CompileMode::Debug,
+    )
+    .expect("verify wrong_code");
+    assert!(!wrong_code.guest_started);
+    assert!(!wrong_code.passed());
+    assert_eq!(wrong_code.results[0].status, ExpectationOutcomeStatus::Fail);
+
+    // 3. Negative control: unexpected success fails.
+    let unexpected_ok = verify_module_expectations(
+        &pkg,
+        ModulePath::from_components([ModuleComponent::from_identifier("unexpected_ok").unwrap()]),
+        &toolchain,
+        CompileMode::Debug,
+    )
+    .expect("verify unexpected_ok");
+    assert!(!unexpected_ok.guest_started);
+    assert!(!unexpected_ok.passed());
+    assert_eq!(unexpected_ok.results[0].status, ExpectationOutcomeStatus::Fail);
+
+    // 4. Independent discovery: verifying `valid` does not eagerly load `bad_base`/`wrong_code`/`unexpected_ok`.
+    let valid = verify_module_expectations(
+        &pkg,
+        ModulePath::from_components([ModuleComponent::from_identifier("valid").unwrap()]),
+        &toolchain,
+        CompileMode::Release,
+    )
+    .expect("verify valid");
+    assert!(!valid.guest_started);
+    assert_eq!(valid.compile_mode, CompileMode::Release);
+    assert!(valid.passed(), "expected valid to pass: {:?}", valid.results);
+    let discovered_paths: Vec<String> = valid.discovered_modules.iter().map(|m| m.path.to_string()).collect();
+    assert!(
+        !discovered_paths.iter().any(|p| p.contains("bad_base") || p.contains("wrong_code") || p.contains("unexpected_ok")),
+        "VerifyIndependentModule must not eagerly discover unrelated exposed siblings: {discovered_paths:?}"
+    );
+}

@@ -728,5 +728,6 @@ fn realize_graph(plan: &ValidatedBuildPlan, universe: &LoadedUniverseArtifact, l
         root: plan.root.index(),
         dependency_artifacts: crate::modules::package_executable::DependencyArtifactSet::new(dependency_artifacts),
         test_target_role,
+        compile_mode: plan.configuration.compile_mode,
     })
 }

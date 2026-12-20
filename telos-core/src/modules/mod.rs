@@ -29,6 +29,7 @@ mod telosc_compiler_wire;
 mod telosc_dependency_plan;
 mod telosc_staging;
 pub(crate) mod testing_framework_authority;
+pub(crate) mod testing_policy_authority;
 pub mod universe_artifact_store;
 
 pub use crate::heap::RuntimeAttributeRegistration;
@@ -52,7 +53,7 @@ pub use package_executable::{
     PreparedDirectTestExecution, ResolvedDirectTestEntry, build_full_package_telosc, build_full_package_telosc_with_options, load_package_telosc,
     load_package_telosc_from_bytes, write_full_package_telosc,
 };
-pub use package_image::{PackageCompilerImage, PackageCompilerImageError};
+pub use package_image::{PackageCompilerImage, PackageCompilerImageError, VerifiedModuleCheckResult, verify_package_module_semantics};
 pub use reflection_cache::ReflectionCache;
 pub use registry::{ModuleFailure, ModuleFailureRef, ModulePlanFingerprint, ModuleRecord, ModuleRegistry, ModuleState, RuntimeProgramId};
 pub use semantic_lowering::{
