@@ -1,7 +1,23 @@
 from testkit import Suite
 import telos_semantic
 from telos_parser import SourceDocument
+from telos_semantic.types import (
+  AuthorityRequirement,
+  RelationBlock,
+  isSubtypeDecisionWithStore(_, _, _, _, _, _, _),
+  isSubtypeInEnvironment(_, _, _, _, _, _),
+)
+from telos_semantic.constraint.environment import (
+  ConstraintEnvironmentId,
+  declarationConstraintEnvironment(_, _, _),
+)
 from telos_semantic import (
+  Analysis,
+  AnalysisBlock,
+  SemanticConstraintAuthority,
+  SemanticConstraintEntry,
+  SemanticTypeId,
+  TypeParameterId,
   PackageId,
   ModuleId,
   SemanticModuleKind,
@@ -799,6 +815,132 @@ fn runUnionAndIntersectionProofRoles() -> Unit {
 
 suite.case("records typed union and intersection proof edges") || {
   runUnionAndIntersectionProofRoles()
+}
+
+fn runDecisionVsDerivationEquivalence() -> Unit {
+  let store = TypeStore()
+  let intType = store.nominal(DeclarationId(1), [])
+  let stringType = store.nominal(DeclarationId(2), [])
+  let neverType = store.never
+  let anyType = store.any
+  let dynType = store.dynamic
+  let tupleA = store.tuple([intType, stringType])
+  let tupleB = store.tuple([anyType, anyType])
+  let pairs: List<(SemanticTypeId, SemanticTypeId)> = [
+    (intType, intType),
+    (neverType, stringType),
+    (intType, anyType),
+    (intType, stringType),
+    (tupleA, tupleB),
+    (dynType, intType),
+  ]
+
+  let decisionProofs = RelationProofStore()
+  let derivationProofs = RelationProofStore()
+  let authority = RelationAuthority([])
+
+  for pair in pairs {
+    let sub = pair.0
+    let sup = pair.1
+    let dec = isSubtypeDecisionWithStore(
+      store,
+      authority,
+      None,
+      decisionProofs,
+      sub,
+      sup,
+      128,
+    )
+    let drv = deriveSubtype(store, derivationProofs, sub, sup, 128)
+    match (dec, drv) {
+      (Relation::Proven, RelationDerivation::Proven(_)) => {}
+      (Relation::Refuted, RelationDerivation::Refuted) => {}
+      (Relation::Blocked(_), RelationDerivation::Blocked(_)) => {}
+      _ => { throw Error("DecisionOnly and Derivation outcomes diverged") }
+    }
+  }
+
+  if decisionProofs.size != 0 {
+    throw Error("DecisionOnly must allocate zero proof nodes")
+  }
+  if derivationProofs.size == 0 {
+    throw Error("Derivation must allocate proof nodes for proven cases")
+  }
+}
+
+suite.case("DecisionOnly allocates zero proofs and matches derivation") || {
+  runDecisionVsDerivationEquivalence()
+}
+
+fn runIncompleteEnvironmentBlocksNegative() -> Unit {
+  let store = TypeStore()
+  let owner = DeclarationId(42)
+  let paramT = store.parameter(TypeParameterId(1))
+  let intType = store.nominal(DeclarationId(2), [])
+  let authority = SemanticConstraintAuthority([
+    SemanticConstraintEntry(
+      owner,
+      0,
+      Analysis::Blocked(AnalysisBlock::MissingAuthority("unformed bound")),
+    ),
+  ])
+  let env = declarationConstraintEnvironment(
+    ConstraintEnvironmentId(1),
+    owner,
+    authority,
+  )
+
+  match isSubtypeInEnvironment(
+    store,
+    RelationAuthority([]),
+    env,
+    paramT,
+    intType,
+    128,
+  ) {
+    Relation::Blocked(
+      RelationBlock::MissingAuthority(
+        AuthorityRequirement::ConstraintCompleteness(decls),
+      ),
+    ) => {
+      if decls.size != 1 or decls.at(0).raw != owner.raw {
+        throw Error("expected blocked owner in ConstraintCompleteness")
+      }
+    }
+    _ => {
+      throw Error("incomplete environment must block with ConstraintCompleteness")
+    }
+  }
+}
+
+suite.case("incomplete constraint environment blocks negative parameter queries") || {
+  runIncompleteEnvironmentBlocksNegative()
+}
+
+fn runInvariantIndeterminateBlocks() -> Unit {
+  let input = parseModuleInput(
+    ModuleId(0),
+    SemanticModuleKind::Package,
+    SemanticModulePath(["main"]),
+    SourceDocument("class Box<T> {}\n"),
+  )
+  let pkg = indexPackage(PackageInput(PackageId(0), "invariant", [input]))
+  let boxId = pkg.declarations.at(0).id
+  let store = TypeStore()
+  let authority = RelationAuthority(pkg.declarations.toList)
+  let dynType = store.dynamic
+  let intType = store.nominal(DeclarationId(2), [])
+  let boxDyn = store.nominal(boxId, [dynType])
+  let boxInt = store.nominal(boxId, [intType])
+
+  match isSubtypeWithAuthority(store, authority, boxDyn, boxInt, 128) {
+    Relation::Blocked(_) => {}
+    _ => { throw Error("Box<Dynamic> <: Box<Int> must Block, not Refute") }
+  }
+}
+
+suite.case("invariant generic with Dynamic boundary blocks instead of refuting") || {
+  runInvariantIndeterminateBlocks()
 }
 
 export suite

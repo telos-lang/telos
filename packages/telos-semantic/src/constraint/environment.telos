@@ -27,6 +27,14 @@ export data ConstraintAssumption(
   _ proposition: SemanticConstraint,
 )
 
+/// Whether every constraint owned by the environment and its ancestors
+/// formed cleanly. Incomplete environments must never authorize negative
+/// parameter-bound or conformance results.
+export data EnvironmentCompleteness {
+  Complete
+  Incomplete(_ blockedDeclarations: List<DeclarationId>)
+}
+
 /// Immutable lexical assumptions admitted for one semantic judgment.
 export data ConstraintEnvironment(
   _ id: ConstraintEnvironmentId,
@@ -36,6 +44,7 @@ export data ConstraintEnvironment(
   /// assumptions formed for `owner` followed by every assumption inherited
   /// from `parent`.
   _ assumptions: List<ConstraintAssumption>,
+  _ completeness: EnvironmentCompleteness,
 )
 
 fn hasAssumption(
@@ -124,11 +133,71 @@ export fn equivalentAssumption(
   None
 }
 
+fn hasBlockedDeclaration(
+  _ declarations: List<DeclarationId>,
+  _ candidate: DeclarationId,
+) -> Bool {
+  for existing in declarations {
+    if existing.raw == candidate.raw {
+      return true
+    }
+  }
+  false
+}
+
+fn appendBlockedDeclaration(
+  _ destination: List<DeclarationId>,
+  _ candidate: DeclarationId,
+) -> Unit {
+  if not hasBlockedDeclaration(destination, candidate) {
+    destination.append(candidate)
+  }
+}
+
+fn declarationHasIncompleteConstraint(
+  _ owner: DeclarationId,
+  _ authority: SemanticConstraintAuthority,
+) -> Bool {
+  for entry in authority.entries {
+    if entry.declaration.raw == owner.raw {
+      match entry.result {
+        Analysis::Ready(_) => {}
+        _ => return true
+      }
+    }
+  }
+  false
+}
+
+fn mergeCompleteness(
+  _ parent: EnvironmentCompleteness,
+  _ owner: DeclarationId,
+  _ authority: SemanticConstraintAuthority,
+) -> EnvironmentCompleteness {
+  let blocked = List<DeclarationId>()
+  match parent {
+    EnvironmentCompleteness::Complete => {}
+    EnvironmentCompleteness::Incomplete(existing) => {
+      for declaration in existing {
+        appendBlockedDeclaration(blocked, declaration)
+      }
+    }
+  }
+  if declarationHasIncompleteConstraint(owner, authority) {
+    appendBlockedDeclaration(blocked, owner)
+  }
+  if blocked.size == 0 {
+    EnvironmentCompleteness::Complete
+  } else {
+    EnvironmentCompleteness::Incomplete(blocked)
+  }
+}
+
 /// Forms the declaration-local environment from ready semantic constraints.
 ///
 /// Blocked and invalid constraints are not converted into assumptions. Their
-/// authority remains visible in SemanticConstraintAuthority and must be
-/// consulted by proof search before publishing definitive negative results.
+/// presence is recorded directly in `completeness` so proof search never
+/// emits a premature negative result.
 export fn declarationConstraintEnvironment(
   _ id: ConstraintEnvironmentId,
   _ owner: DeclarationId,
@@ -136,8 +205,13 @@ export fn declarationConstraintEnvironment(
 ) -> ConstraintEnvironment {
   let assumptions = List<ConstraintAssumption>()
   appendDeclarationAssumptions(assumptions, owner, authority)
+  let completeness = mergeCompleteness(
+    EnvironmentCompleteness::Complete,
+    owner,
+    authority,
+  )
 
-  ConstraintEnvironment(id, owner, None, assumptions)
+  ConstraintEnvironment(id, owner, None, assumptions, completeness)
 }
 
 /// Extends a lexical environment with the ready assumptions owned by a nested
@@ -163,6 +237,7 @@ export fn extendConstraintEnvironment(
       assumptions.append(inherited)
     }
   }
+  let completeness = mergeCompleteness(parent.completeness, owner, authority)
 
-  ConstraintEnvironment(id, owner, Some(parent.id), assumptions)
+  ConstraintEnvironment(id, owner, Some(parent.id), assumptions, completeness)
 }

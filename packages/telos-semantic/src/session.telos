@@ -21,16 +21,16 @@ from .types.store import TypeStore
 from .types.relation import (
   Relation,
   RelationAuthority,
-  isSubtypeWithAuthority(_, _, _, _, _),
-  isSubtypeInEnvironment(_, _, _, _, _, _),
-  equivalentWithAuthority(_, _, _, _, _),
-  equivalentInEnvironment(_, _, _, _, _, _),
 )
 from .types.proof import (
   RelationProofStore,
   RelationDerivation,
 )
 from .types.derive import (
+  isSubtypeWithAuthority(_, _, _, _, _),
+  isSubtypeInEnvironment(_, _, _, _, _, _),
+  equivalentWithAuthority(_, _, _, _, _),
+  equivalentInEnvironment(_, _, _, _, _, _),
   deriveSubtypeWithAuthority(_, _, _, _, _, _),
   deriveSubtypeInEnvironment(_, _, _, _, _, _, _),
   deriveEquivalentWithAuthority(_, _, _, _, _, _),

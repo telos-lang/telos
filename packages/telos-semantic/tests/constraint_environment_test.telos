@@ -1,4 +1,5 @@
 from testkit import Suite
+from telos_semantic.constraint.environment import EnvironmentCompleteness
 from telos_semantic import (
   Analysis,
   AnalysisBlock,
@@ -147,6 +148,28 @@ fn runNestedAssumptions() -> Unit {
 
   if subtypeAssumption(child, e, f).isSome {
     throw Error("blocked constraint must not become a relation assumption")
+  }
+
+  match parent.completeness {
+    EnvironmentCompleteness::Incomplete(decls) => {
+      if decls.size != 1 or decls.at(0).raw != parentOwner.raw {
+        throw Error("parent completeness must record parentOwner")
+      }
+    }
+    EnvironmentCompleteness::Complete => {
+      throw Error("parent with blocked constraint must be Incomplete")
+    }
+  }
+
+  match child.completeness {
+    EnvironmentCompleteness::Incomplete(decls) => {
+      if decls.size != 1 or decls.at(0).raw != parentOwner.raw {
+        throw Error("child completeness must inherit parentOwner incompleteness")
+      }
+    }
+    EnvironmentCompleteness::Complete => {
+      throw Error("child of Incomplete parent must remain Incomplete")
+    }
   }
 }
 

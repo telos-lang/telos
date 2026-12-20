@@ -26,7 +26,14 @@ from .hierarchy import (
   buildWorkspaceHierarchyWithTypes(_, _, _, _),
   buildWorkspaceHierarchy(_, _, _),
 )
-from .relation import RelationBlock, Relation, RelationBudget, RelationAuthority, isSubtype(_, _, _, _), isSubtypeWithAuthority(_, _, _, _, _), equivalentWithAuthority(_, _, _, _, _), equivalent(_, _, _, _)
+from .relation import (
+  AuthorityRequirement,
+  EvaluationMode,
+  RelationBlock,
+  Relation,
+  RelationBudget,
+  RelationAuthority,
+)
 from .proof import (
   RelationProofId,
   RelationJudgment,
@@ -38,6 +45,12 @@ from .proof import (
   RelationDerivation,
 )
 from .derive import (
+  isSubtype(_, _, _, _),
+  isSubtypeWithAuthority(_, _, _, _, _),
+  isSubtypeInEnvironment(_, _, _, _, _, _),
+  isSubtypeDecisionWithStore(_, _, _, _, _, _, _),
+  equivalentWithAuthority(_, _, _, _, _),
+  equivalent(_, _, _, _),
   deriveSubtypeWithAuthority(_, _, _, _, _, _),
   deriveSubtype(_, _, _, _, _),
   deriveEquivalentWithAuthority(_, _, _, _, _, _),
@@ -97,12 +110,16 @@ export (
   buildHierarchy(_, _, _),
   buildWorkspaceHierarchyWithTypes(_, _, _, _),
   buildWorkspaceHierarchy(_, _, _),
+  AuthorityRequirement,
+  EvaluationMode,
   RelationBlock,
   Relation,
   RelationBudget,
   RelationAuthority,
   isSubtype(_, _, _, _),
   isSubtypeWithAuthority(_, _, _, _, _),
+  isSubtypeInEnvironment(_, _, _, _, _, _),
+  isSubtypeDecisionWithStore(_, _, _, _, _, _, _),
   equivalentWithAuthority(_, _, _, _, _),
   equivalent(_, _, _, _),
   RelationProofId,
