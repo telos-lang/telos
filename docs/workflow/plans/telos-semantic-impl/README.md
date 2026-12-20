@@ -19,7 +19,7 @@ It is **not** a line-by-line port of the Rust `telos-semantic` crate. Its relati
 
 ---
 
-## Live Baseline (Inspected 2026-12-19)
+## Live Baseline (Updated 2026-12-20)
 
 | Metric / Component | Measured State |
 |---|---|
@@ -27,8 +27,8 @@ It is **not** a line-by-line port of the Rust `telos-semantic` crate. Its relati
 | Test LOC (`packages/telos-semantic/tests/*.telos`) | **5,683 lines** (21 files) |
 | Total package LOC | **17,682 lines** |
 | Already implemented in working tree | `SemanticSession`, `ConstraintEnvironment` hierarchy (parent + nearest-scope-first assumptions), typed `RelationProofPremiseRole` edges, environment-qualified `QueryKey::Relate`, direct & transitive lexical subtype assumptions, cycle detection & query-local memoization, exact conformance with `exact.size == 1 and genericCouldMatch` coherence guard |
-| Current verification status | All 11 changed Telos files parse; `git diff --check` clean; **runtime test suite has NOT executed yet** due to 4 host/package compilation blockers |
-| Uncommitted host diff | `telos-semantic/src/types/outcome.rs` has `QueryBudget::default().max_steps` bumped `10_000 -> 100_000` (to be replaced cleanly under ADR-02) |
+| Current verification status | **Gate G0 PASSED (110/110 across all 16 runtime test groups)** against rebuilt V76 `artifacts/universe.telosc` (`11c990c7e2540f454ddb99cd65fa00b74594959fa423f49037f5ceb1e15f5020`). Next: Slices **S1–S8**. |
+| Uncommitted host diff | None (`QueryBudget::default().max_steps` replaced by `--semantic-budget` / `TELOS_SEMANTIC_BUDGET` in `274366fcd`). |
 
 ---
 
