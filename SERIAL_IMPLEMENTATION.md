@@ -1,10 +1,10 @@
 # Telos — serial implementation ledger
 
-**Last updated:** 2026-12-20 (A-final consolidated acceptance recorded)
+**Last updated:** 2026-12-20 (A-final cleanup complete; promotion-readiness checkpoint recorded)
 
-**Recorded source/checkpoint baseline:** `c3cf4fbd1` (+ A-final acceptance checkpoint)
+**Recorded source/checkpoint baseline:** `31c632700` (+ promotion-readiness checkpoint)
 
-**Active owner:** Promotion decision / A-final cleanup. Streams A (including A2-08), B, C, and D are complete and requalified on `candidate/foundational-consolidation-20261216`; see [A-final consolidated acceptance checkpoint](docs/workflow/integration/checkpoints/2026-12-20-a-final-acceptance.md) for passing gates and pre-existing baseline failures surfaced in `telos-lsp`, `archon`, and `k04_specialization_conformance`.
+**Active owner:** Explicit user `main` promotion decision. All four A-final baseline test-fixture/golden-string groups (`k04_specialization_conformance`, `telos-lsp` selector fixtures and stale Universe URIs, `archon` v1 lockfile golden, and `attribute_physical_type_tests`) are fixed with test-only commits (`431f52b14`..`31c632700`). See [promotion-readiness checkpoint](docs/workflow/integration/checkpoints/2026-12-20-promotion-readiness.md) for passing gates, waivers, and the `artifacts/universe.telosc` in-place refresh note.
 
 This is the root-level entry point for every subsequent implementer. It records
 ownership, order, recovery pointers and exit gates, not a replacement for the
@@ -447,4 +447,4 @@ built Universe, checks artifact compatibility, source-denied execution,
 semantic/core/IDE regressions and measured performance. Main promotion is a
 separate explicit decision, never an automatic consequence of a focused pass.
 
-**Current stopping boundary: Streams A (including A2-08 residual), B, C, and D are complete and requalified on a fresh isolated Semantic World V76 Universe (11/11 strict source-denied matrix, `packages/telos-semantic` and `packages/telos` compiling cleanly); A-final integrated acceptance is next.**
+**Current stopping boundary: A-final cleanup is complete (`IMPLEMENTED` + `FOCUSED_TESTED`, not `RELEASE_COMPLETE`). All four baseline test-fixture/golden-string groups are closed and requalified on a fresh isolated Semantic World V76 Universe (11/11 strict source-denied matrix, `packages/telos-semantic` and `packages/telos` checking cleanly); awaiting explicit user decision on `main` promotion, waived workspace gates, and push.**
