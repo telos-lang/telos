@@ -301,7 +301,7 @@ suite('Telos LSP extension E2E', function () {
         'declared and inherited members reach VS Code completion',
         async () => {
             const source = [
-                'class Animal {',
+                'base class Animal {',
                 '  move() -> Unit {}',
                 '}',
                 '',
@@ -309,7 +309,7 @@ suite('Telos LSP extension E2E', function () {
                 '  bark() -> Unit {}',
                 '}',
                 '',
-                'let dog = Dog.new()',
+                'let dog = Dog()',
                 'dog.bark()',
                 ''
             ].join('\n');
@@ -327,15 +327,15 @@ suite('Telos LSP extension E2E', function () {
                 await completionLabels(
                     document,
                     'dog.',
-                    labels => labels.includes('bark') && labels.includes('move')
+                    labels => labels.includes('bark()') && labels.includes('move()')
                 );
 
             assert.ok(
-                labels.includes('bark'),
+                labels.includes('bark()'),
                 `missing declared member: ${labels}`
             );
             assert.ok(
-                labels.includes('move'),
+                labels.includes('move()'),
                 `missing inherited member: ${labels}`
             );
         }
@@ -351,7 +351,7 @@ suite('Telos LSP extension E2E', function () {
                     'class Cat {',
                     '  meow() -> Unit {}',
                     '}',
-                    'let value = Cat.new()',
+                    'let value = Cat()',
                     'value.meow()',
                     ''
                 ].join('\n')
@@ -368,10 +368,10 @@ suite('Telos LSP extension E2E', function () {
                 await completionLabels(
                     document,
                     'value.',
-                    labels => labels.includes('meow')
+                    labels => labels.includes('meow()')
                 );
             assert.ok(
-                labels.includes('meow'),
+                labels.includes('meow()'),
                 `initial Cat completion missing: ${labels}`
             );
 
@@ -379,7 +379,7 @@ suite('Telos LSP extension E2E', function () {
                 'class Dog {',
                 '  bark() -> Unit {}',
                 '}',
-                'let value = Dog.new()',
+                'let value = Dog()',
                 'value.bark()',
                 ''
             ].join('\n');
@@ -402,15 +402,15 @@ suite('Telos LSP extension E2E', function () {
                 await completionLabels(
                     document,
                     'value.',
-                    labels => labels.includes('bark') && !labels.includes('meow')
+                    labels => labels.includes('bark()') && !labels.includes('meow()')
                 );
 
             assert.ok(
-                labels.includes('bark'),
+                labels.includes('bark()'),
                 `updated Dog completion missing: ${labels}`
             );
             assert.ok(
-                !labels.includes('meow'),
+                !labels.includes('meow()'),
                 `stale Cat completion survived didChange: ${labels}`
             );
         }

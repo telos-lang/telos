@@ -1923,6 +1923,50 @@ mod tests {
         assert!(response.is_some());
     }
 
+    #[tokio::test]
+    async fn completion_for_dog_dot_returns_declared_and_inherited_members() {
+        let (service, _) = LspService::new(super::Backend::new);
+        let backend = service.inner();
+        let uri = Url::parse("file:///completion.telos").unwrap();
+        let text = [
+            "base class Animal {",
+            "  move() -> Unit {}",
+            "}",
+            "",
+            "class Dog is Animal {",
+            "  bark() -> Unit {}",
+            "}",
+            "",
+            "let dog = Dog()",
+            "dog.bark()",
+            "",
+        ]
+        .join("\n");
+        backend.documents.open_or_update_versioned(uri.clone(), text.clone(), Some(1));
+        let parse_result = telos_ast::parser::parse(&text, 0);
+        let revision = SourceRevision(1);
+        backend.update_semantic_for_source(&uri, revision, std::sync::Arc::from(text.as_str()), parse_result.program);
+        backend.analysis.flush();
+
+        let position = tower_lsp::lsp_types::Position { line: 9, character: 4 };
+        let params = tower_lsp::lsp_types::CompletionParams {
+            text_document_position: tower_lsp::lsp_types::TextDocumentPositionParams {
+                text_document: tower_lsp::lsp_types::TextDocumentIdentifier { uri: uri.clone() },
+                position,
+            },
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+            context: None,
+        };
+        let response = backend.completion(params).await.unwrap();
+        let labels: Vec<String> = match response {
+            Some(tower_lsp::lsp_types::CompletionResponse::Array(items)) => items.into_iter().map(|i| i.label).collect(),
+            _ => Vec::new(),
+        };
+        assert!(labels.iter().any(|l| l == "bark()"), "missing bark() in {labels:?}");
+        assert!(labels.iter().any(|l| l == "move()"), "missing move() in {labels:?}");
+    }
+
     #[test]
     fn server_config_parses_dotted_off_hint_policy() {
         let settings = json!({
