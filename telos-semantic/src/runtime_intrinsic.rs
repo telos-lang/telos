@@ -641,7 +641,6 @@ mod tests {
             (UniverseKey::Array, RuntimeIntrinsicOperation::ArrayLength, "rawLength"),
             (UniverseKey::Vector, RuntimeIntrinsicOperation::VectorLength, "rawLength"),
             (UniverseKey::Slice, RuntimeIntrinsicOperation::SliceLength, "rawLength"),
-            (UniverseKey::Tuple, RuntimeIntrinsicOperation::TupleSize, "rawSize"),
         ] {
             let expected = CallableId::new(universe_declaration(owner), Selector::getter(name).unwrap(), DispatchSide::Instance);
             let binding = wrapper_delegate_binding(&expected, owner, operation).expect("exact wrapper delegate");
@@ -680,6 +679,29 @@ mod tests {
                 .is_none()
             );
         }
+    }
+
+    #[test]
+    fn tuple_size_is_a_direct_native_getter() {
+        let registry = RuntimeIntrinsicRegistry::canonical();
+        let owner = UniverseKey::Tuple;
+        let operation = RuntimeIntrinsicOperation::TupleSize;
+        let getter = |name| CallableId::new(universe_declaration(owner), Selector::getter(name).unwrap(), DispatchSide::Instance);
+        let size = getter("size");
+        let key = PrimitiveKey {
+            owner,
+            side: NativeDispatch::Instance,
+            selector: "size",
+            arm: "",
+        };
+        let binding = registry.binding_for_callable(&size).expect("direct Tuple.size binding");
+        assert_eq!(binding.operation, operation);
+        assert_eq!(binding.native_key, Some(key));
+        assert_eq!(registry.binding_for_native_key(&key), Some(binding));
+        assert!(wrapper_delegate_binding(&size, owner, operation).is_none());
+        let retired = getter("rawSize");
+        assert!(wrapper_delegate_binding(&retired, owner, operation).is_none());
+        assert!(registry.binding_for_callable(&retired).is_none());
     }
 
     #[test]
