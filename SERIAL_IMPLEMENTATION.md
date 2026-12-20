@@ -1,10 +1,10 @@
 # Telos — serial implementation ledger
 
-**Last updated:** 2026-12-20 (Milestone 1 stabilization active on `23c48eff8`)
+**Last updated:** 2026-12-20 (Milestone 1 stabilization complete on `candidate/foundational-consolidation-20261216`; Milestone 2 active)
 
-**Recorded source/checkpoint baseline:** `23c48eff8` (`artifacts/universe.telosc` committed at `a07617659`, SHA-256 `7aa447a78beeb8b8670858d0195d3acfd98726e0d42cf05e1dc0aa657d729cf2`)
+**Recorded canonical Universe:** `artifacts/universe.telosc` (SHA-256 `6acd18633bd5cb05ecb3d61b8d4590836df02d7797024d9784f6c01f5ffcb696`)
 
-**Active owner:** Branch stabilization & Milestone 1 closure (`candidate/foundational-consolidation-20261216`). All four A-final baseline test-fixture/golden-string groups (`431f52b14`..`31c632700`), `virtual_source_text` error surfacing (`22fcde633`), `examples/telos-typing` -> `packages/telos-typing` move (`bed59b61e`, `23c48eff8`), `packages/telos-semantic` data-variant indexing (`4eeab6adc`), and canonical V76 `artifacts/universe.telosc` refresh (`a07617659`) are committed. See [promotion-readiness checkpoint](docs/workflow/integration/checkpoints/2026-12-20-promotion-readiness.md) for recorded passing gates and waivers.
+**Active owner:** Branch stabilization & completion (`candidate/foundational-consolidation-20261216`). Milestone 1 gates closed: `packages/telos-semantic` Gate G0 (110/110 single-run pass) + `compiler.missing_sequence_literal_lowering` fix (`4ff360477`, `269fe7cc1`), Stable Tuples G8 closure (`573df4a86`–`e66e8c09f`) + `qualify-source-denied.sh` 11/11 PASS, TelosDoc A1–B2 vertical slice (`99051514a`, `archon --test source_tests` 6/6), V76 observer-off release `archon check` baseline (`17f4b2778`), `telos-modules --test workspace_session` (32/32), `telos-lsp --lib` (82/82), `telos-vscode` E2E (14/14), and `miri test -p telos-ast --lib` (77/77). Note: `cargo clippy --workspace --all-targets -- -D warnings` currently stops on pre-existing `telos-ast/src/ast.rs:28` `large_enum_variant`, and `cargo test --workspace --all-targets` has pre-existing baseline failures in `archon --test vertical` (missing `apps/telos-docs` `node_modules`, `packages/hypothesis` `const data` drift, `MethodDescriptor` vs `DynamicMethod`), `telos-cli --test dev`, and `telos-ast --test integration`. See [promotion-readiness checkpoint](docs/workflow/integration/checkpoints/2026-12-20-promotion-readiness.md) for recorded passing gates and waivers.
 
 This is the root-level entry point for every subsequent implementer. It records
 ownership, order, recovery pointers and exit gates, not a replacement for the

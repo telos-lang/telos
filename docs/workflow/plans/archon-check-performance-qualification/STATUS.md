@@ -1,14 +1,14 @@
 # Status
 
-Date: 2026-12-08<br>
-State: **ACQ-039 qualified; `packages/telos` facade check passes on V76 (`23c48eff8`); Q3 edited-source matrix and fresh V76 baseline open**<br>
+Date: 2026-12-20<br>
+State: **ACQ-039 qualified; fresh V76 observer-off release baseline recorded (`evidence/v76-baseline-2026-12-20/RESULTS.md`); `packages/telos-semantic` Gate G0 110/110 PASS; Q3 edited-source matrix & ACQ-040–044 open**<br>
 Primary lifecycle task: [opt.compile.qualification-baseline](../../tasks/open/opt.compile.qualification-baseline.md)
 
 ## Current gate
 
 **ACQ-039 is the checked-body acquisition stopping boundary.** Its provider-avoidance implementation and qualification evidence are approved. Persistent acquisition, receiving-generation authority, transport, economics, and production policy remain deferred to ACQ-040/042/041/043/044.
 
-The previously failing `packages/telos` Archon check (`PackageIndex.metrics` / `Iter.chain`) now passes on Semantic World V76 (`23c48eff8`; see `docs/workflow/integration/checkpoints/2026-12-20-promotion-readiness.md`). Remaining stabilization items before opening ACQ-040 are: (1) a fresh V76 observer-off release baseline and Q3 edited-source locality/reuse matrix, and (2) `packages/telos-semantic` runtime test suite qualification (Gate G0).
+The fresh V76 observer-off release `archon check` baseline (`evidence/v76-baseline-2026-12-20/RESULTS.md`) records: `cli` 1973.28 ms cold / 1755.46 ms warm (0.890×), `measure` 1662.22 ms cold / 1599.09 ms warm (0.962×), `semver` 1306.02 ms cold / 1270.10 ms warm (0.972×), and `telos` 16456.19 ms cold / 3447.33 ms warm (0.209×). `packages/telos-semantic` Gate G0 passes 110/110 in a single run. Q3 edited-source locality/reuse matrix and ACQ-040–044 remain open.
 
 The audit described `packages/telos` as a root Cargo workspace member. The live root `Cargo.toml` lists Rust crates explicitly and does not include `packages/*`, so Cargo workspace exclusion would not address standalone Archon checks.
 
