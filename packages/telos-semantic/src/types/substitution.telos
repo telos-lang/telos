@@ -65,7 +65,7 @@ class TypeSubstituter {
   _store: TypeStore
   _replacements: IndexedDict<Int, SemanticTypeId>
   _budget: SubstitutionBudget
-  _cache: IndexedDict<SemanticTypeId, SemanticTypeId>
+  _cache: IndexedDict<Int, SemanticTypeId>
 
   init Self(
     _ store: TypeStore,
@@ -80,17 +80,17 @@ class TypeSubstituter {
       }
     }
     _budget = budget
-    _cache = IndexedDict<SemanticTypeId, SemanticTypeId>()
+    _cache = IndexedDict<Int, SemanticTypeId>()
   }
 
   cached(_ source: SemanticTypeId) -> Option<SemanticTypeId> =
-    _cache.get(source)
+    _cache.get(source.raw)
 
   remember(
     _ source: SemanticTypeId,
     _ result: SemanticTypeId,
   ) -> Unit {
-    _cache.insert(result, for: source)
+    _cache.insert(result, for: source.raw)
     ()
   }
 

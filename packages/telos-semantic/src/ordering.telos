@@ -28,7 +28,7 @@ export fn sortedCopy<T>(
 ) -> List<T> {
   if source.size <= 1 { return copyList(source) }
 
-  let middle = Int((source.size - source.size % 2) / 2)
+  let middle = source.size ~/ 2
   let left = List<T>()
   let right = List<T>()
   for value at index in source {
