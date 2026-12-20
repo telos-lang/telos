@@ -1,4 +1,5 @@
 from testkit import Suite
+import telos_semantic
 from telos_parser import (
   SourceDocument,
   Item,

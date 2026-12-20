@@ -146,7 +146,8 @@ fn runComposition() -> Unit {
 
 fn runTraversal() -> Unit {
   let visited = List<Int>()
-  let result = traverseAnalysis([1, 2, 3], using: |value| {
+  let items: List<Int> = [1, 2, 3]
+  let result = traverseAnalysis(items, using: |value: Int| {
     visited.append(value)
     if value == 2 {
       Analysis::Blocked(AnalysisBlock::Cancelled)
@@ -163,7 +164,7 @@ fn runTraversal() -> Unit {
   }
 
   let empty = List<Int>()
-  match traverseAnalysis(empty, using: |value| Analysis::Ready(value.toString)) {
+  match traverseAnalysis(empty, using: |value: Int| { Analysis::Ready(value.toString) }) {
     Analysis::Ready(values) => {
       if values.size != 0 { throw Error("empty traversal") }
     }

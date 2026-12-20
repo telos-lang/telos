@@ -5,8 +5,8 @@ let suite = Suite("telos-semantic.traversal")
 
 suite.case("generic traversal starts a fresh package cursor on each call") || {
   let source = FrozenList<Int>([4, 7])
-  let first = traverseAnalysis(source, using: |value| Analysis::Ready(value + 1))
-  let second = traverseAnalysis(source, using: |value| Analysis::Ready(value + 2))
+  let first = traverseAnalysis(source, using: |value: Int| { Analysis::Ready(value + 1) })
+  let second = traverseAnalysis(source, using: |value: Int| { Analysis::Ready(value + 2) })
   match first {
     Analysis::Ready(values) => {
       if values.size != 2 or values.at(0) != 5 or values.at(1) != 8 {

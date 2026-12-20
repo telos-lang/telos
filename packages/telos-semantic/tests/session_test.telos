@@ -1,4 +1,5 @@
 from testkit import Suite
+import telos_semantic
 from telos_parser import SourceDocument
 from telos_semantic import (
   PackageId,
@@ -16,6 +17,8 @@ from telos_semantic import (
   RelationDerivation,
   RelationProofRule,
   RelationProofPremiseRole,
+  RelationProofPremise,
+  RelationProofNode,
   parseModuleInput(_, _, _, _),
   indexWorkspace(_),
   analyzeSession(_, _, _, _),
@@ -147,7 +150,7 @@ fn runEnvironmentAwareSubtype() -> Unit {
   ) {
     RelationDerivation::Proven(proof) => {
       match session.proofs.get(proof) {
-        telos_semantic.RelationProofNode(
+        RelationProofNode(
           _,
           RelationProofRule::Assumption(declaration, _),
           premises,
@@ -170,7 +173,7 @@ fn runEnvironmentAwareSubtype() -> Unit {
   ) {
     RelationDerivation::Proven(proof) => {
       match session.proofs.get(proof) {
-        telos_semantic.RelationProofNode(
+        RelationProofNode(
           _,
           RelationProofRule::Transitivity,
           premises,
@@ -179,14 +182,14 @@ fn runEnvironmentAwareSubtype() -> Unit {
             throw Error("transitive bound proof must preserve both steps")
           }
           match premises.at(0) {
-            telos_semantic.RelationProofPremise(
+            RelationProofPremise(
               RelationProofPremiseRole::SubtypePrefix,
               _,
             ) => {}
             _ => { throw Error("transitive proof must identify its prefix") }
           }
           match premises.at(1) {
-            telos_semantic.RelationProofPremise(
+            RelationProofPremise(
               RelationProofPremiseRole::SubtypeSuffix,
               _,
             ) => {}
@@ -247,7 +250,7 @@ fn runEnvironmentAwareSubtype() -> Unit {
   ) {
     RelationDerivation::Proven(proof) => {
       match session.proofs.get(proof) {
-        telos_semantic.RelationProofNode(
+        RelationProofNode(
           _,
           RelationProofRule::Assumption(declaration, _),
           premises,

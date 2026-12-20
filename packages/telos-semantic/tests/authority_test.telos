@@ -1,4 +1,5 @@
 from testkit import Suite
+import telos_semantic
 from telos_parser import (
   SourceDocument,
   Item,
@@ -31,6 +32,8 @@ from telos_semantic import (
   parseModuleInput(_, _, _, _),
   indexWorkspace(_),
   buildWorkspaceAuthority(_, _),
+  buildTypeParameterDomainAuthority(_, _),
+  TypeParameterDomain,
   elaborateWorkspaceType(_, _, _, _, _, _, _),
   resolveVisible(_, _, _, _, _),
 )
@@ -137,7 +140,7 @@ fn runDeclaredShadowing() -> Unit {
       ),
     ],
   )
-  let external = [
+  let external: List<ScopeBinding> = [
     ScopeBinding(
       "Value",
       SymbolNamespace::Type,
@@ -145,7 +148,7 @@ fn runDeclaredShadowing() -> Unit {
       BindingOrigin::Imported,
     ),
   ]
-  let prelude = [
+  let prelude: List<ScopeBinding> = [
     ScopeBinding(
       "Value",
       SymbolNamespace::Type,
@@ -186,7 +189,7 @@ fn runCanonicalImportDeduplication() -> Unit {
       BindingOrigin::Imported,
     )],
   )
-  let external = [ScopeBinding(
+  let external: List<ScopeBinding> = [ScopeBinding(
     "Shared",
     SymbolNamespace::Type,
     target,

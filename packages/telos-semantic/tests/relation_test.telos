@@ -1,4 +1,5 @@
 from testkit import Suite
+import telos_semantic
 from telos_parser import SourceDocument
 from telos_semantic import (
   PackageId,
@@ -15,6 +16,8 @@ from telos_semantic import (
   RelationAuthority,
   RelationJudgment,
   RelationProofPremiseRole,
+  RelationProofPremise,
+  RelationProofNode,
   RelationProofRule,
   RelationProofStore,
   RelationDerivation,
@@ -361,7 +364,7 @@ fn runSubtypeProofIdentity() -> Unit {
   match deriveSubtype(store, proofs, a, a, 16) {
     RelationDerivation::Proven(proof) => {
       match proofs.get(proof) {
-        telos_semantic.RelationProofNode(
+        RelationProofNode(
           RelationJudgment::Subtype(lower, upper),
           RelationProofRule::Reflexive,
           premises,
@@ -392,7 +395,7 @@ fn runTopProof() -> Unit {
   match deriveSubtype(store, proofs, a, store.any, 16) {
     RelationDerivation::Proven(proof) => {
       match proofs.get(proof) {
-        telos_semantic.RelationProofNode(
+        RelationProofNode(
           RelationJudgment::Subtype(lower, upper),
           RelationProofRule::AnySupertype,
           premises,
@@ -425,12 +428,12 @@ fn runTupleProof() -> Unit {
   match deriveSubtype(store, proofs, lower, upper, 64) {
     RelationDerivation::Proven(proof) => {
       match proofs.get(proof) {
-        telos_semantic.RelationProofNode(
+        RelationProofNode(
           _,
           RelationProofRule::Reflexive,
           _,
         ) => {}
-        telos_semantic.RelationProofNode(
+        RelationProofNode(
           _,
           RelationProofRule::TupleElementwise,
           premises,
@@ -439,7 +442,7 @@ fn runTupleProof() -> Unit {
             throw Error("tuple proof must retain one element premise")
           }
           match premises.at(0) {
-            telos_semantic.RelationProofPremise(
+            RelationProofPremise(
               RelationProofPremiseRole::TupleElement(ordinal),
               _,
             ) => {
@@ -471,7 +474,7 @@ fn runCallableProof() -> Unit {
   match deriveSubtype(store, proofs, lower, upper, 128) {
     RelationDerivation::Proven(proof) => {
       match proofs.get(proof) {
-        telos_semantic.RelationProofNode(
+        RelationProofNode(
           _,
           RelationProofRule::CallableVariance,
           premises,
@@ -480,7 +483,7 @@ fn runCallableProof() -> Unit {
             throw Error("callable proof must retain parameter and result premises")
           }
           match premises.at(0) {
-            telos_semantic.RelationProofPremise(
+            RelationProofPremise(
               RelationProofPremiseRole::CallableParameter(ordinal),
               _,
             ) => {
@@ -491,7 +494,7 @@ fn runCallableProof() -> Unit {
             _ => { throw Error("first callable premise must identify parameter zero") }
           }
           match premises.at(1) {
-            telos_semantic.RelationProofPremise(
+            RelationProofPremise(
               RelationProofPremiseRole::CallableResult,
               _,
             ) => {}
@@ -543,7 +546,7 @@ fn runGenericVarianceProof() -> Unit {
   ) {
     RelationDerivation::Proven(proof) => {
       match proofs.get(proof) {
-        telos_semantic.RelationProofNode(
+        RelationProofNode(
           _,
           RelationProofRule::NominalVariance(declaration),
           premises,
@@ -552,7 +555,7 @@ fn runGenericVarianceProof() -> Unit {
             throw Error("nominal variance proof structure")
           }
           match premises.at(0) {
-            telos_semantic.RelationProofPremise(
+            RelationProofPremise(
               RelationProofPremiseRole::TypeArgument(ordinal),
               _,
             ) => {
@@ -607,7 +610,7 @@ fn runNominalSuperclassProof() -> Unit {
   ) {
     RelationDerivation::Proven(proof) => {
       match proofs.get(proof) {
-        telos_semantic.RelationProofNode(
+        RelationProofNode(
           _,
           RelationProofRule::NominalSupertype(declaration),
           premises,
@@ -617,12 +620,12 @@ fn runNominalSuperclassProof() -> Unit {
             throw Error("outer nominal superclass proof")
           }
           match premises.at(0) {
-            telos_semantic.RelationProofPremise(
+            RelationProofPremise(
               RelationProofPremiseRole::NominalParent,
               parentProof,
             ) => {
               match proofs.get(parentProof) {
-                telos_semantic.RelationProofNode(
+                RelationProofNode(
                   _,
                   RelationProofRule::NominalSupertype(innerDeclaration),
                   innerPremises,
@@ -632,7 +635,7 @@ fn runNominalSuperclassProof() -> Unit {
                     throw Error("transitive nominal superclass proof")
                   }
                   match innerPremises.at(0) {
-                    telos_semantic.RelationProofPremise(
+                    RelationProofPremise(
                       RelationProofPremiseRole::NominalParent,
                       _,
                     ) => {}
@@ -668,7 +671,7 @@ fn runUnionAndIntersectionProofRoles() -> Unit {
   match deriveSubtype(store, proofs, lowerUnion, upperUnion, 128) {
     RelationDerivation::Proven(proof) => {
       match proofs.get(proof) {
-        telos_semantic.RelationProofNode(
+        RelationProofNode(
           _,
           RelationProofRule::UnionSource,
           premises,
@@ -677,7 +680,7 @@ fn runUnionAndIntersectionProofRoles() -> Unit {
             throw Error("union source proof must identify both members")
           }
           match premises.at(0) {
-            telos_semantic.RelationProofPremise(
+            RelationProofPremise(
               RelationProofPremiseRole::UnionMember(ordinal),
               memberProof,
             ) => {
@@ -685,13 +688,13 @@ fn runUnionAndIntersectionProofRoles() -> Unit {
                 throw Error("union member ordinal")
               }
               match proofs.get(memberProof) {
-                telos_semantic.RelationProofNode(
+                RelationProofNode(
                   _,
                   RelationProofRule::UnionTargetMember(_),
                   witnessPremises,
                 ) => {
                   match witnessPremises.at(0) {
-                    telos_semantic.RelationProofPremise(
+                    RelationProofPremise(
                       RelationProofPremiseRole::UnionWitness(ordinal),
                       _,
                     ) => {
@@ -708,7 +711,7 @@ fn runUnionAndIntersectionProofRoles() -> Unit {
             _ => { throw Error("first union edge must identify member zero") }
           }
           match premises.at(1) {
-            telos_semantic.RelationProofPremise(
+            RelationProofPremise(
               RelationProofPremiseRole::UnionMember(ordinal),
               _,
             ) => {
@@ -736,7 +739,7 @@ fn runUnionAndIntersectionProofRoles() -> Unit {
   ) {
     RelationDerivation::Proven(proof) => {
       match proofs.get(proof) {
-        telos_semantic.RelationProofNode(
+        RelationProofNode(
           _,
           RelationProofRule::IntersectionTarget,
           premises,
@@ -745,7 +748,7 @@ fn runUnionAndIntersectionProofRoles() -> Unit {
             throw Error("intersection target proof must identify both members")
           }
           match premises.at(0) {
-            telos_semantic.RelationProofPremise(
+            RelationProofPremise(
               RelationProofPremiseRole::IntersectionMember(ordinal),
               memberProof,
             ) => {
@@ -753,13 +756,13 @@ fn runUnionAndIntersectionProofRoles() -> Unit {
                 throw Error("intersection member ordinal")
               }
               match proofs.get(memberProof) {
-                telos_semantic.RelationProofNode(
+                RelationProofNode(
                   _,
                   RelationProofRule::IntersectionSourceMember(_),
                   witnessPremises,
                 ) => {
                   match witnessPremises.at(0) {
-                    telos_semantic.RelationProofPremise(
+                    RelationProofPremise(
                       RelationProofPremiseRole::IntersectionWitness(ordinal),
                       _,
                     ) => {
@@ -776,7 +779,7 @@ fn runUnionAndIntersectionProofRoles() -> Unit {
             _ => { throw Error("first intersection edge must identify member zero") }
           }
           match premises.at(1) {
-            telos_semantic.RelationProofPremise(
+            RelationProofPremise(
               RelationProofPremiseRole::IntersectionMember(ordinal),
               _,
             ) => {
