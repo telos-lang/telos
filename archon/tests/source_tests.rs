@@ -233,3 +233,71 @@ fn telosdoc_a1_b2_independent_module_semantic_negative_and_controls() {
         "VerifyIndependentModule must not eagerly discover unrelated exposed siblings: {discovered_paths:?}"
     );
 }
+
+#[test]
+fn telosdoc_b3_to_e2_parse_static_types_and_runtime_expectations() {
+    use archon::source_test::{verify_module_expectations, verify_parse_expectations, verify_runtime_expectations};
+    use telos_core::compiler::attributes::CompileMode;
+    use telos_modules::{ModuleComponent, ModulePath};
+
+    let (_scratch, toolchain) = load_test_toolchain();
+    let temp = tempfile::tempdir().expect("tempdir");
+    let pkg = temp.path().join("te_pkg");
+    std::fs::create_dir_all(pkg.join("src")).unwrap();
+    std::fs::write(pkg.join("Archon.toml"), "[package]\nname = \"te_pkg\"\nnamespace = \"te_pkg\"\nversion = \"0.1.0\"\n\n[lib]\n").unwrap();
+    std::fs::write(
+        pkg.join("src/.telos"),
+        "expose .parse_neg\nexpose .broken_header\nexpose .types_static\nexpose .runtime_ok\n",
+    )
+    .unwrap();
+    std::fs::write(
+        pkg.join("src/parse_neg.telos"),
+        "@!test\n/// @expect.diagnostic \"syntax.\"\nlet x = (\n",
+    )
+    .unwrap();
+    std::fs::write(
+        pkg.join("src/broken_header.telos"),
+        "@!unknown_header(\nlet x = 1\n",
+    )
+    .unwrap();
+    std::fs::write(
+        pkg.join("src/types_static.telos"),
+        "/// @expect.type Int\nlet a = 1\n/// @expect.value.static 42\nconst c = 40 + 2\n",
+    )
+    .unwrap();
+
+    let pkg_rt = temp.path().join("te_rt_pkg");
+    std::fs::create_dir_all(pkg_rt.join("src")).unwrap();
+    std::fs::write(pkg_rt.join("Archon.toml"), "[package]\nname = \"te_rt_pkg\"\nnamespace = \"te_rt_pkg\"\nversion = \"0.1.0\"\n\n[lib]\n").unwrap();
+    std::fs::write(pkg_rt.join("src/.telos"), "expose .runtime_ok\n").unwrap();
+    std::fs::write(
+        pkg_rt.join("src/runtime_ok.telos"),
+        "/// @expect.value 42\nlet v = 40 + 2\n/// @expect.stdout \"hello telosdoc\"\nSystem.print(\"hello telosdoc\")\n",
+    )
+    .unwrap();
+
+    // B3: valid header + broken body matches syntax.* without starting VM.
+    let parse_neg = verify_parse_expectations(&pkg.join("src/parse_neg.telos")).expect("parse_neg");
+    assert!(!parse_neg.guest_started);
+    assert!(parse_neg.passed, "expected parse_neg to pass: {parse_neg:?}");
+
+    // B3 negative control: broken header cannot pass as parse-negative.
+    assert!(verify_parse_expectations(&pkg.join("src/broken_header.telos")).is_err());
+
+    // B4 + C1 + C2: Release mode & checked type + static constant expectation.
+    let types_static = verify_module_expectations(
+        &pkg,
+        ModulePath::from_components([ModuleComponent::from_identifier("types_static").unwrap()]),
+        &toolchain,
+        CompileMode::Release,
+    )
+    .expect("types_static");
+    assert!(!types_static.guest_started);
+    assert_eq!(types_static.compile_mode, CompileMode::Release);
+    assert!(types_static.passed(), "expected C1/C2 to pass: {:?}", types_static.results);
+
+    // D1-E2: Runtime execution with ExpectationObserver and whole-case stdout capture.
+    let runtime_ok = verify_runtime_expectations(&pkg_rt.join("src/runtime_ok.telos"), &toolchain).expect("runtime_ok");
+    assert!(runtime_ok.guest_started);
+    assert!(runtime_ok.passed, "expected runtime_ok to pass: {runtime_ok:?}");
+}

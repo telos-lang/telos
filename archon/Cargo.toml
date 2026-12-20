@@ -35,6 +35,8 @@ telos-compiler-artifact = { path = "../telos-compiler-artifact" }
 telos-toolchain-info = { path = "../telos-toolchain-info" }
 telos-cli = { path = "../telos-cli" }
 telos-observability = { path = "../telos-observability", optional = true }
+telos-ast = { path = "../telos-ast" }
+telos-doc = { path = "../telos-doc" }
 telos-doc-site = { path = "../telos-doc-site" }
 serde_json = { workspace = true }
 blake3 = { workspace = true }

@@ -241,3 +241,191 @@ pub fn verify_module_expectations(
         compile_mode: verified.compile_mode,
     })
 }
+
+/// Outcome of verifying a parse-negative module's `@expect.diagnostic` directives
+/// without entering semantic checking or starting a VM (`B3`).
+#[derive(Clone, Debug)]
+pub struct ParseExpectationOutcome {
+    pub passed: bool,
+    pub matched_codes: Vec<String>,
+    pub observed_codes: Vec<String>,
+    pub guest_started: bool,
+}
+
+/// Verifies a parse-negative module (`@!test`, valid header, broken body)
+/// against its `@expect.diagnostic` directives without starting a VM.
+pub fn verify_parse_expectations(source_path: &Path) -> Result<ParseExpectationOutcome, String> {
+    let text = std::fs::read_to_string(source_path).map_err(|error| error.to_string())?;
+    let parse = telos_ast::parser::parse(&text, 0);
+    if parse.program.preamble.metadata.is_empty() {
+        return Err(format!("missing valid @!test module header in {}", source_path.display()));
+    }
+    let header_end = parse.program.preamble.range.end;
+    if parse.errors.iter().any(|e| e.range.start < header_end) {
+        return Err(format!("malformed module header in {}: {:?}", source_path.display(), parse.errors));
+    }
+    let observed_codes: Vec<String> = parse.errors.iter().map(|e| e.kind.code().to_string()).collect();
+    let trivia = telos_ast::lexer::scan_comment_trivia(&text).map_err(|err| format!("{err:?}"))?;
+    let mut expected_codes = Vec::new();
+    for block in telos_doc::normalize::form_doc_blocks(&text, &trivia) {
+        let parsed_doc = telos_doc::parser::parse_documentation(&block);
+        for directive in parsed_doc.document.directives {
+            if let telos_doc::directive::DocDirectiveSyntax::Expect {
+                namespace: telos_doc::directive::ExpectationNamespace::Diagnostic,
+                payload,
+                ..
+            } = directive
+            {
+                let trimmed = payload.trim().trim_matches('"').to_string();
+                if !trimmed.is_empty() {
+                    expected_codes.push(trimmed);
+                }
+            }
+        }
+    }
+    if expected_codes.is_empty() {
+        return Err(format!("no @expect.diagnostic directive found in {}", source_path.display()));
+    }
+    let mut matched_codes = Vec::new();
+    let mut all_matched = true;
+    for expected in &expected_codes {
+        if observed_codes.iter().any(|code| code == expected || code.starts_with(expected)) {
+            matched_codes.push(expected.clone());
+        } else {
+            all_matched = false;
+        }
+    }
+    Ok(ParseExpectationOutcome {
+        passed: all_matched && !observed_codes.is_empty(),
+        matched_codes,
+        observed_codes,
+        guest_started: false,
+    })
+}
+
+/// Outcome of compiling and executing a module with runtime `@expect.*`
+/// observation sites (`D1`–`E2`).
+#[derive(Clone, Debug)]
+pub struct RuntimeExpectationOutcome {
+    pub passed: bool,
+    pub guest_started: bool,
+    pub stdout: String,
+    pub guest_error: Option<String>,
+    pub observer_errors: Vec<String>,
+}
+
+/// Compiles and executes an independent `.telos` module with `ExpectationObserver`
+/// attached, verifying `@expect.value` and capturing guest stdout/errors (`D1`–`E2`).
+pub fn verify_runtime_expectations(
+    source_path: &Path,
+    toolchain: &Toolchain,
+) -> Result<RuntimeExpectationOutcome, String> {
+    use telos_core::modules::compile::{EntrySelection, ProgramCompilationOptions};
+    use telos_core::vm::expectation_observer::{ExpectationObserver, RegisteredObservationSite, RuntimeExpectationOracle};
+    use telos_semantic::expectations::{
+        attach_module_expectations, evaluate_semantic_expectations, parse_expect_value_pattern,
+        ExpectationOutcomeStatus, ExpectationTargetKind,
+    };
+
+    let mut options = ProgramCompilationOptions::default();
+    options.observe_expectations = true;
+    let program = toolchain
+        .universe
+        .compile_user_entry_with_options(EntrySelection::Module(source_path.to_path_buf()), &options)
+        .map_err(|err| format!("compile failed: {err:?}"))?;
+
+    let snapshot = program
+        .semantic_snapshot
+        .as_ref()
+        .ok_or_else(|| "compiled program has no semantic snapshot".to_string())?;
+    let attached = attach_module_expectations(snapshot, &program.entry).map_err(|err| err.message.to_string())?;
+    let sem_results = evaluate_semantic_expectations(snapshot, &attached);
+    let sem_ok = sem_results
+        .iter()
+        .all(|r| r.status != ExpectationOutcomeStatus::Fail);
+    if !sem_ok {
+        return Ok(RuntimeExpectationOutcome {
+            passed: false,
+            guest_started: false,
+            stdout: String::new(),
+            guest_error: Some(format!("semantic expectations failed: {sem_results:?}")),
+            observer_errors: Vec::new(),
+        });
+    }
+
+    let mut by_range: std::collections::BTreeMap<telos_common::range::SourceRange, Vec<RuntimeExpectationOracle>> = std::collections::BTreeMap::new();
+    let mut expected_stdout: Option<String> = None;
+    let mut expected_error: Option<String> = None;
+    for exp in &attached {
+        match &exp.namespace {
+            telos_doc::directive::ExpectationNamespace::Value => {
+                let range = match &exp.target {
+                    ExpectationTargetKind::Initializer { range, .. }
+                    | ExpectationTargetKind::Expression { range, .. } => telos_common::range::SourceRange::new(range.start, range.end),
+                    ExpectationTargetKind::Module | ExpectationTargetKind::Declaration { .. } => {
+                        telos_common::range::SourceRange::new(exp.directive_range.start, exp.directive_range.end)
+                    }
+                };
+                let pattern = parse_expect_value_pattern(&exp.payload)?;
+                by_range.entry(range).or_default().push(RuntimeExpectationOracle::Value { pattern, tolerance: None });
+            }
+            telos_doc::directive::ExpectationNamespace::Stdout => {
+                expected_stdout = Some(exp.payload.trim().trim_matches('"').to_string());
+            }
+            telos_doc::directive::ExpectationNamespace::Error => {
+                expected_error = Some(exp.payload.trim().trim_matches('"').to_string());
+            }
+            _ => {}
+        }
+    }
+
+    let mut observer = ExpectationObserver::new();
+    for (idx, (range, oracles)) in by_range.into_iter().enumerate() {
+        observer.register_site(RegisteredObservationSite {
+            site_id: u32::try_from(idx).map_err(|_| "site_id overflow".to_string())?,
+            range,
+            oracles,
+        });
+    }
+
+    struct BufferOutput(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+    impl telos_core::vm::RuntimeOutput for BufferOutput {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<()> {
+            self.0.lock().expect("output lock").extend_from_slice(bytes);
+            Ok(())
+        }
+    }
+
+    let captured_buf = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let mut vm = toolchain.universe.new_vm().map_err(|err| format!("VM init failed: {err:?}"))?;
+    vm.set_output(Box::new(BufferOutput(std::sync::Arc::clone(&captured_buf))));
+    vm.expectation_observer = Some(observer);
+    let run_result = vm.run_compiled(&program);
+    let stdout = String::from_utf8_lossy(&captured_buf.lock().expect("output lock")).into_owned();
+    let observer = vm
+        .expectation_observer
+        .take()
+        .ok_or_else(|| "expectation observer missing after run_compiled".to_string())?;
+    let observer_errors: Vec<String> = match observer.verify_all_non_vacuous() {
+        Ok(()) => Vec::new(),
+        Err(errs) => errs.into_iter().map(|e| format!("{e:?}")).collect(),
+    };
+    let guest_error = run_result.err().map(|e| format!("{e:?}"));
+
+    let stdout_ok = expected_stdout.as_ref().is_none_or(|exp| stdout.contains(exp));
+    let error_ok = match (&expected_error, &guest_error) {
+        (Some(exp), Some(actual)) => actual.contains(exp),
+        (Some(_), None) => false,
+        (None, Some(_)) => false,
+        (None, None) => true,
+    };
+    let passed = observer_errors.is_empty() && stdout_ok && error_ok;
+
+    Ok(RuntimeExpectationOutcome {
+        passed,
+        guest_started: true,
+        stdout,
+        guest_error,
+        observer_errors,
+    })
+}
