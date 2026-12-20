@@ -1,0 +1,47 @@
+//! Solver-local inference constraints and outcomes.
+
+from ..identity import (
+  DeclarationId,
+  InferVariableId,
+  SemanticTypeId,
+)
+from ..query import AnalysisBlock
+from ..proof import SemanticProofId
+from ..conformance import TraitRequirementRef
+from .term import SolverTerm
+
+export data InferenceConstraint {
+  Equal(_ left: SolverTerm, _ right: SolverTerm)
+  Subtype(_ lower: SolverTerm, _ upper: SolverTerm)
+  Conforms(_ subject: SolverTerm, _ requirement: TraitRequirementRef)
+}
+
+export data InferenceError {
+  OccursCheck(_ variable: InferVariableId)
+  Conflict(_ message: String)
+  Underconstrained(_ variable: InferVariableId)
+  UnsatisfiedConformance(_ traitDeclaration: DeclarationId)
+  Blocked(_ reason: AnalysisBlock)
+}
+
+export data SolvedVariable(
+  _ variable: InferVariableId,
+  _ ty: SemanticTypeId,
+)
+
+export data InferenceOutcome {
+  Solved(
+    _ bindings: List<SolvedVariable>,
+    _ proofs: List<SemanticProofId>,
+  )
+  Failed(_ error: InferenceError)
+}
+
+export data GenericCallInstantiation {
+  Instantiated(
+    _ typeArguments: List<SemanticTypeId>,
+    _ resultType: SemanticTypeId,
+    _ proofs: List<SemanticProofId>,
+  )
+  Failed(_ error: InferenceError)
+}

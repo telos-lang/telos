@@ -1,0 +1,70 @@
+//! Solver-local inference terms and variable state.
+//!
+//! `InferVariableId` and `SolverTerm` are strictly local to the inference
+//! solver (`ADR-R4`) and must never be interned into `TypeStore`.
+
+from ..identity import (
+  DeclarationId,
+  InferVariableId,
+  SemanticTypeId,
+)
+from ..types.type import SemanticType
+from ..types.store import TypeStore
+
+/// Solver-local term representation supporting unification and bounds.
+export data SolverTerm {
+  Var(_ id: InferVariableId)
+  Concrete(_ ty: SemanticTypeId)
+  Nominal(_ declaration: DeclarationId, _ arguments: List<SolverTerm>)
+  Tuple(_ elements: List<SolverTerm>)
+  Callable(_ parameters: List<SolverTerm>, _ result: SolverTerm)
+}
+
+/// Converts a canonical `SemanticTypeId` (with an optional parameter->var map)
+/// into a `SolverTerm`.
+export fn solverTermFromSemanticType(
+  _ store: TypeStore,
+  _ ty: SemanticTypeId,
+  _ paramBindings: List<(Int, InferVariableId)>,
+) -> SolverTerm {
+  match store.get(ty) {
+    SemanticType::Parameter(paramId) => {
+      for entry in paramBindings {
+        if entry.0 == paramId.raw {
+          return SolverTerm::Var(entry.1)
+        }
+      }
+      SolverTerm::Concrete(ty)
+    }
+    SemanticType::Nominal(decl, args) => {
+      let termArgs = List<SolverTerm>()
+      for arg in args {
+        termArgs.append(solverTermFromSemanticType(store, arg, paramBindings))
+      }
+      SolverTerm::Nominal(decl, termArgs)
+    }
+    SemanticType::Tuple(shape) => {
+      if shape.elements.any(where: |e| e.label.isSome) {
+        return SolverTerm::Concrete(ty)
+      }
+      let elems = List<SolverTerm>()
+      for elem in shape.elements {
+        elems.append(
+          solverTermFromSemanticType(store, elem.elementType, paramBindings),
+        )
+      }
+      SolverTerm::Tuple(elems)
+    }
+    SemanticType::Callable(shape) => {
+      let params = List<SolverTerm>()
+      for p in shape.parameters {
+        params.append(
+          solverTermFromSemanticType(store, p.parameterType, paramBindings),
+        )
+      }
+      let res = solverTermFromSemanticType(store, shape.resultType, paramBindings)
+      SolverTerm::Callable(params, res)
+    }
+    _ => SolverTerm::Concrete(ty)
+  }
+}

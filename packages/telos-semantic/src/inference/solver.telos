@@ -1,0 +1,501 @@
+//! Deterministic proper-type constraint solver and generic call instantiation.
+
+from ..identity import (
+  InferVariableId,
+  SemanticTypeId,
+  TypeParameterId,
+)
+from ..types.type import SemanticType
+from ..types.store import TypeStore
+from ..types.relation import Relation
+from ..constraint.environment import ConstraintEnvironment
+from ..conformance import (
+  SemanticConformanceDerivation,
+  TraitRequirementRef,
+)
+from ..proof import SemanticProofId
+from ..session import SemanticSession
+from .term import (
+  SolverTerm,
+  solverTermFromSemanticType(_, _, _),
+)
+from .constraint import (
+  GenericCallInstantiation,
+  InferenceConstraint,
+  InferenceError,
+  InferenceOutcome,
+  SolvedVariable,
+)
+
+data BoundEntry(
+  _ variable: InferVariableId,
+  _ bound: SemanticTypeId,
+)
+
+/// Solver-local proper-type inference engine.
+export class InferenceSolver {
+  _store: TypeStore
+  mut _nextVar: Int
+  _subst: IndexedDict<Int, SolverTerm>
+  _lowerBounds: List<BoundEntry>
+  _upperBounds: List<BoundEntry>
+  _conformanceObligations: List<(SolverTerm, TraitRequirementRef)>
+  _subtypeObligations: List<(SolverTerm, SolverTerm)>
+
+  init Self(_ store: TypeStore) {
+    _store = store
+    _nextVar = 0
+    _subst = IndexedDict<Int, SolverTerm>()
+    _lowerBounds = List<BoundEntry>()
+    _upperBounds = List<BoundEntry>()
+    _conformanceObligations = List<(SolverTerm, TraitRequirementRef)>()
+    _subtypeObligations = List<(SolverTerm, SolverTerm)>()
+  }
+
+  freshVar -> InferVariableId {
+    let id = InferVariableId(_nextVar)
+    _nextVar = _nextVar + 1
+    id
+  }
+
+  resolve(_ term: SolverTerm) -> SolverTerm {
+    match term {
+      SolverTerm::Var(id) => {
+        match _subst.get(id.raw) {
+          Some(next) => self.resolve(next)
+          None => term
+        }
+      }
+      _ => term
+    }
+  }
+
+  occursIn(_ varId: InferVariableId, _ term: SolverTerm) -> Bool {
+    match self.resolve(term) {
+      SolverTerm::Var(other) => other.raw == varId.raw
+      SolverTerm::Concrete(_) => false
+      SolverTerm::Nominal(_, args) =>
+        args.any(where: |arg| self.occursIn(varId, arg))
+      SolverTerm::Tuple(elems) =>
+        elems.any(where: |elem| self.occursIn(varId, elem))
+      SolverTerm::Callable(params, res) =>
+        params.any(where: |p| self.occursIn(varId, p)) or
+        self.occursIn(varId, res)
+    }
+  }
+
+  unify(_ left: SolverTerm, _ right: SolverTerm) -> Option<InferenceError> {
+    let l = self.resolve(left)
+    let r = self.resolve(right)
+    match (l, r) {
+      (SolverTerm::Var(lv), SolverTerm::Var(rv)) => {
+        if lv.raw != rv.raw {
+          _subst.insert(SolverTerm::Var(rv), for: lv.raw)
+        }
+        None
+      }
+      (SolverTerm::Var(lv), other) => {
+        if self.occursIn(lv, other) {
+          return Some(InferenceError::OccursCheck(lv))
+        }
+        _subst.insert(other, for: lv.raw)
+        None
+      }
+      (other, SolverTerm::Var(rv)) => {
+        if self.occursIn(rv, other) {
+          return Some(InferenceError::OccursCheck(rv))
+        }
+        _subst.insert(other, for: rv.raw)
+        None
+      }
+      (SolverTerm::Concrete(lt), SolverTerm::Concrete(rt)) => {
+        if _store.same(lt, rt) {
+          None
+        } else {
+          Some(InferenceError::Conflict("concrete type mismatch"))
+        }
+      }
+      (SolverTerm::Nominal(ld, la), SolverTerm::Nominal(rd, ra)) => {
+        if ld.raw != rd.raw or la.size != ra.size {
+          return Some(InferenceError::Conflict("nominal type mismatch"))
+        }
+        for larg in la, rarg in ra {
+          match self.unify(larg, rarg) {
+            Some(err) => return Some(err)
+            None => {}
+          }
+        }
+        None
+      }
+      (SolverTerm::Nominal(ld, la), SolverTerm::Concrete(ct)) |
+      (SolverTerm::Concrete(ct), SolverTerm::Nominal(ld, la)) => {
+        match _store.get(ct) {
+          SemanticType::Nominal(cd, ca) => {
+            if ld.raw != cd.raw or la.size != ca.size {
+              return Some(InferenceError::Conflict("nominal type mismatch"))
+            }
+            for larg in la, carg in ca {
+              match self.unify(larg, SolverTerm::Concrete(carg)) {
+                Some(err) => return Some(err)
+                None => {}
+              }
+            }
+            None
+          }
+          _ => Some(InferenceError::Conflict("nominal vs non-nominal"))
+        }
+      }
+      (SolverTerm::Tuple(le), SolverTerm::Tuple(re)) => {
+        if le.size != re.size {
+          return Some(InferenceError::Conflict("tuple arity mismatch"))
+        }
+        for litem in le, ritem in re {
+          match self.unify(litem, ritem) {
+            Some(err) => return Some(err)
+            None => {}
+          }
+        }
+        None
+      }
+      (SolverTerm::Tuple(le), SolverTerm::Concrete(ct)) |
+      (SolverTerm::Concrete(ct), SolverTerm::Tuple(le)) => {
+        match _store.get(ct) {
+          SemanticType::Tuple(shape) => {
+            if le.size != shape.elements.size {
+              return Some(InferenceError::Conflict("tuple arity mismatch"))
+            }
+            for litem in le, relem in shape.elements {
+              match self.unify(litem, SolverTerm::Concrete(relem.elementType)) {
+                Some(err) => return Some(err)
+                None => {}
+              }
+            }
+            None
+          }
+          _ => Some(InferenceError::Conflict("tuple vs non-tuple"))
+        }
+      }
+      (SolverTerm::Callable(lp, lr), SolverTerm::Callable(rp, rr)) => {
+        if lp.size != rp.size {
+          return Some(InferenceError::Conflict("callable arity mismatch"))
+        }
+        for lparam in lp, rparam in rp {
+          match self.unify(lparam, rparam) {
+            Some(err) => return Some(err)
+            None => {}
+          }
+        }
+        self.unify(lr, rr)
+      }
+      _ => Some(InferenceError::Conflict("incompatible type shapes"))
+    }
+  }
+
+  materialize(_ term: SolverTerm) -> Option<SemanticTypeId> {
+    match self.resolve(term) {
+      SolverTerm::Var(_) => None
+      SolverTerm::Concrete(ty) => Some(ty)
+      SolverTerm::Nominal(decl, args) => {
+        let materializedArgs = List<SemanticTypeId>()
+        for arg in args {
+          match self.materialize(arg) {
+            Some(t) => materializedArgs.append(t)
+            None => return None
+          }
+        }
+        Some(_store.nominal(decl, materializedArgs))
+      }
+      SolverTerm::Tuple(elems) => {
+        let materializedElems = List<SemanticTypeId>()
+        for elem in elems {
+          match self.materialize(elem) {
+            Some(t) => materializedElems.append(t)
+            None => return None
+          }
+        }
+        Some(_store.tuple(materializedElems))
+      }
+      SolverTerm::Callable(params, res) => {
+        let paramTypes = List<SemanticTypeId>()
+        for p in params {
+          match self.materialize(p) {
+            Some(t) => paramTypes.append(t)
+            None => return None
+          }
+        }
+        match self.materialize(res) {
+          Some(rt) => Some(_store.callable(paramTypes, rt))
+          None => None
+        }
+      }
+    }
+  }
+
+  applySubtypeConstraint(
+    _ lower: SolverTerm,
+    _ upper: SolverTerm,
+  ) -> Option<InferenceError> {
+    let l = self.resolve(lower)
+    let u = self.resolve(upper)
+    match (l, u) {
+      (SolverTerm::Var(lv), SolverTerm::Concrete(ut)) => {
+        _upperBounds.append(BoundEntry(lv, ut))
+        None
+      }
+      (SolverTerm::Concrete(lt), SolverTerm::Var(rv)) => {
+        _lowerBounds.append(BoundEntry(rv, lt))
+        None
+      }
+      (SolverTerm::Var(_), _) | (_, SolverTerm::Var(_)) => {
+        _subtypeObligations.append((l, u))
+        None
+      }
+      (SolverTerm::Nominal(ld, la), SolverTerm::Nominal(rd, ra)) => {
+        if ld.raw == rd.raw and la.size == ra.size {
+          for larg in la, rarg in ra {
+            match self.unify(larg, rarg) {
+              Some(err) => return Some(err)
+              None => {}
+            }
+          }
+          None
+        } else {
+          _subtypeObligations.append((l, u))
+          None
+        }
+      }
+      (SolverTerm::Nominal(ld, la), SolverTerm::Concrete(ct)) => {
+        match _store.get(ct) {
+          SemanticType::Nominal(cd, ca) => {
+            if ld.raw == cd.raw and la.size == ca.size {
+              for larg in la, carg in ca {
+                match self.unify(larg, SolverTerm::Concrete(carg)) {
+                  Some(err) => return Some(err)
+                  None => {}
+                }
+              }
+              return None
+            }
+          }
+          _ => {}
+        }
+        _subtypeObligations.append((l, u))
+        None
+      }
+      (SolverTerm::Concrete(ct), SolverTerm::Nominal(rd, ra)) => {
+        match _store.get(ct) {
+          SemanticType::Nominal(cd, ca) => {
+            if cd.raw == rd.raw and ca.size == ra.size {
+              for carg in ca, rarg in ra {
+                match self.unify(SolverTerm::Concrete(carg), rarg) {
+                  Some(err) => return Some(err)
+                  None => {}
+                }
+              }
+              return None
+            }
+          }
+          _ => {}
+        }
+        _subtypeObligations.append((l, u))
+        None
+      }
+      (SolverTerm::Tuple(le), SolverTerm::Tuple(re)) => {
+        if le.size != re.size {
+          return Some(InferenceError::Conflict("tuple arity mismatch"))
+        }
+        for litem in le, ritem in re {
+          match self.applySubtypeConstraint(litem, ritem) {
+            Some(err) => return Some(err)
+            None => {}
+          }
+        }
+        None
+      }
+      _ => {
+        _subtypeObligations.append((l, u))
+        None
+      }
+    }
+  }
+
+  solve(
+    _ session: SemanticSession,
+    _ environment: ConstraintEnvironment,
+    _ constraints: List<InferenceConstraint>,
+  ) -> InferenceOutcome {
+    for constraint in constraints {
+      match constraint {
+        InferenceConstraint::Equal(left, right) => {
+          match self.unify(left, right) {
+            Some(err) => return InferenceOutcome::Failed(err)
+            None => {}
+          }
+        }
+        InferenceConstraint::Subtype(lower, upper) => {
+          match self.applySubtypeConstraint(lower, upper) {
+            Some(err) => return InferenceOutcome::Failed(err)
+            None => {}
+          }
+        }
+        InferenceConstraint::Conforms(subject, req) => {
+          _conformanceObligations.append((subject, req))
+        }
+      }
+    }
+
+    // Commit lower/upper bounds for remaining unbound variables.
+    let mut idx = 0
+    while idx < _nextVar {
+      let varId = InferVariableId(idx)
+      match self.resolve(SolverTerm::Var(varId)) {
+        SolverTerm::Var(_) => {
+          let mut chosen: Option<SemanticTypeId> = None
+          for lb in _lowerBounds {
+            if lb.variable.raw == varId.raw and chosen.isNone {
+              chosen = Some(lb.bound)
+            }
+          }
+          if chosen.isNone {
+            for ub in _upperBounds {
+              if ub.variable.raw == varId.raw and chosen.isNone {
+                chosen = Some(ub.bound)
+              }
+            }
+          }
+          match chosen {
+            Some(ty) => _subst.insert(SolverTerm::Concrete(ty), for: varId.raw)
+            None => return InferenceOutcome::Failed(InferenceError::Underconstrained(varId))
+          }
+        }
+        _ => {}
+      }
+      idx = idx + 1
+    }
+
+    // Materialize all bindings into canonical TypeStore.
+    let bindings = List<SolvedVariable>()
+    let mut v = 0
+    while v < _nextVar {
+      let varId = InferVariableId(v)
+      match self.materialize(SolverTerm::Var(varId)) {
+        Some(ty) => bindings.append(SolvedVariable(varId, ty))
+        None => return InferenceOutcome::Failed(InferenceError::Underconstrained(varId))
+      }
+      v = v + 1
+    }
+
+    // Verify all subtype obligations through the semantic kernel.
+    for ob in _subtypeObligations {
+      let lowerTy = match self.materialize(ob.0) {
+        Some(t) => t
+        None => return InferenceOutcome::Failed(InferenceError::Conflict("unsolved subtype lower"))
+      }
+      let upperTy = match self.materialize(ob.1) {
+        Some(t) => t
+        None => return InferenceOutcome::Failed(InferenceError::Conflict("unsolved subtype upper"))
+      }
+      match session.subtypeInEnvironment(environment, lowerTy, upperTy) {
+        Relation::Proven => {}
+        Relation::Refuted =>
+          return InferenceOutcome::Failed(InferenceError::Conflict("subtype obligation refuted"))
+        Relation::Blocked(_) =>
+          return InferenceOutcome::Failed(InferenceError::Conflict("subtype obligation blocked"))
+      }
+    }
+
+    // Verify all conformance obligations through the semantic kernel.
+    let proofs = List<SemanticProofId>()
+    for ob in _conformanceObligations {
+      let subjTy = match self.materialize(ob.0) {
+        Some(t) => t
+        None => return InferenceOutcome::Failed(InferenceError::Conflict("unsolved conformance subject"))
+      }
+      match session.deriveConformance(environment, subjTy, ob.1) {
+        SemanticConformanceDerivation::Proven(proof) => proofs.append(proof)
+        SemanticConformanceDerivation::Blocked(reason) =>
+          return InferenceOutcome::Failed(InferenceError::Blocked(reason))
+        _ =>
+          return InferenceOutcome::Failed(
+            InferenceError::UnsatisfiedConformance(ob.1.declaration),
+          )
+      }
+    }
+
+    InferenceOutcome::Solved(bindings, proofs)
+  }
+}
+
+/// Instantiates a generic callable against argument types and optional
+/// expected result type, solving and verifying every `where` conformance.
+export fn instantiateGenericCall(
+  _ store: TypeStore,
+  _ session: SemanticSession,
+  _ environment: ConstraintEnvironment,
+  _ typeParameters: List<TypeParameterId>,
+  _ parameterTypes: List<SemanticTypeId>,
+  _ resultType: SemanticTypeId,
+  _ whereConformances: List<(SemanticTypeId, TraitRequirementRef)>,
+  _ argumentTypes: List<SemanticTypeId>,
+  _ expectedResult: Option<SemanticTypeId>,
+) -> GenericCallInstantiation {
+  if parameterTypes.size != argumentTypes.size {
+    return GenericCallInstantiation::Failed(
+      InferenceError::Conflict("call arity mismatch"),
+    )
+  }
+
+  let solver = InferenceSolver(store)
+  let paramBindings = List<(Int, InferVariableId)>()
+  let vars = List<InferVariableId>()
+  for tp in typeParameters {
+    let v = solver.freshVar
+    paramBindings.append((tp.raw, v))
+    vars.append(v)
+  }
+
+  let constraints = List<InferenceConstraint>()
+  for paramTy in parameterTypes, argTy in argumentTypes {
+    let paramTerm = solverTermFromSemanticType(store, paramTy, paramBindings)
+    constraints.append(
+      InferenceConstraint::Subtype(SolverTerm::Concrete(argTy), paramTerm),
+    )
+  }
+
+  let resTerm = solverTermFromSemanticType(store, resultType, paramBindings)
+  match expectedResult {
+    Some(expected) => {
+      constraints.append(
+        InferenceConstraint::Subtype(resTerm, SolverTerm::Concrete(expected)),
+      )
+    }
+    None => {}
+  }
+
+  for wc in whereConformances {
+    let subjTerm = solverTermFromSemanticType(store, wc.0, paramBindings)
+    constraints.append(InferenceConstraint::Conforms(subjTerm, wc.1))
+  }
+
+  match solver.solve(session, environment, constraints) {
+    InferenceOutcome::Failed(err) => GenericCallInstantiation::Failed(err)
+    InferenceOutcome::Solved(bindings, proofs) => {
+      let typeArgs = List<SemanticTypeId>()
+      for v in vars {
+        for b in bindings {
+          if b.variable.raw == v.raw {
+            typeArgs.append(b.ty)
+          }
+        }
+      }
+      match solver.materialize(resTerm) {
+        Some(matRes) =>
+          GenericCallInstantiation::Instantiated(typeArgs, matRes, proofs)
+        None =>
+          GenericCallInstantiation::Failed(
+            InferenceError::Conflict("unsolved result type"),
+          )
+      }
+    }
+  }
+}

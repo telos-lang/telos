@@ -18,6 +18,7 @@ expose .signature
 expose .constraint
 expose .conformance
 expose .proof
+expose .inference
 expose .workspace_authority
 expose .session
 

@@ -1,0 +1,214 @@
+from testkit import Suite
+from telos_parser import SourceDocument
+from telos_semantic.inference import (
+  GenericCallInstantiation,
+  InferenceConstraint,
+  InferenceError,
+  InferenceOutcome,
+  InferenceSolver,
+  SolverTerm,
+  instantiateGenericCall(_, _, _, _, _, _, _, _, _),
+)
+from telos_semantic.conformance import TraitRequirementRef
+from telos_semantic import (
+  CoreDeclarationAuthority,
+  ModuleId,
+  PackageId,
+  PackageInput,
+  SemanticConfig,
+  SemanticModuleKind,
+  SemanticModulePath,
+  SemanticTypeId,
+  TypeParameterId,
+  TypeStore,
+  WorkspaceAuthority,
+  WorkspacePackageInput,
+  WorkspacePackageKind,
+  analyzeSession(_, _, _, _),
+  indexWorkspace(_),
+  parseModuleInput(_, _, _, _),
+)
+
+let suite = Suite("telos-semantic.inference")
+
+suite.case("instantiates generic identity call without leaking InferVariableId") || {
+  let input = parseModuleInput(
+    ModuleId(8010),
+    SemanticModuleKind::Package,
+    SemanticModulePath(["main"]),
+    SourceDocument("class Atom\n"),
+  )
+  let workspace = indexWorkspace([
+    WorkspacePackageInput(
+      PackageInput(PackageId(801), "infer", [input]),
+      "infer",
+      WorkspacePackageKind::Package,
+      [],
+    ),
+  ])
+  let store = TypeStore()
+  let session = analyzeSession(
+    workspace,
+    WorkspaceAuthority([], CoreDeclarationAuthority([]), []),
+    store,
+    SemanticConfig(512, 512),
+  )
+  let atomId = workspace.allDeclarations.at(0).id
+  let atomType = store.nominal(atomId, [])
+  let paramT = TypeParameterId(1)
+  let paramTType = store.parameter(paramT)
+  let env = session.constraintEnvironment(atomId)
+
+  let beforeTypes = store.metrics.nodeCount
+  match instantiateGenericCall(
+    store,
+    session,
+    env,
+    [paramT],
+    [paramTType],
+    paramTType,
+    [],
+    [atomType],
+    Option<SemanticTypeId>::None,
+  ) {
+    GenericCallInstantiation::Instantiated(typeArgs, resultType, _) => {
+      if typeArgs.size != 1 or not store.same(typeArgs.at(0), atomType) {
+        throw Error("expected T -> Atom")
+      }
+      if not store.same(resultType, atomType) {
+        throw Error("expected result type Atom")
+      }
+    }
+    GenericCallInstantiation::Failed(_) => {
+      throw Error("identity(Atom) instantiation must succeed")
+    }
+  }
+  if store.metrics.nodeCount != beforeTypes {
+    throw Error("solver must not leak transient inference variables into TypeStore")
+  }
+}
+
+suite.case("instantiates generic call and verifies where conformance") || {
+  let input = parseModuleInput(
+    ModuleId(8020),
+    SemanticModuleKind::Package,
+    SemanticModulePath(["main"]),
+    SourceDocument(
+      "trait Parseable {}\n" +
+      "class Atom\n" +
+      "class Other\n" +
+      "impl Parseable for Atom {}\n",
+    ),
+  )
+  let workspace = indexWorkspace([
+    WorkspacePackageInput(
+      PackageInput(PackageId(802), "infer_where", [input]),
+      "infer_where",
+      WorkspacePackageKind::Package,
+      [],
+    ),
+  ])
+  let store = TypeStore()
+  let session = analyzeSession(
+    workspace,
+    WorkspaceAuthority([], CoreDeclarationAuthority([]), []),
+    store,
+    SemanticConfig(512, 512),
+  )
+  let parseableId = workspace.allDeclarations.at(0).id
+  let atomId = workspace.allDeclarations.at(1).id
+  let otherId = workspace.allDeclarations.at(2).id
+  let atomType = store.nominal(atomId, [])
+  let otherType = store.nominal(otherId, [])
+  let paramT = TypeParameterId(1)
+  let paramTType = store.parameter(paramT)
+  let env = session.constraintEnvironment(atomId)
+  let req = TraitRequirementRef(parseableId, [])
+
+  match instantiateGenericCall(
+    store,
+    session,
+    env,
+    [paramT],
+    [paramTType],
+    paramTType,
+    [(paramTType, req)],
+    [atomType],
+    Option<SemanticTypeId>::None,
+  ) {
+    GenericCallInstantiation::Instantiated(_, _, proofs) => {
+      if proofs.size != 1 {
+        throw Error("expected 1 verified conformance proof")
+      }
+    }
+    GenericCallInstantiation::Failed(_) => {
+      throw Error("parse(Atom) with Atom |= Parseable must succeed")
+    }
+  }
+
+  match instantiateGenericCall(
+    store,
+    session,
+    env,
+    [paramT],
+    [paramTType],
+    paramTType,
+    [(paramTType, req)],
+    [otherType],
+    Option<SemanticTypeId>::None,
+  ) {
+    GenericCallInstantiation::Failed(InferenceError::UnsatisfiedConformance(_)) => {}
+    _ => { throw Error("parse(Other) must fail with UnsatisfiedConformance") }
+  }
+}
+
+suite.case("detects occurs check and concrete type conflicts") || {
+  let input = parseModuleInput(
+    ModuleId(8030),
+    SemanticModuleKind::Package,
+    SemanticModulePath(["main"]),
+    SourceDocument("class Box<T>\nclass A\nclass B\n"),
+  )
+  let workspace = indexWorkspace([
+    WorkspacePackageInput(
+      PackageInput(PackageId(803), "occurs", [input]),
+      "occurs",
+      WorkspacePackageKind::Package,
+      [],
+    ),
+  ])
+  let store = TypeStore()
+  let session = analyzeSession(
+    workspace,
+    WorkspaceAuthority([], CoreDeclarationAuthority([]), []),
+    store,
+    SemanticConfig(512, 512),
+  )
+  let boxId = workspace.allDeclarations.at(0).id
+  let aId = workspace.allDeclarations.at(1).id
+  let bId = workspace.allDeclarations.at(2).id
+  let env = session.constraintEnvironment(boxId)
+
+  let solver = InferenceSolver(store)
+  let v = solver.freshVar
+  let recursive = SolverTerm::Nominal(boxId, [SolverTerm::Var(v)])
+  match solver.solve(session, env, [InferenceConstraint::Equal(SolverTerm::Var(v), recursive)]) {
+    InferenceOutcome::Failed(InferenceError::OccursCheck(_)) => {}
+    _ => { throw Error("expected OccursCheck failure for T = Box<T>") }
+  }
+
+  let solver2 = InferenceSolver(store)
+  match solver2.solve(
+    session,
+    env,
+    [InferenceConstraint::Equal(
+      SolverTerm::Concrete(store.nominal(aId, [])),
+      SolverTerm::Concrete(store.nominal(bId, [])),
+    )],
+  ) {
+    InferenceOutcome::Failed(InferenceError::Conflict(_)) => {}
+    _ => { throw Error("expected Conflict for A = B") }
+  }
+}
+
+export suite
