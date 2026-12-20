@@ -413,8 +413,18 @@ impl Backend {
     /// Serves canonical Universe source text to an editor content
     /// provider without mutating or refreshing semantic state.
     pub async fn source_text(&self, params: SourceTextParams) -> Result<Option<String>> {
-        if let Some(text) = virtual_source_text(&params.uri) {
-            return Ok(Some(text));
+        match virtual_source_text(&params.uri) {
+            Ok(Some(text)) => return Ok(Some(text)),
+            Ok(None) => {}
+            Err(error) => {
+                self.client
+                    .log_message(
+                        MessageType::WARNING,
+                        format!("failed to load virtual source text for `{}`: {error}", params.uri),
+                    )
+                    .await;
+                return Ok(None);
+            }
         }
 
         if let Some(document) = self.documents.snapshot(&params.uri) {
@@ -1830,12 +1840,13 @@ impl Backend {
     }
 }
 
-fn virtual_source_text(uri: &Url) -> Option<String> {
-    let module = builtin_module_from_uri(uri)?;
+fn virtual_source_text(uri: &Url) -> std::result::Result<Option<String>, telos_modules::ModuleLoadError> {
+    let Some(module) = builtin_module_from_uri(uri) else {
+        return Ok(None);
+    };
     telos_modules::UniverseSourceProvider::new()
         .source_text(&module)
-        .ok()
-        .map(|text| text.to_string())
+        .map(|text| Some(text.to_string()))
 }
 
 #[cfg(test)]
@@ -1868,8 +1879,23 @@ mod tests {
     #[test]
     fn virtual_source_text_serves_canonical_builtin_module() {
         let uri = Url::parse("telos://universe/object").unwrap();
-        let text = super::virtual_source_text(&uri).expect("canonical builtin source must be available");
+        let text = super::virtual_source_text(&uri)
+            .expect("canonical builtin source load must succeed")
+            .expect("canonical builtin source must be available");
         assert!(!text.is_empty());
+    }
+
+    #[test]
+    fn virtual_source_text_reports_missing_builtin_module_error() {
+        let uri = Url::parse("telos://universe/object/object").unwrap();
+        let err = super::virtual_source_text(&uri).expect_err("missing builtin module must return an error instead of None");
+        assert!(err.to_string().contains("object"), "unexpected error: {err}");
+    }
+
+    #[test]
+    fn virtual_source_text_ignores_non_virtual_uri() {
+        let uri = Url::parse("file:///workspace/main.telos").unwrap();
+        assert!(matches!(super::virtual_source_text(&uri), Ok(None)));
     }
 
     #[tokio::test]
