@@ -1,7 +1,7 @@
 from testkit import Suite
 from telos_semantic import (
   FrozenList,
-  compareStringBytes,
+  compareStringBytes(_, _),
   DeclarationId,
   SemanticType,
   SemanticTypeId,

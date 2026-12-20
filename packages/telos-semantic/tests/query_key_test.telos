@@ -1,7 +1,7 @@
 from testkit import Suite
 from telos_semantic.identity import SemanticTypeId
-from telos_semantic.constraint.environment import ConstraintEnvironmentId
-from telos_semantic.query.key import QueryKey, RelationKind
+from telos_semantic.constraint import ConstraintEnvironmentId
+from telos_semantic.query import QueryKey, RelationKind
 
 let suite = Suite("telos-semantic.query-key")
 

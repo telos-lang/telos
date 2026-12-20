@@ -30,6 +30,7 @@ from .relation import RelationBlock, Relation, RelationBudget, RelationAuthority
 from .proof import (
   RelationProofId,
   RelationJudgment,
+  RelationProofPremiseRole,
   RelationProofRule,
   RelationProofNode,
   RelationProofStore,
@@ -105,6 +106,7 @@ export (
   equivalent(_, _, _, _),
   RelationProofId,
   RelationJudgment,
+  RelationProofPremiseRole,
   RelationProofRule,
   RelationProofNode,
   RelationProofStore,

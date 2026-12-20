@@ -10,6 +10,9 @@ from .environment import (
   ConstraintAssumption,
   ConstraintEnvironment,
   declarationConstraintEnvironment(_, _, _),
+  extendConstraintEnvironment(_, _, _, _),
+  subtypeAssumption(_, _, _),
+  equivalentAssumption(_, _, _),
 )
 
 export (
@@ -20,4 +23,7 @@ export (
   ConstraintAssumption,
   ConstraintEnvironment,
   declarationConstraintEnvironment(_, _, _),
+  extendConstraintEnvironment(_, _, _, _),
+  subtypeAssumption(_, _, _),
+  equivalentAssumption(_, _, _),
 )
