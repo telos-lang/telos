@@ -5873,3 +5873,59 @@ System.print(pick(None, 1))
         "unexpected unwritten-path error: {unwritten_err:?}"
     );
 }
+
+#[test]
+fn stable_tuple_loop_binding_survives_backedge_and_rejects_wrong_receiver() {
+    use super::modules_package_chain_support::with_edited_executable;
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
+
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().unwrap();
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(
+        &scratch.path().join("packages"),
+        "loop_tuple_binding",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                r#"
+fn visit(_ rows: List<(value: Int,)>) -> Unit {
+  for row in rows {
+    let item: Option<Int> = Some(row.value)
+    match item {
+      Some(value) => { System.print(value) }
+      None => {}
+    }
+  }
+}
+visit([(value: 3,), (value: 8,)])
+"#,
+            ),
+        ],
+    );
+    let built = build_full_package_telosc(&project, &universe, &[], &limits).expect("compile loop projections");
+    std::fs::remove_dir_all(project.join("src")).unwrap();
+    let loaded = load_package_telosc_from_bytes(&built.bytes, &universe, &[], &limits).expect("admit loop projections");
+    let mut vm = universe.new_vm().unwrap();
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute both iterations without source");
+    assert_eq!(captured.bytes(), b"3\n8\n");
+
+    let wrong_receiver = with_edited_executable(&built.bytes, &limits, |image| {
+        for prototype in &mut image.prototypes {
+            if let Some(ip) = prototype.code.windows(2).position(|pair| matches!(pair, [I::GetLocal { .. }, I::GetTupleSlot { .. }])) {
+                prototype.code[ip] = I::GetLocal { operand0: 0 };
+                return;
+            }
+        }
+        panic!("missing loop variable projection");
+    });
+    let error = load_package_telosc_from_bytes(&wrong_receiver, &universe, &[], &limits)
+        .err()
+        .expect("a different receiver must fail validation");
+    assert!(format!("{error:?}").contains("Tuple projection authority"), "{error:?}");
+}

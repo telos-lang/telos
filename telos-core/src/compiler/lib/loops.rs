@@ -72,28 +72,36 @@ impl<'vm> Compiler<'vm> {
     /// each step through a direct [`Bytecode::SetLocal`], which bypasses the
     /// user-facing immutability check.
     pub(super) fn declare_loop_local(&mut self, name: &str, mutable: bool) -> Result<usize, CompilerError> {
+        self.declare_loop_local_at(name, mutable, SourceRange::default())
+    }
+
+    fn declare_loop_local_at(&mut self, name: &str, mutable: bool, range: SourceRange) -> Result<usize, CompilerError> {
         let sym = self.vm.interner.intern(name);
         self.add_local(sym, mutable)?;
         let slot = self.functions.last().unwrap().num_locals - 1;
-        self.emit(Bytecode::ReserveScratchLocal(slot as u16), SourceRange::default());
+        self.emit(Bytecode::ReserveScratchLocal(slot as u16), range);
         Ok(slot)
     }
 
     /// Lowers a `for` statement from preselected canonical semantic lane
     /// products. Missing canonical lowering specifications are rejected.
     pub(super) fn compile_for(&mut self, for_stmt: ForStatement) -> Result<(), CompilerError> {
-        let canonical_specs = for_stmt
+        let specs = for_stmt
             .lanes
             .iter()
             .map(|lane| {
+                let range = lane.iter.range();
                 self.lowering()
-                    .and_then(|lowering| lowering.for_iteration_lanes.get(&lane.iter.range()))
+                    .and_then(|lowering| lowering.for_iteration_lanes.get(&range))
                     .cloned()
+                    .ok_or_else(|| {
+                        CompilerError::Message(format!(
+                            "missing required canonical for-iteration lowering spec in {} at {range:?}",
+                            self.vm.heap.module(self.module).id,
+                        ).into())
+                    })
             })
-            .collect::<Option<Vec<_>>>();
-        let Some(specs) = canonical_specs else {
-            return Err(CompilerError::Message("missing required canonical for-iteration lowering spec".into()));
-        };
+            .collect::<Result<Vec<_>, _>>()?;
         let generalized_single = for_stmt.lanes.len() == 1 && (for_stmt.lanes[0].index.is_some() || !matches!(for_stmt.lanes[0].pattern, Pattern::Name { .. }));
         if for_stmt.lanes.len() > 1 || generalized_single {
             return self.compile_canonical_for_lanes(for_stmt, specs);
@@ -116,7 +124,7 @@ impl<'vm> Compiler<'vm> {
             .into_iter()
             .next()
             .ok_or_else(|| CompilerError::Message("for requires at least one lane".into()))?;
-        let Pattern::Name { name, .. } = lane.pattern else {
+        let Pattern::Name { name, range: binding_range, .. } = lane.pattern else {
             return Err(CompilerError::Message("canonical single-lane lowering requires a name pattern".into()));
         };
 
@@ -133,7 +141,9 @@ impl<'vm> Compiler<'vm> {
         self.emit(Bytecode::Pop, range);
 
         self.emit(Bytecode::Nil, range);
-        let binding_slot = self.declare_loop_local(&name, false)?;
+        // The reservation and every rebind identify the same pattern, even
+        // when the loop body declares other patterns.
+        let binding_slot = self.declare_loop_local_at(&name, false, binding_range)?;
         self.emit(Bytecode::Pop, range);
 
         self.push_loop_context();
@@ -143,7 +153,7 @@ impl<'vm> Compiler<'vm> {
         self.emit(Bytecode::Dup, range);
         let exit_on_none = self.emit_forward_jump(Bytecode::JumpIfNone, range);
         self.emit(Bytecode::GetVariantPayload(0), range);
-        self.emit(Bytecode::SetLocal(binding_slot as u16), range);
+        self.emit(Bytecode::SetLocal(binding_slot as u16), binding_range);
         self.emit(Bytecode::Pop, range);
 
         self.begin_scope();
