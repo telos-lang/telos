@@ -21,7 +21,7 @@ fn compile_project(src: &str) -> Result<(tempfile::TempDir, CompiledProgram), St
     std::fs::write(
         source_root.join("main.telos"),
         format!(
-            "from universe.selector import Selector\nfrom universe.message import Message\nfrom universe.pack import Pack\nfrom universe.reflect.type_descriptor import TypeDescriptor\nfrom universe.reflect.routes import MethodDescriptor\n{src}"
+            "from universe.selector import Selector\nfrom universe.message import Message\nfrom universe.reflect.type_descriptor import TypeDescriptor\nfrom universe.reflect.routes import MethodDescriptor\n{src}"
         ),
     )
     .map_err(|error| error.to_string())?;
@@ -74,15 +74,15 @@ fn specialized_parent_inheritance_parity_across_direct_dynamic_message_and_refle
 
         // 3. Message#send(to:)
         let wrapSel = Selector.parse("wrap(_)").unwrap
-        let msg = Message<Selector, Pack<User>, User>(for: wrapSel, with: Pack(u)).unwrap
+        let msg = Message<Selector, (User,), User>(for: wrapSel, with: (u,)).unwrap
         let msgOk = msg.send(to: child).tag == "alice"
 
         // 4. Effective method table & DynamicMethod reflection + invocation
         let userTy = TypeDescriptor.reflect<User>()
         let intTy = TypeDescriptor.reflect<Int>()
         let table = Child.effectiveMethods
-        let hit = table.resolveDynamic(wrapSel, for: Pack(userTy)).unwrap
-        let miss = table.resolveDynamic(wrapSel, for: Pack(intTy))
+        let hit = table.resolveDynamic(wrapSel, for: (userTy,)).unwrap
+        let miss = table.resolveDynamic(wrapSel, for: (intTy,))
         let acquired = Child.acquire(hit.selection.method).unwrap
         let invoked = acquired.invoke(msg, on: child)
 
@@ -115,13 +115,13 @@ fn specialized_parent_with_method_binder_rejects_wrong_owner_arg_across_paths() 
         let dynChild: Dynamic = child
         let dynOk = dynChild.pair(u, with: 42) == 42
 
-        let msg = Message<Selector, Pack<User, with: Int>, Int>(for: sel, with: Pack(u, with: 99)).unwrap
+        let msg = Message<Selector, (User, with: Int), Int>(for: sel, with: (u, with: 99)).unwrap
         let msgOk = msg.send(to: child) == 99
 
         let userTy = TypeDescriptor.reflect<User>()
         let intTy = TypeDescriptor.reflect<Int>()
-        let resolved = Child.effectiveMethods.resolveDynamic(sel, for: Pack(userTy, intTy)).unwrap
-        let invalidResolved = Child.effectiveMethods.resolveDynamic(sel, for: Pack(intTy, intTy))
+        let resolved = Child.effectiveMethods.resolveDynamic(sel, for: (userTy, intTy)).unwrap
+        let invalidResolved = Child.effectiveMethods.resolveDynamic(sel, for: (intTy, intTy))
         let dm = Child.acquire(resolved.selection.method).unwrap
         let dmOk = dm.invoke(msg, on: child) == 99
 
@@ -170,7 +170,7 @@ fn specialized_parent_with_method_binder_rejects_wrong_owner_arg_across_paths() 
         class Child is Parent<User> {}
 
         let sel = Selector.parse("pair(_,with)").unwrap
-        let badMsg = Message<Selector, Pack<Int, with: String>, String>(for: sel, with: Pack(123, with: "bad")).unwrap
+        let badMsg = Message<Selector, (Int, with: String), String>(for: sel, with: (123, with: "bad")).unwrap
         let res = badMsg.send(to: Child())
         "#,
         "res",
@@ -209,14 +209,14 @@ fn specialized_associated_type_projection_across_dispatch_and_reflection() {
         let dynOk = dynB.unwrap(carrier) == 77 and dynB.echoItem(carrier, item: 88) == 88
 
         let unwrapSel = Selector.parse("unwrap(_)").unwrap
-        let msg = Message<Selector, Pack<IntCarrier>, Int>(for: unwrapSel, with: Pack(carrier)).unwrap
+        let msg = Message<Selector, (IntCarrier,), Int>(for: unwrapSel, with: (carrier,)).unwrap
         let msgOk = msg.send(to: b) == 77
 
         let carrierTy = TypeDescriptor.reflect<IntCarrier>()
         let intTy = TypeDescriptor.reflect<Int>()
-        let resolved = IntBox.effectiveMethods.resolveDynamic(unwrapSel, for: Pack(carrierTy)).unwrap
+        let resolved = IntBox.effectiveMethods.resolveDynamic(unwrapSel, for: (carrierTy,)).unwrap
         let echoSel = Selector.parse("echoItem(_,item)").unwrap
-        let echoHit = IntBox.effectiveMethods.resolveDynamic(echoSel, for: Pack(carrierTy, intTy))
+        let echoHit = IntBox.effectiveMethods.resolveDynamic(echoSel, for: (carrierTy, intTy))
         let dm = IntBox.acquire(resolved.selection.method).unwrap
         let dmOk = dm.invoke(msg, on: b) == 77
 
@@ -252,11 +252,11 @@ fn constrained_owner_and_method_evidence_transport_and_rejection() {
         let dynOk = dynP.renderTwo(u, u) == "user:user"
 
         let sel = Selector.parse("renderTwo(_,_)").unwrap
-        let msg = Message<Selector, Pack<User, User>, String>(for: sel, with: Pack(u, u)).unwrap
+        let msg = Message<Selector, (User, User), String>(for: sel, with: (u, u)).unwrap
         let msgOk = msg.send(to: p) == "user:user"
 
         let userTy = TypeDescriptor.reflect<User>()
-        let resolved = UserPrinter.effectiveMethods.resolveDynamic(sel, for: Pack(userTy, userTy)).unwrap
+        let resolved = UserPrinter.effectiveMethods.resolveDynamic(sel, for: (userTy, userTy)).unwrap
         let dm = UserPrinter.acquire(resolved.selection.method).unwrap
         let dmOk = dm.invoke(msg, on: p) == "user:user"
 
@@ -311,7 +311,7 @@ fn constrained_owner_and_method_evidence_transport_and_rejection() {
         class UserPrinter is Printer<User> {}
 
         let sel = Selector.parse("renderTwo(_,_)").unwrap
-        let badMsg = Message<Selector, Pack<User, Plain>, String>(for: sel, with: Pack(User(), Plain())).unwrap
+        let badMsg = Message<Selector, (User, Plain), String>(for: sel, with: (User(), Plain())).unwrap
         let res = badMsg.send(to: UserPrinter())
         "#,
         "res",
@@ -339,7 +339,7 @@ fn constrained_owner_and_method_evidence_transport_and_rejection() {
         class UserPrinter is Printer<User> {}
 
         let sel = Selector.parse("renderTwo(_,_)").unwrap
-        let res = UserPrinter.effectiveMethods.resolveDynamic(sel, for: Pack(TypeDescriptor.reflect<User>(), TypeDescriptor.reflect<Plain>())).isNone
+        let res = UserPrinter.effectiveMethods.resolveDynamic(sel, for: (TypeDescriptor.reflect<User>(), TypeDescriptor.reflect<Plain>())).isNone
         "#,
         "res",
     )
@@ -359,7 +359,7 @@ fn acquire_and_dynamic_method_reject_incompatible_receiver_and_specialization() 
         class StringChild is Parent<String> {}
 
         let sel = Selector.parse("echo(_)").unwrap
-        let intDesc = IntChild.effectiveMethods.resolveDynamic(sel, for: Pack(TypeDescriptor.reflect<Int>())).unwrap.selection.method
+        let intDesc = IntChild.effectiveMethods.resolveDynamic(sel, for: (TypeDescriptor.reflect<Int>(),)).unwrap.selection.method
         let acqOnString = StringChild.acquire(intDesc)
         let res = acqOnString.unwrapErr == MethodAcquisitionError::Unavailable
         "#,
@@ -378,9 +378,9 @@ fn acquire_and_dynamic_method_reject_incompatible_receiver_and_specialization() 
         class StringChild is Parent<String> {}
 
         let sel = Selector.parse("echo(_)").unwrap
-        let desc = IntChild.effectiveMethods.resolveDynamic(sel, for: Pack(TypeDescriptor.reflect<Int>())).unwrap.selection.method
+        let desc = IntChild.effectiveMethods.resolveDynamic(sel, for: (TypeDescriptor.reflect<Int>(),)).unwrap.selection.method
         let dm = IntChild.acquire(desc).unwrap
-        let msg = Message<Selector, Pack<Int>, Int>(for: sel, with: Pack(42)).unwrap
+        let msg = Message<Selector, (Int,), Int>(for: sel, with: (42,)).unwrap
         let res = dm.invoke(msg, on: StringChild())
         "#,
         "res",
