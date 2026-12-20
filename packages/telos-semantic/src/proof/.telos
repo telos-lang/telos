@@ -8,6 +8,16 @@ from .store import (
   SemanticProofStore,
 )
 
+from .refutation import (
+  SemanticRefutationId,
+  SemanticRefutationRule,
+  SemanticRefutationPremiseRole,
+  SemanticRefutationPremise,
+  SemanticRefutationNode,
+  SemanticRefutationStore,
+  CertifiedRefutation,
+)
+
 export (
   SemanticProofId,
   SemanticJudgment,
@@ -16,4 +26,11 @@ export (
   SemanticProofPremise,
   SemanticProofNode,
   SemanticProofStore,
+  SemanticRefutationId,
+  SemanticRefutationRule,
+  SemanticRefutationPremiseRole,
+  SemanticRefutationPremise,
+  SemanticRefutationNode,
+  SemanticRefutationStore,
+  CertifiedRefutation,
 )

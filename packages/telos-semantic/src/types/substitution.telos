@@ -367,6 +367,16 @@ class TypeSubstituter {
           Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
         }
       }
+
+      SemanticType::Projection(base, traitDeclaration, memberName) => {
+        match self.substitute(base) {
+          Analysis::Ready(substitutedBase) => Analysis::Ready(
+            _store.projection(substitutedBase, traitDeclaration, memberName),
+          )
+          Analysis::Blocked(reason) => Analysis::Blocked(reason)
+          Analysis::Invalid(diagnostics) => Analysis::Invalid(diagnostics)
+        }
+      }
     }
   }
 }

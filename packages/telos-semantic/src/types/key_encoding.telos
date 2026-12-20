@@ -347,6 +347,18 @@ export class TypeKeyCodec<K> {
 
       SemanticType::Existential(requirement) =>
         self.frame("X", [keyOf.call(requirement)])
+
+      SemanticType::Projection(base, traitDeclaration, memberName) => {
+        let traitPart = match traitDeclaration {
+          Some(decl) => self.atom(decl.raw.toString)
+          None => self.atom("none")
+        }
+        let parts = List<K>()
+        parts.append(keyOf.call(base))
+        parts.append(traitPart)
+        parts.append(self.atom(memberName))
+        self.frame("J", parts)
+      }
     }
   }
 

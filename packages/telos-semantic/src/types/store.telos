@@ -287,6 +287,14 @@ export class TypeStore {
     self.intern(SemanticType::Existential(requirement))
   }
 
+  projection(
+    _ base: SemanticTypeId,
+    _ traitDeclaration: Option<DeclarationId>,
+    _ memberName: String,
+  ) -> SemanticTypeId {
+    self.intern(SemanticType::Projection(base, traitDeclaration, memberName))
+  }
+
   /// Deduplicate canonical IDs before asking for expanded ordering keys.
   /// Only nontrivial normalized sets require compressed canonical ordering.
   orderedMembers(_ members: IndexedDict<Int, SemanticTypeId>) -> FrozenList<SemanticTypeId> {

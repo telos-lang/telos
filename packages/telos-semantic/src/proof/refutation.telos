@@ -1,0 +1,80 @@
+//! First-class semantic refutation DAGs for certified negative judgments.
+//!
+//! Refutations live in an arena alongside `SemanticProofStore` so callers can
+//! inspect why a closed tuple, closed record, invariant generic argument, or
+//! complete nominal hierarchy judgment was definitively refuted.
+
+from ..arena import Arena
+from ..identity import DeclarationId, SemanticTypeId
+from ..constraint.environment import ConstraintEnvironmentId
+from .store import SemanticJudgment
+
+/// Generation-local identity of one semantic refutation node.
+export data SemanticRefutationId(_ raw: Int)
+
+/// Certified negative rule explaining why a semantic judgment is false.
+export data SemanticRefutationRule {
+  TupleArityMismatch(_ subSize: Int, _ supSize: Int)
+  TupleLabelMismatch(_ ordinal: Int)
+  TupleElementRefuted(_ ordinal: Int)
+  CallableArityMismatch(_ subSize: Int, _ supSize: Int)
+  RecordWidthDisallowed(_ key: String)
+  RecordMissingRequired(_ key: String)
+  RecordPresenceMismatch(_ key: String)
+  RecordFieldRefuted(_ key: String)
+  InvariantArgumentMismatch(_ declaration: DeclarationId, _ ordinal: Int)
+  NominalHierarchyAbsent(_ subDeclaration: DeclarationId, _ supDeclaration: DeclarationId)
+  NecessaryPremiseRefuted
+  StructuralHeadMismatch
+}
+
+/// Role played by a sub-refutation premise.
+export data SemanticRefutationPremiseRole {
+  TupleElement(_ ordinal: Int)
+  CallableParameter(_ ordinal: Int)
+  CallableResult
+  RecordField(_ key: String)
+  TypeArgument(_ ordinal: Int)
+  NecessaryPremise
+}
+
+export data SemanticRefutationPremise(
+  _ role: SemanticRefutationPremiseRole,
+  _ refutation: SemanticRefutationId,
+)
+
+export data SemanticRefutationNode(
+  _ judgment: SemanticJudgment,
+  _ rule: SemanticRefutationRule,
+  _ premises: List<SemanticRefutationPremise>,
+)
+
+/// Arena-owned negative proof DAG for one semantic generation.
+export class SemanticRefutationStore {
+  _nodes: Arena<SemanticRefutationId, SemanticRefutationNode>
+
+  init Self() {
+    _nodes = Arena<SemanticRefutationId, SemanticRefutationNode>(
+      identity: |index| SemanticRefutationId(index),
+      index: |id| id.raw,
+    )
+  }
+
+  size -> Int = _nodes.size
+
+  get(_ id: SemanticRefutationId) -> SemanticRefutationNode = _nodes.at(id)
+
+  append(
+    _ judgment: SemanticJudgment,
+    _ rule: SemanticRefutationRule,
+    _ premises: List<SemanticRefutationPremise>,
+  ) -> SemanticRefutationId {
+    _nodes.append(SemanticRefutationNode(judgment, rule, premises))
+  }
+}
+
+/// Typed negative-or-blocked outcome when certifying a refutation.
+export data CertifiedRefutation {
+  Refuted(_ refutation: SemanticRefutationId)
+  NotRefuted
+}

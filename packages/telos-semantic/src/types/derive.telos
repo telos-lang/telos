@@ -95,7 +95,10 @@ fn toDerivation(_ evaluated: EvaluatedRelation) -> RelationDerivation {
 
 fn hasIndeterminateBoundary(_ store: TypeStore, _ typeId: SemanticTypeId) -> Bool {
   match store.get(typeId) {
-    SemanticType::Dynamic | SemanticType::Error | SemanticType::Parameter(_) => true
+    SemanticType::Dynamic |
+    SemanticType::Error |
+    SemanticType::Parameter(_) |
+    SemanticType::Projection(_, _, _) => true
     _ => false
   }
 }
@@ -1192,6 +1195,14 @@ class RelationEngine {
           ),
         )
 
+      (SemanticType::Projection(_, _, _), _) |
+      (_, SemanticType::Projection(_, _, _)) =>
+        return EvaluatedRelation::Blocked(
+          RelationBlock::MissingAuthority(
+            AuthorityRequirement::TraitConformance,
+          ),
+        )
+
       _ => EvaluatedRelation::Refuted
     }
   }
@@ -1560,7 +1571,9 @@ class RelationEngine {
       (SemanticType::Parameter(_), _) |
       (_, SemanticType::Parameter(_)) |
       (SemanticType::Existential(_), _) |
-      (_, SemanticType::Existential(_)) =>
+      (_, SemanticType::Existential(_)) |
+      (SemanticType::Projection(_, _, _), _) |
+      (_, SemanticType::Projection(_, _, _)) =>
         EvaluatedRelation::Blocked(
           self.environmentIncompleteBlock.unwrapOr(
             RelationBlock::MissingAuthority(

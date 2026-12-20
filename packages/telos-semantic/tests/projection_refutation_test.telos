@@ -1,0 +1,183 @@
+from testkit import Suite
+from telos_parser import SourceDocument
+from telos_semantic.proof import (
+  SemanticJudgment,
+  SemanticRefutationNode,
+  SemanticRefutationPremise,
+  SemanticRefutationPremiseRole,
+  SemanticRefutationRule,
+  SemanticRefutationStore,
+)
+from telos_semantic.types import (
+  AssociatedTypeAuthority,
+  AssociatedTypeBinding,
+  formProjection(_, _, _, _),
+  normalizeProjection(_, _, _, _, _, _, _, _, _, _),
+)
+from telos_semantic.conformance import ConformanceCandidateIndex
+from telos_semantic import (
+  Analysis,
+  ConstraintEnvironmentId,
+  CoreDeclarationAuthority,
+  DeclarationId,
+  ModuleId,
+  PackageId,
+  PackageInput,
+  Relation,
+  RelationAuthority,
+  SemanticConfig,
+  SemanticModuleKind,
+  SemanticModulePath,
+  TypeParameterId,
+  TypeStore,
+  WorkspaceAuthority,
+  WorkspacePackageInput,
+  WorkspacePackageKind,
+  analyzeSession(_, _, _, _),
+  isSubtypeWithAuthority(_, _, _, _, _),
+  parseModuleInput(_, _, _, _),
+  indexPackage(_),
+  indexWorkspace(_),
+)
+
+let suite = Suite("telos-semantic.projection-refutation")
+
+suite.case("records first-class refutation nodes in SemanticRefutationStore") || {
+  let store = TypeStore()
+  let refutations = SemanticRefutationStore()
+  let intType = store.nominal(DeclarationId(1), [])
+  let strType = store.nominal(DeclarationId(2), [])
+  let envId = ConstraintEnvironmentId(1)
+
+  let elemRef = refutations.append(
+    SemanticJudgment::Subtype(envId, intType, strType),
+    SemanticRefutationRule::NominalHierarchyAbsent(DeclarationId(1), DeclarationId(2)),
+    [],
+  )
+  let rootRef = refutations.append(
+    SemanticJudgment::Subtype(envId, store.tuple([intType]), store.tuple([strType])),
+    SemanticRefutationRule::TupleElementRefuted(0),
+    [SemanticRefutationPremise(SemanticRefutationPremiseRole::TupleElement(0), elemRef)],
+  )
+
+  if refutations.size != 2 {
+    throw Error("expected 2 refutation nodes")
+  }
+  match refutations.get(rootRef) {
+    SemanticRefutationNode(_, SemanticRefutationRule::TupleElementRefuted(ord), premises) => {
+      if ord != 0 or premises.size != 1 {
+        throw Error("expected TupleElementRefuted(0) with 1 premise")
+      }
+    }
+    _ => { throw Error("expected TupleElementRefuted root refutation") }
+  }
+}
+
+suite.case("resolves associated-type projection through conformance authority") || {
+  let input = parseModuleInput(
+    ModuleId(7010),
+    SemanticModuleKind::Package,
+    SemanticModulePath(["main"]),
+    SourceDocument(
+      "trait Iterate {}\n" +
+      "class Atom\n" +
+      "class IntVal\n" +
+      "impl Iterate for Atom {}\n",
+    ),
+  )
+  let workspace = indexWorkspace([
+    WorkspacePackageInput(
+      PackageInput(PackageId(701), "app", [input]),
+      "app",
+      WorkspacePackageKind::Package,
+      [],
+    ),
+  ])
+  let store = TypeStore()
+  let session = analyzeSession(
+    workspace,
+    WorkspaceAuthority([], CoreDeclarationAuthority([]), []),
+    store,
+    SemanticConfig(512, 512),
+  )
+  let iterateId = workspace.allDeclarations.at(0).id
+  let atomId = workspace.allDeclarations.at(1).id
+  let intId = workspace.allDeclarations.at(2).id
+  let implId = workspace.allDeclarations.at(3).id
+
+  let atomType = store.nominal(atomId, [])
+  let intType = store.nominal(intId, [])
+  let proj = formProjection(store, atomType, Some(iterateId), "Item")
+  let assoc = AssociatedTypeAuthority([
+    AssociatedTypeBinding(implId, iterateId, "Item", intType),
+  ])
+  let env = session.constraintEnvironment(atomId)
+  let candidates = ConformanceCandidateIndex(session.analysis.implementations)
+
+  match normalizeProjection(
+    store,
+    env,
+    session.analysis.constraints,
+    session.relations,
+    candidates,
+    session.analysis.witnesses,
+    assoc,
+    session.semanticProofs,
+    proj,
+    128,
+  ) {
+    Analysis::Ready(resolved) => {
+      if not store.same(resolved, intType) {
+        throw Error("Atom::Item must normalize to IntVal")
+      }
+    }
+    _ => { throw Error("expected Ready(IntVal) from normalizeProjection") }
+  }
+
+  let unresolved = formProjection(
+    store,
+    store.parameter(TypeParameterId(9)),
+    Some(iterateId),
+    "Item",
+  )
+  match normalizeProjection(
+    store,
+    env,
+    session.analysis.constraints,
+    session.relations,
+    candidates,
+    session.analysis.witnesses,
+    assoc,
+    session.semanticProofs,
+    unresolved,
+    128,
+  ) {
+    Analysis::Blocked(_) => {}
+    _ => { throw Error("unresolved T::Item projection must Block") }
+  }
+}
+
+suite.case("A12 unresolved projection inside invariant generic arg blocks instead of refuting") || {
+  let input = parseModuleInput(
+    ModuleId(7020),
+    SemanticModuleKind::Package,
+    SemanticModulePath(["main"]),
+    SourceDocument("class Box<T> {}\n"),
+  )
+  let pkg = indexPackage(PackageInput(PackageId(702), "a12", [input]))
+  let boxId = pkg.declarations.at(0).id
+  let store = TypeStore()
+  let authority = RelationAuthority(pkg.declarations.toList)
+  let paramT = store.parameter(TypeParameterId(1))
+  let proj = formProjection(store, paramT, None, "Item")
+  let intType = store.nominal(DeclarationId(2), [])
+  let boxProj = store.nominal(boxId, [proj])
+  let boxInt = store.nominal(boxId, [intType])
+
+  match isSubtypeWithAuthority(store, authority, boxProj, boxInt, 128) {
+    Relation::Blocked(_) => {}
+    _ => { throw Error("A12 Box<T::Item> <: Box<Int> must Block, not Refute") }
+  }
+}
+
+export suite

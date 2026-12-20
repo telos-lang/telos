@@ -1,0 +1,146 @@
+//! Associated-type projection formation, conformance lookup, and normalization.
+
+from ..identity import DeclarationId, SemanticTypeId
+from ..query import AnalysisBlock, Analysis
+from ..constraint.environment import ConstraintEnvironment
+from ..signature.constraint_semantic import SemanticConstraintAuthority
+from ..conformance.trait_ref import TraitRequirementRef
+from ..conformance.discovery import ConformanceCandidateIndex
+from ..conformance.witness import ImplementationWitnessAuthority
+from ..conformance.proof import (
+  SemanticConformanceDerivation,
+  deriveConformanceInEnvironment(_, _, _, _, _, _, _, _, _, _),
+)
+from ..proof import SemanticProofStore
+from .type import SemanticType
+from .store import TypeStore
+from .relation import RelationAuthority
+
+/// One conformance-backed associated-type witness entry for an implementation.
+export data AssociatedTypeBinding(
+  _ implementation: DeclarationId,
+  _ traitDeclaration: DeclarationId,
+  _ memberName: String,
+  _ targetType: SemanticTypeId,
+)
+
+/// Authority mapping certified implementations to their associated-type bindings.
+export class AssociatedTypeAuthority {
+  _bindings: List<AssociatedTypeBinding>
+
+  init Self(_ bindings: List<AssociatedTypeBinding>) {
+    _bindings = bindings
+  }
+
+  lookup(
+    _ implementation: DeclarationId,
+    _ traitDeclaration: DeclarationId,
+    _ memberName: String,
+  ) -> Option<SemanticTypeId> {
+    for binding in _bindings {
+      if binding.implementation.raw == implementation.raw and
+        binding.traitDeclaration.raw == traitDeclaration.raw and
+        binding.memberName == memberName {
+        return Some(binding.targetType)
+      }
+    }
+    None
+  }
+}
+
+/// Forms a canonical associated-type projection (`base::memberName`).
+export fn formProjection(
+  _ store: TypeStore,
+  _ base: SemanticTypeId,
+  _ traitDeclaration: Option<DeclarationId>,
+  _ memberName: String,
+) -> SemanticTypeId =
+  store.projection(base, traitDeclaration, memberName)
+
+/// Resolves and normalizes a canonical associated-type projection strictly
+/// through conformance authority. Unresolved projections block instead of
+/// fabricating an error or refutation.
+export fn normalizeProjection(
+  _ store: TypeStore,
+  _ environment: ConstraintEnvironment,
+  _ constraints: SemanticConstraintAuthority,
+  _ relationAuthority: RelationAuthority,
+  _ candidates: ConformanceCandidateIndex,
+  _ witnesses: ImplementationWitnessAuthority,
+  _ associatedTypes: AssociatedTypeAuthority,
+  _ proofs: SemanticProofStore,
+  _ typeId: SemanticTypeId,
+  _ steps: Int,
+) -> Analysis<SemanticTypeId> {
+  match store.get(typeId) {
+    SemanticType::Projection(base, traitOpt, memberName) => {
+      let traitDecl = match traitOpt {
+        Some(decl) => decl
+        None => {
+          return Analysis::Blocked(
+            AnalysisBlock::MissingAuthority(
+              "trait qualification for associated type projection",
+            ),
+          )
+        }
+      }
+      let req = TraitRequirementRef(traitDecl, [])
+      match deriveConformanceInEnvironment(
+        store,
+        environment,
+        constraints,
+        relationAuthority,
+        candidates,
+        witnesses,
+        proofs,
+        base,
+        req,
+        steps,
+      ) {
+        SemanticConformanceDerivation::Proven(proofId) => {
+          let node = proofs.get(proofId)
+          match node.rule {
+            ConformanceImplementation(implDecl) => {
+              match associatedTypes.lookup(implDecl, traitDecl, memberName) {
+                Some(resolved) => Analysis::Ready(resolved)
+                None => Analysis::Blocked(
+                  AnalysisBlock::MissingAuthority(
+                    "associated type binding in proven implementation",
+                  ),
+                )
+              }
+            }
+            _ => Analysis::Ready(typeId)
+          }
+        }
+        SemanticConformanceDerivation::Blocked(reason) =>
+          Analysis::Blocked(reason)
+        SemanticConformanceDerivation::Incomplete(_) =>
+          Analysis::Blocked(
+            AnalysisBlock::MissingAuthority(
+              "complete implementation witness for projection",
+            ),
+          )
+        SemanticConformanceDerivation::CoherenceConflict(_) =>
+          Analysis::Blocked(
+            AnalysisBlock::MissingAuthority(
+              "coherent implementation for projection",
+            ),
+          )
+        SemanticConformanceDerivation::Ambiguous(_) =>
+          Analysis::Blocked(
+            AnalysisBlock::MissingAuthority(
+              "unique conformance for projection",
+            ),
+          )
+        SemanticConformanceDerivation::Missing =>
+          Analysis::Blocked(
+            AnalysisBlock::MissingAuthority(
+              "conformance proof for associated type projection",
+            ),
+          )
+      }
+    }
+    _ => Analysis::Ready(typeId)
+  }
+}
