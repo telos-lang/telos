@@ -152,7 +152,7 @@ native primitive class DynamicMethod is Object {
 
   native invoke<
     TSel <: Selector,
-    A <: Pack<***: Any>,
+    A <: (***: Any),
     R,
   >(
     _ message: Message<TSel, A, R>,

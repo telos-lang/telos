@@ -273,15 +273,14 @@ fixed labels
 
 Thus `*rest` is terminal within the positional lane, but fixed labeled parameters may follow it. Closures still do not support `**rest`, `***rest`, multiple positional rest captures, or fixed positional parameters after `*rest`.
 
-Closure `*rest` follows the general Pack-native rest rules in
+Closure `*rest` follows the general `Tuple`-native rest rules in
 [Arguments and Parameters](arguments.md):
 
 ```text
-Closure *rest -> positional Pack
+Closure *rest -> positional Tuple
 ```
 
-The empty rest value is `Pack()` under this positional-Pack specialization, not
-`()`: `Pack() != Unit`.
+The empty rest value is `()` (`Unit = Tuple<>`). Proper `Pack` (`Pack() != Unit`) is retired per TDR-0111.
 
 ### Acceptance
 

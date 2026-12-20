@@ -296,7 +296,7 @@ The primordial recognized product families are:
 ```telos
 intrinsic data Tuple<***Es>(***Es)
 intrinsic data Record<**Fs> { **Fs }
-intrinsic data Pack<***Es>(***Es)
+`Tuple` (`intrinsic data Tuple<***Es>(***Es)`) is the single public ordered product (proper `Pack` is retired per TDR-0111).
 ```
 
 Recognition is by canonical owner identity, never by declaration name or shape
@@ -306,19 +306,19 @@ Recognition grants syntax, type-formation, and canonical descriptor privileges; 
 does not erase nominal owner identity or grant observation authority over arbitrary
 user data.
 
-`Tuple` and `Pack` are ordered products. `Record` is an unordered product keyed
+`Tuple` is the single public ordered product (proper `Pack` is retired per TDR-0111). `Record` is an unordered product keyed
 by `FieldKey`.
 
-`Unit = Tuple<>` is the nullary Tuple specialization. `Pack<>` and `Record<>`
+`Unit = Tuple<>` is the nullary Tuple specialization. `Record<>`
 remain distinct exact types.
 
 The detailed value laws and recognized-owner semantics are owned by
 [Recognized products](../product/recognized-products.md).
 
-## 7. Pack, Tuple, and Record reflection details
+## 7. Tuple and Record reflection details
 
-Pack retains independent positional and labeled lanes.
-`PositionalPack<T>`, `LabeledPack<T>`, and `CompletePack<T>` are ordinary Pack
+`Tuple` retains independent positional and labeled lanes (proper `Pack` is retired per TDR-0111).
+Internal kinded binder lanes (`PositionalPack`, `LabeledPack`, `CompletePack`) are private type-level representations only.
 specializations.
 
 Tuple labels do not turn Tuple into an unordered product. Positional entries precede
@@ -415,8 +415,8 @@ structure.
 | `STRUCT-SUM-NOT-PRODUCT` | Common structural requirements do not make a sum root a Product. |
 | `STRUCT-SUM-VARIANTS` | Visible Variant descriptors preserve declaration order and immediate payload shape. |
 | `STRUCT-VARIANT-IMMEDIATE` | Variant shape describes immediate case-owned payload structure only. |
-| `STRUCT-RECOGNIZED-NOMINAL` | Tuple, Record, and Pack remain distinct nominal owners. |
-| `STRUCT-PACK-LANES` | Pack keeps positional and labeled lanes distinct. |
+| `STRUCT-RECOGNIZED-NOMINAL` | Tuple and Record remain distinct nominal owners (proper Pack retired per TDR-0111). |
+| `STRUCT-TUPLE-LANES` | Tuple keeps positional and labeled lanes distinct. |
 | `STRUCT-RECORD-ENUM-ORDER` | Runtime Record enumeration order does not redefine unordered structural identity. |
 | `STRUCT-STATIC-SHAPE-AUTH` | Complete static shape exposure requires globally public shape or explicit authority. |
 | `STRUCT-CACHE-NOT-AUTHORITY` | Reflected structural metadata cannot amplify viewer authority. |

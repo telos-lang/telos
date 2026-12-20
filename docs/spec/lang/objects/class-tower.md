@@ -20,7 +20,7 @@ Any                                  answers the universal protocol
     └── Data                         concrete state is exactly declared components
         ├── abstract Data bases      state-free nominal behavior/type families
         │   └── Point, Rational …    concrete product data leaves
-        ├── Tuple, Record, Pack      recognized products
+        ├── Tuple, Record            recognized products (proper Pack retired per TDR-0111)
         └── SumData                  every sum root
             ├── Bool
             │   ├── Bool::True       variant classes; immediate representation permitted
@@ -126,7 +126,7 @@ native primitive class Data is Value {
   or through a permitted abstract Data base, when its declared components after
   type-argument substitution are the value's complete state.
   - Covered: ordinary, `native` and `intrinsic` products and sums, including
-    `Tuple`, `Record`, `Pack`, the descriptors and errors.
+    `Tuple`, `Record`, the descriptors and errors.
   - A state-free `abstract base class X is Data` is also in the Data stratum, but
     has no direct instances and contributes no structural state.
   - Not applicable: `Any` is a class, and `Never` and the other type forms are
@@ -191,7 +191,7 @@ native primitive class Data is Value {
 | Declaration | Position |
 |---|---|
 | `Number`, `Int`, `Float`, `String`, `Symbol`, `Char` | `Value` |
-| `Tuple`, `Record`, `Pack`, and so `Unit` | `Data` |
+| `Tuple`, `Record`, and so `Unit` | `Data` |
 | State-free `abstract base class ... is Data` | `Data` |
 | Product `data`, including descriptors and errors | `Data` directly or through an abstract Data base |
 | Sum `data`, including `Option`, `Result` and `Ordering` | `SumData` |

@@ -226,9 +226,9 @@ An explicit labeled argument or `**` contribution still begins the labeled sourc
 Telos has exactly three argument expansion markers:
 
 ```text
-*      positional Pack expansion
-**     labeled Pack expansion
-***    complete Pack expansion
+*      positional lane expansion
+**     labeled lane expansion
+***    complete lane expansion
 ```
 
 The same markers are used for corresponding rest-parameter forms. The selector-pattern
@@ -240,11 +240,12 @@ positional, labeled/keyed, or complete structural shape of a statically known pr
 type, or of a context-defined constructor-shape source such as class-header `super`.
 Static shape expansion is specified by
 [Product shape composition](../product/composition.md) and does not materialize a
-Pack.
+runtime product.
 
 This does not widen runtime invocation conversion. In argument-value context,
-argument expansion is a native Pack operation. Record, Map, Tuple, Unit, and arbitrary
-Iterable values are not implicitly converted into Pack merely because they could be
+argument expansion operates on ordered `Tuple` / `Unit` values (and explicitly
+admitted lane sources). Record, Map, and arbitrary
+Iterable values are not implicitly converted into a two-lane `Tuple` merely because they could be
 enumerated into similar values. Explicit conversion APIs may be defined separately.
 
 ### Positional expansion with `*`
@@ -253,8 +254,8 @@ enumerated into similar values. Explicit conversion APIs may be defined separate
 target(*source)
 ```
 
-`source` must be a positional Pack-compatible value. It contributes its positional
-entries in Pack order.
+`source` must be a positional-lane-compatible value (`Tuple` with positional entries, or `Unit`). It contributes its positional
+entries in order.
 
 The operand is evaluated once.
 
@@ -264,8 +265,8 @@ The operand is evaluated once.
 target(**source)
 ```
 
-`source` must be a labeled Pack-compatible value. It contributes its ordered
-Symbol-labeled entries in Pack order.
+`source` must be a labeled-lane-compatible value (`Tuple` with labeled entries, or `Unit`). It contributes its ordered
+Symbol-labeled entries in order.
 
 The operand is evaluated once.
 
@@ -279,14 +280,14 @@ Record is an unordered product and is not an implicit `**` source.
 target(***source)
 ```
 
-`source` must be a complete Pack-compatible value. Both Pack lanes are contributed
+`source` must be a complete ordered product value (`Tuple` or `Unit`). Both lanes are contributed
 without flattening one lane into the other.
 
 Multiple complete expansions preserve contribution order within each lane.
 
 ### Fused expansion
 
-Expansion does not semantically require repeated immutable Pack concatenation.
+Expansion does not semantically require repeated immutable `Tuple` concatenation.
 
 For:
 
@@ -294,14 +295,14 @@ For:
 target(*a, *b, *c)
 ```
 
-an implementation may form one argument-construction plan from the three Pack segments
+an implementation may form one argument-construction plan from the three segments
 and fill the final argument window once.
 
 The required complexity is O(total contributed entries), subject to ordinary expression
 evaluation cost.
 
-An ordinary fixed-shape call does not allocate a Pack solely because its argument shape
-is semantically Pack-shaped.
+An ordinary fixed-shape call does not allocate a `Tuple` solely because its argument shape
+is semantically two-laned.
 
 ## Labels are unique within an argument shape
 
@@ -340,16 +341,16 @@ A duplicate label is not resolved by keeping the first value, keeping the last v
 
 ## Complete argument products
 
-The first-class semantic representation of an argument product is Pack.
+The first-class semantic representation of an argument product is `Tuple` (`Unit` when empty).
 
 ```telos
 const arguments =
-    Pack(10, 20, debug: true)
+    (10, 20, debug: true)
 
 target(***arguments)
 ```
 
-A complete argument Pack preserves two independent lanes:
+A complete argument `Tuple` preserves two independent lanes:
 
 ```text
 positionals:
@@ -360,8 +361,7 @@ labeled:
     debug: true
 ```
 
-A complete argument product is not Unit, Tuple, List, Record, or Map. `Pack()` is the
-empty complete argument product.
+`Unit = () = Tuple<>` is the empty complete argument product. Proper `Pack` (`Pack()`, `Pack<...>`) is retired per TDR-0111.
 
 **Invariant — `ARG-COMPLETE-SHAPE-PRESERVED`**
 
@@ -373,10 +373,10 @@ Method forwarding, and Function call-shape transport.
 
 ### Materialization freedom
 
-A semantic argument Pack does not imply a materialized runtime Pack object.
+A semantic argument shape does not imply a materialized runtime `Tuple` object.
 
-A fixed call may use a stack/register argument window directly. A Pack that is
-immediately spread may remain compiler-virtual. A captured or escaping Pack may be
+A fixed call may use a stack/register argument window directly. An argument shape that is
+immediately spread may remain compiler-virtual. A captured or escaping rest value may be
 materialized.
 
 These choices are unobservable.
@@ -571,16 +571,16 @@ This keeps structural callable selection deterministic and consistent with selec
 
 ## Rest parameters on named Methods
 
-Rest parameters capture the unmatched suffix of an accepted argument shape as Pack.
+Rest parameters capture the unmatched suffix of an accepted argument shape as `Tuple` (`Unit` when empty).
 
 ```text
-*rest   -> positional Pack
-**rest  -> labeled Pack
-***rest -> complete Pack
+*rest   -> positional Tuple
+**rest  -> labeled Tuple
+***rest -> complete Tuple
 ```
 
-The empty capture is `Pack()`, specialized to the corresponding lane shape. Rest
-capture does not produce Tuple, Record, Map, List, or `None`.
+The empty capture is `()` (`Unit = Tuple<>`). Rest
+capture does not produce Record, Map, List, or `None`.
 
 A rest binding is an ordinary immutable binding unless the declaration syntax
 explicitly makes another binding mutable.
@@ -594,12 +594,12 @@ consume(***_)
 ```
 
 A discarded rest parameter accepts the corresponding remainder without introducing a
-source binding. The implementation need not materialize a Pack when the remainder is
+source binding. The implementation need not materialize a `Tuple` when the remainder is
 unobserved.
 
 ### Fixed prefixes
 
-Fixed parameters bind before their corresponding rest capture. The captured Pack
+Fixed parameters bind before their corresponding rest capture. The captured `Tuple`
 contains only unmatched entries and preserves original order within each lane.
 
 ## Positional rest
@@ -610,11 +610,11 @@ method(first, *rest) {
 }
 ```
 
-`rest` is a positional Pack.
+`rest` is a positional `Tuple`.
 
 Where the runtime calling convention permits it, rest may be represented as an O(1)
 slice/view over the incoming argument window. Capturing rest does not require copying
-the suffix merely to produce Pack semantics.
+the suffix merely to produce `Tuple` semantics.
 
 ## Labeled rest
 
@@ -624,7 +624,7 @@ method(debug: flag, **rest) {
 }
 ```
 
-`rest` is a labeled Pack containing unmatched ordered Symbol-labeled entries.
+`rest` is a labeled `Tuple` containing unmatched ordered Symbol-labeled entries.
 
 Duplicate labels are already invalid at argument-shape construction, so a successfully
 bound labeled rest is duplicate-free.
@@ -640,7 +640,7 @@ method(*positionals, **labeled) {
 }
 ```
 
-The two captures are independent Pack lanes.
+The two captures are independent `Tuple` lanes.
 
 ## Complete rest
 
@@ -650,7 +650,7 @@ method(***rest) {
 }
 ```
 
-`rest` is one complete two-lane Pack.
+`rest` is one complete two-lane `Tuple`.
 
 A complete rest capture preserves lane identity and ordering. It is not implemented
 semantically as “positional tuple plus labeled record”.
@@ -751,15 +751,14 @@ without *rest:  P == F and L == K
 with *rest:     P >= F and L == K
 ```
 
-Closure rest uses the positional-Pack specialization of the general
-Pack-native rest rule:
+Closure rest uses the positional-`Tuple` specialization of the general
+`Tuple`-native rest rule:
 
 ```text
-Closure *rest -> positional Pack
+Closure *rest -> positional Tuple
 ```
 
-This includes the empty case: the bound value is `Pack()`. Closure rest never
-produces `Unit` or `Tuple`; `Pack() != Unit`.
+This includes the empty case: the bound value is `()` (`Unit = Tuple<>`).
 
 Detailed labeled-parameter syntax is authoritative in [Closure Labeled Parameters](closure-labels.md). Lexical-capture and execution semantics belong to [Closures](closures.md).
 
@@ -884,27 +883,27 @@ The complete product determines the actual send shape. Reflection semantics belo
 
 ## Static and dynamic shape construction
 
-Argument-shape construction has one Pack semantics and multiple permitted physical
+Argument-shape construction has one `Tuple` semantics and multiple permitted physical
 strategies.
 
 ```text
 known fixed shape
     -> direct argument window
-    -> no Pack allocation required
+    -> no Tuple allocation required
 
 expanded but non-escaping shape
-    -> virtual Pack / segmented argument plan
+    -> virtual Tuple / segmented argument plan
 
 captured or escaping shape
-    -> materialized immutable Pack
+    -> materialized immutable Tuple
 ```
 
 Dynamic construction may use a private mutable builder, but that builder is not the
-language Pack value.
+language `Tuple` value.
 
 When labels are assembled dynamically, duplicate detection must remain efficient.
 Implementations may use linear checks for small shapes and a transient index for larger
-shapes; the final Pack itself need not carry a permanent duplicate-detection table.
+shapes; the final `Tuple` itself need not carry a permanent duplicate-detection table.
 
 ## Invalid argument forms
 
@@ -961,13 +960,13 @@ Such failures occur before target behavioral activation.
 - **ARG-LABEL-SYMBOL** — ordered call labels are Symbols.
 - **ARG-LABEL-UNIQUE** — a final argument shape contains no duplicate labels.
 - **ARG-PACK** — first-class complete, positional, and labeled argument products are
-  Pack values.
+  `Tuple` values (`Unit = Tuple<>` when empty; proper `Pack` retired per TDR-0111).
 - **ARG-NO-IMPLICIT-RECORD-PACK** — unordered Record is not implicitly converted into
-  labeled Pack for invocation.
-- **ARG-REST-PACK** — `*rest`, `**rest`, and `***rest` capture Pack.
+  labeled `Tuple` for invocation.
+- **ARG-REST-PACK** — `*rest`, `**rest`, and `***rest` capture `Tuple` (`Unit` when empty).
 - **ARG-REST-SLICE** — semantics permit O(1) rest slices/views.
-- **ARG-FUSED-SPREAD** — multiple spreads need not construct intermediate Packs.
-- **ARG-FIXED-FASTPATH** — fixed-shape calls do not require Pack allocation.
+- **ARG-FUSED-SPREAD** — multiple spreads need not construct intermediate `Tuple`s.
+- **ARG-FIXED-FASTPATH** — fixed-shape calls do not require `Tuple` allocation.
 - **ARG-EVALUATE-ONCE** — each argument/expansion source expression is evaluated
   exactly once in source evaluation order.
 - **ARG-SHAPE-BEFORE-BEHAVIOR** — duplicate/shape construction failure occurs before

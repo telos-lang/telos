@@ -27,7 +27,7 @@ Physical allocation is an optimization concern.
 - **INT-NO-DEAD-STACK-REF.** Promoted capabilities never retain invalid raw
   stack pointers/indices.
 
-A no-op nonescaping interceptor may execute without allocating Pack, Message,
+A no-op nonescaping interceptor may execute without allocating Tuple, Message,
 Invocation or Proceed objects. This is an optimization, not a semantic
 requirement.
 

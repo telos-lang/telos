@@ -128,10 +128,10 @@ require_match('Record optional presence', record_registry, r'OptionalTargetField
 require_match('Record optional presence', tuple_companion, r'### 10\.3 Optional Record fields')
 require_match('FieldKey domain', record_registry, r'Symbol \| String \| Int \| Bool')
 require_match('FieldKey domain', structural_products, r'type FieldKey = Symbol \| String \| Int \| Bool')
-require_match('Pack-native rest capture', arguments, r'Closure \*rest -> positional Pack')
-require_match('Pack-native rest capture', closures, r'Closure \*rest -> positional Pack')
-require_match('Pack() != Unit', arguments, r'Pack\(\) != Unit')
-require_match('Pack() != Unit', closures, r'Pack\(\) != Unit')
+require_match('Tuple-native rest capture', arguments, r'Closure \*rest -> positional Tuple')
+require_match('Tuple-native rest capture', closures, r'Closure \*rest -> positional Tuple')
+require_match('Unit = Tuple<>', arguments, r'Unit = Tuple<>')
+require_match('Unit = Tuple<>', closures, r'Unit = Tuple<>')
 require_match('variadic kind law uses the concrete lane domains', kind_registry, r'Concrete Telos variadic\s+lanes and their binder domains are defined in')
 require_match(
     'pack binders capture pack values, not kinds',

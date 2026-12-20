@@ -218,7 +218,7 @@ native class Buffer {
   at(_ index: Int) -> Byte { ... }
 }
 
-intrinsic data Pack<***Es>(***Es)
+`Tuple` (`intrinsic data Tuple<***Es>(***Es)`) is the single public ordered product (proper `Pack` retired per TDR-0111).
 
 primitive abstract class Number is Value {}
 

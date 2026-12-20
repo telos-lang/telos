@@ -119,7 +119,7 @@ generated identity.
 A canonical module-behavior holder is different: module functions already have
 a stable synthetic declaration identity `<module-behavior>`. Reflection
 materializes that holder as an ordinary zero-argument
-`TypeDescriptor::Applied(TypeConstructor(...), Pack())` whose constructor is
+`TypeDescriptor::Applied(TypeConstructor(...), ())` whose constructor is
 owned by the canonical module. It does **not** use a separate
 `TypeDescriptor::ModuleInstance` case.
 

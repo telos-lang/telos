@@ -375,7 +375,7 @@ A Message is immutable typed data representing a call boundary.
 ```telos
 intrinsic data Message<
   +TSel <: Selector,
-  +A <: Pack<***: Any>,
+  +A <: (***: Any),
   +R,
 > internal(
   selector: TSel,
@@ -384,7 +384,7 @@ intrinsic data Message<
 )
 
 type AnyMessage =
-  Message<Selector, Pack<***: Any>, Any>
+  Message<Selector, (***: Any), Any>
 ```
 
 The selector parameter remains part of the type. The fixed route generic
@@ -442,7 +442,7 @@ impl Message {
   native argumentTypes -> PositionalPack<TypeDescriptor>
   native expects -> TypeDescriptor
   native assigned -> Option<Any>
-  native decode<B: Pack<***: Any>>() -> Result<B, ArgumentError>
+  native decode<B: (***: Any)>() -> Result<B, ArgumentError>
 }
 ```
 
@@ -522,7 +522,7 @@ Its typed form is generic over the Message contract:
 ```telos
 doesNotUnderstand<
   TSel <: Selector,
-  A <: Pack<***: Any>,
+  A <: (***: Any),
   R,
 >(
   _ message: Message<TSel, A, R>

@@ -45,7 +45,7 @@ A viewer-scoped `StructuralObservation` is a projection, not proof that omitted
 structure is semantically absent. Complete declaration metadata requires the
 separately authorized metadata surface.
 
-Recognized public products such as Tuple, Record, and Pack expose the structure promised by their public type forms. User data declarations remain subject to normal visibility.
+Recognized public products such as Tuple and Record expose the structure promised by their public type forms (proper Pack retired per TDR-0111). User data declarations remain subject to normal visibility.
 
 ## 4. Callable capability provenance
 

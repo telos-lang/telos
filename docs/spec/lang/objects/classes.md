@@ -171,7 +171,7 @@ non-forwarded required parent input must still be satisfied; otherwise the
 declaration is invalid.
 
 This forwarding is compile-time constructor-shape composition. It does not bind or
-materialize a runtime Pack. A subclass that needs argument transformation, renaming,
+materialize a runtime `Tuple`. A subclass that needs argument transformation, renaming,
 or arbitrary parent-initialization computation uses an explicit initializer and
 ordinary `super(...)` instead of a class header.
 

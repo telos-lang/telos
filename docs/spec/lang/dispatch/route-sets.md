@@ -105,7 +105,7 @@ For instantiated arm packs `P` and `Q` of the same selector shape:
 P more-specific-than Q  iff  P <: Q
 ```
 
-Pack subtyping is pointwise covariant over argument slots. Labels and shape
+Argument-tuple subtyping is pointwise covariant over argument slots. Labels and shape
 already agree because the selector is fixed.
 
 - **ROUTE-SPECIFIC.** Route specificity is argument-pack subtyping.
