@@ -505,10 +505,10 @@ fn validateWorkspacePackages(
     // reasons at a shared position in the established ID-then-namespace order.
     let positions = IndexedDict<Int, Bool>()
     for entry in byId.get(candidate.source.id.raw).unwrap {
-      if entry.position > index { positions.insertIfAbsent(true, for: entry.position) }
+      if entry.position > index { positions.insert(true, for: entry.position) }
     }
     for entry in byNamespace.get(candidate.namespace).unwrap {
-      if entry.position > index { positions.insertIfAbsent(true, for: entry.position) }
+      if entry.position > index { positions.insert(true, for: entry.position) }
     }
 
     for other at position in inputs {
