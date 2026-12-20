@@ -170,7 +170,7 @@ fn targetForDirective(
   _ directory: LinkDirectory,
 ) -> Option<ModuleIndex> {
   for dependency in importer.dependencies {
-    if dependency.source.raw == source.raw {
+    if dependency.source.index == source.index {
       match dependency.target {
         External(_) => return None
         Local(path) =>

@@ -295,7 +295,7 @@ fn directiveForSource(
   _ moduleIndex: ModuleIndex,
   _ source: ItemId,
 ) -> Option<ModuleDirective> {
-  moduleIndex.directives.find(where: |use| use.source.raw == source.raw).map(|use| use.directive)
+  moduleIndex.directives.find(where: |use| use.source.index == source.index).map(|use| use.directive)
 }
 
 fn appendSelection(
