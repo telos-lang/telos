@@ -16,7 +16,7 @@ use telos_type_meta::type_node::TypeNodeId;
 const REPRESENTATION_SOURCE: &str = r#"
 from universe.attribute import Attribute, DataComponentTarget, LayoutDerive, LayoutContext, StorageRepresentation, StorageCell
 
-data Packed()
+const data Packed()
 impl Attribute for Packed {}
 
 impl StorageRepresentation<Int> for Packed {
@@ -44,7 +44,7 @@ data Packet(
 const INSTANCE_FIELD_REPRESENTATION_SOURCE: &str = r#"
 from universe.attribute import Attribute, LayoutDerive, LayoutContext, StorageTarget, StorageRepresentation, StorageCell
 
-data Packed()
+const data Packed()
 impl Attribute for Packed {}
 
 impl StorageRepresentation<Int> for Packed {
@@ -74,7 +74,7 @@ class Vault {
 const GENERIC_INSTANCE_FIELD_REPRESENTATION_SOURCE: &str = r#"
 from universe.attribute import Attribute, LayoutDerive, LayoutContext, StorageTarget, StorageRepresentation, StorageCell
 
-data Packed()
+const data Packed()
 impl Attribute for Packed {}
 
 impl StorageRepresentation<Int> for Packed {
@@ -106,7 +106,7 @@ let concrete: Vault<Int> = Vault<Int>()
 const GENERIC_PHYSICAL_INSTANCE_FIELD_REPRESENTATION_SOURCE: &str = r#"
 from universe.attribute import Attribute, LayoutDerive, LayoutContext, StorageTarget, StorageRepresentation, StorageCell
 
-data Packed()
+const data Packed()
 impl Attribute for Packed {}
 
 impl<T> StorageRepresentation<T> for Packed {
