@@ -221,6 +221,22 @@ pub fn declared_rest_domain(fixed: Selector, parameters: &[super::store::Callabl
     SurfaceRestDomain::declared(domain).ok()
 }
 
+// Rest specialization consumes the two ordered lanes without changing
+// the declaration's value representation or expanding an abstract operand.
+fn rest_lane_shape(store: &super::store::TypeStore, ty: crate::identity::TypeId) -> Option<super::store::TupleShapeRef<'_>> {
+    if let super::store::TypeData::Pack(pack) = store.try_get(ty)? {
+        let split = pack.elements.iter().take_while(|element| element.label.is_none()).count();
+        let (positional_fixed, labeled_fixed) = pack.elements.split_at(split);
+        return Some(super::store::TupleShapeRef {
+            positional_fixed,
+            labeled_fixed,
+            positional_tail: pack.positional_remainder,
+            labeled_tail: pack.labeled_remainder,
+        });
+    }
+    store.tuple_shape(ty)
+}
+
 /// Derive the exact shape envelope of one concrete declared rest arm.
 /// Abstract Pack products cannot be approximated by open lanes.
 pub fn effective_declared_rest_arm_domain(
@@ -260,14 +276,12 @@ pub fn effective_declared_rest_arm_domain(
                 ..Default::default()
             },
             R::Lane => {
-                let TypeData::Pack(pack) = store.try_get(p.ty)? else {
-                    return None;
-                };
+                let shape = rest_lane_shape(store, p.ty)?;
                 RestCaptureShape {
-                    positional_count: pack.elements.iter().filter(|e| e.label.is_none()).count(),
-                    labels: pack.elements.iter().filter_map(|e| e.label.as_ref().map(|label| label.to_string())).collect(),
-                    positional_open: pack.positional_remainder != Rem::None,
-                    labeled_open: pack.labeled_remainder != Rem::None,
+                    positional_count: shape.positional_fixed.len(),
+                    labels: shape.labeled_fixed.iter().filter_map(|e| e.label.as_deref().map(str::to_owned)).collect(),
+                    positional_open: shape.positional_tail != Rem::None,
+                    labeled_open: shape.labeled_tail != Rem::None,
                 }
             }
         };
@@ -395,7 +409,7 @@ fn exact_lane_argument_types(
     mode: telos_ast::ast::RestMode,
     slots: &[&telos_common::selector::SelectorSlot],
 ) -> Result<Vec<TypeId>, RestSpecializationError> {
-    use super::store::{AnonymousTupleRemainder, TypeData};
+    use super::store::AnonymousTupleRemainder;
     use RestSpecializationError as E;
     use telos_ast::ast::RestMode as M;
     use telos_common::selector::SelectorSlot;
@@ -404,21 +418,21 @@ fn exact_lane_argument_types(
     if (pos != 0 && mode == M::Labeled) || (!labels.is_empty() && mode == M::Positional) || mode == M::None {
         return Err(E::InvalidDeclaration);
     }
-    let TypeData::Pack(pack) = store.get(lane) else {
+    let Some(shape) = rest_lane_shape(store, lane) else {
         return Err(if store.is_structural_rest_lane_operand(lane) {
             E::Unresolved
         } else {
             E::InvalidDeclaration
         });
     };
-    let fixed_pos = pack.elements.iter().take_while(|element| element.label.is_none()).count();
-    let fixed_labels = &pack.elements[fixed_pos..];
+    let fixed_pos = shape.positional_fixed.len();
+    let fixed_labels = shape.labeled_fixed;
     // A physical single-lane capture cannot satisfy a contract that also
     // requires or admits the opposite lane. Reject malformed declarations
     // before inspecting this invocation's shape; an empty capture must not
     // conceal an unauthorized open remainder.
-    if (mode == M::Positional && (!fixed_labels.is_empty() || pack.labeled_remainder != AnonymousTupleRemainder::None))
-        || (mode == M::Labeled && (fixed_pos != 0 || pack.positional_remainder != AnonymousTupleRemainder::None))
+    if (mode == M::Positional && (!fixed_labels.is_empty() || shape.labeled_tail != AnonymousTupleRemainder::None))
+        || (mode == M::Labeled && (fixed_pos != 0 || shape.positional_tail != AnonymousTupleRemainder::None))
     {
         return Err(E::InvalidDeclaration);
     }
@@ -432,9 +446,9 @@ fn exact_lane_argument_types(
         AnonymousTupleRemainder::Typed(ty) => Ok(ty),
     };
     for i in 0..pos {
-        projected.push(match pack.elements.get(i).filter(|_| i < fixed_pos) {
+        projected.push(match shape.positional_fixed.get(i) {
             Some(element) => element.ty,
-            None => remainder_type(pack.positional_remainder)?,
+            None => remainder_type(shape.positional_tail)?,
         });
     }
     for (i, slot) in labels.iter().enumerate() {
@@ -444,7 +458,7 @@ fn exact_lane_argument_types(
         projected.push(match fixed_labels.get(i) {
             Some(element) if element.label.as_deref() == Some(label.as_str()) => element.ty,
             Some(_) => return Err(E::IncompatibleCapture),
-            None => remainder_type(pack.labeled_remainder)?,
+            None => remainder_type(shape.labeled_tail)?,
         });
     }
     Ok(projected)
@@ -543,26 +557,23 @@ pub fn specialize_declared_rest_domain_arm(
                 }
             }
             R::Lane => {
-                let TypeData::Pack(pack) = store.get(p.ty).clone() else {
-                    return Err(E::Unresolved);
-                };
-                let k = pack.elements.iter().take_while(|element| element.label.is_none()).count();
-                let pos_elements = &pack.elements[..k];
-                let lab_elements = &pack.elements[k..];
+                let shape = rest_lane_shape(store, p.ty).ok_or(E::Unresolved)?;
+                let pos_elements = shape.positional_fixed;
+                let lab_elements = shape.labeled_fixed;
                 let remainder_type = |r| match r {
                     Rem::None => Err(E::IncompatibleCapture),
                     Rem::Unconstrained => Ok(store.any()),
                     Rem::Typed(ty) => Ok(ty),
                 };
-                if !pos && (!pos_elements.is_empty() || pack.positional_remainder != Rem::None)
-                    || !lab && (!lab_elements.is_empty() || pack.labeled_remainder != Rem::None)
+                if !pos && (!pos_elements.is_empty() || shape.positional_tail != Rem::None)
+                    || !lab && (!lab_elements.is_empty() || shape.labeled_tail != Rem::None)
                 {
                     return Err(E::InvalidDeclaration);
                 }
                 for i in 0..n {
                     let ty = match pos_elements.get(i) {
                         Some(e) => e.ty,
-                        None => remainder_type(pack.positional_remainder)?,
+                        None => remainder_type(shape.positional_tail)?,
                     };
                     fixed_pos.push(P::new(ty));
                 }
@@ -573,7 +584,7 @@ pub fn specialize_declared_rest_domain_arm(
                     let ty = match lab_elements.get(i) {
                         Some(e) if e.label.as_deref() == Some(label.as_str()) => e.ty,
                         Some(_) => return Err(E::IncompatibleCapture),
-                        None => remainder_type(pack.labeled_remainder)?,
+                        None => remainder_type(shape.labeled_tail)?,
                     };
                     fixed_lab.push(P::new(ty).with_label(label.as_str()));
                 }
@@ -584,13 +595,13 @@ pub fn specialize_declared_rest_domain_arm(
                 }
                 if keep_pos || keep_lab {
                     let elements = remaining_pos.iter().chain(remaining_lab.iter()).cloned().collect::<Vec<_>>();
-                    residual.ty = store
-                        .open_pack(
-                            elements.into_boxed_slice(),
-                            if keep_pos { pack.positional_remainder } else { Rem::None },
-                            if keep_lab { pack.labeled_remainder } else { Rem::None },
-                        )
-                        .map_err(|_| E::InvalidDeclaration)?;
+                    let pos_tail = if keep_pos { shape.positional_tail } else { Rem::None };
+                    let lab_tail = if keep_lab { shape.labeled_tail } else { Rem::None };
+                    residual.ty = if matches!(store.get(p.ty), TypeData::Pack(_)) {
+                        store.open_pack(elements.into_boxed_slice(), pos_tail, lab_tail).map_err(|_| E::InvalidDeclaration)?
+                    } else {
+                        store.try_open_tuple(elements.into_boxed_slice(), pos_tail, lab_tail).map_err(|_| E::InvalidDeclaration)?
+                    };
                 }
             }
         }

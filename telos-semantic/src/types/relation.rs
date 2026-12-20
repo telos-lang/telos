@@ -921,7 +921,15 @@ fn callable_rest_capture_domain(store: &mut TypeStore, parameter: &super::store:
     use telos_ast::ast::RestMode as M;
     use telos_type_meta::declaration::RestValueKindRef as R;
     let remainder = match parameter.rest_value? {
-        R::Lane => return store.is_structural_rest_lane_operand(parameter.ty).then_some(parameter.ty),
+        R::Lane => {
+            // Compare capture domains in the same internal ordered product as
+            // element rests. This conversion is local to callable variance.
+            if let Some(shape) = store.tuple_shape(parameter.ty) {
+                let elements = shape.positional_fixed.iter().chain(shape.labeled_fixed).cloned().collect();
+                return store.open_pack(elements, shape.positional_tail, shape.labeled_tail).ok();
+            }
+            return store.is_structural_rest_lane_operand(parameter.ty).then_some(parameter.ty);
+        }
         R::Unconstrained if parameter.ty == store.any() => Unconstrained,
         R::Unconstrained => return None,
         R::Element if parameter.ty == store.any() => Unconstrained,
@@ -2783,6 +2791,16 @@ mod tests {
             }])
             .unwrap(),
         );
+        let tuple = store.tuple(Box::new([PackTypeElement::unlabeled(unit), PackTypeElement::labeled("name".into(), unit)]));
+        let tuple_source = make(
+            &mut store,
+            "r()",
+            vec![P::new(tuple).with_rest_value(M::Complete, R::Lane)],
+            SurfaceRowTail::Open,
+        );
+        assert!(relate(&mut store, &hierarchy, narrow_envelope, tuple_source).is_proven());
+        assert!(relate(&mut store, &hierarchy, exact_only, tuple_source).is_proven());
+        assert!(!relate(&mut store, &hierarchy, tuple, finite).is_proven());
         assert!(relate(&mut store, &hierarchy, exact_only, finite_source).is_proven());
         assert!(!relate(&mut store, &hierarchy, exact_only, narrow_complete).is_proven());
     }

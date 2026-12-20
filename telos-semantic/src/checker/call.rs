@@ -1725,7 +1725,10 @@ fn check_whole_pack_lane_non_generic<'a>(
             .store
             .type_pack(positionals.into_boxed_slice())
             .and_then(|pos| ctx.store.labeled_type_pack(labeled.into_boxed_slice()).map(|lab| (pos, lab)))
-            .and_then(|(pos, lab)| ctx.store.pack_from_packs(pos, lab));
+            .and_then(|(pos, lab)| match ctx.store.get(lane) {
+                TypeData::Unit | TypeData::Tuple(_) | TypeData::TupleFromPacks { .. } => ctx.store.tuple_from_packs(pos, lab),
+                _ => ctx.store.pack_from_packs(pos, lab),
+            });
         let Ok(ty) = built else {
             return;
         };
@@ -1958,6 +1961,29 @@ fn prepare_tuple_application(
     Some((typed, observation))
 }
 
+// Proxy creation captures creator authority. Neither a Dynamic argument nor
+// an explicit Dynamic target specialization supplies a static send contract.
+fn reject_dynamic_proxy_target(
+    ctx: &mut CheckingContext<'_>,
+    callable: Option<&CallableId>,
+    parameter_index: usize,
+    call_range: SourceRange,
+) -> bool {
+    if parameter_index != 0 || !callable.is_some_and(crate::core_surface::is_proxy_creation_callable) {
+        return false;
+    }
+    let diagnostic = SemanticDiagnostic::error_in(
+        ctx.current_module.clone(),
+        DiagnosticCode::ProxyTargetDynamic,
+        "proxy target is statically Dynamic: narrow it to a static type before creating the proxy",
+        call_range,
+    );
+    if let Some(cause) = ctx.emit_diagnostic(diagnostic) {
+        ctx.record_call_status(AnalysisStatus::Invalid(cause));
+    }
+    true
+}
+
 fn apply_non_generic_callable(
     ctx: &mut CheckingContext<'_>,
     target: &CallableApplicationTarget,
@@ -1991,7 +2017,9 @@ fn apply_non_generic_callable(
     let parameters = normalized_parameters(ctx, &target.signature.parameters);
 
     for (argument_index, argument) in arguments.iter().copied().enumerate() {
-        let contribution = plan.as_ref().and_then(|plan| parameter_for_argument(plan, argument_index, &parameters))
+        let binding = plan.as_ref().and_then(|plan| plan.bindings.iter().find(|binding| binding.argument_index == argument_index));
+        let contribution = binding
+            .and_then(|binding| parameters.get(binding.parameter_index))
             .map(|parameter| parameter_for_contribution(ctx, parameter, argument));
         let parameter = contribution.as_deref();
         let expected = parameter
@@ -2003,7 +2031,12 @@ fn apply_non_generic_callable(
         if !typed.status.is_ready() {
             ctx.record_call_status(typed.status.clone());
         }
-        if let Some(parameter) = parameter {
+        if let (Some(binding), Some(parameter)) = (binding, parameter) {
+            if (matches!(typed.knowledge, TypeKnowledge::Dynamic(_)) || matches!(parameter.ty, TypeKnowledge::Dynamic(_)))
+                && reject_dynamic_proxy_target(ctx, target.callable.as_ref(), binding.parameter_index, call_range)
+            {
+                continue;
+            }
             // An omitted formal is analyzed without an expectation, just as
             // in generic application. Its absence is not an unknown contract
             // that should block a Ready argument; preserve the formal as
@@ -3206,6 +3239,9 @@ fn apply_generic_callable_in_context(
         let Some(parameter_ty) = parameter.ty.ty() else {
             let typed = analyze_application_argument(ctx, argument, &ExpectedType::None);
             record_generic_argument_capture(ctx, &typed);
+            if matches!(typed.knowledge, TypeKnowledge::Dynamic(_)) || matches!(parameter.ty, TypeKnowledge::Dynamic(_)) {
+                reject_dynamic_proxy_target(ctx, callable.as_ref(), parameter_index, call_range);
+            }
             // An untyped formal contributes no static constraint. The argument
             // is still analyzed without an expectation, and its own status is
             // preserved by `record_generic_argument_capture` above.
@@ -3356,20 +3392,7 @@ fn apply_generic_callable_in_context(
                     ctx.record_call_status(AnalysisStatus::Blocked(crate::types::outcome::BlockReason::UnknownType(reason.clone())));
                 }
             }
-            TypeKnowledge::Dynamic(_) if parameter_index == 0 && callable.as_ref().is_some_and(crate::core_surface::is_proxy_creation_callable) => {
-                // PROXY-TARGET-NOT-DYNAMIC: creation captures creator
-                // authority and promises proven sends to the target, which a
-                // Dynamic target cannot supply. It is not a checked boundary.
-                let diagnostic = SemanticDiagnostic::error_in(
-                    ctx.current_module.clone(),
-                    DiagnosticCode::ProxyTargetDynamic,
-                    "proxy target is statically Dynamic: narrow it to a static type before creating the proxy",
-                    call_range,
-                );
-                if let Some(cause) = ctx.emit_diagnostic(diagnostic) {
-                    ctx.record_call_status(AnalysisStatus::Invalid(cause));
-                }
-            }
+            TypeKnowledge::Dynamic(_) if reject_dynamic_proxy_target(ctx, callable.as_ref(), parameter_index, call_range) => {}
             TypeKnowledge::Dynamic(reason) => {
                 let has_conformance_bound = domains
                     .signatures()
@@ -5125,8 +5148,13 @@ fn resolve_explicit_callable_generic_bindings(
         let static_argument = match (mode, kind, argument) {
             (GenericParameterMode::Single, _, GenericArgumentSyntax::Single(annotation)) => {
                 let (knowledge, _) = ctx.resolve_type_argument_annotation(resolver.inner(), annotation);
-                let ty = knowledge.ty()?;
-                let actual_kind = ctx.store.kind_of(ty);
+                let (static_argument, actual_kind) = match knowledge {
+                    TypeKnowledge::Dynamic(_) => (StaticArgument::DynamicType, KindId::TYPE),
+                    _ => {
+                        let ty = knowledge.ty()?;
+                        (StaticArgument::Term(ty), ctx.store.kind_of(ty))
+                    }
+                };
                 if actual_kind != kind {
                     ctx.emit_diagnostic(SemanticDiagnostic::error_in(
                         ctx.current_module.clone(),
@@ -5140,7 +5168,6 @@ fn resolve_explicit_callable_generic_bindings(
                     ));
                     return None;
                 }
-                let static_argument = StaticArgument::Term(ty);
                 if let Some(classifier) = parameter_data.value_classifier {
                     if matches!(
                         crate::types::fits::argument_fits(ctx.store, ctx.hierarchy.inner(), static_argument, classifier),

@@ -878,7 +878,7 @@ class Confiner {{
         );
         let error = compile_capability_project("capabilitydynamic", &source)
             .1
-            .expect_err("Dynamic proxy target must not compile");
+            .expect_err(&format!("Dynamic proxy target must not compile ({creation})"));
         assert!(error.contains("type.proxy.target_dynamic"), "{creation}: {error}");
     }
 }
@@ -1403,14 +1403,14 @@ let gate = Gate()
 let proxy = Proxy<Collector, _, _>(of: target, via: gate)
 let first = proxy.collect(2, 7, mode: true)
 let replayed: Int = gate.replay()
-let replaced: Int = gate.replace(Pack(3, 8, mode: false))
-let redirected: Int = gate.redirect(alternate, with: Pack(4, 9, mode: false))
-let wrongElement = (|| { gate.replace(Pack(3, "outside", mode: false)) }).attempt().isErr
-let wrongFixed = (|| { gate.replace(Pack(3, 8, mode: 1)) }).attempt().isErr
-let wrongArity = (|| { gate.replace(Pack(3, mode: true)) }).attempt().isErr
-let wrongLabel = (|| { gate.replace(Pack(3, 8, other: true)) }).attempt().isErr
-let wrongTarget = (|| { gate.redirect(Narrow(), with: Pack(4, 9, mode: false)) }).attempt().isErr
-let wrongForward = (|| { gate.redirect(alternate, with: Pack(4, "outside", mode: false)) }).attempt().isErr
+let replaced: Int = gate.replace((3, 8, mode: false))
+let redirected: Int = gate.redirect(alternate, with: (4, 9, mode: false))
+let wrongElement = (|| { gate.replace((3, "outside", mode: false)) }).attempt().isErr
+let wrongFixed = (|| { gate.replace((3, 8, mode: 1)) }).attempt().isErr
+let wrongArity = (|| { gate.replace((3, mode: true)) }).attempt().isErr
+let wrongLabel = (|| { gate.replace((3, 8, other: true)) }).attempt().isErr
+let wrongTarget = (|| { gate.redirect(Narrow(), with: (4, 9, mode: false)) }).attempt().isErr
+let wrongForward = (|| { gate.redirect(alternate, with: (4, "outside", mode: false)) }).attempt().isErr
 let denied = if wrongElement and wrongFixed and wrongArity and wrongLabel and wrongTarget and wrongForward { 1 } else { 0 }
 let targetHits = target.hits
 let alternateHits = alternate.hits
@@ -2184,7 +2184,6 @@ fn symbolic_labeled_proxy_preserves_source_and_raw_arguments() {
     let source = r#"
 from universe.proxy import Proxy
 from universe.selector import Selector
-from universe.pack import PositionalPackView, LabeledPackView
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 
@@ -2200,31 +2199,36 @@ class Broad {
     _calls = _calls + 1
     value
   }
-  sumPos(_ view: PositionalPackView<Dynamic>) -> Int {
-    match view {
-      PositionalPackView::Empty => 0
-      PositionalPackView::Entry(v, rest) => {
-        let head = if v is Int { v } else { 0 }
-        head + self.sumPos(rest.positionalView)
-      }
+  sumPos(_ items: Dynamic) -> Int {
+    let mut i = 0
+    let mut total = 0
+    while i < items.positionalSize {
+      let v = items[i]
+      let head = if v is Int { v } else { 0 }
+      total = total + head
+      i = i + 1
     }
+    total
   }
-  sumLab(_ view: LabeledPackView<Dynamic>) -> Int {
-    match view {
-      LabeledPackView::Empty => 0
-      LabeledPackView::Entry(label, v, rest) => {
-        let term = if label == #mode and v is Bool {
-          if v { 1000 } else { 0 }
-        } else {
-          if v is Int { v } else { 0 }
-        }
-        term + self.sumLab(rest.labeledView)
+  sumLab(_ items: Dynamic) -> Int {
+    let mut i = 0
+    let mut total = 0
+    while i < items.labeledSize {
+      let label = items.labelAt(i)
+      let v = items[label]
+      let term = if label == #mode and v is Bool {
+        if v { 1000 } else { 0 }
+      } else {
+        if v is Int { v } else { 0 }
       }
+      total = total + term
+      i = i + 1
     }
+    total
   }
   collect(***items: Any) -> Int {
     _calls = _calls + 1
-    items.positionalSize * 10000 + items.labeledSize * 100 + self.sumPos(items.positionalView) + self.sumLab(items.labeledView)
+    items.positionalSize * 10000 + items.labeledSize * 100 + self.sumPos(items) + self.sumLab(items)
   }
 }
 class Gate {
@@ -2267,7 +2271,7 @@ let stackedResult = stacked.collect(2, mode: false, x: 9)
 
 // Valid replacement Pack matching the multiLabel invocation (`collect(_,mode,alpha,beta)`).
 let primeReplace = proxy.collect(1, mode: false, alpha: 1, beta: 2)
-let replacedOk: Int = innerGate.replace(Pack(9, mode: true, alpha: 4, beta: 5))
+let replacedOk: Int = innerGate.replace((9, mode: true, alpha: 4, beta: 5))
 
 let innerAfterPositive = innerGate.calls
 let outerAfterPositive = outerGate.calls
@@ -2279,8 +2283,8 @@ let rejMissingFixed = (|| { erased.collect(1, alpha: 2) }).attempt().isErr
 let rejWrongFixedType = (|| { erased.collect(1, mode: Opaque.pass(1)) }).attempt().isErr
 let rejWrongCapturedType = (|| { erased.collect(1, mode: true, alpha: Opaque.pass("bad")) }).attempt().isErr
 let rejTargetOnly = (|| { erased.secret(1) }).attempt().isErr
-let rejBadReplLabel = (|| { innerGate.replace(Pack(9, mode: true, wrong: 4, beta: 5)) }).attempt().isErr
-let rejMisorderedRepl = (|| { innerGate.replace(Pack(9, mode: true, beta: 5, alpha: 4)) }).attempt().isErr
+let rejBadReplLabel = (|| { innerGate.replace((9, mode: true, wrong: 4, beta: 5)) }).attempt().isErr
+let rejMisorderedRepl = (|| { innerGate.replace((9, mode: true, beta: 5, alpha: 4)) }).attempt().isErr
 
 let rejectedAll = if rejExtraPos and rejMissingFixed and rejWrongFixedType and rejWrongCapturedType and rejTargetOnly and rejBadReplLabel and rejMisorderedRepl { 1 } else { 0 }
 let innerAfterNegative = innerGate.calls
@@ -2339,7 +2343,6 @@ fn symbolic_split_and_complete_proxy_cross_layout_execution() {
     let source = r#"
 from universe.proxy import Proxy
 from universe.selector import Selector
-from universe.pack import PositionalPackView, LabeledPackView
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 
@@ -2359,49 +2362,44 @@ protocol CompleteSource {
 }
 
 class PackHelper {
-  Self.sumPosInts(_ view: PositionalPackView<Dynamic>) -> Int {
-    match view {
-      PositionalPackView::Empty => 0
-      PositionalPackView::Entry(v, rest) => {
-        let head = if v is Int { v } else { 0 }
-        head + PackHelper.sumPosInts(rest.positionalView)
-      }
+  Self.sumPosInts(_ items: Dynamic) -> Int {
+    let mut i = 0
+    let mut total = 0
+    while i < items.positionalSize {
+      let v = items[i]
+      let head = if v is Int { v } else { 0 }
+      total = total + head
+      i = i + 1
     }
+    total
   }
-  Self.sumLabInts(_ view: LabeledPackView<Dynamic>) -> Int {
-    match view {
-      LabeledPackView::Empty => 0
-      LabeledPackView::Entry(label, v, rest) => {
-        let term = if label == #mode and v is Bool {
-          if v { 1000 } else { 0 }
-        } else {
-          if v is Int { v } else { 0 }
-        }
-        term + PackHelper.sumLabInts(rest.labeledView)
+  Self.sumLabInts(_ items: Dynamic) -> Int {
+    let mut i = 0
+    let mut total = 0
+    while i < items.labeledSize {
+      let label = items.labelAt(i)
+      let v = items[label]
+      let term = if label == #mode and v is Bool {
+        if v { 1000 } else { 0 }
+      } else {
+        if v is Int { v } else { 0 }
       }
+      total = total + term
+      i = i + 1
     }
+    total
   }
-  Self.sumLabScored(_ view: LabeledPackView<Dynamic>) -> Int {
-    match view {
-      LabeledPackView::Empty => 0
-      LabeledPackView::Entry(label, v, rest) => {
-        let term = if label == #mode and v is Bool {
-          if v { 1000 } else { 0 }
-        } else {
-          if v is Int { v } else { 0 }
-        }
-        100 + term + PackHelper.sumLabScored(rest.labeledView)
-      }
+  Self.sumLabStrSizes(_ items: Dynamic) -> Int {
+    let mut i = 0
+    let mut total = 0
+    while i < items.labeledSize {
+      let label = items.labelAt(i)
+      let v = items[label]
+      let len = if v is String { v.size } else { 0 }
+      total = total + len
+      i = i + 1
     }
-  }
-  Self.sumLabStrSizes(_ view: LabeledPackView<Dynamic>) -> Int {
-    match view {
-      LabeledPackView::Empty => 0
-      LabeledPackView::Entry(_, v, rest) => {
-        let len = if v is String { v.size } else { 0 }
-        len + PackHelper.sumLabStrSizes(rest.labeledView)
-      }
-    }
+    total
   }
 }
 
@@ -2411,7 +2409,7 @@ class LabeledTarget {
   calls -> Int { _calls }
   collect(**items: Any) -> Int {
     _calls = _calls + 1
-    PackHelper.sumLabScored(items.labeledView)
+    items.labeledSize * 100 + PackHelper.sumLabInts(items)
   }
 }
 
@@ -2421,11 +2419,11 @@ class SplitTarget {
   calls -> Int { _calls }
   collect(*pos: Any, **lab: Any) -> Int {
     _calls = _calls + 1
-    pos.positionalSize * 10000 + lab.labeledSize * 100 + PackHelper.sumPosInts(pos.positionalView) + PackHelper.sumLabStrSizes(lab.labeledView) + PackHelper.sumLabInts(lab.labeledView)
+    pos.positionalSize * 10000 + lab.labeledSize * 100 + PackHelper.sumPosInts(pos) + PackHelper.sumLabStrSizes(lab) + PackHelper.sumLabInts(lab)
   }
   format(_ head: Int, *pos: Any, mode flag: Bool, **lab: Any) -> Int {
     _calls = _calls + 1
-    head * 100000 + pos.positionalSize * 10000 + lab.labeledSize * 100 + (if flag { 1000 } else { 0 }) + PackHelper.sumPosInts(pos.positionalView) + PackHelper.sumLabInts(lab.labeledView)
+    head * 100000 + pos.positionalSize * 10000 + lab.labeledSize * 100 + (if flag { 1000 } else { 0 }) + PackHelper.sumPosInts(pos) + PackHelper.sumLabInts(lab)
   }
 }
 
@@ -2435,11 +2433,11 @@ class CompleteTarget {
   calls -> Int { _calls }
   collect(***items: Any) -> Int {
     _calls = _calls + 1
-    items.positionalSize * 10000 + items.labeledSize * 100 + PackHelper.sumPosInts(items.positionalView) + PackHelper.sumLabStrSizes(items.labeledView) + PackHelper.sumLabInts(items.labeledView)
+    items.positionalSize * 10000 + items.labeledSize * 100 + PackHelper.sumPosInts(items) + PackHelper.sumLabStrSizes(items) + PackHelper.sumLabInts(items)
   }
   format(_ head: Int, mode flag: Bool, ***items: Any) -> Int {
     _calls = _calls + 1
-    head * 100000 + items.positionalSize * 10000 + items.labeledSize * 100 + (if flag { 1000 } else { 0 }) + PackHelper.sumPosInts(items.positionalView) + PackHelper.sumLabInts(items.labeledView)
+    head * 100000 + items.positionalSize * 10000 + items.labeledSize * 100 + (if flag { 1000 } else { 0 }) + PackHelper.sumPosInts(items) + PackHelper.sumLabInts(items)
   }
 }
 
@@ -2505,7 +2503,7 @@ let cc11 = ccProxy.collect(5, a: 8, b: 9)
 let ccFmt = ccProxy.format(2, 3, 4, mode: true, k: 7)
 let ccErased = Opaque.pass(ccProxy)
 let ccDynamic: Int = ccErased.collect(1, 2, x: 4)
-let ccRepl: Int = completeGate.replace(Pack(6, 7, x: 8))
+let ccRepl: Int = completeGate.replace((6, 7, x: 8))
 
 // 5) Complete -> Split (all 4 capture combinations, contracts prove coverage)
 let splitForComplete = SplitTarget()
@@ -2617,75 +2615,79 @@ fn symbolic_whole_pack_proxy_enforces_effective_domains_and_lane_roles() {
     let source = r#"
 from universe.proxy import Proxy
 from universe.selector import Selector
-from universe.pack import PositionalPackView, LabeledPackView
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 
 protocol EmptyPackSource {
-  empty(*items: *Pack<>) -> Int
+  empty(*items: *()) -> Int
   ...
 }
 protocol FinitePosSource {
-  pair(*items: *Pack<Int, String>) -> Int
+  pair(*items: *(Int, String)) -> Int
   ...
 }
 protocol FiniteLabSource {
-  named(**items: **Pack<a: Int, b: String>) -> Int
+  named(**items: **(a: Int, b: String)) -> Int
   ...
 }
 protocol OpenPosSource {
-  openPos(_ head: Int, *items: *Pack<*: String>) -> Int
+  openPos(_ head: Int, *items: *(*: String)) -> Int
   ...
 }
 protocol OpenLabSource {
-  openLab(head: Int, **items: **Pack<**: String>) -> Int
+  openLab(head: Int, **items: **(**: String)) -> Int
   ...
 }
 protocol CompletePackSource {
-  full(_ head: Int, mode flag: Bool, ***items: ***Pack<***: Int>) -> Int
+  full(_ head: Int, mode flag: Bool, ***items: ***(***: Int)) -> Int
   ...
 }
 protocol ElementVsLaneSource {
-  asElement(*items: Pack<Int, String>) -> Int
-  asLane(*items: *Pack<Int, String>) -> Int
+  asElement(*items: (Int, String)) -> Int
+  asLane(*items: *(Int, String)) -> Int
   ...
 }
 
 class PackEval {
-  Self.scorePos(_ view: PositionalPackView<Dynamic>) -> Int {
-    match view {
-      PositionalPackView::Empty => 0
-      PositionalPackView::Entry(v, rest) => {
-        let term = if v is Int {
-          v
-        } else if v is String {
-          v.size * 10
-        } else if v is Pack<Int, String> {
-          let p: Pack<Int, String> = v
-          1000
-        } else {
-          99999
-        }
-        100 + term + PackEval.scorePos(rest.positionalView)
+  Self.scorePos(_ items: Dynamic) -> Int {
+    let mut i = 0
+    let mut total = 0
+    while i < items.positionalSize {
+      let v = items[i]
+      let term = if v is Int {
+        v
+      } else if v is String {
+        v.size * 10
+      } else if v is (Int, String) {
+        let p: (Int, String) = v
+        1000
+      } else {
+        99999
       }
+      total = total + 100 + term
+      i = i + 1
     }
+    total
   }
-  Self.scoreLab(_ view: LabeledPackView<Dynamic>) -> Int {
-    match view {
-      LabeledPackView::Empty => 0
-      LabeledPackView::Entry(label, v, rest) => {
-        let term = if label == #mode and v is Bool {
-          if v { 500 } else { 0 }
-        } else if v is Int {
-          v
-        } else if v is String {
-          v.size * 10
-        } else {
-          99999
-        }
-        100 + term + PackEval.scoreLab(rest.labeledView)
+  Self.scoreLab(_ items: Dynamic) -> Int {
+    let mut i = 0
+    let mut total = 0
+    while i < items.labeledSize {
+      let label = items.labelAt(i)
+      let v = items[label]
+      let term = if label == #mode and v is Bool {
+        if v { 500 } else { 0 }
+      } else if v is Int {
+        v
+      } else if v is String {
+        v.size * 10
+      } else {
+        99999
       }
+      total = total + 100 + term
+      i = i + 1
     }
+    total
   }
 }
 
@@ -2695,35 +2697,35 @@ class WideTarget {
   calls -> Int { _calls }
   empty(*items: Any) -> Int {
     _calls = _calls + 1
-    7 + PackEval.scorePos(items.positionalView)
+    7 + PackEval.scorePos(items)
   }
   pair(*items: Any) -> Int {
     _calls = _calls + 1
-    PackEval.scorePos(items.positionalView)
+    PackEval.scorePos(items)
   }
   named(**items: Any) -> Int {
     _calls = _calls + 1
-    PackEval.scoreLab(items.labeledView)
+    PackEval.scoreLab(items)
   }
   openPos(*items: Any) -> Int {
     _calls = _calls + 1
-    PackEval.scorePos(items.positionalView)
+    PackEval.scorePos(items)
   }
   openLab(**items: Any) -> Int {
     _calls = _calls + 1
-    PackEval.scoreLab(items.labeledView)
+    PackEval.scoreLab(items)
   }
   full(***items: Any) -> Int {
     _calls = _calls + 1
-    PackEval.scorePos(items.positionalView) * 1000 + PackEval.scoreLab(items.labeledView)
+    PackEval.scorePos(items) * 1000 + PackEval.scoreLab(items)
   }
   asElement(*items: Any) -> Int {
     _calls = _calls + 1
-    PackEval.scorePos(items.positionalView)
+    PackEval.scorePos(items)
   }
   asLane(*items: Any) -> Int {
     _calls = _calls + 1
-    PackEval.scorePos(items.positionalView)
+    PackEval.scorePos(items)
   }
 }
 
@@ -2766,7 +2768,7 @@ let okOpenLab2 = pOpenLab.openLab(head: 8, x: "z", y: "yy")
 let okFull0 = pComplete.full(2, mode: true)
 let okFull2 = pComplete.full(2, 11, mode: false, extra: 7)
 let okElem0 = pContrast.asElement()
-let okElem2 = pContrast.asElement(Pack(1, "x"), Pack(2, "yy"))
+let okElem2 = pContrast.asElement((1, "x"), (2, "yy"))
 let okLane = pContrast.asLane(6, "abcd")
 
 let hitsAfterPositives = gate.hits
@@ -2813,7 +2815,7 @@ let rejFullNoMode = if (|| { dFull.full(2) }).attempt().isErr { 1 } else { 0 }
 let rejFullPosTail = if (|| { dFull.full(2, "bad", mode: true) }).attempt().isErr { 1 } else { 0 }
 let rejFullLabTail = if (|| { dFull.full(2, mode: true, k: "bad") }).attempt().isErr { 1 } else { 0 }
 let rejElemFlat = if (|| { dContrast.asElement(1, "x") }).attempt().isErr { 1 } else { 0 }
-let rejLaneNested = if (|| { dContrast.asLane(Pack(1, "x")) }).attempt().isErr { 1 } else { 0 }
+let rejLaneNested = if (|| { dContrast.asLane((1, "x")) }).attempt().isErr { 1 } else { 0 }
 
 let hitsAfterNegatives = gate.hits - hitsAfterPositives - hitsAfterDyn
 let callsAfterNegatives = target.calls - callsAfterPositives - callsAfterDyn
@@ -3045,9 +3047,9 @@ let nomClass: Behavior = CrossOpaque.erase(genericNominal).class
 let mappedClass: Behavior = CrossOpaque.erase(genericMapped).class
 let nomTable = nomClass.methods
 let mappedTable = mappedClass.methods
-let nomWrapResolved: MethodSelectionDescriptor = nomTable.resolve(wrapSel, typeArguments: Pack(), for: Pack(intType)).unwrap
-let nomCollectResolved: MethodSelectionDescriptor = nomTable.resolve(collectTwoSel, typeArguments: Pack(), for: Pack(intType, intType)).unwrap
-let mappedWrapResolved: MethodSelectionDescriptor = mappedTable.resolve(wrapSel, typeArguments: Pack(), for: Pack(intType)).unwrap
+let nomWrapResolved: MethodSelectionDescriptor = nomTable.resolve(wrapSel, typeArguments: (), for: (intType,)).unwrap
+let nomCollectResolved: MethodSelectionDescriptor = nomTable.resolve(collectTwoSel, typeArguments: (), for: (intType, intType)).unwrap
+let mappedWrapResolved: MethodSelectionDescriptor = mappedTable.resolve(wrapSel, typeArguments: (), for: (intType,)).unwrap
 
 let reflNomWrapOk = if nomWrapResolved.signature.result == intType { 1 } else { 0 }
 let reflNomCollectOk = if nomCollectResolved.signature.result == intType { 1 } else { 0 }
@@ -3060,7 +3062,7 @@ let reflLabMissPos = if labSurf.resolve(tagBadPosSel).isNone { 1 } else { 0 }
 
 // Reflected DynamicMethod acquisition & invocation on receiver-specialized nominal ProxyStub
 let dynWrapMethod = nomClass.acquire(nomWrapResolved.method, for: wrapSel).unwrap
-let wrapMsg = Message<Selector, Pack<Int>, Int>(for: wrapSel, with: Pack(12)).unwrap
+let wrapMsg = Message<Selector, (Int,), Int>(for: wrapSel, with: (12,)).unwrap
 let vDynWrapInvoke: Int = dynWrapMethod.invoke(wrapMsg, on: genericNominal)
 
 // Family acquisition and restriction over nominal target matched against NarrowCollect
@@ -3262,7 +3264,7 @@ impl<S> Intercept<S> for BadReplGate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
     where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
-    inv.proceed(with: Pack(1, "bad-elem"))
+    inv.proceed(with: (1, "bad-elem"))
   }
 }
 
@@ -3271,7 +3273,7 @@ impl<S> Intercept<S> for ArityReplGate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
     where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
-    inv.proceed(with: Pack(1))
+    inv.proceed(with: (1,))
   }
 }
 
@@ -3876,7 +3878,11 @@ let calls = doubler.calls
 fn transforming_proxy_reduces_structural_alias_transform_through_generic_class() {
     let source = format!(
         "{}{}",
-        aliased_transform_prelude("type Tagged<T> = (value: T, tag: Int)", "Tagged", "(value: result, tag: 7)"),
+        aliased_transform_prelude(
+            "type Tagged<T> = (value: T, tag: Int)",
+            "Tagged",
+            "let tagged = (value: result, tag: 7)\n    tagged",
+        ),
         r#"
 class Weaver<P> {
   _value: P

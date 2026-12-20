@@ -508,7 +508,9 @@ fn classify_realization_candidate(
     // A union expectation admits a value through an arm; it does not
     // designate a single class-side construction target. An aggregate
     // contextual realization would require explicit arm-selection authority.
-    if matches!(ctx.store.get(target_type), crate::types::store::TypeData::Union(_)) {
+    if matches!(ctx.store.get(target_type), crate::types::store::TypeData::Union(_))
+        || crate::types::projection::is_protocol_form(ctx.store, target_type)
+    {
         return None;
     }
     if let Some(source) = realization_source(ctx, expression, typed) {
@@ -740,8 +742,10 @@ fn resolve_capability(
     positional_arguments: usize,
 ) -> Option<RealizationCapabilitySelection> {
     // Other entry points (e.g. scalar-times-basis) bypass the classifier.
-    // Never ask a proposition-only union proof to select one class witness.
-    if matches!(ctx.store.get(subject), crate::types::store::TypeData::Union(_)) {
+    // Neither a union nor a protocol surface identifies a concrete class witness.
+    if matches!(ctx.store.get(subject), crate::types::store::TypeData::Union(_))
+        || crate::types::projection::is_protocol_form(ctx.store, subject)
+    {
         return None;
     }
     if let Some(declaration) = ctx.store.nominal_origin_declaration(subject).cloned() {
@@ -788,7 +792,15 @@ fn resolve_capability(
         Some(view.trait_surfaces),
         Some(view.derived_conformance_rules),
     );
-    ctx.record_exact_conformance_query_dependency(&conformance_key, &proof);
+    // This optional realization probe cannot select a witness while inference
+    // is unresolved. Publishing it as an exact dependency would force replay
+    // of a query that needs the local inference context.
+    if !matches!(
+        proof,
+        GenericConformanceProof::Blocked(crate::types::outcome::BlockReason::UnknownType(crate::types::evidence::UnknownReason::InferenceBlocked))
+    ) {
+        ctx.record_exact_conformance_query_dependency(&conformance_key, &proof);
+    }
     let selection = match proof {
         GenericConformanceProof::Proven(evidence @ (GenericConformanceEvidence::Exact(_) | GenericConformanceEvidence::Derived(_))) => {
             if evidence_contains_untransported_assumption(&evidence) {
