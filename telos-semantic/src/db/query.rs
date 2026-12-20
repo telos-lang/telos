@@ -8181,6 +8181,9 @@ fn query_callable_body_with_requirement_inner(
     };
     #[cfg(feature = "perf-observability")]
     let checker_span = CallableBodyPerfScope::new(telos_observability::PerfPhase::CallableBodyChecker);
+    // Count actual checker entries per receiver even when performance tracing is off.
+    #[cfg(test)]
+    db.metrics().record_provider_execution(crate::db::QueryKind::CallableBody);
     #[cfg(feature = "perf-observability")]
     telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::CallableBodyProviderInvocations, 1);
     let crate::checker::body::ObservedCallableAnalysis {
@@ -9512,6 +9515,7 @@ mod detached_callable_body_acquisition_tests {
     use crate::types::relation::MapTypeHierarchy;
     use telos_common::range::SourceRange;
     use telos_common::selector::Selector;
+    #[cfg(feature = "perf-observability")]
     use telos_observability::{ObservabilityLevel, PerfCounter, PerfRecorder, PerfRunMetadata};
 
     static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -9606,6 +9610,40 @@ mod detached_callable_body_acquisition_tests {
         (produced, store, candidate)
     }
 
+    #[derive(Debug)]
+    enum BodyPath {
+        Acquired,
+        Recomputed,
+    }
+
+    #[track_caller]
+    fn receive_body(receiver: &mut SemanticDb, store: &mut TypeStore, callable: &CallableId, source: &str, path: BodyPath) -> Arc<CallableAnalysis> {
+        let key = QueryKey::CallableBody(callable.clone());
+        assert!(receiver.query_state(&key).is_none());
+        #[cfg(feature = "perf-observability")]
+        let recorder = PerfRecorder::new(PerfRunMetadata::new("detached-body-acquisition", ObservabilityLevel::Detailed));
+        #[cfg(feature = "perf-observability")]
+        let _guard = recorder.context().install_current_thread();
+
+        let body = match run_body_with_source(receiver, store, callable.clone(), source) {
+            QueryOutcome::Ready(value) => value,
+            other => panic!("expected {path:?} body, got {other:?}"),
+        };
+        assert_eq!(&body.callable, callable);
+        assert!(body.status.is_complete());
+        assert_eq!(receiver.ready_product_fingerprint(&key), Some(body.dependency_fingerprint));
+        let provider = matches!(path, BodyPath::Recomputed).then_some(1);
+        assert_eq!(receiver.metrics().provider_executions().get(&crate::db::QueryKind::CallableBody).copied(), provider);
+        #[cfg(feature = "perf-observability")]
+        {
+            let counters = recorder.report().counters;
+            assert_eq!(counters.get(&PerfCounter::CallableBodyAcquiredPriorValue).copied(), matches!(path, BodyPath::Acquired).then_some(1));
+            assert_eq!(counters.get(&PerfCounter::CallableBodyRecomputed).copied(), provider);
+            assert_eq!(counters.get(&PerfCounter::CallableBodyProviderInvocations).copied(), provider);
+        }
+        body
+    }
+
     #[test]
     fn detached_ready_candidate_is_served_before_callable_body_provider() {
         let _serial = lock_candidate_store();
@@ -9623,25 +9661,15 @@ mod detached_callable_body_acquisition_tests {
         assert!(produced.status.is_complete());
         assert!(register_ready_callable_body_candidate_for_acquisition(&producer, &callable));
 
-        let recorder = PerfRecorder::new(PerfRunMetadata::new("detached-body-acquisition", ObservabilityLevel::Detailed));
-        let _guard = recorder.context().install_current_thread();
-
         let mut receiver = SemanticDb::new();
         receiver.begin_revision();
-        let acquired = match run_body(&mut receiver, &mut store, callable.clone()) {
-            QueryOutcome::Ready(value) => value,
-            other => panic!("receiving query did not acquire candidate: {other:?}"),
-        };
+        let acquired = receive_body(&mut receiver, &mut store, &callable, "1", BodyPath::Acquired);
         assert_eq!(acquired.callable, produced.callable);
         assert_eq!(acquired.body_range, produced.body_range);
         assert_eq!(acquired.status, produced.status);
         assert_eq!(acquired.dependency_fingerprint, produced.dependency_fingerprint);
         assert_eq!(acquired.expressions.len(), produced.expressions.len());
         assert_eq!(acquired.bindings.len(), produced.bindings.len());
-        let counters = recorder.report().counters;
-        assert_eq!(counters.get(&PerfCounter::CallableBodyAcquiredPriorValue), Some(&1));
-        assert_eq!(counters.get(&PerfCounter::CallableBodyRecomputed), None);
-        assert_eq!(counters.get(&PerfCounter::CallableBodyProviderInvocations), None);
         assert_eq!(
             receiver.ready_product_fingerprint(&QueryKey::CallableBody(callable)),
             Some(produced.dependency_fingerprint),
@@ -9705,18 +9733,9 @@ mod detached_callable_body_acquisition_tests {
             candidates.get_mut(&callable).unwrap().product_fingerprint = invalid;
         }
 
-        let recorder = PerfRecorder::new(PerfRunMetadata::new("detached-body-invalid-product", ObservabilityLevel::Detailed));
-        let _guard = recorder.context().install_current_thread();
         let mut receiver = SemanticDb::new();
         receiver.begin_revision();
-        let recomputed = match run_body(&mut receiver, &mut store, callable.clone()) {
-            QueryOutcome::Ready(value) => value,
-            other => panic!("fallback provider did not complete: {other:?}"),
-        };
-        let counters = recorder.report().counters;
-        assert_eq!(counters.get(&PerfCounter::CallableBodyAcquiredPriorValue), None);
-        assert_eq!(counters.get(&PerfCounter::CallableBodyRecomputed), Some(&1));
-        assert_eq!(counters.get(&PerfCounter::CallableBodyProviderInvocations), Some(&1));
+        let recomputed = receive_body(&mut receiver, &mut store, &callable, "1", BodyPath::Recomputed);
         assert_eq!(recomputed.dependency_fingerprint, produced.dependency_fingerprint);
         assert_ne!(receiver.ready_product_fingerprint(&QueryKey::CallableBody(callable)), Some(invalid));
         clear_detached_callable_body_candidates_for_test();
@@ -9736,20 +9755,11 @@ mod detached_callable_body_acquisition_tests {
         assert_eq!(candidate.dependency_authority.len(), 1);
         assert!(candidate.dependency_authority[0].fingerprint_only);
 
-        let recorder = PerfRecorder::new(PerfRunMetadata::new("detached-body-missing-authority", ObservabilityLevel::Detailed));
-        let _guard = recorder.context().install_current_thread();
         // The producer's aggregate-only authority is intentionally absent in
         // this receiver. The candidate must fall back to ordinary analysis.
         let mut receiver = SemanticDb::new();
         receiver.begin_revision();
-        let recomputed = match run_body(&mut receiver, &mut store, callable.clone()) {
-            QueryOutcome::Ready(value) => value,
-            other => panic!("missing authority did not fall back to provider: {other:?}"),
-        };
-        let counters = recorder.report().counters;
-        assert_eq!(counters.get(&PerfCounter::CallableBodyAcquiredPriorValue), None);
-        assert_eq!(counters.get(&PerfCounter::CallableBodyRecomputed), Some(&1));
-        assert_eq!(counters.get(&PerfCounter::CallableBodyProviderInvocations), Some(&1));
+        let recomputed = receive_body(&mut receiver, &mut store, &callable, "1", BodyPath::Recomputed);
         assert_eq!(recomputed.dependency_fingerprint, produced.dependency_fingerprint);
         let body_key = QueryKey::CallableBody(callable.clone());
         assert_eq!(receiver.ready_product_fingerprint(&body_key), Some(recomputed.dependency_fingerprint));
@@ -9785,18 +9795,9 @@ mod detached_callable_body_acquisition_tests {
             .expect("candidate remains in the diagnostic store")
             .input_fingerprint;
 
-        let recorder = PerfRecorder::new(PerfRunMetadata::new("detached-body-stale-source", ObservabilityLevel::Detailed));
-        let _guard = recorder.context().install_current_thread();
         let mut receiver = SemanticDb::new();
         receiver.begin_revision();
-        let recomputed = match run_body_with_source(&mut receiver, &mut store, callable.clone(), "2") {
-            QueryOutcome::Ready(value) => value,
-            other => panic!("changed source did not fall back to provider: {other:?}"),
-        };
-        let counters = recorder.report().counters;
-        assert_eq!(counters.get(&PerfCounter::CallableBodyAcquiredPriorValue), None);
-        assert_eq!(counters.get(&PerfCounter::CallableBodyProviderInvocations), Some(&1));
-        assert_eq!(counters.get(&PerfCounter::CallableBodyRecomputed), Some(&1));
+        let recomputed = receive_body(&mut receiver, &mut store, &callable, "2", BodyPath::Recomputed);
         let body_key = QueryKey::CallableBody(callable.clone());
         let current_input_fingerprint = match receiver.query_state(&body_key) {
             Some(QueryState::Ready { input_fingerprint, .. }) => *input_fingerprint,
@@ -9832,19 +9833,10 @@ mod detached_callable_body_acquisition_tests {
         assert!(candidate.dependency_authority[0].fingerprint_only);
         assert_eq!(candidate.dependency_authority[0].product_fingerprint, observed_fingerprint);
 
-        let recorder = PerfRecorder::new(PerfRunMetadata::new("detached-body-aggregate-only-authority", ObservabilityLevel::Detailed));
-        let _guard = recorder.context().install_current_thread();
         let mut receiver = SemanticDb::with_canonical_image(crate::identity::WorkspaceId::from_raw(1), image);
         receiver.begin_revision();
         assert_eq!(receiver.dependency_fingerprint(&dependency), Some(observed_fingerprint));
-        let acquired = match run_body(&mut receiver, &mut store, callable.clone()) {
-            QueryOutcome::Ready(value) => value,
-            other => panic!("current aggregate-only authority did not admit candidate: {other:?}"),
-        };
-        let counters = recorder.report().counters;
-        assert_eq!(counters.get(&PerfCounter::CallableBodyAcquiredPriorValue), Some(&1));
-        assert_eq!(counters.get(&PerfCounter::CallableBodyProviderInvocations), None);
-        assert_eq!(counters.get(&PerfCounter::CallableBodyRecomputed), None);
+        let acquired = receive_body(&mut receiver, &mut store, &callable, "1", BodyPath::Acquired);
         assert_eq!(acquired.dependency_fingerprint, produced.dependency_fingerprint);
         assert_eq!(
             receiver.ready_product_fingerprint(&QueryKey::CallableBody(callable)),
@@ -9869,19 +9861,10 @@ mod detached_callable_body_acquisition_tests {
         assert_eq!(candidate.observations.len(), 1);
         assert!(candidate.dependency_authority.is_empty(), "stale aggregate authority must not be captured");
 
-        let recorder = PerfRecorder::new(PerfRunMetadata::new("detached-body-stale-aggregate-authority", ObservabilityLevel::Detailed));
-        let _guard = recorder.context().install_current_thread();
         let mut receiver = SemanticDb::with_canonical_image(crate::identity::WorkspaceId::from_raw(1), image);
         receiver.begin_revision();
         assert_eq!(receiver.dependency_fingerprint(&dependency), Some(current_fingerprint));
-        let recomputed = match run_body(&mut receiver, &mut store, callable.clone()) {
-            QueryOutcome::Ready(value) => value,
-            other => panic!("stale aggregate authority did not fall back: {other:?}"),
-        };
-        let counters = recorder.report().counters;
-        assert_eq!(counters.get(&PerfCounter::CallableBodyAcquiredPriorValue), None);
-        assert_eq!(counters.get(&PerfCounter::CallableBodyProviderInvocations), Some(&1));
-        assert_eq!(counters.get(&PerfCounter::CallableBodyRecomputed), Some(&1));
+        let recomputed = receive_body(&mut receiver, &mut store, &callable, "1", BodyPath::Recomputed);
         assert_eq!(recomputed.dependency_fingerprint, produced.dependency_fingerprint);
         let body_key = QueryKey::CallableBody(callable.clone());
         assert_eq!(receiver.ready_product_fingerprint(&body_key), Some(recomputed.dependency_fingerprint));
