@@ -1,0 +1,103 @@
+//! Generation-scoped query runtime with memoization and selective invalidation (`S7`).
+
+from ..identity import ModuleId
+
+export data QueryRuntimeMetrics(
+  _ generation: Int,
+  _ cachedEntries: Int,
+  _ inGenHits: Int,
+  _ inGenMisses: Int,
+  _ crossGenReused: Int,
+  _ invalidated: Int,
+)
+
+/// Memoizes semantic query results by string key and tracks module dependencies
+/// for cross-generation invalidation.
+export class QueryRuntime<V> {
+  mut _generation: Int
+  mut _inGenHits: Int
+  mut _inGenMisses: Int
+  mut _crossGenReused: Int
+  mut _invalidated: Int
+  mut _values: IndexedDict<String, V>
+  mut _dependencies: IndexedDict<String, List<ModuleId>>
+  mut _keys: List<String>
+
+  init Self() {
+    _generation = 0
+    _inGenHits = 0
+    _inGenMisses = 0
+    _crossGenReused = 0
+    _invalidated = 0
+    _values = IndexedDict<String, V>()
+    _dependencies = IndexedDict<String, List<ModuleId>>()
+    _keys = List<String>()
+  }
+
+  get(_ key: String) -> Option<V> {
+    match _values.get(key) {
+      Some(v) => {
+        _inGenHits = _inGenHits + 1
+        Some(v)
+      }
+      None => {
+        _inGenMisses = _inGenMisses + 1
+        None
+      }
+    }
+  }
+
+  insert(_ key: String, _ value: V, dependencies deps: List<ModuleId>) -> Unit {
+    if not _values.hasKey(key) {
+      _keys.append(key)
+    }
+    let _ = _values.insert(value, for: key)
+    let _ = _dependencies.insert(deps, for: key)
+  }
+
+  beginNextGeneration(_ changedModules: List<ModuleId>) -> Unit {
+    _generation = _generation + 1
+    let retainedKeys = List<String>()
+    let nextValues = IndexedDict<String, V>()
+    let nextDeps = IndexedDict<String, List<ModuleId>>()
+
+    for key in _keys {
+      let deps = _dependencies.get(key).unwrapOr([])
+      let mut dirty = false
+      for dep in deps {
+        for changed in changedModules {
+          if dep.raw == changed.raw {
+            dirty = true
+          }
+        }
+      }
+      if dirty {
+        _invalidated = _invalidated + 1
+      } else {
+        match _values.get(key) {
+          Some(v) => {
+            retainedKeys.append(key)
+            nextValues.insert(v, for: key)
+            nextDeps.insert(deps, for: key)
+            _crossGenReused = _crossGenReused + 1
+          }
+          None => {}
+        }
+      }
+    }
+
+    _keys = retainedKeys
+    _values = nextValues
+    _dependencies = nextDeps
+  }
+
+  metrics -> QueryRuntimeMetrics =
+    QueryRuntimeMetrics(
+      _generation,
+      _keys.size,
+      _inGenHits,
+      _inGenMisses,
+      _crossGenReused,
+      _invalidated,
+    )
+}

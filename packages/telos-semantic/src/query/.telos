@@ -1,5 +1,6 @@
 from .key import RelationKind, QueryKey
 from .result import AnalysisBlock, Analysis, traverseAnalysis(_, using)
+from .runtime import QueryRuntimeMetrics, QueryRuntime
 
 export (
   RelationKind,
@@ -7,4 +8,6 @@ export (
   AnalysisBlock,
   Analysis,
   traverseAnalysis(_, using),
+  QueryRuntimeMetrics,
+  QueryRuntime,
 )

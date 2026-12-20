@@ -1,0 +1,55 @@
+//! Sparse syntax-ID-keyed body-checking products (`ADR-R6`).
+
+from telos_parser import ExprId
+from ..identity import (
+  CallableId,
+  DeclarationId,
+  SemanticTypeId,
+)
+from ..diagnostic import SemanticDiagnostic
+
+/// Sparse per-body checking product keyed by parser `ExprId` without cloning ASTs.
+export class CheckedBodyProduct {
+  _owner: DeclarationId
+  _expressionTypes: IndexedDict<Int, SemanticTypeId>
+  _resolvedCalls: IndexedDict<Int, CallableId>
+  _diagnostics: List<SemanticDiagnostic>
+  mut _resultType: SemanticTypeId
+
+  init Self(_ owner: DeclarationId, _ initialResult: SemanticTypeId) {
+    _owner = owner
+    _expressionTypes = IndexedDict<Int, SemanticTypeId>()
+    _resolvedCalls = IndexedDict<Int, CallableId>()
+    _diagnostics = List<SemanticDiagnostic>()
+    _resultType = initialResult
+  }
+
+  owner -> DeclarationId = _owner
+  resultType -> SemanticTypeId = _resultType
+  diagnostics -> List<SemanticDiagnostic> = _diagnostics
+
+  recordType(_ exprId: ExprId, _ ty: SemanticTypeId) -> Unit {
+    let _ = _expressionTypes.insert(ty, for: exprId.index)
+  }
+
+  typeOf(_ exprId: ExprId) -> Option<SemanticTypeId> =
+    _expressionTypes.get(exprId.index)
+
+  recordCall(_ exprId: ExprId, _ callable: CallableId) -> Unit {
+    let _ = _resolvedCalls.insert(callable, for: exprId.index)
+  }
+
+  callOf(_ exprId: ExprId) -> Option<CallableId> =
+    _resolvedCalls.get(exprId.index)
+
+  addDiagnostic(_ diagnostic: SemanticDiagnostic) -> Unit {
+    _diagnostics.append(diagnostic)
+  }
+
+  setResultType(_ ty: SemanticTypeId) -> Unit {
+    _resultType = ty
+  }
+
+  expressionCount -> Int = _expressionTypes.size
+  callCount -> Int = _resolvedCalls.size
+}

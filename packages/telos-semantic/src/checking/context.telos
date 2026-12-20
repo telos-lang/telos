@@ -1,0 +1,147 @@
+//! Bidirectional body checking and overload dispatch (`S6`).
+
+from telos_parser import (
+  Expr,
+  ExprId,
+  Item,
+  ItemId,
+  SyntaxArena,
+)
+from ..identity import (
+  CallableId,
+  DeclarationId,
+  SemanticTypeId,
+)
+from ..types.relation import Relation
+from ..types.store import TypeStore
+from ..constraint.environment import ConstraintEnvironment
+from ..session import SemanticSession
+from .product import CheckedBodyProduct
+
+export data OverloadCandidate(
+  _ callable: CallableId,
+  _ parameterTypes: List<SemanticTypeId>,
+  _ resultType: SemanticTypeId,
+)
+
+export data OverloadResolution {
+  Resolved(_ candidate: OverloadCandidate)
+  NoMatch
+  Ambiguous(_ candidates: List<OverloadCandidate>)
+}
+
+/// Resolves overload candidates against argument types via `session.subtypeInEnvironment`.
+export fn resolveOverload(
+  _ session: SemanticSession,
+  _ environment: ConstraintEnvironment,
+  _ candidates: List<OverloadCandidate>,
+  _ argumentTypes: List<SemanticTypeId>,
+) -> OverloadResolution {
+  let matching = List<OverloadCandidate>()
+  for candidate in candidates {
+    if candidate.parameterTypes.size == argumentTypes.size {
+      let mut allOk = true
+      for argTy in argumentTypes, paramTy in candidate.parameterTypes {
+        match session.subtypeInEnvironment(environment, argTy, paramTy) {
+          Relation::Proven => {}
+          _ => { allOk = false }
+        }
+      }
+      if allOk {
+        matching.append(candidate)
+      }
+    }
+  }
+  if matching.size == 1 {
+    OverloadResolution::Resolved(matching.at(0))
+  } else if matching.size > 1 {
+    OverloadResolution::Ambiguous(matching)
+  } else {
+    OverloadResolution::NoMatch
+  }
+}
+
+/// Bidirectional checker over `telos_parser.SyntaxTree` nodes producing sparse
+/// `CheckedBodyProduct` records.
+export class BodyChecker {
+  _session: SemanticSession
+  _store: TypeStore
+  _environment: ConstraintEnvironment
+  _arena: SyntaxArena
+  _bindings: IndexedDict<String, SemanticTypeId>
+  _product: CheckedBodyProduct
+
+  init Self(
+    _ session: SemanticSession,
+    _ environment: ConstraintEnvironment,
+    _ owner: DeclarationId,
+    _ arena: SyntaxArena,
+  ) {
+    _session = session
+    _store = session.store
+    _environment = environment
+    _arena = arena
+    _bindings = IndexedDict<String, SemanticTypeId>()
+    _product = CheckedBodyProduct(owner, _store.any)
+  }
+
+  product -> CheckedBodyProduct = _product
+
+  bindLocal(_ name: String, _ ty: SemanticTypeId) -> Unit {
+    let _ = _bindings.insert(ty, for: name)
+  }
+
+  lookupLocal(_ name: String) -> Option<SemanticTypeId> =
+    _bindings.get(name)
+
+  checkExpr(
+    _ exprId: ExprId,
+    _ expected: Option<SemanticTypeId>,
+  ) -> SemanticTypeId {
+    let expr = _arena.expr(exprId)
+    let inferred = match expr {
+      Expr::Group(inner) => self.checkExpr(inner, expected)
+      Expr::Tuple(elems) => {
+        let elemTypes = List<SemanticTypeId>()
+        let mut i = 0
+        while i < elems.size {
+          elemTypes.append(
+            self.checkExpr(elems.at(i), Option<SemanticTypeId>::None),
+          )
+          i = i + 1
+        }
+        _store.tuple(elemTypes)
+      }
+      Expr::Block(items) => {
+        let mut last = _store.any
+        let mut i = 0
+        while i < items.size {
+          match _arena.item(items.at(i)) {
+            Item::Expression(inner) => {
+              last = self.checkExpr(inner, Option<SemanticTypeId>::None)
+            }
+            _ => {}
+          }
+          i = i + 1
+        }
+        last
+      }
+      Expr::If(cond, consequent, alternative) => {
+        let _ = self.checkExpr(cond, Option<SemanticTypeId>::None)
+        let thenTy = self.checkExpr(consequent, expected)
+        if alternative.isSome {
+          let elseTy = self.checkExpr(alternative.unwrap, expected)
+          if _store.same(thenTy, elseTy) then thenTy else _store.union(thenTy, elseTy)
+        } else {
+          thenTy
+        }
+      }
+      _ => match expected {
+        Some(ty) => ty
+        None => _store.dynamic
+      }
+    }
+    _product.recordType(exprId, inferred)
+    inferred
+  }
+}

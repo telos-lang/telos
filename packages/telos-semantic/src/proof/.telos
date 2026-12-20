@@ -17,6 +17,10 @@ from .refutation import (
   SemanticRefutationStore,
   CertifiedRefutation,
 )
+from .trace import (
+  TraceEvent,
+  TraceRecorder,
+)
 
 export (
   SemanticProofId,
@@ -33,4 +37,6 @@ export (
   SemanticRefutationNode,
   SemanticRefutationStore,
   CertifiedRefutation,
+  TraceEvent,
+  TraceRecorder,
 )

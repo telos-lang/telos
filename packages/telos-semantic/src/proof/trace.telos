@@ -1,0 +1,33 @@
+//! Bounded diagnostic trace recorder separate from semantic proofs (`ADR-R5`).
+//!
+//! Exhausting the trace budget sets `truncated = true` and drops further trace
+//! events, never altering any semantic decision or proof node.
+
+export data TraceEvent(
+  _ category: String,
+  _ summary: String,
+)
+
+export class TraceRecorder {
+  _maxEvents: Int
+  _events: List<TraceEvent>
+  mut _truncated: Bool
+
+  init Self(_ maxEvents: Int) {
+    _maxEvents = maxEvents
+    _events = List<TraceEvent>()
+    _truncated = false
+  }
+
+  record(_ category: String, _ summary: String) -> Unit {
+    if _events.size >= _maxEvents {
+      _truncated = true
+      return
+    }
+    _events.append(TraceEvent(category, summary))
+  }
+
+  events -> List<TraceEvent> = _events
+  size -> Int = _events.size
+  truncated -> Bool = _truncated
+}

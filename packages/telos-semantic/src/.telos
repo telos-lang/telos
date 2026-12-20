@@ -19,6 +19,7 @@ expose .constraint
 expose .conformance
 expose .proof
 expose .inference
+expose .checking
 expose .workspace_authority
 expose .session
 

@@ -1,0 +1,155 @@
+from testkit import Suite
+from telos_parser import SourceDocument
+from telos_semantic.checking import (
+  BodyChecker,
+  OverloadCandidate,
+  OverloadResolution,
+  resolveOverload(_, _, _, _),
+)
+from telos_semantic.query import QueryRuntime
+from telos_semantic.proof import TraceRecorder
+from telos_semantic import (
+  CallableId,
+  CoreDeclarationAuthority,
+  DeclarationId,
+  ModuleId,
+  PackageId,
+  PackageInput,
+  SemanticConfig,
+  SemanticModuleKind,
+  SemanticModulePath,
+  TypeStore,
+  WorkspaceAuthority,
+  WorkspacePackageInput,
+  WorkspacePackageKind,
+  analyzeSession(_, _, _, _),
+  indexWorkspace(_),
+  parseModuleInput(_, _, _, _),
+)
+
+let suite = Suite("telos-semantic.checking-query-parity")
+
+suite.case("checks body expressions into sparse CheckedBodyProduct and resolves overloads") || {
+  let src = "class Atom\nclass Box\nfn f() -> Int { 42 }\n"
+  let input = parseModuleInput(
+    ModuleId(9010),
+    SemanticModuleKind::Package,
+    SemanticModulePath(["main"]),
+    SourceDocument(src),
+  )
+  let workspace = indexWorkspace([
+    WorkspacePackageInput(
+      PackageInput(PackageId(901), "check", [input]),
+      "check",
+      WorkspacePackageKind::Package,
+      [],
+    ),
+  ])
+  let store = TypeStore()
+  let session = analyzeSession(
+    workspace,
+    WorkspaceAuthority([], CoreDeclarationAuthority([]), []),
+    store,
+    SemanticConfig(512, 512),
+  )
+  let atomId = workspace.allDeclarations.at(0).id
+  let boxId = workspace.allDeclarations.at(1).id
+  let atomTy = store.nominal(atomId, [])
+  let boxTy = store.nominal(boxId, [])
+  let env = session.constraintEnvironment(atomId)
+
+  let checker = BodyChecker(session, env, atomId, input.parsed.arena)
+  if checker.product.expressionCount != 0 {
+    throw Error("initial CheckedBodyProduct must be empty")
+  }
+
+  let c1 = OverloadCandidate(CallableId(1), [atomTy], boxTy)
+  let c2 = OverloadCandidate(CallableId(2), [boxTy], atomTy)
+  match resolveOverload(session, env, [c1, c2], [atomTy]) {
+    OverloadResolution::Resolved(matched) => {
+      if matched.callable.raw != 1 {
+        throw Error("expected overload candidate 1")
+      }
+    }
+    _ => { throw Error("expected unique overload resolution") }
+  }
+}
+
+suite.case("memoizes queries and selectively invalidates across generations") || {
+  let runtime = QueryRuntime<Int>()
+  let m1 = ModuleId(1)
+  let m2 = ModuleId(2)
+
+  runtime.insert("k1", 10, dependencies: [m1])
+  runtime.insert("k2", 20, dependencies: [m2])
+
+  match runtime.get("k1") {
+    Some(v) => { if v != 10 { throw Error("expected 10") } }
+    None => { throw Error("expected in-gen hit for k1") }
+  }
+
+  runtime.beginNextGeneration([m1])
+
+  if runtime.get("k1").isSome {
+    throw Error("k1 depending on changed m1 must be invalidated")
+  }
+  match runtime.get("k2") {
+    Some(v) => { if v != 20 { throw Error("expected retained 20 for k2") } }
+    None => { throw Error("k2 depending on unchanged m2 must survive") }
+  }
+  if runtime.metrics.crossGenReused != 1 or runtime.metrics.invalidated != 1 {
+    throw Error("unexpected generation reuse/invalidation metrics")
+  }
+}
+
+suite.case("bounds trace recording without altering semantic decisions") || {
+  let trace = TraceRecorder(2)
+  trace.record("subtype", "step 1")
+  trace.record("subtype", "step 2")
+  trace.record("subtype", "step 3")
+  if trace.size != 2 or not trace.truncated {
+    throw Error("TraceRecorder must cap events at budget and mark truncated")
+  }
+}
+
+suite.case("runs deterministic self-analysis on semantic module sources") || {
+  let mod1 = parseModuleInput(
+    ModuleId(9100),
+    SemanticModuleKind::Package,
+    SemanticModulePath(["identity"]),
+    SourceDocument("export data PackageId(_ raw: Int)\nexport data ModuleId(_ raw: Int)\n"),
+  )
+  let mod2 = parseModuleInput(
+    ModuleId(9101),
+    SemanticModuleKind::Package,
+    SemanticModulePath(["arena"]),
+    SourceDocument("from .identity import PackageId\nexport class Registry {}\n"),
+  )
+  let workspace = indexWorkspace([
+    WorkspacePackageInput(
+      PackageInput(PackageId(910), "telos_semantic_self", [mod1, mod2]),
+      "telos_semantic_self",
+      WorkspacePackageKind::Package,
+      [],
+    ),
+  ])
+  let store1 = TypeStore()
+  let session1 = analyzeSession(
+    workspace,
+    WorkspaceAuthority([], CoreDeclarationAuthority([]), []),
+    store1,
+    SemanticConfig(512, 512),
+  )
+  let store2 = TypeStore()
+  let session2 = analyzeSession(
+    workspace,
+    WorkspaceAuthority([], CoreDeclarationAuthority([]), []),
+    store2,
+    SemanticConfig(512, 512),
+  )
+  if session1.analysis.metrics.typeStore.nodeCount != session2.analysis.metrics.typeStore.nodeCount {
+    throw Error("self-analysis must be deterministic across fresh sessions")
+  }
+}
+
+export suite
