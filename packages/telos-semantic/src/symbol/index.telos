@@ -104,19 +104,19 @@ export class SemanticIdAllocator {
   }
 
   nextDeclaration() -> DeclarationId {
-    const result = DeclarationId(_nextDeclaration)
+    let result = DeclarationId(_nextDeclaration)
     _nextDeclaration = _nextDeclaration + 1
     result
   }
 
   nextScope() -> ScopeId {
-    const result = ScopeId(_nextScope)
+    let result = ScopeId(_nextScope)
     _nextScope = _nextScope + 1
     result
   }
 
   nextTypeParameter() -> TypeParameterId {
-    const result = TypeParameterId(_nextTypeParameter)
+    let result = TypeParameterId(_nextTypeParameter)
     _nextTypeParameter = _nextTypeParameter + 1
     result
   }
@@ -190,7 +190,7 @@ class ModuleIndexer {
   }
 
   tokenText(_ token: TokenIndex) -> String {
-    const span = _input.parsed.tokens.at(token).span
+    let span = _input.parsed.tokens.at(token).span
     span.text(_input.parsed.source.text).unwrapOr("")
   }
 
@@ -211,8 +211,8 @@ class ModuleIndexer {
   }
 
   resolveRelative(_ path: ModulePath) -> Option<SemanticModulePath> {
-    const base = self.relativeBase
-    const ascend = path.relativeDepth - 1
+    let base = self.relativeBase
+    let ascend = path.relativeDepth - 1
 
     if ascend < 0 or ascend > base.components.size {
       _diagnostics.append(SemanticDiagnostic(
@@ -224,14 +224,14 @@ class ModuleIndexer {
       return None
     }
 
-    const components = List<String>()
-    const keep = base.components.size - ascend
+    let components = List<String>()
+    let keep = base.components.size - ascend
 
     for component in base.components.iter.take(keep) {
       components.append(component)
     }
 
-    const suffix = self.pathComponents(path)
+    let suffix = self.pathComponents(path)
     for component in suffix {
       components.append(component)
     }
@@ -298,7 +298,7 @@ class ModuleIndexer {
     _ owner: DeclarationId,
     _ parameters: List<GenericParameter>,
   ) -> List<TypeParameterHead> {
-    const result = List<TypeParameterHead>()
+    let result = List<TypeParameterHead>()
     for parameter at ordinal in parameters {
       result.append(TypeParameterHead(
         _allocator.nextTypeParameter(),
@@ -333,7 +333,7 @@ class ModuleIndexer {
   bind(_ head: DeclarationHead) -> Unit {
     match head.declarationName {
       Named(name) => {
-        const namespaces = declarationNamespaces(head.declarationKind)
+        let namespaces = declarationNamespaces(head.declarationKind)
         if self.conflicts(name, namespaces) {
           _diagnostics.append(SemanticDiagnostic(
             DiagnosticCode("semantic.declaration.duplicate"),
@@ -344,7 +344,7 @@ class ModuleIndexer {
         }
 
         for namespace in namespaces {
-          const binding = ScopeBinding(
+          let binding = ScopeBinding(
             name,
             namespace,
             SymbolTarget::Declaration(head.id),
@@ -368,10 +368,10 @@ class ModuleIndexer {
     _ declarationItem: ItemId,
     _ sourceItem: ItemId,
   ) -> DeclarationHead {
-    const span = _input.parsed.arena.get(sourceItem).span
-    const declarationId = _allocator.nextDeclaration()
-    const typeParameters = self.formTypeParameters(declarationId, generics)
-    const head = DeclarationHead(
+    let span = _input.parsed.arena.get(sourceItem).span
+    let declarationId = _allocator.nextDeclaration()
+    let typeParameters = self.formTypeParameters(declarationId, generics)
+    let head = DeclarationHead(
       declarationId,
       declarationKind,
       declarationName,
@@ -416,9 +416,9 @@ class ModuleIndexer {
     _ declarationMember: MemberId,
     _ sourceMember: MemberId,
   ) -> DeclarationHead {
-    const span = _input.parsed.arena.get(sourceMember).span
-    const declarationId = _allocator.nextDeclaration()
-    const head = DeclarationHead(
+    let span = _input.parsed.arena.get(sourceMember).span
+    let declarationId = _allocator.nextDeclaration()
+    let head = DeclarationHead(
       declarationId,
       DeclarationKind::Member,
       declarationName,
@@ -463,7 +463,7 @@ class ModuleIndexer {
     _ sourceMember: MemberId,
     _ bindings: List<ScopeBinding>,
   ) -> Unit {
-    const node = _input.parsed.arena.get(member)
+    let node = _input.parsed.arena.get(member)
 
     match node.value {
       Member::Storage(declaration) => {
@@ -484,7 +484,7 @@ class ModuleIndexer {
       }
 
       Member::Behavior(declaration) => {
-        const name = match declaration.name {
+        let name = match declaration.name {
           Some(token) =>
             DeclarationName::Named(self.tokenText(token))
           None =>
@@ -548,9 +548,9 @@ class ModuleIndexer {
       return
     }
 
-    const scope = _allocator.nextScope()
-    const bindings = List<ScopeBinding>()
-    const requirement =
+    let scope = _allocator.nextScope()
+    let bindings = List<ScopeBinding>()
+    let requirement =
       if owner.declarationKind === DeclarationKind::Trait
         then DeclarationRequirement::Required
         else DeclarationRequirement::None
@@ -610,10 +610,10 @@ class ModuleIndexer {
   }
 
   indexItem(_ item: ItemId, _ sourceItem: ItemId) -> Unit {
-    const node = _input.parsed.arena.get(item)
+    let node = _input.parsed.arena.get(item)
     match node.value {
       Item::Nominal(declaration) => {
-        const head = self.addNamed(
+        let head = self.addNamed(
           nominalKind(declaration.kind),
           declaration.name,
           declaration.header.generics,
@@ -625,7 +625,7 @@ class ModuleIndexer {
       }
 
       Item::Data(declaration) => {
-        const head = self.addNamed(
+        let head = self.addNamed(
           DeclarationKind::Data,
           declaration.name,
           declaration.header.generics,
@@ -635,12 +635,12 @@ class ModuleIndexer {
         )
 
         if declaration.variants.size != 0 {
-          const scope = _allocator.nextScope()
-          const bindings = List<ScopeBinding>()
+          let scope = _allocator.nextScope()
+          let bindings = List<ScopeBinding>()
           for variant at ordinal in declaration.variants {
-            const name = self.tokenText(variant.name)
-            const variantId = _allocator.nextDeclaration()
-            const variantHead = DeclarationHead(
+            let name = self.tokenText(variant.name)
+            let variantId = _allocator.nextDeclaration()
+            let variantHead = DeclarationHead(
               variantId,
               DeclarationKind::Variant,
               DeclarationName::Named(name),
@@ -683,7 +683,7 @@ class ModuleIndexer {
       }
 
       Item::Implementation(declaration) => {
-        const head = self.add(
+        let head = self.add(
           DeclarationKind::Implementation,
           DeclarationName::Anonymous,
           declaration.header.generics,
@@ -723,12 +723,12 @@ class ModuleIndexer {
       self.indexItem(item, item)
     }
 
-    const root = Scope(
+    let root = Scope(
       _rootScope,
       None,
       _bindings,
     )
-    const scopes = List<Scope>()
+    let scopes = List<Scope>()
     scopes.append(root)
 
     for scope in _nestedScopes {

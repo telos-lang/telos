@@ -111,7 +111,7 @@ fn resolveOrigin(
   _ namespace: SymbolNamespace,
   _ origin: BindingOrigin,
 ) -> Resolution {
-  const matches = List<SymbolTarget>()
+  let matches = List<SymbolTarget>()
   for binding in bindings {
     if binding.name == name and
       binding.namespace === namespace and
@@ -147,7 +147,7 @@ fn mergeSameTier(
 
     (Resolution::Found(target), Resolution::Ambiguous(targets)) |
     (Resolution::Ambiguous(targets), Resolution::Found(target)) => {
-      const merged = List<SymbolTarget>()
+      let merged = List<SymbolTarget>()
       for existing in targets {
         appendUniqueTarget(merged, existing)
       }
@@ -160,7 +160,7 @@ fn mergeSameTier(
     }
 
     (Resolution::Ambiguous(leftTargets), Resolution::Ambiguous(rightTargets)) => {
-      const merged = List<SymbolTarget>()
+      let merged = List<SymbolTarget>()
       for target in leftTargets.iter.chain(rightTargets.iter) {
         appendUniqueTarget(merged, target)
       }
@@ -181,7 +181,7 @@ export fn resolveLocal(
   _ name: String,
   _ namespace: SymbolNamespace,
 ) -> Resolution {
-  const declared = scope.resolve(name, namespace, BindingOrigin::Declared)
+  let declared = scope.resolve(name, namespace, BindingOrigin::Declared)
   match declared {
     Resolution::Missing => {}
     _ => return declared
@@ -203,20 +203,20 @@ export fn resolveVisible(
   _ name: String,
   _ namespace: SymbolNamespace,
 ) -> Resolution {
-  const declared = scope.resolve(name, namespace, BindingOrigin::Declared)
+  let declared = scope.resolve(name, namespace, BindingOrigin::Declared)
   match declared {
     Resolution::Missing => {}
     _ => return declared
   }
 
-  const localImports = scope.resolve(name, namespace, BindingOrigin::Imported)
-  const externalImports = resolveOrigin(
+  let localImports = scope.resolve(name, namespace, BindingOrigin::Imported)
+  let externalImports = resolveOrigin(
     externalBindings,
     name,
     namespace,
     BindingOrigin::Imported,
   )
-  const imported = mergeSameTier(localImports, externalImports)
+  let imported = mergeSameTier(localImports, externalImports)
   match imported {
     Resolution::Missing => {}
     _ => return imported
@@ -238,15 +238,15 @@ export fn resolveVisibleIndexed(
   _ name: String,
   _ namespace: SymbolNamespace,
 ) -> Resolution {
-  const declared = scope.resolve(name, namespace, BindingOrigin::Declared)
+  let declared = scope.resolve(name, namespace, BindingOrigin::Declared)
   match declared {
     Resolution::Missing => {}
     _ => return declared
   }
 
-  const localImports = scope.resolve(name, namespace, BindingOrigin::Imported)
-  const externalImports = externalBindings.resolve(name, namespace, BindingOrigin::Imported)
-  const imported = mergeSameTier(localImports, externalImports)
+  let localImports = scope.resolve(name, namespace, BindingOrigin::Imported)
+  let externalImports = externalBindings.resolve(name, namespace, BindingOrigin::Imported)
+  let imported = mergeSameTier(localImports, externalImports)
   match imported {
     Resolution::Missing => {}
     _ => return imported

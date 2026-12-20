@@ -86,7 +86,7 @@ fn tokenText(
   _ input: ModuleInput,
   _ token: TokenIndex,
 ) -> String {
-  const span = input.parsed.tokens.at(token).span
+  let span = input.parsed.tokens.at(token).span
   span.text(input.parsed.source.text).unwrapOr("")
 }
 
@@ -119,7 +119,7 @@ fn resolveClassifierName(
   _ parameter: TypeParameterHead,
   _ name: String,
 ) -> Analysis<TypeParameterDomain> {
-  const external = workspace.bindingIndexFor(
+  let external = workspace.bindingIndexFor(
     workspacePackage.index.packageId,
     declaration.moduleId,
   )
@@ -181,7 +181,7 @@ fn resolveClassification(
   _ parameter: TypeParameterHead,
   _ syntax: TypeId,
 ) -> Analysis<TypeParameterDomain> {
-  const node = input.parsed.arena.get(syntax)
+  let node = input.parsed.arena.get(syntax)
 
   match node.value {
     Group(inner) => {
@@ -332,7 +332,7 @@ export fn buildTypeParameterDomainAuthority(
   _ workspace: WorkspaceIndex,
   _ authority: WorkspaceAuthority,
 ) -> TypeParameterDomainAuthority {
-  const entries = List<TypeParameterDomainEntry>()
+  let entries = List<TypeParameterDomainEntry>()
 
   for workspacePackage in workspace.packages {
     for moduleIndex in workspacePackage.index.modules {

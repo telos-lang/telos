@@ -236,6 +236,10 @@ enum IterationFailure {
     /// The canonical traits were consulted and the source type has no
     /// `Iterate` conformance.
     NotIterable,
+    /// `Iterate`/`Iter` and `Item` projection succeeded, so the element type
+    /// is semantically known, but the implied `Iter` witness lacks a legacy
+    /// direct runtime slot.
+    MissingRuntimeSlot { item_knowledge: TypeKnowledge },
     /// Any other unresolved outcome, including absent canonical traits.
     Unresolved(UnresolvedApplicationReason),
 }
@@ -249,7 +253,7 @@ impl From<UnresolvedApplicationReason> for IterationFailure {
 impl IterationFailure {
     fn into_reason(self) -> UnresolvedApplicationReason {
         match self {
-            Self::NotIterable => UnresolvedApplicationReason::DispatchMissing,
+            Self::NotIterable | Self::MissingRuntimeSlot { .. } => UnresolvedApplicationReason::DispatchMissing,
             Self::Unresolved(reason) => reason,
         }
     }
@@ -325,7 +329,15 @@ fn resolve_implicit_iteration(
         return Err(proof_reason(&iterator_proof, source_range).into());
     };
     if evidence_requires_missing_runtime_slot(&iterator_evidence) {
-        return Err(UnresolvedApplicationReason::DispatchMissing.into());
+        // The `Iterate` and `Iter` proofs plus `Item` projection all succeeded,
+        // so preserve the proven element type for loop-body checking even when
+        // the implied `Iter` witness has no legacy direct runtime slot.
+        let item_status = evidence_status(&iterable_evidence);
+        let item_knowledge = match item_status {
+            EvidenceStatus::Established => TypeKnowledge::established(item_type, EvidenceOrigin::ContextualDerivation),
+            EvidenceStatus::Assumed => TypeKnowledge::assumed(item_type, EvidenceOrigin::ContextualDerivation),
+        };
+        return Err(IterationFailure::MissingRuntimeSlot { item_knowledge });
     }
 
     ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::TraitSurface(iterable_decl));
@@ -400,6 +412,11 @@ pub(crate) fn resolve_for_iteration_lane(
                 result.status = super::analysis::AnalysisStatus::Invalid(cause);
                 result.causal_invalidity = result.causal_invalidity.join(super::causal::CausalInvalidity::One(cause));
             }
+            (resolution, result)
+        }
+        Err(IterationFailure::MissingRuntimeSlot { item_knowledge }) => {
+            let (resolution, mut result) = unavailable(ctx, premise, UnresolvedApplicationReason::DispatchMissing);
+            result.knowledge = item_knowledge;
             (resolution, result)
         }
         Err(IterationFailure::Unresolved(reason)) => unavailable(ctx, premise, reason),

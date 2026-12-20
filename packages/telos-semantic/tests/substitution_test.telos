@@ -18,12 +18,12 @@ from telos_semantic import (
 let suite = Suite("telos-semantic.substitution")
 
 fn runNestedSubstitution() -> Unit {
-  const store = TypeStore()
-  const parameterId = TypeParameterId(1)
-  const parameter = store.parameter(parameterId)
-  const replacement = store.nominal(DeclarationId(20), [])
-  const box = store.nominal(DeclarationId(10), [parameter])
-  const value = store.tuple([box, parameter])
+  let store = TypeStore()
+  let parameterId = TypeParameterId(1)
+  let parameter = store.parameter(parameterId)
+  let replacement = store.nominal(DeclarationId(20), [])
+  let box = store.nominal(DeclarationId(10), [parameter])
+  let value = store.tuple([box, parameter])
 
   match substituteType(
     store,
@@ -34,7 +34,7 @@ fn runNestedSubstitution() -> Unit {
     64,
   ) {
     Analysis::Ready(result) => {
-      const expected = store.tuple([
+      let expected = store.tuple([
         store.nominal(DeclarationId(10), [replacement]),
         replacement,
       ])
@@ -51,11 +51,11 @@ suite.case("substitutes parameters through nested canonical types") || {
 }
 
 fn runUnionNormalization() -> Unit {
-  const store = TypeStore()
-  const parameterId = TypeParameterId(2)
-  const parameter = store.parameter(parameterId)
-  const replacement = store.nominal(DeclarationId(30), [])
-  const value = store.union(parameter, replacement)
+  let store = TypeStore()
+  let parameterId = TypeParameterId(2)
+  let parameter = store.parameter(parameterId)
+  let replacement = store.nominal(DeclarationId(30), [])
+  let value = store.union(parameter, replacement)
 
   match substituteType(
     store,
@@ -79,12 +79,12 @@ suite.case("recanonicalizes unions after substitution") || {
 }
 
 fn runRecordSubstitution() -> Unit {
-  const store = TypeStore()
-  const parameterId = TypeParameterId(3)
-  const parameter = store.parameter(parameterId)
-  const replacement = store.nominal(DeclarationId(40), [])
+  let store = TypeStore()
+  let parameterId = TypeParameterId(3)
+  let parameter = store.parameter(parameterId)
+  let replacement = store.nominal(DeclarationId(40), [])
 
-  const rowId = match store.recordRow(
+  let rowId = match store.recordRow(
     [RecordField(
       SemanticFieldKey::Symbol("value"),
       parameter,
@@ -95,7 +95,7 @@ fn runRecordSubstitution() -> Unit {
     RecordRowFormation::Formed(value) => value
     _ => { throw Error("record fixture formation") }
   }
-  const record = store.record(rowId)
+  let record = store.record(rowId)
 
   match substituteType(
     store,
@@ -108,7 +108,7 @@ fn runRecordSubstitution() -> Unit {
     Analysis::Ready(result) => {
       match store.get(result) {
         SemanticType::Record(resultRowId) => {
-          const resultRow = store.getRow(resultRowId)
+          let resultRow = store.getRow(resultRowId)
           if resultRow.fields.at(0).fieldType.raw != replacement.raw {
             throw Error("record field substitution")
           }
@@ -123,9 +123,9 @@ fn runRecordSubstitution() -> Unit {
 suite.case("substitutes record field types") || { runRecordSubstitution() }
 
 fn runRowParameterBlock() -> Unit {
-  const store = TypeStore()
-  const parameterId = TypeParameterId(4)
-  const rowId = match store.recordRow(
+  let store = TypeStore()
+  let parameterId = TypeParameterId(4)
+  let rowId = match store.recordRow(
     [],
     RecordRowTail::Parameter(parameterId),
   ) {
@@ -149,8 +149,8 @@ suite.case("blocks unsupported row-parameter substitution") || {
 }
 
 fn runBudget() -> Unit {
-  const store = TypeStore()
-  const value = store.nominal(DeclarationId(50), [])
+  let store = TypeStore()
+  let value = store.nominal(DeclarationId(50), [])
 
   match substituteType(
     store,

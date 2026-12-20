@@ -14,6 +14,7 @@ from telos_semantic import (
   Relation,
   RelationAuthority,
   RelationJudgment,
+  RelationProofPremiseRole,
   RelationProofRule,
   RelationProofStore,
   RelationDerivation,
@@ -39,8 +40,8 @@ fn requireProven(_ relation: Relation, _ message: String) -> Unit {
 }
 
 fn runLattice() -> Unit {
-  const store = TypeStore()
-  const a = store.nominal(DeclarationId(1), [])
+  let store = TypeStore()
+  let a = store.nominal(DeclarationId(1), [])
 
   requireProven(
     isSubtype(store, store.never, a, 16),
@@ -55,10 +56,10 @@ fn runLattice() -> Unit {
 suite.case("proves bottom and top subtype laws") || { runLattice() }
 
 fn runUnion() -> Unit {
-  const store = TypeStore()
-  const a = store.nominal(DeclarationId(1), [])
-  const b = store.nominal(DeclarationId(2), [])
-  const union = store.union(a, b)
+  let store = TypeStore()
+  let a = store.nominal(DeclarationId(1), [])
+  let b = store.nominal(DeclarationId(2), [])
+  let union = store.union(a, b)
 
   requireProven(
     isSubtype(store, a, union, 32),
@@ -77,13 +78,13 @@ fn runUnion() -> Unit {
 suite.case("proves supported union subtype laws") || { runUnion() }
 
 fn runTupleCovariance() -> Unit {
-  const store = TypeStore()
-  const a = store.nominal(DeclarationId(1), [])
-  const b = store.nominal(DeclarationId(2), [])
-  const wide = store.union(a, b)
+  let store = TypeStore()
+  let a = store.nominal(DeclarationId(1), [])
+  let b = store.nominal(DeclarationId(2), [])
+  let wide = store.union(a, b)
 
-  const narrowTuple = store.tuple([a])
-  const wideTuple = store.tuple([wide])
+  let narrowTuple = store.tuple([a])
+  let wideTuple = store.tuple([wide])
 
   requireProven(
     isSubtype(store, narrowTuple, wideTuple, 64),
@@ -94,11 +95,11 @@ fn runTupleCovariance() -> Unit {
 suite.case("proves closed fixed tuple covariance") || { runTupleCovariance() }
 
 fn runCallableVariance() -> Unit {
-  const store = TypeStore()
-  const a = store.nominal(DeclarationId(1), [])
+  let store = TypeStore()
+  let a = store.nominal(DeclarationId(1), [])
 
-  const broadParameter = store.callable([store.any], a)
-  const narrowRequirement = store.callable([a], store.any)
+  let broadParameter = store.callable([store.any], a)
+  let narrowRequirement = store.callable([a], store.any)
 
   requireProven(
     isSubtype(store, broadParameter, narrowRequirement, 64),
@@ -109,9 +110,9 @@ fn runCallableVariance() -> Unit {
 suite.case("proves callable contra/co-variance") || { runCallableVariance() }
 
 fn runMissingHierarchy() -> Unit {
-  const store = TypeStore()
-  const left = store.nominal(DeclarationId(1), [])
-  const right = store.nominal(DeclarationId(2), [])
+  let store = TypeStore()
+  let left = store.nominal(DeclarationId(1), [])
+  let right = store.nominal(DeclarationId(2), [])
 
   match isSubtype(store, left, right, 16) {
     Relation::Blocked(_) => {}
@@ -122,8 +123,8 @@ fn runMissingHierarchy() -> Unit {
 suite.case("blocks nominal relations without hierarchy authority") || { runMissingHierarchy() }
 
 fn runBudget() -> Unit {
-  const store = TypeStore()
-  const a = store.nominal(DeclarationId(1), [])
+  let store = TypeStore()
+  let a = store.nominal(DeclarationId(1), [])
 
   match isSubtype(store, a, store.any, 0) {
     Relation::Blocked(_) => {}
@@ -134,7 +135,7 @@ fn runBudget() -> Unit {
 suite.case("blocks rather than fabricating facts on budget exhaustion") || { runBudget() }
 
 fn runGenericVariance() -> Unit {
-  const input = parseModuleInput(
+  let input = parseModuleInput(
     ModuleId(0),
     SemanticModuleKind::Module,
     SemanticModulePath(["main"]),
@@ -146,21 +147,21 @@ fn runGenericVariance() -> Unit {
       "class Cell<T: Type>",
     ),
   )
-  const index = indexPackage(PackageInput(
+  let index = indexPackage(PackageInput(
     PackageId(0),
     "variance",
     [input],
   ))
-  const authority = RelationAuthority(index.declarations.toList)
-  const store = TypeStore()
+  let authority = RelationAuthority(index.declarations.toList)
+  let store = TypeStore()
 
-  const a = store.nominal(index.declarations.at(0).id, [])
-  const b = store.nominal(index.declarations.at(1).id, [])
-  const wide = store.union(a, b)
+  let a = store.nominal(index.declarations.at(0).id, [])
+  let b = store.nominal(index.declarations.at(1).id, [])
+  let wide = store.union(a, b)
 
-  const boxDeclaration = index.declarations.at(2)
-  const narrowBox = store.nominal(boxDeclaration.id, [a])
-  const wideBox = store.nominal(boxDeclaration.id, [wide])
+  let boxDeclaration = index.declarations.at(2)
+  let narrowBox = store.nominal(boxDeclaration.id, [a])
+  let wideBox = store.nominal(boxDeclaration.id, [wide])
   requireProven(
     isSubtypeWithAuthority(
       store,
@@ -172,9 +173,9 @@ fn runGenericVariance() -> Unit {
     "covariant generic application",
   )
 
-  const sinkDeclaration = index.declarations.at(3)
-  const broadSink = store.nominal(sinkDeclaration.id, [wide])
-  const narrowSink = store.nominal(sinkDeclaration.id, [a])
+  let sinkDeclaration = index.declarations.at(3)
+  let broadSink = store.nominal(sinkDeclaration.id, [wide])
+  let narrowSink = store.nominal(sinkDeclaration.id, [a])
   requireProven(
     isSubtypeWithAuthority(
       store,
@@ -186,9 +187,9 @@ fn runGenericVariance() -> Unit {
     "contravariant generic application",
   )
 
-  const cellDeclaration = index.declarations.at(4)
-  const narrowCell = store.nominal(cellDeclaration.id, [a])
-  const wideCell = store.nominal(cellDeclaration.id, [wide])
+  let cellDeclaration = index.declarations.at(4)
+  let narrowCell = store.nominal(cellDeclaration.id, [a])
+  let wideCell = store.nominal(cellDeclaration.id, [wide])
   match isSubtypeWithAuthority(
     store,
     authority,
@@ -204,7 +205,7 @@ fn runGenericVariance() -> Unit {
 suite.case("applies declaration-site generic variance") || { runGenericVariance() }
 
 fn runLocalHierarchy() -> Unit {
-  const input = parseModuleInput(
+  let input = parseModuleInput(
     ModuleId(0),
     SemanticModuleKind::Module,
     SemanticModulePath(["main"]),
@@ -215,23 +216,23 @@ fn runLocalHierarchy() -> Unit {
       "class Other",
     ),
   )
-  const index = indexPackage(PackageInput(
+  let index = indexPackage(PackageInput(
     PackageId(1),
     "hierarchy",
     [input],
   ))
-  const store = TypeStore()
-  const hierarchy = buildHierarchy(
+  let store = TypeStore()
+  let hierarchy = buildHierarchy(
     PackageInput(PackageId(1), "hierarchy", [input]),
     index,
     store,
   )
-  const authority = RelationAuthority(index.declarations.toList, hierarchy)
+  let authority = RelationAuthority(index.declarations.toList, hierarchy)
 
-  const base = store.nominal(index.declarations.at(0).id, [])
-  const child = store.nominal(index.declarations.at(1).id, [])
-  const grandChild = store.nominal(index.declarations.at(2).id, [])
-  const other = store.nominal(index.declarations.at(3).id, [])
+  let base = store.nominal(index.declarations.at(0).id, [])
+  let child = store.nominal(index.declarations.at(1).id, [])
+  let grandChild = store.nominal(index.declarations.at(2).id, [])
+  let other = store.nominal(index.declarations.at(3).id, [])
 
   requireProven(
     isSubtypeWithAuthority(store, authority, child, base, 128),
@@ -251,7 +252,7 @@ fn runLocalHierarchy() -> Unit {
 suite.case("uses explicit local superclass hierarchy") || { runLocalHierarchy() }
 
 fn runGenericHierarchyBlock() -> Unit {
-  const input = parseModuleInput(
+  let input = parseModuleInput(
     ModuleId(0),
     SemanticModuleKind::Module,
     SemanticModulePath(["main"]),
@@ -260,14 +261,14 @@ fn runGenericHierarchyBlock() -> Unit {
       "class Child<T: Type> is Base<T>",
     ),
   )
-  const packageInput = PackageInput(
+  let packageInput = PackageInput(
     PackageId(2),
     "generic-hierarchy",
     [input],
   )
-  const index = indexPackage(packageInput)
-  const store = TypeStore()
-  const hierarchy = buildHierarchy(packageInput, index, store)
+  let index = indexPackage(packageInput)
+  let store = TypeStore()
+  let hierarchy = buildHierarchy(packageInput, index, store)
 
   if hierarchy.blocked.size != 1 {
     throw Error("generic superclass template must remain explicitly blocked")
@@ -279,7 +280,7 @@ suite.case("keeps the package-local generic hierarchy builder explicitly blocked
 }
 
 fn runWorkspaceGenericHierarchy() -> Unit {
-  const moduleInput = parseModuleInput(
+  let moduleInput = parseModuleInput(
     ModuleId(300),
     SemanticModuleKind::Package,
     SemanticModulePath([]),
@@ -290,7 +291,7 @@ fn runWorkspaceGenericHierarchy() -> Unit {
       "class B",
     ),
   )
-  const workspace = indexWorkspace([
+  let workspace = indexWorkspace([
     WorkspacePackageInput(
       PackageInput(
         PackageId(30),
@@ -302,28 +303,28 @@ fn runWorkspaceGenericHierarchy() -> Unit {
       [],
     ),
   ])
-  const store = TypeStore()
-  const workspaceAuthority = WorkspaceAuthority(
+  let store = TypeStore()
+  let workspaceAuthority = WorkspaceAuthority(
     [],
     CoreDeclarationAuthority([]),
     [],
   )
-  const hierarchy = buildWorkspaceHierarchy(
+  let hierarchy = buildWorkspaceHierarchy(
     workspace,
     workspaceAuthority,
     store,
   )
-  const declarations = workspace.allDeclarations
-  const authority = RelationAuthority(declarations, hierarchy)
+  let declarations = workspace.allDeclarations
+  let authority = RelationAuthority(declarations, hierarchy)
 
-  const baseDeclaration = declarations.at(0)
-  const childDeclaration = declarations.at(1)
-  const a = store.nominal(declarations.at(2).id, [])
-  const b = store.nominal(declarations.at(3).id, [])
+  let baseDeclaration = declarations.at(0)
+  let childDeclaration = declarations.at(1)
+  let a = store.nominal(declarations.at(2).id, [])
+  let b = store.nominal(declarations.at(3).id, [])
 
-  const childA = store.nominal(childDeclaration.id, [a])
-  const baseA = store.nominal(baseDeclaration.id, [a])
-  const baseB = store.nominal(baseDeclaration.id, [b])
+  let childA = store.nominal(childDeclaration.id, [a])
+  let baseA = store.nominal(baseDeclaration.id, [a])
+  let baseB = store.nominal(baseDeclaration.id, [b])
 
   requireProven(
     isSubtypeWithAuthority(
@@ -353,9 +354,9 @@ suite.case("instantiates generic superclass templates from subclass arguments") 
 }
 
 fn runSubtypeProofIdentity() -> Unit {
-  const store = TypeStore()
-  const proofs = RelationProofStore()
-  const a = store.nominal(DeclarationId(90), [])
+  let store = TypeStore()
+  let proofs = RelationProofStore()
+  let a = store.nominal(DeclarationId(90), [])
 
   match deriveSubtype(store, proofs, a, a, 16) {
     RelationDerivation::Proven(proof) => {
@@ -384,9 +385,9 @@ suite.case("records reflexive subtype proof evidence") || {
 }
 
 fn runTopProof() -> Unit {
-  const store = TypeStore()
-  const proofs = RelationProofStore()
-  const a = store.nominal(DeclarationId(91), [])
+  let store = TypeStore()
+  let proofs = RelationProofStore()
+  let a = store.nominal(DeclarationId(91), [])
 
   match deriveSubtype(store, proofs, a, store.any, 16) {
     RelationDerivation::Proven(proof) => {
@@ -413,13 +414,13 @@ suite.case("records certified top subtype proof evidence") || {
   runTopProof()
 }
 fn runTupleProof() -> Unit {
-  const store = TypeStore()
-  const proofs = RelationProofStore()
-  const a = store.nominal(DeclarationId(93), [])
-  const b = store.nominal(DeclarationId(930), [])
-  const wide = store.union(a, b)
-  const lower = store.tuple([a])
-  const upper = store.tuple([wide])
+  let store = TypeStore()
+  let proofs = RelationProofStore()
+  let a = store.nominal(DeclarationId(93), [])
+  let b = store.nominal(DeclarationId(930), [])
+  let wide = store.union(a, b)
+  let lower = store.tuple([a])
+  let upper = store.tuple([wide])
 
   match deriveSubtype(store, proofs, lower, upper, 64) {
     RelationDerivation::Proven(proof) => {
@@ -437,6 +438,17 @@ fn runTupleProof() -> Unit {
           if premises.size != 1 {
             throw Error("tuple proof must retain one element premise")
           }
+          match premises.at(0) {
+            telos_semantic.RelationProofPremise(
+              RelationProofPremiseRole::TupleElement(ordinal),
+              _,
+            ) => {
+              if ordinal != 0 {
+                throw Error("tuple premise element ordinal")
+              }
+            }
+            _ => { throw Error("tuple premise must identify element zero") }
+          }
         }
         _ => { throw Error("expected tuple elementwise proof") }
       }
@@ -448,13 +460,13 @@ fn runTupleProof() -> Unit {
 suite.case("records tuple covariance premises") || { runTupleProof() }
 
 fn runCallableProof() -> Unit {
-  const store = TypeStore()
-  const proofs = RelationProofStore()
-  const a = store.nominal(DeclarationId(94), [])
-  const b = store.nominal(DeclarationId(95), [])
-  const wide = store.union(a, b)
-  const lower = store.callable([wide], a)
-  const upper = store.callable([a], wide)
+  let store = TypeStore()
+  let proofs = RelationProofStore()
+  let a = store.nominal(DeclarationId(94), [])
+  let b = store.nominal(DeclarationId(95), [])
+  let wide = store.union(a, b)
+  let lower = store.callable([wide], a)
+  let upper = store.callable([a], wide)
 
   match deriveSubtype(store, proofs, lower, upper, 128) {
     RelationDerivation::Proven(proof) => {
@@ -467,6 +479,24 @@ fn runCallableProof() -> Unit {
           if premises.size != 2 {
             throw Error("callable proof must retain parameter and result premises")
           }
+          match premises.at(0) {
+            telos_semantic.RelationProofPremise(
+              RelationProofPremiseRole::CallableParameter(ordinal),
+              _,
+            ) => {
+              if ordinal != 0 {
+                throw Error("callable parameter ordinal")
+              }
+            }
+            _ => { throw Error("first callable premise must identify parameter zero") }
+          }
+          match premises.at(1) {
+            telos_semantic.RelationProofPremise(
+              RelationProofPremiseRole::CallableResult,
+              _,
+            ) => {}
+            _ => { throw Error("second callable premise must identify result") }
+          }
         }
         _ => { throw Error("expected callable variance proof") }
       }
@@ -478,7 +508,7 @@ fn runCallableProof() -> Unit {
 suite.case("records callable variance premises") || { runCallableProof() }
 
 fn runGenericVarianceProof() -> Unit {
-  const input = parseModuleInput(
+  let input = parseModuleInput(
     ModuleId(96),
     SemanticModuleKind::Module,
     SemanticModulePath(["proof"]),
@@ -488,20 +518,20 @@ fn runGenericVarianceProof() -> Unit {
       "class Box<+T: Type>",
     ),
   )
-  const index = indexPackage(PackageInput(
+  let index = indexPackage(PackageInput(
     PackageId(96),
     "variance-proof",
     [input],
   ))
-  const authority = RelationAuthority(index.declarations.toList)
-  const store = TypeStore()
-  const proofs = RelationProofStore()
-  const a = store.nominal(index.declarations.at(0).id, [])
-  const b = store.nominal(index.declarations.at(1).id, [])
-  const wide = store.union(a, b)
-  const box = index.declarations.at(2)
-  const lower = store.nominal(box.id, [a])
-  const upper = store.nominal(box.id, [wide])
+  let authority = RelationAuthority(index.declarations.toList)
+  let store = TypeStore()
+  let proofs = RelationProofStore()
+  let a = store.nominal(index.declarations.at(0).id, [])
+  let b = store.nominal(index.declarations.at(1).id, [])
+  let wide = store.union(a, b)
+  let box = index.declarations.at(2)
+  let lower = store.nominal(box.id, [a])
+  let upper = store.nominal(box.id, [wide])
 
   match deriveSubtypeWithAuthority(
     store,
@@ -521,6 +551,17 @@ fn runGenericVarianceProof() -> Unit {
           if declaration.raw != box.id.raw or premises.size != 1 {
             throw Error("nominal variance proof structure")
           }
+          match premises.at(0) {
+            telos_semantic.RelationProofPremise(
+              RelationProofPremiseRole::TypeArgument(ordinal),
+              _,
+            ) => {
+              if ordinal != 0 {
+                throw Error("nominal type argument ordinal")
+              }
+            }
+            _ => { throw Error("nominal premise must identify type argument zero") }
+          }
         }
         _ => { throw Error("expected nominal variance proof") }
       }
@@ -533,7 +574,7 @@ suite.case("records nominal generic variance premises") || {
   runGenericVarianceProof()
 }
 fn runNominalSuperclassProof() -> Unit {
-  const input = parseModuleInput(
+  let input = parseModuleInput(
     ModuleId(97),
     SemanticModuleKind::Module,
     SemanticModulePath(["proof"]),
@@ -543,18 +584,18 @@ fn runNominalSuperclassProof() -> Unit {
       "class GrandChild is Child",
     ),
   )
-  const packageInput = PackageInput(
+  let packageInput = PackageInput(
     PackageId(97),
     "hierarchy-proof",
     [input],
   )
-  const index = indexPackage(packageInput)
-  const store = TypeStore()
-  const hierarchy = buildHierarchy(packageInput, index, store)
-  const authority = RelationAuthority(index.declarations.toList, hierarchy)
-  const proofs = RelationProofStore()
-  const base = store.nominal(index.declarations.at(0).id, [])
-  const grandChild = store.nominal(index.declarations.at(2).id, [])
+  let index = indexPackage(packageInput)
+  let store = TypeStore()
+  let hierarchy = buildHierarchy(packageInput, index, store)
+  let authority = RelationAuthority(index.declarations.toList, hierarchy)
+  let proofs = RelationProofStore()
+  let base = store.nominal(index.declarations.at(0).id, [])
+  let grandChild = store.nominal(index.declarations.at(2).id, [])
 
   match deriveSubtypeWithAuthority(
     store,
@@ -575,18 +616,33 @@ fn runNominalSuperclassProof() -> Unit {
             premises.size != 1 {
             throw Error("outer nominal superclass proof")
           }
-          match proofs.get(premises.at(0)) {
-            telos_semantic.RelationProofNode(
-              _,
-              RelationProofRule::NominalSupertype(innerDeclaration),
-              innerPremises,
+          match premises.at(0) {
+            telos_semantic.RelationProofPremise(
+              RelationProofPremiseRole::NominalParent,
+              parentProof,
             ) => {
-              if innerDeclaration.raw != index.declarations.at(1).id.raw or
-                innerPremises.size != 1 {
-                throw Error("transitive nominal superclass proof")
+              match proofs.get(parentProof) {
+                telos_semantic.RelationProofNode(
+                  _,
+                  RelationProofRule::NominalSupertype(innerDeclaration),
+                  innerPremises,
+                ) => {
+                  if innerDeclaration.raw != index.declarations.at(1).id.raw or
+                    innerPremises.size != 1 {
+                    throw Error("transitive nominal superclass proof")
+                  }
+                  match innerPremises.at(0) {
+                    telos_semantic.RelationProofPremise(
+                      RelationProofPremiseRole::NominalParent,
+                      _,
+                    ) => {}
+                    _ => { throw Error("nested nominal premise must identify parent") }
+                  }
+                }
+                _ => { throw Error("expected transitive superclass premise") }
               }
             }
-            _ => { throw Error("expected transitive superclass premise") }
+            _ => { throw Error("nominal superclass edge must identify parent") }
           }
         }
         _ => { throw Error("expected nominal superclass proof") }
@@ -598,6 +654,148 @@ fn runNominalSuperclassProof() -> Unit {
 
 suite.case("records transitive nominal superclass premises") || {
   runNominalSuperclassProof()
+}
+
+fn runUnionAndIntersectionProofRoles() -> Unit {
+  let store = TypeStore()
+  let proofs = RelationProofStore()
+  let a = store.nominal(DeclarationId(98), [])
+  let b = store.nominal(DeclarationId(99), [])
+  let c = store.nominal(DeclarationId(100), [])
+  let lowerUnion = store.union(a, b)
+  let upperUnion = store.union(lowerUnion, c)
+
+  match deriveSubtype(store, proofs, lowerUnion, upperUnion, 128) {
+    RelationDerivation::Proven(proof) => {
+      match proofs.get(proof) {
+        telos_semantic.RelationProofNode(
+          _,
+          RelationProofRule::UnionSource,
+          premises,
+        ) => {
+          if premises.size != 2 {
+            throw Error("union source proof must identify both members")
+          }
+          match premises.at(0) {
+            telos_semantic.RelationProofPremise(
+              RelationProofPremiseRole::UnionMember(ordinal),
+              memberProof,
+            ) => {
+              if ordinal != 0 {
+                throw Error("union member ordinal")
+              }
+              match proofs.get(memberProof) {
+                telos_semantic.RelationProofNode(
+                  _,
+                  RelationProofRule::UnionTargetMember(_),
+                  witnessPremises,
+                ) => {
+                  match witnessPremises.at(0) {
+                    telos_semantic.RelationProofPremise(
+                      RelationProofPremiseRole::UnionWitness(ordinal),
+                      _,
+                    ) => {
+                      if ordinal != 0 {
+                        throw Error("union witness ordinal")
+                      }
+                    }
+                    _ => { throw Error("union witness must identify its target member") }
+                  }
+                }
+                _ => { throw Error("union member should be proved by a target witness") }
+              }
+            }
+            _ => { throw Error("first union edge must identify member zero") }
+          }
+          match premises.at(1) {
+            telos_semantic.RelationProofPremise(
+              RelationProofPremiseRole::UnionMember(ordinal),
+              _,
+            ) => {
+              if ordinal != 1 {
+                throw Error("second union member ordinal")
+              }
+            }
+            _ => { throw Error("second union edge must identify member one") }
+          }
+        }
+        _ => { throw Error("expected union source proof") }
+      }
+    }
+    _ => { throw Error("wider union must produce a derivation") }
+  }
+
+  let lowerIntersection = store.intersection(a, b)
+  let upperIntersection = store.intersection(a, store.union(a, b))
+  match deriveSubtype(
+    store,
+    proofs,
+    lowerIntersection,
+    upperIntersection,
+    128,
+  ) {
+    RelationDerivation::Proven(proof) => {
+      match proofs.get(proof) {
+        telos_semantic.RelationProofNode(
+          _,
+          RelationProofRule::IntersectionTarget,
+          premises,
+        ) => {
+          if premises.size != 2 {
+            throw Error("intersection target proof must identify both members")
+          }
+          match premises.at(0) {
+            telos_semantic.RelationProofPremise(
+              RelationProofPremiseRole::IntersectionMember(ordinal),
+              memberProof,
+            ) => {
+              if ordinal != 0 {
+                throw Error("intersection member ordinal")
+              }
+              match proofs.get(memberProof) {
+                telos_semantic.RelationProofNode(
+                  _,
+                  RelationProofRule::IntersectionSourceMember(_),
+                  witnessPremises,
+                ) => {
+                  match witnessPremises.at(0) {
+                    telos_semantic.RelationProofPremise(
+                      RelationProofPremiseRole::IntersectionWitness(ordinal),
+                      _,
+                    ) => {
+                      if ordinal != 0 {
+                        throw Error("intersection witness ordinal")
+                      }
+                    }
+                    _ => { throw Error("intersection witness must identify its source member") }
+                  }
+                }
+                _ => { throw Error("intersection member should be proved by a source witness") }
+              }
+            }
+            _ => { throw Error("first intersection edge must identify member zero") }
+          }
+          match premises.at(1) {
+            telos_semantic.RelationProofPremise(
+              RelationProofPremiseRole::IntersectionMember(ordinal),
+              _,
+            ) => {
+              if ordinal != 1 {
+                throw Error("second intersection member ordinal")
+              }
+            }
+            _ => { throw Error("second intersection edge must identify member one") }
+          }
+        }
+        _ => { throw Error("expected intersection target proof") }
+      }
+    }
+    _ => { throw Error("nested intersection must produce a derivation") }
+  }
+}
+
+suite.case("records typed union and intersection proof edges") || {
+  runUnionAndIntersectionProofRoles()
 }
 
 export suite

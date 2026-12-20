@@ -234,9 +234,9 @@ export fn buildWorkspaceAuthority(
   _ workspace: WorkspaceIndex,
   _ input: WorkspaceAuthorityInput,
 ) -> WorkspaceAuthority {
-  const diagnostics = List<SemanticDiagnostic>()
-  const prelude = List<ScopeBinding>()
-  const coreEntries = List<CoreDeclarationEntry>()
+  let diagnostics = List<SemanticDiagnostic>()
+  let prelude = List<ScopeBinding>()
+  let coreEntries = List<CoreDeclarationEntry>()
 
   if input.prelude.size == 0 and input.core.size == 0 {
     return WorkspaceAuthority(
@@ -246,7 +246,7 @@ export fn buildWorkspaceAuthority(
     )
   }
 
-  const universe = match universePackage(workspace) {
+  let universe = match universePackage(workspace) {
     Some(value) => value
     None => {
       diagnostics.append(SemanticDiagnostic(

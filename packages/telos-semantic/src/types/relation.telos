@@ -11,6 +11,11 @@ from ..symbol import (
   TypeParameterVariance,
   TypeParameterMode,
 )
+from ..constraint.environment import (
+  ConstraintEnvironment,
+  subtypeAssumption(_, _, _),
+)
+from ..signature.constraint_semantic import SemanticConstraint
 from .type import (
   TupleRemainder,
   CallableRest,
@@ -52,16 +57,16 @@ where I |= Iterate<Item = Relation>
   let mut firstBlocked: Option<RelationBlock> = None
   for relation in source {
     match relation {
-      Proven => {}
-      Refuted => return Refuted
-      Blocked(reason) => {
+      Relation::Proven => {}
+      Relation::Refuted => return Relation::Refuted
+      Relation::Blocked(reason) => {
         if firstBlocked.isNone { firstBlocked = Some(reason) }
       }
     }
   }
   match firstBlocked {
-    Some(reason) => Blocked(reason)
-    None => Proven
+    Some(reason) => Relation::Blocked(reason)
+    None => Relation::Proven
   }
 }
 
@@ -76,9 +81,9 @@ where I |= Iterate<Item = Relation>
   let mut firstBlocked: Option<RelationBlock> = None
   for relation in source {
     match relation {
-      Proven => return Proven
-      Refuted => {}
-      Blocked(reason) => {
+      Relation::Proven => return Relation::Proven
+      Relation::Refuted => {}
+      Relation::Blocked(reason) => {
         if firstBlocked.isNone { firstBlocked = Some(reason) }
       }
     }
@@ -158,23 +163,133 @@ export class RelationAuthority {
   }
 }
 
+data ActiveRelation(
+  _ lower: SemanticTypeId,
+  _ upper: SemanticTypeId,
+)
+
+data CompletedRelation(
+  _ lower: SemanticTypeId,
+  _ upper: SemanticTypeId,
+  _ result: Relation,
+)
+
 class RelationEngine {
   _store: TypeStore
   _authority: RelationAuthority
+  _environment: Option<ConstraintEnvironment>
   _budget: RelationBudget
+  _active: List<ActiveRelation>
+  _completed: List<CompletedRelation>
 
   init Self(
     _ store: TypeStore,
     _ authority: RelationAuthority,
+    _ environment: Option<ConstraintEnvironment>,
     _ budget: RelationBudget,
   ) {
     _store = store
     _authority = authority
+    _environment = environment
     _budget = budget
+    _active = List<ActiveRelation>()
+    _completed = List<CompletedRelation>()
   }
 
   blocked(_ feature: String) -> Relation {
     Relation::Blocked(RelationBlock::Unsupported(feature))
+  }
+
+  active(_ lower: SemanticTypeId, _ upper: SemanticTypeId) -> Bool {
+    for relation in _active {
+      if _store.same(relation.lower, lower) and
+        _store.same(relation.upper, upper) {
+        return true
+      }
+    }
+    false
+  }
+
+  completed(
+    _ lower: SemanticTypeId,
+    _ upper: SemanticTypeId,
+  ) -> Option<Relation> {
+    for entry in _completed {
+      if _store.same(entry.lower, lower) and
+        _store.same(entry.upper, upper) {
+        return Some(entry.result)
+      }
+    }
+    None
+  }
+
+  remember(
+    _ lower: SemanticTypeId,
+    _ upper: SemanticTypeId,
+    _ result: Relation,
+  ) -> Unit {
+    match result {
+      Proven | Refuted => {
+        _completed.append(CompletedRelation(lower, upper, result))
+      }
+      Blocked(_) => {}
+    }
+  }
+
+  /// Searches only positive paths licensed by ready lexical assumptions.
+  /// A miss is not a refutation because the environment need not be complete.
+  subtypeFromAssumptions(
+    _ lower: SemanticTypeId,
+    _ upper: SemanticTypeId,
+  ) -> Relation {
+    let environment = match _environment {
+      Some(value) => value
+      None => { return Refuted }
+    }
+
+    if subtypeAssumption(environment, lower, upper).isSome {
+      return Proven
+    }
+
+    let mut firstBlocked: Option<RelationBlock> = None
+    for assumption in environment.assumptions {
+      let mut next: Option<SemanticTypeId> = None
+      match assumption.proposition {
+        SemanticConstraint::Subtype(assumedLower, assumedUpper) => {
+          if _store.same(lower, assumedLower) {
+            next = Some(assumedUpper)
+          }
+        }
+        SemanticConstraint::Equivalent(left, right) => {
+          if _store.same(lower, left) {
+            next = Some(right)
+          } else if _store.same(lower, right) {
+            next = Some(left)
+          }
+        }
+        _ => {}
+      }
+
+      match next {
+        Some(middle) => {
+          match self.subtype(middle, upper) {
+            Proven => return Proven
+            Refuted => {}
+            Blocked(reason) => {
+              if firstBlocked.isNone {
+                firstBlocked = Some(reason)
+              }
+            }
+          }
+        }
+        None => {}
+      }
+    }
+
+    match firstBlocked {
+      Some(reason) => Blocked(reason)
+      None => Refuted
+    }
   }
 
   allSubtype(
@@ -238,11 +353,11 @@ class RelationEngine {
     _ subId: SemanticTypeId,
     _ supId: SemanticTypeId,
   ) -> Relation {
-    const subShape = match _store.get(subId) {
+    let subShape = match _store.get(subId) {
       SemanticType::Tuple(shape) => shape
       _ => { return Refuted }
     }
-    const supShape = match _store.get(supId) {
+    let supShape = match _store.get(supId) {
       SemanticType::Tuple(shape) => shape
       _ => { return Refuted }
     }
@@ -258,8 +373,8 @@ class RelationEngine {
       return Refuted
     }
 
-    const subTypes = List<SemanticTypeId>()
-    const supTypes = List<SemanticTypeId>()
+    let subTypes = List<SemanticTypeId>()
+    let supTypes = List<SemanticTypeId>()
     for subElement in subShape.elements, supElement in supShape.elements {
       if subElement.label != supElement.label {
         return Refuted
@@ -276,11 +391,11 @@ class RelationEngine {
     _ subId: SemanticTypeId,
     _ supId: SemanticTypeId,
   ) -> Relation {
-    const subShape = match _store.get(subId) {
+    let subShape = match _store.get(subId) {
       Callable(shape) => shape
       _ => { return Refuted }
     }
-    const supShape = match _store.get(supId) {
+    let supShape = match _store.get(supId) {
       Callable(shape) => shape
       _ => { return Refuted }
     }
@@ -341,7 +456,7 @@ class RelationEngine {
     _ supArguments: FrozenList<SemanticTypeId>,
   ) -> Relation {
     if subDeclaration.raw != supDeclaration.raw {
-      const target = _store.nominal(supDeclaration, supArguments.toList)
+      let target = _store.nominal(supDeclaration, supArguments.toList)
 
       match _authority.directSupertype(
         _store,
@@ -447,17 +562,13 @@ class RelationEngine {
     }
   }
 
-  subtype(_ sub: SemanticTypeId, _ sup: SemanticTypeId) -> Relation {
-    if not _budget.consume {
-      return Relation::Blocked(RelationBlock::BudgetExhausted)
-    }
-
+  subtypeByShape(_ sub: SemanticTypeId, _ sup: SemanticTypeId) -> Relation {
     if _store.same(sub, sup) {
       return Proven
     }
 
-    const subNode = _store.get(sub)
-    const supNode = _store.get(sup)
+    let subNode = _store.get(sub)
+    let supNode = _store.get(sup)
 
     match (subNode, supNode) {
       (SemanticType::Dynamic, _) |
@@ -519,6 +630,38 @@ class RelationEngine {
       _ => Relation::Refuted
     }
   }
+
+  subtype(_ sub: SemanticTypeId, _ sup: SemanticTypeId) -> Relation {
+    if self.active(sub, sup) {
+      return Relation::Blocked(RelationBlock::DependencyCycle)
+    }
+    match self.completed(sub, sup) {
+      Some(result) => return result
+      None => {}
+    }
+    if not _budget.consume {
+      return Relation::Blocked(RelationBlock::BudgetExhausted)
+    }
+
+    _active.append(ActiveRelation(sub, sup))
+    let assumed = self.subtypeFromAssumptions(sub, sup)
+    let mut result: Relation = Refuted
+    match assumed {
+      Proven => { result = Proven }
+      _ => {
+        let structural = self.subtypeByShape(sub, sup)
+        match (assumed, structural) {
+          (Blocked(reason), Proven) => { result = Proven }
+          (Blocked(reason), Refuted) => { result = Blocked(reason) }
+          (Blocked(reason), Blocked(_)) => { result = Blocked(reason) }
+          (_, other) => { result = other }
+        }
+      }
+    }
+    self.remember(sub, sup, result)
+    _active.remove(at: _active.size - 1).unwrap
+    result
+  }
 }
 
 /// Bounded semantic subtype query for the currently supported C3 fragment.
@@ -531,6 +674,7 @@ export fn isSubtype(
   RelationEngine(
     store,
     RelationAuthority([]),
+    None,
     RelationBudget(steps),
   ).subtype(sub, sup)
 }
@@ -546,6 +690,27 @@ export fn isSubtypeWithAuthority(
   RelationEngine(
     store,
     authority,
+    None,
+    RelationBudget(steps),
+  ).subtype(sub, sup)
+}
+
+/// Subtype query with declaration authority and lexical assumptions.
+///
+/// Constraint assumptions are positive authority only. An assumption miss
+/// never makes an otherwise unknown relation definitively false.
+export fn isSubtypeInEnvironment(
+  _ store: TypeStore,
+  _ authority: RelationAuthority,
+  _ environment: ConstraintEnvironment,
+  _ sub: SemanticTypeId,
+  _ sup: SemanticTypeId,
+  _ steps: Int,
+) -> Relation {
+  RelationEngine(
+    store,
+    authority,
+    Some(environment),
     RelationBudget(steps),
   ).subtype(sub, sup)
 }
@@ -563,13 +728,51 @@ export fn equivalentWithAuthority(
   _ right: SemanticTypeId,
   _ steps: Int,
 ) -> Relation {
-  const budget = RelationBudget(steps)
+  let budget = RelationBudget(steps)
   if not budget.consume {
     return Relation::Blocked(RelationBlock::BudgetExhausted)
   }
 
   if store.same(left, right) {
     return Proven
+  }
+
+  Relation::Blocked(
+    RelationBlock::MissingAuthority("complete semantic equivalence"),
+  )
+}
+
+/// Equivalence query that can consume an explicit lexical equivalence premise.
+///
+/// The environment adds only formed Equivalent assumptions; this API does not
+/// define equivalence as mutual subtyping.
+export fn equivalentInEnvironment(
+  _ store: TypeStore,
+  _ authority: RelationAuthority,
+  _ environment: ConstraintEnvironment,
+  _ left: SemanticTypeId,
+  _ right: SemanticTypeId,
+  _ steps: Int,
+) -> Relation {
+  let budget = RelationBudget(steps)
+  if not budget.consume {
+    return Relation::Blocked(RelationBlock::BudgetExhausted)
+  }
+
+  if store.same(left, right) {
+    return Proven
+  }
+
+  for assumption in environment.assumptions {
+    match assumption.proposition {
+      SemanticConstraint::Equivalent(assumedLeft, assumedRight) => {
+        if (store.same(assumedLeft, left) and store.same(assumedRight, right)) or
+          (store.same(assumedLeft, right) and store.same(assumedRight, left)) {
+          return Proven
+        }
+      }
+      _ => {}
+    }
   }
 
   Relation::Blocked(

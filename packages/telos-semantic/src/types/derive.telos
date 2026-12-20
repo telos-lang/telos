@@ -5,7 +5,13 @@
 //! surface; callers that need explanations request a derivation explicitly.
 
 from ..identity import SemanticTypeId
-from ..query import Analysis
+from ..query import Analysis, AnalysisBlock
+from ..signature.constraint_semantic import SemanticConstraint
+from ..constraint.environment import (
+  ConstraintAssumption,
+  ConstraintEnvironment,
+  equivalentAssumption(_, _, _),
+)
 from ..symbol import (
   TypeParameterVariance,
   TypeParameterMode,
@@ -21,10 +27,14 @@ from .relation import (
   RelationBlock,
   RelationAuthority,
   isSubtypeWithAuthority(_, _, _, _, _),
+  isSubtypeInEnvironment(_, _, _, _, _, _),
   equivalentWithAuthority(_, _, _, _, _),
+  equivalentInEnvironment(_, _, _, _, _, _),
 )
 from .proof import (
   RelationProofId,
+  RelationProofPremise,
+  RelationProofPremiseRole,
   RelationJudgment,
   RelationProofRule,
   RelationProofStore,
@@ -36,7 +46,7 @@ fn proven(
   _ lower: SemanticTypeId,
   _ upper: SemanticTypeId,
   _ rule: RelationProofRule,
-  _ premises: List<RelationProofId>,
+  _ premises: List<RelationProofPremise>,
 ) -> RelationDerivation =
   RelationDerivation::Proven(
     proofs.append(
@@ -46,18 +56,192 @@ fn proven(
     ),
   )
 
+data ConstraintPathNode(
+  _ value: SemanticTypeId,
+  _ previous: Int,
+  _ incomingLower: SemanticTypeId,
+  _ assumption: Option<ConstraintAssumption>,
+)
+
+fn assumptionSuccessor(
+  _ store: TypeStore,
+  _ lower: SemanticTypeId,
+  _ assumption: ConstraintAssumption,
+) -> Option<SemanticTypeId> {
+  match assumption.proposition {
+    SemanticConstraint::Subtype(assumedLower, assumedUpper) => {
+      if store.same(lower, assumedLower) {
+        return Some(assumedUpper)
+      }
+    }
+    SemanticConstraint::Equivalent(left, right) => {
+      if store.same(lower, left) {
+        return Some(right)
+      }
+      if store.same(lower, right) {
+        return Some(left)
+      }
+    }
+    _ => {}
+  }
+  None
+}
+
+/// Builds a proof from a path of lexical subtype/equivalence assumptions.
+///
+/// This searches only positive assumption paths. A miss leaves other relation
+/// rules free to establish the judgment.
+fn deriveAssumptionPath(
+  _ store: TypeStore,
+  _ proofs: RelationProofStore,
+  _ environment: ConstraintEnvironment,
+  _ lower: SemanticTypeId,
+  _ upper: SemanticTypeId,
+  _ steps: Int,
+) -> Analysis<Option<RelationProofId>> {
+  let nodes = List<ConstraintPathNode>()
+  nodes.append(ConstraintPathNode(lower, -1, lower, None))
+  let mut target = -1
+  let mut cursor = 0
+  let mut remaining = steps
+
+  while cursor < nodes.size and target < 0 {
+    if remaining <= 0 {
+      return Analysis::Blocked(AnalysisBlock::BudgetExhausted)
+    }
+    remaining = remaining - 1
+    let current = nodes.at(cursor)
+    for assumption in environment.assumptions {
+      if remaining <= 0 {
+        return Analysis::Blocked(AnalysisBlock::BudgetExhausted)
+      }
+      remaining = remaining - 1
+      match assumptionSuccessor(store, current.value, assumption) {
+        Some(next) => {
+          let mut seen = false
+          for node in nodes {
+            if store.same(node.value, next) {
+              seen = true
+              break
+            }
+          }
+
+          if not seen {
+            nodes.append(ConstraintPathNode(
+              next,
+              cursor,
+              current.value,
+              Some(assumption),
+            ))
+            if store.same(next, upper) {
+              target = nodes.size - 1
+              break
+            }
+          }
+        }
+        None => {}
+      }
+    }
+    cursor = cursor + 1
+  }
+
+  if target < 0 {
+    return Analysis::Ready(None)
+  }
+
+  let mut suffix: Option<RelationProofId> = None
+  let mut nodeIndex = target
+  while nodeIndex > 0 {
+    let node = nodes.at(nodeIndex)
+    let assumption = node.assumption.unwrap
+    let edge = proofs.append(
+      RelationJudgment::Subtype(node.incomingLower, node.value),
+      RelationProofRule::Assumption(
+        assumption.declaration,
+        assumption.ordinal,
+      ),
+      [],
+    )
+
+    match suffix {
+      None => { suffix = Some(edge) }
+      Some(proof) => {
+        suffix = Some(proofs.append(
+          RelationJudgment::Subtype(node.incomingLower, upper),
+          RelationProofRule::Transitivity,
+          [
+            RelationProofPremise(
+              RelationProofPremiseRole::SubtypePrefix,
+              edge,
+            ),
+            RelationProofPremise(
+              RelationProofPremiseRole::SubtypeSuffix,
+              proof,
+            ),
+          ],
+        ))
+      }
+    }
+    nodeIndex = node.previous
+  }
+
+  Analysis::Ready(suffix)
+}
+
 fn deriveCertifiedSubtype(
   _ store: TypeStore,
   _ authority: RelationAuthority,
+  _ environment: Option<ConstraintEnvironment>,
   _ proofs: RelationProofStore,
   _ lower: SemanticTypeId,
   _ upper: SemanticTypeId,
   _ steps: Int,
 ) -> RelationDerivation {
-  match isSubtypeWithAuthority(store, authority, lower, upper, steps) {
+  let decision = match environment {
+    Some(context) => isSubtypeInEnvironment(
+      store,
+      authority,
+      context,
+      lower,
+      upper,
+      steps,
+    )
+    None => isSubtypeWithAuthority(store, authority, lower, upper, steps)
+  }
+  match decision {
     Relation::Refuted => return RelationDerivation::Refuted
     Relation::Blocked(reason) => return RelationDerivation::Blocked(reason)
     Relation::Proven => {}
+  }
+
+  match environment {
+    Some(context) => {
+      match deriveAssumptionPath(
+        store,
+        proofs,
+        context,
+        lower,
+        upper,
+        steps,
+      ) {
+        Analysis::Ready(Some(proof)) =>
+          return RelationDerivation::Proven(proof)
+        Analysis::Ready(None) => {}
+        Analysis::Blocked(_) => {
+          return RelationDerivation::Blocked(
+            RelationBlock::BudgetExhausted,
+          )
+        }
+        Analysis::Invalid(_) => {
+          return RelationDerivation::Blocked(
+            RelationBlock::MissingAuthority(
+              "valid constraint assumption proof path",
+            ),
+          )
+        }
+      }
+    }
+    None => {}
   }
 
   if store.same(lower, upper) {
@@ -90,25 +274,33 @@ fn deriveCertifiedSubtype(
     )
   }
 
-  const lowerNode = store.get(lower)
-  const upperNode = store.get(upper)
+  let lowerNode = store.get(lower)
+  let upperNode = store.get(upper)
 
   match (lowerNode, upperNode) {
     (SemanticType::Union(members), _) => {
-      const premises = List<RelationProofId>()
+      let premises = List<RelationProofPremise>()
+      let mut ordinal = 0
       for member in members {
         match deriveCertifiedSubtype(
           store,
           authority,
+          environment,
           proofs,
           member,
           upper,
           steps,
         ) {
-          RelationDerivation::Proven(proof) => premises.append(proof)
+          RelationDerivation::Proven(proof) => premises.append(
+            RelationProofPremise(
+              RelationProofPremiseRole::UnionMember(ordinal),
+              proof,
+            ),
+          )
           Refuted => return RelationDerivation::Refuted
           Blocked(reason) => return RelationDerivation::Blocked(reason)
         }
+        ordinal = ordinal + 1
       }
       return proven(
         proofs,
@@ -120,10 +312,12 @@ fn deriveCertifiedSubtype(
     }
 
     (_, SemanticType::Union(members)) => {
+      let mut ordinal = 0
       for member in members {
         match deriveCertifiedSubtype(
           store,
           authority,
+          environment,
           proofs,
           lower,
           member,
@@ -135,29 +329,41 @@ fn deriveCertifiedSubtype(
               lower,
               upper,
               RelationProofRule::UnionTargetMember(member),
-              [proof],
+              [RelationProofPremise(
+                RelationProofPremiseRole::UnionWitness(ordinal),
+                proof,
+              )],
             )
           }
           _ => {}
         }
+        ordinal = ordinal + 1
       }
     }
 
     (_, SemanticType::Intersection(members)) => {
-      const premises = List<RelationProofId>()
+      let premises = List<RelationProofPremise>()
+      let mut ordinal = 0
       for member in members {
         match deriveCertifiedSubtype(
           store,
           authority,
+          environment,
           proofs,
           lower,
           member,
           steps,
         ) {
-          RelationDerivation::Proven(proof) => premises.append(proof)
+          RelationDerivation::Proven(proof) => premises.append(
+            RelationProofPremise(
+              RelationProofPremiseRole::IntersectionMember(ordinal),
+              proof,
+            ),
+          )
           Refuted => return RelationDerivation::Refuted
           Blocked(reason) => return RelationDerivation::Blocked(reason)
         }
+        ordinal = ordinal + 1
       }
       return proven(
         proofs,
@@ -169,10 +375,12 @@ fn deriveCertifiedSubtype(
     }
 
     (SemanticType::Intersection(members), _) => {
+      let mut ordinal = 0
       for member in members {
         match deriveCertifiedSubtype(
           store,
           authority,
+          environment,
           proofs,
           member,
           upper,
@@ -184,11 +392,15 @@ fn deriveCertifiedSubtype(
               lower,
               upper,
               RelationProofRule::IntersectionSourceMember(member),
-              [proof],
+              [RelationProofPremise(
+                RelationProofPremiseRole::IntersectionWitness(ordinal),
+                proof,
+              )],
             )
           }
           _ => {}
         }
+        ordinal = ordinal + 1
       }
     }
 
@@ -203,21 +415,29 @@ fn deriveCertifiedSubtype(
         )
       }
 
-      const premises = List<RelationProofId>()
+      let premises = List<RelationProofPremise>()
+      let mut ordinal = 0
       for lowerElement in lowerShape.elements,
         upperElement in upperShape.elements {
         match deriveCertifiedSubtype(
           store,
           authority,
+          environment,
           proofs,
           lowerElement.elementType,
           upperElement.elementType,
           steps,
         ) {
-          RelationDerivation::Proven(proof) => premises.append(proof)
+          RelationDerivation::Proven(proof) => premises.append(
+            RelationProofPremise(
+              RelationProofPremiseRole::TupleElement(ordinal),
+              proof,
+            ),
+          )
           Refuted => return RelationDerivation::Refuted
           Blocked(reason) => return RelationDerivation::Blocked(reason)
         }
+        ordinal = ordinal + 1
       }
       return proven(
         proofs,
@@ -229,7 +449,8 @@ fn deriveCertifiedSubtype(
     }
 
     (SemanticType::Callable(lowerShape), SemanticType::Callable(upperShape)) => {
-      const premises = List<RelationProofId>()
+      let premises = List<RelationProofPremise>()
+      let mut parameterOrdinal = 0
       for lowerParameter in lowerShape.parameters,
         upperParameter in upperShape.parameters {
         if not (lowerParameter.rest === CallableRest::None) or
@@ -242,26 +463,39 @@ fn deriveCertifiedSubtype(
         match deriveCertifiedSubtype(
           store,
           authority,
+          environment,
           proofs,
           upperParameter.parameterType,
           lowerParameter.parameterType,
           steps,
         ) {
-          RelationDerivation::Proven(proof) => premises.append(proof)
+          RelationDerivation::Proven(proof) => premises.append(
+            RelationProofPremise(
+              RelationProofPremiseRole::CallableParameter(parameterOrdinal),
+              proof,
+            ),
+          )
           Refuted => return RelationDerivation::Refuted
           Blocked(reason) => return RelationDerivation::Blocked(reason)
         }
+        parameterOrdinal = parameterOrdinal + 1
       }
 
       match deriveCertifiedSubtype(
         store,
         authority,
+        environment,
         proofs,
         lowerShape.resultType,
         upperShape.resultType,
         steps,
       ) {
-        RelationDerivation::Proven(proof) => premises.append(proof)
+        RelationDerivation::Proven(proof) => premises.append(
+          RelationProofPremise(
+            RelationProofPremiseRole::CallableResult,
+            proof,
+          ),
+        )
         Refuted => return RelationDerivation::Refuted
         Blocked(reason) => return RelationDerivation::Blocked(reason)
       }
@@ -289,6 +523,7 @@ fn deriveCertifiedSubtype(
             match deriveCertifiedSubtype(
               store,
               authority,
+              environment,
               proofs,
               parent,
               upper,
@@ -300,7 +535,10 @@ fn deriveCertifiedSubtype(
                   lower,
                   upper,
                   RelationProofRule::NominalSupertype(lowerDeclaration),
-                  [proof],
+                  [RelationProofPremise(
+                    RelationProofPremiseRole::NominalParent,
+                    proof,
+                  )],
                 )
               }
               Refuted => return RelationDerivation::Refuted
@@ -319,7 +557,8 @@ fn deriveCertifiedSubtype(
       } else {
         match authority.declaration(lowerDeclaration) {
           Some(declaration) => {
-            const premises = List<RelationProofId>()
+            let premises = List<RelationProofPremise>()
+            let mut ordinal = 0
             for parameter in declaration.typeParameters,
               lowerArgument in lowerArguments,
               upperArgument in upperArguments {
@@ -337,12 +576,18 @@ fn deriveCertifiedSubtype(
                   match deriveCertifiedSubtype(
                     store,
                     authority,
+                    environment,
                     proofs,
                     lowerArgument,
                     upperArgument,
                     steps,
                   ) {
-                    RelationDerivation::Proven(proof) => premises.append(proof)
+                    RelationDerivation::Proven(proof) => premises.append(
+                      RelationProofPremise(
+                        RelationProofPremiseRole::TypeArgument(ordinal),
+                        proof,
+                      ),
+                    )
                     Refuted => return RelationDerivation::Refuted
                     Blocked(reason) =>
                       return RelationDerivation::Blocked(reason)
@@ -353,12 +598,18 @@ fn deriveCertifiedSubtype(
                   match deriveCertifiedSubtype(
                     store,
                     authority,
+                    environment,
                     proofs,
                     lowerArgument,
                     upperArgument,
                     steps,
                   ) {
-                    RelationDerivation::Proven(proof) => premises.append(proof)
+                    RelationDerivation::Proven(proof) => premises.append(
+                      RelationProofPremise(
+                        RelationProofPremiseRole::TypeArgument(ordinal),
+                        proof,
+                      ),
+                    )
                     Refuted => return RelationDerivation::Refuted
                     Blocked(reason) =>
                       return RelationDerivation::Blocked(reason)
@@ -369,18 +620,25 @@ fn deriveCertifiedSubtype(
                   match deriveCertifiedSubtype(
                     store,
                     authority,
+                    environment,
                     proofs,
                     upperArgument,
                     lowerArgument,
                     steps,
                   ) {
-                    RelationDerivation::Proven(proof) => premises.append(proof)
+                    RelationDerivation::Proven(proof) => premises.append(
+                      RelationProofPremise(
+                        RelationProofPremiseRole::TypeArgument(ordinal),
+                        proof,
+                      ),
+                    )
                     Refuted => return RelationDerivation::Refuted
                     Blocked(reason) =>
                       return RelationDerivation::Blocked(reason)
                   }
                 }
               }
+              ordinal = ordinal + 1
             }
 
             return proven(
@@ -424,6 +682,29 @@ export fn deriveSubtypeWithAuthority(
   deriveCertifiedSubtype(
     store,
     authority,
+    None,
+    proofs,
+    lower,
+    upper,
+    steps,
+  )
+}
+
+/// Produces subtype evidence using the assumptions of an explicit lexical
+/// constraint environment.
+export fn deriveSubtypeInEnvironment(
+  _ store: TypeStore,
+  _ authority: RelationAuthority,
+  _ environment: ConstraintEnvironment,
+  _ proofs: RelationProofStore,
+  _ lower: SemanticTypeId,
+  _ upper: SemanticTypeId,
+  _ steps: Int,
+) -> RelationDerivation {
+  deriveCertifiedSubtype(
+    store,
+    authority,
+    Some(environment),
     proofs,
     lower,
     upper,
@@ -482,6 +763,60 @@ export fn deriveEquivalentWithAuthority(
         ),
       )
     }
+  }
+}
+
+/// Produces evidence for canonical identity or an explicit lexical equivalence
+/// assumption. It deliberately does not infer equivalence from mutual subtype
+/// results.
+export fn deriveEquivalentInEnvironment(
+  _ store: TypeStore,
+  _ authority: RelationAuthority,
+  _ environment: ConstraintEnvironment,
+  _ proofs: RelationProofStore,
+  _ left: SemanticTypeId,
+  _ right: SemanticTypeId,
+  _ steps: Int,
+) -> RelationDerivation {
+  match equivalentInEnvironment(
+    store,
+    authority,
+    environment,
+    left,
+    right,
+    steps,
+  ) {
+    Relation::Refuted => return RelationDerivation::Refuted
+    Relation::Blocked(reason) => return RelationDerivation::Blocked(reason)
+    Relation::Proven => {}
+  }
+
+  if store.same(left, right) {
+    return RelationDerivation::Proven(
+      proofs.append(
+        RelationJudgment::Equivalent(left, right),
+        RelationProofRule::CanonicalEquivalent,
+        [],
+      ),
+    )
+  }
+
+  match equivalentAssumption(environment, left, right) {
+    Some(assumption) => RelationDerivation::Proven(
+      proofs.append(
+        RelationJudgment::Equivalent(left, right),
+        RelationProofRule::Assumption(
+          assumption.declaration,
+          assumption.ordinal,
+        ),
+        [],
+      ),
+    )
+    None => RelationDerivation::Blocked(
+      RelationBlock::MissingAuthority(
+        "proof rule for certified lexical equivalence",
+      ),
+    )
   }
 }
 

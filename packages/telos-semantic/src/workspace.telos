@@ -30,7 +30,7 @@ export class SemanticWorkspace {
   }
 
   indexAll(_ inputs: List<PackageInput>) -> List<PackageIndex> {
-    const allocator = SemanticIdAllocator()
+    let allocator = SemanticIdAllocator()
     inputs.iter.map(|input| indexPackageWithAllocator(input, allocator)).toList
   }
 

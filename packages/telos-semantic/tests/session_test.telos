@@ -13,6 +13,9 @@ from telos_semantic import (
   SemanticConfig,
   TypeStore,
   Relation,
+  RelationDerivation,
+  RelationProofRule,
+  RelationProofPremiseRole,
   parseModuleInput(_, _, _, _),
   indexWorkspace(_),
   analyzeSession(_, _, _, _),
@@ -21,7 +24,7 @@ from telos_semantic import (
 let suite = Suite("telos-semantic.session")
 
 fn runSharedRelationAuthority() -> Unit {
-  const moduleInput = parseModuleInput(
+  let moduleInput = parseModuleInput(
     ModuleId(700),
     SemanticModuleKind::Package,
     SemanticModulePath([]),
@@ -30,7 +33,7 @@ fn runSharedRelationAuthority() -> Unit {
       "class Child is Base",
     ),
   )
-  const workspace = indexWorkspace([
+  let workspace = indexWorkspace([
     WorkspacePackageInput(
       PackageInput(
         PackageId(70),
@@ -42,22 +45,22 @@ fn runSharedRelationAuthority() -> Unit {
       [],
     ),
   ])
-  const authority = WorkspaceAuthority(
+  let authority = WorkspaceAuthority(
     [],
     CoreDeclarationAuthority([]),
     [],
   )
-  const store = TypeStore()
-  const session = analyzeSession(
+  let store = TypeStore()
+  let session = analyzeSession(
     workspace,
     authority,
     store,
     SemanticConfig(128, 128),
   )
 
-  const declarations = workspace.allDeclarations
-  const base = store.nominal(declarations.at(0).id, [])
-  const child = store.nominal(declarations.at(1).id, [])
+  let declarations = workspace.allDeclarations
+  let base = store.nominal(declarations.at(0).id, [])
+  let child = store.nominal(declarations.at(1).id, [])
 
   match session.subtype(child, base) {
     Relation::Proven => {}
@@ -75,6 +78,194 @@ fn runSharedRelationAuthority() -> Unit {
 
 suite.case("reuses one workspace analysis for relation queries") || {
   runSharedRelationAuthority()
+}
+
+fn runEnvironmentAwareSubtype() -> Unit {
+  let moduleInput = parseModuleInput(
+    ModuleId(710),
+    SemanticModuleKind::Package,
+    SemanticModulePath([]),
+    SourceDocument(
+      "class Animal {}\n" +
+      "fn f<T, U>(_ value: U) -> U where T <: Animal, U <: T = value\n" +
+      "fn g<E>(_ value: E) -> E where E == Animal = value",
+    ),
+  )
+  let workspace = indexWorkspace([
+    WorkspacePackageInput(
+      PackageInput(
+        PackageId(71),
+        "constraint-session",
+        [moduleInput],
+      ),
+      "constraint_session",
+      WorkspacePackageKind::Package,
+      [],
+    ),
+  ])
+  let authority = WorkspaceAuthority(
+    [],
+    CoreDeclarationAuthority([]),
+    [],
+  )
+  let store = TypeStore()
+  let session = analyzeSession(
+    workspace,
+    authority,
+    store,
+    SemanticConfig(128, 128),
+  )
+
+  let animalDeclaration = workspace.allDeclarations.at(0)
+  let functionDeclaration = workspace.allDeclarations.at(1)
+  let animal = store.nominal(animalDeclaration.id, [])
+  let parameterT = store.parameter(functionDeclaration.typeParameters.at(0).id)
+  let parameterU = store.parameter(functionDeclaration.typeParameters.at(1).id)
+  let environment = session.constraintEnvironment(functionDeclaration.id)
+
+  match session.subtype(parameterT, animal) {
+    Relation::Blocked(_) => {}
+    _ => { throw Error("parameter bounds must stay lexical by default") }
+  }
+
+  match session.subtypeInEnvironment(environment, parameterT, animal) {
+    Relation::Proven => {}
+    _ => { throw Error("lexical subtype assumption must prove its bound") }
+  }
+
+  match session.subtypeInEnvironment(environment, parameterU, animal) {
+    Relation::Proven => {}
+    _ => {
+      throw Error("subtype assumptions must compose transitively")
+    }
+  }
+
+  match session.deriveSubtypeInEnvironment(
+    environment,
+    parameterT,
+    animal,
+  ) {
+    RelationDerivation::Proven(proof) => {
+      match session.proofs.get(proof) {
+        telos_semantic.RelationProofNode(
+          _,
+          RelationProofRule::Assumption(declaration, _),
+          premises,
+        ) => {
+          if declaration.raw != functionDeclaration.id.raw or
+            premises.size != 0 {
+            throw Error("direct bound proof must identify its assumption")
+          }
+        }
+        _ => { throw Error("direct bound must produce an assumption proof") }
+      }
+    }
+    _ => { throw Error("direct bound must have proof evidence") }
+  }
+
+  match session.deriveSubtypeInEnvironment(
+    environment,
+    parameterU,
+    animal,
+  ) {
+    RelationDerivation::Proven(proof) => {
+      match session.proofs.get(proof) {
+        telos_semantic.RelationProofNode(
+          _,
+          RelationProofRule::Transitivity,
+          premises,
+        ) => {
+          if premises.size != 2 {
+            throw Error("transitive bound proof must preserve both steps")
+          }
+          match premises.at(0) {
+            telos_semantic.RelationProofPremise(
+              RelationProofPremiseRole::SubtypePrefix,
+              _,
+            ) => {}
+            _ => { throw Error("transitive proof must identify its prefix") }
+          }
+          match premises.at(1) {
+            telos_semantic.RelationProofPremise(
+              RelationProofPremiseRole::SubtypeSuffix,
+              _,
+            ) => {}
+            _ => { throw Error("transitive proof must identify its suffix") }
+          }
+        }
+        _ => { throw Error("transitive bounds must produce a proof path") }
+      }
+    }
+    _ => { throw Error("transitive bound must have proof evidence") }
+  }
+
+  let unrelatedEnvironment = session.constraintEnvironment(
+    animalDeclaration.id,
+  )
+  match session.subtypeInEnvironment(
+    unrelatedEnvironment,
+    parameterT,
+    animal,
+  ) {
+    Relation::Blocked(_) => {}
+    _ => {
+      throw Error("a different declaration must not inherit lexical bounds")
+    }
+  }
+
+  if environment.id.raw == unrelatedEnvironment.id.raw {
+    throw Error("declaration environments need distinct identities")
+  }
+
+  let equalityDeclaration = workspace.allDeclarations.at(2)
+  let equalityParameter = store.parameter(
+    equalityDeclaration.typeParameters.at(0).id,
+  )
+  let equalityEnvironment = session.constraintEnvironment(
+    equalityDeclaration.id,
+  )
+  match session.equivalentInEnvironment(
+    equalityEnvironment,
+    equalityParameter,
+    animal,
+  ) {
+    Relation::Proven => {}
+    _ => { throw Error("lexical equivalence assumption must be usable") }
+  }
+  match session.equivalentInEnvironment(
+    equalityEnvironment,
+    animal,
+    equalityParameter,
+  ) {
+    Relation::Proven => {}
+    _ => { throw Error("lexical equivalence assumptions must be symmetric") }
+  }
+  match session.deriveEquivalentInEnvironment(
+    equalityEnvironment,
+    equalityParameter,
+    animal,
+  ) {
+    RelationDerivation::Proven(proof) => {
+      match session.proofs.get(proof) {
+        telos_semantic.RelationProofNode(
+          _,
+          RelationProofRule::Assumption(declaration, _),
+          premises,
+        ) => {
+          if declaration.raw != equalityDeclaration.id.raw or
+            premises.size != 0 {
+            throw Error("equivalence proof must identify its assumption")
+          }
+        }
+        _ => { throw Error("equivalence must produce assumption evidence") }
+      }
+    }
+    _ => { throw Error("equivalence assumption must have proof evidence") }
+  }
+}
+
+suite.case("uses lexical assumptions for direct and transitive subtyping") || {
+  runEnvironmentAwareSubtype()
 }
 
 export suite

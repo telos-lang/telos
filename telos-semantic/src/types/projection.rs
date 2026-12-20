@@ -969,12 +969,13 @@ fn checker_header_projection_refinement(
         return Ok(None);
     }
     // Admit only the source projection with an already unique rigid
-    // parameter refinement. Other header equalities remain symbolic/owned
-    // by the ordinary proof engine; never choose a projection representative.
+    // parameter or concrete type refinement (such as `where I |= Iterate<Item = Relation>`).
+    // Other header equalities remain symbolic/owned by the ordinary proof
+    // engine; never choose a projection representative.
     let Some(TypeTerm::Canonical(refined)) = evidence.unique_refinement(&TypeTerm::Canonical(counterpart)) else {
         return Ok(None);
     };
-    if !matches!(store.get(*refined), TypeData::Parameter(_)) {
+    if !matches!(store.get(*refined), TypeData::Parameter(_) | TypeData::Nominal { .. }) {
         return Ok(None);
     }
     let Some(implied_surface) = trait_surfaces.get(&projection.trait_ref.declaration) else { return Ok(None); };
@@ -2775,6 +2776,7 @@ mod proven_condition_tests {
         let declarations = DeclarationTypeTable::new();
         let hierarchy = MapTypeHierarchy::new();
         let cancellation = CancellationToken::new();
+        let concrete = store.nominal(decl("ConcreteItem"));
         let mut run = |ty, declared: &GenericEvidenceEnvironment, effective: &GenericEvidenceEnvironment, table: &TraitSurfaceTable, budget: &mut QueryBudget, cancel: &CancellationToken| {
             let mut memo = ProjectionProofMemo::default();
             let mut reads = ContextualProofReads::default();
@@ -2810,6 +2812,8 @@ mod proven_condition_tests {
         }
         let reversed = surfaces(vec![equality(item_template, nested_template), conformance], true);
         assert_eq!(run(nested, &lexical, &lexical, &reversed, &mut QueryBudget::default(), &cancellation).0, Ok(Some(result)));
+        let concrete_lexical = environment(&[source_bound.clone(), equality(item, concrete)]);
+        assert_eq!(run(nested, &concrete_lexical, &concrete_lexical, &table, &mut QueryBudget::default(), &cancellation).0, Ok(Some(concrete)));
         assert!(matches!(run(nested, &lexical, &lexical, &table, &mut QueryBudget::new(0), &cancellation).0, Err(super::super::outcome::DiscoveryStop::BudgetExceeded(_))));
         cancellation.cancel();
         assert!(matches!(run(nested, &lexical, &lexical, &table, &mut QueryBudget::default(), &cancellation).0, Err(super::super::outcome::DiscoveryStop::Cancelled)));

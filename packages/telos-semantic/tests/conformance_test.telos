@@ -21,7 +21,7 @@ from telos_semantic import (
 let suite = Suite("telos-semantic.conformance")
 
 fn runImplementationCandidate() -> Unit {
-  const moduleInput = parseModuleInput(
+  let moduleInput = parseModuleInput(
     ModuleId(5300),
     SemanticModuleKind::Package,
     SemanticModulePath([]),
@@ -31,7 +31,7 @@ fn runImplementationCandidate() -> Unit {
       "impl GrammarContext for Parser {}",
     ),
   )
-  const workspace = indexWorkspace([
+  let workspace = indexWorkspace([
     WorkspacePackageInput(
       PackageInput(
         PackageId(530),
@@ -43,14 +43,14 @@ fn runImplementationCandidate() -> Unit {
       [],
     ),
   ])
-  const store = TypeStore()
-  const candidates = buildImplementationConformanceAuthority(
+  let store = TypeStore()
+  let candidates = buildImplementationConformanceAuthority(
     workspace,
     WorkspaceAuthority([], CoreDeclarationAuthority([]), []),
     store,
   )
 
-  const metrics = candidates.metrics
+  let metrics = candidates.metrics
   if metrics.totalCount != 1 or
     metrics.readyCount != 1 or
     metrics.blockedCount != 0 or
@@ -60,10 +60,10 @@ fn runImplementationCandidate() -> Unit {
     throw Error("implementation candidate metrics")
   }
 
-  const declarations = workspace.allDeclarations
-  const traitDeclaration = declarations.at(0)
-  const parserDeclaration = declarations.at(1)
-  const implementation = declarations.at(2)
+  let declarations = workspace.allDeclarations
+  let traitDeclaration = declarations.at(0)
+  let parserDeclaration = declarations.at(1)
+  let implementation = declarations.at(2)
 
   match candidates.candidate(implementation.id) {
     Analysis::Ready(candidate) => {
@@ -83,7 +83,7 @@ fn runImplementationCandidate() -> Unit {
         _ => { throw Error("implementation target must be nominal") }
       }
 
-      const requirement = candidate.requirements.at(0)
+      let requirement = candidate.requirements.at(0)
       if requirement.declaration.raw != traitDeclaration.id.raw or
         requirement.arguments.size != 0 {
         throw Error("implementation trait contract identity")

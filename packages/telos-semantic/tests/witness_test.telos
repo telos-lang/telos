@@ -31,7 +31,7 @@ fn workspaceFor(
   _ moduleId: ModuleId,
   _ source: String,
 ) -> telos_semantic.WorkspaceIndex {
-  const moduleInput = parseModuleInput(
+  let moduleInput = parseModuleInput(
     moduleId,
     SemanticModuleKind::Package,
     SemanticModulePath([]),
@@ -56,7 +56,7 @@ fn emptyAuthority() -> WorkspaceAuthority {
 }
 
 fn runMissingRequired() -> Unit {
-  const workspace = workspaceFor(
+  let workspace = workspaceFor(
     PackageId(700),
     ModuleId(7000),
     "class State\n" +
@@ -66,25 +66,25 @@ fn runMissingRequired() -> Unit {
     "class Parser\n" +
     "impl Context for Parser {}",
   )
-  const store = TypeStore()
-  const authority = emptyAuthority()
-  const signatures = buildSignatureAuthority(
+  let store = TypeStore()
+  let authority = emptyAuthority()
+  let signatures = buildSignatureAuthority(
     workspace,
     authority,
     store,
   )
-  const implementations = buildImplementationConformanceAuthority(
+  let implementations = buildImplementationConformanceAuthority(
     workspace,
     authority,
     store,
   )
-  const witnesses = buildImplementationWitnessAuthority(
+  let witnesses = buildImplementationWitnessAuthority(
     workspace,
     store,
     signatures,
     implementations,
   )
-  const candidate = match implementations.entries.at(0).result {
+  let candidate = match implementations.entries.at(0).result {
     Analysis::Ready(value) => value
     _ => { throw Error("missing-member implementation candidate") }
   }
@@ -123,7 +123,7 @@ suite.case("marks missing required trait members incomplete") || {
 }
 
 fn runValidatedWitness() -> Unit {
-  const workspace = workspaceFor(
+  let workspace = workspaceFor(
     PackageId(701),
     ModuleId(7010),
     "class State\n" +
@@ -135,25 +135,25 @@ fn runValidatedWitness() -> Unit {
     "  current(_ value: State) -> State = value\n" +
     "}",
   )
-  const store = TypeStore()
-  const authority = emptyAuthority()
-  const signatures = buildSignatureAuthority(
+  let store = TypeStore()
+  let authority = emptyAuthority()
+  let signatures = buildSignatureAuthority(
     workspace,
     authority,
     store,
   )
-  const implementations = buildImplementationConformanceAuthority(
+  let implementations = buildImplementationConformanceAuthority(
     workspace,
     authority,
     store,
   )
-  const witnesses = buildImplementationWitnessAuthority(
+  let witnesses = buildImplementationWitnessAuthority(
     workspace,
     store,
     signatures,
     implementations,
   )
-  const candidate = match implementations.entries.at(0).result {
+  let candidate = match implementations.entries.at(0).result {
     Analysis::Ready(value) => value
     _ => { throw Error("validated implementation candidate") }
   }
@@ -194,7 +194,7 @@ suite.case("proves concrete implementations only after witness validation") || {
 }
 
 fn runIncompatibleWitness() -> Unit {
-  const workspace = workspaceFor(
+  let workspace = workspaceFor(
     PackageId(702),
     ModuleId(7020),
     "class State\n" +
@@ -207,25 +207,25 @@ fn runIncompatibleWitness() -> Unit {
     "  current(_ value: State) -> Other = Other()\n" +
     "}",
   )
-  const store = TypeStore()
-  const authority = emptyAuthority()
-  const signatures = buildSignatureAuthority(
+  let store = TypeStore()
+  let authority = emptyAuthority()
+  let signatures = buildSignatureAuthority(
     workspace,
     authority,
     store,
   )
-  const implementations = buildImplementationConformanceAuthority(
+  let implementations = buildImplementationConformanceAuthority(
     workspace,
     authority,
     store,
   )
-  const witnesses = buildImplementationWitnessAuthority(
+  let witnesses = buildImplementationWitnessAuthority(
     workspace,
     store,
     signatures,
     implementations,
   )
-  const candidate = match implementations.entries.at(0).result {
+  let candidate = match implementations.entries.at(0).result {
     Analysis::Ready(value) => value
     _ => { throw Error("incompatible implementation candidate") }
   }

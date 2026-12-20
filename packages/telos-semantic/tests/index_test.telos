@@ -51,7 +51,7 @@ fn declarationName(_ value: DeclarationName) -> String {
 }
 
 fn runFormation() -> Unit {
-  const source =
+  let source =
     "class Box\n" +
     "data Event { Created }\n" +
     "fn make() -> Int = 1\n" +
@@ -59,7 +59,7 @@ fn runFormation() -> Unit {
     "impl Eq for Box {}\n" +
     "import universe.collection.list as Lists"
 
-  const result = indexPackage(PackageInput(
+  let result = indexPackage(PackageInput(
     PackageId(0),
     "fixture",
     [moduleInput(ModuleId(0), ["main"], source)],
@@ -69,7 +69,7 @@ fn runFormation() -> Unit {
     throw Error("top-level declaration formation")
   }
 
-  const declarations = result.declarations
+  let declarations = result.declarations
   if declarationName(declarations.at(0).declarationName) != "Box" or
     not (declarations.at(0).declarationKind === DeclarationKind::Class) {
     throw Error("class declaration head")
@@ -91,7 +91,7 @@ fn runFormation() -> Unit {
     throw Error("anonymous implementation head")
   }
 
-  const moduleIndex = result.modules.at(0)
+  let moduleIndex = result.modules.at(0)
   if moduleIndex.directives.size != 1 or
     moduleIndex.dependencies.size != 1 or
     moduleIndex.syntaxDiagnostics != 0 or
@@ -103,7 +103,7 @@ fn runFormation() -> Unit {
 suite.case("forms top-level declarations and external dependencies") || { runFormation() }
 
 fn runResolution() -> Unit {
-  const result = indexPackage(PackageInput(
+  let result = indexPackage(PackageInput(
     PackageId(1),
     "resolution",
     [moduleInput(
@@ -112,7 +112,7 @@ fn runResolution() -> Unit {
       "class Box\nfn make() -> Int = 1\ntype Alias = Int",
     )],
   ))
-  const root = result.modules.at(0).scopes.at(0)
+  let root = result.modules.at(0).scopes.at(0)
 
   match resolveLocal(root, "Box", SymbolNamespace::Type) {
     Resolution::Found(SymbolTarget::Declaration(_)) => {}
@@ -138,7 +138,7 @@ fn runResolution() -> Unit {
 suite.case("resolves root bindings by semantic namespace") || { runResolution() }
 
 fn runDuplicates() -> Unit {
-  const result = indexPackage(PackageInput(
+  let result = indexPackage(PackageInput(
     PackageId(2),
     "duplicates",
     [
@@ -151,7 +151,7 @@ fn runDuplicates() -> Unit {
     throw Error("duplicate declaration and module diagnostics")
   }
 
-  const root = result.modules.at(0).scopes.at(0)
+  let root = result.modules.at(0).scopes.at(0)
   match resolveLocal(root, "Box", SymbolNamespace::Type) {
     Resolution::Ambiguous(values) => {
       if values.size != 2 {
@@ -165,15 +165,15 @@ fn runDuplicates() -> Unit {
 suite.case("reports duplicate declarations and duplicate modules") || { runDuplicates() }
 
 fn runModuleOrder() -> Unit {
-  const alpha = moduleInput(ModuleId(2), ["alpha"], "class Alpha")
-  const zeta = moduleInput(ModuleId(9), ["zeta"], "class Zeta")
+  let alpha = moduleInput(ModuleId(2), ["alpha"], "class Alpha")
+  let zeta = moduleInput(ModuleId(9), ["zeta"], "class Zeta")
 
-  const forward = indexPackage(PackageInput(
+  let forward = indexPackage(PackageInput(
     PackageId(3),
     "ordered",
     [alpha, zeta],
   ))
-  const reversed = indexPackage(PackageInput(
+  let reversed = indexPackage(PackageInput(
     PackageId(3),
     "ordered",
     [zeta, alpha],
@@ -195,18 +195,18 @@ fn runModuleOrder() -> Unit {
 suite.case("canonicalizes module processing order") || { runModuleOrder() }
 
 fn runRelativeDependencies() -> Unit {
-  const provider = moduleInput(
+  let provider = moduleInput(
     ModuleId(4),
     ["feature", "provider"],
     "class Provider",
   )
-  const client = moduleInput(
+  let client = moduleInput(
     ModuleId(5),
     ["feature", "client"],
     "import .provider as ProviderModule\nclass Client",
   )
 
-  const result = indexPackage(PackageInput(
+  let result = indexPackage(PackageInput(
     PackageId(4),
     "dependencies",
     [client, provider],
@@ -216,7 +216,7 @@ fn runRelativeDependencies() -> Unit {
     throw Error("relative dependency resolution")
   }
 
-  const edge = result.localDependencies.at(0)
+  let edge = result.localDependencies.at(0)
   if edge.importer.raw != 5 or edge.target.raw != 4 {
     throw Error("relative dependency edge")
   }
@@ -225,7 +225,7 @@ fn runRelativeDependencies() -> Unit {
 suite.case("resolves canonical relative module dependencies") || { runRelativeDependencies() }
 
 fn runBeyondRoot() -> Unit {
-  const result = indexPackage(PackageInput(
+  let result = indexPackage(PackageInput(
     PackageId(5),
     "beyond-root",
     [moduleInput(
@@ -243,7 +243,7 @@ fn runBeyondRoot() -> Unit {
 suite.case("rejects relative imports beyond package root") || { runBeyondRoot() }
 
 fn runGenericBinders() -> Unit {
-  const result = indexPackage(PackageInput(
+  let result = indexPackage(PackageInput(
     PackageId(6),
     "generics",
     [moduleInput(
@@ -257,8 +257,8 @@ fn runGenericBinders() -> Unit {
     throw Error("generic declaration formation")
   }
 
-  const declaration = result.declarations.at(0)
-  const parameters = declaration.typeParameters
+  let declaration = result.declarations.at(0)
+  let parameters = declaration.typeParameters
   if parameters.size != 5 {
     throw Error("generic parameter count")
   }
@@ -275,7 +275,7 @@ fn runGenericBinders() -> Unit {
 
   let mut index = 0
   while index < parameters.size {
-    const parameter = parameters.at(index)
+    let parameter = parameters.at(index)
     if parameter.ordinal != index or
       parameter.owner.raw != declaration.id.raw or
       parameter.id.raw != index {
@@ -288,25 +288,25 @@ fn runGenericBinders() -> Unit {
 suite.case("forms declaration-owned generic parameter identities") || { runGenericBinders() }
 
 fn runSelectiveImport() -> Unit {
-  const provider = moduleInput(
+  let provider = moduleInput(
     ModuleId(20),
     ["feature", "provider"],
     "export class Shared",
   )
-  const client = moduleInput(
+  let client = moduleInput(
     ModuleId(21),
     ["feature", "client"],
     "from .provider import Shared\nclass Client",
   )
-  const result = indexPackage(PackageInput(
+  let result = indexPackage(PackageInput(
     PackageId(7),
     "selective-import",
     [provider, client],
   ))
 
-  const clientIndex = result.modules.at(0)
-  const providerIndex = result.modules.at(1)
-  const providerDeclaration = providerIndex.declarations.at(0)
+  let clientIndex = result.modules.at(0)
+  let providerIndex = result.modules.at(1)
+  let providerDeclaration = providerIndex.declarations.at(0)
 
   match resolveLocal(
     clientIndex.scopes.at(0),
@@ -325,17 +325,17 @@ fn runSelectiveImport() -> Unit {
 suite.case("links local selective imports to exported declarations") || { runSelectiveImport() }
 
 fn runWholeModuleImport() -> Unit {
-  const provider = moduleInput(
+  let provider = moduleInput(
     ModuleId(30),
     ["feature", "provider"],
     "export class Shared",
   )
-  const client = moduleInput(
+  let client = moduleInput(
     ModuleId(31),
     ["feature", "client"],
     "import .provider as Provider",
   )
-  const result = indexPackage(PackageInput(
+  let result = indexPackage(PackageInput(
     PackageId(8),
     "whole-import",
     [client, provider],
@@ -358,17 +358,17 @@ fn runWholeModuleImport() -> Unit {
 suite.case("links whole local imports as module targets") || { runWholeModuleImport() }
 
 fn runMissingExport() -> Unit {
-  const provider = moduleInput(
+  let provider = moduleInput(
     ModuleId(40),
     ["feature", "provider"],
     "class Hidden",
   )
-  const client = moduleInput(
+  let client = moduleInput(
     ModuleId(41),
     ["feature", "client"],
     "from .provider import Hidden",
   )
-  const result = indexPackage(PackageInput(
+  let result = indexPackage(PackageInput(
     PackageId(9),
     "missing-export",
     [provider, client],
@@ -391,28 +391,28 @@ fn runMissingExport() -> Unit {
 suite.case("does not import non-exported declarations") || { runMissingExport() }
 
 fn runExportFacadeFixpoint() -> Unit {
-  const provider = moduleInput(
+  let provider = moduleInput(
     ModuleId(60),
     ["feature", "provider"],
     "export class Shared",
   )
-  const facade = moduleInput(
+  let facade = moduleInput(
     ModuleId(61),
     ["feature", "facade"],
     "from .provider import Shared\nexport Shared",
   )
-  const client = moduleInput(
+  let client = moduleInput(
     ModuleId(62),
     ["feature", "client"],
     "from .facade import Shared",
   )
-  const result = indexPackage(PackageInput(
+  let result = indexPackage(PackageInput(
     PackageId(10),
     "surface-fixpoint",
     [client, facade, provider],
   ))
 
-  const clientIndex = result.modules.at(0)
+  let clientIndex = result.modules.at(0)
   match resolveLocal(
     clientIndex.scopes.at(0),
     "Shared",
@@ -426,22 +426,22 @@ fn runExportFacadeFixpoint() -> Unit {
 suite.case("propagates exports through local facade fixpoint") || { runExportFacadeFixpoint() }
 
 fn runReexport() -> Unit {
-  const provider = moduleInput(
+  let provider = moduleInput(
     ModuleId(70),
     ["feature", "provider"],
     "export class Shared",
   )
-  const facade = moduleInput(
+  let facade = moduleInput(
     ModuleId(71),
     ["feature", "facade"],
     "export Shared from .provider",
   )
-  const client = moduleInput(
+  let client = moduleInput(
     ModuleId(72),
     ["feature", "client"],
     "from .facade import Shared",
   )
-  const result = indexPackage(PackageInput(
+  let result = indexPackage(PackageInput(
     PackageId(11),
     "reexport",
     [client, facade, provider],
@@ -460,32 +460,32 @@ fn runReexport() -> Unit {
 suite.case("propagates explicit reexports") || { runReexport() }
 
 fn runExpose() -> Unit {
-  const child = moduleInput(
+  let child = moduleInput(
     ModuleId(80),
     ["feature", "child"],
     "export class Shared",
   )
-  const packageModule = parseModuleInput(
+  let packageModule = parseModuleInput(
     ModuleId(81),
     SemanticModuleKind::Package,
     SemanticModulePath(["feature"]),
     SourceDocument("expose .child"),
   )
-  const result = indexPackage(PackageInput(
+  let result = indexPackage(PackageInput(
     PackageId(12),
     "expose",
     [packageModule, child],
   ))
 
-  const packageIndex = result.modules.at(0)
+  let packageIndex = result.modules.at(0)
   let mut found = false
   let mut surfaceIndex = 0
   while surfaceIndex < result.surfaces.size {
-    const surface = result.surfaces.at(surfaceIndex)
+    let surface = result.surfaces.at(surfaceIndex)
     if surface.moduleId.raw == packageIndex.moduleId.raw {
       let mut bindingIndex = 0
       while bindingIndex < surface.bindings.size {
-        const binding = surface.bindings.at(bindingIndex)
+        let binding = surface.bindings.at(bindingIndex)
         if binding.name == "child" and
           binding.namespace === SymbolNamespace::Module {
           found = true
@@ -504,20 +504,20 @@ fn runExpose() -> Unit {
 suite.case("publishes exposed immediate child modules") || { runExpose() }
 
 fn runWorkspaceIdentity() -> Unit {
-  const first = PackageInput(
+  let first = PackageInput(
     PackageId(20),
     "first",
     [moduleInput(ModuleId(100), ["first"], "class A")],
   )
-  const second = PackageInput(
+  let second = PackageInput(
     PackageId(21),
     "second",
     [moduleInput(ModuleId(101), ["second"], "class B")],
   )
-  const indexes = SemanticWorkspace().indexAll([first, second])
+  let indexes = SemanticWorkspace().indexAll([first, second])
 
-  const firstId = indexes.at(0).declarations.at(0).id
-  const secondId = indexes.at(1).declarations.at(0).id
+  let firstId = indexes.at(0).declarations.at(0).id
+  let secondId = indexes.at(1).declarations.at(0).id
   if firstId.raw == secondId.raw {
     throw Error("workspace declaration identities must not collide")
   }
@@ -526,7 +526,7 @@ fn runWorkspaceIdentity() -> Unit {
 suite.case("shares semantic identity allocation across packages") || { runWorkspaceIdentity() }
 
 fn runOwnedMembers() -> Unit {
-  const result = indexPackage(PackageInput(
+  let result = indexPackage(PackageInput(
     PackageId(30),
     "owned-members",
     [moduleInput(
@@ -546,10 +546,10 @@ fn runOwnedMembers() -> Unit {
     throw Error("owned member declaration inventory")
   }
 
-  const traitHead = result.declarations.at(0)
-  const traitMember = result.declarations.at(1)
-  const implementation = result.declarations.at(3)
-  const implementationMember = result.declarations.at(4)
+  let traitHead = result.declarations.at(0)
+  let traitMember = result.declarations.at(1)
+  let implementation = result.declarations.at(3)
+  let implementationMember = result.declarations.at(4)
 
   if not (traitMember.declarationKind === DeclarationKind::Member) or
     declarationName(traitMember.declarationName) != "current" {
@@ -573,7 +573,7 @@ fn runOwnedMembers() -> Unit {
     None => { throw Error("implementation member owner") }
   }
 
-  const moduleIndex = result.modules.at(0)
+  let moduleIndex = result.modules.at(0)
   if moduleIndex.scopes.size != 3 or
     traitMember.scope.raw == moduleIndex.rootScope.raw or
     implementationMember.scope.raw == moduleIndex.rootScope.raw {
@@ -599,21 +599,21 @@ suite.case("indexes trait and implementation members as owned declarations") || 
 }
 
 fn runScopeSnapshot() -> Unit {
-  const bindings = List<ScopeBinding>()
+  let bindings = List<ScopeBinding>()
   bindings.append(ScopeBinding("X", SymbolNamespace::Type, SymbolTarget::Declaration(DeclarationId(1)), BindingOrigin::Declared))
   bindings.append(ScopeBinding("X", SymbolNamespace::Type, SymbolTarget::Declaration(DeclarationId(2)), BindingOrigin::Imported))
   bindings.append(ScopeBinding("X", SymbolNamespace::Value, SymbolTarget::Declaration(DeclarationId(3)), BindingOrigin::Declared))
-  const scope = Scope(ScopeId(0), None, bindings)
+  let scope = Scope(ScopeId(0), None, bindings)
   bindings.clear
-  const copy = scope.bindings.toList
+  let copy = scope.bindings.toList
   copy.clear
   if scope.bindings.size != 3 { throw Error("published scope aliases builder or copy") }
 
-  const external: List<ScopeBinding> = [
+  let external: List<ScopeBinding> = [
     ScopeBinding("X", SymbolNamespace::Type, SymbolTarget::Declaration(DeclarationId(4)), BindingOrigin::Imported),
     ScopeBinding("Y", SymbolNamespace::Type, SymbolTarget::Declaration(DeclarationId(5)), BindingOrigin::Imported),
   ]
-  const prelude: List<ScopeBinding> = [
+  let prelude: List<ScopeBinding> = [
     ScopeBinding("Y", SymbolNamespace::Type, SymbolTarget::Declaration(DeclarationId(6)), BindingOrigin::Prelude),
     ScopeBinding("Z", SymbolNamespace::Type, SymbolTarget::Declaration(DeclarationId(7)), BindingOrigin::Prelude),
   ]
@@ -642,7 +642,7 @@ fn runScopeSnapshot() -> Unit {
     _ => { throw Error("value name resolution") }
   }
 
-  const ambiguous = Scope(ScopeId(1), None, [
+  let ambiguous = Scope(ScopeId(1), None, [
     ScopeBinding("Y", SymbolNamespace::Type, SymbolTarget::Declaration(DeclarationId(8)), BindingOrigin::Imported),
     ScopeBinding("Y", SymbolNamespace::Type, SymbolTarget::Declaration(DeclarationId(9)), BindingOrigin::Imported),
     ScopeBinding("Y", SymbolNamespace::Type, SymbolTarget::Declaration(DeclarationId(8)), BindingOrigin::Imported),
@@ -650,7 +650,7 @@ fn runScopeSnapshot() -> Unit {
   match resolveVisible(ambiguous, external, prelude, "Y", SymbolNamespace::Type) {
     Ambiguous(targets) => {
       if targets.size != 3 { throw Error("duplicate target or lost ambiguity") }
-      const expected = [8, 9, 5]
+      let expected = [8, 9, 5]
       for target in targets, raw in expected {
         match target {
           SymbolTarget::Declaration(id) => {
@@ -669,19 +669,19 @@ suite.case("snapshots indexed scopes and preserves namespace, precedence and amb
 }
 
 fn runIndexedOverlayIsolation() -> Unit {
-  const local = Scope(ScopeId(9), None, [
+  let local = Scope(ScopeId(9), None, [
     ScopeBinding("X", SymbolNamespace::Type, SymbolTarget::Declaration(DeclarationId(1)), BindingOrigin::Imported),
   ])
-  const source: List<ScopeBinding> = [
+  let source: List<ScopeBinding> = [
     ScopeBinding("X", SymbolNamespace::Type, SymbolTarget::Declaration(DeclarationId(2)), BindingOrigin::Imported),
     ScopeBinding("Y", SymbolNamespace::Type, SymbolTarget::Declaration(DeclarationId(3)), BindingOrigin::Imported),
   ]
-  const external = BindingIndex(source)
-  const prelude = BindingIndex([
+  let external = BindingIndex(source)
+  let prelude = BindingIndex([
     ScopeBinding("Y", SymbolNamespace::Type, SymbolTarget::Declaration(DeclarationId(4)), BindingOrigin::Prelude),
   ])
   source.clear
-  const copy = external.bindings.toList
+  let copy = external.bindings.toList
   copy.clear
   match resolveVisibleIndexed(local, external, prelude, "X", SymbolNamespace::Type) {
     Ambiguous(targets) => {
@@ -710,16 +710,16 @@ suite.case("reuses immutable overlay indexes and retains imported ambiguity orde
 }
 
 fn runDirtySurfacePropagation() -> Unit {
-  const provider = moduleInput(ModuleId(810), ["feature", "z"], "export class Shared")
-  const first = moduleInput(ModuleId(811), ["feature", "y"], "from .z import Shared\nexport Shared")
-  const second = moduleInput(ModuleId(812), ["feature", "x"], "export Shared from .y")
-  const client = moduleInput(ModuleId(813), ["feature", "a"], "from .x import Shared")
-  const unrelated = moduleInput(ModuleId(814), ["feature", "b"], "export class Other")
-  const result = indexPackage(PackageInput(PackageId(81), "dirty-link", [
+  let provider = moduleInput(ModuleId(810), ["feature", "z"], "export class Shared")
+  let first = moduleInput(ModuleId(811), ["feature", "y"], "from .z import Shared\nexport Shared")
+  let second = moduleInput(ModuleId(812), ["feature", "x"], "export Shared from .y")
+  let client = moduleInput(ModuleId(813), ["feature", "a"], "from .x import Shared")
+  let unrelated = moduleInput(ModuleId(814), ["feature", "b"], "export class Other")
+  let result = indexPackage(PackageInput(PackageId(81), "dirty-link", [
     provider, first, second, client, unrelated,
   ]))
   if result.diagnostics.size != 0 { throw Error("unexpected dirty-link diagnostics") }
-  const target = result.modules.at(4).declarations.at(0).id
+  let target = result.modules.at(4).declarations.at(0).id
   match resolveLocal(result.modules.at(0).scopes.at(0), "Shared", SymbolNamespace::Type) {
     Found(SymbolTarget::Declaration(id)) => {
       if id.raw != target.raw { throw Error("dirty-link target identity") }

@@ -85,7 +85,7 @@ class LinkDirectory {
       if not _inputs.hasKey(source.id.raw) { _inputs.insert(source, for: source.id.raw) }
     }
     for moduleIndex in modules {
-      const path = moduleIndex.path.display
+      let path = moduleIndex.path.display
       if not _paths.hasKey(path) { _paths.insert(moduleIndex, for: path) }
     }
   }
@@ -129,7 +129,7 @@ class LinkDependents {
   init Self(_ modules: List<ModuleIndex>, _ directory: LinkDirectory) {
     _byTarget = IndexedDict<Int, List<Int>>()
     for importer at ordinal in modules {
-      const seen = IndexedDict<Int, Bool>()
+      let seen = IndexedDict<Int, Bool>()
       for dependencyTarget in importer.dependencies.iter.map(|dependency| dependency.target) {
         match dependencyTarget {
           Local(path) => {
@@ -160,7 +160,7 @@ class LinkDependents {
 }
 
 fn tokenText(_ input: ModuleInput, _ token: TokenIndex) -> String {
-  const span = input.parsed.tokens.at(token).span
+  let span = input.parsed.tokens.at(token).span
   span.text(input.parsed.source.text).unwrapOr("")
 }
 
@@ -219,8 +219,8 @@ fn appendSelectionFromSurface(
     return
   }
 
-  const sourceName = tokenText(sourceInput, selection.name)
-  const publishedName = match selection.alias {
+  let sourceName = tokenText(sourceInput, selection.name)
+  let publishedName = match selection.alias {
     Some(alias) => tokenText(sourceInput, alias)
     None => sourceName
   }
@@ -269,13 +269,13 @@ fn appendLocalExportSelection(
     return
   }
 
-  const sourceName = tokenText(sourceInput, selection.name)
-  const publishedName = match selection.alias {
+  let sourceName = tokenText(sourceInput, selection.name)
+  let publishedName = match selection.alias {
     Some(alias) => tokenText(sourceInput, alias)
     None => sourceName
   }
-  const root = moduleIndex.scopes.at(0)
-  const namespaces = [
+  let root = moduleIndex.scopes.at(0)
+  let namespaces = [
     SymbolNamespace::Value,
     SymbolNamespace::Type,
     SymbolNamespace::Member,
@@ -322,7 +322,7 @@ fn appendLocalExportSelection(
 }
 
 fn initialSurfaces(_ modules: List<ModuleIndex>) -> List<ModuleSurface> {
-  const result = List<ModuleSurface>()
+  let result = List<ModuleSurface>()
   for moduleIndex in modules {
     result.append(ModuleSurface(
       moduleIndex.moduleId,
@@ -346,13 +346,13 @@ fn linkOne(
   _ diagnostics: List<SemanticDiagnostic>,
   _ reportMissing: Bool,
 ) -> ModuleIndex {
-  const sourceInput = match directory.input(importer.moduleId) {
+  let sourceInput = match directory.input(importer.moduleId) {
     Some(value) => value
     None => return importer
   }
 
-  const root = importer.scopes.at(0)
-  const bindings = root.bindings.toList
+  let root = importer.scopes.at(0)
+  let bindings = root.bindings.toList
 
   for use in importer.directives {
     match use.directive {
@@ -384,7 +384,7 @@ fn linkOne(
       ModuleDirective::WholeImport(_, alias) => {
         match targetForDirective(importer, use.source, directory) {
           Some(target) => {
-            const localName = match alias {
+            let localName = match alias {
               Some(aliasToken) => tokenText(sourceInput, aliasToken)
               None => defaultModuleAlias(target)
             }
@@ -405,7 +405,7 @@ fn linkOne(
     }
   }
 
-  const scopes = List<Scope>()
+  let scopes = List<Scope>()
   scopes.append(Scope(root.id, root.parent, bindings))
   for scope in importer.scopes.iter.skip(1) { scopes.append(scope) }
 
@@ -431,7 +431,7 @@ fn linkAll(
   _ diagnostics: List<SemanticDiagnostic>,
   _ reportMissing: Bool,
 ) -> List<ModuleIndex> {
-  const result = List<ModuleIndex>()
+  let result = List<ModuleIndex>()
   for moduleIndex in modules {
     result.append(linkOne(
       directory,
@@ -451,12 +451,12 @@ fn deriveSurface(
   _ diagnostics: List<SemanticDiagnostic>,
   _ reportMissing: Bool,
 ) -> ModuleSurface {
-  const sourceInput = match directory.input(moduleIndex.moduleId) {
+  let sourceInput = match directory.input(moduleIndex.moduleId) {
     Some(value) => value
     None => return ModuleSurface(moduleIndex.moduleId, moduleIndex.exports)
   }
 
-  const bindings = moduleIndex.exports.toList
+  let bindings = moduleIndex.exports.toList
   for use in moduleIndex.directives {
     match use.directive {
       ModuleDirective::Export(selections) => {
@@ -526,7 +526,7 @@ fn deriveAllSurfaces(
   _ diagnostics: List<SemanticDiagnostic>,
   _ reportMissing: Bool,
 ) -> List<ModuleSurface> {
-  const result = List<ModuleSurface>()
+  let result = List<ModuleSurface>()
   for linkedModule in linkedModules {
     result.append(deriveSurface(
       directory,
@@ -573,31 +573,31 @@ export fn linkSemanticModules(
   _ rawModules: List<ModuleIndex>,
   _ diagnostics: List<SemanticDiagnostic>,
 ) -> ModuleLinkResult {
-  const directory = LinkDirectory(input, rawModules)
-  const dependents = LinkDependents(rawModules, directory)
-  const surfaces = initialSurfaces(rawModules)
-  const previous = SurfaceDirectory(surfaces)
-  const scratch = List<SemanticDiagnostic>()
+  let directory = LinkDirectory(input, rawModules)
+  let dependents = LinkDependents(rawModules, directory)
+  let surfaces = initialSurfaces(rawModules)
+  let previous = SurfaceDirectory(surfaces)
+  let scratch = List<SemanticDiagnostic>()
   let mut current = List<Int>()
 
   for _ at ordinal in rawModules { current.append(ordinal) }
 
   for _ in 0..=rawModules.size {
-    const changes = List<(ordinal: Int, surface: ModuleSurface)>()
+    let changes = List<(ordinal: Int, surface: ModuleSurface)>()
     let mut equivalent = true
 
     // All reads use the prior round. Do not publish inside this loop.
     for ordinal in current {
-      const linked = linkOne(directory, rawModules.at(ordinal), previous, scratch, false)
-      const derived = deriveSurface(directory, linked, previous, scratch, false)
-      const old = surfaces.at(ordinal)
+      let linked = linkOne(directory, rawModules.at(ordinal), previous, scratch, false)
+      let derived = deriveSurface(directory, linked, previous, scratch, false)
+      let old = surfaces.at(ordinal)
       if not surfaceEqual(old, derived) { equivalent = false }
       if not surfaceSnapshotEqual(old, derived) {
         changes.append((ordinal: ordinal, surface: derived))
       }
     }
 
-    const next = List<Int>()
+    let next = List<Int>()
     for change in changes {
       surfaces.at(change.ordinal, put: change.surface)
       previous.publish(change.ordinal, change.surface)
@@ -607,8 +607,8 @@ export fn linkSemanticModules(
     // Preserve set-based convergence even when ordering or origin changed.
     // The final pass observes the newly published snapshot.
     if equivalent {
-      const finalModules = linkAll(directory, rawModules, previous, diagnostics, true)
-      const finalSurfaces = deriveAllSurfaces(directory, finalModules, previous, diagnostics, true)
+      let finalModules = linkAll(directory, rawModules, previous, diagnostics, true)
+      let finalSurfaces = deriveAllSurfaces(directory, finalModules, previous, diagnostics, true)
       return ModuleLinkResult(finalModules, finalSurfaces)
     }
 

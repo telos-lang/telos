@@ -10,7 +10,7 @@ export class FrozenList<T> {
   _values: List<T>
 
   init Self(_ source: List<T>) {
-    const snapshot = List<T>()
+    let snapshot = List<T>()
     for value in source { snapshot.append(value) }
     _values = snapshot
   }
@@ -30,7 +30,7 @@ export class FrozenList<T> {
   }
 
   toList -> List<T> {
-    const result = List<T>()
+    let result = List<T>()
     for value in self._values { result.append(value) }
     result
   }
@@ -49,7 +49,7 @@ export class FrozenListIter<T> {
 
   next -> Option<T> {
     if self._index >= self._source.size { return None }
-    const value = self._source.at(self._index)
+    let value = self._source.at(self._index)
     self._index = self._index + 1
     Some(value)
   }

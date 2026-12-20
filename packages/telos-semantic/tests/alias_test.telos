@@ -34,7 +34,7 @@ fn typeDefinitionBody(
   _ input: telos_semantic.ModuleInput,
   _ rootIndex: Int,
 ) -> TypeId {
-  const item = input.parsed.root.at(rootIndex)
+  let item = input.parsed.root.at(rootIndex)
   match input.parsed.arena.get(item).value {
     Item::TypeDefinition(declaration) => {
       match declaration.body {
@@ -47,7 +47,7 @@ fn typeDefinitionBody(
 }
 
 fn workspaceFor(_ source: String) -> telos_semantic.WorkspaceIndex {
-  const moduleInput = parseModuleInput(
+  let moduleInput = parseModuleInput(
     ModuleId(4000),
     SemanticModuleKind::Package,
     SemanticModulePath([]),
@@ -68,9 +68,9 @@ fn workspaceFor(_ source: String) -> telos_semantic.WorkspaceIndex {
 }
 
 fn runAliasDefinition() -> Unit {
-  const workspace = workspaceFor("type Identity<T: Type> = T")
-  const declaration = workspace.packages.at(0).index.declarations.at(0)
-  const aliases = buildTypeAliasAuthority(workspace)
+  let workspace = workspaceFor("type Identity<T: Type> = T")
+  let declaration = workspace.packages.at(0).index.declarations.at(0)
+  let aliases = buildTypeAliasAuthority(workspace)
 
   match aliases.definition(declaration.id) {
     Analysis::Ready(definition) => {
@@ -92,12 +92,12 @@ suite.case("indexes alias source identity without expansion") || {
 }
 
 fn runAliasCycleIndexing() -> Unit {
-  const workspace = workspaceFor(
+  let workspace = workspaceFor(
     "type A = B\n" +
     "type B = A",
   )
-  const aliases = buildTypeAliasAuthority(workspace)
-  const declarations = workspace.packages.at(0).index.declarations
+  let aliases = buildTypeAliasAuthority(workspace)
+  let declarations = workspace.packages.at(0).index.declarations
 
   match aliases.definition(declarations.at(0).id) {
     Analysis::Ready(_) => {}
@@ -122,23 +122,23 @@ fn emptyAuthority() -> WorkspaceAuthority {
 }
 
 fn runAliasTemplateChain() -> Unit {
-  const workspace = workspaceFor(
+  let workspace = workspaceFor(
     "type Alias = Base\n" +
     "type Base = ()",
   )
-  const store = TypeStore()
-  const templates = buildTypeAliasTemplateAuthority(
+  let store = TypeStore()
+  let templates = buildTypeAliasTemplateAuthority(
     workspace,
     emptyAuthority(),
     store,
   )
-  const declarations = workspace.packages.at(0).index.declarations
+  let declarations = workspace.packages.at(0).index.declarations
 
-  const baseBody = match templates.template(declarations.at(1).id) {
+  let baseBody = match templates.template(declarations.at(1).id) {
     Analysis::Ready(template) => template.body
     _ => { throw Error("base alias template") }
   }
-  const aliasBody = match templates.template(declarations.at(0).id) {
+  let aliasBody = match templates.template(declarations.at(0).id) {
     Analysis::Ready(template) => template.body
     _ => { throw Error("forward alias template") }
   }
@@ -154,17 +154,17 @@ suite.case("forms forward alias chains by bounded fixpoint") || {
 }
 
 fn runAliasTemplateCycle() -> Unit {
-  const workspace = workspaceFor(
+  let workspace = workspaceFor(
     "type A = B\n" +
     "type B = A",
   )
-  const store = TypeStore()
-  const templates = buildTypeAliasTemplateAuthority(
+  let store = TypeStore()
+  let templates = buildTypeAliasTemplateAuthority(
     workspace,
     emptyAuthority(),
     store,
   )
-  const declarations = workspace.packages.at(0).index.declarations
+  let declarations = workspace.packages.at(0).index.declarations
 
   match templates.template(declarations.at(0).id) {
     Analysis::Blocked(_) => {}
@@ -181,21 +181,21 @@ suite.case("blocks recursive alias-template cycles") || {
 }
 
 fn runGenericAliasTemplate() -> Unit {
-  const workspace = workspaceFor("type Pair<T> = (T, T)")
-  const declaration = workspace.packages.at(0).index.declarations.at(0)
-  const parameter = declaration.typeParameters.at(0)
-  const store = TypeStore()
-  const templates = buildTypeAliasTemplateAuthority(
+  let workspace = workspaceFor("type Pair<T> = (T, T)")
+  let declaration = workspace.packages.at(0).index.declarations.at(0)
+  let parameter = declaration.typeParameters.at(0)
+  let store = TypeStore()
+  let templates = buildTypeAliasTemplateAuthority(
     workspace,
     emptyAuthority(),
     store,
   )
 
-  const template = match templates.template(declaration.id) {
+  let template = match templates.template(declaration.id) {
     Analysis::Ready(value) => value
     _ => { throw Error("generic alias template") }
   }
-  const replacement = store.nominal(
+  let replacement = store.nominal(
     DeclarationId(9999),
     [],
   )
@@ -222,7 +222,7 @@ suite.case("specializes generic alias templates through semantic substitution") 
 }
 
 fn runGenericAliasApplication() -> Unit {
-  const moduleInput = parseModuleInput(
+  let moduleInput = parseModuleInput(
     ModuleId(4100),
     SemanticModuleKind::Package,
     SemanticModulePath([]),
@@ -232,7 +232,7 @@ fn runGenericAliasApplication() -> Unit {
       "type Applied = Pair<A>",
     ),
   )
-  const workspace = indexWorkspace([
+  let workspace = indexWorkspace([
     WorkspacePackageInput(
       PackageInput(
         PackageId(410),
@@ -244,9 +244,9 @@ fn runGenericAliasApplication() -> Unit {
       [],
     ),
   ])
-  const store = TypeStore()
-  const declarations = workspace.packages.at(0).index.declarations
-  const elementType = store.nominal(declarations.at(0).id, [])
+  let store = TypeStore()
+  let declarations = workspace.packages.at(0).index.declarations
+  let elementType = store.nominal(declarations.at(0).id, [])
 
   match elaborateWorkspaceType(
     workspace,
@@ -258,7 +258,7 @@ fn runGenericAliasApplication() -> Unit {
     typeDefinitionBody(moduleInput, 2),
   ) {
     Analysis::Ready(value) => {
-      const expected = store.tuple([elementType, elementType])
+      let expected = store.tuple([elementType, elementType])
       if value.raw != expected.raw {
         throw Error("generic alias application specialization")
       }
@@ -272,7 +272,7 @@ suite.case("elaborates generic alias applications through canonical substitution
 }
 
 fn runDependencyDirectedAliases() -> Unit {
-  const workspace = workspaceFor(
+  let workspace = workspaceFor(
     "type Root = (Left, Right)\n" +
     "type Left = Base\n" +
     "type Right = Base\n" +
@@ -281,11 +281,11 @@ fn runDependencyDirectedAliases() -> Unit {
     "type Bad = UnknownType\n" +
     "type Dependent = Bad",
   )
-  const store = TypeStore()
-  const templates = buildTypeAliasTemplateAuthority(workspace, emptyAuthority(), store)
-  const heads = workspace.packages.at(0).index.declarations
-  const base = templates.template(heads.at(3).id).readyValue.unwrap.body
-  const expected = store.tuple([base, base])
+  let store = TypeStore()
+  let templates = buildTypeAliasTemplateAuthority(workspace, emptyAuthority(), store)
+  let heads = workspace.packages.at(0).index.declarations
+  let base = templates.template(heads.at(3).id).readyValue.unwrap.body
+  let expected = store.tuple([base, base])
   if not store.same(templates.template(heads.at(0).id).readyValue.unwrap.body, expected) or
     not store.same(templates.template(heads.at(1).id).readyValue.unwrap.body, base) or
     not store.same(templates.template(heads.at(2).id).readyValue.unwrap.body, base) {
@@ -303,7 +303,7 @@ fn runDependencyDirectedAliases() -> Unit {
     Blocked(_) => {}
     _ => { throw Error("invalid dependency must not become ready") }
   }
-  const entries = templates.entries
+  let entries = templates.entries
   if entries.size != heads.size { throw Error("alias publication count") }
   for entry in entries, head in heads {
     if entry.declaration.raw != head.id.raw { throw Error("alias publication order") }

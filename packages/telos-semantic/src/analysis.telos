@@ -78,37 +78,37 @@ export fn analyzeWorkspace(
   _ authority: WorkspaceAuthority,
   _ store: TypeStore,
 ) -> WorkspaceAnalysis {
-  const typeAuthority = buildWorkspaceTypeAuthority(
+  let typeAuthority = buildWorkspaceTypeAuthority(
     workspace,
     authority,
     store,
   )
-  const hierarchy = buildWorkspaceHierarchyWithTypes(
-    workspace,
-    authority,
-    store,
-    typeAuthority,
-  )
-  const signatures = buildSignatureAuthorityWithTypes(
+  let hierarchy = buildWorkspaceHierarchyWithTypes(
     workspace,
     authority,
     store,
     typeAuthority,
   )
-  const constraints = buildSemanticConstraintAuthority(
+  let signatures = buildSignatureAuthorityWithTypes(
+    workspace,
+    authority,
+    store,
+    typeAuthority,
+  )
+  let constraints = buildSemanticConstraintAuthority(
     workspace,
     authority,
     store,
     signatures,
   )
-  const implementations =
+  let implementations =
     buildImplementationConformanceAuthorityWithTypes(
       workspace,
       authority,
       store,
       typeAuthority,
     )
-  const witnesses = buildImplementationWitnessAuthority(
+  let witnesses = buildImplementationWitnessAuthority(
     workspace,
     store,
     signatures,

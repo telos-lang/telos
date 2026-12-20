@@ -1,0 +1,41 @@
+from testkit import Suite
+from telos_semantic.identity import SemanticTypeId
+from telos_semantic.constraint.environment import ConstraintEnvironmentId
+from telos_semantic.query.key import QueryKey, RelationKind
+
+let suite = Suite("telos-semantic.query-key")
+
+suite.case("relation identity includes its constraint environment") || {
+  let lower = SemanticTypeId(10)
+  let upper = SemanticTypeId(20)
+  let firstEnvironment = ConstraintEnvironmentId(1)
+  let secondEnvironment = ConstraintEnvironmentId(2)
+
+  let first = QueryKey::Relate(
+    RelationKind::Subtype,
+    firstEnvironment,
+    lower,
+    upper,
+  )
+  let sameContext = QueryKey::Relate(
+    RelationKind::Subtype,
+    firstEnvironment,
+    lower,
+    upper,
+  )
+  let differentContext = QueryKey::Relate(
+    RelationKind::Subtype,
+    secondEnvironment,
+    lower,
+    upper,
+  )
+
+  if first != sameContext {
+    throw Error("the same relation in one environment must retain one query key")
+  }
+  if first == differentContext {
+    throw Error("relations under different environments must not share a query key")
+  }
+}
+
+export suite

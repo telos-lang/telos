@@ -158,7 +158,7 @@ fn validateRequirementMembers(
   _ incompatible: List<DeclarationId>,
   _ ambiguous: List<DeclarationId>,
 ) -> Analysis<Unit> {
-  const traitDeclaration = match declarationFor(
+  let traitDeclaration = match declarationFor(
     workspace,
     requirement.declaration,
   ) {
@@ -177,18 +177,18 @@ fn validateRequirementMembers(
     ))
   }
 
-  const traitMembers = ownedMembers(
+  let traitMembers = ownedMembers(
     workspace,
     traitDeclaration.id,
   )
-  const implementationMembers = ownedMembers(
+  let implementationMembers = ownedMembers(
     workspace,
     implementation.declaration,
   )
 
   for requiredMember in traitMembers {
     if requiredMember.requirement === DeclarationRequirement::Required {
-      const requiredSignature = match signature(
+      let requiredSignature = match signature(
         signatures,
         requiredMember.id,
       ) {
@@ -198,7 +198,7 @@ fn validateRequirementMembers(
           return Analysis::Invalid(diagnostics)
       }
 
-      const exact = List<DeclarationId>()
+      let exact = List<DeclarationId>()
       let mut sameNameCount = 0
       let mut blockedSameName = false
       for candidate in implementationMembers {
@@ -260,10 +260,10 @@ fn validateCandidate(
   _ signatures: SignatureAuthority,
   _ candidate: ImplementationConformance,
 ) -> Analysis<ImplementationWitnessValidation> {
-  const witnesses = List<MemberWitness>()
-  const missing = List<DeclarationId>()
-  const incompatible = List<DeclarationId>()
-  const ambiguous = List<DeclarationId>()
+  let witnesses = List<MemberWitness>()
+  let missing = List<DeclarationId>()
+  let incompatible = List<DeclarationId>()
+  let ambiguous = List<DeclarationId>()
 
   for requirement in candidate.requirements {
     match validateRequirementMembers(
@@ -312,7 +312,7 @@ export fn buildImplementationWitnessAuthority(
   _ signatures: SignatureAuthority,
   _ implementations: ImplementationConformanceAuthority,
 ) -> ImplementationWitnessAuthority {
-  const entries = List<ImplementationWitnessEntry>()
+  let entries = List<ImplementationWitnessEntry>()
   for entry in implementations.entries {
     match entry.result {
       Analysis::Ready(candidate) => {

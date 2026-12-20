@@ -23,7 +23,7 @@ from telos_semantic import (
 let suite = Suite("telos-semantic.semantic-constraint")
 
 fn runBareGenericTraitRequirement() -> Unit {
-  const moduleInput = parseModuleInput(
+  let moduleInput = parseModuleInput(
     ModuleId(5200),
     SemanticModuleKind::Package,
     SemanticModulePath([]),
@@ -33,7 +33,7 @@ fn runBareGenericTraitRequirement() -> Unit {
       "where C |= GrammarContext = session",
     ),
   )
-  const workspace = indexWorkspace([
+  let workspace = indexWorkspace([
     WorkspacePackageInput(
       PackageInput(
         PackageId(520),
@@ -45,25 +45,25 @@ fn runBareGenericTraitRequirement() -> Unit {
       [],
     ),
   ])
-  const workspaceAuthority = WorkspaceAuthority(
+  let workspaceAuthority = WorkspaceAuthority(
     [],
     CoreDeclarationAuthority([]),
     [],
   )
-  const store = TypeStore()
-  const signatures = buildSignatureAuthority(
+  let store = TypeStore()
+  let signatures = buildSignatureAuthority(
     workspace,
     workspaceAuthority,
     store,
   )
-  const constraints = buildSemanticConstraintAuthority(
+  let constraints = buildSemanticConstraintAuthority(
     workspace,
     workspaceAuthority,
     store,
     signatures,
   )
 
-  const metrics = constraints.metrics
+  let metrics = constraints.metrics
   if metrics.totalCount != 1 or
     metrics.readyCount != 1 or
     metrics.blockedCount != 0 or
@@ -72,10 +72,10 @@ fn runBareGenericTraitRequirement() -> Unit {
     throw Error("semantic constraint metrics")
   }
 
-  const declarations = workspace.allDeclarations
-  const traitDeclaration = declarations.at(0)
-  const functionDeclaration = declarations.at(1)
-  const parameter = functionDeclaration.typeParameters.at(0)
+  let declarations = workspace.allDeclarations
+  let traitDeclaration = declarations.at(0)
+  let functionDeclaration = declarations.at(1)
+  let parameter = functionDeclaration.typeParameters.at(0)
 
   match constraints.entries.at(0).result {
     Analysis::Ready(

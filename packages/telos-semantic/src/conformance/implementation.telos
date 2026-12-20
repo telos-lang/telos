@@ -138,7 +138,7 @@ fn formCandidate(
   _ typeAuthority: WorkspaceTypeAuthority,
   _ workspaceAuthority: WorkspaceAuthority,
 ) -> Analysis<ImplementationConformance> {
-  const input = match moduleInput(
+  let input = match moduleInput(
     workspacePackage,
     declaration.moduleId,
   ) {
@@ -150,7 +150,7 @@ fn formCandidate(
     }
   }
 
-  const declarationItem = match declaration.source {
+  let declarationItem = match declaration.source {
     DeclarationSource::Item(item, _) => item
     _ => {
       return Analysis::Blocked(AnalysisBlock::MissingAuthority(
@@ -159,7 +159,7 @@ fn formCandidate(
     }
   }
 
-  const syntax = match input.parsed.arena.get(declarationItem).value {
+  let syntax = match input.parsed.arena.get(declarationItem).value {
     Item::Implementation(value) => value
     _ => {
       return Analysis::Blocked(AnalysisBlock::MissingAuthority(
@@ -168,7 +168,7 @@ fn formCandidate(
     }
   }
 
-  const authority = typeElaborationAuthorityFor(
+  let authority = typeElaborationAuthorityFor(
     workspace,
     workspaceAuthority,
     typeAuthority,
@@ -176,7 +176,7 @@ fn formCandidate(
     declaration.moduleId,
   )
 
-  const target = match elaborateTypeIndexed(
+  let target = match elaborateTypeIndexed(
     input,
     moduleIndex,
     workspace.declarationIndex,
@@ -190,7 +190,7 @@ fn formCandidate(
     Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
   }
 
-  const requirements = List<TraitRequirementRef>()
+  let requirements = List<TraitRequirementRef>()
   for requirement in syntax.requirements {
     match formTraitRequirement(
       workspace,
@@ -224,7 +224,7 @@ export fn buildImplementationConformanceAuthorityWithTypes(
   _ store: TypeStore,
   _ typeAuthority: WorkspaceTypeAuthority,
 ) -> ImplementationConformanceAuthority {
-  const entries = List<ImplementationConformanceEntry>()
+  let entries = List<ImplementationConformanceEntry>()
 
   for workspacePackage in workspace.packages {
     for moduleIndex in workspacePackage.index.modules {

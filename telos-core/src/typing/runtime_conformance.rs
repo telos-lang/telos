@@ -1176,27 +1176,41 @@ fn resolve_runtime_conformance_environment_impl(
                     },
                 ));
             }
-            let antecedents = crate::modules::semantic_lowering::project_antecedent_slots(evidence, snapshot)
-                .map_err(|error| RuntimeError::Internal(format!("{context_label}: trait-default antecedent evidence failed: {error}")))?;
-            for antecedent in antecedents.iter() {
-                match antecedent {
-                    crate::modules::semantic_lowering::ProjectedAntecedentSlot::Selection { slot, selection, selector } => {
-                        let selected_callable = telos_semantic::trait_dispatch::selected_callable(selection)
-                            .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: trait-default antecedent selects non-callable requirement")))?;
-                        nested_slots.push((
-                            *slot,
-                            SlotNode::Materialize {
-                                callable: selected_callable,
-                                selector: selector.clone(),
-                                type_bindings: Vec::new(),
-                                nested_slots: Vec::new(),
-                            },
-                        ));
-                    }
-                    crate::modules::semantic_lowering::ProjectedAntecedentSlot::Assumed { .. } => {
-                        return Err(
-                            RuntimeError::Internal(format!("{context_label}: trait-default antecedent requires an unresolved assumed caller slot")).into(),
-                        );
+            // A trait default body sees only the trait's own header contract,
+            // never a concrete/derived impl's own `where` antecedents.
+            let trait_has_header_conformances = snapshot
+                .trait_headers
+                .get(default_trait_declaration)
+                .and_then(|header| header.generic_signature.as_ref())
+                .or_else(|| surface.generic_signature.as_ref())
+                .is_some_and(|sig| {
+                    sig.constraints
+                        .iter()
+                        .any(|constraint| matches!(constraint, telos_semantic::types::parameter::GenericConstraint::Conforms { .. }))
+                });
+            if trait_has_header_conformances {
+                let antecedents = crate::modules::semantic_lowering::project_antecedent_slots(evidence, snapshot)
+                    .map_err(|error| RuntimeError::Internal(format!("{context_label}: trait-default antecedent evidence failed: {error}")))?;
+                for antecedent in antecedents.iter() {
+                    match antecedent {
+                        crate::modules::semantic_lowering::ProjectedAntecedentSlot::Selection { slot, selection, selector } => {
+                            let selected_callable = telos_semantic::trait_dispatch::selected_callable(selection)
+                                .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: trait-default antecedent selects non-callable requirement")))?;
+                            nested_slots.push((
+                                *slot,
+                                SlotNode::Materialize {
+                                    callable: selected_callable,
+                                    selector: selector.clone(),
+                                    type_bindings: Vec::new(),
+                                    nested_slots: Vec::new(),
+                                },
+                            ));
+                        }
+                        crate::modules::semantic_lowering::ProjectedAntecedentSlot::Assumed { .. } => {
+                            return Err(
+                                RuntimeError::Internal(format!("{context_label}: trait-default antecedent requires an unresolved assumed caller slot")).into(),
+                            );
+                        }
                     }
                 }
             }

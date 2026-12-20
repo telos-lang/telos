@@ -1,17 +1,17 @@
 //! Package-local ordered collection helpers used by semantic products.
 
 export fn copyList<T>(_ source: List<T>) -> List<T> {
-  const result = List<T>()
+  let result = List<T>()
   for value in source { result.append(value) }
   result
 }
 
 export fn compareStringBytes(_ left: String, _ right: String) -> Ordering {
-  const shared = if left.byteCount < right.byteCount then left.byteCount else right.byteCount
+  let shared = if left.byteCount < right.byteCount then left.byteCount else right.byteCount
   let mut index = 0
   while index < shared {
-    const leftByte = left.byte(at: index).unwrap
-    const rightByte = right.byte(at: index).unwrap
+    let leftByte = left.byte(at: index).unwrap
+    let rightByte = right.byte(at: index).unwrap
     if leftByte < rightByte { return Ordering::Less }
     if leftByte > rightByte { return Ordering::Greater }
     index = index + 1
@@ -28,17 +28,17 @@ export fn sortedCopy<T>(
 ) -> List<T> {
   if source.size <= 1 { return copyList(source) }
 
-  const middle = Int((source.size - source.size % 2) / 2)
-  const left = List<T>()
-  const right = List<T>()
+  let middle = Int((source.size - source.size % 2) / 2)
+  let left = List<T>()
+  let right = List<T>()
   for value at index in source {
     if index < middle { left.append(value) }
     else { right.append(value) }
   }
 
-  const first = sortedCopy(left, less)
-  const second = sortedCopy(right, less)
-  const result = List<T>.withCapacity(source.size)
+  let first = sortedCopy(left, less)
+  let second = sortedCopy(right, less)
+  let result = List<T>.withCapacity(source.size)
   let mut i = 0
   let mut j = 0
   while i < first.size and j < second.size {

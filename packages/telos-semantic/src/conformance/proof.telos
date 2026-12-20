@@ -82,7 +82,7 @@ fn assumedEvidence(
   _ subject: SemanticTypeId,
   _ requirement: TraitRequirementRef,
 ) -> List<ConformanceEvidence> {
-  const result = List<ConformanceEvidence>()
+  let result = List<ConformanceEvidence>()
 
   for assumption in environment.assumptions {
     match assumption.proposition {
@@ -120,8 +120,8 @@ fn exactImplementationEvidence(
   _ subject: SemanticTypeId,
   _ requirement: TraitRequirementRef,
 ) -> ConformanceProof {
-  const exact = List<ConformanceEvidence>()
-  const exactImpls = List<DeclarationId>()
+  let exact = List<ConformanceEvidence>()
+  let exactImpls = List<DeclarationId>()
   let mut incomplete: Option<DeclarationId> = None
   let mut genericCouldMatch = false
   for entry in implementations.entries {
@@ -131,7 +131,7 @@ fn exactImplementationEvidence(
           if candidate.parameters.size != 0 {
             genericCouldMatch = true
           } else if sameType(store, candidate.target, subject) {
-            const matched = candidate.requirements.any(where: |candidateRequirement|
+            let matched = candidate.requirements.any(where: |candidateRequirement|
               sameTraitRef(store, candidateRequirement, requirement)
             )
 
@@ -243,7 +243,7 @@ export fn proveConformanceInEnvironment(
   _ subject: SemanticTypeId,
   _ requirement: TraitRequirementRef,
 ) -> ConformanceProof {
-  const assumptions = assumedEvidence(
+  let assumptions = assumedEvidence(
     store,
     environment,
     subject,

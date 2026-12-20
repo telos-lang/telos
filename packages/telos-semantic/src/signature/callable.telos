@@ -84,7 +84,7 @@ fn tokenText(
   _ input: ModuleInput,
   _ token: TokenIndex,
 ) -> String {
-  const span = input.parsed.tokens.at(token).span
+  let span = input.parsed.tokens.at(token).span
   span.text(input.parsed.source.text).unwrapOr("")
 }
 
@@ -104,9 +104,9 @@ export fn formCallableSignatureBody(
   _ constraints: List<ConstraintSyntax>,
   _ diagnosticSpan: Span,
 ) -> Analysis<CallableSignatureBody> {
-  const semanticParameters = List<CallableParameter>()
+  let semanticParameters = List<CallableParameter>()
   for parameter in parameters {
-    const annotation = match parameter.annotation {
+    let annotation = match parameter.annotation {
       Some(value) => value
       None => {
         return Analysis::Invalid([
@@ -120,13 +120,13 @@ export fn formCallableSignatureBody(
       }
     }
 
-    const rest = match parameterRest(parameter.rest) {
+    let rest = match parameterRest(parameter.rest) {
       Analysis::Ready(value) => value
       Analysis::Blocked(reason) => return Analysis::Blocked(reason)
       Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
     }
 
-    const parameterType = match elaborateTypeIndexed(
+    let parameterType = match elaborateTypeIndexed(
       input,
       moduleIndex,
       declarations,
@@ -140,7 +140,7 @@ export fn formCallableSignatureBody(
       Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
     }
 
-    const label = match parameter.external {
+    let label = match parameter.external {
       Some(token) => Some(tokenText(input, token))
       None => Option<String>::None
     }
@@ -152,7 +152,7 @@ export fn formCallableSignatureBody(
     ))
   }
 
-  const resultSyntax = match result {
+  let resultSyntax = match result {
     Some(value) => value
     None => {
       return Analysis::Invalid([
@@ -166,7 +166,7 @@ export fn formCallableSignatureBody(
     }
   }
 
-  const resultType = match elaborateTypeIndexed(
+  let resultType = match elaborateTypeIndexed(
     input,
     moduleIndex,
     declarations,

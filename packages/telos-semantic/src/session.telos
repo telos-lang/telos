@@ -6,17 +6,25 @@
 //! traces; those facilities extend the session rather than rebuilding
 //! upstream authority independently.
 
-from .identity import SemanticTypeId
+from .identity import DeclarationId, SemanticTypeId
 from .workspace import SemanticConfig
 from .workspace_graph import WorkspaceIndex
 from .workspace_authority import WorkspaceAuthority
 from .analysis import WorkspaceAnalysis, analyzeWorkspace(_, _, _)
+from .constraint.environment import (
+  ConstraintEnvironmentId,
+  ConstraintEnvironment,
+  declarationConstraintEnvironment(_, _, _),
+  extendConstraintEnvironment(_, _, _, _),
+)
 from .types.store import TypeStore
 from .types.relation import (
   Relation,
   RelationAuthority,
   isSubtypeWithAuthority(_, _, _, _, _),
+  isSubtypeInEnvironment(_, _, _, _, _, _),
   equivalentWithAuthority(_, _, _, _, _),
+  equivalentInEnvironment(_, _, _, _, _, _),
 )
 from .types.proof import (
   RelationProofStore,
@@ -24,7 +32,9 @@ from .types.proof import (
 )
 from .types.derive import (
   deriveSubtypeWithAuthority(_, _, _, _, _, _),
+  deriveSubtypeInEnvironment(_, _, _, _, _, _, _),
   deriveEquivalentWithAuthority(_, _, _, _, _, _),
+  deriveEquivalentInEnvironment(_, _, _, _, _, _, _),
 )
 
 /// Reusable semantic authority for one workspace generation.
@@ -67,6 +77,35 @@ export class SemanticSession {
   relations -> RelationAuthority = _relations
   proofs -> RelationProofStore = _proofs
 
+  /// Forms a declaration-local constraint environment from this generation's
+  /// semantic constraint authority. The owner identity supplies a stable
+  /// default environment identity; callers that need a nested scope can use
+  /// `extendConstraintEnvironment` with an explicit identity.
+  constraintEnvironment(
+    _ owner: DeclarationId,
+  ) -> ConstraintEnvironment {
+    declarationConstraintEnvironment(
+      ConstraintEnvironmentId(owner.raw),
+      owner,
+      _analysis.constraints,
+    )
+  }
+
+  /// Extends a parent lexical environment with constraints owned by a nested
+  /// declaration in the same workspace generation.
+  childConstraintEnvironment(
+    _ id: ConstraintEnvironmentId,
+    _ owner: DeclarationId,
+    _ parent: ConstraintEnvironment,
+  ) -> ConstraintEnvironment {
+    extendConstraintEnvironment(
+      id,
+      owner,
+      parent,
+      _analysis.constraints,
+    )
+  }
+
   /// Produces retained proof evidence for a subtype judgment.
   deriveSubtype(
     _ lower: SemanticTypeId,
@@ -75,6 +114,24 @@ export class SemanticSession {
     deriveSubtypeWithAuthority(
       _store,
       _relations,
+      _proofs,
+      lower,
+      upper,
+      _config.relationBudget,
+    )
+  }
+
+  /// Produces retained subtype evidence under the supplied lexical
+  /// assumptions.
+  deriveSubtypeInEnvironment(
+    _ environment: ConstraintEnvironment,
+    _ lower: SemanticTypeId,
+    _ upper: SemanticTypeId,
+  ) -> RelationDerivation {
+    deriveSubtypeInEnvironment(
+      _store,
+      _relations,
+      environment,
       _proofs,
       lower,
       upper,
@@ -97,6 +154,23 @@ export class SemanticSession {
     )
   }
 
+  /// Produces equivalence evidence under a direct lexical equality premise.
+  deriveEquivalentInEnvironment(
+    _ environment: ConstraintEnvironment,
+    _ left: SemanticTypeId,
+    _ right: SemanticTypeId,
+  ) -> RelationDerivation {
+    deriveEquivalentInEnvironment(
+      _store,
+      _relations,
+      environment,
+      _proofs,
+      left,
+      right,
+      _config.relationBudget,
+    )
+  }
+
   /// Fast subtype decision under the session's shared hierarchy authority.
   subtype(
     _ lower: SemanticTypeId,
@@ -111,6 +185,22 @@ export class SemanticSession {
     )
   }
 
+  /// Subtype decision under the supplied lexical assumptions.
+  subtypeInEnvironment(
+    _ environment: ConstraintEnvironment,
+    _ lower: SemanticTypeId,
+    _ upper: SemanticTypeId,
+  ) -> Relation {
+    isSubtypeInEnvironment(
+      _store,
+      _relations,
+      environment,
+      lower,
+      upper,
+      _config.relationBudget,
+    )
+  }
+
   /// Authority-aware equivalence decision.
   equivalent(
     _ left: SemanticTypeId,
@@ -119,6 +209,22 @@ export class SemanticSession {
     equivalentWithAuthority(
       _store,
       _relations,
+      left,
+      right,
+      _config.relationBudget,
+    )
+  }
+
+  /// Equivalence decision under an explicit lexical environment.
+  equivalentInEnvironment(
+    _ environment: ConstraintEnvironment,
+    _ left: SemanticTypeId,
+    _ right: SemanticTypeId,
+  ) -> Relation {
+    equivalentInEnvironment(
+      _store,
+      _relations,
+      environment,
       left,
       right,
       _config.relationBudget,

@@ -106,7 +106,7 @@ fn definitionFor(
   _ packageId: PackageId,
   _ declaration: DeclarationHead,
 ) -> Analysis<TypeAliasDefinition> {
-  const input = match workspace.moduleInput(
+  let input = match workspace.moduleInput(
     packageId,
     declaration.moduleId,
   ) {
@@ -164,7 +164,7 @@ fn definitionFor(
 export fn buildTypeAliasAuthority(
   _ workspace: WorkspaceIndex,
 ) -> TypeAliasAuthority {
-  const entries = List<TypeAliasEntry>()
+  let entries = List<TypeAliasEntry>()
 
   for workspacePackage in workspace.packages {
     for declaration in workspacePackage.index.declarations {

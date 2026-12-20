@@ -73,7 +73,7 @@ export class TypeStore {
     _canonicalKeys = IndexedDict<Int, String>()
     _rowCanonicalKeys = IndexedDict<Int, String>()
     _stringCodec = TypeKeyCodec<String>(atom: |value| value, frame: |tag, parts| renderKeyFrame(tag, parts))
-    const factory = CanonicalOrderFactory()
+    let factory = CanonicalOrderFactory()
     _orderFactory = factory
     _orderCodec = TypeKeyCodec<Int>(atom: |value| factory.atom(value), frame: |tag, parts| factory.frame(tag, parts))
     _orderKeys = IndexedDict<Int, Int>()
@@ -118,7 +118,7 @@ export class TypeStore {
   /// Declaration/parameter IDs still refer to generation-local authority.
   canonicalKey(_ id: SemanticTypeId) -> String {
     if let Some(key) = _canonicalKeys.get(id.raw) { return key }
-    const key = _stringCodec.nodeKey(
+    let key = _stringCodec.nodeKey(
       self.get(id),
       typeKey: |child| self.canonicalKey(child),
       rowKey: |row| self.rowCanonicalKey(row),
@@ -129,7 +129,7 @@ export class TypeStore {
 
   rowCanonicalKey(_ id: RecordRowId) -> String {
     if let Some(key) = _rowCanonicalKeys.get(id.raw) { return key }
-    const key = _stringCodec.rowKey(self.getRow(id), typeKey: |child| self.canonicalKey(child))
+    let key = _stringCodec.rowKey(self.getRow(id), typeKey: |child| self.canonicalKey(child))
     _rowCanonicalKeys.insert(key, for: id.raw)
     key
   }
@@ -154,7 +154,7 @@ export class TypeStore {
 
   internal orderKey(_ id: SemanticTypeId) -> Int {
     if let Some(key) = _orderKeys.get(id.raw) { return key }
-    const key = _orderCodec.nodeKey(
+    let key = _orderCodec.nodeKey(
       self.get(id),
       typeKey: |child| self.orderKey(child),
       rowKey: |row| self.rowOrderKey(row),
@@ -165,7 +165,7 @@ export class TypeStore {
 
   internal rowOrderKey(_ id: RecordRowId) -> Int {
     if let Some(key) = _rowOrderKeys.get(id.raw) { return key }
-    const key = _orderCodec.rowKey(self.getRow(id), typeKey: |child| self.orderKey(child))
+    let key = _orderCodec.rowKey(self.getRow(id), typeKey: |child| self.orderKey(child))
     _rowOrderKeys.insert(key, for: id.raw)
     key
   }
@@ -193,26 +193,26 @@ export class TypeStore {
 
   internal intern(_ node: SemanticType) -> SemanticTypeId {
     // Immediate structural components only: child identities are already canonical.
-    const key = _stringCodec.nodeKey(node, typeKey: |id| self.localTypeKey(id), rowKey: |id| self.localRowKey(id))
+    let key = _stringCodec.nodeKey(node, typeKey: |id| self.localTypeKey(id), rowKey: |id| self.localRowKey(id))
     if let Some(existing) = _typeIndex.get(key) {
       _internHits = _internHits + 1
       return existing
     }
 
-    const id = _nodes.append(node)
+    let id = _nodes.append(node)
     _typeIndex.insert(id, for: key)
     _internMisses = _internMisses + 1
     id
   }
 
   internal internRow(_ row: RecordRow) -> RecordRowId {
-    const key = _stringCodec.rowKey(row, typeKey: |id| self.localTypeKey(id))
+    let key = _stringCodec.rowKey(row, typeKey: |id| self.localTypeKey(id))
     if let Some(existing) = _rowIndex.get(key) {
       _rowInternHits = _rowInternHits + 1
       return existing
     }
 
-    const id = _rows.append(row)
+    let id = _rows.append(row)
     _rowIndex.insert(id, for: key)
     _rowInternMisses = _rowInternMisses + 1
     id
@@ -239,7 +239,7 @@ export class TypeStore {
   }
 
   tuple(_ elements: List<SemanticTypeId>) -> SemanticTypeId {
-    const semanticElements = elements.iter.map(|element| TupleElement(None, element)).toList
+    let semanticElements = elements.iter.map(|element| TupleElement(None, element)).toList
     self.tupleShape(TupleType(
       FrozenList<TupleElement>(semanticElements),
       TupleRemainder::None,
@@ -255,7 +255,7 @@ export class TypeStore {
     _ parameters: List<SemanticTypeId>,
     _ result: SemanticTypeId,
   ) -> SemanticTypeId {
-    const semanticParameters = parameters.iter
+    let semanticParameters = parameters.iter
       .map(|parameter| CallableParameter(None, parameter, CallableRest::None)).toList
     self.callableShape(CallableType(FrozenList<CallableParameter>(semanticParameters), result))
   }
@@ -264,17 +264,17 @@ export class TypeStore {
     _ fields: List<RecordField>,
     _ tail: RecordRowTail,
   ) -> RecordRowFormation {
-    const keys = IndexedDict<String, Bool>()
-    const uniqueFields = List<RecordField>()
+    let keys = IndexedDict<String, Bool>()
+    let uniqueFields = List<RecordField>()
     for candidate in fields {
-      const key = _stringCodec.fieldKey(candidate.key)
+      let key = _stringCodec.fieldKey(candidate.key)
       if keys.hasKey(key) {
         return Invalid(RecordRowFormationError::DuplicateField(candidate.key))
       }
       keys.insert(true, for: key)
       uniqueFields.append(candidate)
     }
-    const ordered = sortedCopy(uniqueFields, |left, right|
+    let ordered = sortedCopy(uniqueFields, |left, right|
       compareStringBytes(_stringCodec.fieldKey(left.key), _stringCodec.fieldKey(right.key)) === Ordering::Less)
     Formed(self.internRow(RecordRow(FrozenList<RecordField>(ordered), tail)))
   }
@@ -290,19 +290,19 @@ export class TypeStore {
   /// Deduplicate canonical IDs before asking for expanded ordering keys.
   /// Only nontrivial normalized sets require compressed canonical ordering.
   orderedMembers(_ members: IndexedDict<Int, SemanticTypeId>) -> FrozenList<SemanticTypeId> {
-    const ordered = List<SemanticTypeId>()
+    let ordered = List<SemanticTypeId>()
     for entry in members {
       ordered.append(entry.value)
     }
-    const deduplicated = List<SemanticTypeId>()
-    const seen = IndexedDict<Int, Bool>()
+    let deduplicated = List<SemanticTypeId>()
+    let seen = IndexedDict<Int, Bool>()
     for member in ordered {
       if not seen.hasKey(member.raw) {
         seen.insert(true, for: member.raw)
         deduplicated.append(member)
       }
     }
-    const sorted = sortedCopy(deduplicated, |left, right|
+    let sorted = sortedCopy(deduplicated, |left, right|
       self.compareCanonical(left, right) === Ordering::Less)
     FrozenList<SemanticTypeId>(sorted)
   }
@@ -337,7 +337,7 @@ export class TypeStore {
     _ left: SemanticTypeId,
     _ right: SemanticTypeId,
   ) -> SemanticTypeId {
-    const members = IndexedDict<Int, SemanticTypeId>()
+    let members = IndexedDict<Int, SemanticTypeId>()
     if self.collectUnion(left, members) or self.collectUnion(right, members) {
       return self.any
     }
@@ -380,7 +380,7 @@ export class TypeStore {
     _ left: SemanticTypeId,
     _ right: SemanticTypeId,
   ) -> SemanticTypeId {
-    const members = IndexedDict<Int, SemanticTypeId>()
+    let members = IndexedDict<Int, SemanticTypeId>()
     if self.collectIntersection(left, members) or
       self.collectIntersection(right, members) {
       return self.never

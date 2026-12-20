@@ -101,7 +101,7 @@ class TypeSubstituter {
   substituteList(
     _ values: FrozenList<SemanticTypeId>,
   ) -> Analysis<List<SemanticTypeId>> {
-    const result = List<SemanticTypeId>()
+    let result = List<SemanticTypeId>()
     for value in values {
       match self.substitute(value) {
         Analysis::Ready(substituted) => result.append(substituted)
@@ -124,7 +124,7 @@ class TypeSubstituter {
   }
 
   substituteTuple(_ shape: TupleType) -> Analysis<SemanticTypeId> {
-    const elements = List<TupleElement>()
+    let elements = List<TupleElement>()
     for element in shape.elements {
       match self.substitute(element.elementType) {
         Analysis::Ready(value) => {
@@ -135,7 +135,7 @@ class TypeSubstituter {
       }
     }
 
-    const positional = match self.substituteTupleRemainder(
+    let positional = match self.substituteTupleRemainder(
       shape.positionalRemainder,
     ) {
       Analysis::Ready(value) => value
@@ -143,7 +143,7 @@ class TypeSubstituter {
       Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
     }
 
-    const labeled = match self.substituteTupleRemainder(
+    let labeled = match self.substituteTupleRemainder(
       shape.labeledRemainder,
     ) {
       Analysis::Ready(value) => value
@@ -159,7 +159,7 @@ class TypeSubstituter {
   }
 
   substituteCallable(_ shape: CallableType) -> Analysis<SemanticTypeId> {
-    const parameters = List<CallableParameter>()
+    let parameters = List<CallableParameter>()
     for parameter in shape.parameters {
       match self.substitute(parameter.parameterType) {
         Analysis::Ready(value) => {
@@ -218,13 +218,13 @@ class TypeSubstituter {
           }
 
           AnonymousRecordRemainder::Typed(keyType, valueType) => {
-            const key = match self.substitute(keyType) {
+            let key = match self.substitute(keyType) {
               Analysis::Ready(value) => value
               Analysis::Blocked(reason) => return Analysis::Blocked(reason)
               Analysis::Invalid(diagnostics) =>
                 return Analysis::Invalid(diagnostics)
             }
-            const value = match self.substitute(valueType) {
+            let value = match self.substitute(valueType) {
               Analysis::Ready(result) => result
               Analysis::Blocked(reason) => return Analysis::Blocked(reason)
               Analysis::Invalid(diagnostics) =>
@@ -240,8 +240,8 @@ class TypeSubstituter {
   }
 
   substituteRecord(_ rowId: RecordRowId) -> Analysis<SemanticTypeId> {
-    const row = _store.getRow(rowId)
-    const fields = List<RecordField>()
+    let row = _store.getRow(rowId)
+    let fields = List<RecordField>()
 
     for field in row.fields {
       match self.substitute(field.fieldType) {
@@ -257,7 +257,7 @@ class TypeSubstituter {
       }
     }
 
-    const tail = match self.substituteRowTail(row.tail) {
+    let tail = match self.substituteRowTail(row.tail) {
       Analysis::Ready(value) => value
       Analysis::Blocked(reason) => return Analysis::Blocked(reason)
       Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
@@ -310,7 +310,7 @@ class TypeSubstituter {
       return Analysis::Blocked(AnalysisBlock::BudgetExhausted)
     }
 
-    const result = self.substituteUncached(value)
+    let result = self.substituteUncached(value)
     match result {
       Analysis::Ready(replacement) => {
         self.remember(value, replacement)

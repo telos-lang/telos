@@ -129,7 +129,7 @@ fn formMemberSignature(
   _ store: TypeStore,
   _ authority: TypeElaborationAuthority,
 ) -> Analysis<MemberSignature> {
-  const ownerId = match declaration.owner {
+  let ownerId = match declaration.owner {
     Some(value) => value
     None => {
       return Analysis::Blocked(AnalysisBlock::MissingAuthority(
@@ -138,7 +138,7 @@ fn formMemberSignature(
     }
   }
 
-  const owner = match declarationFor(workspace, ownerId) {
+  let owner = match declarationFor(workspace, ownerId) {
     Some(value) => value
     None => {
       return Analysis::Blocked(AnalysisBlock::MissingAuthority(
@@ -147,7 +147,7 @@ fn formMemberSignature(
     }
   }
 
-  const input = match moduleInput(
+  let input = match moduleInput(
     workspacePackage,
     declaration.moduleId,
   ) {
@@ -159,7 +159,7 @@ fn formMemberSignature(
     }
   }
 
-  const memberId = match declaration.source {
+  let memberId = match declaration.source {
     DeclarationSource::Member(member, _) => member
     _ => {
       return Analysis::Blocked(AnalysisBlock::MissingAuthority(
@@ -219,11 +219,11 @@ export fn buildMemberSignatureAuthorityWithTypes(
   _ store: TypeStore,
   _ signatureTypes: WorkspaceTypeAuthority,
 ) -> MemberSignatureAuthority {
-  const entries = List<MemberSignatureEntry>()
+  let entries = List<MemberSignatureEntry>()
 
   for workspacePackage in workspace.packages {
     for moduleIndex in workspacePackage.index.modules {
-      const authority = typeElaborationAuthorityFor(
+      let authority = typeElaborationAuthorityFor(
         workspace,
         workspaceAuthority,
         signatureTypes,

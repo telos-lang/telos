@@ -1,0 +1,157 @@
+from testkit import Suite
+from telos_semantic import (
+  Analysis,
+  AnalysisBlock,
+  ConstraintAssumption,
+  ConstraintEnvironmentId,
+  DeclarationId,
+  SemanticConstraint,
+  SemanticConstraintAuthority,
+  SemanticConstraintEntry,
+  SemanticTypeId,
+  declarationConstraintEnvironment(_, _, _),
+  equivalentAssumption(_, _, _),
+  extendConstraintEnvironment(_, _, _, _),
+  subtypeAssumption(_, _, _),
+)
+
+let suite = Suite("telos-semantic.constraint-environment")
+
+fn hasOrigin(
+  _ found: Option<ConstraintAssumption>,
+  _ declaration: DeclarationId,
+  _ ordinal: Int,
+) -> Bool {
+  match found {
+    Some(assumption) =>
+      assumption.declaration.raw == declaration.raw and
+      assumption.ordinal == ordinal
+    None => false
+  }
+}
+
+fn runNestedAssumptions() -> Unit {
+  let parentOwner = DeclarationId(100)
+  let childOwner = DeclarationId(200)
+  let otherOwner = DeclarationId(300)
+  let a = SemanticTypeId(10)
+  let b = SemanticTypeId(11)
+  let c = SemanticTypeId(12)
+  let d = SemanticTypeId(13)
+  let e = SemanticTypeId(14)
+  let f = SemanticTypeId(15)
+  let g = SemanticTypeId(16)
+
+  let parentAuthority = SemanticConstraintAuthority([
+    SemanticConstraintEntry(
+      parentOwner,
+      4,
+      Analysis::Ready(SemanticConstraint::Subtype(a, b)),
+    ),
+    SemanticConstraintEntry(
+      parentOwner,
+      5,
+      Analysis::Ready(SemanticConstraint::Equivalent(c, d)),
+    ),
+    SemanticConstraintEntry(
+      parentOwner,
+      6,
+      Analysis::Blocked(AnalysisBlock::MissingAuthority("unformed bound")),
+    ),
+    SemanticConstraintEntry(
+      otherOwner,
+      7,
+      Analysis::Ready(SemanticConstraint::Subtype(a, g)),
+    ),
+  ])
+  let parent = declarationConstraintEnvironment(
+    ConstraintEnvironmentId(1),
+    parentOwner,
+    parentAuthority,
+  )
+
+  let childAuthority = SemanticConstraintAuthority([
+    SemanticConstraintEntry(
+      childOwner,
+      0,
+      Analysis::Ready(SemanticConstraint::Subtype(b, e)),
+    ),
+    SemanticConstraintEntry(
+      childOwner,
+      1,
+      Analysis::Ready(SemanticConstraint::Equivalent(e, f)),
+    ),
+    // A duplicate proposition has a distinct lexical origin. The child-local
+    // assumption should be preferred over its inherited copy.
+    SemanticConstraintEntry(
+      childOwner,
+      2,
+      Analysis::Ready(SemanticConstraint::Subtype(a, b)),
+    ),
+  ])
+  let child = extendConstraintEnvironment(
+    ConstraintEnvironmentId(2),
+    childOwner,
+    parent,
+    childAuthority,
+  )
+
+  match child.parent {
+    Some(parentId) => {
+      if parentId.raw != parent.id.raw {
+        throw Error("child constraint environment parent identity")
+      }
+    }
+    None => { throw Error("child constraint environment must retain parent") }
+  }
+
+  if not hasOrigin(
+    subtypeAssumption(child, b, e),
+    childOwner,
+    0,
+  ) {
+    throw Error("child lookup must find its local subtype assumption")
+  }
+
+  if not hasOrigin(
+    subtypeAssumption(child, a, b),
+    childOwner,
+    2,
+  ) {
+    throw Error("nearest duplicate subtype assumption should win")
+  }
+
+  if not hasOrigin(
+    subtypeAssumption(parent, a, b),
+    parentOwner,
+    4,
+  ) {
+    throw Error("parent lookup must retain assumption provenance")
+  }
+
+  if not hasOrigin(
+    equivalentAssumption(child, d, c),
+    parentOwner,
+    5,
+  ) {
+    throw Error("child lookup must inherit symmetric equivalence")
+  }
+
+  if subtypeAssumption(parent, b, e).isSome {
+    throw Error("parent environment must not see child assumptions")
+  }
+
+  if subtypeAssumption(child, a, g).isSome {
+    throw Error("environment must omit assumptions from other declarations")
+  }
+
+  if subtypeAssumption(child, e, f).isSome {
+    throw Error("blocked constraint must not become a relation assumption")
+  }
+}
+
+suite.case("inherits assumptions with lexical provenance and isolation") || {
+  runNestedAssumptions()
+}
+
+export suite

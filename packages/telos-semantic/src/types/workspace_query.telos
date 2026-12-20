@@ -38,7 +38,7 @@ export fn elaborateWorkspaceType(
   _ parameters: List<TypeParameterHead>,
   _ syntax: TypeId,
 ) -> Analysis<SemanticTypeId> {
-  const input = match workspace.moduleInput(packageId, moduleId) {
+  let input = match workspace.moduleInput(packageId, moduleId) {
     Some(value) => value
     None => {
       return Analysis::Blocked(AnalysisBlock::MissingAuthority(
@@ -47,7 +47,7 @@ export fn elaborateWorkspaceType(
     }
   }
 
-  const moduleIndex = match workspace.moduleIndex(packageId, moduleId) {
+  let moduleIndex = match workspace.moduleIndex(packageId, moduleId) {
     Some(value) => value
     None => {
       return Analysis::Blocked(AnalysisBlock::MissingAuthority(
@@ -56,7 +56,7 @@ export fn elaborateWorkspaceType(
     }
   }
 
-  const typeAuthority = buildWorkspaceTypeAuthority(
+  let typeAuthority = buildWorkspaceTypeAuthority(
     workspace,
     authority,
     store,
