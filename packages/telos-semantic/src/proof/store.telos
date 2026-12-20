@@ -1,0 +1,119 @@
+//! Unified semantic proof DAG arena for subtype, equivalence, and conformance.
+
+from ..arena import Arena
+from ..identity import (
+  DeclarationId,
+  SemanticTypeId,
+)
+from ..constraint.environment import ConstraintEnvironmentId
+from ..conformance.trait_ref import TraitRequirementRef
+
+/// Generation-local identity of one semantic proof node.
+export data SemanticProofId(_ raw: Int)
+
+/// Proposition established by one semantic proof node.
+export data SemanticJudgment {
+  Subtype(
+    _ environment: ConstraintEnvironmentId,
+    _ lower: SemanticTypeId,
+    _ upper: SemanticTypeId,
+  )
+  Equivalent(
+    _ environment: ConstraintEnvironmentId,
+    _ left: SemanticTypeId,
+    _ right: SemanticTypeId,
+  )
+  Conforms(
+    _ environment: ConstraintEnvironmentId,
+    _ subject: SemanticTypeId,
+    _ requirement: TraitRequirementRef,
+  )
+}
+
+/// Stable semantic proof rule names across subtype, equivalence, and conformance.
+export data SemanticProofRule {
+  Reflexive
+  NeverSubtype
+  AnySupertype
+  Assumption(_ declaration: DeclarationId, _ ordinal: Int)
+  Transitivity
+  UnionSource
+  UnionTargetMember(_ member: SemanticTypeId)
+  IntersectionTarget
+  IntersectionSourceMember(_ member: SemanticTypeId)
+  TupleElementwise
+  CallableVariance
+  NominalSupertype(_ declaration: DeclarationId)
+  NominalVariance(_ declaration: DeclarationId)
+  RecordCompatibility
+  CanonicalEquivalent
+  EquivalentSymmetry
+  EquivalentTransitivity
+  EquivalentTuple
+  EquivalentCallable
+  EquivalentNominal(_ declaration: DeclarationId)
+  EquivalentRecord
+  ConformanceAssumption(_ declaration: DeclarationId, _ ordinal: Int)
+  ConformanceImplementation(_ declaration: DeclarationId)
+  ExistentialConformance(_ traitDeclaration: DeclarationId)
+}
+
+/// Typed edge role explaining how each premise supports the conclusion.
+export data SemanticProofPremiseRole {
+  Assumption
+  UnionMember(_ ordinal: Int)
+  UnionWitness(_ ordinal: Int)
+  IntersectionMember(_ ordinal: Int)
+  IntersectionWitness(_ ordinal: Int)
+  TupleElement(_ ordinal: Int)
+  CallableParameter(_ ordinal: Int)
+  CallableResult
+  SubtypePrefix
+  SubtypeSuffix
+  NominalParent
+  TypeArgument(_ ordinal: Int)
+  RecordField(_ key: String)
+  RecordTail
+  EquivalenceSource
+  EquivalencePrefix
+  EquivalenceSuffix
+  WhereConstraint(_ ordinal: Int)
+  ConformanceEvidence
+}
+
+/// One typed premise edge in the unified proof DAG.
+export data SemanticProofPremise(
+  _ role: SemanticProofPremiseRole,
+  _ proof: SemanticProofId,
+)
+
+/// One immutable derivation node in SemanticProofStore.
+export data SemanticProofNode(
+  _ judgment: SemanticJudgment,
+  _ rule: SemanticProofRule,
+  _ premises: List<SemanticProofPremise>,
+)
+
+/// Arena-owned unified proof DAG for one semantic generation/query family.
+export class SemanticProofStore {
+  _nodes: Arena<SemanticProofId, SemanticProofNode>
+
+  init Self() {
+    _nodes = Arena<SemanticProofId, SemanticProofNode>(
+      identity: |index| SemanticProofId(index),
+      index: |id| id.raw,
+    )
+  }
+
+  size -> Int = _nodes.size
+
+  get(_ id: SemanticProofId) -> SemanticProofNode = _nodes.at(id)
+
+  append(
+    _ judgment: SemanticJudgment,
+    _ rule: SemanticProofRule,
+    _ premises: List<SemanticProofPremise>,
+  ) -> SemanticProofId {
+    _nodes.append(SemanticProofNode(judgment, rule, premises))
+  }
+}

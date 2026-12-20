@@ -1,7 +1,21 @@
 from testkit import Suite
 import telos_semantic
 from telos_parser import SourceDocument
+from telos_semantic.proof import (
+  SemanticProofNode,
+  SemanticProofPremise,
+  SemanticProofPremiseRole,
+  SemanticProofRule,
+)
+from telos_semantic.conformance import (
+  SemanticConformanceDerivation,
+  TraitRequirementRef,
+)
 from telos_semantic import (
+  SemanticConfig,
+  analyzeSession(_, _, _, _),
+  AnalysisBlock,
+  DeclarationId,
   PackageId,
   ModuleId,
   SemanticModuleKind,
@@ -428,6 +442,141 @@ fn runExactWithGenericCompetitorBlock() -> Unit {
 
 suite.case("does not prove exact candidate before generic competitors are excluded") || {
   runExactWithGenericCompetitorBlock()
+}
+
+fn runRecursiveConditionalConformance() -> Unit {
+  let workspace = workspaceFor(
+    PackageId(605),
+    ModuleId(6050),
+    "trait Printable {}\n" +
+    "class Atom\n" +
+    "class Box<T>\n" +
+    "impl Printable for Atom {}\n" +
+    "impl<T> Printable for Box<T> where T |= Printable {}\n",
+  )
+  let store = TypeStore()
+  let session = analyzeSession(
+    workspace,
+    emptyAuthority(),
+    store,
+    SemanticConfig(512, 512),
+  )
+
+  let printableId = workspace.allDeclarations.at(0).id
+  let atomId = workspace.allDeclarations.at(1).id
+  let boxId = workspace.allDeclarations.at(2).id
+  let req = TraitRequirementRef(printableId, [])
+  let atomType = store.nominal(atomId, [])
+  let boxAtom = store.nominal(boxId, [atomType])
+  let boxBoxAtom = store.nominal(boxId, [boxAtom])
+  let env = session.constraintEnvironment(boxId)
+
+  match session.deriveConformance(env, boxBoxAtom, req) {
+    SemanticConformanceDerivation::Proven(proof) => {
+      match session.semanticProofs.get(proof) {
+        SemanticProofNode(_, SemanticProofRule::ConformanceImplementation(_), premises) => {
+          if premises.size != 1 {
+            throw Error("expected 1 WhereConstraint premise on Box<Box<Atom>>")
+          }
+          match premises.at(0) {
+            SemanticProofPremise(SemanticProofPremiseRole::WhereConstraint(ord), innerProof) => {
+              if ord != 0 {
+                throw Error("expected WhereConstraint(0)")
+              }
+              match session.semanticProofs.get(innerProof) {
+                SemanticProofNode(_, SemanticProofRule::ConformanceImplementation(_), innerPremises) => {
+                  if innerPremises.size != 1 {
+                    throw Error("expected 1 WhereConstraint premise on Box<Atom>")
+                  }
+                }
+                _ => { throw Error("expected inner ConformanceImplementation proof") }
+              }
+            }
+            _ => { throw Error("expected WhereConstraint(0) premise role") }
+          }
+        }
+        _ => { throw Error("expected ConformanceImplementation root proof") }
+      }
+    }
+    _ => { throw Error("recursive conditional conformance Box<Box<Atom>> |= Printable must prove") }
+  }
+}
+
+suite.case("proves recursive conditional conformance into SemanticProofStore") || {
+  runRecursiveConditionalConformance()
+}
+
+fn runCircularConformanceA05() -> Unit {
+  let workspace = workspaceFor(
+    PackageId(606),
+    ModuleId(6060),
+    "trait Printable {}\n" +
+    "class Box<T>\n" +
+    "impl<T> Printable for Box<T> where Box<T> |= Printable {}\n",
+  )
+  let store = TypeStore()
+  let session = analyzeSession(
+    workspace,
+    emptyAuthority(),
+    store,
+    SemanticConfig(512, 512),
+  )
+
+  let printableId = workspace.allDeclarations.at(0).id
+  let boxId = workspace.allDeclarations.at(1).id
+  let req = TraitRequirementRef(printableId, [])
+  let atomType = store.nominal(DeclarationId(999), [])
+  let boxAtom = store.nominal(boxId, [atomType])
+  let env = session.constraintEnvironment(boxId)
+
+  match session.deriveConformance(env, boxAtom, req) {
+    SemanticConformanceDerivation::Blocked(AnalysisBlock::DependencyCycle) => {}
+    _ => { throw Error("A05 circular conformance must block with DependencyCycle") }
+  }
+}
+
+suite.case("blocks circular conditional conformance as DependencyCycle") || {
+  runCircularConformanceA05()
+}
+
+fn runCoherenceConflictA06() -> Unit {
+  let workspace = workspaceFor(
+    PackageId(607),
+    ModuleId(6070),
+    "trait Printable {}\n" +
+    "class Atom\n" +
+    "class Box<T>\n" +
+    "impl Printable for Box<Atom> {}\n" +
+    "impl<T> Printable for Box<T> {}\n",
+  )
+  let store = TypeStore()
+  let session = analyzeSession(
+    workspace,
+    emptyAuthority(),
+    store,
+    SemanticConfig(512, 512),
+  )
+
+  let printableId = workspace.allDeclarations.at(0).id
+  let atomId = workspace.allDeclarations.at(1).id
+  let boxId = workspace.allDeclarations.at(2).id
+  let req = TraitRequirementRef(printableId, [])
+  let atomType = store.nominal(atomId, [])
+  let boxAtom = store.nominal(boxId, [atomType])
+  let env = session.constraintEnvironment(boxId)
+
+  match session.deriveConformance(env, boxAtom, req) {
+    SemanticConformanceDerivation::CoherenceConflict(impls) => {
+      if impls.size != 2 {
+        throw Error("expected 2 conflicting implementations in CoherenceConflict")
+      }
+    }
+    _ => { throw Error("A06 overlapping exact and generic impls must report CoherenceConflict") }
+  }
+}
+
+suite.case("reports CoherenceConflict when exact and generic impls both apply") || {
+  runCoherenceConflictA06()
 }
 
 export suite

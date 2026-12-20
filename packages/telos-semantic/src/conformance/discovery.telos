@@ -1,0 +1,59 @@
+//! Indexed implementation candidate discovery for conformance proof search.
+
+from ..identity import DeclarationId
+from ..query import Analysis
+from .implementation import (
+  ImplementationConformance,
+  ImplementationConformanceAuthority,
+)
+
+/// Indexed view over implementation candidates grouped by target trait.
+export class ConformanceCandidateIndex {
+  _byTrait: IndexedDict<Int, List<ImplementationConformance>>
+  _blockedDeclarations: List<DeclarationId>
+
+  init Self(_ authority: ImplementationConformanceAuthority) {
+    _byTrait = IndexedDict<Int, List<ImplementationConformance>>()
+    _blockedDeclarations = List<DeclarationId>()
+
+    for entry in authority.entries {
+      match entry.result {
+        Analysis::Ready(candidate) => {
+          let seenTraits = List<Int>()
+          for requirement in candidate.requirements {
+            let traitKey = requirement.declaration.raw
+            let mut alreadyIndexed = false
+            for seen in seenTraits {
+              if seen == traitKey {
+                alreadyIndexed = true
+              }
+            }
+            if not alreadyIndexed {
+              seenTraits.append(traitKey)
+              match _byTrait.get(traitKey) {
+                Some(bucket) => bucket.append(candidate)
+                None => _byTrait.insert([candidate], for: traitKey)
+              }
+            }
+          }
+        }
+        Analysis::Blocked(_) => {
+          _blockedDeclarations.append(entry.declaration)
+        }
+        Analysis::Invalid(_) => {}
+      }
+    }
+  }
+
+  candidatesForTrait(
+    _ traitDeclaration: DeclarationId,
+  ) -> List<ImplementationConformance> {
+    match _byTrait.get(traitDeclaration.raw) {
+      Some(bucket) => bucket
+      None => []
+    }
+  }
+
+  blockedDeclarations -> List<DeclarationId> = _blockedDeclarations
+  hasBlockedCandidates -> Bool = _blockedDeclarations.size > 0
+}

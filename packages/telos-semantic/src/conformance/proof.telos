@@ -17,13 +17,38 @@ from ..signature.constraint_semantic import (
 from ..constraint.environment import (
   ConstraintEnvironmentId,
   ConstraintEnvironment,
+  EnvironmentCompleteness,
   declarationConstraintEnvironment(_, _, _),
+)
+from ..types.relation import (
+  Relation,
+  RelationAuthority,
+  RelationBlock,
+  RelationBudget,
+)
+from ..types.derive import (
+  isSubtypeInEnvironment(_, _, _, _, _, _),
+  equivalentInEnvironment(_, _, _, _, _, _),
+)
+from ..types.substitution import (
+  TypeSubstitution,
+  substituteTypeComplete(_, _, _),
+)
+from ..proof import (
+  SemanticJudgment,
+  SemanticProofId,
+  SemanticProofPremise,
+  SemanticProofPremiseRole,
+  SemanticProofRule,
+  SemanticProofStore,
 )
 from .trait_ref import TraitRequirementRef
 from .implementation import (
   ImplementationConformance,
   ImplementationConformanceAuthority,
 )
+from .discovery import ConformanceCandidateIndex
+from .matching import matchImplementationCandidate(_, _, _, _)
 from .witness import (
   ImplementationWitnessValidation,
   ImplementationWitnessAuthority,
@@ -288,4 +313,436 @@ export fn proveConformance(
     subject,
     requirement,
   )
+}
+
+/// Proof-producing conformance outcome backed by `SemanticProofStore`.
+export data SemanticConformanceDerivation {
+  Proven(_ proof: SemanticProofId)
+  Missing
+  Ambiguous(_ proofs: List<SemanticProofId>)
+  Incomplete(_ implementation: DeclarationId)
+  CoherenceConflict(_ implementations: List<DeclarationId>)
+  Blocked(_ reason: AnalysisBlock)
+}
+
+data ActiveConformance(
+  _ subject: SemanticTypeId,
+  _ requirement: TraitRequirementRef,
+)
+
+class ConformanceEngine {
+  _store: TypeStore
+  _environment: ConstraintEnvironment
+  _constraints: SemanticConstraintAuthority
+  _relationAuthority: RelationAuthority
+  _candidates: ConformanceCandidateIndex
+  _witnesses: ImplementationWitnessAuthority
+  _proofs: SemanticProofStore
+  _budget: RelationBudget
+  _active: List<ActiveConformance>
+
+  init Self(
+    _ store: TypeStore,
+    _ environment: ConstraintEnvironment,
+    _ constraints: SemanticConstraintAuthority,
+    _ relationAuthority: RelationAuthority,
+    _ candidates: ConformanceCandidateIndex,
+    _ witnesses: ImplementationWitnessAuthority,
+    _ proofs: SemanticProofStore,
+    _ budget: RelationBudget,
+  ) {
+    _store = store
+    _environment = environment
+    _constraints = constraints
+    _relationAuthority = relationAuthority
+    _candidates = candidates
+    _witnesses = witnesses
+    _proofs = proofs
+    _budget = budget
+    _active = List<ActiveConformance>()
+  }
+
+  isActive(
+    _ subject: SemanticTypeId,
+    _ requirement: TraitRequirementRef,
+  ) -> Bool {
+    for entry in _active {
+      if sameType(_store, entry.subject, subject) and
+        sameTraitRef(_store, entry.requirement, requirement) {
+        return true
+      }
+    }
+    false
+  }
+
+  substituteTraitRef(
+    _ subst: TypeSubstitution,
+    _ requirement: TraitRequirementRef,
+  ) -> Analysis<TraitRequirementRef> {
+    let args = List<SemanticTypeId>()
+    for arg in requirement.arguments {
+      match substituteTypeComplete(_store, arg, subst) {
+        Analysis::Ready(substituted) => args.append(substituted)
+        Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+        Analysis::Invalid(reason) => return Analysis::Invalid(reason)
+      }
+    }
+    Analysis::Ready(TraitRequirementRef(requirement.declaration, args))
+  }
+
+  dischargeWhereConstraints(
+    _ declaration: DeclarationId,
+    _ subst: TypeSubstitution,
+    _ premises: List<SemanticProofPremise>,
+  ) -> Option<SemanticConformanceDerivation> {
+    let mut ordinal = 0
+    for entry in _constraints.entries {
+      if entry.declaration.raw == declaration.raw {
+        match entry.result {
+          Analysis::Ready(constraint) => {
+            match constraint {
+              SemanticConstraint::Conformance(rawSubj, rawReq) => {
+                let subj = match substituteTypeComplete(_store, rawSubj, subst) {
+                  Analysis::Ready(v) => v
+                  Analysis::Blocked(reason) =>
+                    return Some(SemanticConformanceDerivation::Blocked(reason))
+                  Analysis::Invalid(_) =>
+                    return Some(SemanticConformanceDerivation::Incomplete(declaration))
+                }
+                let req = match self.substituteTraitRef(subst, rawReq) {
+                  Analysis::Ready(v) => v
+                  Analysis::Blocked(reason) =>
+                    return Some(SemanticConformanceDerivation::Blocked(reason))
+                  Analysis::Invalid(_) =>
+                    return Some(SemanticConformanceDerivation::Incomplete(declaration))
+                }
+                match self.derive(subj, req) {
+                  SemanticConformanceDerivation::Proven(proof) => {
+                    premises.append(
+                      SemanticProofPremise(
+                        SemanticProofPremiseRole::WhereConstraint(ordinal),
+                        proof,
+                      ),
+                    )
+                  }
+                  SemanticConformanceDerivation::Missing => {
+                    return Some(SemanticConformanceDerivation::Missing)
+                  }
+                  other => return Some(other)
+                }
+              }
+
+              SemanticConstraint::Subtype(rawLower, rawUpper) => {
+                let lower = match substituteTypeComplete(_store, rawLower, subst) {
+                  Analysis::Ready(v) => v
+                  Analysis::Blocked(reason) =>
+                    return Some(SemanticConformanceDerivation::Blocked(reason))
+                  Analysis::Invalid(_) =>
+                    return Some(SemanticConformanceDerivation::Incomplete(declaration))
+                }
+                let upper = match substituteTypeComplete(_store, rawUpper, subst) {
+                  Analysis::Ready(v) => v
+                  Analysis::Blocked(reason) =>
+                    return Some(SemanticConformanceDerivation::Blocked(reason))
+                  Analysis::Invalid(_) =>
+                    return Some(SemanticConformanceDerivation::Incomplete(declaration))
+                }
+                match isSubtypeInEnvironment(
+                  _store,
+                  _relationAuthority,
+                  _environment,
+                  lower,
+                  upper,
+                  _budget.remaining,
+                ) {
+                  Relation::Proven => {
+                    let subProof = _proofs.append(
+                      SemanticJudgment::Subtype(_environment.id, lower, upper),
+                      SemanticProofRule::Transitivity,
+                      [],
+                    )
+                    premises.append(
+                      SemanticProofPremise(
+                        SemanticProofPremiseRole::WhereConstraint(ordinal),
+                        subProof,
+                      ),
+                    )
+                  }
+                  Relation::Refuted => {
+                    return Some(SemanticConformanceDerivation::Missing)
+                  }
+                  Relation::Blocked(_) => {
+                    return Some(
+                      SemanticConformanceDerivation::Blocked(
+                        AnalysisBlock::MissingAuthority(
+                          "where subtype constraint",
+                        ),
+                      ),
+                    )
+                  }
+                }
+              }
+
+              SemanticConstraint::Equivalent(rawLeft, rawRight) => {
+                let left = match substituteTypeComplete(_store, rawLeft, subst) {
+                  Analysis::Ready(v) => v
+                  Analysis::Blocked(reason) =>
+                    return Some(SemanticConformanceDerivation::Blocked(reason))
+                  Analysis::Invalid(_) =>
+                    return Some(SemanticConformanceDerivation::Incomplete(declaration))
+                }
+                let right = match substituteTypeComplete(_store, rawRight, subst) {
+                  Analysis::Ready(v) => v
+                  Analysis::Blocked(reason) =>
+                    return Some(SemanticConformanceDerivation::Blocked(reason))
+                  Analysis::Invalid(_) =>
+                    return Some(SemanticConformanceDerivation::Incomplete(declaration))
+                }
+                match equivalentInEnvironment(
+                  _store,
+                  _relationAuthority,
+                  _environment,
+                  left,
+                  right,
+                  _budget.remaining,
+                ) {
+                  Relation::Proven => {
+                    let eqProof = _proofs.append(
+                      SemanticJudgment::Equivalent(_environment.id, left, right),
+                      SemanticProofRule::CanonicalEquivalent,
+                      [],
+                    )
+                    premises.append(
+                      SemanticProofPremise(
+                        SemanticProofPremiseRole::WhereConstraint(ordinal),
+                        eqProof,
+                      ),
+                    )
+                  }
+                  Relation::Refuted => {
+                    return Some(SemanticConformanceDerivation::Missing)
+                  }
+                  Relation::Blocked(_) => {
+                    return Some(
+                      SemanticConformanceDerivation::Blocked(
+                        AnalysisBlock::MissingAuthority(
+                          "where equivalence constraint",
+                        ),
+                      ),
+                    )
+                  }
+                }
+              }
+
+              _ => {
+                return Some(
+                  SemanticConformanceDerivation::Blocked(
+                    AnalysisBlock::Unsupported(
+                      "unsupported where constraint form",
+                    ),
+                  ),
+                )
+              }
+            }
+          }
+          Analysis::Blocked(reason) => {
+            return Some(SemanticConformanceDerivation::Blocked(reason))
+          }
+          Analysis::Invalid(_) => {
+            return Some(SemanticConformanceDerivation::Incomplete(declaration))
+          }
+        }
+        ordinal = ordinal + 1
+      }
+    }
+    None
+  }
+
+  derive(
+    _ subject: SemanticTypeId,
+    _ requirement: TraitRequirementRef,
+  ) -> SemanticConformanceDerivation {
+    if self.isActive(subject, requirement) {
+      return SemanticConformanceDerivation::Blocked(
+        AnalysisBlock::DependencyCycle,
+      )
+    }
+    if not _budget.consume {
+      return SemanticConformanceDerivation::Blocked(
+        AnalysisBlock::BudgetExhausted,
+      )
+    }
+
+    let assumed = assumedEvidence(_store, _environment, subject, requirement)
+    if assumed.size == 1 {
+      match assumed.at(0) {
+        ConformanceEvidence::Assumed(decl, ordinal) => {
+          return SemanticConformanceDerivation::Proven(
+            _proofs.append(
+              SemanticJudgment::Conforms(_environment.id, subject, requirement),
+              SemanticProofRule::ConformanceAssumption(decl, ordinal),
+              [],
+            ),
+          )
+        }
+        _ => {}
+      }
+    }
+    if assumed.size > 1 {
+      let proofs = List<SemanticProofId>()
+      for ev in assumed {
+        match ev {
+          ConformanceEvidence::Assumed(decl, ordinal) => {
+            proofs.append(
+              _proofs.append(
+                SemanticJudgment::Conforms(_environment.id, subject, requirement),
+                SemanticProofRule::ConformanceAssumption(decl, ordinal),
+                [],
+              ),
+            )
+          }
+          _ => {}
+        }
+      }
+      return SemanticConformanceDerivation::Ambiguous(proofs)
+    }
+
+    _active.append(ActiveConformance(subject, requirement))
+
+    let applicableProofs = List<SemanticProofId>()
+    let applicableImpls = List<DeclarationId>()
+    let mut incomplete: Option<DeclarationId> = None
+    let mut blockedCompetitor: Option<AnalysisBlock> = None
+
+    for candidate in _candidates.candidatesForTrait(requirement.declaration) {
+      match matchImplementationCandidate(
+        _store,
+        candidate,
+        subject,
+        requirement,
+      ) {
+        Some(subst) => {
+          match _witnesses.validation(candidate.declaration) {
+            Analysis::Ready(ImplementationWitnessValidation::Validated(_)) => {
+              let premises = List<SemanticProofPremise>()
+              match self.dischargeWhereConstraints(
+                candidate.declaration,
+                subst,
+                premises,
+              ) {
+                None => {
+                  applicableImpls.append(candidate.declaration)
+                  applicableProofs.append(
+                    _proofs.append(
+                      SemanticJudgment::Conforms(
+                        _environment.id,
+                        subject,
+                        requirement,
+                      ),
+                      SemanticProofRule::ConformanceImplementation(
+                        candidate.declaration,
+                      ),
+                      premises,
+                    ),
+                  )
+                }
+                Some(SemanticConformanceDerivation::Missing) => {}
+                Some(SemanticConformanceDerivation::Incomplete(decl)) => {
+                  if incomplete.isNone { incomplete = Some(decl) }
+                }
+                Some(SemanticConformanceDerivation::Blocked(reason)) => {
+                  if blockedCompetitor.isNone { blockedCompetitor = Some(reason) }
+                }
+                Some(SemanticConformanceDerivation::CoherenceConflict(impls)) => {
+                  _active.remove(at: _active.size - 1).unwrap
+                  return SemanticConformanceDerivation::CoherenceConflict(impls)
+                }
+                Some(SemanticConformanceDerivation::Ambiguous(ps)) => {
+                  _active.remove(at: _active.size - 1).unwrap
+                  return SemanticConformanceDerivation::Ambiguous(ps)
+                }
+                Some(SemanticConformanceDerivation::Proven(_)) => {}
+              }
+            }
+            Analysis::Ready(ImplementationWitnessValidation::MissingRequired(_)) |
+            Analysis::Ready(ImplementationWitnessValidation::Incompatible(_)) |
+            Analysis::Ready(ImplementationWitnessValidation::Ambiguous(_)) |
+            Analysis::Invalid(_) => {
+              if incomplete.isNone { incomplete = Some(candidate.declaration) }
+            }
+            Analysis::Blocked(reason) => {
+              if blockedCompetitor.isNone { blockedCompetitor = Some(reason) }
+            }
+          }
+        }
+        None => {}
+      }
+    }
+
+    _active.remove(at: _active.size - 1).unwrap
+
+    if applicableImpls.size > 1 {
+      return SemanticConformanceDerivation::CoherenceConflict(applicableImpls)
+    }
+
+    if _candidates.hasBlockedCandidates {
+      return SemanticConformanceDerivation::Blocked(
+        AnalysisBlock::MissingAuthority(
+          "blocked implementation candidate prevents completeness",
+        ),
+      )
+    }
+
+    match blockedCompetitor {
+      Some(reason) => return SemanticConformanceDerivation::Blocked(reason)
+      None => {}
+    }
+
+    if applicableProofs.size == 1 {
+      return SemanticConformanceDerivation::Proven(applicableProofs.at(0))
+    }
+
+    match incomplete {
+      Some(decl) => return SemanticConformanceDerivation::Incomplete(decl)
+      None => {}
+    }
+
+    match _environment.completeness {
+      EnvironmentCompleteness::Incomplete(_) => {
+        return SemanticConformanceDerivation::Blocked(
+          AnalysisBlock::MissingAuthority(
+            "incomplete constraint environment",
+          ),
+        )
+      }
+      EnvironmentCompleteness::Complete => {}
+    }
+
+    SemanticConformanceDerivation::Missing
+  }
+}
+
+/// Proves generic and conditional conformance recursively into `SemanticProofStore`.
+export fn deriveConformanceInEnvironment(
+  _ store: TypeStore,
+  _ environment: ConstraintEnvironment,
+  _ constraints: SemanticConstraintAuthority,
+  _ relationAuthority: RelationAuthority,
+  _ candidates: ConformanceCandidateIndex,
+  _ witnesses: ImplementationWitnessAuthority,
+  _ proofs: SemanticProofStore,
+  _ subject: SemanticTypeId,
+  _ requirement: TraitRequirementRef,
+  _ steps: Int,
+) -> SemanticConformanceDerivation {
+  ConformanceEngine(
+    store,
+    environment,
+    constraints,
+    relationAuthority,
+    candidates,
+    witnesses,
+    proofs,
+    RelationBudget(steps),
+  ).derive(subject, requirement)
 }

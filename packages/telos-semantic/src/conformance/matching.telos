@@ -1,0 +1,254 @@
+//! Generic implementation pattern matching against concrete conformance targets.
+
+from ..identity import (
+  SemanticTypeId,
+  TypeParameterId,
+)
+from ..types.type import (
+  CallableRest,
+  SemanticType,
+  TupleRemainder,
+)
+from ..types.row import (
+  RecordFieldPresence,
+  RecordRowTail,
+)
+from ..types.store import TypeStore
+from ..types.substitution import (
+  TypeSubstitution,
+  TypeSubstitutionEntry,
+)
+from .trait_ref import TraitRequirementRef
+from .implementation import ImplementationConformance
+
+fn containsParameter(
+  _ parameters: List<TypeParameterId>,
+  _ target: TypeParameterId,
+) -> Bool {
+  for parameter in parameters {
+    if parameter.raw == target.raw {
+      return true
+    }
+  }
+  false
+}
+
+fn findBinding(
+  _ bindings: List<TypeSubstitutionEntry>,
+  _ parameter: TypeParameterId,
+) -> Option<SemanticTypeId> {
+  for entry in bindings {
+    if entry.parameter.raw == parameter.raw {
+      return Some(entry.replacement)
+    }
+  }
+  None
+}
+
+fn matchTypePattern(
+  _ store: TypeStore,
+  _ parameters: List<TypeParameterId>,
+  _ bindings: List<TypeSubstitutionEntry>,
+  _ pattern: SemanticTypeId,
+  _ concrete: SemanticTypeId,
+) -> Bool {
+  match store.get(pattern) {
+    SemanticType::Parameter(parameter) => {
+      if containsParameter(parameters, parameter) {
+        match findBinding(bindings, parameter) {
+          Some(existing) => return store.same(existing, concrete)
+          None => {
+            bindings.append(TypeSubstitutionEntry(parameter, concrete))
+            return true
+          }
+        }
+      }
+      store.same(pattern, concrete)
+    }
+
+    SemanticType::Nominal(patDecl, patArgs) => {
+      match store.get(concrete) {
+        SemanticType::Nominal(conDecl, conArgs) => {
+          if patDecl.raw != conDecl.raw or patArgs.size != conArgs.size {
+            return false
+          }
+          for patArg in patArgs, conArg in conArgs {
+            if not matchTypePattern(store, parameters, bindings, patArg, conArg) {
+              return false
+            }
+          }
+          true
+        }
+        _ => false
+      }
+    }
+
+    SemanticType::Tuple(patTuple) => {
+      match store.get(concrete) {
+        SemanticType::Tuple(conTuple) => {
+          if not (patTuple.positionalRemainder === TupleRemainder::None) or
+            not (patTuple.labeledRemainder === TupleRemainder::None) or
+            not (conTuple.positionalRemainder === TupleRemainder::None) or
+            not (conTuple.labeledRemainder === TupleRemainder::None) {
+            return store.same(pattern, concrete)
+          }
+          if patTuple.elements.size != conTuple.elements.size {
+            return false
+          }
+          for pe in patTuple.elements, ce in conTuple.elements {
+            if pe.label != ce.label {
+              return false
+            }
+            if not matchTypePattern(
+              store,
+              parameters,
+              bindings,
+              pe.elementType,
+              ce.elementType,
+            ) {
+              return false
+            }
+          }
+          true
+        }
+        _ => false
+      }
+    }
+
+    SemanticType::Callable(patCall) => {
+      match store.get(concrete) {
+        SemanticType::Callable(conCall) => {
+          if patCall.parameters.size != conCall.parameters.size {
+            return false
+          }
+          for pp in patCall.parameters, cp in conCall.parameters {
+            if not (pp.rest === CallableRest::None) or
+              not (cp.rest === CallableRest::None) {
+              return store.same(pattern, concrete)
+            }
+            if pp.label != cp.label {
+              return false
+            }
+            if not matchTypePattern(
+              store,
+              parameters,
+              bindings,
+              pp.parameterType,
+              cp.parameterType,
+            ) {
+              return false
+            }
+          }
+          matchTypePattern(
+            store,
+            parameters,
+            bindings,
+            patCall.resultType,
+            conCall.resultType,
+          )
+        }
+        _ => false
+      }
+    }
+
+    SemanticType::Record(patRowId) => {
+      match store.get(concrete) {
+        SemanticType::Record(conRowId) => {
+          let patRow = store.getRow(patRowId)
+          let conRow = store.getRow(conRowId)
+          if patRow.fields.size != conRow.fields.size {
+            return false
+          }
+          let tailOk = match (patRow.tail, conRow.tail) {
+            (RecordRowTail::Closed, RecordRowTail::Closed) => true
+            _ => false
+          }
+          if not tailOk {
+            return store.same(pattern, concrete)
+          }
+          for pf in patRow.fields, cf in conRow.fields {
+            if pf.key != cf.key {
+              return false
+            }
+            let samePresence = match (pf.presence, cf.presence) {
+              (RecordFieldPresence::Required, RecordFieldPresence::Required) |
+              (RecordFieldPresence::Optional, RecordFieldPresence::Optional) =>
+                true
+              _ => false
+            }
+            if not samePresence {
+              return false
+            }
+            if not matchTypePattern(
+              store,
+              parameters,
+              bindings,
+              pf.fieldType,
+              cf.fieldType,
+            ) {
+              return false
+            }
+          }
+          true
+        }
+        _ => false
+      }
+    }
+
+    _ => store.same(pattern, concrete)
+  }
+}
+
+/// Matches a candidate implementation's target and trait requirement against a
+/// concrete conformance query, returning the instantiated parameter substitution
+/// when every candidate parameter is bound.
+export fn matchImplementationCandidate(
+  _ store: TypeStore,
+  _ candidate: ImplementationConformance,
+  _ subject: SemanticTypeId,
+  _ requirement: TraitRequirementRef,
+) -> Option<TypeSubstitution> {
+  if candidate.parameters.size == 0 {
+    if not store.same(candidate.target, subject) {
+      return None
+    }
+    let matchedReq = candidate.requirements.any(where: |candidateReq| {
+      if candidateReq.declaration.raw != requirement.declaration.raw or
+        candidateReq.arguments.size != requirement.arguments.size {
+        return false
+      }
+      for ca in candidateReq.arguments, ra in requirement.arguments {
+        if not store.same(ca, ra) {
+          return false
+        }
+      }
+      true
+    })
+    return if matchedReq then Some(TypeSubstitution([])) else None
+  }
+
+  for candidateReq in candidate.requirements {
+    if candidateReq.declaration.raw == requirement.declaration.raw and
+      candidateReq.arguments.size == requirement.arguments.size {
+      let bindings = List<TypeSubstitutionEntry>()
+      if matchTypePattern(
+        store,
+        candidate.parameters,
+        bindings,
+        candidate.target,
+        subject,
+      ) {
+        let mut argsOk = true
+        for ca in candidateReq.arguments, ra in requirement.arguments {
+          if not matchTypePattern(store, candidate.parameters, bindings, ca, ra) {
+            argsOk = false
+          }
+        }
+        if argsOk and bindings.size == candidate.parameters.size {
+          return Some(TypeSubstitution(bindings))
+        }
+      }
+    }
+  }
+  None
+}

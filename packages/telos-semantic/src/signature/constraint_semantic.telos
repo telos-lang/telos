@@ -479,7 +479,7 @@ fn formOne(
   }
 }
 
-fn appendSources(
+export fn appendSemanticConstraintSources(
   _ workspace: WorkspaceIndex,
   _ workspaceAuthority: WorkspaceAuthority,
   _ signatures: SignatureAuthority,
@@ -561,7 +561,7 @@ export fn buildSemanticConstraintAuthority(
   for result in signatures.functions.entries.iter.map(|entry| entry.result) {
     match result {
       Ready(signature) => {
-        appendSources(
+        appendSemanticConstraintSources(
           workspace,
           workspaceAuthority,
           signatures,
@@ -578,7 +578,7 @@ export fn buildSemanticConstraintAuthority(
   for result in signatures.members.entries.iter.map(|entry| entry.result) {
     match result {
       Ready(signature) => {
-        appendSources(
+        appendSemanticConstraintSources(
           workspace,
           workspaceAuthority,
           signatures,

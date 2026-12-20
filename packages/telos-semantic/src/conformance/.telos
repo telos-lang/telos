@@ -18,11 +18,15 @@ from .witness import (
   ImplementationWitnessAuthority,
   buildImplementationWitnessAuthority(_, _, _, _),
 )
+from .discovery import ConformanceCandidateIndex
+from .matching import matchImplementationCandidate(_, _, _, _)
 from .proof import (
   ConformanceEvidence,
   ConformanceProof,
+  SemanticConformanceDerivation,
   proveConformanceInEnvironment(_, _, _, _, _, _),
   proveConformance(_, _, _, _, _, _, _),
+  deriveConformanceInEnvironment(_, _, _, _, _, _, _, _, _, _),
 )
 
 export (
@@ -34,6 +38,8 @@ export (
   ImplementationConformanceAuthority,
   buildImplementationConformanceAuthorityWithTypes(_, _, _, _),
   buildImplementationConformanceAuthority(_, _, _),
+  ConformanceCandidateIndex,
+  matchImplementationCandidate(_, _, _, _),
   MemberWitness,
   ImplementationWitnessValidation,
   ImplementationWitnessEntry,
@@ -42,6 +48,8 @@ export (
   buildImplementationWitnessAuthority(_, _, _, _),
   ConformanceEvidence,
   ConformanceProof,
+  SemanticConformanceDerivation,
   proveConformanceInEnvironment(_, _, _, _, _, _),
   proveConformance(_, _, _, _, _, _, _),
+  deriveConformanceInEnvironment(_, _, _, _, _, _, _, _, _, _),
 )

@@ -36,6 +36,13 @@ from .types.derive import (
   deriveEquivalentWithAuthority(_, _, _, _, _, _),
   deriveEquivalentInEnvironment(_, _, _, _, _, _, _),
 )
+from .proof import SemanticProofStore
+from .conformance import (
+  ConformanceCandidateIndex,
+  SemanticConformanceDerivation,
+  TraitRequirementRef,
+  deriveConformanceInEnvironment(_, _, _, _, _, _, _, _, _, _),
+)
 
 /// Reusable semantic authority for one workspace generation.
 ///
@@ -50,6 +57,8 @@ export class SemanticSession {
   _analysis: WorkspaceAnalysis
   _relations: RelationAuthority
   _proofs: RelationProofStore
+  _semanticProofs: SemanticProofStore
+  _candidates: ConformanceCandidateIndex
 
   init Self(
     _ workspace: WorkspaceIndex,
@@ -67,6 +76,8 @@ export class SemanticSession {
       _analysis.hierarchy,
     )
     _proofs = RelationProofStore()
+    _semanticProofs = SemanticProofStore()
+    _candidates = ConformanceCandidateIndex(_analysis.implementations)
   }
 
   workspace -> WorkspaceIndex = _workspace
@@ -76,6 +87,7 @@ export class SemanticSession {
   analysis -> WorkspaceAnalysis = _analysis
   relations -> RelationAuthority = _relations
   proofs -> RelationProofStore = _proofs
+  semanticProofs -> SemanticProofStore = _semanticProofs
 
   /// Forms a declaration-local constraint environment from this generation's
   /// semantic constraint authority. The owner identity supplies a stable
@@ -229,6 +241,35 @@ export class SemanticSession {
       right,
       _config.relationBudget,
     )
+  }
+
+  /// Derives generic and conditional conformance into `semanticProofs`.
+  deriveConformance(
+    _ environment: ConstraintEnvironment,
+    _ subject: SemanticTypeId,
+    _ requirement: TraitRequirementRef,
+  ) -> SemanticConformanceDerivation {
+    deriveConformanceInEnvironment(
+      _store,
+      environment,
+      _analysis.constraints,
+      _relations,
+      _candidates,
+      _analysis.witnesses,
+      _semanticProofs,
+      subject,
+      requirement,
+      _config.relationBudget,
+    )
+  }
+
+  /// Proves generic and conditional conformance under an explicit environment.
+  proveConformance(
+    _ environment: ConstraintEnvironment,
+    _ subject: SemanticTypeId,
+    _ requirement: TraitRequirementRef,
+  ) -> SemanticConformanceDerivation {
+    self.deriveConformance(environment, subject, requirement)
   }
 }
 
