@@ -439,9 +439,14 @@ impl CallProofProjection<'_> {
             .map(|member| member.requirement.selector.clone())
             .unwrap_or_else(|| key.requirement.selector.clone());
 
-        // Default bodies use receiver dispatch rather than the selected impl's
+        // Receiver-dispatched witnesses (trait defaults and non-conditional
+        // inherent methods) do not execute in the selected conformance impl's
         // generic environment, including when reached through a header suffix.
-        if matches!(selection, RequirementSelectionTemplate::TraitDefault { .. }) {
+        if matches!(
+            selection,
+            RequirementSelectionTemplate::TraitDefault { .. }
+                | RequirementSelectionTemplate::InherentCallable { conditional_impl: None, .. }
+        ) {
             return Ok(RuntimeConformanceSlotRecipe::Selection {
                 callable,
                 selector,
@@ -2289,6 +2294,35 @@ pub(super) fn link_analyze_finalize_for_package_image(
     )
 }
 
+/// Default semantic query step budget for package-level compilation, aligned
+/// with `semantic_lowering.rs` and `artifact/validate.rs`.
+pub const DEFAULT_PACKAGE_SEMANTIC_BUDGET: u64 = 1_000_000;
+
+static PACKAGE_SEMANTIC_BUDGET_OVERRIDE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Sets an explicit process-wide semantic query step budget override for
+/// package compilation (for example, from `archon --semantic-budget <N>`).
+pub fn set_package_semantic_budget_override(max_steps: u64) {
+    PACKAGE_SEMANTIC_BUDGET_OVERRIDE.store(max_steps, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Resolves the semantic query step budget for package-level compilation.
+/// Precedence: explicit CLI override (`set_package_semantic_budget_override`),
+/// `TELOS_SEMANTIC_BUDGET` environment variable, then `DEFAULT_PACKAGE_SEMANTIC_BUDGET`.
+pub fn package_semantic_query_budget() -> telos_semantic::db::QueryBudget {
+    let override_steps = PACKAGE_SEMANTIC_BUDGET_OVERRIDE.load(std::sync::atomic::Ordering::Relaxed);
+    let max_steps = if override_steps > 0 {
+        override_steps
+    } else if let Ok(raw) = std::env::var("TELOS_SEMANTIC_BUDGET") {
+        raw.trim().parse::<u64>().ok().filter(|v| *v > 0).unwrap_or(DEFAULT_PACKAGE_SEMANTIC_BUDGET)
+    } else {
+        DEFAULT_PACKAGE_SEMANTIC_BUDGET
+    };
+    let mut budget = telos_semantic::db::QueryBudget::new(max_steps);
+    budget.max_scc_iterations = budget.max_scc_iterations.max(1_000);
+    budget
+}
+
 fn link_analyze_finalize_in_session(
     linker: &ModuleLinker,
     entry: ModuleId,
@@ -2327,7 +2361,7 @@ fn link_analyze_finalize_in_session(
             semantic_session
                 .update_with_budget_and_cancel(
                     semantic_input,
-                    telos_semantic::db::QueryBudget::default(),
+                    package_semantic_query_budget(),
                     &telos_semantic::db::CancellationToken::new(),
                 )
                 .map_err(telos_semantic::SemanticUpdateFailure::from)
@@ -3989,12 +4023,22 @@ impl ProgramCompiler {
                     }
                 }
 
-                let mut header_budget = telos_semantic::types::outcome::QueryBudget::default();
+                let self_binding_key = match expression.trait_dispatch.as_ref() {
+                    Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection)) => {
+                        Some(selection.evidence.key())
+                    }
+                    _ => None,
+                };
+                let self_binding = self_binding_key
+                    .as_ref()
+                    .map(|key| (&key.trait_ref.declaration, &key.subject));
+                let mut header_budget = package_semantic_query_budget();
                 let header_cancellation = telos_semantic::types::outcome::CancellationToken::new();
                 let header_plan = callee_evidence
-                    .plan_header_witness_entry_with_source_evidence(
+                    .plan_header_witness_entry_with_source_evidence_and_self(
                         &caller_evidence,
                         &header_substitution,
+                        self_binding,
                         &header_source_evidence,
                         &analyzed.semantic,
                         &mut forward_type_store,
@@ -4309,45 +4353,60 @@ impl ProgramCompiler {
                 ));
             }
 
-            let antecedents = super::semantic_lowering::project_antecedent_slots(evidence, &analyzed.semantic).map_err(|error| {
-                ProgramCompileError::GenericEvidenceLayout(format!("failed to materialize trait-default antecedent evidence for {callable:?}: {error}"))
-            })?;
-            for antecedent in antecedents.iter() {
-                match antecedent {
-                    super::semantic_lowering::ProjectedAntecedentSlot::Selection { slot, selection, selector } => {
-                        let callable = telos_semantic::trait_dispatch::selected_callable(selection).ok_or_else(|| {
-                            ProgramCompileError::GenericEvidenceLayout(format!(
-                                "trait-default antecedent slot {slot} selects a non-callable runtime requirement"
-                            ))
-                        })?;
-                        nested_slots.push((
-                            *slot,
-                            crate::typing::RuntimeConformanceSlotRecipe::Selection {
-                                callable,
-                                selector: selector.clone(),
-                                nested_slots: Box::new([]),
-                            },
-                        ));
-                    }
-                    super::semantic_lowering::ProjectedAntecedentSlot::Assumed {
-                        slot,
-                        conformance,
-                        requirement,
-                        ..
-                    } => {
-                        let caller_slot_key = telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(conformance.clone(), requirement.clone());
-                        let caller_slot = super::semantic_lowering::caller_evidence_slot_for(
-                            caller_evidence,
-                            caller_callable,
-                            &caller_slot_key,
-                            &analyzed.semantic,
-                        )
-                        .ok_or_else(|| {
-                            ProgramCompileError::GenericEvidenceLayout(format!(
-                                "trait-default antecedent slot {slot} assumed conformance {conformance:?} has no caller slot for requirement {requirement:?}"
-                            ))
-                        })?;
-                        nested_slots.push((*slot, crate::typing::RuntimeConformanceSlotRecipe::Forwarded(caller_slot)));
+            // A trait default body sees only the trait's own header contract,
+            // never a concrete/derived impl's own `where` antecedents.
+            let trait_has_header_conformances = analyzed
+                .semantic
+                .trait_headers
+                .get(default_trait_declaration)
+                .and_then(|header| header.generic_signature.as_ref())
+                .or_else(|| surface.generic_signature.as_ref())
+                .is_some_and(|sig| {
+                    sig.constraints
+                        .iter()
+                        .any(|constraint| matches!(constraint, telos_semantic::types::parameter::GenericConstraint::Conforms { .. }))
+                });
+            if trait_has_header_conformances {
+                let antecedents = super::semantic_lowering::project_antecedent_slots(evidence, &analyzed.semantic).map_err(|error| {
+                    ProgramCompileError::GenericEvidenceLayout(format!("failed to materialize trait-default antecedent evidence for {callable:?}: {error}"))
+                })?;
+                for antecedent in antecedents.iter() {
+                    match antecedent {
+                        super::semantic_lowering::ProjectedAntecedentSlot::Selection { slot, selection, selector } => {
+                            let callable = telos_semantic::trait_dispatch::selected_callable(selection).ok_or_else(|| {
+                                ProgramCompileError::GenericEvidenceLayout(format!(
+                                    "trait-default antecedent slot {slot} selects a non-callable runtime requirement"
+                                ))
+                            })?;
+                            nested_slots.push((
+                                *slot,
+                                crate::typing::RuntimeConformanceSlotRecipe::Selection {
+                                    callable,
+                                    selector: selector.clone(),
+                                    nested_slots: Box::new([]),
+                                },
+                            ));
+                        }
+                        super::semantic_lowering::ProjectedAntecedentSlot::Assumed {
+                            slot,
+                            conformance,
+                            requirement,
+                            ..
+                        } => {
+                            let caller_slot_key = telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(conformance.clone(), requirement.clone());
+                            let caller_slot = super::semantic_lowering::caller_evidence_slot_for(
+                                caller_evidence,
+                                caller_callable,
+                                &caller_slot_key,
+                                &analyzed.semantic,
+                            )
+                            .ok_or_else(|| {
+                                ProgramCompileError::GenericEvidenceLayout(format!(
+                                    "trait-default antecedent slot {slot} assumed conformance {conformance:?} has no caller slot for requirement {requirement:?}"
+                                ))
+                            })?;
+                            nested_slots.push((*slot, crate::typing::RuntimeConformanceSlotRecipe::Forwarded(caller_slot)));
+                        }
                     }
                 }
             }
@@ -4526,6 +4585,40 @@ impl ProgramCompiler {
                         }
                         _ => None,
                     };
+                    let header_plan_binding = header_plan.entries().iter().find_map(|entry| {
+                        use telos_semantic::checker::analysis::{GenericCallConformanceBinding, GenericCallConformanceSource};
+                        use telos_semantic::generic_evidence::HeaderWitnessEntrySource;
+                        let evidence = match &entry.source {
+                            HeaderWitnessEntrySource::Forwarded { .. } => return None,
+                            HeaderWitnessEntrySource::Exact(witness) => {
+                                GenericConformanceEvidence::Exact(witness.prerequisite.clone())
+                            }
+                            HeaderWitnessEntrySource::Evidenced(witness) => witness.prerequisite.clone(),
+                        };
+                        if entry.coordinate.header.instantiated != instantiated_conformance
+                            && evidence.key() != instantiated_conformance
+                        {
+                            return None;
+                        }
+                        if entry.coordinate.requirement != slot_key.requirement {
+                            return None;
+                        }
+                        let source = match evidence {
+                            GenericConformanceEvidence::Exact(evidence) => GenericCallConformanceSource::Exact { evidence },
+                            GenericConformanceEvidence::Derived(evidence) => GenericCallConformanceSource::Derived { evidence },
+                            GenericConformanceEvidence::CompilerDerived(evidence) => {
+                                GenericCallConformanceSource::CompilerDerived { evidence }
+                            }
+                            GenericConformanceEvidence::Assumed(assumed) if assumed.has_direct_runtime_authority() => {
+                                GenericCallConformanceSource::Forwarded { caller_conformance: assumed.key }
+                            }
+                            GenericConformanceEvidence::Assumed(_) => return None,
+                        };
+                        Some(GenericCallConformanceBinding {
+                            callee_conformance: instantiated_conformance.clone(),
+                            source,
+                        })
+                    });
                     let binding = specialization
                         .into_iter()
                         .flat_map(|specialization| specialization.conformances.iter())
@@ -4536,7 +4629,8 @@ impl ProgramCompiler {
                                 .flat_map(|capability| capability.applicability.conformance_provenance.iter().flatten())
                                 .find(|binding| binding.callee_conformance == instantiated_conformance)
                         })
-                        .or(selection_binding.as_ref());
+                        .or(selection_binding.as_ref())
+                        .or(header_plan_binding.as_ref());
                     if let Some(binding) = binding {
                         match &binding.source {
                             source @ (GenericCallConformanceSource::Exact { .. } | GenericCallConformanceSource::Derived { .. }) => {
