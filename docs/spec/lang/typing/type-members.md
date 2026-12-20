@@ -139,8 +139,10 @@ data such as `ProductShape`, `OrderedShape`, `UnorderedShape`, and `Variants`.
 
 The declarations live on canonical Universe anchors for discovery, documentation, and
 reflection while semantic applications reuse optimized canonical compiler terms.
-Historical internal TypePack/RecordRow representations do not create independent public
-member domains.
+Under [TDR-0111](../../../decisions/accepted/0111-stable-tuples-single-ordered-product.md),
+public `Tuple` lane members (`Positionals`, `Labeled`) return proper `Tuple` types,
+while historical `Pack` public domains remain retired. Internal `TypePack`/`RecordRow`
+representations do not create independent public member domains.
 
 ## 3. Identity
 
@@ -322,7 +324,7 @@ anchor does not create a competing semantic member database.
 | ID | Requirement |
 |---|---|
 | **TM-DECLARATION-IDENTITY** | Type-member identity is declaration/domain identity, not spelling identity. |
-| **TM-PROJECTION-DOMAIN** | Projection results may be `Type` or any declared static result domain, including Pack/Product/Sum reflection data. |
+| **TM-PROJECTION-DOMAIN** | Projection results may be `Type` or any declared static result domain, including Tuple/Product/Sum reflection data (proper `Pack` retired per TDR-0111). |
 | **TM-PARAMETERS-LOCAL** | Member-local parameters belong to the member application. |
 | **TM-PROJECTION-SYMBOLIC** | A valid unreduced projection remains symbolic. |
 | **TM-INVALID-DISTINCT-FROM-STUCK** | Concrete invalidity and lack of reduction information are distinct outcomes. |

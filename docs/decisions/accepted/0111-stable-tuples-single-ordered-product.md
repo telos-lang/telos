@@ -2,8 +2,8 @@
 
 - Ratified: 2026-12-14
 - Status: Accepted
-- Amends: [TDR-0081](./0081-tuple-types-and-subtyping.md), [TDR-0084](./0084-pack-types-and-subtyping.md), [TDR-0085](./0085-pack-rest-and-forwarding.md), [TDR-0087](./0087-product-indexing-and-key-authority.md) (revoking §10 unconditional open/union `Map`/`At` law), [TDR-0088](./0088-structural-product-projection-and-slicing.md), [TDR-0090](./0090-product-runtime-representation.md), [TDR-0095](./0095-callable-type-syntax-and-rest-arguments.md), [TDR-0096](./0096-pack-and-tuple-canonical-identity.md), [TDR-0101](./0101-classifiers-are-proper-types.md), [TDR-0109](./0109-callable-reflection-preserves-declaration-shape.md)
-- Preserves: [TDR-0048](./0048-unit-is-the-empty-tuple.md), [TDR-0049](./0049-tuple-indexing-and-slicing.md), [TDR-0075](./0075-records-are-unordered-products.md)
+- Amends: [TDR-0081](./0081-tuple-and-record-are-transparent-structural-value-products.md), [TDR-0084](./0084-canonical-type-level-terms-and-inference-lifetimes.md), [TDR-0085](./0085-parameterized-type-members-and-symbolic-projections.md), [TDR-0087](./0087-structural-map-is-shape-preserving.md) (revoking §10 unconditional open/union `Map`/`At` law), [TDR-0088](./0088-native-type-operations-use-closed-compiler-normalization.md), [TDR-0090](./0090-structural-static-evaluation-packs-products-sums-and-binding-semantics.md), [TDR-0095](./0095-domains-classify-static-entities-kinds-are-data-packs-are-values.md), [TDR-0096](./0096-types-are-lazily-reified-runtime-values.md), [TDR-0101](./0101-classifiers-are-proper-types.md), [TDR-0109](./0109-callable-reflection-preserves-declaration-shape.md)
+- Preserves: [TDR-0048](./0048-performance-strategy-measure-first-tiered-optimization.md), [TDR-0049](./0049-index-operator-as-real-selector.md), [TDR-0075](./0075-range-slicing-floor-amendment.md)
 - Related: [Product specifications](../../spec/lang/product/README.md), [Callable arguments](../../spec/lang/callables/arguments.md), [Structural reflection](../../spec/lang/reflection/structural.md)
 
 ## Context

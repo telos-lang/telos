@@ -3,7 +3,7 @@
 Status: **authoritative for Telos NEXT**, ratified 2026-11-30.
 
 This chapter defines reusable structural product types and compile-time product-shape
-expansion. Runtime argument Pack expansion remains owned by
+expansion. Runtime argument rest/Tuple expansion remains owned by
 [Arguments and Parameters](../callables/arguments.md).
 
 ## 1. Structural product type aliases
@@ -52,12 +52,12 @@ Telos uses the existing expansion markers at both value and type/declaration lev
 ***  complete product shape
 ```
 
-At a call site these operators expand argument Pack values according to the argument
+At a call site these operators expand argument `Tuple` values (using internal lane composition; proper `Pack` is retired per TDR-0111) according to the argument
 specification.
 
 In a type or declaration shape they expand statically known product type shape. This
-does not materialize a Pack and does not imply runtime conversion of Record, Tuple,
-or another value into Pack.
+does not materialize a `Tuple` or runtime carrier and does not imply runtime conversion of Record, Tuple,
+or another value into a separate Pack object.
 
 The semantic level is determined by context; the lane vocabulary is shared.
 

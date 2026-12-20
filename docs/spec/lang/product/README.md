@@ -24,8 +24,7 @@ The specifications are split by semantic responsibility:
   rendering.
 - [behavior.md](behavior.md) — inline behavior, inherent `impl`, direct slot access,
   getter coherence, and state/behavior separation.
-- [recognized-products.md](recognized-products.md) — `Tuple`, `Record`, and
-  `Pack`.
+- [recognized-products.md](recognized-products.md) — `Tuple` and `Record` (proper `Pack` retired per TDR-0111).
 - [const-data.md](const-data.md) — the same data model participating in both static
   and runtime execution.
 - [sums-and-variants.md](sums-and-variants.md) — whole-body product/sum classification,

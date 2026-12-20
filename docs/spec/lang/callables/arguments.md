@@ -1,6 +1,6 @@
 # Arguments and Parameters
 
-> **Status:** Draft normative specification; Closure labeled-parameter amendments ratified 2026-11-29
+> **Status:** Draft normative specification; Closure labeled-parameter amendments ratified 2026-11-29; amended by [TDR-0111](../../../decisions/accepted/0111-stable-tuples-single-ordered-product.md) (2026-12-14: rest captures `*rest`/`**kw`/`***all` bind directly to `Tuple`/`Unit`, and proper `Pack` is retired while internal kinded lanes remain private representations).
 > **Semantic ownership:** argument shape, argument evaluation and contribution, positional and labeled lanes, `*` / `**` / `***` expansion, complete argument products, parameter shape, rest capture, shape acceptance, and structural argument binding.
 > **Related specifications:** [Selectors](../dispatch/selectors.md), [Typed Dispatch](../dispatch/typed-dispatch.md), [Callable Values and Function](callable-values.md), [Closure Labeled Parameters](closure-labels.md), [Typed Callable Capabilities](../dispatch/typed-callables.md).
 

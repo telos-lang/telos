@@ -1,6 +1,6 @@
 # TelosDoc Expectations - implementation delivery index
 
-**Status:** continuation planning; no new implementation or qualification claimed. Checkout inspected 2026-12-11: feat/const-data, HEAD c444b3e76, dirty worktree (192 modified, 40 untracked, 2 pre-existing staged additions).
+**Status:** partial implementation landed in `8495855d8` (`telos-doc` `@expect*` parsing for all 12 namespaces, `telos-semantic/src/expectations.rs`, `telos-core/src/vm/expectation_observer.rs`, and `telos-core/tests/language_corpus/stable_tuples.rs` 38-fixture dual-mode runner). Archon module-test integration (A1–B2 vertical slice, B3–F3 full engine and corpus migration) remains open. Prior planning snapshot inspected 2026-12-11 (`feat/const-data`, `c444b3e76`).
 
 Existing spec/00-09 remain normative; impl-spec/00-09 remain architectural baseline. The continuation documents refine delivery, not the approved syntax.
 

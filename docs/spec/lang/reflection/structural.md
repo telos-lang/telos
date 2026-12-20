@@ -2,12 +2,13 @@
 
 Status: **authoritative for Telos NEXT**, accepted 2026-11-16; relocated and
 reconciled with reflection authority, unified product semantics, and closed-sum
-structural contracts on 2026-11-30; amended 2026-12-01.
+structural contracts on 2026-11-30; amended 2026-12-01; amended by
+[TDR-0111](../../../decisions/accepted/0111-stable-tuples-single-ordered-product.md) (2026-12-14: `TypeDescriptor` and `TupleShapeDescriptor` reflect canonical `Tuple`/`Unit` shapes; proper `Pack` descriptors retired).
 
 Semantic ownership: compiler-derived Product/Sum classification, the public
 structural descriptor vocabulary in `universe.reflect.structural`, viewer-scoped
 structural observation, and the reflection relationship of recognized
-`Tuple`, `Record`, and `Pack` families.
+`Tuple` and `Record` families.
 
 Product state, construction, decomposition, and sum declaration semantics remain
 owned by the [product specifications](../product/README.md). Reflection authority is

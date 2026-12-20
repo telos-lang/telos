@@ -1,8 +1,8 @@
 # `telos-semantic` Implementation Plan
 
-**Branch:** `codex/semantic-proof-kernel-20261219`
-**Worktree:** `/Users/altunhasanli/telos-lang/.worktrees/semantic-proof-kernel`
-**Base Revision:** `bfd749693` (clean snapshot of `consolidation-candidate`)
+**Branch:** `candidate/foundational-consolidation-20261216` (integrated from `codex/semantic-proof-kernel-20261219` in `425009662` / `7bfcc44ab` / `274366fcd` / `4eeab6adc`)
+**Worktree:** `/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate`
+**Base Revision:** `23c48eff8` (S0 library compilation green across all 68 modules; `packages/telos` facade checks cleanly; remaining S0 gate is the 21+ runtime test suites)
 **Scope Authority:** Primary target is `packages/telos-semantic`, with full authority to fix compiler/host blockers (Rust `telos-semantic`, `telos-core`, `archon`, workspace tooling) in cleanly separated commits where needed to qualify and advance the self-hosted frontend.
 
 ---

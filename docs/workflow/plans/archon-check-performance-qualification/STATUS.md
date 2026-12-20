@@ -1,18 +1,16 @@
 # Status
 
 Date: 2026-12-08<br>
-State: **INTEGRATION STABILIZATION — ACQ-039 qualified; facade qualification blocked**<br>
+State: **ACQ-039 qualified; `packages/telos` facade check passes on V76 (`23c48eff8`); Q3 edited-source matrix and fresh V76 baseline open**<br>
 Primary lifecycle task: [opt.compile.qualification-baseline](../../tasks/open/opt.compile.qualification-baseline.md)
 
 ## Current gate
 
 **ACQ-039 is the checked-body acquisition stopping boundary.** Its provider-avoidance implementation and qualification evidence are approved. Persistent acquisition, receiving-generation authority, transport, economics, and production policy remain deferred to ACQ-040/042/041/043/044.
 
-Branch-wide stabilization remains open. The explicit Archon check for `packages/telos` fails during dependency resolution: the call from `PackageIndex.metrics` to `Iterate.fold` has no runtime recipe for the cursor's `Iter` conformance because the `Iter.chain` requirement has no matching evidence binding. The evidence does not yet establish whether semantic analysis must publish that binding or compiler recipe construction must derive it.
+The previously failing `packages/telos` Archon check (`PackageIndex.metrics` / `Iter.chain`) now passes on Semantic World V76 (`23c48eff8`; see `docs/workflow/integration/checkpoints/2026-12-20-promotion-readiness.md`). Remaining stabilization items before opening ACQ-040 are: (1) a fresh V76 observer-off release baseline and Q3 edited-source locality/reuse matrix, and (2) `packages/telos-semantic` runtime test suite qualification (Gate G0).
 
-The audit described `packages/telos` as a root Cargo workspace member. The live root `Cargo.toml` lists Rust crates explicitly and does not include `packages/*`, so Cargo workspace exclusion would not address this standalone Archon check.
-
-Before calling the branch stable, resolve the conformance-evidence owner, make the facade check pass, run the promoted parser and semantic package tests, and complete a final branch-level qualification. Do not begin ACQ-040 while this integration gate remains open.
+The audit described `packages/telos` as a root Cargo workspace member. The live root `Cargo.toml` lists Rust crates explicitly and does not include `packages/*`, so Cargo workspace exclusion would not address standalone Archon checks.
 
 ## Historical Q2/Q3 planning state (2026-12-07)
 

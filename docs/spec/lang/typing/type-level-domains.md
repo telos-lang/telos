@@ -11,7 +11,8 @@ arguments, canonical type/static terms, and the `Dynamic` boundary term.
 **Decisions:** [TDR-0095](../../../decisions/accepted/0095-domains-classify-static-entities-kinds-are-data-packs-are-values.md),
 [TDR-0096](../../../decisions/accepted/0096-types-are-lazily-reified-runtime-values.md),
 [TDR-0098](../../../decisions/accepted/0098-static-data-is-decided-per-value.md),
-[TDR-0101](../../../decisions/accepted/0101-classifiers-are-proper-types.md).
+[TDR-0101](../../../decisions/accepted/0101-classifiers-are-proper-types.md),
+amended by [TDR-0111](../../../decisions/accepted/0111-stable-tuples-single-ordered-product.md) (proper `Pack` retired; public ordered products and variadic value captures use `Tuple`/`Unit`, while internal kinded lanes remain private representations).
 
 Structural Pack/Product formation and remainder details are owned by
 [Structural Products](../product/recognized-products.md). Executable static computation is owned by
@@ -46,7 +47,7 @@ Int                   ⦂ Type                      (Type = TypeForm<Kind::Type>
 Type                  ⦂ Type
 Kind::Type            ⦂ Kind
 List                  ⦂ TypeForm<Arrow([Single Type], Type)>
-Pack(Int, String)     ⦂ PositionalPack<Type>
+(Int, String)         ⦂ (*: Type)                 // proper Tuple; historical Pack(...) retired per TDR-0111
 ```
 
 Every well-formed static entity has exactly one canonical classifier (DOM-CLASSIFY):

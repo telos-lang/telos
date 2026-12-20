@@ -1,10 +1,10 @@
 # Telos — serial implementation ledger
 
-**Last updated:** 2026-12-20 (A-final cleanup complete; promotion-readiness checkpoint recorded)
+**Last updated:** 2026-12-20 (Milestone 1 stabilization active on `23c48eff8`)
 
-**Recorded source/checkpoint baseline:** `31c632700` (+ promotion-readiness checkpoint)
+**Recorded source/checkpoint baseline:** `23c48eff8` (`artifacts/universe.telosc` committed at `a07617659`, SHA-256 `7aa447a78beeb8b8670858d0195d3acfd98726e0d42cf05e1dc0aa657d729cf2`)
 
-**Active owner:** Explicit user `main` promotion decision. All four A-final baseline test-fixture/golden-string groups (`k04_specialization_conformance`, `telos-lsp` selector fixtures and stale Universe URIs, `archon` v1 lockfile golden, and `attribute_physical_type_tests`) are fixed with test-only commits (`431f52b14`..`31c632700`). See [promotion-readiness checkpoint](docs/workflow/integration/checkpoints/2026-12-20-promotion-readiness.md) for passing gates, waivers, and the `artifacts/universe.telosc` in-place refresh note.
+**Active owner:** Branch stabilization & Milestone 1 closure (`candidate/foundational-consolidation-20261216`). All four A-final baseline test-fixture/golden-string groups (`431f52b14`..`31c632700`), `virtual_source_text` error surfacing (`22fcde633`), `examples/telos-typing` -> `packages/telos-typing` move (`bed59b61e`, `23c48eff8`), `packages/telos-semantic` data-variant indexing (`4eeab6adc`), and canonical V76 `artifacts/universe.telosc` refresh (`a07617659`) are committed. See [promotion-readiness checkpoint](docs/workflow/integration/checkpoints/2026-12-20-promotion-readiness.md) for recorded passing gates and waivers.
 
 This is the root-level entry point for every subsequent implementer. It records
 ownership, order, recovery pointers and exit gates, not a replacement for the
@@ -447,4 +447,4 @@ built Universe, checks artifact compatibility, source-denied execution,
 semantic/core/IDE regressions and measured performance. Main promotion is a
 separate explicit decision, never an automatic consequence of a focused pass.
 
-**Current stopping boundary: A-final cleanup is complete (`IMPLEMENTED` + `FOCUSED_TESTED`, not `RELEASE_COMPLETE`). All four baseline test-fixture/golden-string groups are closed and requalified on a fresh isolated Semantic World V76 Universe (11/11 strict source-denied matrix, `packages/telos-semantic` and `packages/telos` checking cleanly); awaiting explicit user decision on `main` promotion, waived workspace gates, and push.**
+**Current stopping boundary: Milestone 1 stabilization in progress at `23c48eff8` (`IMPLEMENTED` + `FOCUSED_TESTED`, not yet `RELEASE_COMPLETE`). V76 `artifacts/universe.telosc` (`7aa447a7...`) is committed; next gates are CI verification, Stable Tuples G8/Spec 43/P01–P13, `packages/telos-semantic` G0, TelosDoc A1–B2, V76 perf baseline, and IDE publication.**

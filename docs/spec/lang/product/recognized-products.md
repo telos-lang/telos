@@ -1,20 +1,21 @@
-# Recognized products: Tuple, Record, and Pack
+# Recognized products: Tuple and Record
 
-Status: **authoritative for Telos NEXT**, consolidated 2026-11-29.
+Status: **authoritative for Telos NEXT**, consolidated 2026-11-29; amended by [TDR-0111](../../../decisions/accepted/0111-stable-tuples-single-ordered-product.md) (2026-12-14).
 
 The primordial recognized products are source declarations owned by `universe`:
 
 ```telos
 intrinsic data Tuple<***Es>(***Es)
 intrinsic data Record<**Fs> { **Fs }
-intrinsic data Pack<***Es>(***Es)
 ```
+
+Proper `Pack` (`Pack<...>`, `Pack()`) is retired per TDR-0111; `Tuple` is the single public ordered product type, and private kinded variadic parameter lanes (`PositionalPack`, `LabeledPack`, `CompletePack`) remain internal type-level binder representations only.
 
 Recognition is by exact owner identity, never by matching name or shape.
 
 ## 1. Shared data laws
 
-`Tuple`, `Record`, and `Pack` obey the same complete-state, immutability,
+`Tuple` and `Record` obey the same complete-state, immutability,
 exactness, logical-slot, construction, and representation-freedom laws as other data
 products except where their recognized variadic forms necessarily specialize the
 surface grammar.
@@ -27,19 +28,18 @@ recognized product owner.
 
 ## 2. Topology
 
-`Tuple` and `Pack` are ordered products.
+`Tuple` is an ordered product with independent positional and labeled lanes.
 
 `Record` is an unordered product keyed by `FieldKey`.
 
-Tuple labels do not turn Tuple into an unordered product. Pack retains independent
-positional and labeled lanes according to the callable/pack specifications.
+Tuple labels do not turn Tuple into an unordered product. Proper `Pack` is retired per TDR-0111.
 
 ## 3. Recognized privileges
 
 Recognition may provide:
 
 - literal syntax;
-- open tuple/record/pack type forms;
+- open tuple/record type forms;
 - variadic structural application;
 - canonical compiler descriptor forms;
 - intrinsic type members.
@@ -48,8 +48,7 @@ These privileges do not alter data value laws.
 
 ## 4. Unit
 
-`Unit = Tuple<>` is the nullary singleton of the data model. `Pack<>` and
-`Record<>` remain distinct exact types.
+`Unit = Tuple<>` is the nullary singleton of the data model. `Record<>` remains a distinct exact type. Historical proper `Pack<>` is retired per TDR-0111.
 
 ## 5. Record identity and deterministic order
 
@@ -65,7 +64,7 @@ changing unordered coordinate identity.
 ## 6. Reified exactness
 
 A runtime value's exact recognized product application remains exact. Recognition
-does not collapse `Tuple`, `Record`, `Pack`, or nominal products into one
+does not collapse `Tuple`, `Record`, or nominal products into one
 structural identity.
 
 ## Normative invariants
@@ -74,7 +73,7 @@ structural identity.
 |---|---|
 | `RECOG-OWNER` | Recognition is by canonical owner identity. |
 | `RECOG-DATA` | Recognized products obey data value laws. |
-| `RECOG-TOPOLOGY` | Tuple/Pack are ordered; Record is unordered. |
+| `RECOG-TOPOLOGY` | Tuple is ordered; Record is unordered (proper Pack retired per TDR-0111). |
 | `RECOG-NO-AUTHORITY` | Recognition grants no structural-observation authority. |
 | `RECOG-UNIT` | Unit is the nullary Tuple singleton. |
 | `RECORD-KEY-IDENTITY` | Record identity is keyed, not insertion-position based. |
