@@ -1,0 +1,248 @@
+from testkit import Suite
+from telos_semantic.constraint.environment import (
+  ConstraintEnvironmentId,
+  declarationConstraintEnvironment(_, _, _),
+)
+from telos_semantic.types import (
+  AnonymousRecordRemainder,
+  RecordField,
+  RecordFieldPresence,
+  RecordRowFormation,
+  RecordRowTail,
+  SemanticFieldKey,
+  equivalentInEnvironment(_, _, _, _, _, _),
+  deriveEquivalentInEnvironment(_, _, _, _, _, _, _),
+)
+from telos_semantic import (
+  Analysis,
+  DeclarationId,
+  Relation,
+  RelationAuthority,
+  RelationDerivation,
+  RelationProofNode,
+  RelationProofPremise,
+  RelationProofPremiseRole,
+  RelationProofRule,
+  RelationProofStore,
+  SemanticConstraint,
+  SemanticConstraintAuthority,
+  SemanticConstraintEntry,
+  SemanticTypeId,
+  TypeParameterId,
+  TypeStore,
+  deriveSubtype(_, _, _, _, _),
+  equivalent(_, _, _, _),
+  isSubtype(_, _, _, _),
+)
+
+let suite = Suite("telos-semantic.record-relation")
+
+fn mustFormRow(
+  _ store: TypeStore,
+  _ fields: List<RecordField>,
+  _ tail: RecordRowTail,
+) -> SemanticTypeId {
+  match store.recordRow(fields, tail) {
+    RecordRowFormation::Formed(rowId) => store.record(rowId)
+    RecordRowFormation::Invalid(_) => {
+      throw Error("record row formation failed")
+    }
+  }
+}
+
+suite.case("enforces closed record exactness and optional presence") || {
+  let store = TypeStore()
+  let intType = store.nominal(DeclarationId(1), [])
+  let stringType = store.nominal(DeclarationId(2), [])
+  let anyType = store.any
+
+  let closedA = mustFormRow(
+    store,
+    [
+      RecordField(SemanticFieldKey::Symbol("a"), intType, RecordFieldPresence::Required),
+    ],
+    RecordRowTail::Closed,
+  )
+  let closedAAny = mustFormRow(
+    store,
+    [
+      RecordField(SemanticFieldKey::Symbol("a"), anyType, RecordFieldPresence::Required),
+    ],
+    RecordRowTail::Closed,
+  )
+  let closedExtra = mustFormRow(
+    store,
+    [
+      RecordField(SemanticFieldKey::Symbol("a"), intType, RecordFieldPresence::Required),
+      RecordField(SemanticFieldKey::Symbol("b"), stringType, RecordFieldPresence::Required),
+    ],
+    RecordRowTail::Closed,
+  )
+  let closedOptionalTarget = mustFormRow(
+    store,
+    [
+      RecordField(SemanticFieldKey::Symbol("a"), intType, RecordFieldPresence::Required),
+      RecordField(SemanticFieldKey::Symbol("b"), stringType, RecordFieldPresence::Optional),
+    ],
+    RecordRowTail::Closed,
+  )
+  let closedOptionalSource = mustFormRow(
+    store,
+    [
+      RecordField(SemanticFieldKey::Symbol("a"), intType, RecordFieldPresence::Optional),
+    ],
+    RecordRowTail::Closed,
+  )
+
+  match isSubtype(store, closedA, closedAAny, 128) {
+    Relation::Proven => {}
+    _ => { throw Error("covariant closed record match must be Proven") }
+  }
+
+  let proofs = RelationProofStore()
+  match deriveSubtype(store, proofs, closedA, closedAAny, 128) {
+    RelationDerivation::Proven(proof) => {
+      match proofs.get(proof) {
+        RelationProofNode(_, RelationProofRule::RecordCompatibility, premises) => {
+          if premises.size != 1 {
+            throw Error("expected 1 RecordField premise")
+          }
+          match premises.at(0) {
+            RelationProofPremise(RelationProofPremiseRole::RecordField(key), _) => {
+              if key != "a" { throw Error("expected field 'a' premise") }
+            }
+            _ => { throw Error("expected RecordField premise role") }
+          }
+        }
+        _ => { throw Error("expected RecordCompatibility proof rule") }
+      }
+    }
+    _ => { throw Error("expected RecordCompatibility derivation") }
+  }
+
+  match isSubtype(store, closedExtra, closedA, 128) {
+    Relation::Refuted => {}
+    _ => { throw Error("closed record must reject extra source field (no width subtyping)") }
+  }
+
+  match isSubtype(store, closedA, closedOptionalTarget, 128) {
+    Relation::Proven => {}
+    _ => { throw Error("closed record must satisfy absent optional target field") }
+  }
+
+  match isSubtype(store, closedOptionalSource, closedA, 128) {
+    Relation::Refuted => {}
+    _ => { throw Error("optional source field cannot satisfy required target field") }
+  }
+}
+
+suite.case("handles open anonymous and parameter record tails") || {
+  let store = TypeStore()
+  let intType = store.nominal(DeclarationId(1), [])
+  let anyType = store.any
+
+  let closedExtra = mustFormRow(
+    store,
+    [
+      RecordField(SemanticFieldKey::Symbol("a"), intType, RecordFieldPresence::Required),
+      RecordField(SemanticFieldKey::Symbol("b"), intType, RecordFieldPresence::Required),
+    ],
+    RecordRowTail::Closed,
+  )
+  let openAny = mustFormRow(
+    store,
+    [
+      RecordField(SemanticFieldKey::Symbol("a"), intType, RecordFieldPresence::Required),
+    ],
+    RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed(anyType, anyType)),
+  )
+  let paramTail1 = mustFormRow(
+    store,
+    [
+      RecordField(SemanticFieldKey::Symbol("a"), intType, RecordFieldPresence::Required),
+    ],
+    RecordRowTail::Parameter(TypeParameterId(1)),
+  )
+  let paramTail2 = mustFormRow(
+    store,
+    [
+      RecordField(SemanticFieldKey::Symbol("a"), intType, RecordFieldPresence::Required),
+    ],
+    RecordRowTail::Parameter(TypeParameterId(2)),
+  )
+
+  match isSubtype(store, closedExtra, openAny, 128) {
+    Relation::Proven => {}
+    _ => { throw Error("open anonymous tail must admit extra source fields") }
+  }
+
+  match isSubtype(store, paramTail1, paramTail2, 128) {
+    Relation::Blocked(_) => {}
+    _ => { throw Error("distinct parameter tails must Block") }
+  }
+}
+
+suite.case("proves transitive equivalence and isolates Dynamic") || {
+  let store = TypeStore()
+  let owner = DeclarationId(10)
+  let t = store.parameter(TypeParameterId(1))
+  let u = store.parameter(TypeParameterId(2))
+  let v = store.parameter(TypeParameterId(3))
+  let intType = store.nominal(DeclarationId(1), [])
+  let dynType = store.dynamic
+
+  let authority = SemanticConstraintAuthority([
+    SemanticConstraintEntry(owner, 0, Analysis::Ready(SemanticConstraint::Equivalent(t, u))),
+    SemanticConstraintEntry(owner, 1, Analysis::Ready(SemanticConstraint::Equivalent(u, v))),
+    SemanticConstraintEntry(owner, 2, Analysis::Ready(SemanticConstraint::Equivalent(u, t))),
+  ])
+  let env = declarationConstraintEnvironment(
+    ConstraintEnvironmentId(1),
+    owner,
+    authority,
+  )
+
+  match equivalentInEnvironment(store, RelationAuthority([]), env, t, v, 128) {
+    Relation::Proven => {}
+    _ => { throw Error("transitive equivalence T ≡ V must succeed") }
+  }
+
+  let proofs = RelationProofStore()
+  match deriveEquivalentInEnvironment(store, RelationAuthority([]), env, proofs, t, v, 128) {
+    RelationDerivation::Proven(proof) => {
+      match proofs.get(proof) {
+        RelationProofNode(_, RelationProofRule::EquivalentTransitivity, premises) => {
+          if premises.size != 2 {
+            throw Error("expected 2 premises for EquivalentTransitivity")
+          }
+        }
+        _ => { throw Error("expected EquivalentTransitivity rule") }
+      }
+    }
+    _ => { throw Error("expected EquivalentTransitivity derivation") }
+  }
+
+  match equivalentInEnvironment(store, RelationAuthority([]), env, t, intType, 128) {
+    Relation::Blocked(_) => {}
+    _ => { throw Error("cyclic equivalence miss T ≡ Int must terminate and Block") }
+  }
+
+  match equivalent(store, dynType, dynType, 128) {
+    Relation::Blocked(_) => {}
+    _ => { throw Error("Dynamic ≡ Dynamic must be isolated as Blocked") }
+  }
+
+  match equivalent(store, dynType, intType, 128) {
+    Relation::Blocked(_) => {}
+    _ => { throw Error("Dynamic ≡ Int must be isolated as Blocked") }
+  }
+
+  let tup1 = store.tuple([t, intType])
+  let tup2 = store.tuple([v, intType])
+  match equivalentInEnvironment(store, RelationAuthority([]), env, tup1, tup2, 128) {
+    Relation::Proven => {}
+    _ => { throw Error("structural tuple equivalence must use environment equivalence") }
+  }
+}
+
+export suite

@@ -40,7 +40,14 @@ export data RelationProofRule {
   CallableVariance
   NominalSupertype(_ declaration: DeclarationId)
   NominalVariance(_ declaration: DeclarationId)
+  RecordCompatibility
   CanonicalEquivalent
+  EquivalentSymmetry
+  EquivalentTransitivity
+  EquivalentTuple
+  EquivalentCallable
+  EquivalentNominal(_ declaration: DeclarationId)
+  EquivalentRecord
 }
 
 /// The semantic role played by one premise in a proof rule.
@@ -60,6 +67,11 @@ export data RelationProofPremiseRole {
   SubtypeSuffix
   NominalParent
   TypeArgument(_ ordinal: Int)
+  RecordField(_ key: String)
+  RecordTail
+  EquivalenceSource
+  EquivalencePrefix
+  EquivalenceSuffix
 }
 
 /// One typed edge in the immutable derivation DAG.

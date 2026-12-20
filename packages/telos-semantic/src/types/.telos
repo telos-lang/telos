@@ -50,10 +50,12 @@ from .derive import (
   isSubtypeInEnvironment(_, _, _, _, _, _),
   isSubtypeDecisionWithStore(_, _, _, _, _, _, _),
   equivalentWithAuthority(_, _, _, _, _),
+  equivalentInEnvironment(_, _, _, _, _, _),
   equivalent(_, _, _, _),
   deriveSubtypeWithAuthority(_, _, _, _, _, _),
   deriveSubtype(_, _, _, _, _),
   deriveEquivalentWithAuthority(_, _, _, _, _, _),
+  deriveEquivalentInEnvironment(_, _, _, _, _, _, _),
   deriveEquivalent(_, _, _, _, _),
 )
 from .store import TypeStoreMetrics, TypeStore
@@ -121,6 +123,7 @@ export (
   isSubtypeInEnvironment(_, _, _, _, _, _),
   isSubtypeDecisionWithStore(_, _, _, _, _, _, _),
   equivalentWithAuthority(_, _, _, _, _),
+  equivalentInEnvironment(_, _, _, _, _, _),
   equivalent(_, _, _, _),
   RelationProofId,
   RelationJudgment,
@@ -133,6 +136,7 @@ export (
   deriveSubtypeWithAuthority(_, _, _, _, _, _),
   deriveSubtype(_, _, _, _, _),
   deriveEquivalentWithAuthority(_, _, _, _, _, _),
+  deriveEquivalentInEnvironment(_, _, _, _, _, _, _),
   deriveEquivalent(_, _, _, _, _),
   TypeStoreMetrics,
   TypeStore,

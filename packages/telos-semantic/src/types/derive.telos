@@ -6,6 +6,7 @@
 //! are allocated.
 
 from ..frozen_list import FrozenList
+from ..ordering import compareStringBytes(_, _)
 from universe.iteration import Iterate
 
 from ..identity import DeclarationId, SemanticTypeId
@@ -21,6 +22,13 @@ from ..signature.constraint_semantic import SemanticConstraint
 from ..symbol import (
   TypeParameterMode,
   TypeParameterVariance,
+)
+from .row import (
+  AnonymousRecordRemainder,
+  RecordField,
+  RecordFieldPresence,
+  RecordRowTail,
+  SemanticFieldKey,
 )
 from .type import (
   CallableRest,
@@ -92,6 +100,12 @@ fn hasIndeterminateBoundary(_ store: TypeStore, _ typeId: SemanticTypeId) -> Boo
   }
 }
 
+fn fieldKeyName(_ key: SemanticFieldKey) -> String {
+  match key {
+    SemanticFieldKey::Symbol(name) => name
+  }
+}
+
 class RelationEngine {
   _store: TypeStore
   _authority: RelationAuthority
@@ -101,6 +115,8 @@ class RelationEngine {
   _proofs: RelationProofStore
   _active: List<ActiveRelation>
   _completed: List<CompletedRelation>
+  _activeEquiv: List<ActiveRelation>
+  _completedEquiv: List<CompletedRelation>
 
   init Self(
     _ store: TypeStore,
@@ -118,6 +134,8 @@ class RelationEngine {
     _proofs = proofs
     _active = List<ActiveRelation>()
     _completed = List<CompletedRelation>()
+    _activeEquiv = List<ActiveRelation>()
+    _completedEquiv = List<CompletedRelation>()
   }
 
   blocked(_ feature: String) -> EvaluatedRelation {
@@ -690,33 +708,18 @@ class RelationEngine {
 
           match parameter.variance {
             TypeParameterVariance::Invariant => {
-              if not _store.same(subArgument, supArgument) {
-                if hasIndeterminateBoundary(_store, subArgument) or
-                  hasIndeterminateBoundary(_store, supArgument) {
-                  if firstBlocked.isNone {
-                    firstBlocked = Some(
-                      RelationBlock::MissingAuthority(
-                        AuthorityRequirement::SemanticEquivalence,
-                      ),
-                    )
-                  }
-                } else {
-                  return EvaluatedRelation::Refuted
+              match self.equivalent(subArgument, supArgument) {
+                EvaluatedRelation::Proven(proof) => {
+                  self.appendPremise(
+                    premises,
+                    RelationProofPremiseRole::TypeArgument(ordinal),
+                    proof,
+                  )
                 }
-              } else {
-                match self.subtype(subArgument, supArgument) {
-                  EvaluatedRelation::Proven(proof) => {
-                    self.appendPremise(
-                      premises,
-                      RelationProofPremiseRole::TypeArgument(ordinal),
-                      proof,
-                    )
-                  }
-                  EvaluatedRelation::Refuted => return EvaluatedRelation::Refuted
-                  EvaluatedRelation::Blocked(reason) => {
-                    if firstBlocked.isNone {
-                      firstBlocked = Some(reason)
-                    }
+                EvaluatedRelation::Refuted => return EvaluatedRelation::Refuted
+                EvaluatedRelation::Blocked(reason) => {
+                  if firstBlocked.isNone {
+                    firstBlocked = Some(reason)
                   }
                 }
               }
@@ -771,6 +774,348 @@ class RelationEngine {
           )
         }
       }
+    }
+  }
+
+  keyDomainMembership(_ keyType: SemanticTypeId) -> EvaluatedRelation {
+    if _store.same(keyType, _store.any) {
+      return EvaluatedRelation::Proven(None)
+    }
+    if _store.same(keyType, _store.never) {
+      return EvaluatedRelation::Refuted
+    }
+    match _store.get(keyType) {
+      SemanticType::Dynamic | SemanticType::Error | SemanticType::Parameter(_) =>
+        self.blocked("open record-row key membership")
+      SemanticType::Union(members) => {
+        let mut firstBlocked: Option<RelationBlock> = None
+        for member in members {
+          match self.keyDomainMembership(member) {
+            EvaluatedRelation::Proven(p) => return EvaluatedRelation::Proven(p)
+            EvaluatedRelation::Refuted => {}
+            EvaluatedRelation::Blocked(reason) => {
+              if firstBlocked.isNone { firstBlocked = Some(reason) }
+            }
+          }
+        }
+        match firstBlocked {
+          Some(reason) => EvaluatedRelation::Blocked(reason)
+          None => EvaluatedRelation::Refuted
+        }
+      }
+      _ => self.blocked("symbolic record key-domain membership")
+    }
+  }
+
+  checkFixedFieldAgainstTail(
+    _ field: RecordField,
+    _ tail: RecordRowTail,
+    _ premises: List<RelationProofPremise>,
+  ) -> EvaluatedRelation {
+    match tail {
+      RecordRowTail::Closed => EvaluatedRelation::Refuted
+      RecordRowTail::Parameter(_) | RecordRowTail::Projection(_) =>
+        self.blocked("open record-row tail subtype")
+      RecordRowTail::Anonymous(remainder) => {
+        match remainder {
+          AnonymousRecordRemainder::Unconstrained(keyType) =>
+            self.keyDomainMembership(keyType)
+          AnonymousRecordRemainder::Typed(keyType, expectedType) => {
+            match self.keyDomainMembership(keyType) {
+              EvaluatedRelation::Proven(_) => {
+                match self.subtype(field.fieldType, expectedType) {
+                  EvaluatedRelation::Proven(proof) => {
+                    self.appendPremise(
+                      premises,
+                      RelationProofPremiseRole::RecordField(
+                        fieldKeyName(field.key),
+                      ),
+                      proof,
+                    )
+                    EvaluatedRelation::Proven(None)
+                  }
+                  other => other
+                }
+              }
+              other => other
+            }
+          }
+        }
+      }
+    }
+  }
+
+  checkAbsentOptionalField(
+    _ supField: RecordField,
+    _ subTail: RecordRowTail,
+    _ premises: List<RelationProofPremise>,
+  ) -> EvaluatedRelation {
+    match subTail {
+      RecordRowTail::Closed => EvaluatedRelation::Proven(None)
+      RecordRowTail::Parameter(_) | RecordRowTail::Projection(_) =>
+        self.blocked("open record-row tail subtype")
+      RecordRowTail::Anonymous(remainder) => {
+        match remainder {
+          AnonymousRecordRemainder::Unconstrained(keyType) => {
+            match self.keyDomainMembership(keyType) {
+              EvaluatedRelation::Refuted => EvaluatedRelation::Proven(None)
+              EvaluatedRelation::Proven(_) => EvaluatedRelation::Refuted
+              EvaluatedRelation::Blocked(reason) =>
+                EvaluatedRelation::Blocked(reason)
+            }
+          }
+          AnonymousRecordRemainder::Typed(keyType, valType) => {
+            match self.keyDomainMembership(keyType) {
+              EvaluatedRelation::Refuted => EvaluatedRelation::Proven(None)
+              EvaluatedRelation::Proven(_) => {
+                match self.subtype(valType, supField.fieldType) {
+                  EvaluatedRelation::Proven(proof) => {
+                    self.appendPremise(
+                      premises,
+                      RelationProofPremiseRole::RecordField(
+                        fieldKeyName(supField.key),
+                      ),
+                      proof,
+                    )
+                    EvaluatedRelation::Proven(None)
+                  }
+                  other => other
+                }
+              }
+              EvaluatedRelation::Blocked(reason) =>
+                EvaluatedRelation::Blocked(reason)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  checkRecordTailSubtype(
+    _ subTail: RecordRowTail,
+    _ supTail: RecordRowTail,
+    _ premises: List<RelationProofPremise>,
+  ) -> EvaluatedRelation {
+    match (subTail, supTail) {
+      (RecordRowTail::Closed, RecordRowTail::Closed) =>
+        EvaluatedRelation::Proven(None)
+      (_, RecordRowTail::Closed) => EvaluatedRelation::Refuted
+      (RecordRowTail::Closed, RecordRowTail::Anonymous(_)) =>
+        EvaluatedRelation::Proven(None)
+      (RecordRowTail::Anonymous(subRem), RecordRowTail::Anonymous(supRem)) => {
+        let mut subKey = _store.never
+        let mut supKey = _store.never
+        let mut firstBlocked: Option<RelationBlock> = None
+        match (subRem, supRem) {
+          (
+            AnonymousRecordRemainder::Unconstrained(sk),
+            AnonymousRecordRemainder::Unconstrained(tk),
+          ) => {
+            subKey = sk
+            supKey = tk
+          }
+          (
+            AnonymousRecordRemainder::Typed(sk, _),
+            AnonymousRecordRemainder::Unconstrained(tk),
+          ) => {
+            subKey = sk
+            supKey = tk
+          }
+          (
+            AnonymousRecordRemainder::Unconstrained(_),
+            AnonymousRecordRemainder::Typed(_, _),
+          ) => return EvaluatedRelation::Refuted
+          (
+            AnonymousRecordRemainder::Typed(sk, sv),
+            AnonymousRecordRemainder::Typed(tk, tv),
+          ) => {
+            subKey = sk
+            supKey = tk
+            match self.subtype(sv, tv) {
+              EvaluatedRelation::Proven(proof) => {
+                self.appendPremise(
+                  premises,
+                  RelationProofPremiseRole::RecordTail,
+                  proof,
+                )
+              }
+              EvaluatedRelation::Refuted => return EvaluatedRelation::Refuted
+              EvaluatedRelation::Blocked(reason) => {
+                if firstBlocked.isNone { firstBlocked = Some(reason) }
+              }
+            }
+          }
+        }
+        match self.subtype(subKey, supKey) {
+          EvaluatedRelation::Proven(_) => {}
+          EvaluatedRelation::Refuted => return EvaluatedRelation::Refuted
+          EvaluatedRelation::Blocked(reason) => {
+            if firstBlocked.isNone { firstBlocked = Some(reason) }
+          }
+        }
+        match firstBlocked {
+          Some(reason) => EvaluatedRelation::Blocked(reason)
+          None => EvaluatedRelation::Proven(None)
+        }
+      }
+      (RecordRowTail::Parameter(p1), RecordRowTail::Parameter(p2)) => {
+        if p1.raw == p2.raw {
+          EvaluatedRelation::Proven(None)
+        } else {
+          self.blocked("open record-row tail subtype")
+        }
+      }
+      (RecordRowTail::Projection(p1), RecordRowTail::Projection(p2)) => {
+        if _store.same(p1, p2) {
+          EvaluatedRelation::Proven(None)
+        } else {
+          self.blocked("open record-row tail subtype")
+        }
+      }
+      _ => self.blocked("open record-row tail subtype")
+    }
+  }
+
+  recordSubtype(
+    _ subId: SemanticTypeId,
+    _ supId: SemanticTypeId,
+  ) -> EvaluatedRelation {
+    let subRowId = match _store.get(subId) {
+      SemanticType::Record(rowId) => rowId
+      _ => return EvaluatedRelation::Refuted
+    }
+    let supRowId = match _store.get(supId) {
+      SemanticType::Record(rowId) => rowId
+      _ => return EvaluatedRelation::Refuted
+    }
+    let subRow = _store.getRow(subRowId)
+    let supRow = _store.getRow(supRowId)
+
+    let premises = List<RelationProofPremise>()
+    let mut firstBlocked: Option<RelationBlock> = None
+    let mut i = 0
+    let mut j = 0
+    let subLen = subRow.fields.size
+    let supLen = supRow.fields.size
+
+    while i < subLen or j < supLen {
+      if i < subLen and j < supLen {
+        let subField = subRow.fields.at(i)
+        let supField = supRow.fields.at(j)
+        let keyOrder = compareStringBytes(
+          fieldKeyName(subField.key),
+          fieldKeyName(supField.key),
+        )
+        if keyOrder === Ordering::Equal {
+          let presenceOk = match (subField.presence, supField.presence) {
+            (RecordFieldPresence::Optional, RecordFieldPresence::Required) =>
+              false
+            _ => true
+          }
+          if not presenceOk {
+            return EvaluatedRelation::Refuted
+          }
+          match self.subtype(subField.fieldType, supField.fieldType) {
+            EvaluatedRelation::Proven(proof) => {
+              self.appendPremise(
+                premises,
+                RelationProofPremiseRole::RecordField(
+                  fieldKeyName(subField.key),
+                ),
+                proof,
+              )
+            }
+            EvaluatedRelation::Refuted => return EvaluatedRelation::Refuted
+            EvaluatedRelation::Blocked(reason) => {
+              if firstBlocked.isNone { firstBlocked = Some(reason) }
+            }
+          }
+          i = i + 1
+          j = j + 1
+        } else if keyOrder === Ordering::Less {
+          match self.checkFixedFieldAgainstTail(
+            subField,
+            supRow.tail,
+            premises,
+          ) {
+            EvaluatedRelation::Proven(_) => {}
+            EvaluatedRelation::Refuted => return EvaluatedRelation::Refuted
+            EvaluatedRelation::Blocked(reason) => {
+              if firstBlocked.isNone { firstBlocked = Some(reason) }
+            }
+          }
+          i = i + 1
+        } else {
+          match supField.presence {
+            RecordFieldPresence::Required => return EvaluatedRelation::Refuted
+            RecordFieldPresence::Optional => {
+              match self.checkAbsentOptionalField(
+                supField,
+                subRow.tail,
+                premises,
+              ) {
+                EvaluatedRelation::Proven(_) => {}
+                EvaluatedRelation::Refuted => return EvaluatedRelation::Refuted
+                EvaluatedRelation::Blocked(reason) => {
+                  if firstBlocked.isNone { firstBlocked = Some(reason) }
+                }
+              }
+            }
+          }
+          j = j + 1
+        }
+      } else if i < subLen {
+        let subField = subRow.fields.at(i)
+        match self.checkFixedFieldAgainstTail(
+          subField,
+          supRow.tail,
+          premises,
+        ) {
+          EvaluatedRelation::Proven(_) => {}
+          EvaluatedRelation::Refuted => return EvaluatedRelation::Refuted
+          EvaluatedRelation::Blocked(reason) => {
+            if firstBlocked.isNone { firstBlocked = Some(reason) }
+          }
+        }
+        i = i + 1
+      } else {
+        let supField = supRow.fields.at(j)
+        match supField.presence {
+          RecordFieldPresence::Required => return EvaluatedRelation::Refuted
+          RecordFieldPresence::Optional => {
+            match self.checkAbsentOptionalField(
+              supField,
+              subRow.tail,
+              premises,
+            ) {
+              EvaluatedRelation::Proven(_) => {}
+              EvaluatedRelation::Refuted => return EvaluatedRelation::Refuted
+              EvaluatedRelation::Blocked(reason) => {
+                if firstBlocked.isNone { firstBlocked = Some(reason) }
+              }
+            }
+          }
+        }
+        j = j + 1
+      }
+    }
+
+    match self.checkRecordTailSubtype(subRow.tail, supRow.tail, premises) {
+      EvaluatedRelation::Proven(_) => {}
+      EvaluatedRelation::Refuted => return EvaluatedRelation::Refuted
+      EvaluatedRelation::Blocked(reason) => {
+        if firstBlocked.isNone { firstBlocked = Some(reason) }
+      }
+    }
+
+    match firstBlocked {
+      Some(reason) => EvaluatedRelation::Blocked(reason)
+      None => self.proven(
+        subId,
+        supId,
+        RelationProofRule::RecordCompatibility,
+        premises,
+      )
     }
   }
 
@@ -837,7 +1182,7 @@ class RelationEngine {
         )
 
       (SemanticType::Record(_), SemanticType::Record(_)) =>
-        return self.blocked("record-row subtype relation")
+        return self.recordSubtype(sub, sup)
 
       (SemanticType::Existential(_), _) |
       (_, SemanticType::Existential(_)) =>
@@ -889,49 +1234,405 @@ class RelationEngine {
     result
   }
 
-  equivalent(_ left: SemanticTypeId, _ right: SemanticTypeId) -> EvaluatedRelation {
-    if not _budget.consume {
-      return EvaluatedRelation::Blocked(RelationBlock::BudgetExhausted)
+  activeEquiv(_ left: SemanticTypeId, _ right: SemanticTypeId) -> Bool {
+    for relation in _activeEquiv {
+      if (_store.same(relation.lower, left) and _store.same(relation.upper, right)) or
+        (_store.same(relation.lower, right) and _store.same(relation.upper, left)) {
+        return true
+      }
+    }
+    false
+  }
+
+  completedEquiv(
+    _ left: SemanticTypeId,
+    _ right: SemanticTypeId,
+  ) -> Option<EvaluatedRelation> {
+    for entry in _completedEquiv {
+      if _store.same(entry.lower, left) and
+        _store.same(entry.upper, right) {
+        return Some(entry.result)
+      }
+    }
+    None
+  }
+
+  rememberEquiv(
+    _ left: SemanticTypeId,
+    _ right: SemanticTypeId,
+    _ result: EvaluatedRelation,
+  ) -> Unit {
+    match result {
+      EvaluatedRelation::Proven(_) | EvaluatedRelation::Refuted => {
+        _completedEquiv.append(CompletedRelation(left, right, result))
+      }
+      EvaluatedRelation::Blocked(_) => {}
+    }
+  }
+
+  provenEquiv(
+    _ left: SemanticTypeId,
+    _ right: SemanticTypeId,
+    _ rule: RelationProofRule,
+    _ premises: List<RelationProofPremise>,
+  ) -> EvaluatedRelation {
+    EvaluatedRelation::Proven(
+      self.emitProof(RelationJudgment::Equivalent(left, right), rule, premises),
+    )
+  }
+
+  equivalentFromAssumptions(
+    _ left: SemanticTypeId,
+    _ right: SemanticTypeId,
+  ) -> EvaluatedRelation {
+    let environment = match _environment {
+      Some(value) => value
+      None => { return EvaluatedRelation::Refuted }
     }
 
-    if _store.same(left, right) {
-      return EvaluatedRelation::Proven(
-        self.emitProof(
-          RelationJudgment::Equivalent(left, right),
-          RelationProofRule::CanonicalEquivalent,
+    match equivalentAssumption(environment, left, right) {
+      Some(assumption) => {
+        return self.provenEquiv(
+          left,
+          right,
+          RelationProofRule::Assumption(
+            assumption.declaration,
+            assumption.ordinal,
+          ),
           [],
-        ),
-      )
-    }
-
-    match _environment {
-      Some(environment) => {
-        match equivalentAssumption(environment, left, right) {
-          Some(assumption) => {
-            return EvaluatedRelation::Proven(
-              self.emitProof(
-                RelationJudgment::Equivalent(left, right),
-                RelationProofRule::Assumption(
-                  assumption.declaration,
-                  assumption.ordinal,
-                ),
-                [],
-              ),
-            )
-          }
-          None => {}
-        }
+        )
       }
       None => {}
     }
 
-    EvaluatedRelation::Blocked(
-      self.environmentIncompleteBlock.unwrapOr(
-        RelationBlock::MissingAuthority(
-          AuthorityRequirement::SemanticEquivalence,
-        ),
-      ),
-    )
+    let mut firstBlocked: Option<RelationBlock> = None
+    for assumption in environment.assumptions {
+      match assumption.proposition {
+        SemanticConstraint::Equivalent(assumedLeft, assumedRight) => {
+          let mut middle: Option<SemanticTypeId> = None
+          if _store.same(left, assumedLeft) {
+            middle = Some(assumedRight)
+          } else if _store.same(left, assumedRight) {
+            middle = Some(assumedLeft)
+          }
+          match middle {
+            Some(next) => {
+              match self.equivalent(next, right) {
+                EvaluatedRelation::Proven(suffixProof) => {
+                  let premises = List<RelationProofPremise>()
+                  let prefixProof = self.emitProof(
+                    RelationJudgment::Equivalent(left, next),
+                    RelationProofRule::Assumption(
+                      assumption.declaration,
+                      assumption.ordinal,
+                    ),
+                    [],
+                  )
+                  self.appendPremise(
+                    premises,
+                    RelationProofPremiseRole::EquivalencePrefix,
+                    prefixProof,
+                  )
+                  self.appendPremise(
+                    premises,
+                    RelationProofPremiseRole::EquivalenceSuffix,
+                    suffixProof,
+                  )
+                  return self.provenEquiv(
+                    left,
+                    right,
+                    RelationProofRule::EquivalentTransitivity,
+                    premises,
+                  )
+                }
+                EvaluatedRelation::Refuted => {}
+                EvaluatedRelation::Blocked(reason) => {
+                  if firstBlocked.isNone { firstBlocked = Some(reason) }
+                }
+              }
+            }
+            None => {}
+          }
+        }
+        _ => {}
+      }
+    }
+
+    match firstBlocked {
+      Some(reason) => EvaluatedRelation::Blocked(reason)
+      None => EvaluatedRelation::Refuted
+    }
+  }
+
+  equivalentByShape(
+    _ left: SemanticTypeId,
+    _ right: SemanticTypeId,
+  ) -> EvaluatedRelation {
+    match (_store.get(left), _store.get(right)) {
+      (SemanticType::Tuple(l), SemanticType::Tuple(r)) => {
+        if not (l.positionalRemainder === TupleRemainder::None) or
+          not (l.labeledRemainder === TupleRemainder::None) or
+          not (r.positionalRemainder === TupleRemainder::None) or
+          not (r.labeledRemainder === TupleRemainder::None) {
+          return self.blocked("open tuple equivalence")
+        }
+        if l.elements.size != r.elements.size {
+          return EvaluatedRelation::Refuted
+        }
+        let premises = List<RelationProofPremise>()
+        let mut firstBlocked: Option<RelationBlock> = None
+        let mut ordinal = 0
+        for le in l.elements, re in r.elements {
+          if le.label != re.label {
+            return EvaluatedRelation::Refuted
+          }
+          match self.equivalent(le.elementType, re.elementType) {
+            EvaluatedRelation::Proven(p) => {
+              self.appendPremise(
+                premises,
+                RelationProofPremiseRole::TupleElement(ordinal),
+                p,
+              )
+            }
+            EvaluatedRelation::Refuted => return EvaluatedRelation::Refuted
+            EvaluatedRelation::Blocked(reason) => {
+              if firstBlocked.isNone { firstBlocked = Some(reason) }
+            }
+          }
+          ordinal = ordinal + 1
+        }
+        match firstBlocked {
+          Some(reason) => EvaluatedRelation::Blocked(reason)
+          None => self.provenEquiv(
+            left,
+            right,
+            RelationProofRule::EquivalentTuple,
+            premises,
+          )
+        }
+      }
+
+      (SemanticType::Callable(l), SemanticType::Callable(r)) => {
+        if l.parameters.size != r.parameters.size {
+          return EvaluatedRelation::Refuted
+        }
+        let premises = List<RelationProofPremise>()
+        let mut firstBlocked: Option<RelationBlock> = None
+        let mut ordinal = 0
+        for lp in l.parameters, rp in r.parameters {
+          if not (lp.rest === CallableRest::None) or
+            not (rp.rest === CallableRest::None) {
+            return self.blocked("variadic callable equivalence")
+          }
+          if lp.label != rp.label {
+            return EvaluatedRelation::Refuted
+          }
+          match self.equivalent(lp.parameterType, rp.parameterType) {
+            EvaluatedRelation::Proven(p) => {
+              self.appendPremise(
+                premises,
+                RelationProofPremiseRole::CallableParameter(ordinal),
+                p,
+              )
+            }
+            EvaluatedRelation::Refuted => return EvaluatedRelation::Refuted
+            EvaluatedRelation::Blocked(reason) => {
+              if firstBlocked.isNone { firstBlocked = Some(reason) }
+            }
+          }
+          ordinal = ordinal + 1
+        }
+        match self.equivalent(l.resultType, r.resultType) {
+          EvaluatedRelation::Proven(p) => {
+            self.appendPremise(
+              premises,
+              RelationProofPremiseRole::CallableResult,
+              p,
+            )
+          }
+          EvaluatedRelation::Refuted => return EvaluatedRelation::Refuted
+          EvaluatedRelation::Blocked(reason) => {
+            if firstBlocked.isNone { firstBlocked = Some(reason) }
+          }
+        }
+        match firstBlocked {
+          Some(reason) => EvaluatedRelation::Blocked(reason)
+          None => self.provenEquiv(
+            left,
+            right,
+            RelationProofRule::EquivalentCallable,
+            premises,
+          )
+        }
+      }
+
+      (SemanticType::Nominal(ld, la), SemanticType::Nominal(rd, ra)) => {
+        if ld.raw != rd.raw or la.size != ra.size {
+          return EvaluatedRelation::Refuted
+        }
+        let premises = List<RelationProofPremise>()
+        let mut firstBlocked: Option<RelationBlock> = None
+        let mut ordinal = 0
+        for larg in la, rarg in ra {
+          match self.equivalent(larg, rarg) {
+            EvaluatedRelation::Proven(p) => {
+              self.appendPremise(
+                premises,
+                RelationProofPremiseRole::TypeArgument(ordinal),
+                p,
+              )
+            }
+            EvaluatedRelation::Refuted => return EvaluatedRelation::Refuted
+            EvaluatedRelation::Blocked(reason) => {
+              if firstBlocked.isNone { firstBlocked = Some(reason) }
+            }
+          }
+          ordinal = ordinal + 1
+        }
+        match firstBlocked {
+          Some(reason) => EvaluatedRelation::Blocked(reason)
+          None => self.provenEquiv(
+            left,
+            right,
+            RelationProofRule::EquivalentNominal(ld),
+            premises,
+          )
+        }
+      }
+
+      (SemanticType::Record(lrId), SemanticType::Record(rrId)) => {
+        let lr = _store.getRow(lrId)
+        let rr = _store.getRow(rrId)
+        if lr.fields.size != rr.fields.size {
+          return EvaluatedRelation::Refuted
+        }
+        let premises = List<RelationProofPremise>()
+        let mut firstBlocked: Option<RelationBlock> = None
+        for lf in lr.fields, rf in rr.fields {
+          if fieldKeyName(lf.key) != fieldKeyName(rf.key) {
+            return EvaluatedRelation::Refuted
+          }
+          let presenceMatch = match (lf.presence, rf.presence) {
+            (RecordFieldPresence::Required, RecordFieldPresence::Required) |
+            (RecordFieldPresence::Optional, RecordFieldPresence::Optional) =>
+              true
+            _ => false
+          }
+          if not presenceMatch {
+            return EvaluatedRelation::Refuted
+          }
+          match self.equivalent(lf.fieldType, rf.fieldType) {
+            EvaluatedRelation::Proven(p) => {
+              self.appendPremise(
+                premises,
+                RelationProofPremiseRole::RecordField(fieldKeyName(lf.key)),
+                p,
+              )
+            }
+            EvaluatedRelation::Refuted => return EvaluatedRelation::Refuted
+            EvaluatedRelation::Blocked(reason) => {
+              if firstBlocked.isNone { firstBlocked = Some(reason) }
+            }
+          }
+        }
+        let tailOk = match (lr.tail, rr.tail) {
+          (RecordRowTail::Closed, RecordRowTail::Closed) => true
+          (RecordRowTail::Parameter(p1), RecordRowTail::Parameter(p2)) =>
+            p1.raw == p2.raw
+          (RecordRowTail::Projection(p1), RecordRowTail::Projection(p2)) =>
+            _store.same(p1, p2)
+          _ => false
+        }
+        if not tailOk {
+          return self.blocked("open record equivalence")
+        }
+        match firstBlocked {
+          Some(reason) => EvaluatedRelation::Blocked(reason)
+          None => self.provenEquiv(
+            left,
+            right,
+            RelationProofRule::EquivalentRecord,
+            premises,
+          )
+        }
+      }
+
+      (SemanticType::Parameter(_), _) |
+      (_, SemanticType::Parameter(_)) |
+      (SemanticType::Existential(_), _) |
+      (_, SemanticType::Existential(_)) =>
+        EvaluatedRelation::Blocked(
+          self.environmentIncompleteBlock.unwrapOr(
+            RelationBlock::MissingAuthority(
+              AuthorityRequirement::SemanticEquivalence,
+            ),
+          ),
+        )
+
+      _ => EvaluatedRelation::Refuted
+    }
+  }
+
+  equivalent(_ left: SemanticTypeId, _ right: SemanticTypeId) -> EvaluatedRelation {
+    if self.activeEquiv(left, right) {
+      return EvaluatedRelation::Blocked(RelationBlock::DependencyCycle)
+    }
+    match self.completedEquiv(left, right) {
+      Some(result) => return result
+      None => {}
+    }
+    if not _budget.consume {
+      return EvaluatedRelation::Blocked(RelationBlock::BudgetExhausted)
+    }
+
+    if hasIndeterminateBoundary(_store, left) or
+      hasIndeterminateBoundary(_store, right) {
+      // Dynamic and Error are isolated before canonical identity; Parameter
+      // may still participate in explicit assumption closure.
+      match (_store.get(left), _store.get(right)) {
+        (SemanticType::Dynamic, _) |
+        (_, SemanticType::Dynamic) |
+        (SemanticType::Error, _) |
+        (_, SemanticType::Error) => {
+          return self.blocked("indeterminate equivalence boundary")
+        }
+        _ => {}
+      }
+    }
+
+    if _store.same(left, right) {
+      return self.provenEquiv(
+        left,
+        right,
+        RelationProofRule::CanonicalEquivalent,
+        [],
+      )
+    }
+
+    _activeEquiv.append(ActiveRelation(left, right))
+    let assumed = self.equivalentFromAssumptions(left, right)
+    let mut result: EvaluatedRelation = EvaluatedRelation::Refuted
+    match assumed {
+      EvaluatedRelation::Proven(_) => { result = assumed }
+      _ => {
+        let structural = self.equivalentByShape(left, right)
+        match (assumed, structural) {
+          (EvaluatedRelation::Blocked(_), EvaluatedRelation::Proven(_)) => {
+            result = structural
+          }
+          (EvaluatedRelation::Blocked(reason), EvaluatedRelation::Refuted) => {
+            result = EvaluatedRelation::Blocked(reason)
+          }
+          (EvaluatedRelation::Blocked(reason), EvaluatedRelation::Blocked(_)) => {
+            result = EvaluatedRelation::Blocked(reason)
+          }
+          (_, other) => { result = other }
+        }
+      }
+    }
+    self.rememberEquiv(left, right, result)
+    _activeEquiv.remove(at: _activeEquiv.size - 1).unwrap
+    result
   }
 }
 
