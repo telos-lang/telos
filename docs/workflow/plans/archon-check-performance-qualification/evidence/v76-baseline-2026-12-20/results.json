@@ -1,0 +1,424 @@
+{
+  "timestamp_utc": "2026-12-20T14:38:19.279149+00:00",
+  "source_ref": "working-tree package snapshot",
+  "source_commit": "99051514aa7c05eb99be22fe7aef501583ffa049",
+  "developer_worktree_dirty": true,
+  "developer_worktree_status": [
+    "?? docs/workflow/plans/archon-check-performance-qualification/evidence/v76-baseline-2026-12-20/"
+  ],
+  "sandbox_packages": [
+    "packages/cli",
+    "packages/measure",
+    "packages/semver",
+    "packages/telos",
+    "packages/telos-parser",
+    "packages/telos-semantic",
+    "packages/testkit"
+  ],
+  "archon_binary": "/Users/altunhasanli/telos-lang/.build/target/release/archon",
+  "archon_sha256": "758da3dbed0beecc3a98d6b3201a61f0eacbabbbdc9f8d803eed9975a6954d6d",
+  "universe_sha256": "11c990c7e2540f454ddb99cd65fa00b74594959fa423f49037f5ceb1e15f5020",
+  "host": "Darwin 25.5.0 arm64",
+  "rustc": "rustc 1.99.0-nightly (af3d95584 2026-07-09)",
+  "cold_runs": 1,
+  "warm_runs": 3,
+  "perf_reports": false,
+  "perf_level": null,
+  "packages": [
+    {
+      "name": "cli",
+      "manifest": "packages/cli/Archon.toml",
+      "target_dir": "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/targets/cli",
+      "cold_state_removed": [
+        [
+          "packages/measure/.telos",
+          "packages/telos-parser/.telos",
+          "packages/telos-semantic/.telos",
+          "packages/testkit/.telos"
+        ]
+      ],
+      "cold_samples": [
+        {
+          "index": 1,
+          "elapsed_ms": 1973.2785829983186,
+          "returncode": 0,
+          "command": [
+            "/Users/altunhasanli/telos-lang/.build/target/release/archon",
+            "check",
+            "--toolchain",
+            "/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate",
+            "--manifest-path",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/sandbox/packages/cli/Archon.toml",
+            "--target-dir",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/targets/cli",
+            "--offline",
+            "--plain"
+          ]
+        }
+      ],
+      "warm_samples": [
+        {
+          "index": 1,
+          "elapsed_ms": 1776.2472500035074,
+          "returncode": 0,
+          "command": [
+            "/Users/altunhasanli/telos-lang/.build/target/release/archon",
+            "check",
+            "--toolchain",
+            "/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate",
+            "--manifest-path",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/sandbox/packages/cli/Archon.toml",
+            "--target-dir",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/targets/cli",
+            "--offline",
+            "--plain"
+          ]
+        },
+        {
+          "index": 2,
+          "elapsed_ms": 1755.464750007377,
+          "returncode": 0,
+          "command": [
+            "/Users/altunhasanli/telos-lang/.build/target/release/archon",
+            "check",
+            "--toolchain",
+            "/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate",
+            "--manifest-path",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/sandbox/packages/cli/Archon.toml",
+            "--target-dir",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/targets/cli",
+            "--offline",
+            "--plain"
+          ]
+        },
+        {
+          "index": 3,
+          "elapsed_ms": 1734.0905839955667,
+          "returncode": 0,
+          "command": [
+            "/Users/altunhasanli/telos-lang/.build/target/release/archon",
+            "check",
+            "--toolchain",
+            "/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate",
+            "--manifest-path",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/sandbox/packages/cli/Archon.toml",
+            "--target-dir",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/targets/cli",
+            "--offline",
+            "--plain"
+          ]
+        }
+      ],
+      "cold_summary": {
+        "successful": 1,
+        "failed": 0,
+        "median_ms": 1973.2785829983186,
+        "mad_ms": 0.0,
+        "min_ms": 1973.2785829983186,
+        "max_ms": 1973.2785829983186
+      },
+      "warm_summary": {
+        "successful": 3,
+        "failed": 0,
+        "median_ms": 1755.464750007377,
+        "mad_ms": 20.782499996130355,
+        "min_ms": 1734.0905839955667,
+        "max_ms": 1776.2472500035074
+      }
+    },
+    {
+      "name": "measure",
+      "manifest": "packages/measure/Archon.toml",
+      "target_dir": "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/targets/measure",
+      "cold_state_removed": [
+        [
+          "packages/cli/.telos"
+        ]
+      ],
+      "cold_samples": [
+        {
+          "index": 1,
+          "elapsed_ms": 1662.22287499113,
+          "returncode": 0,
+          "command": [
+            "/Users/altunhasanli/telos-lang/.build/target/release/archon",
+            "check",
+            "--toolchain",
+            "/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate",
+            "--manifest-path",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/sandbox/packages/measure/Archon.toml",
+            "--target-dir",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/targets/measure",
+            "--offline",
+            "--plain"
+          ]
+        }
+      ],
+      "warm_samples": [
+        {
+          "index": 1,
+          "elapsed_ms": 1592.3942499939585,
+          "returncode": 0,
+          "command": [
+            "/Users/altunhasanli/telos-lang/.build/target/release/archon",
+            "check",
+            "--toolchain",
+            "/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate",
+            "--manifest-path",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/sandbox/packages/measure/Archon.toml",
+            "--target-dir",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/targets/measure",
+            "--offline",
+            "--plain"
+          ]
+        },
+        {
+          "index": 2,
+          "elapsed_ms": 1599.0851249953266,
+          "returncode": 0,
+          "command": [
+            "/Users/altunhasanli/telos-lang/.build/target/release/archon",
+            "check",
+            "--toolchain",
+            "/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate",
+            "--manifest-path",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/sandbox/packages/measure/Archon.toml",
+            "--target-dir",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/targets/measure",
+            "--offline",
+            "--plain"
+          ]
+        },
+        {
+          "index": 3,
+          "elapsed_ms": 1651.5104999998584,
+          "returncode": 0,
+          "command": [
+            "/Users/altunhasanli/telos-lang/.build/target/release/archon",
+            "check",
+            "--toolchain",
+            "/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate",
+            "--manifest-path",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/sandbox/packages/measure/Archon.toml",
+            "--target-dir",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/targets/measure",
+            "--offline",
+            "--plain"
+          ]
+        }
+      ],
+      "cold_summary": {
+        "successful": 1,
+        "failed": 0,
+        "median_ms": 1662.22287499113,
+        "mad_ms": 0.0,
+        "min_ms": 1662.22287499113,
+        "max_ms": 1662.22287499113
+      },
+      "warm_summary": {
+        "successful": 3,
+        "failed": 0,
+        "median_ms": 1599.0851249953266,
+        "mad_ms": 6.690875001368113,
+        "min_ms": 1592.3942499939585,
+        "max_ms": 1651.5104999998584
+      }
+    },
+    {
+      "name": "semver",
+      "manifest": "packages/semver/Archon.toml",
+      "target_dir": "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/targets/semver",
+      "cold_state_removed": [
+        [
+          "packages/measure/.telos"
+        ]
+      ],
+      "cold_samples": [
+        {
+          "index": 1,
+          "elapsed_ms": 1306.0205829970073,
+          "returncode": 0,
+          "command": [
+            "/Users/altunhasanli/telos-lang/.build/target/release/archon",
+            "check",
+            "--toolchain",
+            "/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate",
+            "--manifest-path",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/sandbox/packages/semver/Archon.toml",
+            "--target-dir",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/targets/semver",
+            "--offline",
+            "--plain"
+          ]
+        }
+      ],
+      "warm_samples": [
+        {
+          "index": 1,
+          "elapsed_ms": 1237.6423749956302,
+          "returncode": 0,
+          "command": [
+            "/Users/altunhasanli/telos-lang/.build/target/release/archon",
+            "check",
+            "--toolchain",
+            "/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate",
+            "--manifest-path",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/sandbox/packages/semver/Archon.toml",
+            "--target-dir",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/targets/semver",
+            "--offline",
+            "--plain"
+          ]
+        },
+        {
+          "index": 2,
+          "elapsed_ms": 1271.7472090007504,
+          "returncode": 0,
+          "command": [
+            "/Users/altunhasanli/telos-lang/.build/target/release/archon",
+            "check",
+            "--toolchain",
+            "/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate",
+            "--manifest-path",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/sandbox/packages/semver/Archon.toml",
+            "--target-dir",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/targets/semver",
+            "--offline",
+            "--plain"
+          ]
+        },
+        {
+          "index": 3,
+          "elapsed_ms": 1270.0971670128638,
+          "returncode": 0,
+          "command": [
+            "/Users/altunhasanli/telos-lang/.build/target/release/archon",
+            "check",
+            "--toolchain",
+            "/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate",
+            "--manifest-path",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/sandbox/packages/semver/Archon.toml",
+            "--target-dir",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/targets/semver",
+            "--offline",
+            "--plain"
+          ]
+        }
+      ],
+      "cold_summary": {
+        "successful": 1,
+        "failed": 0,
+        "median_ms": 1306.0205829970073,
+        "mad_ms": 0.0,
+        "min_ms": 1306.0205829970073,
+        "max_ms": 1306.0205829970073
+      },
+      "warm_summary": {
+        "successful": 3,
+        "failed": 0,
+        "median_ms": 1270.0971670128638,
+        "mad_ms": 1.6500419878866524,
+        "min_ms": 1237.6423749956302,
+        "max_ms": 1271.7472090007504
+      }
+    },
+    {
+      "name": "telos",
+      "manifest": "packages/telos/Archon.toml",
+      "target_dir": "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/targets/telos",
+      "cold_state_removed": [
+        [
+          "packages/semver/.telos"
+        ]
+      ],
+      "cold_samples": [
+        {
+          "index": 1,
+          "elapsed_ms": 16456.185750008444,
+          "returncode": 0,
+          "command": [
+            "/Users/altunhasanli/telos-lang/.build/target/release/archon",
+            "check",
+            "--toolchain",
+            "/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate",
+            "--manifest-path",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/sandbox/packages/telos/Archon.toml",
+            "--target-dir",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/targets/telos",
+            "--offline",
+            "--plain"
+          ]
+        }
+      ],
+      "warm_samples": [
+        {
+          "index": 1,
+          "elapsed_ms": 3528.039541997714,
+          "returncode": 0,
+          "command": [
+            "/Users/altunhasanli/telos-lang/.build/target/release/archon",
+            "check",
+            "--toolchain",
+            "/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate",
+            "--manifest-path",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/sandbox/packages/telos/Archon.toml",
+            "--target-dir",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/targets/telos",
+            "--offline",
+            "--plain"
+          ]
+        },
+        {
+          "index": 2,
+          "elapsed_ms": 3447.332665993599,
+          "returncode": 0,
+          "command": [
+            "/Users/altunhasanli/telos-lang/.build/target/release/archon",
+            "check",
+            "--toolchain",
+            "/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate",
+            "--manifest-path",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/sandbox/packages/telos/Archon.toml",
+            "--target-dir",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/targets/telos",
+            "--offline",
+            "--plain"
+          ]
+        },
+        {
+          "index": 3,
+          "elapsed_ms": 3408.952625002712,
+          "returncode": 0,
+          "command": [
+            "/Users/altunhasanli/telos-lang/.build/target/release/archon",
+            "check",
+            "--toolchain",
+            "/Users/altunhasanli/telos-lang/.worktrees/consolidation-candidate",
+            "--manifest-path",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/sandbox/packages/telos/Archon.toml",
+            "--target-dir",
+            "/var/folders/jf/p7qvhf1s29b2fdxg3hl8l7z00000gn/T/archon-check-bench-oqoiyfno/targets/telos",
+            "--offline",
+            "--plain"
+          ]
+        }
+      ],
+      "cold_summary": {
+        "successful": 1,
+        "failed": 0,
+        "median_ms": 16456.185750008444,
+        "mad_ms": 0.0,
+        "min_ms": 16456.185750008444,
+        "max_ms": 16456.185750008444
+      },
+      "warm_summary": {
+        "successful": 3,
+        "failed": 0,
+        "median_ms": 3447.332665993599,
+        "mad_ms": 38.38004099088721,
+        "min_ms": 3408.952625002712,
+        "max_ms": 3528.039541997714
+      }
+    }
+  ]
+}
