@@ -4375,10 +4375,11 @@ impl ProgramCompiler {
          -> Result<Box<[(u16, crate::typing::RuntimeConformanceSlotRecipe)]>, ProgramCompileError> {
             let default_evidence = super::semantic_lowering::trait_default_body_evidence_layout(callable, &analyzed.semantic)
                 .map_err(|error| ProgramCompileError::GenericEvidenceLayout(error.to_string()))?;
-            let evidence_prefix = u16::try_from(default_evidence.len()).map_err(|_| {
+            let evidence_prefix_usize = super::semantic_lowering::evidence_prefix_with_header_suffix(&default_evidence, &analyzed.semantic)
+                .map_err(|error| ProgramCompileError::GenericEvidenceLayout(error.to_string()))?;
+            let evidence_prefix = u16::try_from(evidence_prefix_usize).map_err(|_| {
                 ProgramCompileError::GenericEvidenceLayout(format!(
-                    "trait-default evidence layout exceeds executable slot capacity: {}",
-                    default_evidence.len()
+                    "trait-default evidence layout exceeds executable slot capacity: {evidence_prefix_usize}"
                 ))
             })?;
             let default_trait_declaration = callable.owner.try_declaration().unwrap_or(trait_declaration);
@@ -4504,6 +4505,25 @@ impl ProgramCompiler {
                         caller_callable,
                         &analyzed.semantic,
                     )?);
+                }
+                let mut header_store = (*analyzed.semantic.store).clone();
+                if let Ok(header_layout) = default_evidence.plan_header_witness_layout(
+                    &mut header_store,
+                    &analyzed.semantic.trait_surfaces,
+                    &mut telos_semantic::types::outcome::QueryBudget::default(),
+                    &telos_semantic::types::outcome::CancellationToken::new(),
+                ) {
+                    for (coordinate, header_slot) in header_layout.slots() {
+                        let key = telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(
+                            coordinate.header.instantiated.clone(),
+                            coordinate.requirement.clone(),
+                        );
+                        if let Some(direct_slot) = default_evidence.slot_for(&key)
+                            && let Some((_, recipe)) = nested_slots.iter().find(|(s, _)| *s == direct_slot).cloned()
+                        {
+                            nested_slots.push((*header_slot, recipe));
+                        }
+                    }
                 }
             }
 

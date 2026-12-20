@@ -4688,7 +4688,11 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
                     let Some(raw_slot) = trait_default_surface_slot(callable_id, requirement, &requirement_slots, snapshot) else {
                         return Err(ProjectionError::MissingTraitRequirementSlot(requirement.clone()));
                     };
-                    let requirement_slot = (generic_evidence.len() as u16) + raw_slot;
+                    let prefix = evidence_prefix_with_header_suffix(&generic_evidence, snapshot)?;
+                    let requirement_slot = u16::try_from(prefix)
+                        .ok()
+                        .and_then(|prefix| prefix.checked_add(raw_slot))
+                        .ok_or(ProjectionError::SlotOverflow(prefix + usize::from(raw_slot)))?;
                     let call_site = CallEnvironmentSite::for_expression(expression);
                     let call_environment_recipe = runtime_call_environment_recipes.get(&call_site).cloned();
                     let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::TraitRequirementInvoke);
@@ -7345,7 +7349,8 @@ fn project_existential_evidence_for_subject(
                 let nested_slots = match selection {
                     telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable } => {
                         let layout = trait_default_body_evidence_layout(callable, snapshot)?;
-                        let callee_generic_evidence_len = layout.len() as u16;
+                        let callee_generic_evidence_len = u16::try_from(evidence_prefix_with_header_suffix(&layout, snapshot)?)
+                            .map_err(|_| ProjectionError::SlotOverflow(layout.len()))?;
                         let self_term = telos_semantic::types::parameter::TypeTerm::SelfType(telos_semantic::types::parameter::SelfTypeTerm {
                             owner: view_trait_ref.declaration.clone(),
                             side: telos_semantic::identity::DispatchSide::Instance,
@@ -8181,7 +8186,11 @@ fn project_for_iteration_requirement(
                 .get(requirement)
                 .copied()
                 .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(requirement.clone()))?;
-            let requirement_slot = (generic_evidence.len() as u16) + raw_slot;
+            let prefix = evidence_prefix_with_header_suffix(generic_evidence, snapshot)?;
+            let requirement_slot = u16::try_from(prefix)
+                .ok()
+                .and_then(|prefix| prefix.checked_add(raw_slot))
+                .ok_or(ProjectionError::SlotOverflow(prefix + usize::from(raw_slot)))?;
             Ok(ForIterationRequirementSpec::Requirement(TraitRequirementInvocationSpec {
                 requirement: requirement.clone(),
                 requirement_slot,
@@ -8234,7 +8243,8 @@ fn project_for_iteration_requirement(
                 let callee_generic_evidence_len = match &selection.selection {
                     telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable } => {
                         let layout = trait_default_body_evidence_layout(callable, snapshot)?;
-                        u16::try_from(layout.len()).map_err(|_| ProjectionError::SlotOverflow(layout.len()))?
+                        let prefix = evidence_prefix_with_header_suffix(&layout, snapshot)?;
+                        u16::try_from(prefix).map_err(|_| ProjectionError::SlotOverflow(prefix))?
                     }
                     _ => 0,
                 };
@@ -8293,7 +8303,8 @@ fn project_for_iteration_requirement(
                 let callee_generic_evidence_len = match &selection.selection {
                     telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable } => {
                         let layout = trait_default_body_evidence_layout(callable, snapshot)?;
-                        u16::try_from(layout.len()).map_err(|_| ProjectionError::SlotOverflow(layout.len()))?
+                        let prefix = evidence_prefix_with_header_suffix(&layout, snapshot)?;
+                        u16::try_from(prefix).map_err(|_| ProjectionError::SlotOverflow(prefix))?
                     }
                     _ => 0,
                 };
@@ -10921,10 +10932,11 @@ pub(crate) fn project_trait_requirement_invocation_for_site(
             let Some(raw_slot) = trait_default_surface_slot(callable_id, requirement, requirement_slots, snapshot) else {
                 return Err(ProjectionError::MissingTraitRequirementSlot(requirement.clone()));
             };
-            let requirement_slot = u16::try_from(generic_evidence.len())
+            let prefix = evidence_prefix_with_header_suffix(generic_evidence, snapshot)?;
+            let requirement_slot = u16::try_from(prefix)
                 .ok()
                 .and_then(|prefix| prefix.checked_add(raw_slot))
-                .ok_or(ProjectionError::SlotOverflow(generic_evidence.len() + usize::from(raw_slot)))?;
+                .ok_or(ProjectionError::SlotOverflow(prefix + usize::from(raw_slot)))?;
             Ok(Some(TraitRequirementInvocationSpec {
                 requirement: requirement.clone(),
                 requirement_slot,
@@ -11825,6 +11837,32 @@ pub(crate) fn trait_default_body_evidence_layout(
         .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))
 }
 
+/// Total executable evidence prefix before a trait default body's own
+/// requirement witness slots:
+/// - `[0 .. direct_len]`: direct conformance evidence slots (`evidence.len()`)
+/// - `[direct_len .. direct_len + header_suffix_len]`: header witness suffix
+///   slots planned by `plan_header_witness_layout`
+/// - `[prefix .. prefix + surface.members.len()]`: the trait default's own
+///   requirement witness slots.
+pub(crate) fn evidence_prefix_with_header_suffix(
+    evidence: &telos_semantic::generic_evidence::GenericEvidenceEnvironment,
+    snapshot: &SemanticSnapshot,
+) -> Result<usize, ProjectionError> {
+    let mut store = (*snapshot.store).clone();
+    let header_layout = evidence
+        .plan_header_witness_layout(
+            &mut store,
+            &snapshot.trait_surfaces,
+            &mut telos_semantic::types::outcome::QueryBudget::default(),
+            &telos_semantic::types::outcome::CancellationToken::new(),
+        )
+        .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("header witness layout: {error:?}")))?;
+    header_layout
+        .direct_len()
+        .checked_add(header_layout.slots().len())
+        .ok_or(ProjectionError::SlotOverflow(usize::MAX))
+}
+
 /// Canonical selected trait call layout, also used to recertify portable
 /// pattern acquisitions. An unspecialized acquisition has no method-local
 /// call environment; forwarded owner antecedents do not change this layout.
@@ -11852,7 +11890,8 @@ pub(crate) fn project_trait_invocation_requirement_layout(
         u16::try_from(len).map_err(|_| ProjectionError::SlotOverflow(len))?
     } else if let telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable } = &selection.selection {
         let layout = trait_default_body_evidence_layout(callable, snapshot)?;
-        u16::try_from(layout.len()).map_err(|_| ProjectionError::SlotOverflow(layout.len()))?
+        let prefix = evidence_prefix_with_header_suffix(&layout, snapshot)?;
+        u16::try_from(prefix).map_err(|_| ProjectionError::SlotOverflow(prefix))?
     } else {
         snapshot
             .trait_headers
@@ -11951,7 +11990,8 @@ fn project_trait_invocation_spec(
     let callee_generic_evidence_len = match &selection.selection {
         telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable } => {
             let layout = trait_default_body_evidence_layout(callable, snapshot)?;
-            u16::try_from(layout.len()).map_err(|_| ProjectionError::SlotOverflow(layout.len()))?
+            let prefix = evidence_prefix_with_header_suffix(&layout, snapshot)?;
+            u16::try_from(prefix).map_err(|_| ProjectionError::SlotOverflow(prefix))?
         }
         _ => 0,
     };

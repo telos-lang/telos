@@ -1059,6 +1059,7 @@ fn resolve_runtime_conformance_environment_impl(
 
     let mut overlay = vm.runtime_typing_context.overlay.type_transaction();
 
+    #[derive(Clone)]
     enum SlotNode {
         Ready(RuntimeConformanceSlot),
         Materialize {
@@ -1141,7 +1142,9 @@ fn resolve_runtime_conformance_environment_impl(
         if populate_trait_default_nested && matches!(selection, telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { .. }) {
             let default_evidence = crate::modules::semantic_lowering::trait_default_body_evidence_layout(&callable, snapshot)
                 .map_err(|error| RuntimeError::Internal(format!("{context_label}: trait-default evidence layout failed: {error}")))?;
-            let evidence_prefix = u16::try_from(default_evidence.len())
+            let evidence_prefix = crate::modules::semantic_lowering::evidence_prefix_with_header_suffix(&default_evidence, snapshot)
+                .map_err(|error| RuntimeError::Internal(format!("{context_label}: trait-default evidence prefix failed: {error}")))?;
+            let evidence_prefix = u16::try_from(evidence_prefix)
                 .map_err(|_| RuntimeError::Internal(format!("{context_label}: trait-default evidence layout exceeds executable slot capacity")))?;
             let default_trait_declaration = callable.owner.try_declaration().unwrap_or(&key.conformance.trait_ref.declaration);
             let surface = snapshot
@@ -1225,6 +1228,25 @@ fn resolve_runtime_conformance_environment_impl(
                     .map_err(|error| RuntimeError::Internal(format!("{context_label}: trait-default antecedent evidence failed: {error}")))?;
                 for antecedent in antecedents.iter() {
                     nested_slots.push(materialize_projected_slot_node(antecedent, context_label)?);
+                }
+                let mut header_store = (*snapshot.store).clone();
+                if let Ok(header_layout) = default_evidence.plan_header_witness_layout(
+                    &mut header_store,
+                    &snapshot.trait_surfaces,
+                    &mut telos_semantic::types::outcome::QueryBudget::default(),
+                    &telos_semantic::types::outcome::CancellationToken::new(),
+                ) {
+                    for (coordinate, header_slot) in header_layout.slots() {
+                        let key = GenericEvidenceSlotKey::new(
+                            coordinate.header.instantiated.clone(),
+                            coordinate.requirement.clone(),
+                        );
+                        if let Some(direct_slot) = default_evidence.slot_for(&key)
+                            && let Some((_, node)) = nested_slots.iter().find(|(s, _)| *s == direct_slot).cloned()
+                        {
+                            nested_slots.push((*header_slot, node));
+                        }
+                    }
                 }
             }
         }
@@ -1516,7 +1538,8 @@ fn resolve_runtime_conformance_environment_impl(
             }
         }
 
-        let evidence_prefix = callee_evidence.len();
+        let evidence_prefix = crate::modules::semantic_lowering::evidence_prefix_with_header_suffix(&callee_evidence, &snapshot)
+            .map_err(|error| RuntimeError::Internal(format!("{context_label}: trait-default evidence prefix failed: {error}")))?;
         let trait_req_count = trait_default_surface.as_ref().map_or(0, |(_, s)| s.members.len());
         let mut nodes: Vec<Option<SlotNode>> = (0..evidence_prefix + trait_req_count).map(|_| None).collect();
 
@@ -1573,6 +1596,37 @@ fn resolve_runtime_conformance_environment_impl(
             }
         }
 
+        let mut header_store = (*snapshot.store).clone();
+        if let Ok(header_layout) = callee_evidence.plan_header_witness_layout(
+            &mut header_store,
+            &snapshot.trait_surfaces,
+            &mut telos_semantic::types::outcome::QueryBudget::default(),
+            &telos_semantic::types::outcome::CancellationToken::new(),
+        ) {
+            for (coordinate, header_slot) in header_layout.slots() {
+                let h_idx = *header_slot as usize;
+                if h_idx >= nodes.len() {
+                    nodes.resize(h_idx + 1, None);
+                }
+                if nodes[h_idx].is_some() {
+                    continue;
+                }
+                if let Some(projected) = projected_slots.get(h_idx).and_then(|slot| slot.clone()) {
+                    nodes[h_idx] = Some(SlotNode::Ready(projected));
+                    continue;
+                }
+                let key = GenericEvidenceSlotKey::new(
+                    coordinate.header.instantiated.clone(),
+                    coordinate.requirement.clone(),
+                );
+                if let Some(direct_slot) = callee_evidence.slot_for(&key)
+                    && let Some(node) = nodes.get(direct_slot as usize).and_then(|n| n.clone())
+                {
+                    nodes[h_idx] = Some(node);
+                }
+            }
+        }
+
         if let Some((trait_decl, surface)) = trait_default_surface {
             let recv_id =
                 self_ty_id.ok_or_else(|| RuntimeError::Message(format!("{context_label}: TraitDefault execution requires a concrete receiver type")))?;
@@ -1606,6 +1660,14 @@ fn resolve_runtime_conformance_environment_impl(
                     let conf_key = GenericConformanceKey::new(TypeTerm::Canonical(recv_id), trait_ref);
                     for (offset, (requirement, _)) in surface.iter().enumerate() {
                         let index = evidence_prefix + offset;
+                        if let Some(projected) = projected_slots.get(index).and_then(|slot| slot.clone()) {
+                            // Preserve the compiler-projected slot verbatim;
+                            // rebuilding from runtime proof search can drop
+                            // nested/symbolic bindings and diverge from the
+                            // projected layout.
+                            nodes[index] = Some(SlotNode::Ready(projected));
+                            continue;
+                        }
                         let slot_key = GenericEvidenceSlotKey::new(conf_key.clone(), requirement.clone());
                         nodes[index] = Some(build_slot_node(
                             &adapter,
