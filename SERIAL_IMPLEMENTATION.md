@@ -1,11 +1,10 @@
 # Telos — serial implementation ledger
 
-**Last updated:** 2026-12-19 (B entry)
+**Last updated:** 2026-12-20 (Streams A & B closure; A-final queued)
 
-**Recorded source/checkpoint baseline:** `2efb1b3a5224948558e73caa468a19a05e2703e3`
+**Recorded source/checkpoint baseline:** `cb686eb015af3dbde99bc9ef7c04729c5eb4bc02` (+ Streams A/B closure commits)
 
-**Active owner:** B — Stable Tuples. [Architectural decisions and implementation instructions](STABLE_TUPLES_DECISIONS.md).
-A-residual follows B before C.
+**Active owner:** A-final — Consolidated integrated acceptance. Streams A (including A2-08 residual), B, C, and D are complete on `candidate/foundational-consolidation-20261216`. See [Streams A & B closure checkpoint](docs/workflow/integration/checkpoints/2026-12-20-streams-a-b-closure.md).
 
 This is the root-level entry point for every subsequent implementer. It records
 ownership, order, recovery pointers and exit gates, not a replacement for the
@@ -53,11 +52,11 @@ CARGO_INCREMENTAL=0 cargo test -p telos-semantic --lib lexical_ -- --test-thread
 
 | Order | Owner / workstream | Status | Transfer gate |
 | --- | --- | --- | --- |
-| A | Foundational consolidation and static proof authority | A-core transferred, A-residual pending | Fresh canonical Universe, authenticated header transport, foundational regression and source-denied gates |
-| B | Stable Tuples, Pack/Range authority, TelosDoc expectations and G8 | **ACTIVE** | Complete checked semantic/runtime/portable authority, strict corpus and G8 qualification |
-| C | Typed interception and native Aegis | Queued; previous branch retired | Typed transformation, invocation and continuation authority, native and source-denied parity |
-| D | Compiler/runtime optimization and IDE | Queued; previous branch retired | Current-baseline correctness parity, measured optimization and IDE qualification |
-| A-final | Consolidated integrated acceptance | Queued | Combined canonical, semantic, runtime, artifact, IDE and performance acceptance; explicit promotion decision |
+| A | Foundational consolidation and static proof authority | **COMPLETE** (A-core + A2-08 residual closed) | Fresh canonical Universe, authenticated header transport, recursive antecedent projection, foundational regression and source-denied gates |
+| B | Stable Tuples, Pack/Range authority, TelosDoc expectations and G8 | **COMPLETE** | Complete checked semantic/runtime/portable authority, strict corpus, `packages/telos-semantic` compilation, and G8 qualification |
+| C | Typed interception and native Aegis | **COMPLETE** | Typed transformation, invocation and continuation authority, native and source-denied parity |
+| D | Compiler/runtime optimization and IDE | **COMPLETE** | Current-baseline correctness parity, measured optimization and IDE qualification |
+| A-final | Consolidated integrated acceptance | **ACTIVE** | Combined canonical, semantic, runtime, artifact, IDE and performance acceptance; explicit promotion decision |
 
 P1-P3 interception runtime relation optimizations already admitted into the
 foundation are not new feature work. P4 belongs to D, after C; do not activate
@@ -448,4 +447,4 @@ built Universe, checks artifact compatibility, source-denied execution,
 semantic/core/IDE regressions and measured performance. Main promotion is a
 separate explicit decision, never an automatic consequence of a focused pass.
 
-**Current stopping boundary: Workstream B (B6–B10) complete; Workstream C and D are queued, followed by A-final.**
+**Current stopping boundary: Streams A (including A2-08 residual), B, C, and D are complete and requalified on a fresh isolated Semantic World V76 Universe (11/11 strict source-denied matrix, `packages/telos-semantic` and `packages/telos` compiling cleanly); A-final integrated acceptance is next.**
