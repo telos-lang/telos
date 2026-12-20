@@ -1,0 +1,167 @@
+{
+  "schema_version": 1,
+  "gate": "G8",
+  "status": "Pass",
+  "primary_snapshot": "g8-2026-12-20",
+  "snapshots": [
+    {
+      "id": "g8-2026-12-20",
+      "head": "1fa80a7b1ac4cd50690e70bb71577337f4ed423d",
+      "inputs": {
+        "path": "rust-toolchain.toml",
+        "sha256": "bd5cd06deea8deecbca01d840d8ed9e55872ce48f1fe2a7832051a903044ca32"
+      },
+      "specifications": {
+        "path": "docs/workflow/plans/stable-tuples/qualification/2026-12-20-g8/run-reference-oracles.log",
+        "sha256": "7d1a1fffb989516d6764a22ef609ef0a9f65327dad516de29c51887a5bb7886e"
+      },
+      "corpus": {
+        "path": "docs/workflow/plans/stable-tuples/qualification/2026-12-20-g8/run-stable-tuples-corpus.log",
+        "sha256": "fae8c102001bf3ff74ec0830aec8c7b35c8ffa758327d0c3f7b9168124e89886"
+      },
+      "universe": {
+        "path": "artifacts/universe.telosc",
+        "sha256": "11c990c7e2540f454ddb99cd65fa00b74594959fa423f49037f5ceb1e15f5020"
+      },
+      "toolchain": "nightly-2026-07-10",
+      "configuration": {
+        "path": "docs/workflow/plans/stable-tuples/qualification/2026-12-20-g8/config.json",
+        "sha256": "da965f103c568ebb5e0877cb51f79ce2d27559c1e320c6343e5d0b66c02c0c91"
+      }
+    }
+  ],
+  "runs": [
+    {
+      "id": "run-reference-oracles",
+      "snapshot_id": "g8-2026-12-20",
+      "argv": [
+        "python3",
+        "-B",
+        "docs/spec/lang/typing/tools/validate_registry.py"
+      ],
+      "cwd": ".",
+      "configuration": {
+        "path": "docs/workflow/plans/stable-tuples/qualification/2026-12-20-g8/config.json",
+        "sha256": "da965f103c568ebb5e0877cb51f79ce2d27559c1e320c6343e5d0b66c02c0c91"
+      },
+      "exit_code": 0,
+      "outcome": "Completed",
+      "evidence": [
+        {
+          "path": "docs/workflow/plans/stable-tuples/qualification/2026-12-20-g8/run-reference-oracles.log",
+          "sha256": "7d1a1fffb989516d6764a22ef609ef0a9f65327dad516de29c51887a5bb7886e"
+        }
+      ]
+    },
+    {
+      "id": "run-stable-tuples-corpus",
+      "snapshot_id": "g8-2026-12-20",
+      "argv": [
+        "cargo",
+        "test",
+        "-p",
+        "telos-core",
+        "--test",
+        "language-corpus",
+        "stable_tuples"
+      ],
+      "cwd": ".",
+      "configuration": {
+        "path": "docs/workflow/plans/stable-tuples/qualification/2026-12-20-g8/config.json",
+        "sha256": "da965f103c568ebb5e0877cb51f79ce2d27559c1e320c6343e5d0b66c02c0c91"
+      },
+      "exit_code": 0,
+      "outcome": "Completed",
+      "evidence": [
+        {
+          "path": "docs/workflow/plans/stable-tuples/qualification/2026-12-20-g8/run-stable-tuples-corpus.log",
+          "sha256": "fae8c102001bf3ff74ec0830aec8c7b35c8ffa758327d0c3f7b9168124e89886"
+        }
+      ]
+    },
+    {
+      "id": "run-stable-tuples-g7",
+      "snapshot_id": "g8-2026-12-20",
+      "argv": [
+        "cargo",
+        "test",
+        "-p",
+        "telos-core",
+        "--features",
+        "runtime-counters",
+        "--test",
+        "core",
+        "stable_tuple_g7"
+      ],
+      "cwd": ".",
+      "configuration": {
+        "path": "docs/workflow/plans/stable-tuples/qualification/2026-12-20-g8/config.json",
+        "sha256": "da965f103c568ebb5e0877cb51f79ce2d27559c1e320c6343e5d0b66c02c0c91"
+      },
+      "exit_code": 0,
+      "outcome": "Completed",
+      "evidence": [
+        {
+          "path": "docs/workflow/plans/stable-tuples/qualification/2026-12-20-g8/run-stable-tuples-g7.log",
+          "sha256": "c60987fa2033f1475673bca3c83f08db989b95bd2c6650b74b4e0ac6f09e791b"
+        }
+      ]
+    }
+  ],
+  "obligations": [
+    {
+      "id": "ST-G8-REF-ORACLES",
+      "owner_spec": "43",
+      "invariants": [
+        "ST-I40",
+        "ST-I43"
+      ],
+      "mandatory": true,
+      "evidence_class": "reference",
+      "criterion": "Registry (23 specs, 408 laws), tuple shape calculus (13,659 cases), G1 production cases (41 shapes, 161 values, 325 relations, 1,278 memberships), and release gate TDR/schema checks pass.",
+      "status": "Pass",
+      "run_ids": [
+        "run-reference-oracles"
+      ],
+      "actual": "All 4 reference/governance checks exited 0."
+    },
+    {
+      "id": "ST-G8-CORPUS-38",
+      "owner_spec": "40",
+      "invariants": [
+        "ST-I40"
+      ],
+      "mandatory": true,
+      "evidence_class": "runtime",
+      "criterion": "38-fixture dual-mode Stable Tuples language corpus passes against canonical V76 artifacts/universe.telosc.",
+      "status": "Pass",
+      "run_ids": [
+        "run-stable-tuples-corpus"
+      ],
+      "actual": "4 passed, 0 failed in both product optimization modes."
+    },
+    {
+      "id": "ST-G8-P01-TO-P13",
+      "owner_spec": "42",
+      "invariants": [
+        "ST-I42"
+      ],
+      "mandatory": true,
+      "evidence_class": "physical",
+      "criterion": "Spec 42 P01-P13 physical witnesses, intrinsic fast_hits, virtual rest elisions, lazy metadata reifications, and geometric arity/BigInt scaling pass under runtime-counters.",
+      "status": "Pass",
+      "run_ids": [
+        "run-stable-tuples-g7"
+      ],
+      "actual": "2 passed, 0 failed (stable_tuple_g7_tuple_fusion_lazy_metadata_and_virtual_rest_counters and stable_tuple_g7_spec42_p01_to_p13_physical_ledger)."
+    }
+  ],
+  "prerequisites": [
+    {
+      "gate": "G7",
+      "status": "Pass"
+    }
+  ],
+  "comparisons": [],
+  "rollback_boundary": "1fa80a7b1ac4cd50690e70bb71577337f4ed423d"
+}
