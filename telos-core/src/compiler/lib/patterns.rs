@@ -462,7 +462,11 @@ impl<'vm> Compiler<'vm> {
                 for entry in entries.iter() {
                     match &entry.coordinate {
                         crate::modules::semantic_lowering::ExecutableTupleCoordinate::Positional { index } => {
-                            let child = self.emit_element_temp_at_depth(frame, depth, value_slot, *index, range)?;
+                            self.emit(Bytecode::GetLocal(value_slot), range);
+                            let idx_const = self.add_constant(Value::int(*index as i64), range)?;
+                            self.emit(Bytecode::Constant(idx_const), range);
+                            self.emit(Bytecode::ReflectTupleLookup, range);
+                            let child = self.claim_pattern_temp_at_depth(frame, depth, "$pattern_element", range)?;
                             self.emit_executable_pattern_at_depth(&entry.child, child, frame, failures, depth + 1, range, case)?;
                         }
                         crate::modules::semantic_lowering::ExecutableTupleCoordinate::Labeled { label } => {
@@ -962,7 +966,10 @@ impl<'vm> Compiler<'vm> {
                 for entry in entries {
                     match entry {
                         telos_ast::ast::TuplePatternEntry::Positional { pattern, .. } => {
-                            self.emit_element_read(value_slot, positional_index, pattern.range())?;
+                            self.emit(Bytecode::GetLocal(value_slot), pattern.range());
+                            let idx_const = self.add_constant(Value::int(positional_index as i64), pattern.range())?;
+                            self.emit(Bytecode::Constant(idx_const), pattern.range());
+                            self.emit(Bytecode::ReflectTupleLookup, pattern.range());
                             positional_index += 1;
                             self.compile_pattern_bind_top_of_stack(pattern, mutable, as_global)?;
                         }
