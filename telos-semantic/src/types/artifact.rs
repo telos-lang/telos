@@ -5493,58 +5493,6 @@ mod artifact_owner_catalog_regressions {
     }
 
     #[test]
-    #[ignore = "explicit debug registration scale probe"]
-    fn optimization_root_entry_debug_scale() {
-        let projects = ProjectUniverse::new();
-        let store = TypeStore::new();
-        let identity = StableIdentityContext::new(&projects);
-        let owner = StableOwnerRef::Declaration(to_stable_declaration_with_context(
-            &DeclarationId::new(ModuleId::universe_root(), "Owner".into()),
-            &identity,
-        ));
-        let keys = (0..100_000)
-            .map(|ordinal| CanonicalTypeRootKey {
-                family_tag: CanonicalRootFamilyTag::GenericSignature,
-                owner: owner.clone(),
-                product_subkey: ordinal,
-            })
-            .collect::<Vec<_>>();
-        let mut old_times = Vec::new();
-        let mut new_times = Vec::new();
-        for pair in 0..5 {
-            let mut old = TypeExportContext::new(&store, identity);
-            let mut new = TypeExportContext::new(&store, identity);
-            let root = TypeGraphRoot::Type(store.never());
-            let lineage = new.expected_lineage();
-            for indexed in [pair % 2 == 1, pair % 2 == 0] {
-                let inputs = keys.clone();
-                let start = std::time::Instant::now();
-                if indexed {
-                    for key in inputs {
-                        new.register_root(lineage, key, root).unwrap();
-                    }
-                    new_times.push(start.elapsed().as_secs_f64() * 1000.0);
-                } else {
-                    for key in inputs {
-                        old.verify_lineage(lineage).unwrap();
-                        assert!(!old.closed);
-                        if let Some(previous) = old.sorted_roots.get(&key) {
-                            assert_eq!(*previous, root);
-                        } else {
-                            old.sorted_roots.insert(key, root);
-                        }
-                    }
-                    old_times.push(start.elapsed().as_secs_f64() * 1000.0);
-                }
-            }
-            assert_eq!(old.sorted_roots, new.sorted_roots);
-        }
-        old_times.sort_by(f64::total_cmp);
-        new_times.sort_by(f64::total_cmp);
-        println!("100000 roots: old_ms={:.3} entry_ms={:.3} five-pair median", old_times[2], new_times[2]);
-    }
-
-    #[test]
     fn independently_selected_type_graphs_do_not_include_other_roots() {
         let limits = ValidationLimits::default();
         let projects = ProjectUniverse::new();

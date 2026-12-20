@@ -9640,58 +9640,6 @@ mod tests {
         assert_eq!(cache.complete.as_ref().unwrap().store_id, b.id());
     }
 
-    #[test]
-    #[ignore = "explicit debug qualification benchmark"]
-    fn scoped_native_dispatch_debug_scale() {
-        use super::NativeCheckingContextCache;
-        use std::time::Instant;
-        let baseline = crate::canonical_baseline::canonical_universe_semantic_baseline();
-        let declarations = &baseline.base_declarations;
-        let module = ModuleId::universe_root();
-        let resolver = SimpleTypeResolver::new();
-        let hierarchy = MapTypeHierarchy::new();
-        for count in [1, 32, 256] {
-            let mut samples = Vec::new();
-            for trial in 0..5 {
-                let mut fresh_store = baseline.store.fork_from_baseline();
-                let mut shared_store = baseline.store.fork_from_baseline();
-                let mut cache = NativeCheckingContextCache::new(declarations);
-                let mut fresh = || {
-                    let start = Instant::now();
-                    for _ in 0..count {
-                        let context = CheckingContext::new(&mut fresh_store, &hierarchy, &resolver, declarations, module.clone());
-                        std::hint::black_box(context.dispatch.surfaces());
-                    }
-                    start.elapsed()
-                };
-                let mut shared = || {
-                    let start = Instant::now();
-                    for _ in 0..count {
-                        let context = CheckingContext::new_with_scoped_native_dispatch(
-                            &mut shared_store,
-                            &hierarchy,
-                            &resolver,
-                            &resolver,
-                            declarations,
-                            module.clone(),
-                            Some(&mut cache),
-                        );
-                        std::hint::black_box(context.dispatch.surfaces());
-                    }
-                    start.elapsed()
-                };
-                let (a, b) = if trial % 2 == 0 {
-                    (fresh(), shared())
-                } else {
-                    let b = shared();
-                    (fresh(), b)
-                };
-                samples.push((a.as_secs_f64() * 1000.0, b.as_secs_f64() * 1000.0));
-            }
-            eprintln!("contexts={count} fresh/scoped milliseconds: {samples:?}");
-        }
-    }
-
     struct IdentityOnlyTypeResolver(TypeMemberDeclarationId);
 
     impl TypeResolver for IdentityOnlyTypeResolver {

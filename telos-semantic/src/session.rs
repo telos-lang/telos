@@ -23304,13 +23304,11 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "explicit debug qualification benchmark"]
-    fn structural_selection_delta_debug_scale() {
-        use super::{SemanticUpdateStats, compute_module_fingerprint, contribution_delta_for_modules, select_structure_shards};
+    fn structural_selection_work_is_bounded_to_the_edited_module() {
+        use super::{SemanticUpdateStats, compute_module_fingerprint, contribution_delta, select_structure_shards};
         use crate::semantic_shard::ModuleSemanticStructureShard as Shard;
         use std::collections::BTreeMap;
-        use std::time::Instant;
-        for (untouched, body_size) in [(1, 16), (32, 16), (256, 16), (256, 256)] {
+        for (untouched, body_size) in [(1, 16), (32, 16), (64, 256)] {
             let old = structural_test_unit("edit", "fn f() -> Int { 1 }\n");
             let edited = structural_test_unit("edit", "fn f() -> Int { 2 }\n");
             let mut previous = BTreeMap::from([(old.id.clone(), Shard::from_source(old.clone()))]);
@@ -23328,73 +23326,18 @@ mod tests {
                 .map(|(module, shard)| (module.clone(), compute_module_fingerprint(&shard.source)))
                 .collect::<BTreeMap<_, _>>();
             let changed = BTreeSet::from([edited.id.clone()]);
-            let baseline = || {
-                let start = Instant::now();
-                let mut stats = SemanticUpdateStats::default();
-                let mut shards = BTreeMap::new();
-                // Original selection: discarded hash on retained modules,
-                // repeated hash on the edited source.
-                for (module, source) in &current {
-                    let old = &previous[module];
-                    let (fingerprint, deletions) = Shard::structural_fingerprint_with_work(source);
-                    stats.structural_hash_calls += 1;
-                    stats.structural_hash_source_bytes_copied += source.text.len();
-                    stats.structural_hash_range_deletions += deletions;
-                    if changed.contains(module) {
-                        let shard = if fingerprint == old.source_fingerprint {
-                            Shard::with_source(old, source.clone())
-                        } else {
-                            Shard::from_source(source.clone())
-                        };
-                        stats.structural_hash_calls += 1;
-                        stats.structural_hash_source_bytes_copied += source.text.len();
-                        stats.structural_hash_range_deletions += deletions;
-                        shards.insert(module.clone(), shard);
-                    } else {
-                        shards.insert(module.clone(), old.clone());
-                    }
+            let mut stats = SemanticUpdateStats::default();
+            let (shards, _, _, delta) = select_structure_shards(&current, &previous, &hashes, true, &changed, &BTreeSet::new(), &mut stats);
+            let cold = current.iter().map(|(id, unit)| (id.clone(), Shard::from_source(unit.clone()))).collect();
+            assert_eq!(delta, contribution_delta(&cold, &previous));
+            assert_eq!(stats.structural_hash_calls, 1);
+            assert_eq!(stats.structural_hash_source_bytes_copied, edited.text.len());
+            assert_eq!(stats.structural_diff_shard_pairs_compared, 1);
+            for (id, shard) in &previous {
+                if id != &edited.id {
+                    assert!(Arc::ptr_eq(shard, &shards[id]));
                 }
-                let modules = shards.keys().chain(previous.keys()).cloned().collect::<BTreeSet<_>>();
-                let delta = contribution_delta_for_modules(&shards, &previous, modules, false, &mut stats);
-                (delta, stats, start.elapsed())
-            };
-            let candidate = || {
-                let start = Instant::now();
-                let mut stats = SemanticUpdateStats::default();
-                let (_, _, _, delta) = select_structure_shards(&current, &previous, &hashes, true, &changed, &BTreeSet::new(), &mut stats);
-                (delta, stats, start.elapsed())
-            };
-            let mut times = Vec::new();
-            for trial in 0..5 {
-                let (a, b) = if trial % 2 == 0 {
-                    (baseline(), candidate())
-                } else {
-                    let b = candidate();
-                    (baseline(), b)
-                };
-                assert_eq!(a.0, b.0);
-                assert_eq!(b.1.structural_hash_calls, 1);
-                assert_eq!(b.1.structural_diff_shard_pairs_compared, 1);
-                if trial == 0 {
-                    eprintln!(
-                        "untouched={untouched} body_padding={body_size} hash_calls={}/{} copied_bytes={}/{} deletions={}/{} pairs={}/{} fingerprint_entry_visits={}/{} map_visits={}/{}",
-                        a.1.structural_hash_calls,
-                        b.1.structural_hash_calls,
-                        a.1.structural_hash_source_bytes_copied,
-                        b.1.structural_hash_source_bytes_copied,
-                        a.1.structural_hash_range_deletions,
-                        b.1.structural_hash_range_deletions,
-                        a.1.structural_diff_shard_pairs_compared,
-                        b.1.structural_diff_shard_pairs_compared,
-                        a.1.structural_diff_fingerprint_entries_visited,
-                        b.1.structural_diff_fingerprint_entries_visited,
-                        b.1.structural_selection_modules_visited,
-                        b.1.structural_retirement_keys_visited
-                    );
-                }
-                times.push((a.2.as_secs_f64() * 1000.0, b.2.as_secs_f64() * 1000.0));
             }
-            eprintln!("baseline/candidate milliseconds: {times:?}");
         }
     }
 
@@ -23628,13 +23571,11 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "explicit debug qualification benchmark"]
-    fn source_callable_index_debug_scale() {
+    fn source_callable_index_matches_scan_at_module_boundaries() {
         use super::indexed_source_body_for_callable;
         use crate::semantic_shard::ModuleSemanticStructureShard;
-        use std::time::Instant;
         let module = ModuleId::universe_root();
-        for count in [16, 64, 256, 1024] {
+        for count in [16, 128] {
             let source = (0..count).map(|i| format!("fn f{i}() -> Int {{ 1 }}\n")).collect::<String>();
             let parsed = telos_ast::parse(&source, 0);
             assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
@@ -23645,41 +23586,15 @@ mod tests {
                 Arc::from(source),
                 Arc::new(parsed.program),
             ));
-            let start = Instant::now();
             let shard = ModuleSemanticStructureShard::from_source(unit.clone());
-            let setup = start.elapsed();
             let ids = shard.source_module_functions().map(|(_, id)| id.clone()).collect::<Vec<_>>();
-            let mut samples = Vec::new();
-            // The original nested scan is cubic; cap repeated trials at 256.
-            if count <= 256 {
-                for trial in 0..3 {
-                    let scan = || {
-                        let start = Instant::now();
-                        let ranges = ids
-                            .iter()
-                            .map(|id| source_body_for_callable(id, None, &unit).map(|(_, range)| range))
-                            .collect::<Vec<_>>();
-                        (ranges, start.elapsed())
-                    };
-                    let indexed = || {
-                        let start = Instant::now();
-                        let ranges = ids
-                            .iter()
-                            .map(|id| indexed_source_body_for_callable(id, None, &unit, Some(&shard)).map(|(_, range)| range))
-                            .collect::<Vec<_>>();
-                        (ranges, start.elapsed())
-                    };
-                    let (a, b) = if trial % 2 == 0 {
-                        (scan(), indexed())
-                    } else {
-                        let b = indexed();
-                        (scan(), b)
-                    };
-                    assert_eq!(a.0, b.0);
-                    samples.push((a.1.as_secs_f64() * 1000.0, b.1.as_secs_f64() * 1000.0));
-                }
+            assert_eq!(ids.len(), count);
+            for ordinal in [0, count / 2, count - 1] {
+                let id = &ids[ordinal];
+                let (_, expected) = source_body_for_callable(id, None, &unit).expect("scan finds function");
+                let (_, actual) = indexed_source_body_for_callable(id, None, &unit, Some(&shard)).expect("index finds function");
+                assert_eq!(actual, expected, "{id:?}");
             }
-            eprintln!("functions={count} shard_setup_ms={} scan/indexed_ms={samples:?}", setup.as_secs_f64() * 1000.0);
         }
     }
 
