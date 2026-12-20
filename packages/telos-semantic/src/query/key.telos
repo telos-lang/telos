@@ -8,6 +8,7 @@ from ..identity import (
   CallableId,
   SemanticTypeId,
 )
+from ..constraint.environment import ConstraintEnvironmentId
 
 export data RelationKind {
   Equivalent
@@ -20,5 +21,10 @@ export data QueryKey {
   DeclarationType(_ declarationId: DeclarationId)
   ElaborateType(_ moduleId: ModuleId, _ scope: ScopeId, _ syntax: TypeId)
   CheckCallable(_ callableId: CallableId)
-  Relate(_ relationKind: RelationKind, _ left: SemanticTypeId, _ right: SemanticTypeId)
+  Relate(
+    _ relationKind: RelationKind,
+    _ environment: ConstraintEnvironmentId,
+    _ left: SemanticTypeId,
+    _ right: SemanticTypeId,
+  )
 }

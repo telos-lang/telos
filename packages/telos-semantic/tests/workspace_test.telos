@@ -57,7 +57,7 @@ fn externalTypeBinding(
 }
 
 fn runDependencyAlias() -> Unit {
-  const provider = WorkspacePackageInput(
+  let provider = WorkspacePackageInput(
     packageSource(
       PackageId(1),
       "provider",
@@ -68,7 +68,7 @@ fn runDependencyAlias() -> Unit {
     WorkspacePackageKind::Package,
     [],
   )
-  const client = WorkspacePackageInput(
+  let client = WorkspacePackageInput(
     packageSource(
       PackageId(2),
       "client",
@@ -80,8 +80,8 @@ fn runDependencyAlias() -> Unit {
     [WorkspaceDependency("dep", PackageId(1))],
   )
 
-  const result = indexWorkspace([client, provider])
-  const imported = externalTypeBinding(
+  let result = indexWorkspace([client, provider])
+  let imported = externalTypeBinding(
     result.externalBindings,
     ModuleId(20),
     "Shared",
@@ -96,7 +96,7 @@ suite.case("resolves absolute dependency aliases to package exports") || {
 }
 
 fn runUniverseRoot() -> Unit {
-  const universe = WorkspacePackageInput(
+  let universe = WorkspacePackageInput(
     packageSource(
       PackageId(3),
       "universe",
@@ -107,7 +107,7 @@ fn runUniverseRoot() -> Unit {
     WorkspacePackageKind::Universe,
     [],
   )
-  const client = WorkspacePackageInput(
+  let client = WorkspacePackageInput(
     packageSource(
       PackageId(4),
       "client",
@@ -119,7 +119,7 @@ fn runUniverseRoot() -> Unit {
     [],
   )
 
-  const result = indexWorkspace([client, universe])
+  let result = indexWorkspace([client, universe])
   if externalTypeBinding(
     result.externalBindings,
     ModuleId(40),
@@ -134,7 +134,7 @@ suite.case("resolves the distinguished Universe import root") || {
 }
 
 fn runPackageOrderDeterminism() -> Unit {
-  const alpha = WorkspacePackageInput(
+  let alpha = WorkspacePackageInput(
     packageSource(
       PackageId(5),
       "alpha",
@@ -145,7 +145,7 @@ fn runPackageOrderDeterminism() -> Unit {
     WorkspacePackageKind::Package,
     [],
   )
-  const zeta = WorkspacePackageInput(
+  let zeta = WorkspacePackageInput(
     packageSource(
       PackageId(6),
       "zeta",
@@ -157,13 +157,13 @@ fn runPackageOrderDeterminism() -> Unit {
     [],
   )
 
-  const forward = indexWorkspace([alpha, zeta])
-  const reversed = indexWorkspace([zeta, alpha])
+  let forward = indexWorkspace([alpha, zeta])
+  let reversed = indexWorkspace([zeta, alpha])
 
-  const forwardAlpha = forward.packages.at(0).index.declarations.at(0).id
-  const reversedAlpha = reversed.packages.at(0).index.declarations.at(0).id
-  const forwardZeta = forward.packages.at(1).index.declarations.at(0).id
-  const reversedZeta = reversed.packages.at(1).index.declarations.at(0).id
+  let forwardAlpha = forward.packages.at(0).index.declarations.at(0).id
+  let reversedAlpha = reversed.packages.at(0).index.declarations.at(0).id
+  let forwardZeta = forward.packages.at(1).index.declarations.at(0).id
+  let reversedZeta = reversed.packages.at(1).index.declarations.at(0).id
 
   if forwardAlpha.raw != reversedAlpha.raw or
     forwardZeta.raw != reversedZeta.raw {
@@ -176,7 +176,7 @@ suite.case("canonicalizes package indexing order") || {
 }
 
 fn runUnknownRoot() -> Unit {
-  const client = WorkspacePackageInput(
+  let client = WorkspacePackageInput(
     packageSource(
       PackageId(7),
       "client",
@@ -188,7 +188,7 @@ fn runUnknownRoot() -> Unit {
     [],
   )
 
-  const result = indexWorkspace([client])
+  let result = indexWorkspace([client])
   if result.diagnostics.size != 1 {
     throw Error("unknown import root diagnostic")
   }
@@ -197,15 +197,15 @@ fn runUnknownRoot() -> Unit {
 suite.case("diagnoses unknown absolute import roots") || { runUnknownRoot() }
 
 fn runIndexAllTraversal() -> Unit {
-  const workspace = SemanticWorkspace()
-  const zeta = packageSource(PackageId(81), "zeta", ModuleId(810), "class Zeta")
-  const alpha = packageSource(PackageId(82), "alpha", ModuleId(820), "class Alpha")
+  let workspace = SemanticWorkspace()
+  let zeta = packageSource(PackageId(81), "zeta", ModuleId(810), "class Zeta")
+  let alpha = packageSource(PackageId(82), "alpha", ModuleId(820), "class Alpha")
 
   if workspace.indexAll([]).size != 0 {
     throw Error("indexAll must preserve empty input")
   }
 
-  const result = workspace.indexAll([zeta, alpha])
+  let result = workspace.indexAll([zeta, alpha])
   if result.size != 2 or
     result.at(0).modules.at(0).moduleId.raw != 810 or
     result.at(1).modules.at(0).moduleId.raw != 820 {
@@ -223,20 +223,20 @@ suite.case("indexAll preserves traversal order and shares identity allocation") 
 }
 
 fn runDuplicatePairOrder() -> Unit {
-  const alpha = WorkspacePackageInput(
+  let alpha = WorkspacePackageInput(
     packageSource(PackageId(91), "alpha", ModuleId(910), "class Alpha"),
     "duplicate", WorkspacePackageKind::Package, [],
   )
-  const beta = WorkspacePackageInput(
+  let beta = WorkspacePackageInput(
     packageSource(PackageId(91), "beta", ModuleId(910), "class Beta"),
     "duplicate", WorkspacePackageKind::Package, [],
   )
-  const gamma = WorkspacePackageInput(
+  let gamma = WorkspacePackageInput(
     packageSource(PackageId(92), "gamma", ModuleId(910), "class Gamma"),
     "duplicate", WorkspacePackageKind::Package, [],
   )
-  const result = indexWorkspace([alpha, beta, gamma])
-  const expected = [
+  let result = indexWorkspace([alpha, beta, gamma])
+  let expected = [
     "semantic.workspace.duplicate_package_id",
     "semantic.workspace.duplicate_namespace",
     "semantic.workspace.duplicate_namespace",
@@ -245,7 +245,7 @@ fn runDuplicatePairOrder() -> Unit {
     "semantic.workspace.duplicate_module_id",
     "semantic.workspace.duplicate_module_id",
   ]
-  const actual = result.diagnostics.iter.map(|diagnostic| diagnostic.code.value)
+  let actual = result.diagnostics.iter.map(|diagnostic| diagnostic.code.value)
     .filter(|code| expected.any(where: |candidate| candidate == code)).toList
   if actual.size != expected.size { throw Error("duplicate pair count") }
   for left in actual, right in expected {
@@ -258,15 +258,15 @@ suite.case("preserves duplicate-pair multiplicity and diagnostic order") || {
 }
 
 fn runDeclarationInventory() -> Unit {
-  const input = WorkspacePackageInput(
+  let input = WorkspacePackageInput(
     packageSource(PackageId(97), "inventory", ModuleId(970), "class A\nclass B"),
     "inventory", WorkspacePackageKind::Package, [],
   )
-  const workspace = indexWorkspace([input])
-  const heads = workspace.allDeclarations
+  let workspace = indexWorkspace([input])
+  let heads = workspace.allDeclarations
   if heads.size != 2 { throw Error("declaration inventory size") }
   for head in heads {
-    const found = workspace.declaration(head.id).unwrap
+    let found = workspace.declaration(head.id).unwrap
     if found.id.raw != head.id.raw { throw Error("declaration index identity") }
   }
   heads.clear

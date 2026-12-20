@@ -80,7 +80,7 @@ fn formTemplate(
   _ lookup: (DeclarationId) -> Analysis<TypeAliasTemplate>,
   _ definition: TypeAliasDefinition,
 ) -> Analysis<TypeAliasTemplate> {
-  const declaration = match declarationFor(
+  let declaration = match declarationFor(
     workspace,
     definition.declaration,
   ) {
@@ -94,7 +94,7 @@ fn formTemplate(
     }
   }
 
-  const input = match workspace.moduleInput(
+  let input = match workspace.moduleInput(
     definition.packageId,
     definition.moduleId,
   ) {
@@ -108,7 +108,7 @@ fn formTemplate(
     }
   }
 
-  const moduleIndex = match workspace.moduleIndex(
+  let moduleIndex = match workspace.moduleIndex(
     definition.packageId,
     definition.moduleId,
   ) {
@@ -122,7 +122,7 @@ fn formTemplate(
     }
   }
 
-  const authority = TypeElaborationAuthority(
+  let authority = TypeElaborationAuthority(
     workspaceAuthority.core,
     parameterDomains,
     external: workspace.bindingIndexFor(definition.packageId, definition.moduleId),
@@ -199,9 +199,9 @@ export fn buildTypeAliasTemplateAuthorityWithDomains(
   _ store: TypeStore,
   _ parameterDomains: TypeParameterDomainAuthority,
 ) -> TypeAliasTemplateAuthority {
-  const source = buildTypeAliasAuthority(workspace)
-  const ready = IndexedDict<Int, TypeAliasTemplate>()
-  const waiting = IndexedDict<Int, List<(ordinal: Int, definition: TypeAliasDefinition)>>()
+  let source = buildTypeAliasAuthority(workspace)
+  let ready = IndexedDict<Int, TypeAliasTemplate>()
+  let waiting = IndexedDict<Int, List<(ordinal: Int, definition: TypeAliasDefinition)>>()
   let mut current = List<(ordinal: Int, definition: TypeAliasDefinition)>()
 
   for result at ordinal in source.entries.iter.map(|entry| entry.result) {
@@ -213,15 +213,15 @@ export fn buildTypeAliasTemplateAuthorityWithDomains(
 
   for _ in 0..=source.entries.size {
     if current.size == 0 { break }
-    const next = List<(ordinal: Int, definition: TypeAliasDefinition)>()
+    let next = List<(ordinal: Int, definition: TypeAliasDefinition)>()
 
     while current.size > 0 {
-      const candidate = current.at(0)
+      let candidate = current.at(0)
       current.remove(at: 0).unwrap
-      const definition = candidate.definition
+      let definition = candidate.definition
       if not ready.hasKey(definition.declaration.raw) {
-        const probe = AliasLookupProbe(ready)
-        const formed = formTemplate(
+        let probe = AliasLookupProbe(ready)
+        let formed = formTemplate(
           workspace,
           workspaceAuthority,
           store,
@@ -246,7 +246,7 @@ export fn buildTypeAliasTemplateAuthorityWithDomains(
 
           Blocked(_) => {
             if let Some(dependency) = probe.missing {
-              const dependent = (ordinal: candidate.key, definition: definition)
+              let dependent = (ordinal: candidate.ordinal, definition: definition)
               match waiting.get(dependency.raw) {
                 Some(dependents) => { dependents.append(dependent) }
                 None => {
@@ -265,7 +265,7 @@ export fn buildTypeAliasTemplateAuthorityWithDomains(
   }
 
   // Preserve source publication order and the previous final diagnostic pass.
-  const entries = source.entries.iter.map(|entry| finalEntry(
+  let entries = source.entries.iter.map(|entry| finalEntry(
     workspace,
     workspaceAuthority,
     store,
@@ -284,7 +284,7 @@ export fn buildTypeAliasTemplateAuthority(
   _ workspaceAuthority: WorkspaceAuthority,
   _ store: TypeStore,
 ) -> TypeAliasTemplateAuthority {
-  const parameterDomains = buildTypeParameterDomainAuthority(
+  let parameterDomains = buildTypeParameterDomainAuthority(
     workspace,
     workspaceAuthority,
   )

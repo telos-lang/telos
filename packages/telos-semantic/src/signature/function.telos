@@ -121,7 +121,7 @@ fn formFunctionSignature(
   _ store: TypeStore,
   _ authority: TypeElaborationAuthority,
 ) -> Analysis<FunctionSignature> {
-  const input = match moduleInput(
+  let input = match moduleInput(
     workspacePackage,
     declaration.moduleId,
   ) {
@@ -135,7 +135,7 @@ fn formFunctionSignature(
     }
   }
 
-  const declarationItem = match declaration.source {
+  let declarationItem = match declaration.source {
     DeclarationSource::Item(item, _) => item
     _ => {
       return Analysis::Blocked(
@@ -146,7 +146,7 @@ fn formFunctionSignature(
     }
   }
 
-  const syntax = match input.parsed.arena.get(declarationItem).value {
+  let syntax = match input.parsed.arena.get(declarationItem).value {
     Item::Function(value) => value
     _ => {
       return Analysis::Blocked(
@@ -188,11 +188,11 @@ export fn buildFunctionSignatureAuthorityWithTypes(
   _ store: TypeStore,
   _ signatureTypes: WorkspaceTypeAuthority,
 ) -> FunctionSignatureAuthority {
-  const entries = List<FunctionSignatureEntry>()
+  let entries = List<FunctionSignatureEntry>()
 
   for workspacePackage in workspace.packages {
     for moduleIndex in workspacePackage.index.modules {
-      const authority = typeElaborationAuthorityFor(
+      let authority = typeElaborationAuthorityFor(
         workspace,
         workspaceAuthority,
         signatureTypes,

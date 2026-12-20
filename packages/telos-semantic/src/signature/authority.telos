@@ -32,8 +32,8 @@ export data SignatureAuthority(
 
 impl SignatureAuthority {
   metrics -> SignatureMetrics {
-    const functionMetrics = self.functions.metrics
-    const memberMetrics = self.members.metrics
+    let functionMetrics = self.functions.metrics
+    let memberMetrics = self.members.metrics
     SignatureMetrics(
       functionMetrics,
       memberMetrics,

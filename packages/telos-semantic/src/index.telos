@@ -56,13 +56,13 @@ export data PackageIndex(
 
 impl PackageIndex {
   metrics -> PackageIndexMetrics {
-    const scopeCount = self.modules.fold(initial: 0,
+    let scopeCount = self.modules.fold(initial: 0,
       using: |count, moduleIndex| count + moduleIndex.scopes.size)
-    const bindingCount = self.modules.iter.flatMap(|moduleIndex| moduleIndex.scopes)
+    let bindingCount = self.modules.iter.flatMap(|moduleIndex| moduleIndex.scopes)
       .fold(initial: 0, using: |count, scope| count + scope.bindings.size)
-    const syntaxDiagnosticCount = self.modules.fold(initial: 0,
+    let syntaxDiagnosticCount = self.modules.fold(initial: 0,
       using: |count, moduleIndex| count + moduleIndex.syntaxDiagnostics)
-    const surfaceBindingCount = self.surfaces.fold(initial: 0,
+    let surfaceBindingCount = self.surfaces.fold(initial: 0,
       using: |count, surface| count + surface.bindings.size)
 
     PackageIndexMetrics(
@@ -82,8 +82,8 @@ fn pathLess(_ left: String, _ right: String) -> Bool =
   compareStringBytes(left, right) === Ordering::Less
 
 fn moduleLess(_ left: ModuleInput, _ right: ModuleInput) -> Bool {
-  const leftPath = left.path.display
-  const rightPath = right.path.display
+  let leftPath = left.path.display
+  let rightPath = right.path.display
   if leftPath == rightPath {
     return left.id.raw < right.id.raw
   }
@@ -97,10 +97,10 @@ fn resolveLocalDependencies(
   _ modules: List<ModuleIndex>,
   _ diagnostics: List<SemanticDiagnostic>,
 ) -> List<PackageDependencyEdge> {
-  const edges = List<PackageDependencyEdge>()
-  const byPath = IndexedDict<String, ModuleId>()
+  let edges = List<PackageDependencyEdge>()
+  let byPath = IndexedDict<String, ModuleId>()
   for moduleIndex in modules {
-    const path = moduleIndex.path.display
+    let path = moduleIndex.path.display
     if not byPath.hasKey(path) { byPath.insert(moduleIndex.moduleId, for: path) }
   }
   for importer in modules {
@@ -141,15 +141,15 @@ export fn indexPackageWithAllocator(
   _ input: PackageInput,
   _ allocator: SemanticIdAllocator,
 ) -> PackageIndex {
-  const rawModules = List<ModuleIndex>()
-  const declarations = List<DeclarationHead>()
-  const diagnostics = List<SemanticDiagnostic>()
-  const ordered = orderedModules(input.modules)
+  let rawModules = List<ModuleIndex>()
+  let declarations = List<DeclarationHead>()
+  let diagnostics = List<SemanticDiagnostic>()
+  let ordered = orderedModules(input.modules)
 
-  const seenIds = IndexedDict<Int, Bool>()
-  const seenPaths = IndexedDict<String, Bool>()
+  let seenIds = IndexedDict<Int, Bool>()
+  let seenPaths = IndexedDict<String, Bool>()
   for moduleInput in ordered {
-    const path = moduleInput.path.display
+    let path = moduleInput.path.display
     if seenIds.hasKey(moduleInput.id.raw) or seenPaths.hasKey(path) {
       diagnostics.append(SemanticDiagnostic(
         DiagnosticCode("semantic.module.duplicate"),
@@ -161,14 +161,14 @@ export fn indexPackageWithAllocator(
 
     seenIds.insert(true, for: moduleInput.id.raw)
     seenPaths.insert(true, for: path)
-    const moduleIndex = indexModule(moduleInput, allocator)
+    let moduleIndex = indexModule(moduleInput, allocator)
     rawModules.append(moduleIndex)
     for declaration in moduleIndex.declarations { declarations.append(declaration) }
     for diagnostic in moduleIndex.diagnostics { diagnostics.append(diagnostic) }
   }
 
-  const localDependencies = resolveLocalDependencies(rawModules, diagnostics)
-  const linked = linkSemanticModules(input, rawModules, diagnostics)
+  let localDependencies = resolveLocalDependencies(rawModules, diagnostics)
+  let linked = linkSemanticModules(input, rawModules, diagnostics)
 
   PackageIndex(
     input.id,

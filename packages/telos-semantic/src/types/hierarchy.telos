@@ -110,7 +110,7 @@ impl HierarchyIndex {
           return Analysis::Ready(Some(edge.supertype))
         }
 
-        const entries = List<TypeSubstitutionEntry>()
+        let entries = List<TypeSubstitutionEntry>()
         for parameter in edge.parameters, argument in arguments {
           entries.append(TypeSubstitutionEntry(
             parameter,
@@ -279,10 +279,10 @@ export fn buildHierarchy(
   _ packageIndex: PackageIndex,
   _ store: TypeStore,
 ) -> HierarchyIndex {
-  const edges = List<NominalSupertypeEdge>()
-  const complete = List<DeclarationId>()
-  const blocked = List<HierarchyBlock>()
-  const diagnostics = List<SemanticDiagnostic>()
+  let edges = List<NominalSupertypeEdge>()
+  let complete = List<DeclarationId>()
+  let blocked = List<HierarchyBlock>()
+  let diagnostics = List<SemanticDiagnostic>()
 
   for moduleIndex in packageIndex.modules {
     match moduleInput(input, moduleIndex.moduleId) {
@@ -317,16 +317,16 @@ fn formWorkspaceModuleHierarchy(
   _ blocked: List<HierarchyBlock>,
   _ diagnostics: List<SemanticDiagnostic>,
 ) -> Unit {
-  const input = match workspace.moduleInput(
+  let input = match workspace.moduleInput(
     workspacePackage.index.packageId,
     moduleIndex.moduleId,
   ) {
     Some(value) => value
     None => {
-      const declarations = moduleIndex.declarations.toList
+      let declarations = moduleIndex.declarations.toList
       let mut index = 0
       while index < declarations.size {
-        const declaration = declarations.at(index)
+        let declaration = declarations.at(index)
         if declaration.declarationKind === DeclarationKind::Class {
           blocked.append(HierarchyBlock(
             declaration.id,
@@ -339,7 +339,7 @@ fn formWorkspaceModuleHierarchy(
     }
   }
 
-  const elaborationAuthority = typeElaborationAuthorityFor(
+  let elaborationAuthority = typeElaborationAuthorityFor(
     workspace,
     workspaceAuthority,
     typeAuthority,
@@ -413,10 +413,10 @@ export fn buildWorkspaceHierarchyWithTypes(
   _ store: TypeStore,
   _ typeAuthority: WorkspaceTypeAuthority,
 ) -> HierarchyIndex {
-  const edges = List<NominalSupertypeEdge>()
-  const complete = List<DeclarationId>()
-  const blocked = List<HierarchyBlock>()
-  const diagnostics = List<SemanticDiagnostic>()
+  let edges = List<NominalSupertypeEdge>()
+  let complete = List<DeclarationId>()
+  let blocked = List<HierarchyBlock>()
+  let diagnostics = List<SemanticDiagnostic>()
 
   for workspacePackage in workspace.packages {
     for moduleIndex in workspacePackage.index.modules {

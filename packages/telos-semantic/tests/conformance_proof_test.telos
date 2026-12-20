@@ -35,7 +35,7 @@ fn workspaceFor(
   _ moduleId: ModuleId,
   _ source: String,
 ) -> telos_semantic.WorkspaceIndex {
-  const moduleInput = parseModuleInput(
+  let moduleInput = parseModuleInput(
     moduleId,
     SemanticModuleKind::Package,
     SemanticModulePath([]),
@@ -60,38 +60,38 @@ fn emptyAuthority() -> WorkspaceAuthority {
 }
 
 fn runAssumedEvidence() -> Unit {
-  const workspace = workspaceFor(
+  let workspace = workspaceFor(
     PackageId(600),
     ModuleId(6000),
     "trait GrammarContext {}\n" +
     "fn parse<C>(_ session: C) -> C " +
     "where C |= GrammarContext = session",
   )
-  const store = TypeStore()
-  const authority = emptyAuthority()
-  const signatures = buildSignatureAuthority(
+  let store = TypeStore()
+  let authority = emptyAuthority()
+  let signatures = buildSignatureAuthority(
     workspace,
     authority,
     store,
   )
-  const constraints = buildSemanticConstraintAuthority(
+  let constraints = buildSemanticConstraintAuthority(
     workspace,
     authority,
     store,
     signatures,
   )
-  const implementations = buildImplementationConformanceAuthority(
+  let implementations = buildImplementationConformanceAuthority(
     workspace,
     authority,
     store,
   )
-  const witnesses = buildImplementationWitnessAuthority(
+  let witnesses = buildImplementationWitnessAuthority(
     workspace,
     store,
     signatures,
     implementations,
   )
-  const functionDeclaration = workspace.allDeclarations.at(1)
+  let functionDeclaration = workspace.allDeclarations.at(1)
 
   match constraints.entries.at(0).result {
     Analysis::Ready(
@@ -125,7 +125,7 @@ suite.case("uses lexical conformance assumptions before implementation lookup") 
 }
 
 fn runEnvironmentIsolation() -> Unit {
-  const workspace = workspaceFor(
+  let workspace = workspaceFor(
     PackageId(605),
     ModuleId(6050),
     "trait GrammarContext {}\n" +
@@ -133,44 +133,44 @@ fn runEnvironmentIsolation() -> Unit {
     "where C |= GrammarContext = session\n" +
     "fn unrelated<C>(_ session: C) -> C = session",
   )
-  const store = TypeStore()
-  const authority = emptyAuthority()
-  const signatures = buildSignatureAuthority(
+  let store = TypeStore()
+  let authority = emptyAuthority()
+  let signatures = buildSignatureAuthority(
     workspace,
     authority,
     store,
   )
-  const constraints = buildSemanticConstraintAuthority(
+  let constraints = buildSemanticConstraintAuthority(
     workspace,
     authority,
     store,
     signatures,
   )
-  const implementations = buildImplementationConformanceAuthority(
+  let implementations = buildImplementationConformanceAuthority(
     workspace,
     authority,
     store,
   )
-  const witnesses = buildImplementationWitnessAuthority(
+  let witnesses = buildImplementationWitnessAuthority(
     workspace,
     store,
     signatures,
     implementations,
   )
-  const declarations = workspace.allDeclarations
-  const parseDeclaration = declarations.at(1)
-  const unrelatedDeclaration = declarations.at(2)
+  let declarations = workspace.allDeclarations
+  let parseDeclaration = declarations.at(1)
+  let unrelatedDeclaration = declarations.at(2)
 
   match constraints.entries.at(0).result {
     Analysis::Ready(
       SemanticConstraint::Conformance(subject, requirement),
     ) => {
-      const parseEnvironment = declarationConstraintEnvironment(
+      let parseEnvironment = declarationConstraintEnvironment(
         ConstraintEnvironmentId(1),
         parseDeclaration.id,
         constraints,
       )
-      const unrelatedEnvironment = declarationConstraintEnvironment(
+      let unrelatedEnvironment = declarationConstraintEnvironment(
         ConstraintEnvironmentId(2),
         unrelatedDeclaration.id,
         constraints,
@@ -213,32 +213,32 @@ suite.case("keeps lexical conformance assumptions environment-local") || {
 }
 
 fn runImplementationEvidence() -> Unit {
-  const workspace = workspaceFor(
+  let workspace = workspaceFor(
     PackageId(601),
     ModuleId(6010),
     "trait GrammarContext {}\n" +
     "class Parser\n" +
     "impl GrammarContext for Parser {}",
   )
-  const store = TypeStore()
-  const authority = emptyAuthority()
-  const signatures = buildSignatureAuthority(
+  let store = TypeStore()
+  let authority = emptyAuthority()
+  let signatures = buildSignatureAuthority(
     workspace,
     authority,
     store,
   )
-  const implementations = buildImplementationConformanceAuthority(
+  let implementations = buildImplementationConformanceAuthority(
     workspace,
     authority,
     store,
   )
-  const witnesses = buildImplementationWitnessAuthority(
+  let witnesses = buildImplementationWitnessAuthority(
     workspace,
     store,
     signatures,
     implementations,
   )
-  const candidate = match implementations.entries.at(0).result {
+  let candidate = match implementations.entries.at(0).result {
     Analysis::Ready(value) => value
     _ => { throw Error("implementation candidate") }
   }
@@ -268,7 +268,7 @@ suite.case("proves exact concrete implementations") || {
 }
 
 fn runCoherenceConflict() -> Unit {
-  const workspace = workspaceFor(
+  let workspace = workspaceFor(
     PackageId(602),
     ModuleId(6020),
     "trait GrammarContext {}\n" +
@@ -276,25 +276,25 @@ fn runCoherenceConflict() -> Unit {
     "impl GrammarContext for Parser {}\n" +
     "impl GrammarContext for Parser {}",
   )
-  const store = TypeStore()
-  const authority = emptyAuthority()
-  const signatures = buildSignatureAuthority(
+  let store = TypeStore()
+  let authority = emptyAuthority()
+  let signatures = buildSignatureAuthority(
     workspace,
     authority,
     store,
   )
-  const implementations = buildImplementationConformanceAuthority(
+  let implementations = buildImplementationConformanceAuthority(
     workspace,
     authority,
     store,
   )
-  const witnesses = buildImplementationWitnessAuthority(
+  let witnesses = buildImplementationWitnessAuthority(
     workspace,
     store,
     signatures,
     implementations,
   )
-  const candidate = match implementations.entries.at(0).result {
+  let candidate = match implementations.entries.at(0).result {
     Analysis::Ready(value) => value
     _ => { throw Error("first duplicate implementation candidate") }
   }
@@ -322,7 +322,7 @@ suite.case("reports exact duplicate implementations as coherence conflicts") || 
 }
 
 fn runGenericImplementationBlock() -> Unit {
-  const workspace = workspaceFor(
+  let workspace = workspaceFor(
     PackageId(603),
     ModuleId(6030),
     "class Box<T>\n" +
@@ -330,31 +330,31 @@ fn runGenericImplementationBlock() -> Unit {
     "trait GrammarContext {}\n" +
     "impl<T> GrammarContext for Box<T> {}",
   )
-  const store = TypeStore()
-  const authority = emptyAuthority()
-  const signatures = buildSignatureAuthority(
+  let store = TypeStore()
+  let authority = emptyAuthority()
+  let signatures = buildSignatureAuthority(
     workspace,
     authority,
     store,
   )
-  const implementations = buildImplementationConformanceAuthority(
+  let implementations = buildImplementationConformanceAuthority(
     workspace,
     authority,
     store,
   )
-  const witnesses = buildImplementationWitnessAuthority(
+  let witnesses = buildImplementationWitnessAuthority(
     workspace,
     store,
     signatures,
     implementations,
   )
-  const declarations = workspace.allDeclarations
-  const candidate = match implementations.entries.at(0).result {
+  let declarations = workspace.allDeclarations
+  let candidate = match implementations.entries.at(0).result {
     Analysis::Ready(value) => value
     _ => { throw Error("generic implementation candidate") }
   }
-  const a = store.nominal(declarations.at(1).id, [])
-  const subject = store.nominal(declarations.at(0).id, [a])
+  let a = store.nominal(declarations.at(1).id, [])
+  let subject = store.nominal(declarations.at(0).id, [a])
 
   match proveConformance(
     store,
@@ -375,7 +375,7 @@ suite.case("blocks generic implementation matching until unification exists") ||
 }
 
 fn runExactWithGenericCompetitorBlock() -> Unit {
-  const workspace = workspaceFor(
+  let workspace = workspaceFor(
     PackageId(604),
     ModuleId(6040),
     "class Box<T>\n" +
@@ -384,25 +384,25 @@ fn runExactWithGenericCompetitorBlock() -> Unit {
     "impl GrammarContext for Box<A> {}\n" +
     "impl<T> GrammarContext for Box<T> {}",
   )
-  const store = TypeStore()
-  const authority = emptyAuthority()
-  const signatures = buildSignatureAuthority(
+  let store = TypeStore()
+  let authority = emptyAuthority()
+  let signatures = buildSignatureAuthority(
     workspace,
     authority,
     store,
   )
-  const implementations = buildImplementationConformanceAuthority(
+  let implementations = buildImplementationConformanceAuthority(
     workspace,
     authority,
     store,
   )
-  const witnesses = buildImplementationWitnessAuthority(
+  let witnesses = buildImplementationWitnessAuthority(
     workspace,
     store,
     signatures,
     implementations,
   )
-  const exact = match implementations.entries.at(0).result {
+  let exact = match implementations.entries.at(0).result {
     Analysis::Ready(value) => value
     _ => { throw Error("exact implementation candidate") }
   }

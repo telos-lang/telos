@@ -47,13 +47,13 @@ let suite = Suite("telos-semantic.type-elaboration")
 fn fixtureAuthorityWithDomains(
   _ parameterDomains: TypeParameterDomainAuthority,
 ) -> TypeElaborationAuthority {
-  const any = DeclarationId(900001)
-  const never = DeclarationId(900002)
-  const dynamic = DeclarationId(900003)
-  const symbol = DeclarationId(900004)
-  const string = DeclarationId(900005)
-  const int = DeclarationId(900006)
-  const bool = DeclarationId(900007)
+  let any = DeclarationId(900001)
+  let never = DeclarationId(900002)
+  let dynamic = DeclarationId(900003)
+  let symbol = DeclarationId(900004)
+  let string = DeclarationId(900005)
+  let int = DeclarationId(900006)
+  let bool = DeclarationId(900007)
 
   TypeElaborationAuthority(
     [],
@@ -133,7 +133,7 @@ fn typeDefinitionBody(
   _ input: telos_semantic.ModuleInput,
   _ rootIndex: Int,
 ) -> TypeId {
-  const item = input.parsed.root.at(rootIndex)
+  let item = input.parsed.root.at(rootIndex)
   match input.parsed.arena.get(item).value {
     Item::TypeDefinition(declaration) => {
       match declaration.body {
@@ -146,19 +146,19 @@ fn typeDefinitionBody(
 }
 
 fn runLocalUnion() -> Unit {
-  const input = moduleInput(
+  let input = moduleInput(
     "class A\n" +
     "class B\n" +
     "type Combined = (A | B) | A",
   )
-  const packageIndex = indexPackage(PackageInput(
+  let packageIndex = indexPackage(PackageInput(
     PackageId(0),
     "local-union",
     [input],
   ))
-  const moduleIndex = packageIndex.modules.at(0)
-  const syntax = typeDefinitionBody(input, 2)
-  const store = TypeStore()
+  let moduleIndex = packageIndex.modules.at(0)
+  let syntax = typeDefinitionBody(input, 2)
+  let store = TypeStore()
 
   match elaborateFixture(
     input,
@@ -185,18 +185,18 @@ fn runLocalUnion() -> Unit {
 suite.case("elaborates local nominal unions into canonical types") || { runLocalUnion() }
 
 fn runNeverIdentity() -> Unit {
-  const input = moduleInput(
+  let input = moduleInput(
     "class A\n" +
     "type Combined = A | Never",
   )
-  const packageIndex = indexPackage(PackageInput(
+  let packageIndex = indexPackage(PackageInput(
     PackageId(1),
     "never",
     [input],
   ))
-  const moduleIndex = packageIndex.modules.at(0)
-  const syntax = typeDefinitionBody(input, 1)
-  const store = TypeStore()
+  let moduleIndex = packageIndex.modules.at(0)
+  let syntax = typeDefinitionBody(input, 1)
+  let store = TypeStore()
 
   match elaborateFixture(
     input,
@@ -207,8 +207,8 @@ fn runNeverIdentity() -> Unit {
     syntax,
   ) {
     Analysis::Ready(value) => {
-      const declaration = packageIndex.declarations.at(0)
-      const nominal = store.nominal(declaration.id, [])
+      let declaration = packageIndex.declarations.at(0)
+      let nominal = store.nominal(declaration.id, [])
       if value.raw != nominal.raw {
         throw Error("Never must be union identity")
       }
@@ -220,15 +220,15 @@ fn runNeverIdentity() -> Unit {
 suite.case("applies special-type union identities during elaboration") || { runNeverIdentity() }
 
 fn runGenericParameter() -> Unit {
-  const input = moduleInput("type Identity<T: Type> = T")
-  const packageIndex = indexPackage(PackageInput(
+  let input = moduleInput("type Identity<T: Type> = T")
+  let packageIndex = indexPackage(PackageInput(
     PackageId(2),
     "generic-parameter",
     [input],
   ))
-  const declaration = packageIndex.declarations.at(0)
-  const syntax = typeDefinitionBody(input, 0)
-  const store = TypeStore()
+  let declaration = packageIndex.declarations.at(0)
+  let syntax = typeDefinitionBody(input, 0)
+  let store = TypeStore()
 
   match elaborateFixture(
     input,
@@ -255,13 +255,13 @@ fn runGenericParameter() -> Unit {
 suite.case("resolves declaration-owned type parameters before module names") || { runGenericParameter() }
 
 fn runUnknownName() -> Unit {
-  const input = moduleInput("type Alias = Missing")
-  const packageIndex = indexPackage(PackageInput(
+  let input = moduleInput("type Alias = Missing")
+  let packageIndex = indexPackage(PackageInput(
     PackageId(3),
     "unknown",
     [input],
   ))
-  const store = TypeStore()
+  let store = TypeStore()
 
   match elaborateFixture(
     input,
@@ -283,19 +283,19 @@ fn runUnknownName() -> Unit {
 suite.case("diagnoses unresolved local type names") || { runUnknownName() }
 
 fn runGenericApplication() -> Unit {
-  const input = moduleInput(
+  let input = moduleInput(
     "class Box<T: Type>\n" +
     "type Alias = Box<Any>",
   )
-  const packageIndex = indexPackage(PackageInput(
+  let packageIndex = indexPackage(PackageInput(
     PackageId(4),
     "generic-application",
     [input],
   ))
-  const store = TypeStore()
+  let store = TypeStore()
 
-  const parameter = packageIndex.declarations.at(0).typeParameters.at(0)
-  const authority = fixtureAuthorityWithDomains(
+  let parameter = packageIndex.declarations.at(0).typeParameters.at(0)
+  let authority = fixtureAuthorityWithDomains(
     TypeParameterDomainAuthority([
       TypeParameterDomainEntry(
         parameter.id,
@@ -332,19 +332,19 @@ fn runGenericApplication() -> Unit {
 suite.case("elaborates proper-Type generic applications") || { runGenericApplication() }
 
 fn runStaticGenericBlock() -> Unit {
-  const input = moduleInput(
+  let input = moduleInput(
     "class Vector<N: Int>\n" +
     "type Alias = Vector<Any>",
   )
-  const packageIndex = indexPackage(PackageInput(
+  let packageIndex = indexPackage(PackageInput(
     PackageId(5),
     "static-generic",
     [input],
   ))
-  const store = TypeStore()
+  let store = TypeStore()
 
-  const parameter = packageIndex.declarations.at(0).typeParameters.at(0)
-  const authority = fixtureAuthorityWithDomains(
+  let parameter = packageIndex.declarations.at(0).typeParameters.at(0)
+  let authority = fixtureAuthorityWithDomains(
     TypeParameterDomainAuthority([
       TypeParameterDomainEntry(
         parameter.id,
@@ -372,17 +372,17 @@ fn runStaticGenericBlock() -> Unit {
 suite.case("does not misclassify static generic domains as Type") || { runStaticGenericBlock() }
 
 fn runTupleLabels() -> Unit {
-  const input = moduleInput(
+  let input = moduleInput(
     "class A\n" +
     "class B\n" +
     "type Pair = (left: A, B)",
   )
-  const packageIndex = indexPackage(PackageInput(
+  let packageIndex = indexPackage(PackageInput(
     PackageId(6),
     "tuple-labels",
     [input],
   ))
-  const store = TypeStore()
+  let store = TypeStore()
 
   match elaborateFixture(
     input,
@@ -411,13 +411,13 @@ fn runTupleLabels() -> Unit {
 suite.case("preserves tuple element labels") || { runTupleLabels() }
 
 fn runEmptyTuple() -> Unit {
-  const input = moduleInput("type Zero = ()")
-  const packageIndex = indexPackage(PackageInput(
+  let input = moduleInput("type Zero = ()")
+  let packageIndex = indexPackage(PackageInput(
     PackageId(60),
     "empty-tuple",
     [input],
   ))
-  const store = TypeStore()
+  let store = TypeStore()
 
   match elaborateFixture(
     input,
@@ -450,17 +450,17 @@ suite.case("forms Unit syntax as the canonical empty structural tuple") || {
 }
 
 fn runCallableShape() -> Unit {
-  const input = moduleInput(
+  let input = moduleInput(
     "class A\n" +
     "class B\n" +
     "type Handler = (value: A, B) -> A",
   )
-  const packageIndex = indexPackage(PackageInput(
+  let packageIndex = indexPackage(PackageInput(
     PackageId(7),
     "callable-shape",
     [input],
   ))
-  const store = TypeStore()
+  let store = TypeStore()
 
   match elaborateFixture(
     input,
@@ -490,15 +490,15 @@ fn runCallableShape() -> Unit {
 suite.case("preserves callable labels and closed parameter lanes") || { runCallableShape() }
 
 fn runClosedRecord() -> Unit {
-  const input = moduleInput(
+  let input = moduleInput(
     "type Row = { z: Any, a?: Never }",
   )
-  const packageIndex = indexPackage(PackageInput(
+  let packageIndex = indexPackage(PackageInput(
     PackageId(8),
     "closed-record",
     [input],
   ))
-  const store = TypeStore()
+  let store = TypeStore()
 
   match elaborateFixture(
     input,
@@ -511,7 +511,7 @@ fn runClosedRecord() -> Unit {
     Analysis::Ready(value) => {
       match store.get(value) {
         SemanticType::Record(rowId) => {
-          const row = store.getRow(rowId)
+          let row = store.getRow(rowId)
           if row.fields.size != 2 or
             fieldName(row.fields.at(0).key) != "a" or
             not (row.fields.at(0).presence === RecordFieldPresence::Optional) or
@@ -530,15 +530,15 @@ fn runClosedRecord() -> Unit {
 suite.case("canonicalizes closed identifier-keyed record rows") || { runClosedRecord() }
 
 fn runDuplicateRecord() -> Unit {
-  const input = moduleInput(
+  let input = moduleInput(
     "type Row = { a: Any, a: Never }",
   )
-  const packageIndex = indexPackage(PackageInput(
+  let packageIndex = indexPackage(PackageInput(
     PackageId(9),
     "duplicate-record",
     [input],
   ))
-  const store = TypeStore()
+  let store = TypeStore()
 
   match elaborateFixture(
     input,
@@ -560,15 +560,15 @@ fn runDuplicateRecord() -> Unit {
 suite.case("rejects duplicate record fields during row formation") || { runDuplicateRecord() }
 
 fn runTypedRecordTail() -> Unit {
-  const input = moduleInput(
+  let input = moduleInput(
     "type Row = { a: Any, **[Any]: Never }",
   )
-  const packageIndex = indexPackage(PackageInput(
+  let packageIndex = indexPackage(PackageInput(
     PackageId(10),
     "typed-record-tail",
     [input],
   ))
-  const store = TypeStore()
+  let store = TypeStore()
 
   match elaborateFixture(
     input,
@@ -603,13 +603,13 @@ fn runTypedRecordTail() -> Unit {
 suite.case("elaborates explicit typed-key record remainders") || { runTypedRecordTail() }
 
 fn runDefaultOpenRecord() -> Unit {
-  const input = moduleInput("type Row = { ... }")
-  const packageIndex = indexPackage(PackageInput(
+  let input = moduleInput("type Row = { ... }")
+  let packageIndex = indexPackage(PackageInput(
     PackageId(11),
     "open-record",
     [input],
   ))
-  const store = TypeStore()
+  let store = TypeStore()
 
   match elaborateFixture(
     input,
@@ -650,14 +650,14 @@ suite.case("derives open-row FieldKey from canonical core roles") || {
 }
 
 fn runMissingFieldKeyAuthority() -> Unit {
-  const input = moduleInput("type Row = { ... }")
-  const packageIndex = indexPackage(PackageInput(
+  let input = moduleInput("type Row = { ... }")
+  let packageIndex = indexPackage(PackageInput(
     PackageId(111),
     "missing-field-key",
     [input],
   ))
-  const store = TypeStore()
-  const authority = TypeElaborationAuthority(
+  let store = TypeStore()
+  let authority = TypeElaborationAuthority(
     [],
     [],
     CoreDeclarationAuthority([]),
@@ -684,13 +684,13 @@ suite.case("blocks open rows when canonical FieldKey authority is missing") || {
 }
 
 fn runImportedType() -> Unit {
-  const provider = parseModuleInput(
+  let provider = parseModuleInput(
     ModuleId(50),
     SemanticModuleKind::Module,
     SemanticModulePath(["feature", "provider"]),
     SourceDocument("export class Shared"),
   )
-  const client = parseModuleInput(
+  let client = parseModuleInput(
     ModuleId(51),
     SemanticModuleKind::Module,
     SemanticModulePath(["feature", "client"]),
@@ -699,14 +699,14 @@ fn runImportedType() -> Unit {
       "type Alias = Shared",
     ),
   )
-  const packageIndex = indexPackage(PackageInput(
+  let packageIndex = indexPackage(PackageInput(
     PackageId(12),
     "imported-type",
     [provider, client],
   ))
-  const clientIndex = packageIndex.modules.at(0)
-  const providerDeclaration = packageIndex.modules.at(1).declarations.at(0)
-  const store = TypeStore()
+  let clientIndex = packageIndex.modules.at(0)
+  let providerDeclaration = packageIndex.modules.at(1).declarations.at(0)
+  let store = TypeStore()
 
   match elaborateFixture(
     client,

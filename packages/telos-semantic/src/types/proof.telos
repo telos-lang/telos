@@ -10,6 +10,7 @@ from ..identity import (
   DeclarationId,
   SemanticTypeId,
 )
+from .relation import RelationBlock
 
 /// Generation-local identity of one proof node.
 export data RelationProofId(_ raw: Int)
@@ -29,6 +30,8 @@ export data RelationProofRule {
   Reflexive
   NeverSubtype
   AnySupertype
+  Assumption(_ declaration: DeclarationId, _ ordinal: Int)
+  Transitivity
   UnionSource
   UnionTargetMember(_ member: SemanticTypeId)
   IntersectionTarget
@@ -40,11 +43,36 @@ export data RelationProofRule {
   CanonicalEquivalent
 }
 
-/// One immutable derivation node. Premises are ordered according to the rule.
+/// The semantic role played by one premise in a proof rule.
+///
+/// Roles make proof DAG edges self-describing. Consumers do not need to infer
+/// argument numbers or branch meaning from a rule-specific list position.
+export data RelationProofPremiseRole {
+  Assumption
+  UnionMember(_ ordinal: Int)
+  UnionWitness(_ ordinal: Int)
+  IntersectionMember(_ ordinal: Int)
+  IntersectionWitness(_ ordinal: Int)
+  TupleElement(_ ordinal: Int)
+  CallableParameter(_ ordinal: Int)
+  CallableResult
+  SubtypePrefix
+  SubtypeSuffix
+  NominalParent
+  TypeArgument(_ ordinal: Int)
+}
+
+/// One typed edge in the immutable derivation DAG.
+export data RelationProofPremise(
+  _ role: RelationProofPremiseRole,
+  _ proof: RelationProofId,
+)
+
+/// One immutable derivation node with explicitly typed premise edges.
 export data RelationProofNode(
   _ judgment: RelationJudgment,
   _ rule: RelationProofRule,
-  _ premises: List<RelationProofId>,
+  _ premises: List<RelationProofPremise>,
 )
 
 /// Arena-owned proof DAG for one semantic generation/query family.
@@ -65,7 +93,7 @@ export class RelationProofStore {
   append(
     _ judgment: RelationJudgment,
     _ rule: RelationProofRule,
-    _ premises: List<RelationProofId>,
+    _ premises: List<RelationProofPremise>,
   ) -> RelationProofId {
     _nodes.append(RelationProofNode(judgment, rule, premises))
   }
@@ -81,5 +109,3 @@ export data RelationDerivation {
   Refuted
   Blocked(_ reason: RelationBlock)
 }
-
-from .relation import RelationBlock

@@ -6,7 +6,7 @@
 //! caches and proof search from conflating the same proposition under different
 //! lexical assumptions.
 
-from ..identity import DeclarationId
+from ..identity import DeclarationId, SemanticTypeId
 from ..query import Analysis
 from ..signature.constraint_semantic import (
   SemanticConstraint,
@@ -31,25 +31,38 @@ export data ConstraintAssumption(
 export data ConstraintEnvironment(
   _ id: ConstraintEnvironmentId,
   _ owner: DeclarationId,
+  _ parent: Option<ConstraintEnvironmentId>,
+  /// Effective assumptions in nearest-scope-first order. This includes the
+  /// assumptions formed for `owner` followed by every assumption inherited
+  /// from `parent`.
   _ assumptions: List<ConstraintAssumption>,
 )
 
-/// Forms the declaration-local environment from ready semantic constraints.
-///
-/// Blocked and invalid constraints are not converted into assumptions. Their
-/// authority remains visible in SemanticConstraintAuthority and must be
-/// consulted by proof search before publishing definitive negative results.
-export fn declarationConstraintEnvironment(
-  _ id: ConstraintEnvironmentId,
+fn hasAssumption(
+  _ assumptions: List<ConstraintAssumption>,
+  _ declaration: DeclarationId,
+  _ ordinal: Int,
+) -> Bool {
+  for assumption in assumptions {
+    if assumption.declaration.raw == declaration.raw and
+      assumption.ordinal == ordinal {
+      return true
+    }
+  }
+  false
+}
+
+fn appendDeclarationAssumptions(
+  _ destination: List<ConstraintAssumption>,
   _ owner: DeclarationId,
   _ authority: SemanticConstraintAuthority,
-) -> ConstraintEnvironment {
-  const assumptions = List<ConstraintAssumption>()
+) -> Unit {
   for entry in authority.entries {
-    if entry.declaration.raw == owner.raw {
+    if entry.declaration.raw == owner.raw and
+      not hasAssumption(destination, entry.declaration, entry.ordinal) {
       match entry.result {
         Analysis::Ready(proposition) => {
-          assumptions.append(
+          destination.append(
             ConstraintAssumption(
               entry.declaration,
               entry.ordinal,
@@ -61,6 +74,95 @@ export fn declarationConstraintEnvironment(
       }
     }
   }
+}
 
-  ConstraintEnvironment(id, owner, assumptions)
+fn sameType(_ left: SemanticTypeId, _ right: SemanticTypeId) -> Bool =
+  left.raw == right.raw
+
+/// Finds an exact subtype assumption visible in the lexical environment.
+///
+/// This is an assumption lookup only; it does not perform transitive reasoning
+/// or claim that the environment is complete for negative queries.
+export fn subtypeAssumption(
+  _ environment: ConstraintEnvironment,
+  _ lower: SemanticTypeId,
+  _ upper: SemanticTypeId,
+) -> Option<ConstraintAssumption> {
+  for assumption in environment.assumptions {
+    match assumption.proposition {
+      SemanticConstraint::Subtype(assumedLower, assumedUpper) => {
+        if sameType(assumedLower, lower) and sameType(assumedUpper, upper) {
+          return Some(assumption)
+        }
+      }
+      _ => {}
+    }
+  }
+  None
+}
+
+/// Finds an exact equivalence assumption visible in the lexical environment.
+///
+/// Equivalence assumptions are symmetric, so either endpoint ordering matches.
+/// This does not perform transitive reasoning or semantic normalization.
+export fn equivalentAssumption(
+  _ environment: ConstraintEnvironment,
+  _ left: SemanticTypeId,
+  _ right: SemanticTypeId,
+) -> Option<ConstraintAssumption> {
+  for assumption in environment.assumptions {
+    match assumption.proposition {
+      SemanticConstraint::Equivalent(assumedLeft, assumedRight) => {
+        if (sameType(assumedLeft, left) and sameType(assumedRight, right)) or
+          (sameType(assumedLeft, right) and sameType(assumedRight, left)) {
+          return Some(assumption)
+        }
+      }
+      _ => {}
+    }
+  }
+  None
+}
+
+/// Forms the declaration-local environment from ready semantic constraints.
+///
+/// Blocked and invalid constraints are not converted into assumptions. Their
+/// authority remains visible in SemanticConstraintAuthority and must be
+/// consulted by proof search before publishing definitive negative results.
+export fn declarationConstraintEnvironment(
+  _ id: ConstraintEnvironmentId,
+  _ owner: DeclarationId,
+  _ authority: SemanticConstraintAuthority,
+) -> ConstraintEnvironment {
+  let assumptions = List<ConstraintAssumption>()
+  appendDeclarationAssumptions(assumptions, owner, authority)
+
+  ConstraintEnvironment(id, owner, None, assumptions)
+}
+
+/// Extends a lexical environment with the ready assumptions owned by a nested
+/// declaration or scope. The returned value carries only the immediate parent
+/// identity while its immutable assumption list is flattened for direct lookup.
+///
+/// Local assumptions precede inherited assumptions so proof search can select
+/// the nearest lexical origin when the same proposition appears more than once.
+export fn extendConstraintEnvironment(
+  _ id: ConstraintEnvironmentId,
+  _ owner: DeclarationId,
+  _ parent: ConstraintEnvironment,
+  _ authority: SemanticConstraintAuthority,
+) -> ConstraintEnvironment {
+  let assumptions = List<ConstraintAssumption>()
+  appendDeclarationAssumptions(assumptions, owner, authority)
+  for inherited in parent.assumptions {
+    if not hasAssumption(
+      assumptions,
+      inherited.declaration,
+      inherited.ordinal,
+    ) {
+      assumptions.append(inherited)
+    }
+  }
+
+  ConstraintEnvironment(id, owner, Some(parent.id), assumptions)
 }

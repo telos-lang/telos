@@ -26,7 +26,7 @@ from telos_semantic import (
 let suite = Suite("telos-semantic.analysis")
 
 fn runAggregateMetrics() -> Unit {
-  const moduleInput = parseModuleInput(
+  let moduleInput = parseModuleInput(
     ModuleId(8000),
     SemanticModuleKind::Package,
     SemanticModulePath([]),
@@ -42,7 +42,7 @@ fn runAggregateMetrics() -> Unit {
       "fn parse<C>(_ value: C) -> C where C |= Context = value",
     ),
   )
-  const workspace = indexWorkspace([
+  let workspace = indexWorkspace([
     WorkspacePackageInput(
       PackageInput(
         PackageId(800),
@@ -54,13 +54,13 @@ fn runAggregateMetrics() -> Unit {
       [],
     ),
   ])
-  const store = TypeStore()
-  const analysis = analyzeWorkspace(
+  let store = TypeStore()
+  let analysis = analyzeWorkspace(
     workspace,
     WorkspaceAuthority([], CoreDeclarationAuthority([]), []),
     store,
   )
-  const metrics = analysis.metrics
+  let metrics = analysis.metrics
 
   if metrics.workspace.packageCount != 1 or
     metrics.workspace.moduleCount != 1 or
@@ -100,9 +100,9 @@ suite.case("publishes deterministic aggregate semantic metrics") || {
 }
 
 fn runComposition() -> Unit {
-  const visited = List<Int>()
-  const ready: Analysis<Int> = Analysis::Ready(3)
-  const mapped = ready.map(|value| {
+  let visited = List<Int>()
+  let ready: Analysis<Int> = Analysis::Ready(3)
+  let mapped = ready.map(|value| {
     visited.append(value)
     value.toString
   })
@@ -113,7 +113,7 @@ fn runComposition() -> Unit {
     _ => { throw Error("ready map") }
   }
 
-  const blocked: Analysis<Int> = Analysis::Blocked(AnalysisBlock::Cancelled)
+  let blocked: Analysis<Int> = Analysis::Blocked(AnalysisBlock::Cancelled)
   match blocked.flatMap(|value| {
     visited.append(value)
     Analysis::Ready(value.toString)
@@ -122,11 +122,11 @@ fn runComposition() -> Unit {
     _ => { throw Error("blocked propagation") }
   }
 
-  const diagnostic = SemanticDiagnostic(
+  let diagnostic = SemanticDiagnostic(
     DiagnosticCode("test.invalid"), DiagnosticSeverity::Error,
     "invalid", DiagnosticLocation::Package,
   )
-  const invalid: Analysis<Int> = Analysis::Invalid([diagnostic])
+  let invalid: Analysis<Int> = Analysis::Invalid([diagnostic])
   match invalid.map(|value| {
     visited.append(value)
     value.toString
@@ -145,8 +145,8 @@ fn runComposition() -> Unit {
 }
 
 fn runTraversal() -> Unit {
-  const visited = List<Int>()
-  const result = traverseAnalysis([1, 2, 3], using: |value| {
+  let visited = List<Int>()
+  let result = traverseAnalysis([1, 2, 3], using: |value| {
     visited.append(value)
     if value == 2 {
       Analysis::Blocked(AnalysisBlock::Cancelled)
@@ -162,7 +162,7 @@ fn runTraversal() -> Unit {
     throw Error("traversal order and short-circuit")
   }
 
-  const empty = List<Int>()
+  let empty = List<Int>()
   match traverseAnalysis(empty, using: |value| Analysis::Ready(value.toString)) {
     Analysis::Ready(values) => {
       if values.size != 0 { throw Error("empty traversal") }
@@ -179,12 +179,12 @@ suite.case("traverses analysis in order and stops on first non-ready product") |
 }
 
 fn runRefutableIteration() -> Unit {
-  const products: List<Analysis<Int>> = [
+  let products: List<Analysis<Int>> = [
     Ready(10), Blocked(AnalysisBlock::Cancelled),
     Invalid([]), Ready(20),
   ]
-  const values = List<Int>()
-  const ordinals = List<Int>()
+  let values = List<Int>()
+  let ordinals = List<Int>()
   for product at ordinal in products {
     match product {
       Ready(value) => {
@@ -199,14 +199,14 @@ fn runRefutableIteration() -> Unit {
     throw Error("refutable iteration must skip nonmatches and preserve source ordinals")
   }
 
-  const empty: List<Option<Int>> = []
+  let empty: List<Option<Int>> = []
   for item in empty {
     match item {
       Some(_) => { throw Error("empty refutable source entered body") }
       None => {}
     }
   }
-  const absent: List<Option<Int>> = [None, None]
+  let absent: List<Option<Int>> = [None, None]
   for item in absent {
     match item {
       Some(_) => { throw Error("nonmatching source entered body") }

@@ -21,7 +21,7 @@ from telos_semantic import (
 let suite = Suite("telos-semantic.member-signature")
 
 fn runTraitAndImplementationMembers() -> Unit {
-  const moduleInput = parseModuleInput(
+  let moduleInput = parseModuleInput(
     ModuleId(5100),
     SemanticModuleKind::Package,
     SemanticModulePath([]),
@@ -36,7 +36,7 @@ fn runTraitAndImplementationMembers() -> Unit {
       "}",
     ),
   )
-  const workspace = indexWorkspace([
+  let workspace = indexWorkspace([
     WorkspacePackageInput(
       PackageInput(
         PackageId(510),
@@ -48,14 +48,14 @@ fn runTraitAndImplementationMembers() -> Unit {
       [],
     ),
   ])
-  const store = TypeStore()
-  const signatures = buildMemberSignatureAuthority(
+  let store = TypeStore()
+  let signatures = buildMemberSignatureAuthority(
     workspace,
     WorkspaceAuthority([], CoreDeclarationAuthority([]), []),
     store,
   )
 
-  const metrics = signatures.metrics
+  let metrics = signatures.metrics
   if metrics.totalCount != 2 or
     metrics.readyCount != 2 or
     metrics.blockedCount != 0 or
@@ -63,9 +63,9 @@ fn runTraitAndImplementationMembers() -> Unit {
     throw Error("member signature metrics")
   }
 
-  const declarations = workspace.allDeclarations
-  const traitMember = declarations.at(2)
-  const implementationMember = declarations.at(5)
+  let declarations = workspace.allDeclarations
+  let traitMember = declarations.at(2)
+  let implementationMember = declarations.at(5)
 
   match signatures.signature(traitMember.id) {
     Analysis::Ready(signature) => {

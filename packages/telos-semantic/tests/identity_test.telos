@@ -3,7 +3,7 @@
 from telos_semantic import PackageId
 
 export fn identityRoundTrip() -> Bool {
-  const left = PackageId(1)
-  const right = PackageId(1)
+  let left = PackageId(1)
+  let right = PackageId(1)
   return left == right
 }

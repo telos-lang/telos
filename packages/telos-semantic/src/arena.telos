@@ -16,13 +16,13 @@ export class Arena<I, T> {
   size -> Int = self._values.size
 
   append(_ value: T) -> I {
-    const id = self._identity.call(self.size)
+    let id = self._identity.call(self.size)
     self._values.append(value)
     id
   }
 
   at(_ id: I) -> T {
-    const index = self._index.call(id)
+    let index = self._index.call(id)
     if index < 0 or index >= self.size {
       throw IndexError("Arena identity out of range")
     }
@@ -30,7 +30,7 @@ export class Arena<I, T> {
   }
 
   get(_ id: I) -> Option<T> {
-    const index = self._index.call(id)
+    let index = self._index.call(id)
     if index < 0 or index >= self.size { return None }
     Some(self._values.at(index))
   }

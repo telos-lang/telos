@@ -108,10 +108,10 @@ export class WorkspaceIndex {
     _bindingIndexes = IndexedDict<Int, IndexedDict<Int, BindingIndex>>()
     _emptyBindings = BindingIndex([])
     for overlay in _externalBindings {
-      const modules = match _bindingIndexes.get(overlay.packageId.raw) {
+      let modules = match _bindingIndexes.get(overlay.packageId.raw) {
         Some(value) => value
         None => {
-          const value = IndexedDict<Int, BindingIndex>()
+          let value = IndexedDict<Int, BindingIndex>()
           _bindingIndexes.insert(value, for: overlay.packageId.raw)
           value
         }
@@ -121,7 +121,7 @@ export class WorkspaceIndex {
       }
     }
     for workspacePackage in _packages {
-      const id = workspacePackage.index.packageId.raw
+      let id = workspacePackage.index.packageId.raw
       if not _packageById.hasKey(id) {
         _packageById.insert(workspacePackage, for: id)
       }
@@ -141,7 +141,7 @@ export class WorkspaceIndex {
     let mut moduleCount = 0
     let mut declarationCount = 0
     for workspacePackage in self.packages {
-      const index = workspacePackage.index
+      let index = workspacePackage.index
       moduleCount = moduleCount + index.modules.size
       declarationCount = declarationCount + index.declarations.size
     }
@@ -263,7 +263,7 @@ fn surfaceForModule(
 }
 
 fn tokenText(_ input: ModuleInput, _ token: TokenIndex) -> String {
-  const span = input.parsed.tokens.at(token).span
+  let span = input.parsed.tokens.at(token).span
   span.text(input.parsed.source.text).unwrapOr("")
 }
 
@@ -280,7 +280,7 @@ fn targetPackageForWrittenRoot(
     return None
   }
 
-  const root = written.components.at(0)
+  let root = written.components.at(0)
   if root == "universe" {
     return universePackage(packages)
   }
@@ -317,8 +317,8 @@ fn appendSelection(
     return
   }
 
-  const sourceName = tokenText(sourceInput, selection.name)
-  const localName = match selection.alias {
+  let sourceName = tokenText(sourceInput, selection.name)
+  let localName = match selection.alias {
     Some(alias) => tokenText(sourceInput, alias)
     None => sourceName
   }
@@ -353,8 +353,8 @@ fn externalBindingsForModule(
   _ packages: List<WorkspacePackageIndex>,
   _ diagnostics: List<SemanticDiagnostic>,
 ) -> ExternalModuleBindings {
-  const bindings = List<ScopeBinding>()
-  const sourceInput = match moduleInputForId(
+  let bindings = List<ScopeBinding>()
+  let sourceInput = match moduleInputForId(
     importerPackage.input.source,
     moduleIndex.moduleId,
   ) {
@@ -392,7 +392,7 @@ fn externalBindingsForModule(
           }
 
           Some(targetPackage) => {
-            const targetPath = tailPath(written)
+            let targetPath = tailPath(written)
             match moduleForPath(targetPackage, targetPath) {
               None => {
                 diagnostics.append(SemanticDiagnostic(
@@ -432,7 +432,7 @@ fn externalBindingsForModule(
                       }
 
                       Some(ModuleDirective::WholeImport(_, alias)) => {
-                        const localName = match alias {
+                        let localName = match alias {
                           Some(aliasToken) =>
                             tokenText(sourceInput, aliasToken)
                           None => {
@@ -492,18 +492,18 @@ fn validateWorkspacePackages(
   _ inputs: List<WorkspacePackageInput>,
   _ diagnostics: List<SemanticDiagnostic>,
 ) -> Unit {
-  const indexedInputs = List<(position: Int, input: WorkspacePackageInput)>()
+  let indexedInputs = List<(position: Int, input: WorkspacePackageInput)>()
   for input at position in inputs {
     indexedInputs.append((position: position, input: input))
   }
-  const byId = indexedInputs.group(by: |entry| entry.input.source.id.raw)
-  const byNamespace = indexedInputs.group(by: |entry| entry.input.namespace)
-  const universeCount = inputs.count(where: |input| input.packageKind === WorkspacePackageKind::Universe)
+  let byId = indexedInputs.group(by: |entry| entry.input.source.id.raw)
+  let byNamespace = indexedInputs.group(by: |entry| entry.input.namespace)
+  let universeCount = inputs.count(where: |input| input.packageKind === WorkspacePackageKind::Universe)
 
   for candidate at index in inputs {
     // Merge the two sets of matching positions, keeping diagnostics for both
     // reasons at a shared position in the established ID-then-namespace order.
-    const positions = IndexedDict<Int, Bool>()
+    let positions = IndexedDict<Int, Bool>()
     for entry in byId.get(candidate.source.id.raw).unwrap {
       if entry.position > index { positions.insertIfAbsent(true, for: entry.position) }
     }
@@ -533,16 +533,16 @@ fn validateWorkspacePackages(
     }
   }
 
-  const modules = inputs.iter.flatMap(|input| input.source.modules).toList
-  const indexedModules = List<(position: Int, input: ModuleInput)>()
+  let modules = inputs.iter.flatMap(|input| input.source.modules).toList
+  let indexedModules = List<(position: Int, input: ModuleInput)>()
   for input at position in modules {
     indexedModules.append((position: position, input: input))
   }
-  const byModuleId = indexedModules.group(by: |entry| entry.input.id.raw)
+  let byModuleId = indexedModules.group(by: |entry| entry.input.id.raw)
   for left at index in modules {
     for entry in byModuleId.get(left.id.raw).unwrap {
       if entry.position > index {
-        const right = entry.input
+        let right = entry.input
         diagnostics.append(SemanticDiagnostic(
           DiagnosticCode("semantic.workspace.duplicate_module_id"),
           DiagnosticSeverity::Error,
@@ -566,22 +566,22 @@ fn validateWorkspacePackages(
 export fn indexWorkspace(
   _ inputs: List<WorkspacePackageInput>,
 ) -> WorkspaceIndex {
-  const diagnostics = List<SemanticDiagnostic>()
+  let diagnostics = List<SemanticDiagnostic>()
   validateWorkspacePackages(inputs, diagnostics)
 
-  const allocator = SemanticIdAllocator()
-  const ordered = orderedPackages(inputs)
-  const packages = List<WorkspacePackageIndex>()
+  let allocator = SemanticIdAllocator()
+  let ordered = orderedPackages(inputs)
+  let packages = List<WorkspacePackageIndex>()
 
   for input in ordered {
-    const packageIndex = indexPackageWithAllocator(
+    let packageIndex = indexPackageWithAllocator(
       input.source,
       allocator,
     )
     packages.append(WorkspacePackageIndex(input, packageIndex))
   }
 
-  const externalBindings = List<ExternalModuleBindings>()
+  let externalBindings = List<ExternalModuleBindings>()
   for workspacePackage in packages {
     for mod in workspacePackage.index.modules {
       externalBindings.append(externalBindingsForModule(

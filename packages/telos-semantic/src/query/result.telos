@@ -60,7 +60,7 @@ export fn traverseAnalysis<T, U, I>(
 ) -> Analysis<List<U>>
 where I |= Iterate<Item = T>
 {
-  const result = List<U>()
+  let result = List<U>()
   for item in source {
     match transform.call(item) {
       Ready(value) => result.append(value)

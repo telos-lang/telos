@@ -47,7 +47,7 @@ fn tokenText(
   _ input: ModuleInput,
   _ token: TokenIndex,
 ) -> String {
-  const span = input.parsed.tokens.at(token).span
+  let span = input.parsed.tokens.at(token).span
   span.text(input.parsed.source.text).unwrapOr("")
 }
 
@@ -80,7 +80,7 @@ fn resolveOrigin(
   _ authority: TypeElaborationAuthority,
   _ syntax: TypeId,
 ) -> Analysis<DeclarationId> {
-  const node = input.parsed.arena.get(syntax)
+  let node = input.parsed.arena.get(syntax)
 
   match node.value {
     TypeSyntax::Group(inner) =>
@@ -94,7 +94,7 @@ fn resolveOrigin(
       )
 
     TypeSyntax::Name(token) => {
-      const name = tokenText(input, token)
+      let name = tokenText(input, token)
       match resolveVisibleIndexed(
         moduleIndex.scopes.at(0),
         authority.externalIndex,
@@ -187,7 +187,7 @@ export fn formTraitRequirement(
   _ authority: TypeElaborationAuthority,
   _ syntax: TypeId,
 ) -> Analysis<TraitRequirementRef> {
-  const node = input.parsed.arena.get(syntax)
+  let node = input.parsed.arena.get(syntax)
 
   match node.value {
     TypeSyntax::Group(inner) =>
@@ -204,7 +204,7 @@ export fn formTraitRequirement(
       )
 
     TypeSyntax::Name(_) => {
-      const target = match resolveOrigin(
+      let target = match resolveOrigin(
         input,
         moduleIndex,
         owner,
@@ -226,7 +226,7 @@ export fn formTraitRequirement(
     }
 
     TypeSyntax::Application(origin, arguments) => {
-      const target = match resolveOrigin(
+      let target = match resolveOrigin(
         input,
         moduleIndex,
         owner,
@@ -238,7 +238,7 @@ export fn formTraitRequirement(
         Analysis::Blocked(reason) => return Analysis::Blocked(reason)
         Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
       }
-      const traitId = match requireTrait(
+      let traitId = match requireTrait(
         workspace,
         owner,
         span,
@@ -249,7 +249,7 @@ export fn formTraitRequirement(
         Analysis::Invalid(diagnostics) => return Analysis::Invalid(diagnostics)
       }
 
-      const semanticArguments = List<SemanticTypeId>()
+      let semanticArguments = List<SemanticTypeId>()
       for argument in arguments {
         match elaborateTypeIndexed(
           input,

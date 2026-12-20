@@ -43,7 +43,7 @@ fn relationKind(
 export fn constraintSources(
   _ constraints: List<ConstraintSyntax>,
 ) -> List<ConstraintObligationSource> {
-  const result = List<ConstraintObligationSource>()
+  let result = List<ConstraintObligationSource>()
   for constraint in constraints {
     result.append(ConstraintObligationSource(
       constraint.subject,

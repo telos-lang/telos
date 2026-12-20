@@ -137,7 +137,7 @@ fn tokenText(
   _ input: ModuleInput,
   _ token: TokenIndex,
 ) -> String {
-  const span = input.parsed.tokens.at(token).span
+  let span = input.parsed.tokens.at(token).span
   span.text(input.parsed.source.text).unwrapOr("")
 }
 
@@ -162,7 +162,7 @@ fn visibleTypeParameters(
   _ workspace: WorkspaceIndex,
   _ declaration: DeclarationHead,
 ) -> List<TypeParameterHead> {
-  const result = List<TypeParameterHead>()
+  let result = List<TypeParameterHead>()
 
   match declaration.owner {
     Some(ownerId) => {
@@ -188,7 +188,7 @@ fn parameterNamed(
   let mut index = parameters.size
   while index > 0 {
     index = index - 1
-    const parameter = parameters.at(index)
+    let parameter = parameters.at(index)
     if parameter.name == name { return Some(parameter.id) }
   }
   None
@@ -217,7 +217,7 @@ fn classifierTarget(
   _ authority: TypeElaborationAuthority,
   _ syntax: TypeId,
 ) -> Analysis<DeclarationId> {
-  const node = input.parsed.arena.get(syntax)
+  let node = input.parsed.arena.get(syntax)
 
   match node.value {
     Group(inner) =>
@@ -231,7 +231,7 @@ fn classifierTarget(
       )
 
     Name(token) => {
-      const name = tokenText(input, token)
+      let name = tokenText(input, token)
       match resolveTypeName(
         input,
         moduleIndex,
@@ -318,7 +318,7 @@ fn formOne(
   _ source: ConstraintObligationSource,
   _ term: TypeId,
 ) -> Analysis<SemanticConstraint> {
-  const input = match moduleInput(
+  let input = match moduleInput(
     workspacePackage,
     declaration.moduleId,
   ) {
@@ -329,11 +329,11 @@ fn formOne(
       ))
     }
   }
-  const parameters = visibleTypeParameters(workspace, declaration)
+  let parameters = visibleTypeParameters(workspace, declaration)
 
   match source.relation {
     ConstraintRelationKind::Conformance => {
-      const subject = match subjectType(
+      let subject = match subjectType(
         workspace,
         input,
         moduleIndex,
@@ -369,7 +369,7 @@ fn formOne(
     }
 
     ConstraintRelationKind::Subtype => {
-      const lower = match subjectType(
+      let lower = match subjectType(
         workspace,
         input,
         moduleIndex,
@@ -400,7 +400,7 @@ fn formOne(
     }
 
     ConstraintRelationKind::Equivalent => {
-      const left = match subjectType(
+      let left = match subjectType(
         workspace,
         input,
         moduleIndex,
@@ -431,8 +431,8 @@ fn formOne(
     }
 
     ConstraintRelationKind::Classification => {
-      const node = input.parsed.arena.get(source.subject)
-      const parameter = match node.value {
+      let node = input.parsed.arena.get(source.subject)
+      let parameter = match node.value {
         Name(token) => {
           match parameterNamed(
             parameters,
@@ -488,24 +488,24 @@ fn appendSources(
   _ store: TypeStore,
   _ destination: List<SemanticConstraintEntry>,
 ) -> Unit {
-  const declaration = match declarationFor(workspace, declarationId) {
+  let declaration = match declarationFor(workspace, declarationId) {
     Some(value) => value
     None => return
   }
-  const workspacePackage = match workspace.packageForModule(
+  let workspacePackage = match workspace.packageForModule(
     declaration.moduleId,
   ) {
     Some(value) => value
     None => return
   }
-  const moduleIndex = match workspace.moduleIndex(
+  let moduleIndex = match workspace.moduleIndex(
     workspacePackage.index.packageId,
     declaration.moduleId,
   ) {
     Some(value) => value
     None => return
   }
-  const authority = typeElaborationAuthorityFor(
+  let authority = typeElaborationAuthorityFor(
     workspace,
     workspaceAuthority,
     signatures.types,
@@ -556,7 +556,7 @@ export fn buildSemanticConstraintAuthority(
   _ store: TypeStore,
   _ signatures: SignatureAuthority,
 ) -> SemanticConstraintAuthority {
-  const entries = List<SemanticConstraintEntry>()
+  let entries = List<SemanticConstraintEntry>()
 
   for result in signatures.functions.entries.iter.map(|entry| entry.result) {
     match result {

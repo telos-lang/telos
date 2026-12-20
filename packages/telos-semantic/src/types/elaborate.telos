@@ -155,7 +155,7 @@ class TypeElaborator {
   }
 
   tokenText(_ token: TokenIndex) -> String {
-    const span = _input.parsed.tokens.at(token).span
+    let span = _input.parsed.tokens.at(token).span
     span.text(_input.parsed.source.text).unwrapOr("")
   }
 
@@ -164,7 +164,7 @@ class TypeElaborator {
     _ code: String,
     _ message: String,
   ) -> Analysis<SemanticTypeId> {
-    const span = _input.parsed.arena.get(syntax).span
+    let span = _input.parsed.arena.get(syntax).span
     Analysis::Invalid([
       SemanticDiagnostic(
         DiagnosticCode(code),
@@ -208,7 +208,7 @@ class TypeElaborator {
     let mut index = _parameters.size
     while index > 0 {
       index = index - 1
-      const parameter = _parameters.at(index)
+      let parameter = _parameters.at(index)
       if parameter.name == name { return Some(parameter) }
     }
     None
@@ -219,7 +219,7 @@ class TypeElaborator {
   }
 
   elaborateName(_ syntax: TypeId, _ token: TokenIndex) -> Analysis<SemanticTypeId> {
-    const name = self.tokenText(token)
+    let name = self.tokenText(token)
 
     match self.parameterNamed(name) {
       Some(parameter) => {
@@ -319,7 +319,7 @@ class TypeElaborator {
     _ subject: TypeId,
     _ arguments: List<TypeId>,
   ) -> Analysis<SemanticTypeId> {
-    const subjectNode = _input.parsed.arena.get(subject)
+    let subjectNode = _input.parsed.arena.get(subject)
 
     match subjectNode.value {
       Group(inner) => {
@@ -327,7 +327,7 @@ class TypeElaborator {
       }
 
       Name(token) => {
-        const name = self.tokenText(token)
+        let name = self.tokenText(token)
 
         match self.parameterNamed(name) {
           Some(_) => {
@@ -354,7 +354,7 @@ class TypeElaborator {
           }
 
           Found(SymbolTarget::Declaration(declarationId)) => {
-            const declaration = match self.declaration(declarationId) {
+            let declaration = match self.declaration(declarationId) {
               None => {
                 return self.invalid(
                   syntax,
@@ -365,7 +365,7 @@ class TypeElaborator {
               Some(value) => value
             }
 
-            const target = match declaration.declarationKind {
+            let target = match declaration.declarationKind {
               DeclarationKind::Class |
               DeclarationKind::Data |
               DeclarationKind::Object =>
@@ -455,7 +455,7 @@ class TypeElaborator {
                       )
                     }
 
-                    const entries = List<TypeSubstitutionEntry>()
+                    let entries = List<TypeSubstitutionEntry>()
                     for parameter in template.parameters, argument in types {
                       entries.append(TypeSubstitutionEntry(
                         parameter,
@@ -495,7 +495,7 @@ class TypeElaborator {
   }
 
   elaborateList(_ source: List<TypeId>) -> Analysis<List<SemanticTypeId>> {
-    const result = List<SemanticTypeId>()
+    let result = List<SemanticTypeId>()
     for syntax in source {
       match self.elaborate(syntax) {
         Ready(value) => result.append(value)
@@ -515,7 +515,7 @@ class TypeElaborator {
       }
 
       RecordKey::Name(token) => {
-        const kind = _input.parsed.tokens.at(token).kind
+        let kind = _input.parsed.tokens.at(token).kind
         if kind === TokenKind::Identifier {
           return Analysis::Ready(
             SemanticFieldKey::Symbol(self.tokenText(token)),
@@ -532,7 +532,7 @@ class TypeElaborator {
   elaborateRecordFields(
     _ source: List<RecordTypeField>,
   ) -> Analysis<List<RecordField>> {
-    const result = List<RecordField>()
+    let result = List<RecordField>()
     for field in source {
       match self.elaborateRecordKey(field.key) {
         Ready(key) => {
@@ -579,7 +579,7 @@ class TypeElaborator {
   }
 
   defaultFieldKey -> Analysis<SemanticTypeId> {
-    const roles = [
+    let roles = [
       CoreDeclarationRole::Symbol,
       CoreDeclarationRole::String,
       CoreDeclarationRole::Int,
@@ -716,9 +716,9 @@ class TypeElaborator {
   elaborateTupleElements(
     _ source: List<TypeId>,
   ) -> Analysis<List<TupleElement>> {
-    const result = List<TupleElement>()
+    let result = List<TupleElement>()
     for syntax in source {
-      const node = _input.parsed.arena.get(syntax)
+      let node = _input.parsed.arena.get(syntax)
 
       match node.value {
         TypeSyntax::LabeledArgument(name, value) => {
@@ -792,13 +792,13 @@ class TypeElaborator {
   elaborateCallableParameters(
     _ source: TypeId,
   ) -> Analysis<List<CallableParameter>> {
-    const result = List<CallableParameter>()
-    const node = _input.parsed.arena.get(source)
+    let result = List<CallableParameter>()
+    let node = _input.parsed.arena.get(source)
 
     match node.value {
       TypeSyntax::Tuple(elements) => {
         for syntax in elements {
-          const element = _input.parsed.arena.get(syntax)
+          let element = _input.parsed.arena.get(syntax)
 
           match element.value {
             TypeSyntax::LabeledArgument(name, value) => {
@@ -904,7 +904,7 @@ class TypeElaborator {
       Ready(leftType) => {
         match self.elaborate(right) {
           Ready(rightType) => {
-            const result = if union
+            let result = if union
               then _store.union(leftType, rightType)
               else _store.intersection(leftType, rightType)
             Analysis::Ready(result)
@@ -919,7 +919,7 @@ class TypeElaborator {
   }
 
   elaborate(_ syntax: TypeId) -> Analysis<SemanticTypeId> {
-    const node = _input.parsed.arena.get(syntax)
+    let node = _input.parsed.arena.get(syntax)
 
     match node.value {
       TypeSyntax::Name(token) => self.elaborateName(syntax, token)
