@@ -1071,6 +1071,31 @@ impl<'a> MetadataExporter<'a> {
         }
     }
 
+    // Metadata arrows encode collected pack lanes as open classifiers. A
+    // TypeForm(PackRepr) is valid in the semantic graph but not in this schema.
+    fn export_arrow_classifier(&mut self, ty: TypeId) -> Result<TypeNodeId, MetadataExportError> {
+        let TypeData::TypeForm(kind) = self.store.get(ty) else {
+            return self.export_type_form(ty);
+        };
+        let KindData::PackRepr { lane, element } = *self.store.get_kind(*kind) else {
+            return self.export_type_form(ty);
+        };
+        let typed = AnonymousTupleRemainderRef::Typed(self.export_type_form(element)?);
+        let none = AnonymousTupleRemainderRef::None;
+        let (positional_remainder, labeled_remainder) = match lane {
+            PackLane::Positional => (typed, none),
+            PackLane::Labeled => (none, typed),
+            PackLane::Complete => (typed, typed),
+        };
+        let form = TypeNode::Pack(PackTypeRef {
+            elements: Box::new([]),
+            positional_remainder,
+            labeled_remainder,
+        });
+        let kind = self.export_kind(KindId::TYPE)?;
+        self.intern_type_node(form, kind)
+    }
+
     pub fn export_kind(&mut self, kind: KindId) -> Result<KindNodeId, MetadataExportError> {
         let data = self.store.get_kind(kind).clone();
         if let Some(&id) = self.kind_map.get(&data) {
@@ -1087,7 +1112,7 @@ impl<'a> MetadataExporter<'a> {
                 let p_nodes = parameters
                     .iter()
                     .map(|p| {
-                        let el_node = self.export_type_form(p.element)?;
+                        let el_node = self.export_arrow_classifier(p.element)?;
                         let mode = match p.mode {
                             BinderMode::Single => telos_type_meta::kind::BinderModeRef::Single,
                             BinderMode::Positional => telos_type_meta::kind::BinderModeRef::Positional,
@@ -1098,7 +1123,7 @@ impl<'a> MetadataExporter<'a> {
                         Ok(telos_type_meta::kind::ParameterNode { mode, element: el_node })
                     })
                     .collect::<Result<Vec<_>, MetadataExportError>>()?;
-                let r_node = self.export_type_form(result)?;
+                let r_node = self.export_arrow_classifier(result)?;
                 KindNode::Arrow {
                     parameters: p_nodes.into_boxed_slice(),
                     result: r_node,
@@ -2678,6 +2703,10 @@ impl<'a> MetadataExporter<'a> {
             TypeData::ClassObject { .. } | TypeData::Family(_) | TypeData::StaticDomainForm { .. } => return Err(MetadataExportError::NonExportableForm(ty)),
         };
 
+        self.intern_type_node(form, kind_id?)
+    }
+
+    fn intern_type_node(&mut self, form: TypeNode, kind: KindNodeId) -> Result<TypeNodeId, MetadataExportError> {
         if let Some(&id) = self.type_map.get(&form) {
             return Ok(id);
         }
@@ -3166,7 +3195,7 @@ impl<'a> MetadataExporter<'a> {
         let id = TypeNodeId(u32::try_from(self.types.len()).expect("type projection index overflow"));
         assert!(id.0 < QUERY_TYPE_NODE_BASE, "type projection exhausted concrete node IDs");
         self.types.push(TypeNodeEntry {
-            kind: kind_id?,
+            kind,
             form: form.clone(),
             structural_fingerprint,
         });
@@ -4318,6 +4347,23 @@ impl<'a> MetadataExporter<'a> {
 mod callable_owner_fingerprint_tests {
     use super::*;
     use telos_type_meta::identity::{StableCallableOwnerRef, StableCallableRef, StableDispatchSide, StableImplRef, StableVariantRef};
+
+    #[test]
+    fn metadata_arrow_classifiers_preserve_each_collected_pack_lane() {
+        let mut store = TypeStore::new();
+        let mut lanes = std::collections::HashSet::new();
+        for domain in [KindId::TYPE_PACK, KindId::LABELED_TYPE_PACK, KindId::COMPLETE_TYPE_PACK] {
+            let arrow = store.arrow_kind_from_kinds(&[domain], domain);
+            let classifier = store.classifier_of_kind(domain);
+            let mut exporter = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic);
+            let id = exporter.export_kind(arrow).unwrap();
+            let expected = exporter.export_type_form(classifier).unwrap();
+            let KindNode::Arrow { parameters, result } = &exporter.kinds[id.0 as usize].node else { panic!("expected arrow") };
+            assert_eq!(parameters[0].element, expected);
+            assert_eq!(*result, expected);
+            assert!(lanes.insert(exporter.type_node_fingerprint(expected)));
+        }
+    }
 
     #[test]
     fn canonical_runtime_metadata_parameter_sources_follow_profile() {

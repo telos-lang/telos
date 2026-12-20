@@ -918,23 +918,16 @@ impl IntoParameterClassifiers for Box<[ParameterClassifier]> {
 
 impl IntoParameterClassifiers for Box<[KindId]> {
     fn into_parameter_classifiers(self, store: &mut TypeStore) -> Box<[ParameterClassifier]> {
-        self.iter()
-            .map(|&kind| {
-                let classifier = store.classifier_of_kind(kind);
-                ParameterClassifier::single(classifier)
-            })
-            .collect::<Vec<_>>()
-            .into_boxed_slice()
+        self.as_ref().into_parameter_classifiers(store)
     }
 }
 
 impl IntoParameterClassifiers for &[KindId] {
     fn into_parameter_classifiers(self, store: &mut TypeStore) -> Box<[ParameterClassifier]> {
+        // Kind-only arrows retain the exact lane. The open Pack value
+        // classifier would introduce a retired wire identity.
         self.iter()
-            .map(|&kind| {
-                let classifier = store.classifier_of_kind(kind);
-                ParameterClassifier::single(classifier)
-            })
+            .map(|&kind| ParameterClassifier::single(store.type_form(kind)))
             .collect::<Vec<_>>()
             .into_boxed_slice()
     }
@@ -947,7 +940,7 @@ impl IntoParameterClassifiers for &[TypeParameterId] {
                 let data = store.type_parameter(param_id).clone();
                 let classifier = match data.value_classifier {
                     Some(ty) => ty,
-                    None => store.classifier_of_kind(data.kind),
+                    None => store.type_form(data.kind),
                 };
                 ParameterClassifier::single(classifier)
             })
@@ -964,13 +957,7 @@ impl IntoParameterClassifiers for Box<[TypeParameterId]> {
 
 impl<const N: usize> IntoParameterClassifiers for [KindId; N] {
     fn into_parameter_classifiers(self, store: &mut TypeStore) -> Box<[ParameterClassifier]> {
-        self.iter()
-            .map(|&kind| {
-                let classifier = store.classifier_of_kind(kind);
-                ParameterClassifier::single(classifier)
-            })
-            .collect::<Vec<_>>()
-            .into_boxed_slice()
+        self.as_slice().into_parameter_classifiers(store)
     }
 }
 
@@ -982,13 +969,7 @@ impl<const N: usize> IntoParameterClassifiers for &[KindId; N] {
 
 impl<const N: usize> IntoParameterClassifiers for Box<[KindId; N]> {
     fn into_parameter_classifiers(self, store: &mut TypeStore) -> Box<[ParameterClassifier]> {
-        self.iter()
-            .map(|&kind| {
-                let classifier = store.classifier_of_kind(kind);
-                ParameterClassifier::single(classifier)
-            })
-            .collect::<Vec<_>>()
-            .into_boxed_slice()
+        self.as_slice().into_parameter_classifiers(store)
     }
 }
 
@@ -1024,7 +1005,7 @@ impl IntoClassifier for TypeId {
 
 impl IntoClassifier for KindId {
     fn into_classifier(self, store: &mut TypeStore) -> TypeId {
-        store.classifier_of_kind(self)
+        store.type_form(self)
     }
 }
 
@@ -1791,7 +1772,9 @@ impl TypeStore {
                         }
                         _ => KindId::TYPE,
                     };
-                    let classified_by_pack = matches!(self.get_kind(arg), KindData::PackRepr { .. }) && self.classifier_of_kind(arg) == param.element;
+                    let classified_by_pack = matches!(self.get(param.element), TypeData::Pack(_))
+                        && matches!(self.get_kind(arg), KindData::PackRepr { .. })
+                        && self.classifier_of_kind(arg) == param.element;
                     if arg != expected_kind && !classified_by_pack {
                         return Err(KindApplicationError::ArgumentKindMismatch {
                             index: i,

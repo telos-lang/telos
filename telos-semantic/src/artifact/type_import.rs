@@ -2298,6 +2298,11 @@ mod tests {
         let row = imported_form(KindId::RECORD_ROW);
         assert_ne!(ordered, row);
         let mut store = imported.store;
+        for (form, domain) in [(ordered, KindId::LABELED_TYPE_PACK), (row, KindId::RECORD_ROW)] {
+            let TypeData::Lambda(lambda) = *store.get(form) else { unreachable!() };
+            assert_eq!(store.type_lambda(lambda), form);
+            assert_eq!(store.apply_kind(store.kind_of(form), &[domain]), Ok(KindId::TYPE));
+        }
         let unit = store.unit();
         let any = store.any();
         let labeled = |label: &str, element| LabeledTypePackElement { label: label.into(), element };

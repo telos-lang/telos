@@ -1660,6 +1660,12 @@ impl TypeGraphV1 {
                 self.bound_kind(depth, index).map(|_| ())
             }
             fn lambda(&mut self, id: ArtifactTypeLambdaId, depth: usize) -> Result<(), ArtifactError> {
+                // Only active ancestors form a cycle. Sibling bodies may share a lambda.
+                if self.context.contains(&id) {
+                    return Err(ArtifactError::Validation(crate::ValidationError::ReferentialIntegrity(
+                        format!("scoped lambda dependency cycle at {id:?}"),
+                    )));
+                }
                 if self.context.len() >= self.limits.max_recursion_depth {
                     return Err(invalid("type graph lambda binder depth exceeded"));
                 }
