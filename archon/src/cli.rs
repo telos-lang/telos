@@ -85,6 +85,9 @@ pub struct Cli {
     /// Stable run identifier stored in the performance report.
     #[arg(long, value_name = "ID", requires = "perf_report", global = true)]
     pub perf_run_id: Option<String>,
+    /// Override the semantic query step budget for package compilation (also via `TELOS_SEMANTIC_BUDGET`).
+    #[arg(long, value_name = "N", global = true)]
+    pub semantic_budget: Option<u64>,
     /// The operation to perform.
     #[command(subcommand)]
     pub command: Option<Command>,
@@ -1077,6 +1080,9 @@ pub fn execute(args: impl IntoIterator<Item = OsString>) -> u8 {
         let _ = error.print();
         return u8::try_from(code).unwrap_or(2);
     };
+    if let Some(budget) = cli.semantic_budget.filter(|budget| *budget > 0) {
+        telos_core::modules::compile::set_package_semantic_budget_override(budget);
+    }
     let diagnostic_options = DiagnosticOptions {
         config: RenderConfig::from_env(cli.color, cli.plain),
         detail: cli.diagnostic_detail.into(),
