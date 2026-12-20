@@ -420,6 +420,33 @@ let res = Probe.check(Iter())
 }
 
 #[test]
+fn generic_iteration_matches_concrete_associated_enum_items() {
+    let source = r#"
+from universe.iteration import Iterate
+data Step {
+  Skip
+  Add(_ amount: Int)
+}
+class Probe {
+  Self.total<I>(_ source: I) -> Int where I |= Iterate<Item = Step> {
+    let mut sum = 0
+    for step in source {
+      match step {
+        Step::Skip => {}
+        Step::Add(amount) => { sum = sum + amount }
+      }
+    }
+    return sum
+  }
+}
+let steps: List<Step> = [Step::Add(2), Step::Skip, Step::Add(5)]
+let result = Probe.total(steps) == 7
+"#;
+    let (vm, module) = run_universe_iterator_project(source);
+    assert_eq!(named(&vm, module, "result").expect("result").as_bool(), Some(true));
+}
+
+#[test]
 fn universe_iterator_derives_iterable() {
     let (vm, module) = run_universe_iterator_project(
         r#"

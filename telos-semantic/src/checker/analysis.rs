@@ -460,6 +460,11 @@ pub enum ForIterationRequirementResolution {
         requirement: crate::traits::TraitRequirementId,
         signature: crate::signature::CallableSemanticSignature,
     },
+    /// A one-hop lexical witness retains the entire path to its source bound.
+    HeaderAssumed {
+        coordinate: crate::generic_evidence::HeaderWitnessCoordinate,
+        signature: crate::signature::CallableSemanticSignature,
+    },
     /// A trait default body is checked under an active abstract requirement.
     AbstractRequirement {
         requirement: crate::traits::TraitRequirementId,

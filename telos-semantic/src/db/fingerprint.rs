@@ -1714,6 +1714,14 @@ fn hash_iteration_requirement(
             requirement.hash(hasher);
             hash_callable_semantic_signature_portable(signature, false, identity, hasher);
         }
+        crate::checker::analysis::ForIterationRequirementResolution::HeaderAssumed { coordinate, signature } => {
+            2u8.hash(hasher);
+            identity.generic_conformance_key(&coordinate.header.source).hash(hasher);
+            coordinate.header.constraint_index.hash(hasher);
+            identity.generic_conformance_key(&coordinate.header.instantiated).hash(hasher);
+            coordinate.requirement.hash(hasher);
+            hash_callable_semantic_signature_portable(signature, false, identity, hasher);
+        }
         crate::checker::analysis::ForIterationRequirementResolution::AbstractRequirement { requirement, signature } => {
             1u8.hash(hasher);
             requirement.hash(hasher);

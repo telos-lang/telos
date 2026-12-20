@@ -5886,6 +5886,20 @@ fn import_callable_iteration_requirement(
             requirement: import_callable_requirement_identity_with_allocation_budget(requirement, importer.allocations)?,
             signature: import_callable_signature(signature, importer.relocation, importer.store, importer.allocations)?,
         },
+        Portable::HeaderAssumed { ordinal, source, instantiated, requirement, signature } => {
+            use crate::generic_evidence::{HeaderConformanceCoordinate, HeaderWitnessCoordinate};
+            Native::HeaderAssumed {
+                coordinate: HeaderWitnessCoordinate {
+                    header: HeaderConformanceCoordinate {
+                        source: import_generic_conformance_key_with_allocation_budget(source, importer.relocation, importer.allocations)?,
+                        constraint_index: ordinal.0 as usize,
+                        instantiated: import_generic_conformance_key_with_allocation_budget(instantiated, importer.relocation, importer.allocations)?,
+                    },
+                    requirement: import_callable_requirement_identity_with_allocation_budget(requirement, importer.allocations)?,
+                },
+                signature: import_callable_signature(signature, importer.relocation, importer.store, importer.allocations)?,
+            }
+        }
         Portable::Evidence {
             conformance,
             evidence,

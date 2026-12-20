@@ -121,7 +121,17 @@ fn prove(ctx: &mut CheckingContext<'_>, subject: TypeTerm, trait_ref: &TraitRef)
     proof
 }
 
-fn evidence_requires_missing_runtime_slot(evidence: &GenericConformanceEvidence) -> bool {
+fn evidence_requires_missing_runtime_slot(
+    evidence: &GenericConformanceEvidence,
+    requirement: &crate::traits::TraitRequirementId,
+) -> bool {
+    // Only the invoked requirement can consume a header slot. Nested
+    // antecedents still need their own direct runtime authority.
+    if let GenericConformanceEvidence::Assumed(assumed) = evidence
+        && assumed.header_witness_for(requirement).is_some()
+    {
+        return false;
+    }
     let mut pending = vec![evidence];
     while let Some(evidence) = pending.pop() {
         match evidence {
@@ -199,6 +209,11 @@ fn requirement_resolution(
     fallback_signature: crate::signature::CallableSemanticSignature,
 ) -> ForIterationRequirementResolution {
     record_evidence_dependencies(ctx, &evidence);
+    if let GenericConformanceEvidence::Assumed(assumed) = &evidence
+        && let Some(coordinate) = assumed.header_witness_for(&requirement)
+    {
+        return ForIterationRequirementResolution::HeaderAssumed { coordinate, signature: fallback_signature };
+    }
     let signature = match &evidence {
         GenericConformanceEvidence::Exact(exact) => exact
             .requirement_views
@@ -307,7 +322,7 @@ fn resolve_implicit_iteration(
         }
         return Err(proof_reason(&iterable_proof, source_range).into());
     };
-    if evidence_requires_missing_runtime_slot(&iterable_evidence) {
+    if evidence_requires_missing_runtime_slot(&iterable_evidence, &iterator_member.requirement) {
         return Err(UnresolvedApplicationReason::DispatchMissing.into());
     }
 
@@ -328,7 +343,7 @@ fn resolve_implicit_iteration(
     let GenericConformanceProof::Proven(iterator_evidence) = iterator_proof.clone() else {
         return Err(proof_reason(&iterator_proof, source_range).into());
     };
-    if evidence_requires_missing_runtime_slot(&iterator_evidence) {
+    if evidence_requires_missing_runtime_slot(&iterator_evidence, &next_member.requirement) {
         // The `Iterate` and `Iter` proofs plus `Item` projection all succeeded,
         // so preserve the proven element type for loop-body checking even when
         // the implied `Iter` witness has no legacy direct runtime slot.

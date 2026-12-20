@@ -546,6 +546,11 @@ impl<'borrow, 'identity> Roots<'borrow, 'identity> {
     fn for_iteration_requirement(&mut self, requirement: &crate::checker::analysis::ForIterationRequirementResolution) -> Result<(), ArtifactError> {
         use crate::checker::analysis::ForIterationRequirementResolution;
         match requirement {
+            ForIterationRequirementResolution::HeaderAssumed { coordinate, signature } => {
+                self.generic_conformance_key(&coordinate.header.source)?;
+                self.generic_conformance_key(&coordinate.header.instantiated)?;
+                self.callable_signature(signature)
+            }
             ForIterationRequirementResolution::Evidence {
                 conformance,
                 evidence,

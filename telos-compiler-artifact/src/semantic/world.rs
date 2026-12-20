@@ -746,6 +746,26 @@ record!(CallableContextualRealizationV1 {
     realization: CallableRealizationCapabilityV1,
 });
 
+/// Ordinal in the complete source trait header, including equality constraints.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct IterationHeaderOrdinalV1(pub u32);
+
+impl Wire for IterationHeaderOrdinalV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        if out.legacy_pre_v76_world {
+            return Err(invalid("header iteration requires V76"));
+        }
+        self.0.write(out)
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        if input.semantic_world_schema.is_some_and(|schema| schema < SEMANTIC_WORLD_SCHEMA_V76) {
+            return Err(invalid("header iteration requires V76"));
+        }
+        Ok(Self(u32::read(input)?))
+    }
+}
+
 tagged!(CallableForIterationRequirementV1 {
     0 => Evidence {
         conformance: GenericConformanceKeyV1,
@@ -754,6 +774,13 @@ tagged!(CallableForIterationRequirementV1 {
         signature: CallableSignatureRecordV1
     },
     1 => AbstractRequirement {
+        requirement: CallableRequirementIdentityV1,
+        signature: CallableSignatureRecordV1
+    },
+    2 => HeaderAssumed {
+        ordinal: IterationHeaderOrdinalV1,
+        source: GenericConformanceKeyV1,
+        instantiated: GenericConformanceKeyV1,
         requirement: CallableRequirementIdentityV1,
         signature: CallableSignatureRecordV1
     },
@@ -4948,6 +4975,12 @@ impl SemanticWorldValidationView<'_> {
                 }
                 for requirement in [&lane.iterator, &lane.next] {
                     match requirement {
+                        CallableForIterationRequirementV1::HeaderAssumed { instantiated, requirement, signature, .. } => {
+                            if instantiated.trait_ref.declaration != requirement.owner || !is_canonical_requirement_selector(&requirement.selector) {
+                                return Err(invalid("invalid header iteration requirement"));
+                            }
+                            validate_callable_signature(signature, limits)?;
+                        }
                         CallableForIterationRequirementV1::Evidence {
                             conformance,
                             requirement,
@@ -6768,7 +6801,9 @@ pub const SEMANTIC_WORLD_SCHEMA_V72: u32 = 72;
 pub const SEMANTIC_WORLD_SCHEMA_V73: u32 = 73;
 pub const SEMANTIC_WORLD_SCHEMA_V74: u32 = 74;
 pub const SEMANTIC_WORLD_SCHEMA_V75: u32 = 75;
-pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V75;
+/// Lexical header witnesses in for loops and positional expansions.
+pub const SEMANTIC_WORLD_SCHEMA_V76: u32 = 76;
+pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V76;
 
 /// The container directory and section decoder must accept the same versions.
 /// Field-level feature gates use their introduction version, not an exhaustive
@@ -6933,6 +6968,7 @@ impl SemanticWorldV4 {
         out.legacy_pre_v73_world = true;
         out.legacy_pre_v74_world = true;
         out.legacy_pre_v75_world = true;
+        out.legacy_pre_v76_world = true;
         out.write_u32(SEMANTIC_WORLD_SCHEMA_V17);
         self.type_graph.write(&mut out)?;
         self.structural_contracts.write_legacy_pre_v21(&mut out)?;
@@ -6980,6 +7016,7 @@ impl SemanticWorldV4 {
         out.legacy_pre_v73_world = schema < SEMANTIC_WORLD_SCHEMA_V73;
         out.legacy_pre_v74_world = schema < SEMANTIC_WORLD_SCHEMA_V74;
         out.legacy_pre_v75_world = schema < SEMANTIC_WORLD_SCHEMA_V75;
+        out.legacy_pre_v76_world = schema < SEMANTIC_WORLD_SCHEMA_V76;
         out.write_u32(schema);
         self.write(&mut out)?;
         Ok(out.into_vec())
@@ -7001,6 +7038,7 @@ impl SemanticWorldV4 {
         out.legacy_pre_v73_world = true;
         out.legacy_pre_v74_world = true;
         out.legacy_pre_v75_world = true;
+        out.legacy_pre_v76_world = true;
         out.write_u32(SEMANTIC_WORLD_SCHEMA_V60);
         self.write(&mut out)?;
         Ok(out.into_vec())
@@ -12267,6 +12305,30 @@ mod case_trait_dispatch_wire_tests {
             }
             eprintln!("signature count={count} scan/indexed ms={pairs:?}");
         }
+    }
+
+    #[test]
+    fn header_iteration_ordinal_requires_v76() {
+        let ordinal = IterationHeaderOrdinalV1(3);
+        let mut out = BinaryWriter::new();
+        out.legacy_pre_v76_world = true;
+        assert!(ordinal.write(&mut out).is_err());
+        let mut out = BinaryWriter::new();
+        ordinal.write(&mut out).unwrap();
+        let bytes = out.into_vec();
+        let read = |schema| {
+            let mut allocations = AllocationBudget::new(4096);
+            IterationHeaderOrdinalV1::read(&mut Decode {
+                reader: BinaryReader::new(&bytes),
+                limits: ValidationLimits::default(),
+                allocations: &mut allocations,
+                items_left: 100,
+                depth: 0,
+                semantic_world_schema: Some(schema),
+            })
+        };
+        assert!(read(SEMANTIC_WORLD_SCHEMA_V75).is_err());
+        assert_eq!(read(SEMANTIC_WORLD_SCHEMA_V76).unwrap(), ordinal);
     }
 
     #[test]

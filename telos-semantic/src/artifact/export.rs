@@ -2178,6 +2178,14 @@ impl<'borrow, 'identity> CallableConformanceEvidenceExport<'borrow, 'identity> {
         use crate::checker::analysis::ForIterationRequirementResolution as Native;
         use telos_compiler_artifact::semantic::world::CallableForIterationRequirementV1 as Portable;
         Ok(match requirement {
+            Native::HeaderAssumed { coordinate, signature } => Portable::HeaderAssumed {
+                ordinal: telos_compiler_artifact::semantic::world::IterationHeaderOrdinalV1(u32::try_from(coordinate.header.constraint_index)
+                    .map_err(|_| referential("header constraint ordinal exceeds u32"))?),
+                source: export_generic_conformance_key(&coordinate.header.source, self.types)?,
+                instantiated: export_generic_conformance_key(&coordinate.header.instantiated, self.types)?,
+                requirement: export_callable_requirement_identity(&coordinate.requirement, self.types.identity_context()),
+                signature: export_callable_signature(signature, self.types)?,
+            },
             Native::Evidence {
                 conformance,
                 evidence,

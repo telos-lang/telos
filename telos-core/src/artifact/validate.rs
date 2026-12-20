@@ -3261,10 +3261,21 @@ fn validate_header_dispatch_sites(
     let mut store = None;
     for (caller, analysis) in snapshot.executable_analyses() {
         let mut layout = None;
-        for expression in analysis.expressions.values() {
-            let Some(TraitDispatchSite::HeaderAssumed { coordinate, .. }) = expression.trait_dispatch.as_ref() else {
-                continue;
+        use telos_semantic::checker::ForIterationRequirementResolution as Iteration;
+        let calls = analysis.expressions.values().filter_map(|expression| {
+            let TraitDispatchSite::HeaderAssumed { coordinate, .. } = expression.trait_dispatch.as_ref()? else {
+                return None;
             };
+            Some((coordinate, Some(expression.range)))
+        });
+        let iterations = analysis.for_iteration_lanes.values().map(|lane| (&lane.iterator, &lane.next))
+            .chain(analysis.positional_expansions.values().map(|lane| (&lane.iterator, &lane.next)))
+            .flat_map(|(iterator, next)| [iterator, next])
+            .filter_map(|resolution| match resolution {
+                Iteration::HeaderAssumed { coordinate, .. } => Some((coordinate, None)),
+                _ => None,
+            });
+        for (coordinate, call_range) in calls.chain(iterations) {
             let invalid = |reason: &str| ExecutableValidationError::PackageAuthority(format!("header dispatch in {caller:?}: {reason}"));
             let layout = match &layout {
                 Some(existing) => existing,
@@ -3280,7 +3291,10 @@ fn validate_header_dispatch_sites(
                 }
             };
             let slot = layout.slot_for(coordinate).ok_or_else(|| invalid("coordinate is absent from lexical layout"))?;
-            let key = (to_stable_callable(caller), expression.range.start as u64, expression.range.end as u64);
+            // Implicit iter and next invocations share a loop span, so only
+            // explicit calls have a unique expression range in the site map.
+            let Some(range) = call_range else { continue };
+            let key = (to_stable_callable(caller), range.start as u64, range.end as u64);
             let expected = (slot, &coordinate.requirement);
             if sites.insert(key, expected).is_some_and(|prior| prior != expected) {
                 return Err(invalid("conflicting witness coordinates at one call"));

@@ -65,6 +65,20 @@ impl AssumedConformanceEvidence {
         matches!(self.origin, AssumedConformanceOrigin::GenericParameter { .. })
     }
 
+    /// Only lexical, directly owned requirements can use the one-hop witness suffix.
+    pub fn header_witness_for(&self, requirement: &crate::traits::TraitRequirementId) -> Option<HeaderWitnessCoordinate> {
+        let AssumedConformanceOrigin::Header {
+            coordinate,
+            source: HeaderAssumptionSource::GenericParameter { .. },
+        } = &self.origin else {
+            return None;
+        };
+        if coordinate.instantiated != self.key || requirement.owner != self.key.trait_ref.declaration {
+            return None;
+        }
+        Some(HeaderWitnessCoordinate { header: (**coordinate).clone(), requirement: requirement.clone() })
+    }
+
     /// A branch-supplied header proof depends on the original branch fact,
     /// not on a new flow fact for the implied proposition.
     pub fn branch_dependency(&self) -> Option<&GenericConformanceKey> {

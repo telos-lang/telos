@@ -8143,6 +8143,25 @@ fn project_type_form_values(
     projected
 }
 
+fn project_header_witness_slot(
+    coordinate: &telos_semantic::generic_evidence::HeaderWitnessCoordinate,
+    generic_evidence: &telos_semantic::generic_evidence::GenericEvidenceEnvironment,
+    snapshot: &SemanticSnapshot,
+) -> Result<u16, ProjectionError> {
+    let mut store = (*snapshot.store).clone();
+    let layout = generic_evidence
+        .plan_header_witness_layout(
+            &mut store,
+            &snapshot.trait_surfaces,
+            &mut telos_semantic::types::outcome::QueryBudget::default(),
+            &telos_semantic::types::outcome::CancellationToken::new(),
+        )
+        .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("header witness layout: {error:?}")))?;
+    layout
+        .slot_for(coordinate)
+        .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(coordinate.requirement.clone()))
+}
+
 fn project_for_iteration_requirement(
     requirement: &telos_semantic::checker::ForIterationRequirementResolution,
     generic_evidence: &telos_semantic::generic_evidence::GenericEvidenceEnvironment,
@@ -8150,6 +8169,13 @@ fn project_for_iteration_requirement(
     snapshot: &SemanticSnapshot,
 ) -> Result<ForIterationRequirementSpec, ProjectionError> {
     match requirement {
+        telos_semantic::checker::ForIterationRequirementResolution::HeaderAssumed { coordinate, .. } => {
+            Ok(ForIterationRequirementSpec::Requirement(TraitRequirementInvocationSpec {
+                requirement: coordinate.requirement.clone(),
+                requirement_slot: project_header_witness_slot(coordinate, generic_evidence, snapshot)?,
+                call_environment_recipe: None,
+            }))
+        }
         telos_semantic::checker::ForIterationRequirementResolution::AbstractRequirement { requirement, .. } => {
             let raw_slot = requirement_slots
                 .get(requirement)
@@ -8168,7 +8194,10 @@ fn project_for_iteration_requirement(
             requirement,
             signature,
         } => match evidence {
-            telos_semantic::generic_evidence::GenericConformanceEvidence::Assumed(_) => {
+            telos_semantic::generic_evidence::GenericConformanceEvidence::Assumed(assumed) => {
+                if !assumed.has_direct_runtime_authority() {
+                    return Err(ProjectionError::MissingTraitRequirementSlot(requirement.clone()));
+                }
                 let key = telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(conformance.clone(), requirement.clone());
                 let requirement_slot = generic_evidence
                     .slot_for(&key)
@@ -10881,18 +10910,7 @@ pub(crate) fn project_trait_requirement_invocation_for_site(
             }))
         }
         telos_semantic::trait_dispatch::TraitDispatchSite::HeaderAssumed { coordinate, .. } => {
-            let mut store = (*snapshot.store).clone();
-            let layout = generic_evidence
-                .plan_header_witness_layout(
-                    &mut store,
-                    &snapshot.trait_surfaces,
-                    &mut telos_semantic::types::outcome::QueryBudget::default(),
-                    &telos_semantic::types::outcome::CancellationToken::new(),
-                )
-                .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("header witness layout: {error:?}")))?;
-            let requirement_slot = layout
-                .slot_for(coordinate)
-                .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(coordinate.requirement.clone()))?;
+            let requirement_slot = project_header_witness_slot(coordinate, generic_evidence, snapshot)?;
             Ok(Some(TraitRequirementInvocationSpec {
                 requirement: coordinate.requirement.clone(),
                 requirement_slot,
