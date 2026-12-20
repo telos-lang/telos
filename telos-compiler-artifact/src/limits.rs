@@ -32,10 +32,10 @@ impl Default for ValidationLimits {
     fn default() -> Self {
         Self {
             max_artifact_bytes: 256 * 1024 * 1024,          // 256 MiB
-            max_total_allocation_bytes: 1024 * 1024 * 1024, // 1 GiB
+            max_total_allocation_bytes: 2 * 1024 * 1024 * 1024, // 2 GiB; telos-semantic (25 MiB SemanticWorld) exceeds 1 GiB cumulatively
             max_section_count: 64,
             max_encoded_section_bytes: 128 * 1024 * 1024, // 128 MiB
-            max_decoded_section_bytes: 512 * 1024 * 1024, // 512 MiB; the full Universe semantic import requests ~335 MB
+            max_decoded_section_bytes: 1024 * 1024 * 1024, // 1 GiB; Universe needs ~335 MB and telos-semantic exceeds 512 MiB
             max_string_bytes: 16 * 1024 * 1024,           // 16 MiB
             max_modules: 10_000,
             max_type_nodes: 1_000_000,
