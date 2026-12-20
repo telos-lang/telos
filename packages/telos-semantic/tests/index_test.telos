@@ -53,7 +53,7 @@ fn declarationName(_ value: DeclarationName) -> String {
 
 fn runFormation() -> Unit {
   let source =
-    "class Box\n" +
+    "class Box {}\n" +
     "data Event { Created }\n" +
     "fn make() -> Int = 1\n" +
     "type Alias = Int\n" +
