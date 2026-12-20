@@ -401,3 +401,47 @@ class Consumer {{
         }
     }
 }
+
+#[test]
+fn generic_call_with_sequence_and_untyped_closure_commits_sequence() {
+    let f = Fixture::new(
+        r#"
+trait Iterate {
+  type Item
+}
+impl<T> Iterate for Array<T> {
+  type Item = T
+}
+data Analysis<T> {
+  Ready(_ value: T)
+  Blocked(_ reason: Int)
+}
+fn traverse<T, U, I>(_ source: I, using transform: (T) -> Analysis<U>) -> Analysis<List<U>>
+where I |= Iterate<Item = T> {
+  let empty = List<U>()
+  Analysis::Ready(empty)
+}
+class Consumer {
+  Self.run() -> Analysis<List<Int>> {
+    let result = traverse([1, 2, 3], using: |value| {
+      if value == 2 {
+        Analysis::Blocked(1)
+      } else {
+        Analysis::Ready(value)
+      }
+    })
+    result
+  }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+    let run = f.callable("Consumer", "run", DispatchSide::Class);
+    let call = f.expression(run, "traverse([1, 2, 3], using: |value| {\n      if value == 2 {\n        Analysis::Blocked(1)\n      } else {\n        Analysis::Ready(value)\n      }\n    })");
+    let literal = f.expression(run, "[1, 2, 3]");
+    assert!(
+        run.sequence_literals.contains_key(&literal.id),
+        "call={call:#?}\nliteral={literal:#?}\nsequence_literals={:#?}",
+        run.sequence_literals
+    );
+}

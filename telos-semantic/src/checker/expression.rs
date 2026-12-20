@@ -1282,16 +1282,33 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                     return TypedExpression::unknown(UnknownReason::ExistentialEscape);
                 }
                 if let ExpectedType::Inference { context, .. } = expected
-                    && block.params.fixed.iter().any(|parameter| parameter.annotation.is_some())
+                    && (!incomplete_signature || block.params.fixed.iter().any(|parameter| parameter.annotation.is_some()))
                 {
                     if let Some(return_variable) = ctx.inference_session(*context).map(|session| session.borrow_mut().fresh_variable(KindId::TYPE)) {
                         let symbolic_parameters = params
                             .iter()
-                            .map(|parameter| crate::checker::inference::InferenceCallableParameter {
-                                label: parameter.label.clone(),
-                                term: crate::checker::inference::InferenceTerm::Canonical(parameter.ty),
-                                rest: parameter.rest,
-                                rest_value: parameter.rest_value,
+                            .enumerate()
+                            .map(|(index, parameter)| {
+                                let term = if block.params.fixed.get(index).and_then(|p| p.annotation.as_ref()).is_some() {
+                                    crate::checker::inference::InferenceTerm::Canonical(parameter.ty)
+                                } else {
+                                    expected_params
+                                        .get(index)
+                                        .and_then(|expected| match expected {
+                                            ExpectedType::Inference { context: expected_context, term, .. } if expected_context == context => {
+                                                Some(term.clone())
+                                            }
+                                            ExpectedType::Proper { ty, .. } => Some(crate::checker::inference::InferenceTerm::Canonical(*ty)),
+                                            _ => None,
+                                        })
+                                        .unwrap_or(crate::checker::inference::InferenceTerm::Canonical(parameter.ty))
+                                };
+                                crate::checker::inference::InferenceCallableParameter {
+                                    label: parameter.label.clone(),
+                                    term,
+                                    rest: parameter.rest,
+                                    rest_value: parameter.rest_value,
+                                }
                             })
                             .collect();
                         return TypedExpression::unknown(UnknownReason::UncheckedExpression).with_symbolic_result(

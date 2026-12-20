@@ -3267,24 +3267,15 @@ impl<'a> CheckingContext<'a> {
     pub(crate) fn propagate_inference(
         &mut self,
         session: &mut crate::checker::inference::InferenceCoordinator,
-    ) -> Result<bool, Box<crate::checker::inference::InferenceOutcome>> {
-        let evidence = if CHECKER_BRANCH_PROOF_REFINEMENT_ENABLED && !self.flow.proofs.positive.is_empty() {
-            std::borrow::Cow::Owned(self.generic_evidence.with_branch_assumptions(&self.flow.proofs))
-        } else {
-            std::borrow::Cow::Borrowed(&self.generic_evidence)
-        };
-        let inference_hierarchy = InferenceTypeHierarchy {
-            inner: &self.hierarchy,
-            evidence: evidence.as_ref(),
-        };
-        session.propagate_with_control(self.store, &inference_hierarchy, &self.control)
+    ) -> Result<(), Box<crate::checker::inference::InferenceOutcome>> {
+        self.propagate_and_normalize_inference(session, None)
     }
 
-    pub(crate) fn solve_inference_in_frame(
+    fn propagate_and_normalize_inference(
         &mut self,
         session: &mut crate::checker::inference::InferenceCoordinator,
-        frame: crate::checker::inference::InferenceFrameId,
-    ) -> crate::checker::inference::InferenceOutcome {
+        frame: Option<crate::checker::inference::InferenceFrameId>,
+    ) -> Result<(), Box<crate::checker::inference::InferenceOutcome>> {
         let empty_surfaces = crate::traits::TraitSurfaceTable::new();
         const MAX_ASSOCIATED_INFERENCE_ITERATIONS: usize = 16;
         for _ in 0..MAX_ASSOCIATED_INFERENCE_ITERATIONS {
@@ -3347,15 +3338,26 @@ impl<'a> CheckingContext<'a> {
                             progress |= changed;
                         }
                         Err(failure) => {
-                            return session.failure_outcome(failure, None, None);
+                            return Err(Box::new(session.failure_outcome(failure, None, None)));
                         }
                     }
                     if !progress {
                         break;
                     }
                 }
-                Err(outcome) => return *outcome,
+                Err(outcome) => return Err(outcome),
             }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn solve_inference_in_frame(
+        &mut self,
+        session: &mut crate::checker::inference::InferenceCoordinator,
+        frame: crate::checker::inference::InferenceFrameId,
+    ) -> crate::checker::inference::InferenceOutcome {
+        if let Err(outcome) = self.propagate_and_normalize_inference(session, Some(frame)) {
+            return *outcome;
         }
         if let Err(outcome) = session.refute_settled_pack_lane_relations(self.store, &self.hierarchy, &self.control) {
             return *outcome;
