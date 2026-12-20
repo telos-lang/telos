@@ -249,7 +249,7 @@ def check_schemas(root: Path = REPO_ROOT) -> list[str]:
     artifact = root / "telos-compiler-artifact/src"
     errors = []
     families = [
-        (artifact / "semantic/world.rs", "SEMANTIC_WORLD_SCHEMA", 75),
+        (artifact / "semantic/world.rs", "SEMANTIC_WORLD_SCHEMA", 76),
         (artifact / "semantic/type_store.rs", "TYPE_GRAPH_SCHEMA", 13),
         (artifact / "semantic/static_value.rs", "STATIC_VALUE_GRAPH_SCHEMA", 6),
         (artifact / "executable/mod.rs", "EXECUTABLE_SCHEMA", 48),

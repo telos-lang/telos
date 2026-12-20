@@ -29,6 +29,7 @@ enum Origin {
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct TupleActivation {
     upvalues: Vec<ProvenanceFact<Origin>>,
+    parameters: Vec<ProvenanceFact<Origin>>,
 }
 
 pub(super) struct TupleBody<'a> {
@@ -254,6 +255,7 @@ impl TupleFlows {
             }
             activations[index] = Some(TupleActivation {
                 upvalues: vec![Unknown; prototype.upvalues.len()],
+                parameters: Vec::new(),
             });
             pending.push_back(index);
         }
@@ -326,11 +328,13 @@ fn merge_tuple_activation(
             pending.push_back(child);
         }
         Some(existing) => {
-            if existing.upvalues.len() != incoming.upvalues.len() {
+            if existing.upvalues.len() != incoming.upvalues.len()
+                || existing.parameters.len() != incoming.parameters.len()
+            {
                 return Err(ExecutableValidationError::InvalidClosureCapture {
                     child,
                     parent: child,
-                    detail: "Tuple activation routes disagree on captured-cell count".into(),
+                    detail: "Tuple activation routes disagree on captured-cell or parameter count".into(),
                 });
             }
             let merged = TupleActivation {
@@ -338,6 +342,12 @@ fn merge_tuple_activation(
                     .upvalues
                     .iter()
                     .zip(&incoming.upvalues)
+                    .map(|(left, right)| join_provenance(left, right))
+                    .collect(),
+                parameters: existing
+                    .parameters
+                    .iter()
+                    .zip(&incoming.parameters)
                     .map(|(left, right)| join_provenance(left, right))
                     .collect(),
             };
@@ -622,11 +632,18 @@ impl TupleFlow {
                 if !roles.block_template || roles.non_block || activation.upvalues.len() != prototype.upvalues.len() {
                     return Err(fail(0, "unproved Tuple block activation"));
                 }
-                // A lexical block retains source-level self. Closure parameters
-                // remain Unknown until their own checked declaration authority is
-                // represented independently of the enclosing callable signature.
+                // A lexical block retains source-level self and any checked
+                // direct contextual block parameters proven at closure creation.
                 if let Some(receiver) = entry.first_mut() {
                     *receiver = Exact(Origin::Receiver);
+                }
+                for (n, param_fact) in activation.parameters.iter().enumerate() {
+                    if has_pack_envs && captured_slots.contains(&(n + 1)) {
+                        continue;
+                    }
+                    if let Some(slot) = entry.get_mut(n + 1) {
+                        *slot = param_fact.clone();
+                    }
                 }
             }
             PrototypeOwnerV1::ModuleInitializer { .. } => {
@@ -1026,7 +1043,46 @@ impl TupleFlow {
                                 }
                             })
                             .collect();
-                        effects.push((child, TupleActivation { upvalues: captures }));
+                        let parameters = if child_prototype.parameters.rest.is_none() && child_prototype.arity > 0 {
+                            let inner_closure_spans: Vec<(u64, u64)> = child_prototype
+                                .code
+                                .iter()
+                                .enumerate()
+                                .filter_map(|(inner_ip, inner_op)| {
+                                    matches!(inner_op, Op::Closure { .. })
+                                        .then(|| child_prototype.spans.get(inner_ip).map(|s| (s.start, s.end)))
+                                        .flatten()
+                                })
+                                .collect();
+                            let mut direct_params: Vec<_> = analysis
+                                .bindings
+                                .values()
+                                .filter(|binding| {
+                                    !binding.mutable
+                                        && binding.parameter.is_none()
+                                        && binding.causal_invalidity == telos_semantic::checker::causal::CausalInvalidity::Clean
+                                        && binding.declared_type().is_some()
+                                        && binding.contract.as_ref().is_some_and(|contract| {
+                                            matches!(contract.origin, telos_semantic::checker::binding::BindingContractOrigin::ContextualBlockParameter)
+                                        })
+                                        && span.start <= binding.range.start as u64
+                                        && binding.range.end as u64 <= span.end
+                                        && !inner_closure_spans.iter().any(|&(inner_start, inner_end)| {
+                                            inner_start <= binding.range.start as u64 && binding.range.end as u64 <= inner_end
+                                        })
+                                })
+                                .collect();
+                            direct_params.sort_by_key(|binding| (binding.range.start, binding.range.end));
+                            let disjoint = direct_params.windows(2).all(|w| w[0].range.end <= w[1].range.start);
+                            if disjoint && direct_params.len() == child_prototype.arity as usize {
+                                direct_params.into_iter().map(|b| Exact(Origin::Binding(b.binding))).collect()
+                            } else {
+                                vec![Unknown; child_prototype.arity as usize]
+                            }
+                        } else {
+                            vec![Unknown; child_prototype.arity as usize]
+                        };
+                        effects.push((child, TupleActivation { upvalues: captures, parameters }));
                     }
                     Some(Exact(Origin::Produced(ip)))
                 }
