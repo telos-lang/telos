@@ -1,4 +1,7 @@
 from testkit import Harness
+import telos_semantic_tests.identity_test as IdentityTest
+import telos_semantic_tests.frozen_list_test as FrozenListTest
+import telos_semantic_tests.traversal_test as TraversalTest
 import telos_semantic_tests.index_test as IndexTest
 import telos_semantic_tests.type_model_test as TypeModelTest
 import telos_semantic_tests.type_elaboration_test as TypeElaborationTest
@@ -19,6 +22,9 @@ import telos_semantic_tests.constraint_environment_test as ConstraintEnvironment
 import telos_semantic_tests.query_key_test as QueryKeyTest
 
 let harness = Harness()
+harness.register(IdentityTest.suite)
+harness.register(FrozenListTest.suite)
+harness.register(TraversalTest.suite)
 harness.register(IndexTest.suite)
 harness.register(TypeModelTest.suite)
 harness.register(TypeElaborationTest.suite)

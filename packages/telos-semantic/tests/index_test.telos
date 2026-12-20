@@ -65,7 +65,7 @@ fn runFormation() -> Unit {
     [moduleInput(ModuleId(0), ["main"], source)],
   ))
 
-  if result.modules.size != 1 or result.declarations.size != 5 {
+  if result.modules.size != 1 or result.declarations.size != 6 {
     throw Error("top-level declaration formation")
   }
 
@@ -78,20 +78,47 @@ fn runFormation() -> Unit {
     not (declarations.at(1).declarationKind === DeclarationKind::Data) {
     throw Error("data declaration head")
   }
-  if declarationName(declarations.at(2).declarationName) != "make" or
-    not (declarations.at(2).declarationKind === DeclarationKind::Function) {
+  let created = declarations.at(2)
+  if declarationName(created.declarationName) != "Created" or
+    not (created.declarationKind === DeclarationKind::Variant) or
+    created.id.raw == declarations.at(1).id.raw {
+    throw Error("distinct variant declaration head")
+  }
+  match created.owner {
+    Some(owner) => {
+      if owner.raw != declarations.at(1).id.raw { throw Error("wrong variant owner") }
+    }
+    None => { throw Error("missing variant owner") }
+  }
+  let mut roots = 0
+  for head in declarations {
+    if head.owner.isNone { roots = roots + 1 }
+  }
+  if roots != 5 { throw Error("expected five top-level declarations") }
+  if declarationName(declarations.at(3).declarationName) != "make" or
+    not (declarations.at(3).declarationKind === DeclarationKind::Function) {
     throw Error("function declaration head")
   }
-  if declarationName(declarations.at(3).declarationName) != "Alias" or
-    not (declarations.at(3).declarationKind === DeclarationKind::Type) {
+  if declarationName(declarations.at(4).declarationName) != "Alias" or
+    not (declarations.at(4).declarationKind === DeclarationKind::Type) {
     throw Error("type declaration head")
   }
-  if not (declarations.at(4).declarationName === DeclarationName::Anonymous) or
-    not (declarations.at(4).declarationKind === DeclarationKind::Implementation) {
+  if not (declarations.at(5).declarationName === DeclarationName::Anonymous) or
+    not (declarations.at(5).declarationKind === DeclarationKind::Implementation) {
     throw Error("anonymous implementation head")
   }
 
   let moduleIndex = result.modules.at(0)
+  match resolveLocal(moduleIndex.scopes.at(1), "Created", SymbolNamespace::Value) {
+    Resolution::Found(SymbolTarget::Declaration(id)) => {
+      if id.raw != created.id.raw { throw Error("variant binding identity") }
+    }
+    _ => { throw Error("variant missing from child scope") }
+  }
+  match resolveLocal(moduleIndex.scopes.at(0), "Created", SymbolNamespace::Value) {
+    Resolution::Missing => {}
+    _ => { throw Error("variant leaked into module scope") }
+  }
   if moduleIndex.directives.size != 1 or
     moduleIndex.dependencies.size != 1 or
     moduleIndex.syntaxDiagnostics != 0 or

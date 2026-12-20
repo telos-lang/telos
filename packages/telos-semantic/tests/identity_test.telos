@@ -1,5 +1,6 @@
 //! Initial positive identity construction probe.
 
+from testkit import Suite
 from telos_semantic import PackageId
 
 export fn identityRoundTrip() -> Bool {
@@ -7,3 +8,12 @@ export fn identityRoundTrip() -> Bool {
   let right = PackageId(1)
   return left == right
 }
+
+let suite = Suite("telos-semantic.identity")
+
+suite.case("package identity compares by ordinal") || {
+  if not identityRoundTrip() { throw Error("equal package IDs must compare equal") }
+  if PackageId(1) == PackageId(2) { throw Error("distinct packages must retain distinct IDs") }
+}
+
+export suite

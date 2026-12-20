@@ -3,6 +3,9 @@
 from ..frozen_list import FrozenList
 from telos_parser import (
   ItemId,
+  DataShape,
+  DataBodyItem,
+  VariantDeclaration,
   MemberId,
   Item,
   Member,
@@ -634,10 +637,22 @@ class ModuleIndexer {
           sourceItem,
         )
 
-        if declaration.variants.size != 0 {
+        let body = match declaration.shape {
+          DataShape::Ordered(_, items) => items
+          DataShape::Braced(items) => items
+          DataShape::Missing => List<DataBodyItem>()
+        }
+        let variants = List<VariantDeclaration>()
+        for entry in body {
+          match entry {
+            DataBodyItem::Variant(variant) => { variants.append(variant) }
+            _ => {}
+          }
+        }
+        if variants.size != 0 {
           let scope = _allocator.nextScope()
           let bindings = List<ScopeBinding>()
-          for variant at ordinal in declaration.variants {
+          for variant at ordinal in variants {
             let name = self.tokenText(variant.name)
             let variantId = _allocator.nextDeclaration()
             let variantHead = DeclarationHead(
@@ -651,7 +666,7 @@ class ModuleIndexer {
               DeclarationRequirement::None,
               FrozenList<TypeParameterHead>([]),
               DeclarationSource::DataVariant(item, ordinal),
-              variant.span,
+              _input.parsed.tokens.at(variant.name).span,
             )
             _declarations.append(variantHead)
             bindings.append(ScopeBinding(

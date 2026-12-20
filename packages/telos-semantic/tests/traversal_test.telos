@@ -1,0 +1,28 @@
+from testkit import Suite
+from telos_semantic import FrozenList, Analysis, traverseAnalysis(_, using)
+
+let suite = Suite("telos-semantic.traversal")
+
+suite.case("generic traversal starts a fresh package cursor on each call") || {
+  let source = FrozenList<Int>([4, 7])
+  let first = traverseAnalysis(source, using: |value| Analysis::Ready(value + 1))
+  let second = traverseAnalysis(source, using: |value| Analysis::Ready(value + 2))
+  match first {
+    Analysis::Ready(values) => {
+      if values.size != 2 or values.at(0) != 5 or values.at(1) != 8 {
+        throw Error("the first traversal lost source order")
+      }
+    }
+    _ => { throw Error("the first traversal must succeed") }
+  }
+  match second {
+    Analysis::Ready(values) => {
+      if values.size != 2 or values.at(0) != 6 or values.at(1) != 9 {
+        throw Error("the second traversal must restart at the first item")
+      }
+    }
+    _ => { throw Error("the second traversal must succeed") }
+  }
+}
+
+export suite
