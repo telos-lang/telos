@@ -120,7 +120,7 @@ mod tests {
 
     #[test]
     fn method_with_positional_and_labeled_params() {
-        let class_def = parse_class("class Point {\n  move(_ x, to, duration) { }\n}\n");
+        let class_def = parse_class("class Point {\n  move(_ x: Int, to: Int, duration: Int) -> Unit { }\n}\n");
         let member = &class_def.members[0];
         let selector = selector_from_member(member);
         assert_eq!(selector.kind, SelectorKind::Method);
@@ -130,7 +130,7 @@ mod tests {
 
     #[test]
     fn zero_arity_method_is_not_bare_name() {
-        let class_def = parse_class("class Point {\n  reset() { }\n}\n");
+        let class_def = parse_class("class Point {\n  reset() -> Unit { }\n}\n");
         let member = &class_def.members[0];
         let selector = selector_from_member(member);
         assert_eq!(selector.kind, SelectorKind::Method);
@@ -139,7 +139,7 @@ mod tests {
 
     #[test]
     fn getter_has_no_parens_and_never_aliases_zero_arity_method() {
-        let class_def = parse_class("class Point {\n  y { }\n  x() { }\n}\n");
+        let class_def = parse_class("class Point {\n  y -> Int { 0 }\n  x() -> Unit { }\n}\n");
         let getter_member = &class_def.members[0];
         let method_member = &class_def.members[1];
         let getter_sel = selector_from_member(getter_member);
@@ -180,7 +180,7 @@ mod tests {
 
     #[test]
     fn subscript_get_and_set() {
-        let class_def = parse_class("class Arr {\n  [_ idx] { }\n  [_ idx]=(_ value) { }\n}\n");
+        let class_def = parse_class("class Arr {\n  [_ idx: Int] -> Int { 0 }\n  [_ idx: Int]=(_ value: Int) { }\n}\n");
         let get_member = &class_def.members[0];
         let set_member = &class_def.members[1];
         let get_sel = selector_from_member(get_member);
