@@ -860,7 +860,7 @@ pub(crate) fn validate_package_executable_image_with_proof_snapshot(
         let activations = collect_executable_provenance(&image, &context, false)?;
         validate_tuple_at_installations(&image, snapshot, &activations)?;
         validate_proxy_handler_sites(&image, snapshot, proof_snapshot, &activations)?;
-        validate_header_dispatch_sites(&image, snapshot, &activations)?;
+        validate_header_dispatch_sites(&image, snapshot, proof_snapshot, &activations)?;
         validate_acquired_family_sites(&image, snapshot, &activations)?;
     }
     Ok(ValidatedExecutableImage {
@@ -1045,7 +1045,7 @@ pub(crate) fn validate_executable_image(
     validate_actual_scalar_argument_sites(&image, formal_image.snapshot())?;
     validate_checked_pack_call_environments(&image, formal_image.snapshot())?;
     validate_tuple_at_installations(&image, formal_image.snapshot(), &activations)?;
-    validate_header_dispatch_sites(&image, formal_image.snapshot(), &activations)?;
+    validate_header_dispatch_sites(&image, formal_image.snapshot(), formal_image.snapshot(), &activations)?;
     validate_acquired_family_sites(&image, formal_image.snapshot(), &activations)?;
     validation_stage!(ExecutableRoutes);
     let route_arms = validate_typed_routes(&image, context.snapshot)?;
@@ -3254,6 +3254,7 @@ fn certify_static_getters(
 fn validate_header_dispatch_sites(
     image: &ExecutableImageV1,
     snapshot: &telos_semantic::SemanticSnapshot,
+    proof_snapshot: &telos_semantic::SemanticSnapshot,
     activations: &[Option<PrototypeActivationProvenance>],
 ) -> Result<(), ExecutableValidationError> {
     use telos_semantic::trait_dispatch::TraitDispatchSite;
@@ -3280,14 +3281,14 @@ fn validate_header_dispatch_sites(
             let layout = match &layout {
                 Some(existing) => existing,
                 None => {
-                    let evidence = crate::modules::compile::callable_generic_evidence(snapshot, caller)
+                    let evidence = crate::modules::compile::callable_generic_evidence(proof_snapshot, caller)
                         .map_err(|_| invalid("missing lexical evidence"))?;
                     layout.insert(evidence.plan_header_witness_layout(
-                        store.get_or_insert_with(|| (*snapshot.store).clone()),
-                        &snapshot.trait_surfaces,
+                        store.get_or_insert_with(|| (*proof_snapshot.store).clone()),
+                        &proof_snapshot.trait_surfaces,
                         &mut Default::default(),
                         &telos_semantic::types::outcome::CancellationToken::new(),
-                    ).map_err(|_| invalid("cannot reconstruct witness layout"))?)
+                    ).map_err(|err| invalid(&format!("cannot reconstruct witness layout: {err:?}")))?)
                 }
             };
             let slot = layout.slot_for(coordinate).ok_or_else(|| invalid("coordinate is absent from lexical layout"))?;
@@ -4222,6 +4223,71 @@ fn validate_acquired_family_sites(
 /// Re-certify the unspecialized acquisition's antecedents, including the exact
 /// caller witness-slot number of each forwarded proof. A portable call-entry
 /// recipe may not introduce additional method-local evidence at acquisition.
+fn projected_antecedent_slot_matches_portable(
+    expected: &crate::modules::semantic_lowering::ProjectedAntecedentSlot,
+    actual: &PortableConformanceSlotV1,
+    caller_evidence: Option<&telos_semantic::generic_evidence::GenericEvidenceEnvironment>,
+    caller: &telos_semantic::identity::CallableId,
+    snapshot: &telos_semantic::SemanticSnapshot,
+) -> bool {
+    use crate::modules::semantic_lowering::{ProjectedAntecedentSlot, caller_evidence_slot_for};
+    use telos_semantic::generic_evidence::GenericEvidenceSlotKey;
+    match (expected, actual) {
+        (
+            ProjectedAntecedentSlot::Selection {
+                selection,
+                selector,
+                nested: expected_nested,
+                ..
+            },
+            PortableConformanceSlotV1::Selection {
+                callable,
+                selector: actual_selector,
+                nested: actual_nested,
+            },
+        ) => {
+            let Some(selected) = telos_semantic::trait_dispatch::selected_callable(selection) else {
+                return false;
+            };
+            if *callable != to_stable_callable(&selected)
+                || *actual_selector != super::semantic::exact_selector_pattern(selector)
+                || actual_nested.len() != expected_nested.len()
+            {
+                return false;
+            }
+            let mut actual_by_slot = BTreeMap::new();
+            for entry in actual_nested {
+                if actual_by_slot.insert(entry.slot, &entry.recipe).is_some() {
+                    return false;
+                }
+            }
+            expected_nested.iter().all(|child| {
+                let child_slot = match child {
+                    ProjectedAntecedentSlot::Selection { slot, .. } | ProjectedAntecedentSlot::Assumed { slot, .. } => *slot,
+                };
+                actual_by_slot
+                    .get(&child_slot)
+                    .is_some_and(|child_actual| projected_antecedent_slot_matches_portable(child, child_actual, caller_evidence, caller, snapshot))
+            })
+        }
+        (
+            ProjectedAntecedentSlot::Assumed {
+                conformance,
+                requirement,
+                ..
+            },
+            PortableConformanceSlotV1::Forwarded { slot },
+        ) => {
+            let Some(caller_evidence) = caller_evidence else {
+                return false;
+            };
+            let key = GenericEvidenceSlotKey::new(conformance.clone(), requirement.clone());
+            Some(*slot) == caller_evidence_slot_for(caller_evidence, caller, &key, snapshot)
+        }
+        _ => false,
+    }
+}
+
 fn trait_family_antecedents_match(
     portable: &telos_compiler_artifact::executable::semantic::PortableTraitInvocationV1,
     checked: &telos_semantic::trait_dispatch::TraitDispatchSelection,
@@ -4229,21 +4295,20 @@ fn trait_family_antecedents_match(
     snapshot: &telos_semantic::SemanticSnapshot,
     pool: &PortableSemanticPoolV1,
 ) -> bool {
-    use crate::modules::semantic_lowering::{ProjectedAntecedentSlot, caller_evidence_slot_for, project_antecedent_slots};
-    use telos_semantic::generic_evidence::GenericEvidenceSlotKey;
+    use crate::modules::semantic_lowering::{ProjectedAntecedentSlot, project_antecedent_slots};
     let Ok(projected) = project_antecedent_slots(&checked.evidence, snapshot) else {
         return false;
     };
-    let forwarded = projected.iter().any(|slot| matches!(slot, ProjectedAntecedentSlot::Assumed { .. }));
-    if !forwarded {
+    let needs_recipe = projected.iter().any(ProjectedAntecedentSlot::requires_call_environment_recipe);
+    if !needs_recipe {
         return portable.call_environment.is_none()
             && portable.antecedent_slots.len() == projected.len()
             && projected.iter().all(|slot| match slot {
-                ProjectedAntecedentSlot::Selection { slot, selection, selector } => portable
+                ProjectedAntecedentSlot::Selection { slot, selection, selector, nested } if nested.is_empty() => portable
                     .antecedent_slots
                     .iter()
                     .any(|row| row.slot == *slot && row.selector == selector.encode() && trait_family_target_matches(&row.target, selection)),
-                ProjectedAntecedentSlot::Assumed { .. } => false,
+                _ => false,
             });
     }
     let Some(recipe) = portable.call_environment.and_then(|id| pool.call_environments.get(id.0 as usize)) else {
@@ -4259,27 +4324,15 @@ fn trait_family_antecedents_match(
     {
         return false;
     }
-    let Ok(caller_evidence) = crate::modules::compile::callable_generic_evidence(snapshot, caller) else {
-        return false;
-    };
-    projected.iter().all(|slot| match slot {
-        ProjectedAntecedentSlot::Selection { slot, selection, selector } => {
-            let Some(selected) = telos_semantic::trait_dispatch::selected_callable(selection) else {
-                return false;
-            };
-            matches!(recipe.conformance_slots.get(*slot as usize), Some(PortableConformanceSlotV1::Selection { callable, selector: actual, nested })
-                if *callable == to_stable_callable(&selected) && *actual == super::semantic::exact_selector_pattern(selector) && nested.is_empty())
-        }
-        ProjectedAntecedentSlot::Assumed {
-            slot,
-            conformance,
-            requirement,
-            ..
-        } => {
-            let key = GenericEvidenceSlotKey::new(conformance.clone(), requirement.clone());
-            matches!(recipe.conformance_slots.get(*slot as usize), Some(PortableConformanceSlotV1::Forwarded { slot })
-                if Some(*slot) == caller_evidence_slot_for(&caller_evidence, caller, &key, snapshot))
-        }
+    let caller_evidence = crate::modules::compile::callable_generic_evidence(snapshot, caller).ok();
+    projected.iter().all(|slot| {
+        let slot_index = match slot {
+            ProjectedAntecedentSlot::Selection { slot, .. } | ProjectedAntecedentSlot::Assumed { slot, .. } => *slot as usize,
+        };
+        recipe
+            .conformance_slots
+            .get(slot_index)
+            .is_some_and(|actual| projected_antecedent_slot_matches_portable(slot, actual, caller_evidence.as_ref(), caller, snapshot))
     })
 }
 
@@ -15531,5 +15584,99 @@ class Capture {
             validate_package_runtime_intrinsics(&pkg_image, &prefixes, snapshot, Some(revoked_universe.wrapper_authority())).is_err(),
             "revoked wrapper must lose CertifiedWrapper admission"
         );
+    }
+
+    #[test]
+    fn recursive_projected_antecedent_portable_validation_accepts_exact_match_and_rejects_forged_descendants() {
+        use crate::modules::semantic_lowering::ProjectedAntecedentSlot;
+        use telos_common::selector::Selector;
+        use telos_compiler_artifact::executable::semantic::PortableConformanceSlotEntryV1;
+        use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide, ModuleId};
+        use telos_semantic::impls::RequirementSelectionTemplate;
+
+        let owner_b = DeclarationId::new(ModuleId::universe_root(), "ChainB".into());
+        let owner_c = DeclarationId::new(ModuleId::universe_root(), "ChainC".into());
+        let sel_b = Selector::getter("stepB").expect("selector");
+        let sel_c = Selector::getter("stepC").expect("selector");
+        let callable_b = CallableId::method(owner_b, sel_b.clone(), DispatchSide::Instance);
+        let callable_c = CallableId::method(owner_c.clone(), sel_c.clone(), DispatchSide::Instance);
+        let forged_callable = CallableId::method(owner_c, Selector::getter("forged").expect("selector"), DispatchSide::Instance);
+
+        let expected = ProjectedAntecedentSlot::Selection {
+            slot: 0,
+            selection: RequirementSelectionTemplate::ConformanceCallable { callable: callable_b.clone() },
+            selector: sel_b.clone(),
+            nested: Box::new([ProjectedAntecedentSlot::Selection {
+                slot: 0,
+                selection: RequirementSelectionTemplate::ConformanceCallable { callable: callable_c.clone() },
+                selector: sel_c.clone(),
+                nested: Box::new([]),
+            }]),
+        };
+        let snapshot = telos_semantic::SemanticSnapshot::new(
+            telos_semantic::identity::WorkspaceId::from_raw(1),
+            telos_semantic::identity::SemanticRevision::default(),
+            0,
+            std::sync::Arc::new(telos_semantic::types::store::TypeStore::new()),
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            Default::default(),
+        );
+        let valid_portable = PortableConformanceSlotV1::Selection {
+            callable: to_stable_callable(&callable_b),
+            selector: crate::artifact::semantic::exact_selector_pattern(&sel_b),
+            nested: vec![PortableConformanceSlotEntryV1 {
+                slot: 0,
+                recipe: PortableConformanceSlotV1::Selection {
+                    callable: to_stable_callable(&callable_c),
+                    selector: crate::artifact::semantic::exact_selector_pattern(&sel_c),
+                    nested: Vec::new(),
+                },
+            }],
+        };
+        assert!(projected_antecedent_slot_matches_portable(&expected, &valid_portable, None, &callable_b, &snapshot));
+
+        // Forged descendant callable must be rejected.
+        let forged_portable = PortableConformanceSlotV1::Selection {
+            callable: to_stable_callable(&callable_b),
+            selector: crate::artifact::semantic::exact_selector_pattern(&sel_b),
+            nested: vec![PortableConformanceSlotEntryV1 {
+                slot: 0,
+                recipe: PortableConformanceSlotV1::Selection {
+                    callable: to_stable_callable(&forged_callable),
+                    selector: crate::artifact::semantic::exact_selector_pattern(&sel_c),
+                    nested: Vec::new(),
+                },
+            }],
+        };
+        assert!(!projected_antecedent_slot_matches_portable(&expected, &forged_portable, None, &callable_b, &snapshot));
+
+        // Missing descendant must be rejected.
+        let missing_portable = PortableConformanceSlotV1::Selection {
+            callable: to_stable_callable(&callable_b),
+            selector: crate::artifact::semantic::exact_selector_pattern(&sel_b),
+            nested: Vec::new(),
+        };
+        assert!(!projected_antecedent_slot_matches_portable(&expected, &missing_portable, None, &callable_b, &snapshot));
+
+        // Wrong descendant slot must be rejected.
+        let wrong_slot_portable = PortableConformanceSlotV1::Selection {
+            callable: to_stable_callable(&callable_b),
+            selector: crate::artifact::semantic::exact_selector_pattern(&sel_b),
+            nested: vec![PortableConformanceSlotEntryV1 {
+                slot: 1,
+                recipe: PortableConformanceSlotV1::Selection {
+                    callable: to_stable_callable(&callable_c),
+                    selector: crate::artifact::semantic::exact_selector_pattern(&sel_c),
+                    nested: Vec::new(),
+                },
+            }],
+        };
+        assert!(!projected_antecedent_slot_matches_portable(&expected, &wrong_slot_portable, None, &callable_b, &snapshot));
     }
 }

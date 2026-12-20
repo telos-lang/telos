@@ -1333,43 +1333,17 @@ impl GenericEvidenceEnvironment {
             }
         };
 
-        // A prerequisite whose own header contains executable conformances
-        // needs a recursively transported suffix. Keep this first A2 lane
-        // fail-closed until recursive entry composition is represented.
-        let prerequisite_has_header_conformance = match &prerequisite {
-            GenericConformanceEvidence::Exact(exact) => Some(
-                exact
-                    .trait_header_contract
-                    .iter()
-                    .any(|constraint| matches!(constraint, GenericConstraint::Conforms { .. })),
-            ),
-            GenericConformanceEvidence::Derived(derived) => match &derived.origin {
-                DerivedConformanceOrigin::ConditionalSource { exact_source } => Some(
-                    exact_source
-                        .trait_header_contract
-                        .iter()
-                        .any(|constraint| matches!(constraint, GenericConstraint::Conforms { .. })),
-                ),
-                DerivedConformanceOrigin::GuardedRule { exact_trait_ref, .. } => snapshot
-                    .trait_surfaces
-                    .get(&exact_trait_ref.declaration)
-                    .map(|surface| {
-                        surface
-                            .generic_signature
-                            .as_ref()
-                            .is_some_and(|sig| {
-                                sig.constraints
-                                    .iter()
-                                    .any(|constraint| matches!(constraint, GenericConstraint::Conforms { .. }))
-                            })
-                    }),
-            },
-            GenericConformanceEvidence::Assumed(_) | GenericConformanceEvidence::CompilerDerived(_) => None,
-        }
-        .ok_or(E::UnsupportedPrerequisiteEvidence)?;
-        if prerequisite_has_header_conformance {
-            return Err(E::UnsupportedPrerequisiteEvidence);
-        }
+        // Recursively validate any prerequisite header conformances under shared
+        // budget, cancellation, exact census, proof-key identity, and cycle guard.
+        let mut active_chain = BTreeSet::from([source_key.clone()]);
+        Self::validate_prerequisite_header_chain(
+            &prerequisite,
+            snapshot,
+            budget,
+            cancellation,
+            &mut active_chain,
+            false,
+        )?;
 
         let requirement = &coordinate.requirement;
         if requirement.owner != proof_key.trait_ref.declaration
@@ -1513,11 +1487,15 @@ impl GenericEvidenceEnvironment {
         let Some(GenericConformanceEvidence::Exact(prerequisite)) = proofs.get(&proof_key) else {
             return Err(E::UnsupportedPrerequisiteEvidence);
         };
-        if prerequisite.trait_header_contract.iter().any(|constraint| matches!(constraint, GenericConstraint::Conforms { .. }))
-            || !prerequisite.trait_header_conformance_proofs.as_ref().is_some_and(|proofs| proofs.is_empty())
-        {
-            return Err(E::UnsupportedPrerequisiteEvidence);
-        }
+        let mut active_chain = BTreeSet::from([source_key.clone()]);
+        Self::validate_prerequisite_header_chain(
+            &GenericConformanceEvidence::Exact(prerequisite.clone()),
+            snapshot,
+            budget,
+            cancellation,
+            &mut active_chain,
+            true,
+        )?;
         let requirement = &coordinate.requirement;
         if requirement.owner != proof_key.trait_ref.declaration
             || !snapshot.trait_surfaces.get(&requirement.owner).is_some_and(|surface| surface.get(requirement).is_some())
@@ -1531,11 +1509,137 @@ impl GenericEvidenceEnvironment {
         {
             return Err(E::UnsupportedRequirementSelection);
         }
-        control.poll().map_err(|stop| E::Layout(stop.into()))?;
+        DiscoveryControl::new(budget, cancellation).poll().map_err(|stop| E::Layout(stop.into()))?;
         Ok(MaterializedHeaderWitness {
             slot, source: source.clone(), prerequisite: prerequisite.clone(),
             requirement: requirement.clone(), selection: selection.clone(),
         })
+    }
+
+    fn validate_exact_header_contract_chain(
+        exact: &crate::impls::ConformanceEvidence,
+        snapshot: &crate::SemanticSnapshot,
+        budget: &mut QueryBudget,
+        cancellation: &CancellationToken,
+        active: &mut BTreeSet<GenericConformanceKey>,
+        require_exact: bool,
+    ) -> Result<(), HeaderWitnessMaterializationError> {
+        use HeaderWitnessMaterializationError as E;
+        use crate::types::outcome::DiscoveryControl;
+        let has_conformance = exact
+            .trait_header_contract
+            .iter()
+            .any(|constraint| matches!(constraint, GenericConstraint::Conforms { .. }));
+        if !has_conformance {
+            let empty_ok = if require_exact {
+                exact.trait_header_conformance_proofs.as_ref().is_some_and(|proofs| proofs.is_empty())
+            } else {
+                exact.trait_header_conformance_proofs.as_ref().is_none_or(|proofs| proofs.is_empty())
+            };
+            if !empty_ok {
+                return Err(E::IncompletePrerequisiteCensus);
+            }
+            return Ok(());
+        }
+        let proofs = exact
+            .trait_header_conformance_proofs
+            .as_ref()
+            .ok_or(E::IncompletePrerequisiteCensus)?;
+        let mut expected = BTreeSet::new();
+        {
+            let mut control = DiscoveryControl::new(budget, cancellation);
+            for constraint in exact.trait_header_contract.iter() {
+                control.step().map_err(|stop| E::Layout(stop.into()))?;
+                if let GenericConstraint::Conforms { subject, trait_ref } = constraint {
+                    expected.insert(GenericConformanceKey::new(subject.clone(), trait_ref.clone()));
+                }
+            }
+            if expected.len() != proofs.len() {
+                return Err(E::IncompletePrerequisiteCensus);
+            }
+            for (key, proof) in proofs.iter() {
+                control.step().map_err(|stop| E::Layout(stop.into()))?;
+                if !expected.contains(key) || proof.key() != *key {
+                    return Err(E::IncompletePrerequisiteCensus);
+                }
+            }
+        }
+        for child in proofs.values() {
+            if require_exact && !matches!(child, GenericConformanceEvidence::Exact(_)) {
+                return Err(E::UnsupportedPrerequisiteEvidence);
+            }
+            Self::validate_prerequisite_header_chain(
+                child,
+                snapshot,
+                budget,
+                cancellation,
+                active,
+                require_exact,
+            )?;
+        }
+        Ok(())
+    }
+
+    fn validate_prerequisite_header_chain(
+        evidence: &GenericConformanceEvidence,
+        snapshot: &crate::SemanticSnapshot,
+        budget: &mut QueryBudget,
+        cancellation: &CancellationToken,
+        active: &mut BTreeSet<GenericConformanceKey>,
+        require_exact: bool,
+    ) -> Result<(), HeaderWitnessMaterializationError> {
+        use HeaderWitnessMaterializationError as E;
+        use crate::types::outcome::DiscoveryControl;
+        DiscoveryControl::new(budget, cancellation)
+            .step()
+            .map_err(|stop| E::Layout(stop.into()))?;
+        let key = evidence.key();
+        if !active.insert(key.clone()) {
+            return Err(E::UnsupportedPrerequisiteEvidence);
+        }
+        let result = match evidence {
+            GenericConformanceEvidence::Exact(exact) => Self::validate_exact_header_contract_chain(
+                exact,
+                snapshot,
+                budget,
+                cancellation,
+                active,
+                require_exact,
+            ),
+            GenericConformanceEvidence::Derived(derived) if !require_exact => match &derived.origin {
+                DerivedConformanceOrigin::ConditionalSource { exact_source } => {
+                    Self::validate_exact_header_contract_chain(
+                        exact_source,
+                        snapshot,
+                        budget,
+                        cancellation,
+                        active,
+                        require_exact,
+                    )
+                }
+                DerivedConformanceOrigin::GuardedRule { exact_trait_ref, .. } => {
+                    let has_conformance = snapshot
+                        .trait_surfaces
+                        .get(&exact_trait_ref.declaration)
+                        .map(|surface| {
+                            surface.generic_signature.as_ref().is_some_and(|sig| {
+                                sig.constraints
+                                    .iter()
+                                    .any(|constraint| matches!(constraint, GenericConstraint::Conforms { .. }))
+                            })
+                        })
+                        .ok_or(E::UnsupportedPrerequisiteEvidence)?;
+                    if has_conformance {
+                        Err(E::UnsupportedPrerequisiteEvidence)
+                    } else {
+                        Ok(())
+                    }
+                }
+            },
+            _ => Err(E::UnsupportedPrerequisiteEvidence),
+        };
+        active.remove(&key);
+        result
     }
 
     pub fn assumed_conformance(&self, key: &GenericConformanceKey) -> Option<&AssumedConformanceEvidence> {
@@ -4945,6 +5049,194 @@ mod refinement_tests {
             prove(&symbolic_subject, &other_trait, &environment, &surfaces, &mut store),
             GenericConformanceProof::Blocked(BlockReason::UnknownType(UnknownReason::UnderconstrainedTypeVariable)),
             "receiver assumption must preserve exact trait identity"
+        );
+    }
+
+    #[test]
+    fn recursive_prerequisite_header_chain_accepts_finite_chain_and_rejects_cycles_and_forged_descendants() {
+        use crate::identity::{ConformanceHeadId, ImplId};
+        use crate::impls::ConformanceEvidence;
+
+        fn exact_evidence(
+            subject: TypeId,
+            trait_decl: DeclarationId,
+            header_constraints: Vec<GenericConstraint>,
+            header_proofs: Option<crate::checker::analysis_map::AnalysisMap<GenericConformanceKey, GenericConformanceEvidence>>,
+        ) -> Arc<ConformanceEvidence> {
+            let source_impl = ImplId::new(ModuleId::universe_root(), crate::identity::ImplLocalId(1));
+            let trait_ref = TraitRef::new(trait_decl, Vec::<TypeId>::new());
+            Arc::new(ConformanceEvidence {
+                source_impl: source_impl.clone(),
+                source_head: ConformanceHeadId::new(source_impl, 0),
+                exact_target: subject,
+                exact_trait_ref: trait_ref,
+                impl_environment: Default::default(),
+                associated_types: Default::default(),
+                requirement_views: Default::default(),
+                requirements: Default::default(),
+                trait_header_contract: header_constraints.into_boxed_slice(),
+                trait_header_conformance_proofs: header_proofs,
+                fingerprint: Default::default(),
+            })
+        }
+
+        let snapshot = crate::SemanticSnapshot::new(
+            crate::identity::WorkspaceId::from_raw(1),
+            crate::identity::SemanticRevision::default(),
+            0,
+            Arc::new(crate::types::store::TypeStore::new()),
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            Default::default(),
+        );
+        let subject = TypeId::DUMMY;
+        let trait_a = declaration("TraitA");
+        let trait_b = declaration("TraitB");
+        let trait_c = declaration("TraitC");
+        let trait_d = declaration("TraitD");
+        let key_a = GenericConformanceKey::new(TypeTerm::Canonical(subject), TraitRef::new(trait_a.clone(), Vec::<TypeId>::new()));
+        let key_b = GenericConformanceKey::new(TypeTerm::Canonical(subject), TraitRef::new(trait_b.clone(), Vec::<TypeId>::new()));
+        let key_c = GenericConformanceKey::new(TypeTerm::Canonical(subject), TraitRef::new(trait_c.clone(), Vec::<TypeId>::new()));
+
+        let ev_c = exact_evidence(subject, trait_c.clone(), Vec::new(), Some(Default::default()));
+        let proofs_b = std::collections::BTreeMap::from([(key_c.clone(), GenericConformanceEvidence::Exact(ev_c.clone()))]).into();
+        let ev_b = exact_evidence(
+            subject,
+            trait_b.clone(),
+            vec![GenericConstraint::Conforms {
+                subject: TypeTerm::Canonical(subject),
+                trait_ref: TraitRef::new(trait_c.clone(), Vec::<TypeId>::new()),
+            }],
+            Some(proofs_b),
+        );
+
+        // Positive: finite 3-tier chain A -> B -> C succeeds and consumes shared budget.
+        let mut budget = QueryBudget::default();
+        let cancel = CancellationToken::new();
+        let mut active = BTreeSet::from([key_a.clone()]);
+        assert_eq!(
+            GenericEvidenceEnvironment::validate_prerequisite_header_chain(
+                &GenericConformanceEvidence::Exact(ev_b.clone()),
+                &snapshot,
+                &mut budget,
+                &cancel,
+                &mut active,
+                true,
+            ),
+            Ok(())
+        );
+        assert!(budget.steps_taken > 0, "recursive validation must consume shared budget");
+
+        // Negative: budget exhaustion stops cleanly.
+        let mut tiny_budget = QueryBudget { max_steps: 1, ..QueryBudget::default() };
+        let mut active = BTreeSet::from([key_a.clone()]);
+        assert!(matches!(
+            GenericEvidenceEnvironment::validate_prerequisite_header_chain(
+                &GenericConformanceEvidence::Exact(ev_b.clone()),
+                &snapshot,
+                &mut tiny_budget,
+                &cancel,
+                &mut active,
+                true,
+            ),
+            Err(HeaderWitnessMaterializationError::Layout(HeaderWitnessLayoutError::BudgetExceeded(_)))
+        ));
+
+        // Negative: cancellation stops cleanly.
+        let cancelled = CancellationToken::new();
+        cancelled.cancel();
+        let mut budget = QueryBudget::default();
+        let mut active = BTreeSet::from([key_a.clone()]);
+        assert_eq!(
+            GenericEvidenceEnvironment::validate_prerequisite_header_chain(
+                &GenericConformanceEvidence::Exact(ev_b.clone()),
+                &snapshot,
+                &mut budget,
+                &cancelled,
+                &mut active,
+                true,
+            ),
+            Err(HeaderWitnessMaterializationError::Layout(HeaderWitnessLayoutError::Cancelled))
+        );
+
+        // Negative: cyclic chain (B -> A when A is already active) is rejected.
+        let ev_a_stub = exact_evidence(subject, trait_a.clone(), Vec::new(), Some(Default::default()));
+        let cyclic_proofs = std::collections::BTreeMap::from([(key_a.clone(), GenericConformanceEvidence::Exact(ev_a_stub))]).into();
+        let cyclic_b = exact_evidence(
+            subject,
+            trait_b.clone(),
+            vec![GenericConstraint::Conforms {
+                subject: TypeTerm::Canonical(subject),
+                trait_ref: TraitRef::new(trait_a.clone(), Vec::<TypeId>::new()),
+            }],
+            Some(cyclic_proofs),
+        );
+        let mut budget = QueryBudget::default();
+        let mut active = BTreeSet::from([key_a.clone()]);
+        assert_eq!(
+            GenericEvidenceEnvironment::validate_prerequisite_header_chain(
+                &GenericConformanceEvidence::Exact(cyclic_b),
+                &snapshot,
+                &mut budget,
+                &cancel,
+                &mut active,
+                true,
+            ),
+            Err(HeaderWitnessMaterializationError::UnsupportedPrerequisiteEvidence)
+        );
+
+        // Negative: forged descendant (proof under key_c actually proves trait_d) is rejected.
+        let ev_d = exact_evidence(subject, trait_d, Vec::new(), Some(Default::default()));
+        let forged_proofs = std::collections::BTreeMap::from([(key_c.clone(), GenericConformanceEvidence::Exact(ev_d))]).into();
+        let forged_b = exact_evidence(
+            subject,
+            trait_b,
+            vec![GenericConstraint::Conforms {
+                subject: TypeTerm::Canonical(subject),
+                trait_ref: TraitRef::new(trait_c, Vec::<TypeId>::new()),
+            }],
+            Some(forged_proofs),
+        );
+        let mut budget = QueryBudget::default();
+        let mut active = BTreeSet::from([key_a, key_b]);
+        assert_eq!(
+            GenericEvidenceEnvironment::validate_prerequisite_header_chain(
+                &GenericConformanceEvidence::Exact(forged_b),
+                &snapshot,
+                &mut budget,
+                &cancel,
+                &mut active,
+                true,
+            ),
+            Err(HeaderWitnessMaterializationError::UnsupportedPrerequisiteEvidence)
+        );
+        // When key_b is not already active, forged_b fails on IncompletePrerequisiteCensus.
+        let mut active = BTreeSet::new();
+        assert_eq!(
+            GenericEvidenceEnvironment::validate_prerequisite_header_chain(
+                &GenericConformanceEvidence::Exact(
+                    exact_evidence(
+                        subject,
+                        declaration("TraitB2"),
+                        vec![GenericConstraint::Conforms {
+                            subject: TypeTerm::Canonical(subject),
+                            trait_ref: TraitRef::new(declaration("TraitC2"), Vec::<TypeId>::new()),
+                        }],
+                        Some(Default::default()),
+                    )
+                ),
+                &snapshot,
+                &mut budget,
+                &cancel,
+                &mut active,
+                true,
+            ),
+            Err(HeaderWitnessMaterializationError::IncompletePrerequisiteCensus)
         );
     }
 }

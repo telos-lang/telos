@@ -378,6 +378,56 @@ struct CallProofProjection<'a> {
     type_binding: &'a dyn Fn(TypeParameterId, TypeId) -> Option<CallProofTypeBinding>,
 }
 
+fn materialize_projected_antecedent_recipe(
+    antecedent: &super::semantic_lowering::ProjectedAntecedentSlot,
+    caller_evidence: &telos_semantic::generic_evidence::GenericEvidenceEnvironment,
+    caller_callable: &telos_semantic::identity::CallableId,
+    snapshot: &telos_semantic::SemanticSnapshot,
+) -> Result<(u16, crate::typing::RuntimeConformanceSlotRecipe), ProgramCompileError> {
+    match antecedent {
+        super::semantic_lowering::ProjectedAntecedentSlot::Selection {
+            slot,
+            selection,
+            selector,
+            nested,
+        } => {
+            let callable = telos_semantic::trait_dispatch::selected_callable(selection).ok_or_else(|| {
+                ProgramCompileError::GenericEvidenceLayout(format!(
+                    "trait-default antecedent slot {slot} selects a non-callable runtime requirement"
+                ))
+            })?;
+            let nested_slots = nested
+                .iter()
+                .map(|child| materialize_projected_antecedent_recipe(child, caller_evidence, caller_callable, snapshot))
+                .collect::<Result<Vec<_>, _>>()?
+                .into_boxed_slice();
+            Ok((
+                *slot,
+                crate::typing::RuntimeConformanceSlotRecipe::Selection {
+                    callable,
+                    selector: selector.clone(),
+                    nested_slots,
+                },
+            ))
+        }
+        super::semantic_lowering::ProjectedAntecedentSlot::Assumed {
+            slot,
+            conformance,
+            requirement,
+            ..
+        } => {
+            let caller_slot_key = telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(conformance.clone(), requirement.clone());
+            let caller_slot = super::semantic_lowering::caller_evidence_slot_for(caller_evidence, caller_callable, &caller_slot_key, snapshot)
+                .ok_or_else(|| {
+                    ProgramCompileError::GenericEvidenceLayout(format!(
+                        "trait-default antecedent slot {slot} assumed conformance {conformance:?} has no caller slot for requirement {requirement:?}"
+                    ))
+                })?;
+            Ok((*slot, crate::typing::RuntimeConformanceSlotRecipe::Forwarded(caller_slot)))
+        }
+    }
+}
+
 impl CallProofProjection<'_> {
     fn selected_slot(
         &self,
@@ -392,9 +442,19 @@ impl CallProofProjection<'_> {
         let (selection, bindings) = match evidence {
             GenericConformanceEvidence::Exact(exact) => {
                 if is_nested && !super::semantic_lowering::exact_prerequisite_has_flat_runtime_environment(exact) {
-                    return Err(ProgramCompileError::GenericEvidenceLayout(
-                        "recursive exact trait-header runtime environments are not supported".into(),
-                    ));
+                    let antecedents = super::semantic_lowering::project_antecedent_slots(evidence, self.snapshot).map_err(|error| {
+                        ProgramCompileError::GenericEvidenceLayout(format!(
+                            "failed to project recursive exact trait-header antecedent evidence: {error}"
+                        ))
+                    })?;
+                    for antecedent in antecedents.iter() {
+                        nested_slots.push(materialize_projected_antecedent_recipe(
+                            antecedent,
+                            self.caller_evidence,
+                            self.caller,
+                            self.snapshot,
+                        )?);
+                    }
                 }
                 (exact.requirements.get(&key.requirement), &exact.impl_environment.bindings)
             }
@@ -442,15 +502,22 @@ impl CallProofProjection<'_> {
         // Receiver-dispatched witnesses (trait defaults and non-conditional
         // inherent methods) do not execute in the selected conformance impl's
         // generic environment, including when reached through a header suffix.
+        // A trait default whose own trait header carries conformances still
+        // retains its projected header antecedent slots.
         if matches!(
             selection,
             RequirementSelectionTemplate::TraitDefault { .. }
                 | RequirementSelectionTemplate::InherentCallable { conditional_impl: None, .. }
         ) {
+            let carried_nested = if matches!(selection, RequirementSelectionTemplate::TraitDefault { .. }) {
+                nested_slots.into_boxed_slice()
+            } else {
+                Box::new([])
+            };
             return Ok(RuntimeConformanceSlotRecipe::Selection {
                 callable,
                 selector,
-                nested_slots: Box::new([]),
+                nested_slots: carried_nested,
             });
         }
         if is_nested {
@@ -4373,25 +4440,37 @@ impl ProgramCompiler {
                         .any(|constraint| matches!(constraint, telos_semantic::types::parameter::GenericConstraint::Conforms { .. }))
                 });
             if trait_has_header_conformances {
-                let antecedents = super::semantic_lowering::project_antecedent_slots(evidence, &analyzed.semantic).map_err(|error| {
-                    ProgramCompileError::GenericEvidenceLayout(format!("failed to materialize trait-default antecedent evidence for {callable:?}: {error}"))
-                })?;
-                for antecedent in antecedents.iter() {
+                fn materialize_projected_antecedent_recipe(
+                    antecedent: &super::semantic_lowering::ProjectedAntecedentSlot,
+                    caller_evidence: &telos_semantic::generic_evidence::GenericEvidenceEnvironment,
+                    caller_callable: &telos_semantic::identity::CallableId,
+                    snapshot: &telos_semantic::SemanticSnapshot,
+                ) -> Result<(u16, crate::typing::RuntimeConformanceSlotRecipe), ProgramCompileError> {
                     match antecedent {
-                        super::semantic_lowering::ProjectedAntecedentSlot::Selection { slot, selection, selector } => {
+                        super::semantic_lowering::ProjectedAntecedentSlot::Selection {
+                            slot,
+                            selection,
+                            selector,
+                            nested,
+                        } => {
                             let callable = telos_semantic::trait_dispatch::selected_callable(selection).ok_or_else(|| {
                                 ProgramCompileError::GenericEvidenceLayout(format!(
                                     "trait-default antecedent slot {slot} selects a non-callable runtime requirement"
                                 ))
                             })?;
-                            nested_slots.push((
+                            let nested_slots = nested
+                                .iter()
+                                .map(|child| materialize_projected_antecedent_recipe(child, caller_evidence, caller_callable, snapshot))
+                                .collect::<Result<Vec<_>, _>>()?
+                                .into_boxed_slice();
+                            Ok((
                                 *slot,
                                 crate::typing::RuntimeConformanceSlotRecipe::Selection {
                                     callable,
                                     selector: selector.clone(),
-                                    nested_slots: Box::new([]),
+                                    nested_slots,
                                 },
-                            ));
+                            ))
                         }
                         super::semantic_lowering::ProjectedAntecedentSlot::Assumed {
                             slot,
@@ -4404,16 +4483,27 @@ impl ProgramCompiler {
                                 caller_evidence,
                                 caller_callable,
                                 &caller_slot_key,
-                                &analyzed.semantic,
+                                snapshot,
                             )
                             .ok_or_else(|| {
                                 ProgramCompileError::GenericEvidenceLayout(format!(
                                     "trait-default antecedent slot {slot} assumed conformance {conformance:?} has no caller slot for requirement {requirement:?}"
                                 ))
                             })?;
-                            nested_slots.push((*slot, crate::typing::RuntimeConformanceSlotRecipe::Forwarded(caller_slot)));
+                            Ok((*slot, crate::typing::RuntimeConformanceSlotRecipe::Forwarded(caller_slot)))
                         }
                     }
+                }
+                let antecedents = super::semantic_lowering::project_antecedent_slots(evidence, &analyzed.semantic).map_err(|error| {
+                    ProgramCompileError::GenericEvidenceLayout(format!("failed to materialize trait-default antecedent evidence for {callable:?}: {error}"))
+                })?;
+                for antecedent in antecedents.iter() {
+                    nested_slots.push(materialize_projected_antecedent_recipe(
+                        antecedent,
+                        caller_evidence,
+                        caller_callable,
+                        &analyzed.semantic,
+                    )?);
                 }
             }
 

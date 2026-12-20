@@ -1189,29 +1189,42 @@ fn resolve_runtime_conformance_environment_impl(
                         .any(|constraint| matches!(constraint, telos_semantic::types::parameter::GenericConstraint::Conforms { .. }))
                 });
             if trait_has_header_conformances {
-                let antecedents = crate::modules::semantic_lowering::project_antecedent_slots(evidence, snapshot)
-                    .map_err(|error| RuntimeError::Internal(format!("{context_label}: trait-default antecedent evidence failed: {error}")))?;
-                for antecedent in antecedents.iter() {
+                fn materialize_projected_slot_node(
+                    antecedent: &crate::modules::semantic_lowering::ProjectedAntecedentSlot,
+                    context_label: &str,
+                ) -> Result<(u16, SlotNode), RuntimeError> {
                     match antecedent {
-                        crate::modules::semantic_lowering::ProjectedAntecedentSlot::Selection { slot, selection, selector } => {
+                        crate::modules::semantic_lowering::ProjectedAntecedentSlot::Selection {
+                            slot,
+                            selection,
+                            selector,
+                            nested,
+                        } => {
                             let selected_callable = telos_semantic::trait_dispatch::selected_callable(selection)
                                 .ok_or_else(|| RuntimeError::Internal(format!("{context_label}: trait-default antecedent selects non-callable requirement")))?;
-                            nested_slots.push((
+                            let nested_slots = nested
+                                .iter()
+                                .map(|child| materialize_projected_slot_node(child, context_label))
+                                .collect::<Result<Vec<_>, _>>()?;
+                            Ok((
                                 *slot,
                                 SlotNode::Materialize {
                                     callable: selected_callable,
                                     selector: selector.clone(),
                                     type_bindings: Vec::new(),
-                                    nested_slots: Vec::new(),
+                                    nested_slots,
                                 },
-                            ));
+                            ))
                         }
-                        crate::modules::semantic_lowering::ProjectedAntecedentSlot::Assumed { .. } => {
-                            return Err(
-                                RuntimeError::Internal(format!("{context_label}: trait-default antecedent requires an unresolved assumed caller slot")).into(),
-                            );
-                        }
+                        crate::modules::semantic_lowering::ProjectedAntecedentSlot::Assumed { .. } => Err(RuntimeError::Internal(format!(
+                            "{context_label}: trait-default antecedent requires an unresolved assumed caller slot"
+                        ))),
                     }
+                }
+                let antecedents = crate::modules::semantic_lowering::project_antecedent_slots(evidence, snapshot)
+                    .map_err(|error| RuntimeError::Internal(format!("{context_label}: trait-default antecedent evidence failed: {error}")))?;
+                for antecedent in antecedents.iter() {
+                    nested_slots.push(materialize_projected_slot_node(antecedent, context_label)?);
                 }
             }
         }
