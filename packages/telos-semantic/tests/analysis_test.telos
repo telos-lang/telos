@@ -146,8 +146,7 @@ fn runComposition() -> Unit {
 
 fn runTraversal() -> Unit {
   let visited = List<Int>()
-  let items: List<Int> = [1, 2, 3]
-  let result = traverseAnalysis(items, using: |value: Int| {
+  let result = traverseAnalysis([1, 2, 3], using: |value| {
     visited.append(value)
     if value == 2 {
       Analysis::Blocked(AnalysisBlock::Cancelled)
