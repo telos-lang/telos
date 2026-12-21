@@ -14,7 +14,7 @@ Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior so
 - [opt.semantic.semantic-db-transaction-delta-journal](opt.semantic.semantic-db-transaction-delta-journal.md)
 - [opt.compile.incremental-query-locality](opt.compile.incremental-query-locality.md)
 
-[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../plans/optimization/compiler/coordination/README.md) · [Verification](../../plans/optimization/compiler/coordination/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -34,7 +34,7 @@ Move transactional membership bookkeeping into scheduler or expose journal-aware
 
 Random operation sequence vs snapshot oracle, enqueue/pop/clear rollback/commit, failpoint after revision begin, queue ordering parity. Large queue + one mutation yields O(1) journal entries and zero full snapshot entries; measure actual queue size and time.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../plans/optimization/compiler/coordination/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Activation gate and concrete journal model
 

@@ -13,7 +13,7 @@ Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior so
 
 - [opt.compile.incremental-query-locality](opt.compile.incremental-query-locality.md)
 
-[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../plans/optimization/compiler/coordination/README.md) · [Verification](../../plans/optimization/compiler/coordination/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -33,7 +33,7 @@ Define module, declaration, callable-signature, field and import syntax summarie
 
 Body edit, whitespace/range movement, add/delete, overload reorder, import alias and edit/revert fixtures; unaffected summary fingerprints remain equal; affected providers see changed direct inputs; deterministic encoding and cold parity.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../plans/optimization/compiler/coordination/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Product layout and change classification
 
@@ -53,6 +53,6 @@ Build summaries in changed parse/link modules, compare previous by stable key, e
 
 ## 2026-12-08 — plan-local ACQ implementation record reconciliation
 
-- [ACQ-007 — Resolve declaration contract source identities once](../../plans/archon-check-performance-qualification/tickets/ACQ-007-single-source-callable-identity-resolution.md) · [result](../../logs/opt/2026-12-08-semantic-single-source-callable-identity-resolution.md) — STRUCTURAL_VERIFIED — focused; isolated timing benefit unproven.
+- [ACQ-007 — Resolve declaration contract source identities once](../closed/opt.compile.archon.single-source-callable-identity-resolution.md) · [result](../../logs/opt/2026-12-08-semantic-single-source-callable-identity-resolution.md) — STRUCTURAL_VERIFIED — focused; isolated timing benefit unproven.
 
 Existing lifecycle and acceptance gates remain unchanged; these are retrospective scoped records, not new global tasks.

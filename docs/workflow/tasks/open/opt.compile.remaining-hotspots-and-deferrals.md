@@ -15,7 +15,7 @@ Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior so
 - [opt.semantic.compact-query-id-dependency-graph](opt.semantic.compact-query-id-dependency-graph.md)
 - [opt.semantic.parallelism-prerequisites](opt.semantic.parallelism-prerequisites.md)
 
-[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../plans/optimization/compiler/coordination/README.md) · [Verification](../../plans/optimization/compiler/coordination/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -35,7 +35,7 @@ Collect attributed data. If dominant, split follow-ups for incident subtype-edge
 
 Each promoted optimization requires source-confirmed defect, matched baseline, bounded correctness and locality test; defer otherwise. Record rejected experiments and reasons.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../plans/optimization/compiler/coordination/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Promotion rules and candidate backlog
 

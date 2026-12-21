@@ -5,7 +5,7 @@ ticket_code: T0109
 # opt.frontend.parser-consumption — Eliminate discarded native parser token clones
 
 Priority: **P2 measure first**  
-State: **CLOSED / FOCUSED_TESTED — [rank 8 evidence](../../../plans/optimization/evidence/post-weave/rank-08-opt.frontend.parser-consumption.md); two unrelated parser baseline failures remain recorded there**\
+State: **CLOSED / FOCUSED_TESTED — [rank 8 evidence](../../logs/planning/optimization/program/evidence/post-weave/rank-08-opt.frontend.parser-consumption.md); two unrelated parser baseline failures remain recorded there**\
 Dependencies: 001  
 Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
 
@@ -14,7 +14,7 @@ Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior so
 - [opt.frontend.parser-cursor-consume-without-token-clone](opt.frontend.parser-cursor-consume-without-token-clone.md)
 - [opt.frontend.tokenization-and-parser-locality](../open/opt.frontend.tokenization-and-parser-locality.md)
 
-[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../plans/optimization/compiler/coordination/README.md) · [Verification](../../plans/optimization/compiler/coordination/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -34,7 +34,7 @@ Introduce bump/consume_without_value maintaining prev_end and EOF sentinel, use 
 
 Parser AST/spans/errors and checkpoint restore parity including EOF, nested generic speculation and recovery; count clone payload bytes and release parser time before/after.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../plans/optimization/compiler/coordination/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Native cursor migration
 

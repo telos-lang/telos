@@ -1,0 +1,47 @@
+# Prior body-value acquisition boundary and exact dependency prefix reuse
+
+2026-12-08. ACQ-033; T0095 (value acquisition), ACQ-023 (changed-source experiment), ACQ-024 (exact dependency authority). Dirty feat/const-data at 89fa9338f45d5be29527602568db8453853e3abb. [Evidence](../../../../../logs/planning/optimization/compiler/archon/evidence/acq-033-20261208/).
+
+## Body-value acquisition: source-backed blocker
+
+The existing artifact is not an interchangeable checker-value cache. PackageSemanticSessionSeed::Resumed carries prior canonical query rows, world, exact receiving type/static stores, prior modules and optional incremental graph. resume_external_artifact_base validates the reader and rejects non-EligibleStructural rows, seeds only canonical products, and invalidates/purges deleted owners. CanonicalQueryPersistence classifies CallableBody as OpenWorld; incremental policy maps it to SessionOnly. capture_incremental_graph filters both roots and edges by that policy; even for admitted families V1 writes value=None. Therefore a body analysis may exist in the loaded snapshot but its original query input and observed fingerprint frontier are absent. A dependency identity list is not equivalent to an observed query edge list.
+
+artifact/import.rs::import_callable_analysis_records reconstructs a source-free representation: portable expression/binding ordinals are mapped into receiving IDs, semantic_dependencies and callable dependencies are imported and sorted, flow/proof/explanation/return/diagnostic rows restored. However source-only unreachable_statements and proof_predicates are empty; imported expression interpolation_site, bottom_intrinsic, bilateral_dispatch, alternate_conditional_capability, call, call_boundary and caller_surface are None. internal_incidents are empty after complete-artifact validation. The source checker also retains original source slices for relocation in SemanticDb, which are not restored by seed_prior_queries. The importer recomputes the product fingerprint from its reconstructed analysis rather than verifying an original source-provider digest. Product fingerprints deliberately exclude dependency identity lists and some source-only facts; fingerprint equality alone cannot certify source-checker completeness. No direct CallableBody promotion or seeding of these imported rows is authorized by ACQ-033.
+
+## Acquisition-cost optimization
+
+ACQ-023 observed extra admission-set/import cost outweighing saved provider work. prepare_incremental_package_capture previously reused the already admitted prior base's dependency prefix only when LoadedPackageArtifact.dependency_projects was Some, which was constructed only for dependency-free roots. Otherwise it independently admitted the exact same dependency artifacts to recover a registry, then discarded that newly admitted base in favor of prior_loaded.set.base.prefix_without_project to preserve receiving store lineage.
+
+New load_package_telosc_for_prior_reuse uses the same validated admission implementation, additionally building a registry from the already decoded and authenticated dependency claims, excluding the prior root. Public ordinary load and default exact-only check do not request extra retention. Incremental build prior admission and opt-in changed-source check do. The empty-closure fast path remains unchanged. The registry registers identical package name/version, namespace, artifact URI, native stable project ID and digest-bound trusted receipt, with native ID equality checked. Prefix construction still uses the existing bounded immutable composition from the prior base, not an unchecked imported query. Reuse still requires AdmissionProvenance equality (Universe artifact digest, ordered full-byte dependency digests, ValidationLimits). No source-denied or exact-identity gates weakened. No cross-dependency change authorization, producer-policy promotion or new persistent cache.
+
+A first version retained the registry only when the target was last in topological admission order. The existing parity fixture replaces its main source with a helper-only program, so declared keys dependency is unused and independent; app sorts before keys. The instrumented regression proved that the first version did not optimize this case: two admission sets, artifact counts 2+1. Corrected design reconstructs the dependency-only registry from the authenticated claims regardless of target order, provided no other wire's module-world external project list references the target. A target referenced by another admitted wire does not receive the retained registry; old conservative path remains. Claim registration and final full admission still must succeed before returning any registry.
+
+## Verification
+
+Existing package_incremental_reconstruction_matches_cold_across_edits first passed without the instrumentation; instrumented final-only target rule failed (two sets); corrected candidate passed (one set with exactly two artifacts, PackageCapture observed). The test also covers invalid source, exact hit, unchanged generation during check, body/signature/module edits, cold byte parity, failed edit rollback/recovery, dependency digest change forcing cold fallback. Full modules_plan_parity suite 8/8 passed, including corrupt/foreign artifact rejection and admission limit policies. Perf-observability debug Archon build and version passed. Prior debug executable preserved. No claims of eliminating body providers. No new persistent query policy. No default changed-source check activation.
+
+## Next body acquisition experiment
+
+Separate T0095 into evidence capture, value completeness, admission, and timing. Begin with a diagnostic source-body census over Ecom and a small fixture: collect total/eligible, per-family actual provider edges, direct input identity, original product identity, source-only nonempty facts, and original/imported analysis field parity under admitted relocation. Pick a tiny closed family (e.g. explicit typed, non-generic literal-only primary getters with no call, names, fields, type tests, control flow, static or open-world dispatch) only after the live provider contract is established. A syntactic whitelist alone is not a semantic certificate: literal core type, declaration contract, owner context and type relations still require authority. Reject constructor/implicit owner context, ambiguous source range, missing edges, any unsupported source-only analysis and absent value. Original source must be authenticated against the prior manifest; unchanged body and source attachment/current context are distinct gates.
+
+Design a compiler-private per-value evidence object only after census: complete observed QueryKey/fingerprint edges, input/product identity and source attachment, explicit schema/producer/dependency closure, bounded codec and content-addressed integrity. Use existing admitted semantic rows only if all required fields can be reconstructed and verified; otherwise store the complete typed checker product under a separate cache contract. Seed through a dedicated validated acquisition API, replay actual current dependencies, fall back to provider if unavailable. Count acquired values and provider avoidance independently of evidence-only green. Measure admission/relocation/validation exclusive cost and provider time; require cold artifact/diagnostic parity on edits/reversions, corruption, source/producer/limit/dependency changes. No task closure until measured. Continue ACQ-002 Phase B separately for ordinary successful check publication.
+
+## Isolated Ecom incremental build comparison
+
+Two fresh-process builds per arm; same copied package source closure, original Universe SHA, separate writable Universe/target/state, detailed DEBUG observation, sequential baseline then candidate. One cold and one root-body-edit build per arm. All four succeeded. No competing cargo/rustc/Archon process recorded at either arm start; continuous process monitoring not performed.
+
+| Workload/metric | ACQ-032 | ACQ-033 |
+|---|---:|---:|
+| Cold build wall ms | 39097.44 | 40261.75 |
+| Edited build wall ms | 19844.90 | 18459.67 |
+| Edited admission sets | 6 | 5 |
+| Edited admission-set total ms | 4735.34 | 3849.91 |
+| Edited artifact decodes | 15 | 12 |
+| Edited semantic-generation imports | 15 | 12 |
+| Edited callable-analysis imports | 16 | 13 |
+| Edited callable-analysis import ms | 1527.20 | 1323.69 |
+| Edited semantic update ms | 6453.09 | 5626.46 |
+| Edited callable body recomputes | 329 | 329 |
+| Edited callable body direct reuse | 17 | 17 |
+
+Baseline redundant three-artifact set consumed 837.96 ms. Candidate removed that set and three semantic-generation/analysis imports. Edited wall -6.98%; cold wall +2.98%; admission set time -18.70%. Nested phase times are not additive. This is a measured work reduction with a directional, single-sample debug result, not release qualification. No body-provider elimination. Root Ecom and Measure artifact object digests match in both arms/scenarios; Testkit and Hypothesis object digests differ between compiler binaries already on the cold builds, so full closure byte parity is not established by the benchmark. Cause not isolated; do not assume framework producer provenance explains the difference. The focused same-binary incremental/cold parity tests pass. The first comparison script intentionally asserted whole-closure equality and failed; corrected report retains per-package parity instead of hiding the mismatch. Raw reports and matrix files retained.

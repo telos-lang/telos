@@ -14,7 +14,7 @@ Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior so
 - [opt.semantic.inference-relation-projection-proof-work](opt.semantic.inference-relation-projection-proof-work.md)
 - [opt.semantic.coverage-gadt-row-budget-scaling](opt.semantic.coverage-gadt-row-budget-scaling.md)
 
-[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../plans/optimization/compiler/coordination/README.md) · [Verification](../../plans/optimization/compiler/coordination/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -34,7 +34,7 @@ Inventory every BudgetKind, owner, scope, reset, grant and terminal propagation;
 
 Adversarial wide/deep unions, enum cases, GADT constraints and open rows; tiny caps/cancel produce exact terminal report, not refutation; finite valid ordinary programs converge; document each dimension and regression. No semantic rule weakening.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../plans/optimization/compiler/coordination/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Resource audit deliverables
 

@@ -3,8 +3,8 @@
 ## 1. Identity
 
 - Program: IDE inference optimization
-- Checkpoint: `docs/workflow/plans/ide-inference-next/README.md` roadmap; no numbered checkpoint
-- Plan: `docs/workflow/plans/ide-inference-next/universe-publication.md`
+- Checkpoint: `docs/workflow/plans/optimization/ide/inference/README.md` roadmap; no numbered checkpoint
+- Plan: `docs/workflow/plans/optimization/ide/inference/universe-publication.md`
 - Task/Gate: Runtime ordering leaves a semantic prerequisite absent
 - Repository: `/Users/altunhasanli/telos-lang/.worktrees/compiler-optimization`
 - Branch: `perf/compiler-optimization`

@@ -1,7 +1,7 @@
 # Artifact query image — index portable structural evidence
 
 Date: 2026-12-12
-Subplan: [Ticket 09](../../plans/compiler-optimization-next/09-index-portable-query-evidence.md)
+Subplan: [Ticket 09](../../plans/optimization/compiler/incremental/09-index-portable-query-evidence.md)
 Status: MEASURED_VERIFIED (focused slice only; broader qualification remains open)
 Source: separate `perf/compiler-optimization` worktree, HEAD `2419e4ca65bba68a88b657090739bd1ab9ddcf40` plus uncommitted implementation; not a claim that code is merged into `feat/const-data`.
 Evidence: [README.md](results/debug-2026-12-12/README.md), [opt09-debug.log](results/debug-2026-12-12/opt09-debug.log), [opt09-extra.log](results/debug-2026-12-12/opt09-extra.log), [opt09-scale.log](results/debug-2026-12-12/opt09-scale.log), [opt09-universe.log](results/debug-2026-12-12/opt09-universe.log).

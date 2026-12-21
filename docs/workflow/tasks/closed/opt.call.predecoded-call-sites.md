@@ -5,7 +5,7 @@ ticket_code: T0068
 # opt.call.predecoded-call-sites — Build sparse prepared invocation sites and remove warm-call reconstruction
 
 Priority: **P0–P1**  
-State: **CLOSED / MEASURED_VERIFIED — [achieved log](../../logs/opt/2026-12-06-runtime-prepared-invoke-sites.md), [rank 9](../../../plans/optimization/evidence/post-weave/rank-09-opt.call.predecoded-call-sites-slice-a.md), [rank 10](../../../plans/optimization/evidence/post-weave/rank-10-opt.call.predecoded-call-sites-slices-bcd.md)**\
+State: **CLOSED / MEASURED_VERIFIED — [achieved log](../../logs/opt/2026-12-06-runtime-prepared-invoke-sites.md), [rank 9](../../logs/planning/optimization/program/evidence/post-weave/rank-09-opt.call.predecoded-call-sites-slice-a.md), [rank 10](../../logs/planning/optimization/program/evidence/post-weave/rank-10-opt.call.predecoded-call-sites-slices-bcd.md)**\
 Primary workloads: pricing and fiscal; broadly applicable to all sends.  
 Depends on: opt.runtime.ecom-attribution for before/after counters.  
 Canonical owners: PERF002 inline caches, executable artifact/materialization architecture.

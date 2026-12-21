@@ -1,4 +1,0 @@
-// Expected phase: semantic rejection.
-// Expected reason: an open repeat is not a fixed structural component (spec 06/25).
-/// @expect.diagnostic "type.tuple.invalid_projection"
-fn invalid(_ value: (*: String)) -> String = value.0

@@ -50,7 +50,7 @@ copy.
   `weave_composable_api.deferring<S, T>(target)`.
 - Implementation and TelosDoc: `packages/weave-composable-api/src/transform.telos`.
 - Root exposure: `packages/weave-composable-api/src/.telos`.
-- Source design and task inventory: `docs/plans/weave-composable-api/`.
+- Source design and task inventory: `docs/workflow/plans/packages/weave/`.
 
 ## Verification ledger
 

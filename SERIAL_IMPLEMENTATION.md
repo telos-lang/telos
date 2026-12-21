@@ -269,7 +269,7 @@ without deletion to the external qualification directory; checkout clean.
 
 At `368d0875d` the strict source-denied runner passed all ten Tuple and
 Range witnesses using the A4 Universe. Invocation failed on two explicit
-generic argument counts before execution. The [A6 incident](docs/workflow/plans/stable-tuples/qualification/2026-12-19-b-entry/incident.md)
+generic argument counts before execution. The [A6 incident](docs/workflow/plans/language/tuples/qualification/2026-12-19-b-entry/incident.md)
 records the original conflict. The user authorized the Stable Tuples
 cutover on this candidate on 2026-12-19, including migration of Pack tests
 to Tuple while preserving lane and proof assertions. This decision leaves
@@ -303,21 +303,21 @@ optimization modes. Complete G8 (schema/release/CI/performance gates) under the
 master plan, not just the remaining example fixtures.
 
 **Current plans and status:**
-[Stable Tuples index](docs/workflow/plans/stable-tuples/README.md),
-[implementation status](docs/workflow/plans/stable-tuples/implementation/README.md),
-[implementation logs](docs/workflow/plans/stable-tuples/logs/README.md),
-[G6/G7 record](docs/workflow/plans/stable-tuples/logs/2026-12-14-g6-g7-completion.md),
-[master plan](docs/workflow/plans/stable-tuples/impl-plan/stable_tuples_master_implementation_plan.md),
-[semantic/API/Pack qualification](docs/workflow/plans/stable-tuples/impl-plan/stable_tuples_semantic_api_pack_qualification_plan.md),
-[runtime and fusion plan](docs/workflow/plans/stable-tuples/impl-plan/stable_tuples_physical_runtime_fusion_optimizer_plan.md),
-[soundness and memory retirement](docs/workflow/plans/stable-tuples/impl-plan/stable_tuples_codebase_soundness_memory_retirement_plan.md),
-[integration/performance/schema/release plan](docs/workflow/plans/stable-tuples/impl-plan/stable_tuples_integration_perf_schema_release_plan.md),
-[expectations/G8 spec](docs/workflow/plans/stable-tuples/impl-spec/08-expectations-migration-and-qualification.md),
-[TelosDoc expectations](docs/workflow/plans/telosdoc-expectations/README.md).
+[Stable Tuples index](docs/workflow/plans/language/tuples/README.md),
+[implementation status](docs/workflow/plans/language/tuples/implementation/README.md),
+[implementation logs](docs/workflow/logs/planning/language/tuples/logs/README.md),
+[G6/G7 record](docs/workflow/logs/planning/language/tuples/logs/2026-12-14-g6-g7-completion.md),
+[master plan](docs/workflow/plans/language/tuples/impl-plan/stable_tuples_master_implementation_plan.md),
+[semantic/API/Pack qualification](docs/workflow/plans/language/tuples/impl-plan/stable_tuples_semantic_api_pack_qualification_plan.md),
+[runtime and fusion plan](docs/workflow/plans/language/tuples/impl-plan/stable_tuples_physical_runtime_fusion_optimizer_plan.md),
+[soundness and memory retirement](docs/workflow/plans/language/tuples/impl-plan/stable_tuples_codebase_soundness_memory_retirement_plan.md),
+[integration/performance/schema/release plan](docs/workflow/plans/language/tuples/impl-plan/stable_tuples_integration_perf_schema_release_plan.md),
+[expectations/G8 spec](docs/workflow/plans/language/tuples/impl-spec/08-expectations-migration-and-qualification.md),
+[TelosDoc expectations](docs/workflow/plans/tooling/expectations/README.md).
 
 **Archived continuation receipts** (read by ref; not all exist in the current
 tree): use `archive/consolidation-20261217-const-data` and paths below
-`docs/workflow/plans/stable-tuples/qualification/`:
+`docs/workflow/plans/language/tuples/qualification/`:
 
 - [caller-frame/provider](https://github.com/telos-lang/telos/blob/archive/consolidation-20261217-const-data/docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-caller-frame-provider/README.md)
 - [explicit static generic calls](https://github.com/telos-lang/telos/blob/archive/consolidation-20261217-const-data/docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-explicit-static-generic-calls/README.md)
@@ -382,11 +382,11 @@ configured flags and shared cache; do not infer release wins from debug
 measurements. Run full IDE/LSP/VS Code verification and performance acceptance
 according to the plans and user-authorized build profiles.
 
-**Plans/status:** [compiler optimization tickets](docs/workflow/plans/compiler-optimization-next/),
-[evidence and latency budgets](docs/workflow/plans/compiler-optimization-next/evidence-and-latency-budgets.md),
-[IDE next plan](docs/workflow/plans/ide-inference-next/README.md),
-[IDE verification](docs/workflow/plans/ide-inference-next/verification.md),
-[VS Code latency](docs/workflow/plans/ide-inference-next/vscode-latency.md).
+**Plans/status:** [compiler optimization tickets](docs/workflow/plans/optimization/compiler/incremental/),
+[evidence and latency budgets](docs/workflow/plans/optimization/compiler/incremental/evidence-and-latency-budgets.md),
+[IDE next plan](docs/workflow/plans/optimization/ide/inference/README.md),
+[IDE verification](docs/workflow/plans/optimization/ide/inference/verification.md),
+[VS Code latency](docs/workflow/plans/optimization/ide/inference/vscode-latency.md).
 
 **Historical evidence (archive refs):**
 [optimization receipt index](https://github.com/telos-lang/telos/blob/archive/consolidation-20261217-compiler-receipts/docs/workflow/logs/opt/README.md),
@@ -418,7 +418,7 @@ dependencies, preserving current proof and schema authority.
 
 ```sh
 git tag -l 'archive/consolidation-20261217*' 'archive/retired/*'
-git show archive/consolidation-20261217-const-data:docs/workflow/plans/stable-tuples/qualification/continuation-2026-12-15-caller-frame-provider/README.md
+git show archive/consolidation-20261217-const-data:docs/workflow/plans/language/tuples/qualification/continuation-2026-12-15-caller-frame-provider/README.md
 git diff HEAD archive/consolidation-20261217-interception-isolated -- packages/universe/src/callable/dispatch.telos
 ```
 

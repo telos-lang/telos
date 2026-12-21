@@ -9,8 +9,8 @@ Rank: **13 of 26**
 Priority: **P0–P1**  
 Estimated effort: **L–XL**  
 Expected benefit: **Very high / primary compiler-level Data target**  
-Plan: [evaluate-data-opt](../../../plans/evaluate-data-opt/README.md)  
-Register: [ticket register](../../../plans/evaluate-data-opt/tickets/README.md)
+Plan: [evaluate-data-opt](../../plans/optimization/data/evaluation/README.md)<br>
+Register: [ticket register](../../plans/optimization/data/evaluation/tickets/README.md)
 
 ## Executive target
 

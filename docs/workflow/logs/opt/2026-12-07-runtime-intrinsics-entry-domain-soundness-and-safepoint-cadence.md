@@ -21,7 +21,7 @@ Tickets: `opt.proof.guaranteed-representation-proofs`, `opt.runtime.safepoint-po
 3. **opt.runtime.safepoint-polling-fast-path timer cadence alignment & observability**
    - Removed `ReactorSource::Timer` from `Reactor::has_cadenced_ingress_sources` (`telos-core/src/reactor/mod.rs`), aligned `poll_ingress_safepoint` docs and `docs/workflow/tasks/open/opt.runtime.safepoint-polling-fast-path.md` so timers are serviced at scheduler/idle completion-delivery boundaries (`drain_completions`), and added `timer_only_safepoint_avoids_cadence_and_delivers_at_scheduler_boundary`.
    - Added `rif_entry_guard_checks`, `rif_entry_guard_failures`, and `rif_entry_guard_authorized_sites` counters to `RuntimeIntrinsicCounters` (`telos-core/src/vm/runtime_counters.rs`).
-   - Fixed stale `tasks/open/...` links in `docs/workflow/plans/runtime-intrinsics-fast-path/README.md`.
+   - Fixed stale `tasks/open/...` links in `docs/workflow/plans/optimization/runtime/intrinsics/README.md`.
 
 ## Verification Results
 

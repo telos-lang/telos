@@ -19,7 +19,7 @@ The compiler already has a persistent SemanticDb, frozen type/value prefixes, de
 
 ## Existing evidence
 
-[Finite-enum residual log](../../logs/opt/2026-12-02-semantic-coverage-incremental-finite-enum-residual.md), [historical wide-enum result](../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-typing-followup/wide-enum-test.log), [current package status](../../../plans/optimization/01-initial-typing-performance/STATUS.md). Existing perf-observability reports record query requests/reuse/recompute/invalidation, semantic callable initial/downstream/final pass work, store forks and physical COW.
+[Finite-enum residual log](../../logs/opt/2026-12-02-semantic-coverage-incremental-finite-enum-residual.md), historical wide-enum result (unavailable in this checkout, `../../logs/planning/optimization/program/typing/evidence/2026-12-02-typing-followup/wide-enum-test.log`), [current package status](../../plans/optimization/program/typing/STATUS.md). Existing perf-observability reports record query requests/reuse/recompute/invalidation, semantic callable initial/downstream/final pass work, store forks and physical COW.
 
 ## Implementation scope
 
@@ -39,7 +39,7 @@ The compiler already has a persistent SemanticDb, frozen type/value prefixes, de
 
 ### Baseline update and attribution
 
-The newer isolated Universe build report records 211 modules, semantic analysis 90.520 s, encoding 15.899 s and 18,098 recomputed queries (see [phase report](../../../plans/optimization/01-initial-typing-performance/evidence/2026-12-02-closed-recipe-reuse/ecom-post-family-universe-build.txt)). This is a useful absolute debug observation, not a matched baseline or proof that those recomputations were unnecessary. Universe construction is separate from heavy-package compile targets. Measure the distribution of query work, not just the aggregate count.
+The newer isolated Universe build report records 211 modules, semantic analysis 90.520 s, encoding 15.899 s and 18,098 recomputed queries (see [phase report](../../logs/planning/optimization/program/typing/evidence/2026-12-02-closed-recipe-reuse/ecom-post-family-universe-build.txt)). This is a useful absolute debug observation, not a matched baseline or proof that those recomputations were unnecessary. Universe construction is separate from heavy-package compile targets. Measure the distribution of query work, not just the aggregate count.
 
 The semantic session already parks tentative reads and revalidates callable bodies. A sound incremental system has two independent properties: every result sees the actual inputs that justified it, and it does not rerun when those inputs have not changed. Optimize the first before the second. Do not replace SemanticDb or introduce a duplicate scheduler.
 
@@ -91,7 +91,7 @@ See `../audits/2026-12-03-architecture-verification/compiler-architecture.md`.
 
 ## 2026-12-05 — residual execution linkage
 
-The [next-wave program](../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [opt.compile.pre-provider-query-gates](opt.compile.pre-provider-query-gates.md), [opt.compile.source-syntax-summaries](opt.compile.source-syntax-summaries.md), [opt.semantic.open-world-candidate-buckets](opt.semantic.open-world-candidate-buckets.md), [opt.semantic.callable-body-evidence](opt.semantic.callable-body-evidence.md), [opt.semantic.body-value-reuse](opt.semantic.body-value-reuse.md), [opt.compile.scheduler-delta-journal](opt.compile.scheduler-delta-journal.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
+The [next-wave program](../../plans/optimization/compiler/coordination/README.md) owns the concrete residual execution slices: [opt.compile.pre-provider-query-gates](opt.compile.pre-provider-query-gates.md), [opt.compile.source-syntax-summaries](opt.compile.source-syntax-summaries.md), [opt.semantic.open-world-candidate-buckets](opt.semantic.open-world-candidate-buckets.md), [opt.semantic.callable-body-evidence](opt.semantic.callable-body-evidence.md), [opt.semantic.body-value-reuse](opt.semantic.body-value-reuse.md), [opt.compile.scheduler-delta-journal](opt.compile.scheduler-delta-journal.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
 
 ## Follow-up implementation detail (2026-12-05)
 
@@ -99,8 +99,8 @@ Separate retained-session root costs from process-local scheduler activation. S1
 
 ## 2026-12-08 — plan-local ACQ implementation record reconciliation
 
-- [ACQ-004 — Eliminate per-body deep callable signature snapshots](../../plans/archon-check-performance-qualification/tickets/ACQ-004-borrow-current-callable-signatures.md) · [result](../../logs/opt/2026-12-07-semantic-borrow-current-callable-signatures.md) — MEASURED_VERIFIED — historical repeated release comparison; broader qualification open.
-- [ACQ-009 — Reuse native-only signature dispatch within one semantic phase](../../plans/archon-check-performance-qualification/tickets/ACQ-009-scoped-native-signature-dispatch-reuse.md) · [result](../../logs/opt/2026-12-08-semantic-reuse-native-signature-context.md) — MEASURED_VERIFIED — focused debug; release qualification open.
-- [ACQ-013 — Reuse native-owner availability under exact resolver scope](../../plans/archon-check-performance-qualification/tickets/ACQ-013-native-owner-availability-receipts.md) · [result](../../logs/opt/2026-12-08-semantic-native-owner-availability-receipts.md) — MEASURED_VERIFIED — focused debug; release qualification open.
+- [ACQ-004 — Eliminate per-body deep callable signature snapshots](../closed/opt.compile.archon.borrow-current-callable-signatures.md) · [result](../../logs/opt/2026-12-07-semantic-borrow-current-callable-signatures.md) — MEASURED_VERIFIED — historical repeated release comparison; broader qualification open.
+- [ACQ-009 — Reuse native-only signature dispatch within one semantic phase](../closed/opt.compile.archon.scoped-native-signature-dispatch-reuse.md) · [result](../../logs/opt/2026-12-08-semantic-reuse-native-signature-context.md) — MEASURED_VERIFIED — focused debug; release qualification open.
+- [ACQ-013 — Reuse native-owner availability under exact resolver scope](../closed/opt.compile.archon.native-owner-availability-receipts.md) · [result](../../logs/opt/2026-12-08-semantic-native-owner-availability-receipts.md) — MEASURED_VERIFIED — focused debug; release qualification open.
 
 Existing lifecycle and acceptance gates remain unchanged; these are retrospective scoped records, not new global tasks.

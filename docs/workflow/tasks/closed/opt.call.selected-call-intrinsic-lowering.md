@@ -50,10 +50,10 @@ This ticket removes that fragmentation.
 
 ## 3. Normative references
 
-- [../ARCHITECTURE.md](../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
-- [../SEMANTIC-AUTHORITY.md](../../plans/runtime-intrinsics-fast-path/SEMANTIC-AUTHORITY.md)
-- [../LOWERING-CFG.md](../../plans/runtime-intrinsics-fast-path/LOWERING-CFG.md)
-- [../DATA-MODEL.md](../../plans/runtime-intrinsics-fast-path/DATA-MODEL.md)
+- [../ARCHITECTURE.md](../../plans/optimization/runtime/intrinsics/ARCHITECTURE.md)
+- [../SEMANTIC-AUTHORITY.md](../../plans/optimization/runtime/intrinsics/SEMANTIC-AUTHORITY.md)
+- [../LOWERING-CFG.md](../../plans/optimization/runtime/intrinsics/LOWERING-CFG.md)
+- [../DATA-MODEL.md](../../plans/optimization/runtime/intrinsics/DATA-MODEL.md)
 
 ---
 

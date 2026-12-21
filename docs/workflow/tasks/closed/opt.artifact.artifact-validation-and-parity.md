@@ -32,11 +32,11 @@ The artifact persists **stable semantic proof**, not trusted process-local runti
 
 ## 2. Normative references
 
-- [../ARTIFACT-CONTRACT.md](../../plans/runtime-intrinsics-fast-path/ARTIFACT-CONTRACT.md)
-- [../DATA-MODEL.md](../../plans/runtime-intrinsics-fast-path/DATA-MODEL.md)
-- [../BYTECODE-CONTRACT.md](../../plans/runtime-intrinsics-fast-path/BYTECODE-CONTRACT.md)
-- [../SEMANTIC-AUTHORITY.md](../../plans/runtime-intrinsics-fast-path/SEMANTIC-AUTHORITY.md)
-- [../VERIFICATION.md](../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
+- [../ARTIFACT-CONTRACT.md](../../plans/optimization/runtime/intrinsics/ARTIFACT-CONTRACT.md)
+- [../DATA-MODEL.md](../../plans/optimization/runtime/intrinsics/DATA-MODEL.md)
+- [../BYTECODE-CONTRACT.md](../../plans/optimization/runtime/intrinsics/BYTECODE-CONTRACT.md)
+- [../SEMANTIC-AUTHORITY.md](../../plans/optimization/runtime/intrinsics/SEMANTIC-AUTHORITY.md)
+- [../VERIFICATION.md](../../plans/optimization/runtime/intrinsics/VERIFICATION.md)
 
 ---
 

@@ -1,7 +1,7 @@
 # Archon check — gated compiler-only leaf dependency routing
 
 Date: 2026-12-12
-Subplan: [Ticket 04](../../plans/compiler-optimization-next/04-check-dependencies-without-executable-freeze.md)
+Subplan: [Ticket 04](../../plans/optimization/compiler/incremental/04-check-dependencies-without-executable-freeze.md)
 Status: MEASURED_VERIFIED (focused slice only; broader qualification remains open)
 Source: separate `perf/compiler-optimization` worktree, HEAD `2419e4ca65bba68a88b657090739bd1ab9ddcf40` plus uncommitted implementation; not a claim that code is merged into `feat/const-data`.
 Evidence: [ticket-04.md](results/debug-2026-12-12/ticket-04.md), [opt04-archon-final.log](results/debug-2026-12-12/opt04-archon-final.log), [opt04-archon-first.log](results/debug-2026-12-12/opt04-archon-first.log), [opt04-archon-reflection-fallback.log](results/debug-2026-12-12/opt04-archon-reflection-fallback.log).

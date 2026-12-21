@@ -22,20 +22,20 @@ Prior commits in stream: `cd1e573a3`, `8495855d8`, `b75adc246`, `cab2a873c`.
 ## Qualification receipts
 
 ### Passing
-- **B6 source-denied Tuple/Range witnesses** (`docs/workflow/plans/stable-tuples/qualification/2026-12-19-b6/`): **10/10 PASS**.
+- **B6 source-denied Tuple/Range witnesses** (`docs/workflow/plans/language/tuples/qualification/2026-12-19-b6/`): **10/10 PASS**.
 - **B8 P10/P11 lazy metadata counters** (`--features runtime-counters`, `/tmp/tuples-b.fFd0Br/b8_counters_fix.log`): **1/1 PASS** (`stable_tuple_g7_tuple_fusion_lazy_metadata_and_virtual_rest_counters`).
 - **B8 covariant Tuple regressions** (`/tmp/tuples-b.fFd0Br/b8_covariant_reg.log`): **5/5 PASS** (`stable_tuple_g4_dependent_endpoint_getters`, `stable_tuple_g4_native_at_broad_carrier_identity`, `stable_tuple_g4_native_at_broad_generic_and_bound_routes`, `stable_tuple_g4_native_at_broad_open_receiver`, `stable_tuple_unqualified_static_key_calls_survive_source_free_package`).
-- **B9 release timing benchmark** (`docs/workflow/plans/stable-tuples/qualification/2026-12-19-b9/timing.log`, release, default features, `n = 20,000`, 6m 03s build, warm rounds 3–9 medians):
+- **B9 release timing benchmark** (`docs/workflow/plans/language/tuples/qualification/2026-12-19-b9/timing.log`, release, default features, `n = 20,000`, 6m 03s build, warm rounds 3–9 medians):
   - `ordinary(_)`: Disabled 14.666 ms vs Enabled 14.725 ms (1.004×, +0.40%)
   - `positional(_)`: Disabled 7.313 ms vs Enabled 7.110 ms (0.972×, -2.77%)
   - `mixed(_)`: Disabled 25.247 ms vs Enabled 24.981 ms (0.989×, -1.05%)
   - `rest(_)`: Disabled 16.744 ms vs Enabled 16.743 ms (1.000×, -0.01%)
-- **B9 matched release counter benchmark** (`docs/workflow/plans/stable-tuples/qualification/2026-12-19-b9/counters.log`, release, `--features runtime-counters`, `n = 1,000`, 9m 04s build; both rounds identical):
+- **B9 matched release counter benchmark** (`docs/workflow/plans/language/tuples/qualification/2026-12-19-b9/counters.log`, release, `--features runtime-counters`, `n = 1,000`, 9m 04s build; both rounds identical):
   - `ordinary(_)`: 1 alloc / 40 B (Disabled & Enabled)
   - `positional(_)`: 1,000 allocs / 40,000 B (Disabled & Enabled)
   - `mixed(_)`: 1,000 allocs / 40,000 B (Disabled & Enabled)
   - `rest(_)`: 1 alloc / 40 B (Disabled & Enabled)
-- **B10 final source-denied Tuple/Range witnesses** (`docs/workflow/plans/stable-tuples/qualification/2026-12-20-b10/`, 80.24s against refreshed `b6-universe.telosc`): **10/10 PASS**.
+- **B10 final source-denied Tuple/Range witnesses** (`docs/workflow/plans/language/tuples/qualification/2026-12-20-b10/`, 80.24s against refreshed `b6-universe.telosc`): **10/10 PASS**.
 - **Release-gate validator & TDR registry**: `scripts/validate_release_gate.py --check-tdrs --check-schemas` **PASS** (exit 0); `scripts/test_validate_release_gate.py` **12/12 PASS**.
 
 ### Failing / assigned out of Workstream B

@@ -5,7 +5,7 @@ ticket_code: T0006
 # opt.runtime.source-wrapper-intrinsics — Certified source-wrapper intrinsics
 
 Priority: **P1–P2**  
-State: **CLOSED / VERIFIED** ([evidence](../../plans/runtime-intrinsics-fast-path/opt.runtime.source-wrapper-intrinsics-EVIDENCE.md))  
+State: **CLOSED / VERIFIED** ([evidence](../../plans/optimization/runtime/intrinsics/opt.runtime.source-wrapper-intrinsics-EVIDENCE.md))<br>
 Depends on: opt.proof.runtime-intrinsic-identity-and-proof, opt.bytecode.bytecode-and-vm-execution, opt.data.structural-stdlib-fast-paths, opt.artifact.artifact-validation-and-parity, opt.call.selected-call-intrinsic-lowering.
 
 ## 1. Objective
@@ -40,11 +40,11 @@ The VM must not pattern-match source text.
 
 ## 2. Normative references
 
-- [../ARCHITECTURE.md](../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
-- [../SEMANTIC-AUTHORITY.md](../../plans/runtime-intrinsics-fast-path/SEMANTIC-AUTHORITY.md)
-- [../DATA-MODEL.md](../../plans/runtime-intrinsics-fast-path/DATA-MODEL.md)
-- [../ARTIFACT-CONTRACT.md](../../plans/runtime-intrinsics-fast-path/ARTIFACT-CONTRACT.md)
-- [../VERIFICATION.md](../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
+- [../ARCHITECTURE.md](../../plans/optimization/runtime/intrinsics/ARCHITECTURE.md)
+- [../SEMANTIC-AUTHORITY.md](../../plans/optimization/runtime/intrinsics/SEMANTIC-AUTHORITY.md)
+- [../DATA-MODEL.md](../../plans/optimization/runtime/intrinsics/DATA-MODEL.md)
+- [../ARTIFACT-CONTRACT.md](../../plans/optimization/runtime/intrinsics/ARTIFACT-CONTRACT.md)
+- [../VERIFICATION.md](../../plans/optimization/runtime/intrinsics/VERIFICATION.md)
 
 ---
 

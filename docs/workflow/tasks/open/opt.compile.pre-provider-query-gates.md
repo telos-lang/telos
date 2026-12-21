@@ -14,7 +14,7 @@ Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior so
 - [opt.compile.incremental-query-locality](opt.compile.incremental-query-locality.md)
 - [opt.semantic.cross-process-body-proof-persistence](opt.semantic.cross-process-body-proof-persistence.md)
 
-[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../plans/optimization/compiler/coordination/README.md) · [Verification](../../plans/optimization/compiler/coordination/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -34,7 +34,7 @@ Inventory every provider/producer (including pre-query session work), fingerprin
 
 Body-only edit: unrelated shell/signature/field/definition providers zero; changed signature/import must invalidate exactly affected producers; cold/warm diagnostics and canonical bytes equal. An unchanged recomputed fingerprint cuts off downstream work. S6/003 may co-develop; no circular dependency.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../plans/optimization/compiler/coordination/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Integration against actual S6 state
 
@@ -49,4 +49,4 @@ Test changed declaration signature with unchanged body, superclass edit, constru
 
 ## 2026-12-08 — typed prior acquisition and dependency classification
 
-[ACQ-023/024 analysis](../../plans/archon-check-performance-qualification/analysis/selected-importer-and-prior-acquisition.md): typed exact/changed-source acquisition and CheckOnly seed experiment implemented. Ecom edited root reduces body recomputes 362 -> 329 but total debug wall regresses 13.13%; changed-source route remains opt-in, not default. Dependency module-world equality is not semantic authority; exact reuse gate preserved. Existing S8/S9/S12 completion/qualification criteria remain open.
+[ACQ-023/024 analysis](../../plans/optimization/compiler/archon/analysis/selected-importer-and-prior-acquisition.md): typed exact/changed-source acquisition and CheckOnly seed experiment implemented. Ecom edited root reduces body recomputes 362 -> 329 but total debug wall regresses 13.13%; changed-source route remains opt-in, not default. Dependency module-world equality is not semantic authority; exact reuse gate preserved. Existing S8/S9/S12 completion/qualification criteria remain open.

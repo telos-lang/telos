@@ -11,7 +11,7 @@ Baseline HEAD: d7cde8d1c38ff21f7ed3c1f38cc1f541e5dc5dd8 on feat/const-data.
 The checkout already had extensive concurrent edits. No commit or reset.
 
 - Refreshed current-state and collection inventory under
-  docs/plans/universe-collections/evidence.
+  docs/workflow/logs/planning/universe/collections/evidence.
 - All three dev run probes exited 65: stale binary has no registered native
   descriptor for Family.restrict(). No collection code executed.
 - Structural fanout model reproduced byte-for-byte; not VM measurements.

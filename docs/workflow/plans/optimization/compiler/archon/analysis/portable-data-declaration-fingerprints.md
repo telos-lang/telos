@@ -1,0 +1,33 @@
+# ACQ-037 A — Portable DataDeclaration input and product fingerprints
+
+2026-12-08. T0094/T0095. Dirty feat/const-data HEAD 89fa9338f45d5be29527602568db8453853e3abb. [Evidence](../../../../../logs/planning/optimization/compiler/archon/evidence/acq-037a-20261208/). No release build or run.
+
+## Diagnosis
+
+ACQ-035 C exact native frontier revealed 3+3 changed DataDeclaration observed product fingerprints across an unrelated root edit on manufacturing.requirements and properties.reserveThenReleaseRestoresEverySmallStockState; source, input and final body product fingerprints and native dependency-key sets were stable. Before this slice db/fingerprint.rs::data_declaration_input_fingerprint and data_declaration_product_fingerprint hashed root_form (input only), raw generic constraint terms, static_data domain and constructor ids, component DeclaredTypeFact, and constructor result_type_template by arena slot. Independent type-store allocation can cause both false-red (same meaning different ids) and false-green (same ids different meaning). The defect is especially relevant to artifact resume and exact query edge replay. It is not a proof that any particular prior Ecom command reexecuted solely because of this defect.
+
+## Implementation
+
+Use one hash_data_declaration helper with PortableIdentity::new_uncached(store) for both digests. This reuses the existing scratch-free inline digest cache and avoids an unaccounted heap memo table on artifact import. Hash root form and result type by structural identity; generic signature with existing portable constraint multiset hashing; declared types with existing state/basis-aware portable helper; static domain and static algebraic constructor via canonical declaration/domain/kind semantics, not raw ids. Preserve input-only root-form distinction and existing range omission policy. Expose existing static-constructor digest within crate. Native callers explicitly supply the current TypeStore, including session base/source/associated publication, callable and field-initializer dependency validation; canonical snapshot query and artifact structural root/evidence reconstruction use the correct receiving store. Compatibility test uses reconstructed store. No query-image schema changes, policy promotion, new cache values or source checker skipping. Existing wire compatibility validation remains intact; producer provenance changes when compiled source changes.
+
+Scope limitation: this is portability of the previously hashed fields, not a full semantic completeness audit. DataInfo.shape_template / constructor_template expansion contributions and independently stored constructor parameters were already omitted in both old digests; verify completeness and actual expansion-only edits separately. EnumDeclaration also has raw arena identity hashing and is a separate audit target. Do not presume portability of arbitrary products from this one repair. Normal-path portable hashing costs more than raw hashing; net overhead not measured. Consider generation-local digest reuse if measured necessary.
+
+## Regression
+
+Retain exact pre-change input/product algorithms only under cfg(test). Construct independent TypeStores and synthetic DataDeclarationProduct fixtures containing a nominal root/component, generic constraint term, static domain and static constructor. Allocate an unrelated nominal and static authority first in one store, assert actual different native ids, then construct changed component/constraint meaning in identical slots in another store. Old input/product differ on equivalent meaning; old product aliases changed meaning; new input/product equal for equivalent meaning and differ for actual type edit. This is a direct fingerprint regression using synthetic typed products, not a source-level declaration checker fixture; static and generic facts are deliberately combined to exercise all formerly raw identity families. Initial test-only private Variance import compile error corrected (log retained). Focused portability regression 1/1 passed. Structural data query root reconstruction/stale fingerprint rejection 1/1 passed. Adjacent db::fingerprint::tests + artifact::compatibility_tests 30/30 passed including both focused tests. No new wire schema or full integration suite.
+
+## Actual Ecom validation
+
+Debug Archon build passed; isolated cold build and unrelated root body edit build both exited zero. Compared exact native observed edges of final Ready return per target against ACQ-035 C, including request-currentness assertions. Results:
+
+| Body | Edges | Changed observed fingerprints before | Changed after | Native key sets, source/input/product stable after |
+|---|---:|---:|---:|---|
+| manufacturing.requirements | 95 | 3 | 0 | yes |
+| query.sortOrders | 55 | 0 | 0 | yes |
+| properties.reserveThenReleaseRestoresEverySmallStockState | 69 | 3 | 0 | yes |
+
+Formerly changed declarations foundation.EntityId, foundation.Quantity, manufacturing.MaterialRequirement, inventory.StockBalance. Six repeated edge observations across two consumers (four distinct declaration products), all now stable. All 219 observed edge occurrences match across cold and edit, with zero stale edges at request return. Selected body V1/V2/supplement, receipt, formal attachments, native IDs and final product fingerprints remain 6/6. No observed key addition/removal. This is evidence of eliminating the specific identity instability on real workloads; not evidence of provider avoidance, full portable query-key serialization or speedup. Native key logs are diagnostics. Raw timings intentionally excluded: diagnostics on, nonmatched builds, unrelated cargo/rustc observed. No release run or build initiated. Original Universe, previous debug binary and release binary preserved; hashes recorded. No commits/pushes/cache deletion. Storage critically low (about 6.5 GiB), stop additional builds in this slice.
+
+## Next
+
+ACQ-037 B: typed portable edge frontier, stable owner identity relocation for every observed family, exact original/current digest validation, reject missing, malformed, changed, ambiguous, source-only/nonportable dependency authority. Distinguish semantic product stability from current native query state and portable cross-process contract. ACQ-035 D remaining source-only field completeness and ACQ-036 durable authority remain outstanding; do not install reconstructed values yet. T0094/T0095 remain open. Audit pre-existing expansion-only data fingerprint omissions and enum raw-ID families separately rather than declaring universal portability. Storage should be addressed before more compilation, preserving current and historical targets and evidence.

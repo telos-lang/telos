@@ -44,7 +44,7 @@ See `../audits/2026-12-03-architecture-verification/build-and-artifact-pipeline.
 
 ## 2026-12-05 — residual execution linkage
 
-The [next-wave program](../../../plans/semantic-compilation-next-wave/README.md) owns the concrete residual execution slices: [opt.semantic.body-value-reuse](opt.semantic.body-value-reuse.md), [opt.compile.freshness-order-and-projection](../closed/opt.compile.freshness-order-and-projection.md), [opt.compile.package-dag-locality](opt.compile.package-dag-locality.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
+The [next-wave program](../../plans/optimization/compiler/coordination/README.md) owns the concrete residual execution slices: [opt.semantic.body-value-reuse](opt.semantic.body-value-reuse.md), [opt.compile.freshness-order-and-projection](../closed/opt.compile.freshness-order-and-projection.md), [opt.compile.package-dag-locality](opt.compile.package-dag-locality.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
 
 ## Follow-up implementation detail (2026-12-05)
 
@@ -52,20 +52,20 @@ S13 decision follows semantic locality; exact lowering counts, not loaded module
 
 ## 2026-12-08 — deterministic artifact reversion slice
 
-Measure cold vs incremental edit/revert divergence localized to semantic dependency observation order and metadata root ordinal assignment by native TypeId. Scoped canonical export ordering implemented; strict five-stage Measure candidate debug parity passed. Existing task remains open for wider regression and release verification. See [analysis](../../plans/archon-check-performance-qualification/analysis/measure-artifact-reversion-parity.md) and [opt log](../../logs/opt/2026-12-08-incremental-artifact-reversion-parity.md).
+Measure cold vs incremental edit/revert divergence localized to semantic dependency observation order and metadata root ordinal assignment by native TypeId. Scoped canonical export ordering implemented; strict five-stage Measure candidate debug parity passed. Existing task remains open for wider regression and release verification. See [analysis](../../plans/optimization/compiler/archon/analysis/measure-artifact-reversion-parity.md) and [opt log](../../logs/opt/2026-12-08-incremental-artifact-reversion-parity.md).
 
 ## 2026-12-08 — exact historical generation restoration
 
-Typed validated engine direct BuildKey history lookup and atomic Restored disposition implemented. Ecom dependency reversion avoids all semantic updates; separate evicted-history Measure fixture preserves real reconstruction byte parity. 15 isolated engine tests and 14 package commands passed. No additional ticket. Broader/release gates remain open. [Analysis](../../plans/archon-check-performance-qualification/analysis/historical-generation-reuse.md).
+Typed validated engine direct BuildKey history lookup and atomic Restored disposition implemented. Ecom dependency reversion avoids all semantic updates; separate evicted-history Measure fixture preserves real reconstruction byte parity. 15 isolated engine tests and 14 package commands passed. No additional ticket. Broader/release gates remain open. [Analysis](../../plans/optimization/compiler/archon/analysis/historical-generation-reuse.md).
 
 ## 2026-12-08 — plan-local ACQ implementation record reconciliation
 
-- [ACQ-015 — Restore history-independent portable artifact identity](../../plans/archon-check-performance-qualification/tickets/ACQ-015-deterministic-artifact-reversion-parity.md) · [result](../../logs/opt/2026-12-08-incremental-artifact-reversion-parity.md) — STRUCTURAL_VERIFIED — exact byte parity and downstream work elimination; release timing open.
-- [ACQ-016 — Restore exact retained generation instead of recompiling after reversion](../../plans/archon-check-performance-qualification/tickets/ACQ-016-exact-historical-generation-restoration.md) · [result](../../logs/opt/2026-12-08-historical-generation-restoration.md) — MEASURED_VERIFIED — focused debug; release qualification open.
+- [ACQ-015 — Restore history-independent portable artifact identity](../closed/opt.compile.archon.deterministic-artifact-reversion-parity.md) · [result](../../logs/opt/2026-12-08-incremental-artifact-reversion-parity.md) — STRUCTURAL_VERIFIED — exact byte parity and downstream work elimination; release timing open.
+- [ACQ-016 — Restore exact retained generation instead of recompiling after reversion](../closed/opt.compile.archon.exact-historical-generation-restoration.md) · [result](../../logs/opt/2026-12-08-historical-generation-restoration.md) — MEASURED_VERIFIED — focused debug; release qualification open.
 
 Existing lifecycle and acceptance gates remain unchanged; these are retrospective scoped records, not new global tasks.
 
 
 ## 2026-12-08 — typed prior acquisition and dependency classification
 
-[ACQ-023/024 analysis](../../plans/archon-check-performance-qualification/analysis/selected-importer-and-prior-acquisition.md): typed exact/changed-source acquisition and CheckOnly seed experiment implemented. Ecom edited root reduces body recomputes 362 -> 329 but total debug wall regresses 13.13%; changed-source route remains opt-in, not default. Dependency module-world equality is not semantic authority; exact reuse gate preserved. Existing S8/S9/S12 completion/qualification criteria remain open.
+[ACQ-023/024 analysis](../../plans/optimization/compiler/archon/analysis/selected-importer-and-prior-acquisition.md): typed exact/changed-source acquisition and CheckOnly seed experiment implemented. Ecom edited root reduces body recomputes 362 -> 329 but total debug wall regresses 13.13%; changed-source route remains opt-in, not default. Dependency module-world equality is not semantic authority; exact reuse gate preserved. Existing S8/S9/S12 completion/qualification criteria remain open.

@@ -1,7 +1,7 @@
 # Archon check — exact no-op root check via validated semantic freshness (Phase A)
 
 Date: 2026-12-07  
-Subplan/task: [ACQ-002](../../plans/archon-check-performance-qualification/tickets/ACQ-002-exact-noop-root-check.md)  
+Subplan/task: [ACQ-002](../../tasks/open/opt.compile.archon.exact-noop-root-check.md)<br>
 Status: MEASURED_VERIFIED (Phase A only; Phase B intentionally deferred)  
 Source: `feat/const-data` at `72e22ce169a5d7aa43a2ab25141b6c4ec0a97746`  
 Release binary: `/Users/altunhasanli/telos-perf-targets/archon-perf-observability-7c6897a4d76f/release/archon.acq-72e22ce169a5` (`c858d65147fc88f9e8cc11f50f559fe4fcbbe3d600f760744e7e4d3c7746ce3d`)
@@ -24,7 +24,7 @@ Release binary: `/Users/altunhasanli/telos-perf-targets/archon-perf-observabilit
   - Observer-off exact-hit median (`n=5`): **3,498.37 ms** (`[3539.6, 3517.1, 3489.37, 3466.93, 3498.37]`), vs `7,078.82 ms` warm no-prior-root-artifact check and `14,252.47 ms` baseline.
   - Detailed attribution (`ecom-exact-hit.summary.md`): `package.check = 822.042 ms`, `package.capture.total = 0`, `semantic.update.total = 0`, `package.incremental_graph = 0`, `prior_object_read_count = 4`.
 
-Evidence: `docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-acq-002-phase-a-release-ecom/`.
+Evidence: `docs/workflow/logs/planning/optimization/compiler/archon/evidence/2026-12-07-acq-002-phase-a-release-ecom/`.
 
 ## Remaining risks and follow-up
 

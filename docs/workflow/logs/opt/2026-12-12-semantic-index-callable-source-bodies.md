@@ -1,7 +1,7 @@
 # Semantic source lookup — index callable body locations
 
 Date: 2026-12-12
-Subplan: [Ticket 08](../../plans/compiler-optimization-next/08-index-source-body-locations.md)
+Subplan: [Ticket 08](../../plans/optimization/compiler/incremental/08-index-source-body-locations.md)
 Status: MEASURED_VERIFIED (focused slice only; broader qualification remains open)
 Source: separate `perf/compiler-optimization` worktree, HEAD `2419e4ca65bba68a88b657090739bd1ab9ddcf40` plus uncommitted implementation; not a claim that code is merged into `feat/const-data`.
 Evidence: [README.md](results/debug-2026-12-12/README.md), [opt08-scale.log](results/debug-2026-12-12/opt08-scale.log), [opt0308-recheck-build.log](results/debug-2026-12-12/opt0308-recheck-build.log).

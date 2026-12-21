@@ -1,7 +1,7 @@
 # Semantic lowering — skip empty formal binding attachments
 
 Date: 2026-12-12
-Subplan: [Ticket 28](../../plans/compiler-optimization-next/28-skip-empty-formal-binding-attachments.md)
+Subplan: [Ticket 28](../../plans/optimization/compiler/incremental/28-skip-empty-formal-binding-attachments.md)
 Status: MEASURED_VERIFIED (matched real-dependency debug qualification; release and remaining gates open)
 Source: separate `perf/compiler-optimization` worktree, HEAD `2419e4ca65bba68a88b657090739bd1ab9ddcf40` plus uncommitted implementation; not a claim that code is merged into `feat/const-data`.
 Evidence: [opt28-23-join.log](results/debug-2026-12-12/opt28-23-join.log), [opt28-23-recheck.log](results/debug-2026-12-12/opt28-23-recheck.log).

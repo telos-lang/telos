@@ -54,11 +54,11 @@ This mismatch creates a real optimizer safety risk: a post-emission transform ma
 
 ## 3. Normative references
 
-- [../BYTECODE-CONTRACT.md](../../plans/runtime-intrinsics-fast-path/BYTECODE-CONTRACT.md)
-- [../SOURCE-MAP.md](../../plans/runtime-intrinsics-fast-path/SOURCE-MAP.md)
-- [../VERIFICATION.md](../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
-- [../DECISIONS.md](../../plans/runtime-intrinsics-fast-path/DECISIONS.md)
-- [../RISKS.md](../../plans/runtime-intrinsics-fast-path/RISKS.md)
+- [../BYTECODE-CONTRACT.md](../../plans/optimization/runtime/intrinsics/BYTECODE-CONTRACT.md)
+- [../SOURCE-MAP.md](../../plans/optimization/runtime/intrinsics/SOURCE-MAP.md)
+- [../VERIFICATION.md](../../plans/optimization/runtime/intrinsics/VERIFICATION.md)
+- [../DECISIONS.md](../../plans/optimization/runtime/intrinsics/DECISIONS.md)
+- [../RISKS.md](../../plans/optimization/runtime/intrinsics/RISKS.md)
 
 ---
 

@@ -1,3 +1,0 @@
-# ACQ-031 — Contextual rejected supertrait contract authority
-
-P0 correctness, T0093/T0094. Existing trait surface reads now propagate through ordinary contextual implication traversal, including rejection. Baseline stale retained dispatch (0 vs cold 1) reproduced; three-revision candidate and 23/23 incremental integration tests passed. No new query kind or persistence promotion. Missing/retired surface, witness completeness, nested resolver and projection authority remain open. Debug build, 11/11 additional unit/policy/manifest tests, Ecom 4/4 passed; timing excluded due to external compilation. [Analysis](../analysis/contextual-rejected-supertrait-contract-authority.md) · [Evidence](../evidence/acq-031-20261208/).

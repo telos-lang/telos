@@ -1,7 +1,7 @@
 # Semantic analysis — restore dependency-sensitive module-value body staging
 
 Date: 2026-12-07  
-Subplan/task: [ACQ-003](../../plans/archon-check-performance-qualification/tickets/ACQ-003-dependency-sensitive-module-value-body-staging.md)  
+Subplan/task: [ACQ-003](../../tasks/closed/opt.compile.archon.dependency-sensitive-module-value-body-staging.md)<br>
 Status: MEASURED_VERIFIED (combined release wall-time with ACQ-001; isolated phase and counter attribution verified)  
 Source: `feat/const-data` at `a542d8eec1a3a1fbe4d1f0991961da52875101d3` (certified in `72e22ce169a5d7aa43a2ab25141b6c4ec0a97746`)  
 Release binary: `/Users/altunhasanli/telos-perf-targets/archon-perf-observability-7c6897a4d76f/release/archon.acq-72e22ce169a5` (`c858d65147fc88f9e8cc11f50f559fe4fcbbe3d600f760744e7e4d3c7746ce3d`)
@@ -33,7 +33,7 @@ Merge `f1d2b6dc7` reintroduced `has_module_value_environment: bool` into `Callab
 | `ecom` | 3,603.918 ms | 327.960 ms | 28 |
 | `weave-composable-api` | 6,254.025 ms | 37.520 ms | 0 |
 
-Evidence: `docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-acq-001-003-release-attribution/`.
+Evidence: `docs/workflow/logs/planning/optimization/compiler/archon/evidence/2026-12-07-acq-001-003-release-attribution/`.
 
 ## Remaining risks and follow-up
 

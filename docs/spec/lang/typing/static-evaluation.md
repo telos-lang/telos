@@ -72,7 +72,6 @@ String
 Symbol
 Type and other type values (TypeForm<K>)
 Kind, Parameter, BinderMode, Boundary, TypeShape, and Argument values
-Pack
 Tuple
 Record
 data and Sum values built from static-eligible constructors with static arguments
@@ -113,7 +112,7 @@ Subject to static eligibility, static evaluation supports ordinary Telos forms i
 
 - literals and static references;
 - deterministic arithmetic, comparison, boolean operations, and semantic equality;
-- construction and projection of static Tuple, Pack, Record, data, and Sum values;
+- construction and projection of static Tuple, Record, data, and Sum values (proper `Pack` retired per TDR-0111);
 - construction of closed homogeneous Array and Vector sequence values;
 - `if`;
 - `match`;
@@ -272,8 +271,8 @@ resolver. Static evaluation consumes the same resolved variant candidates, proje
 exhaustiveness/usefulness results, and branch proof environments used by ordinary
 matching.
 
-C4 adds only the structural pattern forms required to express Pack/product tails and
-captures; it does not define a separate static pattern language.
+C4 adds only the structural pattern forms required to express product tails and
+captures (with internal pack lanes where applicable); it does not define a separate static pattern language.
 
 Static structural `for` does not invoke the runtime iterator protocol. It iterates
 canonical structural entries directly.
@@ -339,7 +338,7 @@ Reflection describes immediate structure only.
 If a product field contains a recursive type, reflection stores the contained `Type`
 value/reference; it does not recursively expand that type's `ProductShape`.
 
-Likewise, constructing a Pack/ProductShape/Variant value does not implicitly reflect
+Likewise, constructing a Tuple/ProductShape/Variant value does not implicitly reflect
 its own type.
 
 Capability derivation and reflection originate from lower-level canonical declaration

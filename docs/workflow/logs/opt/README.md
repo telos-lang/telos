@@ -7,7 +7,7 @@ One Markdown file per independently achieved improvement, named after the optimi
 
 These are naming examples, **not completed entries**. Do not create placeholder achievement records. Use a suffix when multiple independent improvements share a date/system. Do not use vague names such as `optimization-progress-01.md`.
 
-Create a record only after an implementation and its relevant correctness and performance/structural checks have completed. Use [the template](../../../plans/optimization/log-template.md). If only structural evidence exists, label it STRUCTURAL_VERIFIED and state which timing/memory measurements are pending; if matched workload measurements exist, label MEASURED_VERIFIED and give units, build configuration and variation. A partial package pass is not a full package certification.
+Create a record only after an implementation and its relevant correctness and performance/structural checks have completed. Use [the template](../../plans/optimization/program/log-template.md). If only structural evidence exists, label it STRUCTURAL_VERIFIED and state which timing/memory measurements are pending; if matched workload measurements exist, label MEASURED_VERIFIED and give units, build configuration and variation. A partial package pass is not a full package certification.
 
 Update the applicable task and subplan status with a relative link to its log. Retain raw evidence in the subplan evidence area, with reproducible commands and source/artifact fingerprints. Later corrections append an erratum or link a superseding log, rather than silently rewriting earlier numbers. Include all relevant regressions, negative findings and trade-offs.
 
@@ -105,7 +105,7 @@ Workspace setup itself claims no achieved improvements. Verified records are ind
 - [2026-12-08-executable-forwarded-conformance-caller-index.md](2026-12-08-executable-forwarded-conformance-caller-index.md) — ACQ-018
 - [2026-12-08-executable-nested-prototype-capture-adjacency.md](2026-12-08-executable-nested-prototype-capture-adjacency.md) — ACQ-019
 
-Existing dedicated results remain indexed above. Combined records link to standalone slices; structural-only records do not assert isolated timing gains. See [complete ACQ register](../../plans/archon-check-performance-qualification/tickets/README.md).
+Existing dedicated results remain indexed above. Combined records link to standalone slices; structural-only records do not assert isolated timing gains. See [complete ACQ register](../../plans/optimization/compiler/archon/tickets/README.md).
 
 ## 2026-12-08 — artifact admission attribution and transport reuse
 

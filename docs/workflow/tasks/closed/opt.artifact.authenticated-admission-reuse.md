@@ -5,7 +5,7 @@ ticket_code: T0104
 # opt.artifact.authenticated-admission-reuse — Reuse admission across exact trust boundaries
 
 Priority: **P0 no-op; authority gated**  
-State: **CLOSED / FOCUSED_TESTED — [rank 6 evidence](../../../plans/optimization/evidence/post-weave/rank-06-opt.artifact.authenticated-admission-reuse.md)**\
+State: **CLOSED / FOCUSED_TESTED — [rank 6 evidence](../../logs/planning/optimization/program/evidence/post-weave/rank-06-opt.artifact.authenticated-admission-reuse.md)**\
 Dependencies: 014  
 Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
 
@@ -14,7 +14,7 @@ Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior so
 - [opt.artifact.io-and-validation-reuse](../open/opt.artifact.io-and-validation-reuse.md)
 - [opt.artifact.borrowed-artifact-admission-receipt](opt.artifact.borrowed-artifact-admission-receipt.md)
 
-[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../plans/optimization/compiler/coordination/README.md) · [Verification](../../plans/optimization/compiler/coordination/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -34,7 +34,7 @@ First thread a process-local non-forgeable typed receipt/admitted prefix owning 
 
 Same exact receipt reused once; modified bytes/deps/Universe/schema/limits, forged manifest or receipt, source-denied framework, malformed artifact all rejected or fully admitted. Process restart with no trusted receipt falls back. Report actual phase improvement, not assumed zero decode.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../plans/optimization/compiler/coordination/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## API and trust-boundary integration
 

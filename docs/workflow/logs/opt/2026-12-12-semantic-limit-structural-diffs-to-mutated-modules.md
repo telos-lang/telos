@@ -1,7 +1,7 @@
 # Semantic incrementality — limit structural selection and diff to mutated modules
 
 Date: 2026-12-12
-Subplan: [Ticket 06](../../plans/compiler-optimization-next/06-limit-structural-diffs-to-mutated-modules.md)
+Subplan: [Ticket 06](../../plans/optimization/compiler/incremental/06-limit-structural-diffs-to-mutated-modules.md)
 Status: MEASURED_VERIFIED (focused slice only; broader qualification remains open)
 Source: separate `perf/compiler-optimization` worktree, HEAD `2419e4ca65bba68a88b657090739bd1ab9ddcf40` plus uncommitted implementation; not a claim that code is merged into `feat/const-data`.
 Evidence: [ticket-06.md](results/debug-2026-12-12/ticket-06.md), [opt06-scale.log](results/debug-2026-12-12/opt06-scale.log), [opt06-diff.log](results/debug-2026-12-12/opt06-diff.log), [opt06-production.log](results/debug-2026-12-12/opt06-production.log), [opt06-rollback.log](results/debug-2026-12-12/opt06-rollback.log), [opt06-readd.log](results/debug-2026-12-12/opt06-readd.log), [opt06-cold.log](results/debug-2026-12-12/opt06-cold.log), [opt06-budget.log](results/debug-2026-12-12/opt06-budget.log), [opt06-build.log](results/debug-2026-12-12/opt06-build.log).

@@ -6,4 +6,4 @@ The causal regression demonstrates legacy allocation-order instability, portable
 
 No release timing or provider-avoidance claim is made.
 
-[Analysis](../../plans/archon-check-performance-qualification/analysis/portable-enum-declaration-fingerprints.md) · [Evidence](../../plans/archon-check-performance-qualification/evidence/acq-037c-20261208/)
+[Analysis](../../plans/optimization/compiler/archon/analysis/portable-enum-declaration-fingerprints.md) · [Evidence](../planning/optimization/compiler/archon/evidence/acq-037c-20261208/)

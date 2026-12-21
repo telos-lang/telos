@@ -1,3 +1,0 @@
-# ACQ-034 — Callable-body acquisition eligibility census
-
-P0 diagnostic, T0094/T0095. Opt-in detailed callable census, two successful Ecom closure/root-edit builds. Cold 4/960 strict candidates (0.39 ms); edited root 0/298; relaxed no-known-omission/nonstructural-edge intersection 2 bodies/0.74 ms. Module functions represent 1653/1943 ms edited checker work. Reject trivial-family-only cache as performance strategy; prioritize complete module-function checked-value contract. No value reuse, persistence change, or latency claim. [Analysis](../analysis/callable-body-acquisition-eligibility-census.md) · [Evidence](../evidence/acq-034-20261208/).

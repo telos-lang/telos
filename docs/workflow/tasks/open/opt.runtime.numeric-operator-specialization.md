@@ -7,7 +7,7 @@ ticket_code: T0069
 Priority: **P0–P1**  
 State: **OPEN — implementation and Ecom measurements landed; source-free artifact and isolated operator benchmark evidence remain**\
 Primary workload: `signedFiscalRoundingBatch`.  
-Depends on: opt.runtime.ecom-attribution; reusable implementation substrate is owned by [runtime-intrinsics-fast-path](../../../plans/runtime-opt/README.md).  
+Depends on: opt.runtime.ecom-attribution; reusable implementation substrate is owned by [runtime-intrinsics-fast-path](../../plans/optimization/runtime/execution/README.md).<br>
 Canonical semantic owner: LANG003 bilateral operator semantics.  
 Canonical execution owner: RIF runtime-intrinsic architecture.  
 Numeric kernel owner: opt.runtime.numeric-native-boundaries-and-value-operations/PERF004 numeric/value operations.
@@ -24,7 +24,7 @@ Its responsibilities are:
 4. prove structural removal of bilateral lookup/activation work;
 5. decide whether broader numeric intrinsic expansion is justified.
 
-The reusable operation vocabulary, executable-site representation, bytecode ABI, artifact persistence, Float/mixed Number expansion, standard-library intrinsic catalog, and validation model are owned by `docs/plans/runtime-intrinsics-fast-path/`.
+The reusable operation vocabulary, executable-site representation, bytecode ABI, artifact persistence, Float/mixed Number expansion, standard-library intrinsic catalog, and validation model are owned by `docs/workflow/plans/runtime-intrinsics-fast-path/`.
 
 ## Current execution problem
 
@@ -342,7 +342,7 @@ Overflow-to-LargeInt remains an intrinsic **hit**, not a shape miss.
 2. `signedFiscalRoundingBatch`;
 3. pricing benchmarks as regression controls.
 
-Implementation and matched Ecom evidence for the immediate-Int `*`, `+`, `-`, comparison, `~/`, and `%` lanes are recorded in [rank 18](../../../plans/optimization/evidence/post-weave/rank-18-opt.runtime.numeric-operator-specialization.md) and [rank 19](../../../plans/optimization/evidence/post-weave/rank-19-RIF-phaseG-ProductStorage.md). Keep this ticket open until the isolated operator microbenchmark and explicit source-free/malformed-artifact acceptance evidence are recorded.
+Implementation and matched Ecom evidence for the immediate-Int `*`, `+`, `-`, comparison, `~/`, and `%` lanes are recorded in [rank 18](../../logs/planning/optimization/program/evidence/post-weave/rank-18-opt.runtime.numeric-operator-specialization.md) and [rank 19](../../logs/planning/optimization/program/evidence/post-weave/rank-19-RIF-phaseG-ProductStorage.md). Keep this ticket open until the isolated operator microbenchmark and explicit source-free/malformed-artifact acceptance evidence are recorded.
 
 Use default release build timings and feature-enabled builds only for structural counts.
 

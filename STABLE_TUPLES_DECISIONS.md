@@ -11,13 +11,13 @@ workstream status. Qualification receipts own test results.
 1. **Activate B at 66f908426.** The A4/A6 producer rebuilt 210 modules,
    admitted the seven-section Universe and passed ten source-denied Tuple
    and Range witnesses. The final conditional Family correction restored
-   the exact pre-change inherent impl result of 21/25. The [A6 report](docs/workflow/plans/stable-tuples/qualification/2026-12-19-b-entry/incident.md)
+   the exact pre-change inherent impl result of 21/25. The [A6 report](docs/workflow/plans/language/tuples/qualification/2026-12-19-b-entry/incident.md)
    records the four inherited failures and their owners.
 2. **Run A-residual after B and before C.** A retains the remaining A2
    qualification, A5 remainder, A6 P2 and A7 archive audit. The split changes
    the implementation order only. It grants no verification credit for
    deferred work. Reopen any dependency immediately if a B witness needs it.
-3. **Keep recursive A2-08 rejection during B.** The [projection analysis](docs/workflow/plans/stable-tuples/qualification/2026-12-19-b-entry/recursive-witness.md)
+3. **Keep recursive A2-08 rejection during B.** The [projection analysis](docs/workflow/plans/language/tuples/qualification/2026-12-19-b-entry/recursive-witness.md)
    explains why removing the guard would lose proof authority. For A-residual,
    carry the selected proof and lexical slot layout through the shared
    antecedent projection. Use existing nested call recipes for non-flat
@@ -240,4 +240,4 @@ from `value.count` to `value[#count]` (matching the labeled Tuple access
 contract) and added `#[cfg(feature = "runtime-counters")] pub fn
 allocation_totals(&self) -> (u64, u64)` in `telos-core/src/heap/mod.rs`.
 Recorded matched release timing (`n = 20000`) and counter (`n = 1000`) outputs
-under `docs/workflow/plans/stable-tuples/qualification/2026-12-19-b9/`.
+under `docs/workflow/plans/language/tuples/qualification/2026-12-19-b9/`.

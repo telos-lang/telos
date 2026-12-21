@@ -10,7 +10,7 @@ Priority: **P0**
 Estimated effort: **L**  
 Expected benefit: **High when inherited solver size and speculative frequency are material**  
 Audit baseline: `5e18f8cfc8a3ea3f9d4ba3bcaad6e9fa622e8eff` (`feat/const-data`, 2026-12-07)  
-Plan: [semantic-execution-optimization](../../plans/semantic-execution-optimization/README.md)  
+Plan: [semantic-execution-optimization](../../plans/optimization/semantic/execution/README.md)<br>
 Dependencies / activation: opt.compile.qualification-baseline baseline; opt.semantic.inference-edge-worklist; verify production caller census.
 
 ## Existing ownership
@@ -121,4 +121,4 @@ Measure fixed mutations with inherited solver size N = 16, 128, 1024 and a reali
 - [ ] Fixed candidate-local mutations with growing inherited state: checkpoint/rollback entries and allocation scale locally; record any remaining context copies.
 - [ ] Measure actual production candidate workloads; do not claim ordinary calls benefit without caller evidence.
 
-Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../plans/semantic-execution-optimization/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.
+Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../plans/optimization/semantic/execution/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.

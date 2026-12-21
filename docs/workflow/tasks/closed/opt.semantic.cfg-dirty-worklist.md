@@ -5,7 +5,7 @@ ticket_code: T0097
 # opt.semantic.cfg-dirty-worklist — Implement executable dirty CFG fixed-point solver
 
 Priority: **P0 cold/changed body**  
-State: **CLOSED / FOCUSED_TESTED — [rank 13 evidence](../../../plans/optimization/evidence/post-weave/rank-13-opt.semantic.flow-transfer-identity-and-cfg-dirty-worklist.md)**\
+State: **CLOSED / FOCUSED_TESTED — [rank 13 evidence](../../logs/planning/optimization/program/evidence/post-weave/rank-13-opt.semantic.flow-transfer-identity-and-cfg-dirty-worklist.md)**\
 Dependencies: 007, 001  
 Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
 
@@ -14,7 +14,7 @@ Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior so
 - [opt.semantic.cfg-worklist-loop-fixed-point-analysis](../open/opt.semantic.cfg-worklist-loop-fixed-point-analysis.md)
 - [opt.semantic.flow-state-work-and-memory-accounting](opt.semantic.flow-state-work-and-memory-accounting.md)
 
-[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../plans/optimization/compiler/coordination/README.md) · [Verification](../../plans/optimization/compiler/coordination/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -34,7 +34,7 @@ Implement per-node incoming/outgoing abstract states, deterministic dirty queue 
 
 Legacy-vs-new differential flow facts, initialization, branch proofs, return/throw, exhaustion and unreachable behavior. Stable unrelated inner loop not reentered when effective inputs unchanged; localized node change avoids unrelated transfer; unsplit scanner under normal policy; no extra quota grants. Record transfer executions and replay avoided.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../plans/optimization/compiler/coordination/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Operational solver design
 

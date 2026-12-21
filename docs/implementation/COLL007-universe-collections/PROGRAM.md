@@ -10,7 +10,7 @@ verification: FOCUSED_PASS
 # COLL007 — Source-first Universe collections
 
 Authorized 2026-11-30. Design and reference drafts:
-[universe-collections](../../plans/universe-collections/README.md).
+[universe-collections](../../workflow/plans/universe/collections/README.md).
 Normative authority remains docs/spec. This program consumes COLL006's
 existing collection foundation; it does not assert closure of COLL006.C1.
 Existing-collection conformance fixes are shared prerequisites, not a second

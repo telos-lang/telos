@@ -12,7 +12,7 @@ Source-level forcing integration depends on: opt.artifact.artifact-validation-an
 Generic predicate/unary expansion depends on: opt.call.selected-call-intrinsic-lowering.  
 Complete-domain LargeInt expansion is split to: opt.runtime.complete-domain-largeint-lanes.
 
-Current immediate-Int implementation evidence: [rank 18](../../../plans/optimization/evidence/post-weave/rank-18-opt.runtime.numeric-operator-specialization.md) and [rank 19](../../../plans/optimization/evidence/post-weave/rank-19-RIF-phaseG-ProductStorage.md).
+Current immediate-Int implementation evidence: [rank 18](../../logs/planning/optimization/program/evidence/post-weave/rank-18-opt.runtime.numeric-operator-specialization.md) and [rank 19](../../logs/planning/optimization/program/evidence/post-weave/rank-19-RIF-phaseG-ProductStorage.md).
 
 ## 1. Objective
 
@@ -36,10 +36,10 @@ This ticket owns numeric kernels and executor registration. Scratch-free compile
 
 ## 2. Normative references
 
-- [../KERNEL-FACTORIZATION.md](../../plans/runtime-intrinsics-fast-path/KERNEL-FACTORIZATION.md)
-- [../INTRINSIC-CATALOG.md](../../plans/runtime-intrinsics-fast-path/INTRINSIC-CATALOG.md)
-- [../ARCHITECTURE.md](../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
-- [../VERIFICATION.md](../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
+- [../KERNEL-FACTORIZATION.md](../../plans/optimization/runtime/intrinsics/KERNEL-FACTORIZATION.md)
+- [../INTRINSIC-CATALOG.md](../../plans/optimization/runtime/intrinsics/INTRINSIC-CATALOG.md)
+- [../ARCHITECTURE.md](../../plans/optimization/runtime/intrinsics/ARCHITECTURE.md)
+- [../VERIFICATION.md](../../plans/optimization/runtime/intrinsics/VERIFICATION.md)
 
 ---
 

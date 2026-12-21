@@ -301,8 +301,8 @@ and complete lanes.
 arguments; `F<P>` passes one argument that happens to be a pack value. In Record contexts,
 `Record<**Fs>` denotes unordered field structure, not an ordered labeled pack.
 
-The proper type `Pack<Int, String>` (whose inhabitants are value packs) is distinct from
-the static value `Pack(Int, String)`, whose classifier is `PositionalPack<Type>`.
+The proper type `Tuple<Int, String>` (whose inhabitants are ordered value tuples; historical proper `Pack` is retired per TDR-0111) is distinct from
+the static pack value whose classifier is `PositionalPack<Type>`.
 
 ## 8. Telescopes and kind polymorphism
 
@@ -394,7 +394,7 @@ An omitted result annotation on a `type` declaration defaults to `Type`.
 | **DOM-CANONICAL-BINDER** | Classifiers strictly below a `TypeForm<k>` are rejected in binder-classifier position. |
 | **TL-PROPER-TYPE** | Proper types remain distinct from ordinary static values. |
 | **TL-STATIC-TYPED** | Compile-time values are classified by the proper type they inhabit; they are not kinds. |
-| **TL-TYPE-VALUE-SEPARATION** | A proper Pack type (`Pack<…>`, `PositionalPack<T>`) and a static pack value (`Pack(…)`) are distinct; packs of types are values, not kinds. |
+| **TL-TYPE-VALUE-SEPARATION** | A proper ordered product type (`Tuple<…>`) and an internal static pack value (`PositionalPack<T>`, `LabeledPack<T>`, `CompletePack<T>`; proper `Pack` retired per TDR-0111) are distinct; packs of types are values, not kinds. |
 | **TL-ROW-PUBLIC** | Public unordered reflection uses `Product` / `UnorderedProduct` / `UnorderedShape`; internal `RecordRow` representations and `TypeForm<Kind::Row(T)>` formation terms do not automatically become public reflection members. |
 | **TL-CANONICAL** | Canonical static/type identity is independent of source spelling and runtime object identity. |
 | **TL-RESULT-DOMAIN** | Static/type definitions and members preserve explicit non-`Type` result classifiers. |

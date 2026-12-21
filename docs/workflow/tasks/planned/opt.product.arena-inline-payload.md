@@ -9,8 +9,8 @@ Rank: **4 of 26**
 Priority: **P0–P1**  
 Estimated effort: **S–M**  
 Expected benefit: **High residual materialization win / low implementation risk if size invariant holds**  
-Plan: [evaluate-data-opt](../../../plans/evaluate-data-opt/README.md)  
-Register: [ticket register](../../../plans/evaluate-data-opt/tickets/README.md)
+Plan: [evaluate-data-opt](../../plans/optimization/data/evaluation/README.md)<br>
+Register: [ticket register](../../plans/optimization/data/evaluation/tickets/README.md)
 
 ## Objective
 

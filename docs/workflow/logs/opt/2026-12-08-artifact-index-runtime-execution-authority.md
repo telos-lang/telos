@@ -4,7 +4,7 @@ Date: 2026-12-08
 Task: [opt.artifact.io-and-validation-reuse (T0050)](../../tasks/open/opt.artifact.io-and-validation-reuse.md)
 Status: MEASURED_VERIFIED (focused debug phase only; broader regression and release qualification remain open)
 Source: `feat/const-data`, HEAD `89fa9338f45d5be29527602568db8453853e3abb` plus recorded uncommitted diff.
-Evidence: [raw candidate reports and source provenance](../../plans/archon-check-performance-qualification/evidence/2026-12-08-context-executable-authority-debug/); [prior debug reports](../../plans/archon-check-performance-qualification/evidence/2026-12-08-post-acq004-priorities-debug/); [full investigation](../../plans/archon-check-performance-qualification/analysis/post-acq004-native-context-executable-authority.md).
+Evidence: [raw candidate reports and source provenance](../planning/optimization/compiler/archon/evidence/2026-12-08-context-executable-authority-debug/); [prior debug reports](../planning/optimization/compiler/archon/evidence/2026-12-08-post-acq004-priorities-debug/); [full investigation](../../plans/optimization/compiler/archon/analysis/post-acq004-native-context-executable-authority.md).
 
 ## Problem and implemented change
 
@@ -51,4 +51,4 @@ The new signature/native-context and executable-validation spans identify the fo
 
 Native setup owns 88.61% of signature-phase wall; wrapper evidence and provenance own 92.1% of executable validation. Preserve native binder-currentness and exact resolution authority when sharing native-only dispatch; avoid substituting broader evolving session dispatch. Wrapper collection repeatedly scans activation provenance and clones stable identities; index exact method-body provenance, retain ambiguity and nested-closure exclusion, and keep normalization/certification unchanged. See the linked investigation for implementation requirements. Priority: native setup reuse, wrapper provenance indexing, executable provenance subdivision.
 
-Plan-local retrospective implementation record: [ACQ-008](../../plans/archon-check-performance-qualification/tickets/ACQ-008-indexed-runtime-execution-authority.md). Global task ownership and original qualification limits unchanged.
+Plan-local retrospective implementation record: [ACQ-008](../../tasks/closed/opt.compile.archon.indexed-runtime-execution-authority.md). Global task ownership and original qualification limits unchanged.

@@ -2,9 +2,9 @@
 
 Date: 2026-12-08
 Status: MEASURED_VERIFIED (focused debug phase only; release qualification open)
-Subplan: [Archon check performance qualification](../../plans/archon-check-performance-qualification/STATUS.md).
+Subplan: [Archon check performance qualification](../../plans/optimization/compiler/archon/STATUS.md).
 Source: `feat/const-data`, `89fa9338f45d5be29527602568db8453853e3abb` plus recorded uncommitted source.
-Evidence: [candidate](../../plans/archon-check-performance-qualification/evidence/2026-12-08-native-context-wrapper-index-debug/), [preceding WCA profile](../../plans/archon-check-performance-qualification/evidence/2026-12-08-context-executable-authority-debug/), [full investigation](../../plans/archon-check-performance-qualification/analysis/post-acq004-native-context-reuse-wrapper-index.md).
+Evidence: [candidate](../planning/optimization/compiler/archon/evidence/2026-12-08-native-context-wrapper-index-debug/), [preceding WCA profile](../planning/optimization/compiler/archon/evidence/2026-12-08-context-executable-authority-debug/), [full investigation](../../plans/optimization/compiler/archon/analysis/post-acq004-native-context-reuse-wrapper-index.md).
 
 ## Problem and solution
 
@@ -22,7 +22,7 @@ Wrapper candidate index was also implemented and passed differential/hostile foc
 
 Subsequent targeted integration verification: 26 passed, 0 failed (49.79 s; 2818 filtered). Two new focused unit tests also passed; total 28. Full and release qualification remain open.
 
-Plan-local retrospective implementation record: [ACQ-009](../../plans/archon-check-performance-qualification/tickets/ACQ-009-scoped-native-signature-dispatch-reuse.md). Global task ownership and original qualification limits unchanged.
+Plan-local retrospective implementation record: [ACQ-009](../../tasks/closed/opt.compile.archon.scoped-native-signature-dispatch-reuse.md). Global task ownership and original qualification limits unchanged.
 
 ## Standalone result records (retrospective)
 

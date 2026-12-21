@@ -1,7 +1,7 @@
 # Semantic artifact export — register type roots with one tree search
 
 Date: 2026-12-12
-Subplan: [Ticket 25](../../plans/compiler-optimization-next/25-register-type-roots-with-one-tree-search.md)
+Subplan: [Ticket 25](../../plans/optimization/compiler/incremental/25-register-type-roots-with-one-tree-search.md)
 Status: MEASURED_VERIFIED (matched real-dependency debug qualification; release and remaining gates open)
 Source: separate `perf/compiler-optimization` worktree, HEAD `2419e4ca65bba68a88b657090739bd1ab9ddcf40` plus uncommitted implementation; not a claim that code is merged into `feat/const-data`.
 Evidence: [opt25-entry.log](results/debug-2026-12-12/opt25-entry.log), [opt25-scale.log](results/debug-2026-12-12/opt25-scale.log), [opt25-26-recheck.log](results/debug-2026-12-12/opt25-26-recheck.log).

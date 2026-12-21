@@ -5,7 +5,7 @@ ticket_code: T0103
 # opt.compile.freshness-order-and-projection — Reorder cheap freshness and remove duplicate object reads
 
 Priority: **P0 no-op / low risk**  
-State: **CLOSED / FOCUSED_TESTED — [rank 5 evidence](../../../plans/optimization/evidence/post-weave/rank-05-opt.compile.freshness-order-and-projection.md)**\
+State: **CLOSED / FOCUSED_TESTED — [rank 5 evidence](../../logs/planning/optimization/program/evidence/post-weave/rank-05-opt.compile.freshness-order-and-projection.md)**\
 Dependencies: 001  
 Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
 
@@ -14,7 +14,7 @@ Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior so
 - [opt.compile.package-build-scheduling-and-incrementality](../open/opt.compile.package-build-scheduling-and-incrementality.md)
 - [opt.artifact.io-and-validation-reuse](../open/opt.artifact.io-and-validation-reuse.md)
 
-[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../plans/optimization/compiler/coordination/README.md) · [Verification](../../plans/optimization/compiler/coordination/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -34,7 +34,7 @@ Under existing lock read manifest and compute source/producer/dependency build k
 
 Forced/producer cold no prior admission, unchanged still validates, corrupted object/projection repair, dependency change, stale manifest and failpoint recovery. Count reads/parses/admissions by disposition; no trust weakening.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../plans/optimization/compiler/coordination/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Source-grounded disposition matrix
 

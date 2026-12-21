@@ -10,7 +10,7 @@ Primary workloads: pricing and fiscal.
 Depends on: opt.runtime.ecom-attribution.  
 Canonical owner: LANG005 Data/ProductStorage runtime.
 
-2026-12-06 reconciliation: [rank 3](../../../plans/optimization/evidence/post-weave/rank-03-opt.data.component-field-access-specialization-slice-a.md) verifies Slice A's one-pass materialized projection bounds. Slice B should proceed only if fresh Ecom/materialized-read measurements show meaningful remaining cost; no such decision is recorded, so the parent ticket remains open.
+2026-12-06 reconciliation: [rank 3](../../logs/planning/optimization/program/evidence/post-weave/rank-03-opt.data.component-field-access-specialization-slice-a.md) verifies Slice A's one-pass materialized projection bounds. Slice B should proceed only if fresh Ecom/materialized-read measurements show meaningful remaining cost; no such decision is recorded, so the parent ticket remains open.
 
 ## Problem
 

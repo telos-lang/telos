@@ -1,6 +1,6 @@
 # Semantic incremental — rejected supertrait contract authority
 
-ACQ-031 / T0093 / T0094. Existing Child conformance gains/removes parent Gate without changing discovery membership; ACQ-030 baseline retained dispatch 0 versus cold 1. Reuse TraitSurface product through observed implication traversal; three-revision cold parity and 23/23 incremental integration pass. No new query or persistence promotion; witness applicability, projection and other read families remain open. [Analysis](../../plans/archon-check-performance-qualification/analysis/contextual-rejected-supertrait-contract-authority.md). Debug build, 11/11 additional tests, Ecom 4/4 passed; timings excluded due to external compilation; correctness prerequisite, no speedup claim.
+ACQ-031 / T0093 / T0094. Existing Child conformance gains/removes parent Gate without changing discovery membership; ACQ-030 baseline retained dispatch 0 versus cold 1. Reuse TraitSurface product through observed implication traversal; three-revision cold parity and 23/23 incremental integration pass. No new query or persistence promotion; witness applicability, projection and other read families remain open. [Analysis](../../plans/optimization/compiler/archon/analysis/contextual-rejected-supertrait-contract-authority.md). Debug build, 11/11 additional tests, Ecom 4/4 passed; timings excluded due to external compilation; correctness prerequisite, no speedup claim.
 
 
 ## Final structural verification and Ecom smoke (wall time excluded)

@@ -59,11 +59,11 @@ The remaining acceptance item is release-mode performance evidence on tight comp
 
 ## 2. Normative references
 
-- [../ARCHITECTURE.md](../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
-- [../BYTECODE-CONTRACT.md](../../plans/runtime-intrinsics-fast-path/BYTECODE-CONTRACT.md)
-- [../DATA-MODEL.md](../../plans/runtime-intrinsics-fast-path/DATA-MODEL.md)
-- [../VERIFICATION.md](../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
-- [../DECISIONS.md](../../plans/runtime-intrinsics-fast-path/DECISIONS.md)
+- [../ARCHITECTURE.md](../../plans/optimization/runtime/intrinsics/ARCHITECTURE.md)
+- [../BYTECODE-CONTRACT.md](../../plans/optimization/runtime/intrinsics/BYTECODE-CONTRACT.md)
+- [../DATA-MODEL.md](../../plans/optimization/runtime/intrinsics/DATA-MODEL.md)
+- [../VERIFICATION.md](../../plans/optimization/runtime/intrinsics/VERIFICATION.md)
+- [../DECISIONS.md](../../plans/optimization/runtime/intrinsics/DECISIONS.md)
 
 ---
 

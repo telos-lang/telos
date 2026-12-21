@@ -14,7 +14,7 @@ Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior so
 - [opt.semantic.cross-process-body-proof-persistence](opt.semantic.cross-process-body-proof-persistence.md)
 - [opt.compile.incremental-query-locality](opt.compile.incremental-query-locality.md)
 
-[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../plans/optimization/compiler/coordination/README.md) · [Verification](../../plans/optimization/compiler/coordination/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -34,7 +34,7 @@ Inventory positive, negative and fallback searches: visible names/aliases, inher
 
 OW-01–05: unrelated candidate unchanged, matching addition invalidates, negative hit remains green only under complete unchanged authority, removal/blanket/conditional/import changes invalidate, ambiguity and cold parity. Count bucket reads, candidates and fanout.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../plans/optimization/compiler/coordination/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Candidate completeness contract
 
@@ -49,26 +49,26 @@ Patch order: instrument existing reads → introduce producer and reverse update
 
 ## 2026-12-08 — explicit candidate observation slice
 
-[ACQ-025/026](../../plans/archon-check-performance-qualification/analysis/open-world-dispatch-observations-and-exact-match-reuse.md): ordinary fallback now observes existing explicit candidate buckets before selection; six-revision incremental/cold test passes. Share exact match slice within generic proof dependency capture. Guarded rule selector discovery, competing proof prerequisites, associated selector base and trait/target catalog partition remain open. No persistence-policy change.
+[ACQ-025/026](../../plans/optimization/compiler/archon/analysis/open-world-dispatch-observations-and-exact-match-reuse.md): ordinary fallback now observes existing explicit candidate buckets before selection; six-revision incremental/cold test passes. Share exact match slice within generic proof dependency capture. Guarded rule selector discovery, competing proof prerequisites, associated selector base and trait/target catalog partition remain open. No persistence-policy change.
 
 
 ## 2026-12-08 — guarded selector discovery
 
-[ACQ-027](../../plans/archon-check-performance-qualification/analysis/guarded-dispatch-selector-authority.md) adds live selector/side guarded discovery root (including empty); eight-revision regression passes. Separate root preserves explicit bucket contract and wire format. Rejected proof antecedents and other lookup families remain open.
+[ACQ-027](../../plans/optimization/compiler/archon/analysis/guarded-dispatch-selector-authority.md) adds live selector/side guarded discovery root (including empty); eight-revision regression passes. Separate root preserves explicit bucket contract and wire format. Rejected proof antecedents and other lookup families remain open.
 
 
 ## 2026-12-08 — prepared guarded discovery authority
 
-[ACQ-028](../../plans/archon-check-performance-qualification/analysis/prepared-guarded-discovery-authority.md): exact parity with uncached ACQ-027 discovery, prepared once per revision, direct empty lookup. 19/19 incremental integration tests and Ecom smoke pass; no qualified speedup. Rejected candidate prerequisites and other families remain uncertified.
+[ACQ-028](../../plans/optimization/compiler/archon/analysis/prepared-guarded-discovery-authority.md): exact parity with uncached ACQ-027 discovery, prepared once per revision, direct empty lookup. 19/19 incremental integration tests and Ecom smoke pass; no qualified speedup. Rejected candidate prerequisites and other families remain uncertified.
 
 
-[ACQ-029](../../plans/archon-check-performance-qualification/analysis/contextual-dispatch-proof-read-frontier.md): observe contextual attempted propositions and source owner catalogs. Exact/target-wide discovery, witness and contract completeness remain open.
+[ACQ-029](../../plans/optimization/compiler/archon/analysis/contextual-dispatch-proof-read-frontier.md): observe contextual attempted propositions and source owner catalogs. Exact/target-wide discovery, witness and contract completeness remain open.
 
 
-[ACQ-030](../../plans/archon-check-performance-qualification/analysis/live-conformance-discovery-partitions.md): actual exact and target-wide discovery roots cover implied-parent emergence from third module. Existing coarse catalogs retained; complete witness/contract and other authority before partition promotion.
+[ACQ-030](../../plans/optimization/compiler/archon/analysis/live-conformance-discovery-partitions.md): actual exact and target-wide discovery roots cover implied-parent emergence from third module. Existing coarse catalogs retained; complete witness/contract and other authority before partition promotion.
 
 
-[ACQ-031](../../plans/archon-check-performance-qualification/analysis/contextual-rejected-supertrait-contract-authority.md): existing rejected child-contract implication reads now recorded through TraitSurface; baseline stale dispatch reproduced, candidate cold parity and 23/23 integration. Finite read-family backlog recorded; rejected witness/absence, nested resolver, projections and portable certification remain open.
+[ACQ-031](../../plans/optimization/compiler/archon/analysis/contextual-rejected-supertrait-contract-authority.md): existing rejected child-contract implication reads now recorded through TraitSurface; baseline stale dispatch reproduced, candidate cold parity and 23/23 integration. Finite read-family backlog recorded; rejected witness/absence, nested resolver, projections and portable certification remain open.
 
 
-[ACQ-032](../../plans/archon-check-performance-qualification/analysis/contextual-rejected-witness-plan-authority.md): existing exact witness plan observed even when rejected by completeness/constraints; baseline cold parity passes, candidate exact dependency and 24/24 incremental. Missing/provisional/retired plans and other read families still unverified. No persistence promotion or coarse authority removal.
+[ACQ-032](../../plans/optimization/compiler/archon/analysis/contextual-rejected-witness-plan-authority.md): existing exact witness plan observed even when rejected by completeness/constraints; baseline cold parity passes, candidate exact dependency and 24/24 incremental. Missing/provisional/retired plans and other read families still unverified. No persistence promotion or coarse authority removal.

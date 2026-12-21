@@ -37,10 +37,10 @@ without:
 
 ## 2. Normative references
 
-- [../ARCHITECTURE.md](../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
-- [../KERNEL-FACTORIZATION.md](../../plans/runtime-intrinsics-fast-path/KERNEL-FACTORIZATION.md)
-- [../INTRINSIC-CATALOG.md](../../plans/runtime-intrinsics-fast-path/INTRINSIC-CATALOG.md)
-- [../VERIFICATION.md](../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
+- [../ARCHITECTURE.md](../../plans/optimization/runtime/intrinsics/ARCHITECTURE.md)
+- [../KERNEL-FACTORIZATION.md](../../plans/optimization/runtime/intrinsics/KERNEL-FACTORIZATION.md)
+- [../INTRINSIC-CATALOG.md](../../plans/optimization/runtime/intrinsics/INTRINSIC-CATALOG.md)
+- [../VERIFICATION.md](../../plans/optimization/runtime/intrinsics/VERIFICATION.md)
 
 ---
 

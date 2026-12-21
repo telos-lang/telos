@@ -2,9 +2,9 @@
 
 Date: 2026-12-08 (retrospective standalone record, recorded 2026-12-08)
 Status: STRUCTURAL_VERIFIED — focused; isolated timing benefit unproven
-Subplan/task: [ACQ-007](../../plans/archon-check-performance-qualification/tickets/ACQ-007-single-source-callable-identity-resolution.md) · [opt.compile.source-syntax-summaries](../../tasks/open/opt.compile.source-syntax-summaries.md)
+Subplan/task: [ACQ-007](../../tasks/closed/opt.compile.archon.single-source-callable-identity-resolution.md) · [opt.compile.source-syntax-summaries](../../tasks/open/opt.compile.source-syntax-summaries.md)
 Source: Candidate debug 8a86209b82f1ea0c0e8f3b59d7c0cc848d40dd660821bf36f4832f87ce3a3d8c; no matched baseline for this slice.. Universe SHA-256: `1821b335e90bcb324c4ec0bc1e107fd4fe3dd205fd7539987f1b0359467bd6a8`.
-Analysis: [post-acq004-universe-signature-priorities.md](../../plans/archon-check-performance-qualification/analysis/post-acq004-universe-signature-priorities.md)
+Analysis: [post-acq004-universe-signature-priorities.md](../../plans/optimization/compiler/archon/analysis/post-acq004-universe-signature-priorities.md)
 
 ## Problem and baseline
 
@@ -26,7 +26,7 @@ Exact source ordinal equivalence regression and 26 selected integration tests pa
 
 No isolated before/after wall-time comparison; the residual identifies formation rather than source lookup as the next target.
 
-Raw evidence: [2026-12-08-post-acq004-priorities-debug](../../plans/archon-check-performance-qualification/evidence/2026-12-08-post-acq004-priorities-debug/). Detailed timing is diagnostic; no additive sum of overlapping parent/child spans. Unless explicitly identified as repeated release evidence, samples are fresh-process, isolated-state debug observations, with combined dirty-source changes and no dispersion estimate. Reproduction commands and provenance are retained in linked evidence and the [measurement protocol](../../plans/archon-check-performance-qualification/MEASUREMENT-PROTOCOL.md).
+Raw evidence: [2026-12-08-post-acq004-priorities-debug](../planning/optimization/compiler/archon/evidence/2026-12-08-post-acq004-priorities-debug/). Detailed timing is diagnostic; no additive sum of overlapping parent/child spans. Unless explicitly identified as repeated release evidence, samples are fresh-process, isolated-state debug observations, with combined dirty-source changes and no dispersion estimate. Reproduction commands and provenance are retained in linked evidence and the [measurement protocol](../../plans/optimization/compiler/archon/MEASUREMENT-PROTOCOL.md).
 
 ## Remaining risks and follow-up
 

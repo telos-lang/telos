@@ -162,7 +162,7 @@ Prefer checked examples whenever the surrounding toolchain supports the declarat
 freeze() -> FrozenList<T>
 ```
 
-It is not yet recognized by the production Telosdoc parser, so do not use it in production source until the implementation lands. The implementation plan is tracked in [`docs/plans/telosdoc`](../../plans/telosdoc/README.md).
+It is not yet recognized by the production Telosdoc parser, so do not use it in production source until the implementation lands. The implementation plan is tracked in [`docs/workflow/plans/documentation/telosdoc`](../../workflow/plans/documentation/telosdoc/README.md).
 
 Deprecation is deliberately **not** a Telosdoc directive. It is planned as machine-actionable declaration metadata:
 

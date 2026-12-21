@@ -6,4 +6,4 @@ Selected Ecom qualification: 15/15 query families, 219/219 observations in cold 
 
 No body is installed and no provider avoidance or latency gain is claimed.
 
-[Analysis](../../plans/archon-check-performance-qualification/analysis/portable-observed-callable-dependency-frontier.md) · [Evidence](../../plans/archon-check-performance-qualification/evidence/acq-037b-20261208/)
+[Analysis](../../plans/optimization/compiler/archon/analysis/portable-observed-callable-dependency-frontier.md) · [Evidence](../planning/optimization/compiler/archon/evidence/acq-037b-20261208/)

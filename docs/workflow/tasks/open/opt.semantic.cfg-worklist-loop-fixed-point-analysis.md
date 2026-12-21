@@ -11,7 +11,7 @@ Coordinates: opt.semantic.probe-local-semantic-reuse, opt.semantic.flow-state-wo
 
 ## Current source reconciliation — 2026-12-06
 
-Rank 13 adds transfer attachments keyed by `FlowNodeId`, a dirty-graph worklist with edge retraction, and a loop-header solver that skips unchanged snapshots; its focused checker suite passed 154 tests. The broader ticket remains open: the production loop path still invokes the source-level `probe_iteration` callback, and the scanner-shaped fixture, authoritative one-pass publication, and retained-session parity criteria are not established. See [Rank 13 evidence](../../../plans/optimization/evidence/post-weave/rank-13-opt.semantic.flow-transfer-identity-and-cfg-dirty-worklist.md), [opt.semantic.flow-transfer-identity](../closed/opt.semantic.flow-transfer-identity.md), and [opt.semantic.cfg-dirty-worklist](../closed/opt.semantic.cfg-dirty-worklist.md).
+Rank 13 adds transfer attachments keyed by `FlowNodeId`, a dirty-graph worklist with edge retraction, and a loop-header solver that skips unchanged snapshots; its focused checker suite passed 154 tests. The broader ticket remains open: the production loop path still invokes the source-level `probe_iteration` callback, and the scanner-shaped fixture, authoritative one-pass publication, and retained-session parity criteria are not established. See [Rank 13 evidence](../../logs/planning/optimization/program/evidence/post-weave/rank-13-opt.semantic.flow-transfer-identity-and-cfg-dirty-worklist.md), [opt.semantic.flow-transfer-identity](../closed/opt.semantic.flow-transfer-identity.md), and [opt.semantic.cfg-dirty-worklist](../closed/opt.semantic.cfg-dirty-worklist.md).
 
 ## Objective
 

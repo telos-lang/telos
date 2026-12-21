@@ -68,7 +68,7 @@ No release or statistical quiet-host certification; no full workspace test suite
 From a buildable reconciled checkout, build debug archon with perf-observability,
 then from repo root:
 ```sh
-python3 docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/qualification/matched.py \
+python3 docs/workflow/plans/optimization/compiler/incremental/evidence/debug-2026-12-12/qualification/matched.py \
   --binary "$HOME/telos-perf-targets/archon-perf-observability-debug/debug/archon" \
   --output /tmp/telos-qualified-run --workload dependency-control --pairs 1
 ```

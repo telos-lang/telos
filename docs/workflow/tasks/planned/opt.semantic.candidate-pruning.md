@@ -10,7 +10,7 @@ Priority: **P1**
 Estimated effort: **M–L**  
 Expected benefit: **High for search-heavy applications; frequency unmeasured**  
 Audit baseline: `5e18f8cfc8a3ea3f9d4ba3bcaad6e9fa622e8eff` (`feat/const-data`, 2026-12-07)  
-Plan: [semantic-execution-optimization](../../plans/semantic-execution-optimization/README.md)  
+Plan: [semantic-execution-optimization](../../plans/optimization/semantic/execution/README.md)<br>
 Dependencies / activation: opt.compile.qualification-baseline; opt.semantic.candidate-index for discovery; transaction work desirable but not required for structural filtering.
 
 ## Existing ownership
@@ -119,4 +119,4 @@ Benchmark with many definitely incompatible candidates and fixed viable set; req
 - [ ] For growing definitely incompatible candidates, full speculative solves stay bounded by viable alternatives; preserve dependency observations for absent/matching additions.
 - [ ] Release measurements on confirmed candidate-heavy workloads; defer additional heuristics if benefit is not material.
 
-Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../plans/semantic-execution-optimization/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.
+Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../plans/optimization/semantic/execution/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.

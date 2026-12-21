@@ -5,7 +5,7 @@ ticket_code: T0107
 # opt.semantic.historical-binder-index — Index historical type-parameter semantic identity
 
 Priority: **P1 generic/incremental**  
-State: **CLOSED / FOCUSED_TESTED — [rank 2 evidence](../../../plans/optimization/evidence/post-weave/rank-02-opt.semantic.historical-binder-index.md)**\
+State: **CLOSED / FOCUSED_TESTED — [rank 2 evidence](../../logs/planning/optimization/program/evidence/post-weave/rank-02-opt.semantic.historical-binder-index.md)**\
 Dependencies: 001  
 Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
 
@@ -13,7 +13,7 @@ Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior so
 
 - [opt.semantic.type-parameter-history-index](opt.semantic.type-parameter-history-index.md)
 
-[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../plans/optimization/compiler/coordination/README.md) · [Verification](../../plans/optimization/compiler/coordination/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -33,7 +33,7 @@ Index by owner/index plus exact semantic key or hash bucket with equality verifi
 
 Large history unrelated owner lookup scans only bucket, collision and edit/revert choose original ID, imported frozen prefix + overlay, variance/source update parity, rollback. Measure index bytes vs avoided scans.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../plans/optimization/compiler/coordination/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Preserve canonical history behavior
 

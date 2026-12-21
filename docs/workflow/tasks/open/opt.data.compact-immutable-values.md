@@ -10,7 +10,7 @@ Primary workload: pricing.
 Depends on: opt.runtime.ecom-attribution/opt.heap.ecom-allocation-gc-pressure evidence.  
 Canonical owners: LANG005 product optimizer; PERF004 only for any residual Value representation.
 
-The inline `ProductStorage` slice is recorded in [rank 19](../../../plans/optimization/evidence/post-weave/rank-19-RIF-phaseG-ProductStorage.md); it does not meet the compact one-field Data acceptance criteria below.
+The inline `ProductStorage` slice is recorded in [rank 19](../../logs/planning/optimization/program/evidence/post-weave/rank-19-RIF-phaseG-ProductStorage.md); it does not meet the compact one-field Data acceptance criteria below.
 
 ## Critical current-state correction
 

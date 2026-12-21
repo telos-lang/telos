@@ -8,7 +8,7 @@ Implementation: capture-local lazy SourceRevisionReceipt, existing exact revisio
 
 Sources: telos-semantic/src/{metadata/stable_identity.rs,incremental/format.rs}, telos-modules/src/project.rs, telos-observability/src/phase.rs. Tests cover byte parity and revision invalidation; focused verification passed (1 new differential/invalidation test, 2 authority tests, 7 graph integration tests).
 
-Raw baseline: ../../plans/archon-check-performance-qualification/evidence/ecom-release-drilldown-20261208-020140/. Candidate: ../../plans/archon-check-performance-qualification/evidence/ecom-source-revision-reuse-20261208-020537/. Release candidate not rebuilt. See ../../plans/archon-check-performance-qualification/analysis/ecom-check-critical-path.md for details.
+Raw baseline: ../planning/optimization/compiler/archon/evidence/ecom-release-drilldown-20261208-020140/. Candidate: ../planning/optimization/compiler/archon/evidence/ecom-source-revision-reuse-20261208-020537/. Release candidate not rebuilt. See ../../plans/optimization/compiler/archon/analysis/ecom-check-critical-path.md for details.
 
 
 ## Measured debug before/after
@@ -17,4 +17,4 @@ Cold process wall 58,555.07 -> 34,744.76 ms; instrumented command 58,386.03 -> 3
 
 Do not prioritize graph interning or B-tree replacement at this residual size. Next: exact no-op root authority (ACQ-002 Phase B), warm Universe/registry/dependency admission, and measured edited-source locality. Keep T0154 open for remaining regression and release qualification.
 
-Plan-local retrospective implementation record: [ACQ-014](../../plans/archon-check-performance-qualification/tickets/ACQ-014-capture-local-source-revision-identity.md). Global task ownership and original qualification limits unchanged.
+Plan-local retrospective implementation record: [ACQ-014](../../tasks/closed/opt.compile.archon.capture-local-source-revision-identity.md). Global task ownership and original qualification limits unchanged.

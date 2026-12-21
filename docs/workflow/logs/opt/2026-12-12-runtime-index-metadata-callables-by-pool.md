@@ -1,7 +1,7 @@
 # Runtime metadata — select callable candidates by pool
 
 Date: 2026-12-12
-Subplan: [Ticket 22](../../plans/compiler-optimization-next/22-index-metadata-callables-by-pool.md)
+Subplan: [Ticket 22](../../plans/optimization/compiler/incremental/22-index-metadata-callables-by-pool.md)
 Status: MEASURED_VERIFIED (matched real-dependency debug qualification; release and remaining gates open)
 Source: separate `perf/compiler-optimization` worktree, HEAD `2419e4ca65bba68a88b657090739bd1ab9ddcf40` plus uncommitted implementation; not a claim that code is merged into `feat/const-data`.
 Evidence: [opt22-pool.log](results/debug-2026-12-12/opt22-pool.log), [opt22-recheck.log](results/debug-2026-12-12/opt22-recheck.log).

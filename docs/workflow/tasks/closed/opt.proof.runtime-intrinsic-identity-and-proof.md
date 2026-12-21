@@ -33,11 +33,11 @@ opt.runtime.ecom-attribution remains useful for performance attribution, but the
 
 This ticket must conform to:
 
-- [../ARCHITECTURE.md](../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
-- [../DATA-MODEL.md](../../plans/runtime-intrinsics-fast-path/DATA-MODEL.md)
-- [../SEMANTIC-AUTHORITY.md](../../plans/runtime-intrinsics-fast-path/SEMANTIC-AUTHORITY.md)
-- [../DECISIONS.md](../../plans/runtime-intrinsics-fast-path/DECISIONS.md)
-- [../INTRINSIC-CATALOG.md](../../plans/runtime-intrinsics-fast-path/INTRINSIC-CATALOG.md)
+- [../ARCHITECTURE.md](../../plans/optimization/runtime/intrinsics/ARCHITECTURE.md)
+- [../DATA-MODEL.md](../../plans/optimization/runtime/intrinsics/DATA-MODEL.md)
+- [../SEMANTIC-AUTHORITY.md](../../plans/optimization/runtime/intrinsics/SEMANTIC-AUTHORITY.md)
+- [../DECISIONS.md](../../plans/optimization/runtime/intrinsics/DECISIONS.md)
+- [../INTRINSIC-CATALOG.md](../../plans/optimization/runtime/intrinsics/INTRINSIC-CATALOG.md)
 
 If an older comment or plan fragment conflicts with those documents, those documents win.
 

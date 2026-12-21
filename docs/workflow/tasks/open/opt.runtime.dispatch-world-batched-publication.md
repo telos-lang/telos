@@ -14,7 +14,7 @@ Coherent package installation can recapture multiple classes before guest code m
 
 `telos-core/src/vm/dispatch_world.rs`: `DispatchWorld::with_recaptured_class` clones the class-row map on each call; class recapture publishes a successive generation.
 
-This ticket isolates a finding from the parent's PARTIALLY CONFIRMED audit verdict. See the [live-tree verification matrix](../../../plans/optimization/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
+This ticket isolates a finding from the parent's PARTIALLY CONFIRMED audit verdict. See the [live-tree verification matrix](../../plans/optimization/program/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
 
 ## Implementation direction
 

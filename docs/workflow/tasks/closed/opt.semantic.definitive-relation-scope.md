@@ -5,7 +5,7 @@ ticket_code: T0098
 # opt.semantic.definitive-relation-scope — Extend definitive relation memo across top-level calls within exact authority
 
 Priority: **P1 semantic; enables 010**  
-State: **CLOSED / FOCUSED_TESTED — [rank 12 evidence](../../../plans/optimization/evidence/post-weave/rank-12-opt.semantic.definitive-relation-scope.md)**\
+State: **CLOSED / FOCUSED_TESTED — [rank 12 evidence](../../logs/planning/optimization/program/evidence/post-weave/rank-12-opt.semantic.definitive-relation-scope.md)**\
 Dependencies: 001  
 Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
 
@@ -15,7 +15,7 @@ Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior so
 - [opt.semantic.borrowed-relation-views-and-scratch-elision](opt.semantic.borrowed-relation-views-and-scratch-elision.md)
 - [opt.semantic.inference-relation-projection-proof-work](../open/opt.semantic.inference-relation-projection-proof-work.md)
 
-[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../plans/optimization/compiler/coordination/README.md) · [Verification](../../plans/optimization/compiler/coordination/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -35,7 +35,7 @@ Split active recursion stack from completed definitive cache. Scope cache to one
 
 Repeated top-level diamond checks hit, changed hierarchy/evidence miss, recursion isolated, definitive refutation retains explanation, cancellation and tiny budgets preserve terminal results; measure hit rate and peak entries. No global cache.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../plans/optimization/compiler/coordination/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Scope and key design
 

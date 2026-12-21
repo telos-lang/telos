@@ -1,7 +1,7 @@
 # Semantic lowering — index binding occurrences by exact source site
 
 Date: 2026-12-12
-Subplan: [Ticket 23](../../plans/compiler-optimization-next/23-join-lowering-bindings-by-source-site.md)
+Subplan: [Ticket 23](../../plans/optimization/compiler/incremental/23-join-lowering-bindings-by-source-site.md)
 Status: MEASURED_VERIFIED (matched real-dependency debug qualification; release and remaining gates open)
 Source: separate `perf/compiler-optimization` worktree, HEAD `2419e4ca65bba68a88b657090739bd1ab9ddcf40` plus uncommitted implementation; not a claim that code is merged into `feat/const-data`.
 Evidence: [opt28-23-join.log](results/debug-2026-12-12/opt28-23-join.log), [opt28-23-recheck.log](results/debug-2026-12-12/opt28-23-recheck.log).

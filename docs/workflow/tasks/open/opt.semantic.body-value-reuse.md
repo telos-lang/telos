@@ -15,7 +15,7 @@ Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior so
 - [opt.semantic.incremental-lowering-query-graph](../closed/opt.semantic.incremental-lowering-query-graph.md)
 - [opt.semantic.package-owned-incremental-reconstruction](../closed/opt.semantic.package-owned-incremental-reconstruction.md)
 
-[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../plans/optimization/compiler/coordination/README.md) · [Verification](../../plans/optimization/compiler/coordination/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -35,7 +35,7 @@ Measure reconstruction/relocation/decode versus provider cost. Reuse admitted bo
 
 Independent new process one-body edit: unrelated providers zero for eligible bodies, at least 90% representative prior nodes green without provider and warm semantic provider time <=25% of cold as provisional ARTF003 gates, with actual values available. Edit/revert, dependency body/signature, source-denied, missing/corrupt cache and producer change yield clean parity.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../plans/optimization/compiler/coordination/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Value acquisition and compatibility pipeline
 
@@ -50,31 +50,31 @@ Acceptance denominator: distinct eligible prior queries present in current workl
 
 ## 2026-12-08 — typed prior acquisition and dependency classification
 
-[ACQ-023/024 analysis](../../plans/archon-check-performance-qualification/analysis/selected-importer-and-prior-acquisition.md): typed exact/changed-source acquisition and CheckOnly seed experiment implemented. Ecom edited root reduces body recomputes 362 -> 329 but total debug wall regresses 13.13%; changed-source route remains opt-in, not default. Dependency module-world equality is not semantic authority; exact reuse gate preserved. Existing S8/S9/S12 completion/qualification criteria remain open.
+[ACQ-023/024 analysis](../../plans/optimization/compiler/archon/analysis/selected-importer-and-prior-acquisition.md): typed exact/changed-source acquisition and CheckOnly seed experiment implemented. Ecom edited root reduces body recomputes 362 -> 329 but total debug wall regresses 13.13%; changed-source route remains opt-in, not default. Dependency module-world equality is not semantic authority; exact reuse gate preserved. Existing S8/S9/S12 completion/qualification criteria remain open.
 
 
-[ACQ-032](../../plans/archon-check-performance-qualification/analysis/contextual-rejected-witness-plan-authority.md): proof authority completeness advances independently of value acquisition. Next prioritize a narrow certified pre-provider body family through the default-off ACQ-023 route; measure exclusive acquisition vs provider cost and eligible/all provider avoidance. No T0095 measured gate closed.
+[ACQ-032](../../plans/optimization/compiler/archon/analysis/contextual-rejected-witness-plan-authority.md): proof authority completeness advances independently of value acquisition. Next prioritize a narrow certified pre-provider body family through the default-off ACQ-023 route; measure exclusive acquisition vs provider cost and eligible/all provider avoidance. No T0095 measured gate closed.
 
 
-[ACQ-033](../../plans/archon-check-performance-qualification/analysis/prior-body-value-acquisition-and-exact-prefix-reuse.md): imported analyses are source-free and original observed body evidence is absent. Exact prior prefix optimization removes redundant admission; Ecom edited debug build 6 -> 5 admission sets, 15 -> 12 decodes, 329 bodies unchanged. Restricted body evidence/value acquisition and measured provider avoidance remain open.
+[ACQ-033](../../plans/optimization/compiler/archon/analysis/prior-body-value-acquisition-and-exact-prefix-reuse.md): imported analyses are source-free and original observed body evidence is absent. Exact prior prefix optimization removes redundant admission; Ecom edited debug build 6 -> 5 admission sets, 15 -> 12 decodes, 329 bodies unchanged. Restricted body evidence/value acquisition and measured provider avoidance remain open.
 
 
-[ACQ-034](../../plans/archon-check-performance-qualification/analysis/callable-body-acquisition-eligibility-census.md): observed Ecom root edit 298 bodies, no strict literal getter candidates; relaxed no-known-omission/structural-only frontier 2 bodies/0.74 ms, module functions 1653/1943 ms. Diagnostic screen is not certification. Prioritize source-complete module-function checked value/observed edge roundtrip, then measured pre-provider acquisition. No task gate closed.
+[ACQ-034](../../plans/optimization/compiler/archon/analysis/callable-body-acquisition-eligibility-census.md): observed Ecom root edit 298 bodies, no strict literal getter candidates; relaxed no-known-omission/structural-only frontier 2 bodies/0.74 ms, module functions 1653/1943 ms. Diagnostic screen is not certification. Prioritize source-complete module-function checked value/observed edge roundtrip, then measured pre-provider acquisition. No task gate closed.
 
 
-[ACQ-035 A/B](../../plans/archon-check-performance-qualification/analysis/checked-body-send-facts-roundtrip.md): test-only source-only send and bilateral facts canonical relocation roundtrip passed, 3/3 focused unit tests. No full checked value, observed fingerprint frontier, source-movement relocation, provider avoidance or persistence. ACQ-035 partial.
+[ACQ-035 A/B](../../plans/optimization/compiler/archon/analysis/checked-body-send-facts-roundtrip.md): test-only source-only send and bilateral facts canonical relocation roundtrip passed, 3/3 focused unit tests. No full checked value, observed fingerprint frontier, source-movement relocation, provider avoidance or persistence. ACQ-035 partial.
 
 
-[ACQ-035 C](../../plans/archon-check-performance-qualification/analysis/checked-body-ecom-roundtrip-and-authority-blockers.md): real Ecom source-owned diagnostic roundtrip V1 base/sidecar/phase 3/3, original product fingerprint 1/3 due suspected dense binding-ID relocation mismatch. Native edge sets same, six changed DataDeclaration fingerprints. No cache admission. T0094/T0095 remain open.
+[ACQ-035 C](../../plans/optimization/compiler/archon/analysis/checked-body-ecom-roundtrip-and-authority-blockers.md): real Ecom source-owned diagnostic roundtrip V1 base/sidecar/phase 3/3, original product fingerprint 1/3 due suspected dense binding-ID relocation mismatch. Native edge sets same, six changed DataDeclaration fingerprints. No cache admission. T0094/T0095 remain open.
 
 
-[ACQ-036 A](../../plans/archon-check-performance-qualification/analysis/source-native-binding-relocation.md): source-native binding relocation resolves observed Ecom body FP mismatch (3/3 cold and edited, V2/base/supplement parity). Explicit diagnostic map, ordinary dense unchanged. T0094/T0095 remain open: authenticated completeness, complete source fields, portable exact frontier, provider avoidance and costs.
+[ACQ-036 A](../../plans/optimization/compiler/archon/analysis/source-native-binding-relocation.md): source-native binding relocation resolves observed Ecom body FP mismatch (3/3 cold and edited, V2/base/supplement parity). Explicit diagnostic map, ordinary dense unchanged. T0094/T0095 remain open: authenticated completeness, complete source fields, portable exact frontier, provider avoidance and costs.
 
 
-[ACQ-036 B](../../plans/archon-check-performance-qualification/analysis/checked-body-source-attachment-receipt.md): exact-module in-memory trusted receipt and independent formal attachment reconstruction 6/6 on selected Ecom bodies. Durable producer and source relocation authority, complete source facts and portable observed edges outstanding. No admission or provider avoidance.
+[ACQ-036 B](../../plans/optimization/compiler/archon/analysis/checked-body-source-attachment-receipt.md): exact-module in-memory trusted receipt and independent formal attachment reconstruction 6/6 on selected Ecom bodies. Durable producer and source relocation authority, complete source facts and portable observed edges outstanding. No admission or provider avoidance.
 
 
-[ACQ-037 A](../../plans/archon-check-performance-qualification/analysis/portable-data-declaration-fingerprints.md): portable DataDeclaration fingerprints repair reproduced raw-slot false-red/false-green; real Ecom selected observed edges stable 219/219 across edit, six prior changed observations eliminated. Exact portable edge codec, full source facts and durable value authority open. No provider avoidance.
+[ACQ-037 A](../../plans/optimization/compiler/archon/analysis/portable-data-declaration-fingerprints.md): portable DataDeclaration fingerprints repair reproduced raw-slot false-red/false-green; real Ecom selected observed edges stable 219/219 across edit, six prior changed observations eliminated. Exact portable edge codec, full source facts and durable value authority open. No provider avoidance.
 
 
 ## 2026-12-08 — ACQ-037 B/C acquisition prerequisites

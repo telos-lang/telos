@@ -9,11 +9,11 @@ State: **OPEN — partial attribution captured; compilation qualification remain
 Dependencies: —  
 Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
 
-Current execution plan: [archon-check-performance-qualification](../../plans/archon-check-performance-qualification/README.md). Its corrected protocol separates fresh-process state from package compiler state and supersedes the earlier target-dir-only cold/warm terminology for final qualification.
+Current execution plan: [archon-check-performance-qualification](../../plans/optimization/compiler/archon/README.md). Its corrected protocol separates fresh-process state from package compiler state and supersedes the earlier target-dir-only cold/warm terminology for final qualification.
 
-2026-12-07 Q2 progress: real-CLI perf reports are now wired through observability-enabled Archon builds; two retained instrumentation generations produced successful cold/warm reports for `cli`, `measure`, `weave-composable-api`, `weave`, and `ecom`. The current drill-down evidence is [OVERVIEW.md](../../plans/archon-check-performance-qualification/evidence/2026-12-07-phase-attribution-drilldown-release/OVERVIEW.md). Package-level ownership is established, including a large incremental-graph portable-identity cost; semantic-update internal attribution and the edited-source matrix remain open. No optimization task has been activated.
+2026-12-07 Q2 progress: real-CLI perf reports are now wired through observability-enabled Archon builds; two retained instrumentation generations produced successful cold/warm reports for `cli`, `measure`, `weave-composable-api`, `weave`, and `ecom`. The current drill-down evidence is [OVERVIEW.md](../../logs/planning/optimization/compiler/archon/evidence/2026-12-07-phase-attribution-drilldown-release/OVERVIEW.md). Package-level ownership is established, including a large incremental-graph portable-identity cost; semantic-update internal attribution and the edited-source matrix remain open. No optimization task has been activated.
 
-2026-12-06 reconciliation: the [rank 0 evidence](../../../plans/optimization/evidence/post-weave/rank-00-opt.compile.qualification-baseline-opt.runtime.ecom-attribution.md) captures matched Ecom runtime timings and runtime counters. It does not yet establish the required clean/no-op/edited/retained compilation matrix, repeated phase attribution, or provider-free value reuse. Keep opt.compile.qualification-baseline open; do not treat opt.runtime.ecom-attribution runtime evidence as the semantic compilation baseline.
+2026-12-06 reconciliation: the [rank 0 evidence](../../logs/planning/optimization/program/evidence/post-weave/rank-00-opt.compile.qualification-baseline-opt.runtime.ecom-attribution.md) captures matched Ecom runtime timings and runtime counters. It does not yet establish the required clean/no-op/edited/retained compilation matrix, repeated phase attribution, or provider-free value reuse. Keep opt.compile.qualification-baseline open; do not treat opt.runtime.ecom-attribution runtime evidence as the semantic compilation baseline.
 
 ## Existing ownership / references
 
@@ -22,7 +22,7 @@ Current execution plan: [archon-check-performance-qualification](../../plans/arc
 - [opt.semantic.work-attribution-and-budget-diagnostics](../closed/opt.semantic.work-attribution-and-budget-diagnostics.md)
 - [opt.semantic.scaling-regression-and-qualification](opt.semantic.scaling-regression-and-qualification.md)
 
-[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../plans/optimization/compiler/coordination/README.md) · [Verification](../../plans/optimization/compiler/coordination/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -46,7 +46,7 @@ Revalidate named symbols at implementation HEAD. Source-confirmed complexity is 
 
 Fixture matrix in ../verification/README.md. Verify counters against synthetic known work; observer-off/on comparison; identical semantic outputs. A no-op must not be mislabeled a provider recompute. Baseline commit and environment recorded; no estimated speedup accepted as a measured result.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../plans/optimization/compiler/coordination/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Patch-level instrumentation contract
 
@@ -67,5 +67,5 @@ Use revision-local settlement accounting, not a count of calls to try_mark_green
 
 ### Deliverables
 1. Counter dictionary and instrumentation PR; small exact-count fixture.
-2. Matched benchmark manifest + raw measurements using the [protocol](../../../plans/semantic-compilation-next-wave/verification/benchmark-protocol.md).
+2. Matched benchmark manifest + raw measurements using the [protocol](../../plans/optimization/compiler/coordination/verification/benchmark-protocol.md).
 3. Ranked phase attribution and per-task baseline references; do not block structurally justified fixes on all workloads finishing.

@@ -2,9 +2,9 @@
 
 Date: 2026-12-08 (retrospective standalone record, recorded 2026-12-08)
 Status: STRUCTURAL_VERIFIED — focused; isolated timing benefit unproven
-Subplan/task: [ACQ-006](../../plans/archon-check-performance-qualification/tickets/ACQ-006-universe-single-authenticated-load.md) · [opt.artifact.io-and-validation-reuse](../../tasks/open/opt.artifact.io-and-validation-reuse.md)
+Subplan/task: [ACQ-006](../../tasks/closed/opt.compile.archon.universe-single-authenticated-load.md) · [opt.artifact.io-and-validation-reuse](../../tasks/open/opt.artifact.io-and-validation-reuse.md)
 Source: Candidate debug 8a86209b82f1ea0c0e8f3b59d7c0cc848d40dd660821bf36f4832f87ce3a3d8c; historical release comparator not an isolated A/B.. Universe SHA-256: `1821b335e90bcb324c4ec0bc1e107fd4fe3dd205fd7539987f1b0359467bd6a8`.
-Analysis: [post-acq004-universe-signature-priorities.md](../../plans/archon-check-performance-qualification/analysis/post-acq004-universe-signature-priorities.md)
+Analysis: [post-acq004-universe-signature-priorities.md](../../plans/optimization/compiler/archon/analysis/post-acq004-universe-signature-priorities.md)
 
 ## Problem and baseline
 
@@ -23,7 +23,7 @@ Instrumented check/build, six CLI/Measure/WCA debug commands and strict initial-
 | Separate digest read/parse phase | Present, 52–57 ms historical release | Absent in 6/6 new detailed debug reports |
 | Isolated matched latency A/B | N/A | Not collected |
 
-Raw evidence: [2026-12-08-post-acq004-priorities-debug](../../plans/archon-check-performance-qualification/evidence/2026-12-08-post-acq004-priorities-debug/) · [acq-004-release-2026-12-07-235913](../../plans/archon-check-performance-qualification/evidence/acq-004-release-2026-12-07-235913/). Detailed timing is diagnostic; no additive sum of overlapping parent/child spans. Unless explicitly identified as repeated release evidence, samples are fresh-process, isolated-state debug observations, with combined dirty-source changes and no dispersion estimate. Reproduction commands and provenance are retained in linked evidence and the [measurement protocol](../../plans/archon-check-performance-qualification/MEASUREMENT-PROTOCOL.md).
+Raw evidence: [2026-12-08-post-acq004-priorities-debug](../planning/optimization/compiler/archon/evidence/2026-12-08-post-acq004-priorities-debug/) · [acq-004-release-2026-12-07-235913](../planning/optimization/compiler/archon/evidence/acq-004-release-2026-12-07-235913/). Detailed timing is diagnostic; no additive sum of overlapping parent/child spans. Unless explicitly identified as repeated release evidence, samples are fresh-process, isolated-state debug observations, with combined dirty-source changes and no dispersion estimate. Reproduction commands and provenance are retained in linked evidence and the [measurement protocol](../../plans/optimization/compiler/archon/MEASUREMENT-PROTOCOL.md).
 
 ## Remaining risks and follow-up
 

@@ -57,11 +57,11 @@ Therefore scratch-free hot lowering is a baseline acceptance requirement, not a 
 
 ## 3. Normative references
 
-- [../LOWERING-CFG.md](../../plans/runtime-intrinsics-fast-path/LOWERING-CFG.md)
-- [../BYTECODE-CONTRACT.md](../../plans/runtime-intrinsics-fast-path/BYTECODE-CONTRACT.md)
-- [../ARCHITECTURE.md](../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
-- [../VERIFICATION.md](../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
-- [../RISKS.md](../../plans/runtime-intrinsics-fast-path/RISKS.md)
+- [../LOWERING-CFG.md](../../plans/optimization/runtime/intrinsics/LOWERING-CFG.md)
+- [../BYTECODE-CONTRACT.md](../../plans/optimization/runtime/intrinsics/BYTECODE-CONTRACT.md)
+- [../ARCHITECTURE.md](../../plans/optimization/runtime/intrinsics/ARCHITECTURE.md)
+- [../VERIFICATION.md](../../plans/optimization/runtime/intrinsics/VERIFICATION.md)
+- [../RISKS.md](../../plans/optimization/runtime/intrinsics/RISKS.md)
 
 ---
 

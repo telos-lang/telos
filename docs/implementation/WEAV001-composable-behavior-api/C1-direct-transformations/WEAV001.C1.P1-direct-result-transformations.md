@@ -16,7 +16,7 @@ verification: UNVERIFIED
 Begin the Weave composable API in a separate package namespace and provide
 direct typed `catching` and `deferring` functions. The accepted design and
 full task inventory are maintained in
-[`docs/plans/weave-composable-api`](../../../plans/weave-composable-api/README.md);
+[`docs/workflow/plans/packages/weave`](../../../workflow/plans/packages/weave/README.md);
 this numbered plan owns current execution status.
 
 ## Fixed contracts

@@ -18,7 +18,7 @@ Changed-source executable builds fall back to a cold compile even when dependenc
 
 `telos-core/src/toolchain/execute.rs`: `build_package_artifact_incremental` records `package-owned mutable query reconstruction is not yet available` and takes the cold path.
 
-This ticket isolates a finding from the parent's CONFIRMED audit verdict. See the [live-tree verification matrix](../../../plans/optimization/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
+This ticket isolates a finding from the parent's CONFIRMED audit verdict. See the [live-tree verification matrix](../../plans/optimization/program/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
 
 ## Implementation direction
 

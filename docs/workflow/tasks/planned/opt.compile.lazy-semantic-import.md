@@ -10,7 +10,7 @@ Priority: **P1**
 Estimated effort: **L–XL**  
 Expected benefit: **High potential on dependency-heavy cold starts; cost unmeasured**  
 Audit baseline: `5e18f8cfc8a3ea3f9d4ba3bcaad6e9fa622e8eff` (`feat/const-data`, 2026-12-07)  
-Plan: [semantic-execution-optimization](../../plans/semantic-execution-optimization/README.md)  
+Plan: [semantic-execution-optimization](../../plans/optimization/semantic/execution/README.md)<br>
 Dependencies / activation: opt.compile.qualification-baseline; coordinate opt.artifact.authenticated-admission-reuse/016 admission/backing and opt.compile.pre-provider-query-gates–006 value acquisition; verify artifact format first.
 
 ## Existing ownership
@@ -124,4 +124,4 @@ Hold referenced subset fixed, increase unreferenced exports geometrically, and r
 - [ ] Cold eager/lazy parity for types, declarations, conformance/negative candidate discovery, diagnostics and executable output; first-use latency and peak/retained RSS reported.
 - [ ] If profile shows mandatory admission dominates or existing reader already achieves locality, defer with evidence rather than add format complexity.
 
-Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../plans/semantic-execution-optimization/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.
+Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../plans/optimization/semantic/execution/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.

@@ -1,7 +1,7 @@
 # Archon check — specialize check-only capture and skip discarded compiler-image work
 
 Date: 2026-12-07  
-Subplan/task: [ACQ-001](../../plans/archon-check-performance-qualification/tickets/ACQ-001-check-only-incremental-graph-elision.md)  
+Subplan/task: [ACQ-001](../../tasks/closed/opt.compile.archon.check-only-incremental-graph-elision.md)<br>
 Status: MEASURED_VERIFIED (combined release wall-time with ACQ-003; isolated structural counts verified)  
 Source: `feat/const-data` at `c3f49906fb79a4737aa62175b6d86fb731a9d819` (certified in `72e22ce169a5d7aa43a2ab25141b6c4ec0a97746`)  
 Release binary: `/Users/altunhasanli/telos-perf-targets/archon-perf-observability-7c6897a4d76f/release/archon.acq-72e22ce169a5` (`c858d65147fc88f9e8cc11f50f559fe4fcbbe3d600f760744e7e4d3c7746ce3d`)
@@ -36,7 +36,7 @@ Combined observer-off release wall-time medians (`n=3` cold, `n=5` warm, matched
 - `ecom`: warm `14,252.47 ms -> 7,078.82 ms` (2.01x); cold `34,324.42 ms -> 23,254.78 ms` (1.48x)
 - `weave-composable-api`: warm `27,224.69 ms -> 8,612.66 ms` (3.16x)
 
-Evidence: `docs/workflow/plans/archon-check-performance-qualification/evidence/2026-12-07-acq-001-003-release-attribution/` and `2026-12-07-acq-001-003-release-walltime/`.
+Evidence: `docs/workflow/logs/planning/optimization/compiler/archon/evidence/2026-12-07-acq-001-003-release-attribution/` and `2026-12-07-acq-001-003-release-walltime/`.
 
 ## Remaining risks and follow-up
 

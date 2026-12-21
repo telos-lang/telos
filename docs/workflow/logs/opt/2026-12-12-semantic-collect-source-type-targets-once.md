@@ -1,7 +1,7 @@
 # Semantic source index — collect type targets once per module
 
 Date: 2026-12-12
-Subplan: [Ticket 26](../../plans/compiler-optimization-next/26-collect-source-type-targets-once.md)
+Subplan: [Ticket 26](../../plans/optimization/compiler/incremental/26-collect-source-type-targets-once.md)
 Status: MEASURED_VERIFIED (focused slice only; broader qualification remains open)
 Source: separate `perf/compiler-optimization` worktree, HEAD `2419e4ca65bba68a88b657090739bd1ab9ddcf40` plus uncommitted implementation; not a claim that code is merged into `feat/const-data`.
 Evidence: [opt25-26-recheck.log](results/debug-2026-12-12/opt25-26-recheck.log), [opt26-27-source-unit.log](results/debug-2026-12-12/opt26-27-source-unit.log), [opt26-27-source-integration.log](results/debug-2026-12-12/opt26-27-source-integration.log).

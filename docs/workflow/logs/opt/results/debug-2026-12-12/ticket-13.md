@@ -17,7 +17,7 @@ Universe artifact SHA-256: 3574271b8ee55421f75dcf127b86f2518b1771c961280ed87fe77
 Reproduce extracted probe from worktree using the matching debug artifact rlib (replace hash suffix if regenerated):
 
     DEPS="$HOME/telos-perf-targets/archon-perf-observability-debug/debug/deps"
-    CARGO_MANIFEST_DIR="$PWD/telos-core" rustc --edition=2024 --test -C opt-level=0 -L "dependency=$DEPS" --extern "telos_compiler_artifact=$DEPS/libtelos_compiler_artifact-f7e69c6d28b6ab9f.rlib" docs/workflow/plans/compiler-optimization-next/evidence/debug-2026-12-12/opt13-digest-probe.rs -o /tmp/telos-opt13-digest-probe
+    CARGO_MANIFEST_DIR="$PWD/telos-core" rustc --edition=2024 --test -C opt-level=0 -L "dependency=$DEPS" --extern "telos_compiler_artifact=$DEPS/libtelos_compiler_artifact-f7e69c6d28b6ab9f.rlib" docs/workflow/plans/optimization/compiler/incremental/evidence/debug-2026-12-12/opt13-digest-probe.rs -o /tmp/telos-opt13-digest-probe
     /tmp/telos-opt13-digest-probe --ignored --nocapture
 
 Core test added: converged_package_projection_preserves_bytes_and_moves_compiled_program. Recompute four digests independently; reassemble the candidate container using those digests, compare full bytes; verify original entry module map node address survives transfer; compare public writer bytes/summary/identity with documentation None/All. This is a narrow comparator, not an independent reimplementation of the entire writer.

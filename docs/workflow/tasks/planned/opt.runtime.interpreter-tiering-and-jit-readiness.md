@@ -6,7 +6,7 @@ ticket_code: T0144
 
 Priority: P2 / deferred
 State: PLANNED / DEFERRED — no native-tier implementation until Tier-1 metadata and guards stabilize and interpreter overhead remains material
-Plan: [runtime-opt](../../../plans/runtime-opt/README.md)
+Plan: [runtime-opt](../../plans/optimization/runtime/execution/README.md)
 
 ## Purpose
 

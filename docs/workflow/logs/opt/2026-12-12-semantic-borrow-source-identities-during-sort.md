@@ -1,7 +1,7 @@
 # Semantic source index — borrow complete identities during stable sorting
 
 Date: 2026-12-12
-Subplan: [Ticket 27](../../plans/compiler-optimization-next/27-borrow-source-identities-during-sort.md)
+Subplan: [Ticket 27](../../plans/optimization/compiler/incremental/27-borrow-source-identities-during-sort.md)
 Status: MEASURED_VERIFIED (focused slice only; broader qualification remains open)
 Source: separate `perf/compiler-optimization` worktree, HEAD `2419e4ca65bba68a88b657090739bd1ab9ddcf40` plus uncommitted implementation; not a claim that code is merged into `feat/const-data`.
 Evidence: [opt26-27-source-integration.log](results/debug-2026-12-12/opt26-27-source-integration.log), [opt26-27-source-unit.log](results/debug-2026-12-12/opt26-27-source-unit.log).

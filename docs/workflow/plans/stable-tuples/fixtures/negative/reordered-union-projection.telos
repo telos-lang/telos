@@ -1,5 +1,0 @@
-// Expected phase: semantic rejection.
-// Expected reason: #name has different labeled coordinates (spec 07/25).
-type Reordered = (name: String, ready: Bool) | (ready: Bool, name: String)
-/// @expect.diagnostic "type.tuple.invalid_projection"
-fn invalid(_ value: Reordered) -> String = value.name

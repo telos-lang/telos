@@ -1,7 +1,7 @@
 # Artifact admission — reuse authenticated borrowed transport slices
 
 Date: 2026-12-08  
-Subplan/task: [ACQ-021](../../plans/archon-check-performance-qualification/tickets/ACQ-021-reuse-authenticated-package-transport.md), T0050  
+Subplan/task: [ACQ-021](../../tasks/closed/opt.compile.archon.reuse-authenticated-package-transport.md), T0050<br>
 Status: STRUCTURAL_VERIFIED — focused Ecom matrix and seven focused tests passed; no measured speedup.  
 Source: feat/const-data, HEAD `89fa9338f45d5be29527602568db8453853e3abb` plus dirty source. Attribution-only debug SHA-256 `8963c6a31359dd66fbb0ca47962a766439ff5fba45f1eb3afec4e8ebfea4a54f`; candidate `524240a4cfbc9815b77f7bc1ce708771cceb28a0c816f757e36e498034b611af`; same Universe SHA-256 `1821b335e90bcb324c4ec0bc1e107fd4fe3dd205fd7539987f1b0359467bd6a8`.
 
@@ -11,7 +11,7 @@ ACQ-020 measured four Ecom exact-hit admissions with eight successful compiler-w
 
 ## Verification and measurements
 
-[Raw evidence](../../plans/archon-check-performance-qualification/evidence/acq-020-attribution-20261208-071824/), `ecom` and `ecom-transport-reuse` matrices, attribution JSON, provenance and source diffs. Candidate debug build passed in 16.53 s. Both matrices 4/4 passed, strict new attribution analyzer 4/4, graph and body analyzers 2/2 each on applicable provider-executing reports. Body recomputations 1181/0/689/0; exact historical restore 1; unchanged/reversion zero root captures. Eight successful same-transaction transport reuses in D0-check, corresponding to eight fewer full container parses in source. Single samples, not observer-off release or statistically qualified A/B. Candidate cold build overlapped a duplicate run that was stopped; exclude cold sample from timing qualification.
+[Raw evidence](../planning/optimization/compiler/archon/evidence/acq-020-attribution-20261208-071824/), `ecom` and `ecom-transport-reuse` matrices, attribution JSON, provenance and source diffs. Candidate debug build passed in 16.53 s. Both matrices 4/4 passed, strict new attribution analyzer 4/4, graph and body analyzers 2/2 each on applicable provider-executing reports. Body recomputations 1181/0/689/0; exact historical restore 1; unchanged/reversion zero root captures. Eight successful same-transaction transport reuses in D0-check, corresponding to eight fewer full container parses in source. Single samples, not observer-off release or statistically qualified A/B. Candidate cold build overlapped a duplicate run that was stopped; exclude cold sample from timing qualification.
 
 | Scenario | Prior wall ms | Candidate wall ms | Prior set ms | Candidate set ms | Second parses eliminated |
 |---|---:|---:|---:|---:|---:|
@@ -28,4 +28,4 @@ Broader hostile/resource/producer and source-free qualification pending; tests e
 
 ## Focused regression update
 
-Seven actual focused tests passed. The initial incorrect unit filter matched zero; corrected filter passed 3/3. Integration build initially failed due to stale tracked test module path, fixed to existing source filename. Four integration cases passed including new borrowed-slice mutation/limit/source-removal/retry test. Detailed test logs and next importer discriminator: [analysis](../../plans/archon-check-performance-qualification/analysis/artifact-admission-import-attribution.md). Feature-off build deferred at 3.7 GiB free; baseline binaries and Universe preserved.
+Seven actual focused tests passed. The initial incorrect unit filter matched zero; corrected filter passed 3/3. Integration build initially failed due to stale tracked test module path, fixed to existing source filename. Four integration cases passed including new borrowed-slice mutation/limit/source-removal/retry test. Detailed test logs and next importer discriminator: [analysis](../../plans/optimization/compiler/archon/analysis/artifact-admission-import-attribution.md). Feature-off build deferred at 3.7 GiB free; baseline binaries and Universe preserved.

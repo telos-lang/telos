@@ -2,9 +2,9 @@
 
 Date: 2026-12-08 (retrospective standalone record, recorded 2026-12-08)
 Status: STRUCTURAL_VERIFIED — focused; isolated timing benefit unproven
-Subplan/task: [ACQ-010](../../plans/archon-check-performance-qualification/tickets/ACQ-010-index-wrapper-body-provenance.md) · [opt.artifact.io-and-validation-reuse](../../tasks/open/opt.artifact.io-and-validation-reuse.md)
+Subplan/task: [ACQ-010](../../tasks/closed/opt.compile.archon.index-wrapper-body-provenance.md) · [opt.artifact.io-and-validation-reuse](../../tasks/open/opt.artifact.io-and-validation-reuse.md)
 Source: Debug 2f220fa4b978ce13e1b6fc4bc1a17bbccaa3949a56f8bd925807741e30844fd9 → a7bb7b4bb3c41542faf96e5d3105632c01909bbcad8e70d04d407d57b9424437. Universe SHA-256: `1821b335e90bcb324c4ec0bc1e107fd4fe3dd205fd7539987f1b0359467bd6a8`.
-Analysis: [post-acq004-native-context-reuse-wrapper-index.md](../../plans/archon-check-performance-qualification/analysis/post-acq004-native-context-reuse-wrapper-index.md)
+Analysis: [post-acq004-native-context-reuse-wrapper-index.md](../../plans/optimization/compiler/archon/analysis/post-acq004-native-context-reuse-wrapper-index.md)
 
 ## Problem and baseline
 
@@ -25,7 +25,7 @@ wrapper_body_evidence_binds_installed_bytes_getter_and_rejects_mutations passed,
 
 Cold regressed; warm modest improvement, no demonstrated isolated wall-time win. The ~1 s bootstrap was removed later by ACQ-011, not by this index.
 
-Raw evidence: [2026-12-08-context-executable-authority-debug](../../plans/archon-check-performance-qualification/evidence/2026-12-08-context-executable-authority-debug/) · [2026-12-08-native-context-wrapper-index-debug](../../plans/archon-check-performance-qualification/evidence/2026-12-08-native-context-wrapper-index-debug/). Detailed timing is diagnostic; no additive sum of overlapping parent/child spans. Unless explicitly identified as repeated release evidence, samples are fresh-process, isolated-state debug observations, with combined dirty-source changes and no dispersion estimate. Reproduction commands and provenance are retained in linked evidence and the [measurement protocol](../../plans/archon-check-performance-qualification/MEASUREMENT-PROTOCOL.md).
+Raw evidence: [2026-12-08-context-executable-authority-debug](../planning/optimization/compiler/archon/evidence/2026-12-08-context-executable-authority-debug/) · [2026-12-08-native-context-wrapper-index-debug](../planning/optimization/compiler/archon/evidence/2026-12-08-native-context-wrapper-index-debug/). Detailed timing is diagnostic; no additive sum of overlapping parent/child spans. Unless explicitly identified as repeated release evidence, samples are fresh-process, isolated-state debug observations, with combined dirty-source changes and no dispersion estimate. Reproduction commands and provenance are retained in linked evidence and the [measurement protocol](../../plans/optimization/compiler/archon/MEASUREMENT-PROTOCOL.md).
 
 ## Remaining risks and follow-up
 

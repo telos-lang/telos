@@ -1,11 +1,11 @@
 # Workflow tasks
 
-Each optimization ticket lives directly in `planned/`, `open/`, or `closed/`. Names use `opt.<subspace>.<slug>.md`. A unique code lives in each ticket's YAML frontmatter; filenames omit it.
+Keep one Markdown file per ticket directly in its lifecycle directory. Use a semantic name such as `opt.compile.archon.exact-noop-root-check.md` or `lang.variadic-generic-constructor-correctness.md`. Preserve the unique `ticket_code: TNNNN` in YAML frontmatter across moves. The optional `legacy_id` connects older measurements to the ticket.
 
-| Lifecycle | Tickets | Meaning |
+| State | Tickets | Admission rule |
 |---|---:|---|
-| [Planned](planned/) | 27 | Deferred or not yet authorized to start. |
-| [Open](open/) | 72 | Work or acceptance evidence remains. Partly implemented tickets stay open until their stated completion criteria are met. |
-| [Closed](closed/) | 44 | Ticket completion criteria are met and recorded as closed. |
+| [Planned](planned/) | 32 | Deferred or gated by a prerequisite |
+| [Open](open/) | 81 | Implementation, a decision or required verification remains |
+| [Closed](closed/) | 75 | The recorded scope has evidence of completion |
 
-The structured task system at `docs/tasks/` keeps its own lifecycle and tooling.
+See [active plans](../plans/README.md), [remaining Archon work](../plans/optimization/compiler/archon/tickets/README.md) and [completed Archon slices](../logs/planning/optimization/compiler/archon/closed.md). A scoped measurement can close its own ticket while the parent remains open. Update counts, registers and links on each move. The separate [structured task system](../../tasks/) retains its own identifiers and tooling.

@@ -1,5 +1,0 @@
-// Expected phase: semantic rejection.
-// Expected reason: closed empty labeled lane cannot supply a required fixed label (spec 02).
-fn accepts(_ value: (Int, name: Symbol, **: Bool)) -> Unit {}
-/// @expect.diagnostic "type.call.argument_mismatch"
-accepts((1,))

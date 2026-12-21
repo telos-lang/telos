@@ -1,7 +1,7 @@
 # Semantic checker — scoped native dispatch reuse
 
 Date: 2026-12-12
-Subplan: [Ticket 03](../../plans/compiler-optimization-next/03-share-native-dispatch-in-impl-and-trait-passes.md)
+Subplan: [Ticket 03](../../plans/optimization/compiler/incremental/03-share-native-dispatch-in-impl-and-trait-passes.md)
 Status: MEASURED_VERIFIED (focused slice only; broader qualification remains open)
 Source: separate `perf/compiler-optimization` worktree, HEAD `2419e4ca65bba68a88b657090739bd1ab9ddcf40` plus uncommitted implementation; not a claim that code is merged into `feat/const-data`.
 Evidence: [README.md](results/debug-2026-12-12/README.md), [opt03-scale.log](results/debug-2026-12-12/opt03-scale.log), [opt03-session-fresh.log](results/debug-2026-12-12/opt03-session-fresh.log), [opt03-session-indexed.log](results/debug-2026-12-12/opt03-session-indexed.log), [opt03-session-build.log](results/debug-2026-12-12/opt03-session-build.log), [opt03-recheck.log](results/debug-2026-12-12/opt03-recheck.log).

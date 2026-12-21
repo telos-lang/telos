@@ -5,7 +5,7 @@ ticket_code: T0105
 # opt.artifact.shared-dependency-artifact-bytes — Share immutable dependency artifact backing
 
 Priority: **P1 package / low risk**  
-State: **CLOSED / FOCUSED_TESTED — [rank 7 evidence](../../../plans/optimization/evidence/post-weave/rank-07-opt.artifact.shared-dependency-artifact-bytes.md)**\
+State: **CLOSED / FOCUSED_TESTED — [rank 7 evidence](../../logs/planning/optimization/program/evidence/post-weave/rank-07-opt.artifact.shared-dependency-artifact-bytes.md)**\
 Dependencies: 001; coordinate 014/015  
 Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
 
@@ -14,7 +14,7 @@ Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior so
 - [opt.artifact.borrowed-artifact-admission-receipt](opt.artifact.borrowed-artifact-admission-receipt.md)
 - [opt.artifact.io-and-validation-reuse](../open/opt.artifact.io-and-validation-reuse.md)
 
-[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../plans/optimization/compiler/coordination/README.md) · [Verification](../../plans/optimization/compiler/coordination/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -34,7 +34,7 @@ Use Arc<[u8]> per artifact or immutable shared DependencyArtifactSet, keep exact
 
 Large dependency fixture, clone shares allocation pointer or counters prove zero byte-volume copies after read; same dependency digests, capabilities and cold/warm artifact bytes; malformed artifact still rejected.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../plans/optimization/compiler/coordination/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Concrete ownership migration
 

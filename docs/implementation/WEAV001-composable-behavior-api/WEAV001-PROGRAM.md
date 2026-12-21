@@ -14,7 +14,7 @@ verification: UNVERIFIED
 Evolve Weave into an idiomatic Telos library for typed behavioral composition,
 preserving explicit surface authority and the existing low-level interception
 capabilities. The accepted design and detailed task inventory live in the
-[composable API planning workspace](../../plans/weave-composable-api/README.md).
+[composable API planning workspace](../../workflow/plans/packages/weave/README.md).
 
 ## Scope
 

@@ -2,9 +2,9 @@
 
 Date: 2026-12-08 (retrospective standalone record, recorded 2026-12-08)
 Status: MEASURED_VERIFIED — focused debug; release qualification open
-Subplan/task: [ACQ-018](../../plans/archon-check-performance-qualification/tickets/ACQ-018-indexed-forwarded-conformance-caller-authority.md) · [opt.artifact.io-and-validation-reuse](../../tasks/open/opt.artifact.io-and-validation-reuse.md)
+Subplan/task: [ACQ-018](../../tasks/closed/opt.compile.archon.indexed-forwarded-conformance-caller-authority.md) · [opt.artifact.io-and-validation-reuse](../../tasks/open/opt.artifact.io-and-validation-reuse.md)
 Source: Debug d554ffc3b5517266bf18ca6a927955bada82b9d3bf8f9e08c52ab29f4e36836e → b5bc10a306878e3e66169a897301bd64a74f42e1bc2f7b1615bd40e3569a1f6c. Universe SHA-256: `1821b335e90bcb324c4ec0bc1e107fd4fe3dd205fd7539987f1b0359467bd6a8`.
-Analysis: [executable-provenance-indexes.md](../../plans/archon-check-performance-qualification/analysis/executable-provenance-indexes.md)
+Analysis: [executable-provenance-indexes.md](../../plans/optimization/compiler/archon/analysis/executable-provenance-indexes.md)
 
 ## Problem and baseline
 
@@ -27,7 +27,7 @@ forwarding_caller_index_preserves_exact_identity_and_cardinality passed (typed a
 
 9.93x warm, single samples; combined with ACQ-019.
 
-Raw evidence: [intrinsic-registry-20261208-063924](../../plans/archon-check-performance-qualification/evidence/intrinsic-registry-20261208-063924/) · [storage-admission-20261208-065034](../../plans/archon-check-performance-qualification/evidence/storage-admission-20261208-065034/). Detailed timing is diagnostic; no additive sum of overlapping parent/child spans. Unless explicitly identified as repeated release evidence, samples are fresh-process, isolated-state debug observations, with combined dirty-source changes and no dispersion estimate. Reproduction commands and provenance are retained in linked evidence and the [measurement protocol](../../plans/archon-check-performance-qualification/MEASUREMENT-PROTOCOL.md).
+Raw evidence: [intrinsic-registry-20261208-063924](../planning/optimization/compiler/archon/evidence/intrinsic-registry-20261208-063924/) · [storage-admission-20261208-065034](../planning/optimization/compiler/archon/evidence/storage-admission-20261208-065034/). Detailed timing is diagnostic; no additive sum of overlapping parent/child spans. Unless explicitly identified as repeated release evidence, samples are fresh-process, isolated-state debug observations, with combined dirty-source changes and no dispersion estimate. Reproduction commands and provenance are retained in linked evidence and the [measurement protocol](../../plans/optimization/compiler/archon/MEASUREMENT-PROTOCOL.md).
 
 ## Remaining risks and follow-up
 

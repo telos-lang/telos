@@ -4,7 +4,7 @@ Date: 2026-12-08
 Status: MEASURED_VERIFIED (targeted debug evidence, release qualification open)
 Task: [opt.artifact.io-and-validation-reuse](../../tasks/open/opt.artifact.io-and-validation-reuse.md); semantic scope: [native signature context reuse](2026-12-08-semantic-reuse-native-signature-context.md).
 Source: `feat/const-data`, `89fa9338f45d5be29527602568db8453853e3abb` plus recorded local diff.
-[Full report](../../plans/archon-check-performance-qualification/analysis/post-acq004-wrapper-bootstrap-provenance-availability.md) · [Candidate evidence](../../plans/archon-check-performance-qualification/evidence/2026-12-08-wrapper-bootstrap-provenance-availability-debug/) · [Preceding debug evidence](../../plans/archon-check-performance-qualification/evidence/2026-12-08-native-context-wrapper-index-debug/).
+[Full report](../../plans/optimization/compiler/archon/analysis/post-acq004-wrapper-bootstrap-provenance-availability.md) · [Candidate evidence](../planning/optimization/compiler/archon/evidence/2026-12-08-wrapper-bootstrap-provenance-availability-debug/) · [Preceding debug evidence](../planning/optimization/compiler/archon/evidence/2026-12-08-native-context-wrapper-index-debug/).
 
 ## Changes
 

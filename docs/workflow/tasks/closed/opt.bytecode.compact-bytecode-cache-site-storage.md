@@ -4,7 +4,7 @@ ticket_code: T0060
 
 # opt.bytecode.compact-bytecode-cache-site-storage — Store caches only for eligible bytecode sites
 
-Priority: P1–P2 | State: CLOSED / STRUCTURAL_VERIFIED — [achieved log](../../logs/opt/2026-12-06-runtime-prepared-invoke-sites.md), [rank 9](../../../plans/optimization/evidence/post-weave/rank-09-opt.call.predecoded-call-sites-slice-a.md), [rank 10](../../../plans/optimization/evidence/post-weave/rank-10-opt.call.predecoded-call-sites-slices-bcd.md) | Parent: [opt.bytecode.lowering-and-executable-footprint](../open/opt.bytecode.lowering-and-executable-footprint.md)
+Priority: P1–P2 | State: CLOSED / STRUCTURAL_VERIFIED — [achieved log](../../logs/opt/2026-12-06-runtime-prepared-invoke-sites.md), [rank 9](../../logs/planning/optimization/program/evidence/post-weave/rank-09-opt.call.predecoded-call-sites-slice-a.md), [rank 10](../../logs/planning/optimization/program/evidence/post-weave/rank-10-opt.call.predecoded-call-sites-slices-bcd.md) | Parent: [opt.bytecode.lowering-and-executable-footprint](../open/opt.bytecode.lowering-and-executable-footprint.md)
 
 Dependencies: opt.runtime.observability-and-performance-qualification for opcode density and memory measurement.
 
@@ -14,7 +14,7 @@ Every emitted opcode gets both an inline and a global cache slot even though mos
 
 `telos-core/src/chunk.rs`: `Chunk::caches`, `gcaches` and the instruction append path create two entries per instruction. `telos-core/src/vm/dispatch.rs` consumes eligible invocation/global slots.
 
-This ticket isolates a finding from the parent's CONFIRMED audit verdict. See the [live-tree verification matrix](../../../plans/optimization/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
+This ticket isolates a finding from the parent's CONFIRMED audit verdict. See the [live-tree verification matrix](../../plans/optimization/program/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
 
 ## Implementation direction
 

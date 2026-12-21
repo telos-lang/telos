@@ -1,4 +1,0 @@
-// Expected phase: source rejection before execution.
-// Expected reason: duplicate canonical Symbol #name (spec 01/02).
-/// @expect.diagnostic "type.tuple.duplicate_label"
-let invalid = (name: "A", name: "B")

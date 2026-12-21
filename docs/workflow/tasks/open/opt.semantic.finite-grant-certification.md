@@ -9,11 +9,11 @@ State: **OPEN — grant publication fix verified; full certification remains**\
 Dependencies: 001, 011; coordinate 008  
 Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
 
-2026-12-06 reconciliation: the [rank 1 evidence](../../../plans/optimization/evidence/post-weave/rank-01-opt.semantic.finite-grant-certification.md) verifies transactional grant publication and focused failure/idempotence cases. The ticket still requires full probe/final identity, cancellation/retry, and unchanged static-fuel certification; keep it open.
+2026-12-06 reconciliation: the [rank 1 evidence](../../logs/planning/optimization/program/evidence/post-weave/rank-01-opt.semantic.finite-grant-certification.md) verifies transactional grant publication and focused failure/idempotence cases. The ticket still requires full probe/final identity, cancellation/retry, and unchanged static-fuel certification; keep it open.
 
 ## Existing ownership / references
 
-[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
+[Program](../../plans/optimization/compiler/coordination/README.md) · [Verification](../../plans/optimization/compiler/coordination/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
 ## Defect and significance
 
@@ -33,7 +33,7 @@ Verify grant identity across probes, nested iteration paths, callable identity a
 
 Repeated/nested probe grant once, distinct extent/path separate or rejected, overflow and failed grant leaves no false success, cancel/retry semantics explicit, static fuel replay unchanged. Close opt.semantic.finite-grant-certification only with full criteria.
 
-All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../../plans/semantic-compilation-next-wave/STATUS.md). Do not mark measured closure without matched release evidence.
+All changes preserve normative language semantics, exact evidence and resource terminal states, deterministic cold/warm results, cancellation and atomic publication. Record tests, counters, raw evidence, commit and any unresolved limits in [STATUS](../../plans/optimization/compiler/coordination/STATUS.md). Do not mark measured closure without matched release evidence.
 
 ## Confirmed failure ordering and repair
 

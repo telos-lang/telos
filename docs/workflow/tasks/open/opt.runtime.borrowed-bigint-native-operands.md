@@ -14,7 +14,7 @@ Numeric primitives copy heap integer limbs even for operations that only read th
 
 `telos-core/src/primitive/int.rs`: `expect_int_big` and `try_int_big`; `telos-core/src/primitive/number.rs`: `extract_int`. Small integers and heap operands become owned `BigInt` values.
 
-This ticket isolates a finding from the parent's PARTIALLY CONFIRMED audit verdict. See the [live-tree verification matrix](../../../plans/optimization/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
+This ticket isolates a finding from the parent's PARTIALLY CONFIRMED audit verdict. See the [live-tree verification matrix](../../plans/optimization/program/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
 
 ## Implementation direction
 

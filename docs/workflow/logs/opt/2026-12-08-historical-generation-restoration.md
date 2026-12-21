@@ -14,7 +14,7 @@ The shared typed validated builder now tries a direct historical key lookup befo
 Both five-stage Measure experiments passed all strict assertions (10 successful builds total). Retained history restoration: 4476.30 ms, 0 semantic updates, 0 recomputed bodies. With exact original manifest deliberately evicted: 12465.31 ms, 1 semantic update, 327 recomputed bodies. Same candidate, same source and Universe; 2.78× wall-time ratio. Every reverted and independent cold artifact has SHA-256 8189f6b8b88050c06d682c1f647a7b24b6c018be58f52180ada03a2f81e3af8c. The historical fast path does not mask the previously fixed serialization defect.
 
 Evidence: qualification plan evidence/historical-generation-reuse-20261208-062527/.
-Analysis: ../../plans/archon-check-performance-qualification/analysis/historical-generation-reuse.md.
+Analysis: ../../plans/optimization/compiler/archon/analysis/historical-generation-reuse.md.
 Candidate Archon digest recorded in candidate-digests.txt. Preserved release and Universe unchanged. No cleanup or commit.
 
-Plan-local retrospective implementation record: [ACQ-016](../../plans/archon-check-performance-qualification/tickets/ACQ-016-exact-historical-generation-restoration.md). Global task ownership and original qualification limits unchanged.
+Plan-local retrospective implementation record: [ACQ-016](../../tasks/closed/opt.compile.archon.exact-historical-generation-restoration.md). Global task ownership and original qualification limits unchanged.

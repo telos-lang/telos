@@ -1,7 +1,7 @@
 # Semantic wire validation — reuse validated declaration-shell ordering
 
 Date: 2026-12-12
-Subplan: [Ticket 14](../../plans/compiler-optimization-next/14-validate-semantic-wire-once.md)
+Subplan: [Ticket 14](../../plans/optimization/compiler/incremental/14-validate-semantic-wire-once.md)
 Status: MEASURED_VERIFIED (focused slice only; broader qualification remains open)
 Source: separate `perf/compiler-optimization` worktree, HEAD `2419e4ca65bba68a88b657090739bd1ab9ddcf40` plus uncommitted implementation; not a claim that code is merged into `feat/const-data`.
 Evidence: [ticket-14.md](results/debug-2026-12-12/ticket-14.md), [opt14-shell-scale.log](results/debug-2026-12-12/opt14-shell-scale.log), [opt14-attribution.log](results/debug-2026-12-12/opt14-attribution.log), [opt14-current-regression.log](results/debug-2026-12-12/opt14-current-regression.log).

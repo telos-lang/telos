@@ -57,10 +57,10 @@ opt.runtime.safepoint-polling-fast-path must also settle the common execution-co
 
 ## 3. Normative references
 
-- [../ARCHITECTURE.md](../../plans/runtime-intrinsics-fast-path/ARCHITECTURE.md)
-- [../BYTECODE-CONTRACT.md](../../plans/runtime-intrinsics-fast-path/BYTECODE-CONTRACT.md)
-- [../VERIFICATION.md](../../plans/runtime-intrinsics-fast-path/VERIFICATION.md)
-- [../RISKS.md](../../plans/runtime-intrinsics-fast-path/RISKS.md)
+- [../ARCHITECTURE.md](../../plans/optimization/runtime/intrinsics/ARCHITECTURE.md)
+- [../BYTECODE-CONTRACT.md](../../plans/optimization/runtime/intrinsics/BYTECODE-CONTRACT.md)
+- [../VERIFICATION.md](../../plans/optimization/runtime/intrinsics/VERIFICATION.md)
+- [../RISKS.md](../../plans/optimization/runtime/intrinsics/RISKS.md)
 
 ---
 

@@ -9,7 +9,7 @@ Correction: canonical order by relocated wire identity in callable analysis and 
 
 Candidate debug executable 240b65e893ac337accf08c2494187e655ee5a9fa92f6429f9ea3d5b991774188 built successfully. Strict five-stage Measure parity driver passed: cold, unchanged, reverted and independent cold artifact SHA-256 8189f6b8b88050c06d682c1f647a7b24b6c018be58f52180ada03a2f81e3af8c. Edited artifact differs as expected. All five outputs independently admitted. Preserved release and Universe unchanged. No new release benchmark.
 
-Analysis: ../../plans/archon-check-performance-qualification/analysis/measure-artifact-reversion-parity.md
+Analysis: ../../plans/optimization/compiler/archon/analysis/measure-artifact-reversion-parity.md
 Driver: scripts/measure_artifact_parity.py --check
 Raw baseline: qualification plan evidence/measure-artifact-parity-20261208-060831/.
 Raw candidate: qualification plan evidence/measure-artifact-parity-candidate-20261208-061633/.
@@ -27,4 +27,4 @@ All four focused candidate-debug invocations passed. Same executable and Univers
 
 Raw evidence: ecom-dependency-reversion-candidate-20261208-061804/. Single debug observations; not release timing certification.
 
-Plan-local retrospective implementation record: [ACQ-015](../../plans/archon-check-performance-qualification/tickets/ACQ-015-deterministic-artifact-reversion-parity.md). Global task ownership and original qualification limits unchanged.
+Plan-local retrospective implementation record: [ACQ-015](../../tasks/closed/opt.compile.archon.deterministic-artifact-reversion-parity.md). Global task ownership and original qualification limits unchanged.

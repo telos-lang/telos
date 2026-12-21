@@ -1,7 +1,7 @@
 # Package projection — reuse compiler section digests
 
 Date: 2026-12-12
-Subplan: [Ticket 13](../../plans/compiler-optimization-next/13-project-and-assemble-packages-once.md)
+Subplan: [Ticket 13](../../plans/optimization/compiler/incremental/13-project-and-assemble-packages-once.md)
 Status: MEASURED_VERIFIED (focused slice only; broader qualification remains open)
 Source: separate `perf/compiler-optimization` worktree, HEAD `2419e4ca65bba68a88b657090739bd1ab9ddcf40` plus uncommitted implementation; not a claim that code is merged into `feat/const-data`.
 Evidence: [ticket-13.md](results/debug-2026-12-12/ticket-13.md), [opt13-scale.log](results/debug-2026-12-12/opt13-scale.log), [opt13-probe-scale.log](results/debug-2026-12-12/opt13-probe-scale.log), [opt13-digest-probe.rs](results/debug-2026-12-12/opt13-digest-probe.rs), [opt13-parity-class.log](results/debug-2026-12-12/opt13-parity-class.log), [opt13-module-function-parity.log](results/debug-2026-12-12/opt13-module-function-parity.log), [opt13-build.log](results/debug-2026-12-12/opt13-build.log).

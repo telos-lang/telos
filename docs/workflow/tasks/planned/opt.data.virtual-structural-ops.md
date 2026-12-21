@@ -9,8 +9,8 @@ Rank: **23 of 26**
 Priority: **P2**  
 Estimated effort: **M–L**  
 Expected benefit: **Medium–high where structural observations force residual materialization**  
-Plan: [evaluate-data-opt](../../../plans/evaluate-data-opt/README.md)  
-Register: [ticket register](../../../plans/evaluate-data-opt/tickets/README.md)
+Plan: [evaluate-data-opt](../../plans/optimization/data/evaluation/README.md)<br>
+Register: [ticket register](../../plans/optimization/data/evaluation/tickets/README.md)
 
 ## Objective
 

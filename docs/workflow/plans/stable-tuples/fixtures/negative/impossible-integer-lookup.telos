@@ -1,5 +1,0 @@
-// Expected phase: semantic rejection.
-// Expected reason: raising static Int lookup is provably impossible (spec 25).
-let t = (1, "a")
-/// @expect.diagnostic "type.tuple.impossible_lookup"
-let invalid = t[2]

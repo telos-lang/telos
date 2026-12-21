@@ -14,7 +14,7 @@ Nominal owner routing now has an admitted-prefix authority, but runtime trait pr
 
 `telos-core/src/typing/runtime_conformance.rs`: `reduce_associated_projection_runtime` and `check_runtime_conformance_constraint` call `semantic_snapshots().next()`. `telos-core/src/typing/registry.rs` exposes the existing `ArtifactReceiverAuthority`.
 
-This ticket isolates a finding from the parent's PARTIALLY CONFIRMED audit verdict. See the [live-tree verification matrix](../../../plans/optimization/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
+This ticket isolates a finding from the parent's PARTIALLY CONFIRMED audit verdict. See the [live-tree verification matrix](../../plans/optimization/program/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
 
 ## Implementation direction
 

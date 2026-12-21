@@ -17,7 +17,7 @@ D0-check forwarded authority 290.903 -> 29.283 ms (9.93x); Universe provenance 6
 
 31 selected core cases passed across original and isolated-artifact runs; initial strict producer-state failure documented, real Universe unchanged. Four previously deferred registry unit tests passed. Broad/embedded/source-denied and release gates open.
 
-Analysis: ../../plans/archon-check-performance-qualification/analysis/executable-provenance-indexes.md.
+Analysis: ../../plans/optimization/compiler/archon/analysis/executable-provenance-indexes.md.
 Evidence: qualification plan evidence/storage-admission-20261208-065034/.
 
 ## Standalone result records (retrospective)

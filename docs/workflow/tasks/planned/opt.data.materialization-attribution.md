@@ -9,8 +9,8 @@ Rank: **3 of 26**
 Priority: **P0**  
 Estimated effort: **S–M**  
 Expected benefit: **Enabler / very high leverage**  
-Plan: [evaluate-data-opt](../../../plans/evaluate-data-opt/README.md)  
-Register: [ticket register](../../../plans/evaluate-data-opt/tickets/README.md)
+Plan: [evaluate-data-opt](../../plans/optimization/data/evaluation/README.md)<br>
+Register: [ticket register](../../plans/optimization/data/evaluation/tickets/README.md)
 
 ## Executive target
 
@@ -347,7 +347,7 @@ Include at least one product that stays virtual and allocates zero objects. The 
 2. compile-time product-plan report;
 3. materialization-site report;
 4. runtime correlation counters;
-5. Ecom attribution evidence under `docs/plans/evaluate-data-opt/analysis/` or `evidence/`;
+5. Ecom attribution evidence under `docs/workflow/plans/optimization/data/evaluation/analysis/` or `evidence/`;
 6. explicit recommendation for the proof/call/virtualization wave and the residual representation/ABI queue.
 
 ## Non-goals

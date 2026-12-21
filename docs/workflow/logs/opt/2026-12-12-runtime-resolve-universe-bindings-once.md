@@ -1,7 +1,7 @@
 # Runtime materialization — resolve Universe bindings once
 
 Date: 2026-12-12
-Subplan: [Ticket 24](../../plans/compiler-optimization-next/24-resolve-universe-bindings-once.md)
+Subplan: [Ticket 24](../../plans/optimization/compiler/incremental/24-resolve-universe-bindings-once.md)
 Status: MEASURED_VERIFIED (identity/GC and source-free runtime qualification; independent production timing open)
 Source: separate `perf/compiler-optimization` worktree at HEAD `2419e4ca65bba68a88b657090739bd1ab9ddcf40` plus uncommitted implementation; not merged into `feat/const-data`.
 Evidence: [implementation report](results/debug-2026-12-12/tickets-22-28.md), [runtime identity](results/debug-2026-12-12/qualification/runtime-identity.log), [source-free regressions](results/debug-2026-12-12/opt22-24-source-free-runtime.log), [blocked canonical fixture](results/debug-2026-12-12/opt24-runtime.log).

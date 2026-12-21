@@ -9,7 +9,7 @@ State: **OPEN — small-arity ConstructData and inline ProductStorage slices lan
 Primary workload: pricing; fiscal is the control.  
 Depends on: opt.runtime.ecom-attribution; coordinate completed LANG005 optimizer and opt.heap.guest-allocation-and-collection/MEMM001.
 
-Implemented slices: [rank 17](../../../plans/optimization/evidence/post-weave/rank-17-opt.heap.ecom-allocation-gc-pressure-construct-data.md) records the small-arity stack-buffer path; [rank 19](../../../plans/optimization/evidence/post-weave/rank-19-RIF-phaseG-ProductStorage.md) records inline `ProductStorage` words and Ecom measurements.
+Implemented slices: [rank 17](../../logs/planning/optimization/program/evidence/post-weave/rank-17-opt.heap.ecom-allocation-gc-pressure-construct-data.md) records the small-arity stack-buffer path; [rank 19](../../logs/planning/optimization/program/evidence/post-weave/rank-19-RIF-phaseG-ProductStorage.md) records inline `ProductStorage` words and Ecom measurements.
 
 ## Problem
 

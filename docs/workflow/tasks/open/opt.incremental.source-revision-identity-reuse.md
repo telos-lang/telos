@@ -22,7 +22,7 @@ Reuse the existing source revision fingerprint within one graph capture and exac
 - Report source revision misses, hits, verification reads, files and bytes; split lazy node capture from actual canonical ordering.
 - Match preserved debug binary and Universe; use isolated-state Ecom before/after. Certify release performance only with a separately built release candidate and controlled observer-off repeats.
 
-Evidence: ../../plans/archon-check-performance-qualification/analysis/ecom-check-critical-path.md (relative to workflow root; see qualification plan).
+Evidence: ../../plans/optimization/compiler/archon/analysis/ecom-check-critical-path.md (relative to workflow root; see qualification plan).
 
 
 ## 2026-12-08 focused implementation result
@@ -31,6 +31,6 @@ Graph capture 24,211.12 -> 127.46 ms debug; cold command 58,386.03 -> 34,559.13 
 
 ## 2026-12-08 — plan-local ACQ implementation record reconciliation
 
-- [ACQ-014 — Reuse exact source-revision fingerprints during incremental graph capture](../../plans/archon-check-performance-qualification/tickets/ACQ-014-capture-local-source-revision-identity.md) · [result](../../logs/opt/2026-12-08-incremental-graph-source-revision-reuse.md) — MEASURED_VERIFIED — focused debug; release qualification open.
+- [ACQ-014 — Reuse exact source-revision fingerprints during incremental graph capture](../closed/opt.compile.archon.capture-local-source-revision-identity.md) · [result](../../logs/opt/2026-12-08-incremental-graph-source-revision-reuse.md) — MEASURED_VERIFIED — focused debug; release qualification open.
 
 Existing lifecycle and acceptance gates remain unchanged; these are retrospective scoped records, not new global tasks.

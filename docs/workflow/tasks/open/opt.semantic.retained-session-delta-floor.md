@@ -15,7 +15,7 @@ Review baseline: `2c6cce5e0994daae51f56980eff5a280ebaa32bf` (2026-12-05).
 - [opt.semantic.semantic-db-transaction-delta-journal](opt.semantic.semantic-db-transaction-delta-journal.md)
 - [opt.compile.incremental-query-locality](opt.compile.incremental-query-locality.md)
 
-[Program](../../../plans/semantic-compilation-next-wave/README.md) · [Verification](../../../plans/semantic-compilation-next-wave/verification/README.md).
+[Program](../../plans/optimization/compiler/coordination/README.md) · [Verification](../../plans/optimization/compiler/coordination/verification/README.md).
 
 ## Defect and context
 

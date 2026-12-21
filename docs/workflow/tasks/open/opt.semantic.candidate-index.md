@@ -10,7 +10,7 @@ Priority: **P0**
 Estimated effort: **L**  
 Expected benefit: **Very high structural confidence; enables persistence**  
 Audit baseline: `5e18f8cfc8a3ea3f9d4ba3bcaad6e9fa622e8eff` (`feat/const-data`, 2026-12-07)  
-Plan: [semantic-execution-optimization](../../plans/semantic-execution-optimization/README.md)  
+Plan: [semantic-execution-optimization](../../plans/optimization/semantic/execution/README.md)<br>
 Dependencies / activation: opt.compile.qualification-baseline; cold lookup slices independent of CFG; authority slice coordinates opt.semantic.open-world-candidate-buckets and opt.compile.pre-provider-query-gates.
 
 ## Existing ownership
@@ -124,4 +124,4 @@ Measure exact and target-only lookups independently at fixed applicable candidat
 - [ ] Cold/warm dependency parity on empty bucket, matching blanket addition, guard edit, import/visibility change, removal and shadowed candidate emergence.
 - [ ] opt.semantic.open-world-candidate-buckets remains canonical persistence authority; do not mark family portable until complete positive/negative observations pass.
 
-Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../plans/semantic-execution-optimization/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.
+Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../plans/optimization/semantic/execution/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.

@@ -9,7 +9,7 @@ State: **OPEN / PARTIAL — baseline and counters captured; callable attribution
 Primary workloads: all Ecom runtime benchmarks.  
 Canonical owners: opt.runtime.observability-and-performance-qualification, PERF003.C1 performance instrumentation, existing `opcode-histogram`.
 
-2026-12-06 reconciliation: [rank 0](../../../plans/optimization/evidence/post-weave/rank-00-opt.compile.qualification-baseline-opt.runtime.ecom-attribution.md) provides release baselines and broad runtime counters, but its three Ecom records report `bound=0` and the other callable representation counts are also zero. The acceptance question identifying Ecom's `apply` representation therefore remains unanswered; keep opt.runtime.ecom-attribution open.
+2026-12-06 reconciliation: [rank 0](../../logs/planning/optimization/program/evidence/post-weave/rank-00-opt.compile.qualification-baseline-opt.runtime.ecom-attribution.md) provides release baselines and broad runtime counters, but its three Ecom records report `bound=0` and the other callable representation counts are also zero. The acceptance question identifying Ecom's `apply` representation therefore remains unanswered; keep opt.runtime.ecom-attribution open.
 
 ## Problem
 

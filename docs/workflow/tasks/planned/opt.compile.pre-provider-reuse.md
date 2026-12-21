@@ -10,7 +10,7 @@ Priority: **P0**
 Estimated effort: **XL**  
 Expected benefit: **Very high for independent-process edits; not a cold speed claim**  
 Audit baseline: `5e18f8cfc8a3ea3f9d4ba3bcaad6e9fa622e8eff` (`feat/const-data`, 2026-12-07)  
-Plan: [semantic-execution-optimization](../../plans/semantic-execution-optimization/README.md)  
+Plan: [semantic-execution-optimization](../../plans/optimization/semantic/execution/README.md)<br>
 Dependencies / activation: opt.compile.qualification-baseline; opt.compile.pre-provider-query-gates–006 in canonical order; opt.semantic.candidate-index authority before open-world reuse.
 
 ## Existing ownership
@@ -120,4 +120,4 @@ opt.compile.pre-provider-query-gates/003 may progress without open-world authori
 - [ ] Per-family cost model demonstrates validation+decode+relocation+materialization cheaper than recomputation; report rejected/evidence-only and all prior nodes.
 - [ ] No duplicate cache format or persistence authority; reconcile canonical ARTF003 STATUS and SCN tickets after evidence.
 
-Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../plans/semantic-execution-optimization/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.
+Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../plans/optimization/semantic/execution/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.

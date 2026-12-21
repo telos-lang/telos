@@ -11,7 +11,7 @@ Primary source: `telos-semantic/src/types/store.rs::intern_type_parameter`
 
 ## Current source reconciliation — 2026-12-06
 
-Rank 2 implemented the shared semantic projection, frozen sorted prefix index and persistent local overlay; `intern_type_parameter` no longer scans the full parameter arena. The focused store suite passed 14/14 tests, including historical re-selection and value-classifier identity. See [Rank 2 evidence](../../../plans/optimization/evidence/post-weave/rank-02-opt.semantic.historical-binder-index.md) and [opt.semantic.historical-binder-index](opt.semantic.historical-binder-index.md). The sections below preserve the pre-implementation defect analysis.
+Rank 2 implemented the shared semantic projection, frozen sorted prefix index and persistent local overlay; `intern_type_parameter` no longer scans the full parameter arena. The focused store suite passed 14/14 tests, including historical re-selection and value-classifier identity. See [Rank 2 evidence](../../logs/planning/optimization/program/evidence/post-weave/rank-02-opt.semantic.historical-binder-index.md) and [opt.semantic.historical-binder-index](opt.semantic.historical-binder-index.md). The sections below preserve the pre-implementation defect analysis.
 
 ## Verified source behavior
 

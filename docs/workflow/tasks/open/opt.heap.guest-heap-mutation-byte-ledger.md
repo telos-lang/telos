@@ -14,7 +14,7 @@ Retained-byte estimates can lag capacity-changing mutation, so allocation-limite
 
 `telos-core/src/heap/mod.rs` updates `live_estimated_bytes` on insertion, collection and refresh. `telos-core/src/vm/api.rs` uses periodic full refresh during limited execution.
 
-This ticket isolates a finding from the parent's CONFIRMED audit verdict. See the [live-tree verification matrix](../../../plans/optimization/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
+This ticket isolates a finding from the parent's CONFIRMED audit verdict. See the [live-tree verification matrix](../../plans/optimization/program/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
 
 ## Implementation direction
 
