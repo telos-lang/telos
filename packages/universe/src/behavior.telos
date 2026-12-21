@@ -89,5 +89,5 @@ export primitive abstract base class Behavior is Object {
   /// @param cls — Target attribute class.
   /// @returns List of matching attached attributes.
   attributesOfType(_ cls: Behavior) -> List<Any>
-    = rawAttributes.filter(|a| cls.hasInstance(a))
+    = rawAttributes.iter.filter(|a| cls.hasInstance(a)).toList
 }

@@ -1,10 +1,12 @@
 //! Bidirectional body checking and overload dispatch (`S6`).
 
 from telos_parser import (
+  CallArgument,
   Expr,
   ExprId,
   Item,
   ItemId,
+  Pattern,
   SyntaxArena,
 )
 from ..identity import (
@@ -12,6 +14,7 @@ from ..identity import (
   DeclarationId,
   SemanticTypeId,
 )
+from ..types.type import SemanticType
 from ..types.relation import Relation
 from ..types.store import TypeStore
 from ..constraint.environment import ConstraintEnvironment
@@ -94,12 +97,72 @@ export class BodyChecker {
   lookupLocal(_ name: String) -> Option<SemanticTypeId> =
     _bindings.get(name)
 
+  joinTypes(_ left: SemanticTypeId, _ right: SemanticTypeId) -> SemanticTypeId {
+    if _store.same(left, right) then left else _store.union(left, right)
+  }
+
+  checkCallArgs(_ arguments: List<CallArgument>) -> List<SemanticTypeId> {
+    let argTypes = List<SemanticTypeId>()
+    let mut i = 0
+    while i < arguments.size {
+      let arg = arguments.at(i)
+      let valueId = match arg {
+        CallArgument::Positional(value) => value
+        CallArgument::Labeled(_, value) => value
+        CallArgument::Expansion(_, value) => value
+      }
+      argTypes.append(self.checkExpr(valueId, Option<SemanticTypeId>::None))
+      i = i + 1
+    }
+    argTypes
+  }
+
+  checkItem(_ itemId: ItemId) -> SemanticTypeId {
+    match _arena.item(itemId) {
+      Item::Expression(inner) =>
+        self.checkExpr(inner, Option<SemanticTypeId>::None)
+      Item::Binding(_, _, patternId, _, initializer) => {
+        let initTy = if initializer.isSome {
+          self.checkExpr(initializer.unwrap, Option<SemanticTypeId>::None)
+        } else {
+          _store.any
+        }
+        match _arena.pattern(patternId) {
+          Pattern::Name(tok) => {
+            self.bindLocal(tok.raw.toString, initTy)
+          }
+          _ => {}
+        }
+        _store.tuple([])
+      }
+      Item::Return(value) => {
+        if value.isSome {
+          let _ = self.checkExpr(value.unwrap, Option<SemanticTypeId>::None)
+        }
+        _store.never
+      }
+      Item::Break | Item::Continue => _store.never
+      _ => _store.tuple([])
+    }
+  }
+
   checkExpr(
     _ exprId: ExprId,
     _ expected: Option<SemanticTypeId>,
   ) -> SemanticTypeId {
     let expr = _arena.expr(exprId)
     let inferred = match expr {
+      Expr::Literal(_) => match expected {
+        Some(ty) => ty
+        None => _store.dynamic
+      }
+      Expr::Name(tok) => match self.lookupLocal(tok.raw.toString) {
+        Some(ty) => ty
+        None => match expected {
+          Some(ty) => ty
+          None => _store.dynamic
+        }
+      }
       Expr::Group(inner) => self.checkExpr(inner, expected)
       Expr::Tuple(elems) => {
         let elemTypes = List<SemanticTypeId>()
@@ -112,16 +175,69 @@ export class BodyChecker {
         }
         _store.tuple(elemTypes)
       }
+      Expr::ListLiteral(elems) => {
+        let mut i = 0
+        while i < elems.size {
+          let _ = self.checkExpr(elems.at(i), Option<SemanticTypeId>::None)
+          i = i + 1
+        }
+        match expected {
+          Some(ty) => ty
+          None => _store.dynamic
+        }
+      }
+      Expr::Unary(_, operand) => {
+        let _ = self.checkExpr(operand, Option<SemanticTypeId>::None)
+        match expected {
+          Some(ty) => ty
+          None => _store.dynamic
+        }
+      }
+      Expr::Binary(left, _, right) => {
+        let _ = self.checkExpr(left, Option<SemanticTypeId>::None)
+        let _ = self.checkExpr(right, Option<SemanticTypeId>::None)
+        match expected {
+          Some(ty) => ty
+          None => _store.dynamic
+        }
+      }
+      Expr::Assignment(target, _, value) => {
+        let targetTy = self.checkExpr(target, Option<SemanticTypeId>::None)
+        let _ = self.checkExpr(value, Some(targetTy))
+        _store.tuple([])
+      }
+      Expr::Call(callee, arguments) |
+      Expr::TrailingCall(callee, arguments) => {
+        let calleeTy = self.checkExpr(callee, Option<SemanticTypeId>::None)
+        let _ = self.checkCallArgs(arguments)
+        match _store.get(calleeTy) {
+          SemanticType::Callable(shape) => shape.resultType
+          _ => match expected {
+            Some(ty) => ty
+            None => _store.dynamic
+          }
+        }
+      }
+      Expr::Closure(parameters, body) => {
+        let paramTypes = List<SemanticTypeId>()
+        let mut i = 0
+        while i < parameters.size {
+          let param = parameters.at(i)
+          let paramTy = _store.dynamic
+          if param.binding.isSome {
+            self.bindLocal(param.binding.unwrap.raw.toString, paramTy)
+          }
+          paramTypes.append(paramTy)
+          i = i + 1
+        }
+        let bodyTy = self.checkExpr(body, Option<SemanticTypeId>::None)
+        _store.callable(paramTypes, bodyTy)
+      }
       Expr::Block(items) => {
-        let mut last = _store.any
+        let mut last = _store.tuple([])
         let mut i = 0
         while i < items.size {
-          match _arena.item(items.at(i)) {
-            Item::Expression(inner) => {
-              last = self.checkExpr(inner, Option<SemanticTypeId>::None)
-            }
-            _ => {}
-          }
+          last = self.checkItem(items.at(i))
           i = i + 1
         }
         last
@@ -131,10 +247,47 @@ export class BodyChecker {
         let thenTy = self.checkExpr(consequent, expected)
         if alternative.isSome {
           let elseTy = self.checkExpr(alternative.unwrap, expected)
-          if _store.same(thenTy, elseTy) then thenTy else _store.union(thenTy, elseTy)
+          self.joinTypes(thenTy, elseTy)
         } else {
           thenTy
         }
+      }
+      Expr::Match(subject, arms) => {
+        let _ = self.checkExpr(subject, Option<SemanticTypeId>::None)
+        if arms.size == 0 {
+          _store.never
+        } else {
+          let mut joined = self.checkExpr(arms.at(0).body, expected)
+          let mut i = 1
+          while i < arms.size {
+            let armTy = self.checkExpr(arms.at(i).body, expected)
+            joined = self.joinTypes(joined, armTy)
+            i = i + 1
+          }
+          joined
+        }
+      }
+      Expr::While(condition, body) => {
+        let _ = self.checkExpr(condition, Option<SemanticTypeId>::None)
+        let _ = self.checkExpr(body, Option<SemanticTypeId>::None)
+        _store.tuple([])
+      }
+      Expr::WhileLet(_, body) => {
+        let _ = self.checkExpr(body, Option<SemanticTypeId>::None)
+        _store.tuple([])
+      }
+      Expr::For(lanes, body) => {
+        let mut i = 0
+        while i < lanes.size {
+          let _ = self.checkExpr(lanes.at(i).iterable, Option<SemanticTypeId>::None)
+          i = i + 1
+        }
+        let _ = self.checkExpr(body, Option<SemanticTypeId>::None)
+        _store.tuple([])
+      }
+      Expr::Throw(value) => {
+        let _ = self.checkExpr(value, Option<SemanticTypeId>::None)
+        _store.never
       }
       _ => match expected {
         Some(ty) => ty

@@ -227,7 +227,7 @@ export class Future<T> {
   /// @returns Future tracking execution of the action.
 
   Self.async<U>(_ action: () -> U) -> Future<U> {
-    let result: Future<U> = Future()
+    let result: Future<U> = Future<U>()
     Future.runToTerminal(
       action,
       |value| { result.settleValue(value); () },
@@ -242,7 +242,7 @@ export class Future<T> {
   /// @param callback Function mapping `T` to `U`.
   /// @returns A new future resolving to the transformed value.
   map<U>(_ callback: (T) -> U) -> Future<U> {
-    let result: Future<U> = Future()
+    let result: Future<U> = Future<U>()
     subscribeReady(|| {
       match _outcome {
         Option::Some(out) => {
@@ -274,7 +274,7 @@ export class Future<T> {
   /// @param callback Function returning a new future from the fulfilled value.
   /// @returns A future tracking the chained computation.
   then<U>(_ callback: (T) -> Future<U>) -> Future<U> {
-    let result: Future<U> = Future()
+    let result: Future<U> = Future<U>()
     subscribeReady(|| {
       match _outcome {
         Option::Some(out) => {
@@ -309,7 +309,7 @@ export class Future<T> {
   /// @param callback Error recovery function returning `T`.
   /// @returns A future recovering to a valid value on error.
   catch(_ callback: (Error) -> T) -> Future<T> {
-    let result: Future<T> = Future()
+    let result: Future<T> = Future<T>()
     subscribeReady(|| {
       match _outcome {
         Option::Some(out) => {
@@ -340,7 +340,7 @@ export class Future<T> {
   /// @param callback Error recovery function returning `Future<T>`.
   /// @returns A future tracking the recovery operation.
   recoverWith(_ callback: (Error) -> Future<T>) -> Future<T> {
-    let result: Future<T> = Future()
+    let result: Future<T> = Future<T>()
     subscribeReady(|| {
       match _outcome {
         Option::Some(out) => {
@@ -389,9 +389,9 @@ export class Future<T> {
   Self.all<U>(_ inputs: List<Future<U>>) -> Future<List<U>> {
     let n = inputs.size
     if n == 0 {
-      return Future.value(List<U>())
+      return Future<List<U>>.value(List<U>())
     }
-    let result: Future<List<U>> = Future()
+    let result: Future<List<U>> = Future<List<U>>()
     let mut remaining = n
     let values = List<Option<U>>()
     let mut idx = 0
@@ -471,9 +471,9 @@ export class Future<T> {
   Self.allSettled<U>(_ inputs: List<Future<U>>) -> Future<List<Result<U, Error>>> {
     let n = inputs.size
     if n == 0 {
-      return Future.value(List<Result<U, Error>>())
+      return Future<List<Result<U, Error>>>.value(List<Result<U, Error>>())
     }
-    let result: Future<List<Result<U, Error>>> = Future()
+    let result: Future<List<Result<U, Error>>> = Future<List<Result<U, Error>>>()
     let mut remaining = n
     let outcomes = List<Option<Result<U, Error>>>()
     let mut idx = 0
@@ -525,7 +525,7 @@ export class Future<T> {
     if n == 0 {
       return Future.error(ArgumentError("Future.race: cannot race on an empty list"))
     }
-    let result: Future<U> = Future()
+    let result: Future<U> = Future<U>()
     let mut settled = false
     let subs = List<FutureSubscription>()
 
@@ -585,7 +585,7 @@ export class Future<T> {
     if isReady {
       return self
     }
-    let result: Future<T> = Future()
+    let result: Future<T> = Future<T>()
     let mut settled = false
     let mut sourceSub: Option<FutureSubscription> = Option<FutureSubscription>::None
     let mut timerSub: Option<FutureSubscription> = Option<FutureSubscription>::None

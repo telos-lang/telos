@@ -13,6 +13,11 @@ from ..symbol import (
 )
 from ..workspace_graph import WorkspaceIndex
 from ..types.store import TypeStore
+from ..types.substitution import (
+  TypeSubstitution,
+  TypeSubstitutionEntry,
+  substituteTypeComplete(_, _, _),
+)
 from ..signature.authority import SignatureAuthority
 from ..signature.member import MemberSignature
 from .implementation import (
@@ -170,11 +175,20 @@ fn validateRequirementMembers(
     }
   }
 
-  if traitDeclaration.typeParameters.size != 0 or
-    requirement.arguments.size != 0 {
-    return Analysis::Blocked(AnalysisBlock::Unsupported(
-      "generic trait member witness substitution",
+  if traitDeclaration.typeParameters.size != requirement.arguments.size {
+    return Analysis::Blocked(AnalysisBlock::MissingAuthority(
+      "trait type argument arity mismatch",
     ))
+  }
+
+  let hasGeneric = traitDeclaration.typeParameters.size != 0
+  let mut substitution = TypeSubstitution([])
+  if hasGeneric {
+    let entries = List<TypeSubstitutionEntry>()
+    for param in traitDeclaration.typeParameters, arg in requirement.arguments {
+      entries.append(TypeSubstitutionEntry(param.id, arg))
+    }
+    substitution = TypeSubstitution(entries)
   }
 
   let traitMembers = ownedMembers(
@@ -198,6 +212,21 @@ fn validateRequirementMembers(
           return Analysis::Invalid(diagnostics)
       }
 
+      let expectedCallable = if hasGeneric {
+        match substituteTypeComplete(
+          store,
+          requiredSignature.callable,
+          substitution,
+        ) {
+          Analysis::Ready(value) => value
+          Analysis::Blocked(reason) => return Analysis::Blocked(reason)
+          Analysis::Invalid(diagnostics) =>
+            return Analysis::Invalid(diagnostics)
+        }
+      } else {
+        requiredSignature.callable
+      }
+
       let exact = List<DeclarationId>()
       let mut sameNameCount = 0
       let mut blockedSameName = false
@@ -210,10 +239,9 @@ fn validateRequirementMembers(
 
           match signature(signatures, candidate.id) {
             Analysis::Ready(candidateSignature) => {
-              if exactCallable(
-                store,
-                requiredSignature,
-                candidateSignature,
+              if store.same(
+                expectedCallable,
+                candidateSignature.callable,
               ) {
                 exact.append(candidate.id)
               }

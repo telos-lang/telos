@@ -18,14 +18,8 @@ trait Profunctor<P: (Type, Type) -> Type> {
   Self.dimap<A, B, C, D>(_ value: P<A, B>, before: (C) -> A, after: (B) -> D) -> P<C, D>
 }
 
-data Arrow<A, B> private(_ transform: (A) -> B)
+data Arrow<A, B>(_ transform: (A) -> B)
 impl<A, B> Arrow<A, B> {
-  /// Creates an arrow from its transformation callback.
-  ///
-  /// @param transform Function applied by this arrow.
-  /// @returns An arrow wrapping `transform`.
-  Self.call(_ transform: (A) -> B) -> Arrow<A, B> = Arrow<A, B>(transform)
-
   /// Creates the identity arrow when the input and output types are equal.
   ///
   /// @returns An arrow that returns its input unchanged.

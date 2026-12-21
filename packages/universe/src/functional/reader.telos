@@ -3,15 +3,9 @@
 /// A deferred computation that reads an environment R and produces T.
 /// Composition preserves the environment. Each run invokes the computation
 /// anew; construction never invokes it and there is no memoization.
-data Reader<R, T> private(_ read: (R) -> T)
+data Reader<R, T>(_ read: (R) -> T)
 
 impl<R, T> Reader<R, T> {
-
-  /// Creates a reader from an environment-dependent computation.
-  ///
-  /// @param read Function run for each supplied environment.
-  /// @returns A reader wrapping `read`.
-  Self.call(_ read: (R) -> T) -> Reader<R, T> = Reader<R, T>(read)
 
   /// Produces a constant value for any environment.
   ///

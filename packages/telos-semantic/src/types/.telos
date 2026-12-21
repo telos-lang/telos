@@ -29,6 +29,7 @@ from .hierarchy import (
 from .relation import (
   AuthorityRequirement,
   EvaluationMode,
+  ExistentialConformanceEntry,
   RelationBlock,
   Relation,
   RelationBudget,
@@ -120,6 +121,7 @@ export (
   buildWorkspaceHierarchy(_, _, _),
   AuthorityRequirement,
   EvaluationMode,
+  ExistentialConformanceEntry,
   RelationBlock,
   Relation,
   RelationBudget,

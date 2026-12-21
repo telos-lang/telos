@@ -5,17 +5,9 @@ from .lens import Lens
 /// A deferred state transition whose produced value can fail.
 /// Failure retains the failing stage's successor state by default. Use
 /// transactional() explicitly to restore the initial state value on failure.
-data StateResult<S, T, E> private(_ transition: (S) -> StateStep<S, Result<T, E>>)
+data StateResult<S, T, E>(_ transition: (S) -> StateStep<S, Result<T, E>>)
 
 impl<S, T, E> StateResult<S, T, E> {
-  /// Creates a state-result computation from its transition callback.
-  ///
-  /// @param transition Function producing a state and a result.
-  /// @returns A deferred state-result computation.
-  Self.call(_ transition: (S) -> StateStep<S, Result<T, E>>) -> StateResult<S, T, E> {
-    StateResult<S, T, E>(transition)
-  }
-
   /// Produces a successful value without changing the state.
   ///
   /// @param value Success payload.

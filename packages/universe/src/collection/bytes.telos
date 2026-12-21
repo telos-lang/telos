@@ -451,6 +451,7 @@ class Path {
 /// Resource and in-memory byte-stream types.
 
 native base class Resource is Object {
+  mut _handle
   internal native attach(_ kind: String) -> Unit
   internal native rawClose() -> Dynamic
   internal native rawIsClosed -> Bool
@@ -499,7 +500,7 @@ class BytesReader is Resource {
       _data.slice(_pos, _pos + n).copyInto(dst, 0)
       _pos = _pos + n
     }
-    Future.value(n)
+    Future<Int>.value(n)
   }
 }
 
@@ -522,7 +523,7 @@ class BytesWriter is Resource {
       throw UseAfterCloseError("cannot write to closed BytesWriter")
     }
     _chunks.rawPush(src.slice(0, src.size))
-    return Future.value(src.size)
+    return Future<Int>.value(src.size)
   }
 
   flush -> Future<Dynamic> {
@@ -598,7 +599,7 @@ class BufferedWriter is Resource {
     return submitted.catch |error| {
       self.restorePending(chunk, offset)
       throw error
-    }.then |count| {
+    }.then<Dynamic>(|count| {
       if (not Number.hasInstance(count)) or count < 0 or count > remaining or count % 1 != 0 {
         self.restorePending(chunk, offset)
         throw StreamProtocolError("writer returned an invalid byte count")
@@ -608,7 +609,7 @@ class BufferedWriter is Resource {
         throw WriteZeroError("writer made no progress while draining")
       }
       self.drainFrom(chunk, offset + count)
-    }
+    })
   }
 
   drainBuffer -> Future<Dynamic> {
@@ -621,7 +622,7 @@ class BufferedWriter is Resource {
 
   closeClean -> Result<Unit, Error> {
     let result = _inner.close
-    super.close()
+    super.close
     result
   }
 
@@ -638,31 +639,51 @@ class BufferedWriter is Resource {
       throw ConcurrentOperationError("BufferedWriter operation is already in progress")
     }
     if src.size == 0 {
-      return Future.value(0)
+      return Future<Int>.value(0)
     }
 
     let owned = src.slice(0, src.size)
 
     if owned.size >= _buf.size {
       _busy = true
-      let mut operation
+      if _len == 0 {
+        let mut next: Future<Int> = Future<Int>()
+        try {
+          next = _inner.write(owned)
+        } catch e {
+          _busy = false
+          throw e
+        }
+        return next.map<Int>(|count| {
+          if (not Number.hasInstance(count)) or count < 0 or count > owned.size or count % 1 != 0 {
+            throw StreamProtocolError("writer returned an invalid byte count")
+          }
+          _busy = false
+          count
+        }).catch |error| {
+          _busy = false
+          throw error
+        }
+      }
+      let mut operation: Future<Int> = Future<Int>()
       try {
-        operation = self.drainBuffer.then |_| {
-          _inner.write(owned)
-        }.then |count| {
+        operation = self.drainBuffer.then<Int>(|_| {
+          let next: Future<Int> = _inner.write(owned)
+          next
+        }).map<Int>(|count| {
           if (not Number.hasInstance(count)) or count < 0 or count > owned.size or count % 1 != 0 {
             throw StreamProtocolError("writer returned an invalid byte count")
           }
           count
-        }
+        })
       } catch e {
         _busy = false
         throw e
       }
-      return operation.then |count| {
+      return operation.map<Int>(|count| {
         _busy = false
         count
-      }.catch |error| {
+      }).catch |error| {
         _busy = false
         throw error
       }
@@ -670,21 +691,21 @@ class BufferedWriter is Resource {
 
     if _len + owned.size > _buf.size {
       _busy = true
-      let mut operation
+      let mut operation: Future<Int> = Future<Int>()
       try {
-        operation = self.drainBuffer.then |_| {
+        operation = self.drainBuffer.map<Int>(|_| {
           owned.copyInto(_buf, 0)
           _len = owned.size
           owned.size
-        }
+        })
       } catch e {
         _busy = false
         throw e
       }
-      return operation.then |count| {
+      return operation.map<Int>(|count| {
         _busy = false
         count
-      }.catch |error| {
+      }).catch |error| {
         _busy = false
         throw error
       }
@@ -692,7 +713,7 @@ class BufferedWriter is Resource {
 
     owned.copyInto(_buf, _len)
     _len = _len + owned.size
-    Future.value(owned.size)
+    Future<Int>.value(owned.size)
   }
 
   /// Drains buffered data and flushes the wrapped writer.
@@ -707,12 +728,10 @@ class BufferedWriter is Resource {
     _busy = true
     let mut operation
     try {
-      operation = self.drainBuffer.then |_| {
-        _inner.flush
-      }.then |_| {
+      operation = self.drainBuffer.then<Dynamic>(|_| { _inner.flush }).map<Unit>(|_| {
         _busy = false
         ()
-      }
+      })
     } catch e {
       _busy = false
       throw e
@@ -747,14 +766,12 @@ class BufferedWriter is Resource {
     _busy = true
     let mut operation
     try {
-      operation = self.drainBuffer.then |_| {
-        _inner.flush
-      }.then |_| {
+      operation = self.drainBuffer.then<Dynamic>(|_| { _inner.flush }).map<Result<Unit, Error>>(|_| {
         self.closeClean
-      }.then |result| {
+      }).map<Result<Unit, Error>>(|result| {
         _busy = false
         result
-      }
+      })
     } catch e {
       _busy = false
       throw e
@@ -799,12 +816,12 @@ class BufferedReader is Resource {
       }
       _buf.slice(_pos, _pos + n).copyInto(dst, 0)
       _pos = _pos + n
-      return Future.value(n)
+      return Future<Int>.value(n)
     }
 
-    return _inner.read(_buf).then |count| {
+    return _inner.read(_buf).then<Int>(|count| {
       if count == 0 {
-        return Future.value(0)
+        return Future<Int>.value(0)
       }
       _pos = 0
       _len = count
@@ -815,8 +832,8 @@ class BufferedReader is Resource {
       }
       _buf.slice(_pos, _pos + n).copyInto(dst, 0)
       _pos = _pos + n
-      Future.value(n)
-    }
+      Future<Int>.value(n)
+    })
   }
 
   close -> Result<Unit, Error> {
@@ -824,9 +841,10 @@ class BufferedReader is Resource {
       return Result::Ok(())
     }
     let mut result = _inner.close
-    super.close()
+    super.close
     return result
   }
 }
 
-export Bytes
+export Bytes, Path, OpenMode, BytesReader, BytesWriter, BufferedReader, BufferedWriter
+export UnflushedError, ConcurrentOperationError, StreamProtocolError, WriteZeroError

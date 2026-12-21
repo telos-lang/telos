@@ -73,6 +73,11 @@ export class RelationBudget {
   }
 }
 
+export data ExistentialConformanceEntry(
+  _ subject: SemanticTypeId,
+  _ requirement: SemanticTypeId,
+)
+
 /// Semantic declaration authority available to one relation query.
 ///
 /// Inheritance/conformance tables are added here in later C3 slices; keeping
@@ -80,10 +85,12 @@ export class RelationBudget {
 export class RelationAuthority {
   _declarations: DeclarationIndex
   _hierarchy: Option<HierarchyIndex>
+  _conformances: List<ExistentialConformanceEntry>
 
   init Self(_ declarations: List<DeclarationHead>) {
     _declarations = DeclarationIndex(declarations)
     _hierarchy = None
+    _conformances = List<ExistentialConformanceEntry>()
   }
 
   init Self(
@@ -92,6 +99,31 @@ export class RelationAuthority {
   ) {
     _declarations = DeclarationIndex(declarations)
     _hierarchy = Some(hierarchy)
+    _conformances = List<ExistentialConformanceEntry>()
+  }
+
+  init Self(
+    _ declarations: List<DeclarationHead>,
+    _ hierarchy: Option<HierarchyIndex>,
+    _ conformances: List<ExistentialConformanceEntry>,
+  ) {
+    _declarations = DeclarationIndex(declarations)
+    _hierarchy = hierarchy
+    _conformances = conformances
+  }
+
+  conformsTo(
+    _ store: TypeStore,
+    _ subject: SemanticTypeId,
+    _ requirement: SemanticTypeId,
+  ) -> Bool {
+    for entry in _conformances {
+      if store.same(entry.subject, subject) and
+        store.same(entry.requirement, requirement) {
+        return true
+      }
+    }
+    false
   }
 
   declaration(_ id: DeclarationId) -> Option<DeclarationHead> {

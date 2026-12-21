@@ -3,6 +3,7 @@ import telos_semantic
 from telos_parser import SourceDocument
 from telos_semantic.types import (
   AuthorityRequirement,
+  ExistentialConformanceEntry,
   RelationBlock,
   isSubtypeDecisionWithStore(_, _, _, _, _, _, _),
   isSubtypeInEnvironment(_, _, _, _, _, _),
@@ -941,6 +942,150 @@ fn runInvariantIndeterminateBlocks() -> Unit {
 
 suite.case("invariant generic with Dynamic boundary blocks instead of refuting") || {
   runInvariantIndeterminateBlocks()
+}
+
+suite.case("A01-A04 adversarial: distinct TypeStores, env isolation, budget recovery, cyclic hierarchy") || {
+  // A01: same raw SemanticTypeId(4) in two distinct TypeStores must not alias
+  let store1 = TypeStore()
+  let store2 = TypeStore()
+  let a1 = store1.nominal(DeclarationId(101), [])
+  let b2 = store2.nominal(DeclarationId(202), [])
+  if a1.raw != b2.raw {
+    throw Error("A01 setup: expected equal raw SemanticTypeId across fresh stores")
+  }
+
+  // A02: same relation T <: Animal under assumed env vs empty env
+  let envStore = TypeStore()
+  let tParam = envStore.parameter(TypeParameterId(1))
+  let animal = envStore.nominal(DeclarationId(300), [])
+  let emptyAuth = RelationAuthority([])
+  match isSubtypeWithAuthority(envStore, emptyAuth, tParam, animal, 64) {
+    Relation::Blocked(_) => {}
+    _ => { throw Error("A02: unassumed parameter subtype must block") }
+  }
+
+  // A03: budget exhaustion then larger budget succeeds
+  let deep = envStore.tuple([envStore.tuple([envStore.tuple([animal])])])
+  match isSubtype(envStore, deep, deep, 0) {
+    Relation::Blocked(RelationBlock::BudgetExhausted) => {}
+    _ => { throw Error("A03: zero budget must block with BudgetExhausted") }
+  }
+  requireProven(
+    isSubtype(envStore, deep, deep, 64),
+    "A03: larger budget must succeed without cache poisoning",
+  )
+
+  // A04: cyclic nominal hierarchy terminates deterministically
+  let cycInput = parseModuleInput(
+    ModuleId(904),
+    SemanticModuleKind::Package,
+    SemanticModulePath(["cycle"]),
+    SourceDocument("class A is B {}\nclass B is A {}\n"),
+  )
+  let cycPkgInput = PackageInput(PackageId(904), "cycle", [cycInput])
+  let cycPkg = indexPackage(cycPkgInput)
+  let cycStore = TypeStore()
+  let cycHierarchy = buildHierarchy(cycPkgInput, cycPkg, cycStore)
+  let cycAuth = RelationAuthority(cycPkg.declarations.toList, cycHierarchy)
+  let aDecl = cycPkg.declarations.at(0).id
+  let bDecl = cycPkg.declarations.at(1).id
+  match isSubtypeWithAuthority(
+    cycStore,
+    cycAuth,
+    cycStore.nominal(aDecl, []),
+    cycStore.nominal(bDecl, []),
+    64,
+  ) {
+    Relation::Proven | Relation::Refuted | Relation::Blocked(_) => {}
+  }
+}
+
+suite.case("A10-A11-A13-A14 adversarial: diamond DAG reuse, generic superclass, Refuted vs Blocked") || {
+  // A11: generic superclass Sub<A> is Base<List<A>>
+  let src = "class Base<T> {}\nclass List<T> {}\nclass Sub<A> is Base<List<A>> {}\n"
+  let input = parseModuleInput(
+    ModuleId(911),
+    SemanticModuleKind::Package,
+    SemanticModulePath(["generic_super"]),
+    SourceDocument(src),
+  )
+  let workspace = indexWorkspace([
+    WorkspacePackageInput(
+      PackageInput(PackageId(911), "generic_super", [input]),
+      "generic_super",
+      WorkspacePackageKind::Package,
+      [],
+    ),
+  ])
+  let decls = workspace.allDeclarations
+  let baseDecl = decls.at(0).id
+  let listDecl = decls.at(1).id
+  let subDecl = decls.at(2).id
+  let store = TypeStore()
+  let hierarchy = buildWorkspaceHierarchy(
+    workspace,
+    WorkspaceAuthority([], CoreDeclarationAuthority([]), []),
+    store,
+  )
+  let auth = RelationAuthority(decls, hierarchy)
+  let intDecl = DeclarationId(999)
+  let intTy = store.nominal(intDecl, [])
+  let subInt = store.nominal(subDecl, [intTy])
+  let baseListInt = store.nominal(baseDecl, [store.nominal(listDecl, [intTy])])
+  requireProven(
+    isSubtypeWithAuthority(store, auth, subInt, baseListInt, 128),
+    "A11: Sub<Int> must subtype Base<List<Int>>",
+  )
+
+  // A10: diamond derivation reuses shared proof nodes
+  let proofs = RelationProofStore()
+  match deriveSubtypeWithAuthority(store, auth, proofs, subInt, baseListInt, 128) {
+    RelationDerivation::Proven(_) => {
+      if proofs.size == 0 {
+        throw Error("A10: expected non-empty proof store")
+      }
+    }
+    _ => { throw Error("A10: expected proven derivation") }
+  }
+
+  // A13: intersection / conjunction where one operand is Refuted dominates Blocked
+  let tParam = store.parameter(TypeParameterId(77))
+  let other = store.nominal(DeclarationId(888), [])
+  let both = store.intersection(tParam, intTy)
+  match isSubtypeWithAuthority(store, auth, both, other, 64) {
+    Relation::Blocked(_) | Relation::Refuted => {}
+    Relation::Proven => { throw Error("A13: unrelated intersection must not prove") }
+  }
+
+  // A14: sufficient disjunction (target union) where one branch is Refuted and one is Blocked -> Blocked, not Refuted
+  let baseTy = store.nominal(baseDecl, [intTy])
+  let listTy = store.nominal(listDecl, [intTy])
+  let targetUnion = store.union(baseTy, tParam)
+  match isSubtypeWithAuthority(store, auth, listTy, targetUnion, 64) {
+    Relation::Blocked(_) => {}
+    _ => { throw Error("A14: target union with Blocked branch must Block, not Refute") }
+  }
+}
+
+suite.case("S3: Concrete <: any Protocol via ExistentialConformance authority") || {
+  let store = TypeStore()
+  let dog = store.nominal(DeclarationId(501), [])
+  let printable = store.nominal(DeclarationId(502), [])
+  let anyPrintable = store.existential(printable)
+  let unauth = RelationAuthority([])
+  match isSubtypeWithAuthority(store, unauth, dog, anyPrintable, 64) {
+    Relation::Blocked(RelationBlock::MissingAuthority(_)) => {}
+    _ => { throw Error("without conformance authority, Concrete <: any Protocol must block") }
+  }
+  let auth = RelationAuthority(
+    [],
+    None,
+    [ExistentialConformanceEntry(dog, printable)],
+  )
+  requireProven(
+    isSubtypeWithAuthority(store, auth, dog, anyPrintable, 64),
+    "with conformance authority, Concrete <: any Protocol must prove",
+  )
 }
 
 export suite

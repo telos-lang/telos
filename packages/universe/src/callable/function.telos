@@ -33,9 +33,9 @@ export primitive abstract base class Function is Object {
   /// @returns Execution outcome as a `Result`.
   attempt() -> Result<Dynamic, Error> {
     return || {
-      Result::Ok(self.call())
+      Result<Dynamic, Error>::Ok(self.call())
     }.on(Error) |e| {
-      Result::Error(e)
+      Result<Dynamic, Error>::Error(e)
     }
   }
 }

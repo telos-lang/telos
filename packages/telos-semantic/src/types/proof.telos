@@ -40,6 +40,7 @@ export data RelationProofRule {
   CallableVariance
   NominalSupertype(_ declaration: DeclarationId)
   NominalVariance(_ declaration: DeclarationId)
+  ExistentialConformance(_ requirement: SemanticTypeId)
   RecordCompatibility
   CanonicalEquivalent
   EquivalentSymmetry

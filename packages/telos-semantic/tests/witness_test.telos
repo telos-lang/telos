@@ -245,4 +245,45 @@ suite.case("blocks non-identical member signatures until compatibility is modele
   runIncompatibleWitness()
 }
 
+suite.case("validates generic trait member witness via TypeSubstitution") || {
+  let workspace = workspaceFor(
+    PackageId(705),
+    ModuleId(7005),
+    "class Item {}\n" +
+    "trait Container<T> {\n" +
+    "  head -> T\n" +
+    "}\n" +
+    "class Box {}\n" +
+    "impl Container<Item> for Box {\n" +
+    "  head -> Item { Item() }\n" +
+    "}\n",
+  )
+  let store = TypeStore()
+  let authority = emptyAuthority()
+  let signatures = buildSignatureAuthority(workspace, authority, store)
+  let implementations = buildImplementationConformanceAuthority(
+    workspace,
+    authority,
+    store,
+  )
+  let witnesses = buildImplementationWitnessAuthority(
+    workspace,
+    store,
+    signatures,
+    implementations,
+  )
+  let candidate = match implementations.entries.at(0).result {
+    Analysis::Ready(value) => value
+    _ => { throw Error("expected generic impl candidate") }
+  }
+  match witnesses.validation(candidate.declaration) {
+    Analysis::Ready(ImplementationWitnessValidation::Validated(items)) => {
+      if items.size != 1 {
+        throw Error("expected 1 validated generic trait witness")
+      }
+    }
+    _ => { throw Error("generic trait member witness must validate via TypeSubstitution") }
+  }
+}
+
 export suite

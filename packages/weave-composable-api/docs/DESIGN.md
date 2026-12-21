@@ -4,7 +4,7 @@
 > its replacement candidate under the temporary `weave_composable_api` namespace.
 > Historical test, probe and benchmark results from the original package remain
 > context only; they are not verification evidence for this candidate. The direct transformation API is tracked in
-> [`docs/plans/weave-composable-api`](../../../docs/plans/weave-composable-api/README.md).
+> [`docs/workflow/plans/packages/weave`](../../../docs/workflow/plans/packages/weave/README.md).
 > The copy and its direct transformations remain unverified.
 
 ## Purpose

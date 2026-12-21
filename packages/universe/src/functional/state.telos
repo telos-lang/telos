@@ -9,17 +9,9 @@ data StateStep<S, T>(state: S, value: T)
 /// A deferred transition from S to a value T and a successor S.
 /// Creating or composing a State never executes its transition. Each run
 /// executes it anew; results are not memoized. There is no internal state cell.
-data State<S, T> private(_ transition: (S) -> StateStep<S, T>)
+data State<S, T>(_ transition: (S) -> StateStep<S, T>)
 
 impl<S, T> State<S, T> {
-
-  /// Creates a state computation from its transition callback.
-  ///
-  /// @param transition Function from an initial state to a value and successor state.
-  /// @returns A deferred state computation.
-  Self.call(_ transition: (S) -> StateStep<S, T>) -> State<S, T> {
-    State<S, T>(transition)
-  }
 
   /// Produces a value without changing the supplied state.
   ///

@@ -1187,8 +1187,39 @@ class RelationEngine {
       (SemanticType::Record(_), SemanticType::Record(_)) =>
         return self.recordSubtype(sub, sup)
 
-      (SemanticType::Existential(_), _) |
-      (_, SemanticType::Existential(_)) =>
+      (SemanticType::Existential(subReq), SemanticType::Existential(supReq)) =>
+        if _store.same(subReq, supReq) {
+          self.proven(
+            sub,
+            sup,
+            RelationProofRule::ExistentialConformance(supReq),
+            [],
+          )
+        } else {
+          EvaluatedRelation::Blocked(
+            RelationBlock::MissingAuthority(
+              AuthorityRequirement::TraitConformance,
+            ),
+          )
+        }
+
+      (_, SemanticType::Existential(requirement)) => {
+        if _authority.conformsTo(_store, sub, requirement) {
+          return self.proven(
+            sub,
+            sup,
+            RelationProofRule::ExistentialConformance(requirement),
+            [],
+          )
+        }
+        EvaluatedRelation::Blocked(
+          RelationBlock::MissingAuthority(
+            AuthorityRequirement::TraitConformance,
+          ),
+        )
+      }
+
+      (SemanticType::Existential(_), _) =>
         return EvaluatedRelation::Blocked(
           RelationBlock::MissingAuthority(
             AuthorityRequirement::TraitConformance,

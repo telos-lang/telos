@@ -176,14 +176,8 @@ impl<M> Monoid for Dual<M> where M |= Semigroup, M |= Monoid {
 /// Associativity holds observationally for pure total callbacks.
 ///
 /// @typeparam T — Input and output type of the wrapped functions.
-data Endo<T> private(_ transform: (T) -> T)
+data Endo<T>(_ transform: (T) -> T)
 impl<T> Endo<T> {
-  /// Wraps a function from `T` to `T` as an endomorphism.
-  ///
-  /// @param f — Function to wrap.
-  /// @returns The corresponding endomorphism.
-  Self.call(_ f: (T) -> T) -> Endo<T> = Endo<T>(f)
-
   /// Applies the wrapped function to `value`.
   ///
   /// @param value — Input passed to the wrapped function.
@@ -195,13 +189,13 @@ impl<T> Semigroup for Endo<T> {
   ///
   /// @param other — Endomorphism applied before this one.
   /// @returns The composed endomorphism.
-  combine(_ other: Endo<T>) -> Endo<T> { Endo<T>.call(|value| { self.call(other.call(value)) }) }
+  combine(_ other: Endo<T>) -> Endo<T> { Endo<T>(|value| { self.call(other.call(value)) }) }
 }
 impl<T> Monoid for Endo<T> {
   /// Constructs the identity endomorphism.
   ///
   /// @returns A function that returns its input unchanged.
-  Self.empty -> Endo<T> { Endo<T>.call(|value| { value }) }
+  Self.empty -> Endo<T> { Endo<T>(|value| { value }) }
 }
 
 export Semigroup, Monoid, Additive, Multiplicative, AllTrue, AnyTrue, First, Last, Dual, Endo
