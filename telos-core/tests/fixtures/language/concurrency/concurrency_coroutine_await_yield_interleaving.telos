@@ -1,8 +1,22 @@
-// area: concurrency
-// spec: concurrency.md §2; CONC002.C2.P2
-// status: PASS
-// A manually consumed Fiber retains its coroutine consumer across executor park/wake/resume.
-// Pattern: yield -> pending await -> resume by executor -> yield -> return.
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: concurrency.md §2; CONC002.C2.P2
+//! status: PASS
+//! A manually consumed Fiber retains its coroutine consumer across executor park/wake/resume.
+//! Pattern: yield -> pending await -> resume by executor -> yield -> return.
+//!
+//! @expect.stdout """
+//! coroutine: started
+//! caller received: yield-1
+//! coroutine: awaiting future
+//! scheduler task: settling future
+//! coroutine: resumed after await with 99
+//! caller received: yield-2
+//! coroutine: completing
+//! caller received: done
+//! worker isDone: true
+//! """
 
 let fut = Future()
 

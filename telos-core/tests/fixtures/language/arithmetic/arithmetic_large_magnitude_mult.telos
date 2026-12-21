@@ -1,5 +1,10 @@
-// area: arithmetic/operators
-// spec: values-and-absence.md
-// status: PASS
-// product exceeds f64/i64 magnitude; pins bignum promotion behavior.
-System.print(1000000000000 * 1000000000000)
+@!test
+@!phase.run
+//! area: arithmetic/operators
+//! spec: values-and-absence.md
+//! status: PASS
+//! product exceeds f64/i64 magnitude; pins bignum promotion behavior.
+
+/// @expect 1000000000000000000000000
+/// @expect.type Int
+1000000000000 * 1000000000000

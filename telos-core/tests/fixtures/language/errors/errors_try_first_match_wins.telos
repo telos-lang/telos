@@ -1,10 +1,17 @@
-// area: errors
-// spec: error-handling.md §2; ADR-0031
-// status: PASS
-// First-listed = innermost = first-checked = first-match-wins: `on A` before
-// `on B`, a `B` throw is checked against `A` (misses, re-propagated verbatim)
-// then `B` (matches). Neither handler fires for an unrelated `C`, which
-// reaches the outer `catch` (the eventual catch-all).
+@!test
+@!phase.run
+//! area: errors
+//! spec: error-handling.md §2; ADR-0031
+//! status: PASS
+//! First-listed = innermost = first-checked = first-match-wins: `on A` before
+//! `on B`, a `B` throw is checked against `A` (misses, re-propagated verbatim)
+//! then `B` (matches). Neither handler fires for an unrelated `C`, which
+//! reaches the outer `catch` (the eventual catch-all).
+//!
+//! @expect.stdout """
+//! B: b
+//! caught-all: c
+//! """
 
 class AErr is Error {
   init Self(_ msg) { super(msg) }

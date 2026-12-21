@@ -1,8 +1,18 @@
-// area: rest
-// spec: F.2-outgoing-pack-assembly-and-dynamic-send-amended.md
-// status: PASS
-// Dynamic-pack scratch locals must preserve every already-evaluated enclosing
-// operand: receiver, binary LHS, prior argument, and prior List element.
+@!test
+@!phase.run
+//! area: rest
+//! spec: F.2-outgoing-pack-assembly-and-dynamic-send-amended.md
+//! status: PASS
+//! Dynamic-pack scratch locals must preserve every already-evaluated enclosing
+//! operand: receiver, binary LHS, prior argument, and prior List element.
+//!
+//! @expect.stdout """
+//! 6
+//! 106
+//! kept:6
+//! kept
+//! 6
+//! """
 
 class Adder {
   add(_ a: Int, _ b: Int, _ c: Int) -> Int = a + b + c

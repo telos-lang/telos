@@ -1,7 +1,14 @@
-// area: errors
-// spec: contract-annotations.md, ADR-0052 Bug-1 regression
-// status: PASS
-// contract: A's public method calling B's public method must not suppress B's own @invariant check
+@!test
+@!phase.run
+//! area: errors
+//! spec: contract-annotations.md, ADR-0052 Bug-1 regression
+//! status: PASS
+//! contract: A's public method calling B's public method must not suppress B's own @invariant check
+//!
+//! @expect.stdout """
+//! 7
+//! InvariantError: Invariant failed for class `B`: 347
+//! """
 
 class B {
   mut _val

@@ -1,4 +1,33 @@
-// Map capabilities (a Map iterates its `(key:, value:)` entries)
+@!test
+@!phase.run
+//! Map capabilities (a Map iterates its `(key:, value:)` entries)
+//!
+//! @expect.stdout """
+//! false
+//! 2
+//! aa
+//! bb
+//! 1
+//! b
+//! ab
+//! false
+//! true
+//! false
+//! 100
+//! 200
+//! false
+//! true
+//! true
+//! false
+//! hello!
+//! world!
+//! false
+//! 2
+//! 4
+//! 6
+//! 6
+//! """
+
 let m = MutMap()
 m.insert(1, for: "a")
 m.insert(2, for: "b")

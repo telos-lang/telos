@@ -1,0 +1,46 @@
+@!test
+@!phase.run
+//! area: collections
+//! spec: tuple-and-range.md §2; U-COLLTYPES plan.md Phase 3; ADR-0039; RG-1
+//! status: PASS
+//! Boundary: an exclusive range whose bounds coincide is empty; an inclusive
+//! single-element range has size 1. Descending ranges remain constructible and
+//! retain their non-iterative size/includes behavior; E.2 rejects traversal.
+
+let empty = Range(1, 1, false)
+/// @expect 0
+/// @expect.type Number
+empty.size
+/// @expect []
+/// @expect.type List<Number>
+empty.toList
+/// @expect false
+/// @expect.type Bool
+empty.includes(1)
+
+let single = Range(1, 1, true)
+/// @expect 1
+/// @expect.type Number
+single.size
+/// @expect 1
+/// @expect.type Number
+single.first
+/// @expect 1
+/// @expect.type Number
+single.last
+/// @expect [1]
+/// @expect.type List<Number>
+single.toList
+
+let desc = Range(5, 1, true)
+/// @expect 0
+/// @expect.type Number
+desc.size
+/// @expect false
+/// @expect.type Bool
+desc.includes(3)
+
+let descExclusive = Range(5, 1, false)
+/// @expect 0
+/// @expect.type Number
+descExclusive.size

@@ -1,5 +1,9 @@
-// area: lexical/literals
-// spec: lexical-structure.md
-// status: PENDING
+@!test
+@!phase.run
+//! area: lexical/literals
+//! spec: lexical-structure.md
+//! status: PENDING
 
-System.print(1_000_000)
+/// @expect 1000000
+/// @expect.type Int
+1_000_000

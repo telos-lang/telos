@@ -1,11 +1,20 @@
-// flags: --release
-// area: errors
-// spec: contract-annotations.md
-// status: PASS
-// contract: under --release, @requires stays woven but @ensures/@invariant
-// are stripped (U-ANNOT-CONTRACTS plan §3.6) — a postcondition or invariant
-// that would fail in Debug mode now runs without raising, while an invalid
-// argument still raises PreconditionError.
+@!test
+@!mode.release
+@!phase.run
+//! area: errors
+//! spec: contract-annotations.md
+//! status: PASS
+//! contract: under --release, @requires stays woven but @ensures/@invariant
+//! are stripped (U-ANNOT-CONTRACTS plan §3.6) — a postcondition or invariant
+//! that would fail in Debug mode now runs without raising, while an invalid
+//! argument still raises PreconditionError.
+//!
+//! @expect.stdout """
+//! 5
+//! 10
+//! -1
+//! PreconditionError: Precondition failed for method `badSet`: 634
+//! """
 
 class Box {
   mut _val

@@ -1,4 +1,18 @@
-// status: PENDING
+@!test
+@!phase.run
+//!
+//! @expect.stdout """
+//! 6
+//! bad
+//! 0
+//! 5
+//! 6
+//! 3
+//! 6
+//! negative
+//! 8
+//! """
+
 from universe.functional import StateResult, StateStep, ReaderResult
 let mut later = 0
 let fail = StateResult<Int, Int, String>(|state| {
@@ -13,7 +27,7 @@ System.print(failed.state)
 System.print(failed.value.err.unwrap)
 System.print(later)
 System.print(chained.transactional().run(5).state)
-let recovered = fail.orElse(|error| { StateResult<Int, Int, String>.pure(error.rawByteCount) }).run(5)
+let recovered = fail.orElse(|error| { StateResult<Int, Int, String>.pure(error.byteCount) }).run(5)
 System.print(recovered.state)
 System.print(recovered.value.ok.unwrap)
 let reader = ReaderResult<Int, Int, String>(|environment| {

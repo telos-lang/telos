@@ -1,3 +1,6 @@
+@!test
+@!phase.run
+
 class Person {
   mut _name
   init Self.make(_ name) {
@@ -5,4 +8,6 @@ class Person {
   }
   name -> String = _name
 }
-System.print(Person.make("Ada").name)
+/// @expect "Ada"
+/// @expect.type String
+Person.make("Ada").name

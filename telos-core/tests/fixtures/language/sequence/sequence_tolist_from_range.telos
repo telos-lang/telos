@@ -1,7 +1,17 @@
-// area: sequence
-// spec: iteration.md §5; ADR-0035
-// status: PASS
-// toList materializes Range into List
+@!test
+@!phase.run
+//! area: sequence
+//! spec: iteration.md §5; ADR-0035
+//! status: PASS
+//! toList materializes Range into List
+//!
+//! @expect.stdout """
+//! List
+//! 3
+//! 1
+//! 2
+//! 3
+//! """
 
 let mut list = Range(1, 4, false).toList
 System.print(list.class.name)

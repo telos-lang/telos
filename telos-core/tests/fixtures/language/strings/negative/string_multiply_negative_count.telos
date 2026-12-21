@@ -1,6 +1,10 @@
-// area: strings
-// spec: core-classes.md §String; docs/forge/units/U-STRING/plan.md §2.3
-// status: NEGATIVE
-// *(count) rejects a negative repeat count.
+@!test
+@!phase.run
+//! area: strings
+//! spec: core-classes.md §String; docs/forge/units/U-STRING/plan.md §2.3
+//! status: NEGATIVE
+//! *(count) rejects a negative repeat count.
+//!
+//! @expect.error(type: RuntimeError) "*: count must be >= 0"
 
 "ab" * -1

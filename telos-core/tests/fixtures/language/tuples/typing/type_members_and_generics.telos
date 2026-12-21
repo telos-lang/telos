@@ -1,0 +1,85 @@
+@!test
+@!phase.run
+// Dependent projections normalize from concrete shapes or remain symbolic in generic bodies.
+
+type Open = (Int, *: String, ready: Bool)
+
+fn widen(_ value: Open) -> Open = value
+
+/// @expect 42
+/// @expect.type Int
+let head: Open::At<0> = 42
+
+/// @expect true
+let atOne: Open::At<1> = true
+
+/// @expect "tail"
+let atOneTail: Open::At<1> = "tail"
+
+// The explicit binding above exercises type-member normalization;
+// use the inferred lookup assertions above for non-contextual typing.
+
+fn firstOf<***Es>(_ value: Tuple<***Es>) -> Option<Tuple<***Es>::At<0>> {
+  /// @expect.type Option<Tuple<***Es>::At<0>>
+  let result = value.at(0)
+  return result
+}
+
+fn lastOf<***Es>(_ value: Tuple<***Es>) -> Option<Tuple<***Es>::At<-1>> {
+  /// @expect.type Option<Tuple<***Es>::At<-1>>
+  let result = value.at(-1)
+  result
+}
+
+/// @expect Some(9)
+/// @expect.type Option<Int>
+let genericFirst = firstOf((9, "nine", ready: true))
+
+/// @expect Some(true)
+/// @expect.type Option<Bool>
+let genericLast = lastOf((9, "nine", ready: true))
+
+/// @expect Some(true)
+/// @expect.type Option<Bool>
+let genericOpenLast = lastOf(widen((9, ready: true)))
+
+/// @expect None
+/// @expect.type Option<Never>
+let genericUnit = firstOf(())
+
+// Observe normalized declared result types at independent call sites.
+
+fn lanePositionals(_ value: Open::Positionals) -> Open::Positionals = value
+fn laneLabeled(_ value: Open::Labeled) -> Open::Labeled = value
+fn element(_ value: Open::Element) -> Open::Element = value
+fn indexed(_ value: Open::At<-2>) -> Open::At<-2> = value
+
+/// @expect (7, "a")
+/// @expect.type (Int, *: String)
+let projectedP = lanePositionals((7, "a"))
+
+/// @expect (ready: true)
+/// @expect.type (ready: Bool)
+let projectedL = laneLabeled((ready: true))
+
+/// @expect true
+/// @expect.type Int | String | Bool
+let projectedElement = element(true)
+
+/// @expect "a"
+/// @expect.type Int | String
+let projectedAt = indexed("a")
+
+type Closed = (Int, name: String)
+type BottomTail = (Int, *: Never)
+
+fn mapClosed(_ value: Closed::Map<Option>) -> Closed::Map<Option> = value
+fn mapBottom(_ value: BottomTail::Map<Option>) -> BottomTail::Map<Option> = value
+
+/// @expect (Some(7), name: Some("a"))
+/// @expect.type (Option<Int>, name: Option<String>)
+let mappedClosed = mapClosed((Option::Some(7), name: Option::Some("a")))
+
+/// @expect (Some(7),)
+/// @expect.type (Option<Int>,)
+let mappedBottom = mapBottom((Option::Some(7),))

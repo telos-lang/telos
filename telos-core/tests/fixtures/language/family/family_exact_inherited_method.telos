@@ -1,6 +1,10 @@
-// area: family
-// spec: docs/spec/callables/family.md §2 and docs/spec/current/classes.md
-// status: PASS
+@!test
+@!phase.run
+//! area: family
+//! spec: docs/spec/callables/family.md §2 and docs/spec/current/classes.md
+//! status: PASS
+//!
+//! @expect.stdout "...\n"
 
 base class Animal {
   speak() -> String { return "..." }
@@ -8,5 +12,5 @@ base class Animal {
 class Dog is Animal {
 }
 let d = Dog()
-let f = (Dog >> #speak()).bind(d)
+let f = (&Dog#speak()).bind(d)
 System.print(f())

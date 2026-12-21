@@ -1,6 +1,10 @@
-// area: collections
-// spec: E.3 boundedness + F.2 outgoing generic *
-// status: NEGATIVE
+@!test
+@!phase.check
+//! area: collections
+//! spec: E.3 boundedness + F.2 outgoing generic *
+//! status: NEGATIVE
+//!
+//! @expect.diagnostic(phase: semantic, message: "unresolved type `PositionalPack`") "type.annotation.unresolved"
 
 class Sink {
   take(*items: PositionalPack<Dynamic>) -> Int { return items.size }

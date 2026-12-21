@@ -1,7 +1,9 @@
-// area: bindings
-// spec: ADR-0064 §5; U-BINDINGS §5
-// status: PASS
-// A `const` field with no default is assignable inside its constructor.
+@!test
+@!phase.run
+//! area: bindings
+//! spec: ADR-0064 §5; U-BINDINGS §5
+//! status: PASS
+//! A `const` field with no default is assignable inside its constructor.
 
 class Id {
   _id
@@ -13,4 +15,6 @@ class Id {
   get -> Int { return _id }
 }
 
-System.print(Id(7).get)
+/// @expect 7
+/// @expect.type Int
+Id(7).get

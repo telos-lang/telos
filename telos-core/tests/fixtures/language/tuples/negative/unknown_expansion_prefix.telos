@@ -1,0 +1,4 @@
+@!test
+@!phase.check
+//! @expect.diagnostic(phase: semantic) "type.return.mismatch"
+fn invalid(_ xs: (*: String)) -> (Int, *: String) = (*xs, 42)

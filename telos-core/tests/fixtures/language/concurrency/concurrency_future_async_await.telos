@@ -1,6 +1,10 @@
-// area: concurrency
-// spec: concurrency.md
-// status: PASS
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: concurrency.md
+//! status: PASS
+//!
+//! @expect.stdout "42"
 
 let f = Future.async || { 42 }
 System.print(f.await)

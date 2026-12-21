@@ -1,13 +1,15 @@
-// area: dispatch
-// spec: method-lookup.md; messages-and-selectors.md
-// status: PASS
-// An operator method (`+`) defined ONLY on the parent (`Box`) is dispatched
-// correctly on a subclass (`LoudBox`) instance that neither overrides nor
-// redeclares it — the infix operator send resolves through the same
-// inherited-lookup path as any other selector. (A `super.+(other)` override
-// with an explicit fallthrough is NOT expressible here: the grammar's
-// `super.<name>` production only accepts an identifier or `class` after the
-// dot, not an operator token — see returned-report suspected gap.)
+@!test
+@!phase.run
+//! area: dispatch
+//! spec: method-lookup.md; messages-and-selectors.md
+//! status: PASS
+//! An operator method (`+`) defined ONLY on the parent (`Box`) is dispatched
+//! correctly on a subclass (`LoudBox`) instance that neither overrides nor
+//! redeclares it — the infix operator send resolves through the same
+//! inherited-lookup path as any other selector. (A `super.+(other)` override
+//! with an explicit fallthrough is NOT expressible here: the grammar's
+//! `super.<name>` production only accepts an identifier or `class` after the
+//! dot, not an operator token — see returned-report suspected gap.)
 
 base class Box {
   mut _val
@@ -21,5 +23,9 @@ class LoudBox is Box {
 let a = LoudBox(2)
 let b = LoudBox(3)
 let c = a + b
-System.print(c.value)
-System.print(c.class.name)
+/// @expect 5
+/// @expect.type Int
+c.value
+/// @expect "Box"
+/// @expect.type String
+c.class.name

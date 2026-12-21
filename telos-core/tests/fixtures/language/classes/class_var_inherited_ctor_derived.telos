@@ -1,3 +1,20 @@
+@!test
+@!phase.run
+//! @expect.stdout """
+//! d1 = <Derived>
+//! Base.count = 0
+//! Derived.count = 1
+//! d2 = <Derived>
+//! Base.count = 0
+//! Derived.count = 2
+//! b1 = <Base>
+//! Base.count = 1
+//! Derived.count = 2
+//! d3 = <Derived>
+//! Base.count = 1
+//! Derived.count = 3
+//! """
+
 base class Base {
   mut Self._count = 0
 

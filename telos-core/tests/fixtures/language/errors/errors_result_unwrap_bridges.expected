@@ -1,6 +1,0 @@
-7
-nope
-Some(9)
-None
-Result::Ok(9)
-Result::Error(missing)

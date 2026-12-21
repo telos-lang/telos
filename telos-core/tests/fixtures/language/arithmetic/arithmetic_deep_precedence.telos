@@ -1,5 +1,9 @@
-// area: arithmetic/operators
-// spec: values-and-absence.md; messages-and-selectors.md; control-flow.md
-// status: PASS
+@!test
+@!phase.run
+//! area: arithmetic/operators
+//! spec: values-and-absence.md; messages-and-selectors.md; control-flow.md
+//! status: PASS
 
-System.print(2 + 3 * 4 - 6 / 2)
+/// @expect 11.0
+/// @expect.type Float
+2 + 3 * 4 - 6 / 2

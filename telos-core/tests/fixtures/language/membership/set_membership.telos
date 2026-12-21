@@ -1,3 +1,11 @@
+@!test
+@!phase.run
+//! @expect.stdout """
+//! true
+//! false
+//! true
+//! """
+
 let mut s = MutSet()
 s.insert(1)
 s.insert(2)

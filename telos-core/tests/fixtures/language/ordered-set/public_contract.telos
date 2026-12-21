@@ -1,6 +1,25 @@
-// area: collections
-// spec: docs/specs/collection-families.md §4
-// status: PASS
+@!test
+@!phase.run
+//! area: collections
+//! spec: docs/specs/collection-families.md §4
+//! status: PASS
+//!
+//! @expect.stdout """
+//! 2
+//! true
+//! 0
+//! 20
+//! 20
+//! 20
+//! 10
+//! 40
+//! 30
+//! false
+//! 40
+//! -1
+//! true
+//! 0
+//! """
 
 let mut values = OrderedSet<Int>()
 values.add(10)

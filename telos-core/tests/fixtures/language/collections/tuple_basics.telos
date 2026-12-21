@@ -1,9 +1,20 @@
-// area: collections
-// spec: tuple-and-range.md §1; U-COLLTYPES plan.md Phase 2; ADR-0039
-// status: PASS
-// Tuple surface protocol: literal construction, at/size, structural ==
-// across independently-built tuples, value-hash equality, immutability (no
-// mutation selector — dNU).
+@!test
+@!phase.run
+//! area: collections
+//! spec: tuple-and-range.md §1; U-COLLTYPES plan.md Phase 2; ADR-0039
+//! status: PASS
+//! Tuple surface protocol: literal construction, at/size, structural ==
+//! across independently-built tuples, value-hash equality, immutability (no
+//! mutation selector — dNU).
+//!
+//! @expect.stdout """
+//! 2
+//! 1
+//! 2
+//! true
+//! true
+//! false
+//! """
 
 let a = (1, 2)
 let b = (1, 2)

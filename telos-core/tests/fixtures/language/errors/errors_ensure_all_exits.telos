@@ -1,9 +1,20 @@
-// area: errors
-// spec: error-handling.md §4; ADR-0008 §4.1
-// status: PASS
-// `ensure` fires on all three exit paths: (a) normal completion, (b) a
-// non-local `return` unwinding through the protected block, (c) a caught
-// `throw`. Observable side-effect order pins each.
+@!test
+@!phase.run
+//! area: errors
+//! spec: error-handling.md §4; ADR-0008 §4.1
+//! status: PASS
+//! `ensure` fires on all three exit paths: (a) normal completion, (b) a
+//! non-local `return` unwinding through the protected block, (c) a caught
+//! `throw`. Observable side-effect order pins each.
+//!
+//! @expect.stdout """
+//! normal-body
+//! normal-cleanup
+//! return-cleanup
+//! early
+//! throw-cleanup
+//! caught: boom
+//! """
 
 class EErr is Error {
   init Self(_ msg) { super(msg) }

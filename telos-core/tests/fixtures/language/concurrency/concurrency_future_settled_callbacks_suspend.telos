@@ -1,6 +1,21 @@
-// area: concurrency
-// spec: concurrency.md §2
-// Registration does not execute user code, even for a settled receiver.
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: concurrency.md §2
+//! Registration does not execute user code, even for a settled receiver.
+//!
+//! @expect.stdout """
+//! 0
+//! 3
+//! false
+//! false
+//! None
+//! data
+//! late
+//! registered
+//! immediate
+//! """
+
 let first = Future()
 let second = Future()
 let mut calls = 0

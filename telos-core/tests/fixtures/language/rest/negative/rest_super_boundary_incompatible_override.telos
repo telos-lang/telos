@@ -1,6 +1,10 @@
-// area: rest/negative
-// spec: docs/buildwork/probes/07-rest-dispatch.md (RD-01)
-// status: NEGATIVE
+@!test
+@!phase.check
+//! area: rest/negative
+//! spec: docs/buildwork/probes/07-rest-dispatch.md (RD-01)
+//! status: NEGATIVE
+//!
+//! @expect.diagnostic(phase: semantic, message: "override `choose(_,_)` is incompatible with the inherited contract from `GrandRest`") "type.override.incompatible"
 
 base class GrandRest {
   choose(*items: Int) -> Int { return 300 + items.size }

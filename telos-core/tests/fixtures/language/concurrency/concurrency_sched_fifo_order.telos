@@ -1,8 +1,16 @@
-// area: concurrency
-// spec: U-SCHED plan.md §6 (FIFO order)
-// status: PASS
-// Three scheduled fibers run in enqueue order once drained — `VM::ready_queue`
-// is a plain FIFO (`VecDeque`), no priority.
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: U-SCHED plan.md §6 (FIFO order)
+//! status: PASS
+//! Three scheduled fibers run in enqueue order once drained — `VM::ready_queue`
+//! is a plain FIFO (`VecDeque`), no priority.
+//!
+//! @expect.stdout """
+//! a
+//! b
+//! c
+//! """
 
 System.schedule(|| { System.print("a") })
 System.schedule(|| { System.print("b") })

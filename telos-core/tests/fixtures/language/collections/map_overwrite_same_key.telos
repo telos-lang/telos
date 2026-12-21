@@ -1,5 +1,17 @@
-// Boundary: re-inserting the same key overwrites the value in place — size
-// does not grow, and the key's iteration slot is not duplicated.
+@!test
+@!phase.run
+//! Boundary: re-inserting the same key overwrites the value in place — size
+//! does not grow, and the key's iteration slot is not duplicated.
+//!
+//! @expect.stdout """
+//! 1
+//! 1
+//! b
+//! 1
+//! c
+//! [1]
+//! [c]
+//! """
 
 let m = MutMap()
 m.insert("a", for: 1)

@@ -1,5 +1,9 @@
-// area: collections
-// spec: collection spread Part I §9.3
-// status: NEGATIVE
+@!test
+@!phase.run
+//! area: collections
+//! spec: collection spread Part I §9.3
+//! status: NEGATIVE
+//!
+//! @expect.error(type: RuntimeError) "missing sequence literal lowering specification"
 
 let l = [*42]

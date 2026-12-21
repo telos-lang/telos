@@ -1,5 +1,9 @@
-// area: messages/selectors
-// spec: messages-and-selectors.md
-// status: PASS
+@!test
+@!phase.run
+//! area: messages/selectors
+//! spec: messages-and-selectors.md
+//! status: PASS
 
-System.print(3 + 4)
+/// @expect 7
+/// @expect.type Int
+3 + 4

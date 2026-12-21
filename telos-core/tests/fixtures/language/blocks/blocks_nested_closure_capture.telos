@@ -1,10 +1,18 @@
-// area: blocks
-// spec: blocks.md §5 (nested closures)
-// status: PASS
-// A block that RETURNS another block: the inner block captures `base` from
-// the outer block's own frame, two capture-levels removed from `main`. The
-// inner closure keeps working correctly after the outer block's frame is
-// gone (chained open->closed upvalue promotion), and is reusable.
+@!test
+@!phase.run
+//! area: blocks
+//! spec: blocks.md §5 (nested closures)
+//! status: PASS
+//! A block that RETURNS another block: the inner block captures `base` from
+//! the outer block's own frame, two capture-levels removed from `main`. The
+//! inner closure keeps working correctly after the outer block's frame is
+//! gone (chained open->closed upvalue promotion), and is reusable.
+//!
+//! @expect.stdout """
+//! 15
+//! 42
+//! """
+
 let makeAdder = |base| {
   |n| n + base
 }

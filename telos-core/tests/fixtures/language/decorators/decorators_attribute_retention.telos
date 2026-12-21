@@ -1,4 +1,11 @@
-from universe.pack import PositionalPackView
+@!test
+@!phase.run
+//! @expect.stdout """
+//! Ada
+//! 1
+//! hot
+//! """
+
 from universe.selector import Selector
 // area: decorators
 // spec: attribute-classes.md §"Decision"/§"Passive metadata"/§"`@On`"
@@ -9,23 +16,17 @@ from universe.selector import Selector
 // `attributesOfType(_)`. Positional-only args (parser's attribute-arg-list
 // grammar has no label form, `docs/forge/DEFERRED.md`).
 
-@On(Class)
-class Author is Attribute {
-  mut _name
-  init Self(_ name) { _name = name }
-  name -> String = _name
-}
+from universe.attribute import Attribute
 
-@On(Method)
-class Tag is Attribute {
-  mut _label
-  init Self(_ label) { _label = label }
-  label -> String = _label
-}
+data Author(name: String)
+impl Attribute for Author {}
 
-@Author("Ada")
+data Tag(label: String)
+impl Attribute for Tag {}
+
+@Author(name: "Ada")
 class Engine {
-  @Tag("hot")
+  @Tag(label: "hot")
   run() -> Int { return 42 }
 }
 
@@ -34,7 +35,9 @@ System.print(Engine.attributes.size)
 
 let e = Engine()
 let descriptor = e.methodFor(Selector.parse("run()").unwrap).unwrap
-match descriptor.attributes.positionalView {
-  PositionalPackView::Entry(attribute, _) => System.print(attribute.label)
-  PositionalPackView::Empty => System.print("missing")
+let attributes = descriptor.attributes
+if attributes.size > 0 {
+  System.print(attributes.at(0).unwrap.label)
+} else {
+  System.print("missing")
 }

@@ -1,8 +1,18 @@
-// area: errors
-// spec: error-handling.md §1, U-STRING
-// status: PASS
-// ArgumentError — the boundary-guard exception class (U-STRING).
-// Uses Error's inherited primary initializer through class-call syntax, `Error(message)`.
+@!test
+@!phase.run
+//! area: errors
+//! spec: error-handling.md §1, U-STRING
+//! status: PASS
+//! ArgumentError — the boundary-guard exception class (U-STRING).
+//! Uses Error's inherited primary initializer through class-call syntax, `Error(message)`.
+//!
+//! @expect.stdout """
+//! age must be >= 0
+//! true
+//! true
+//! """
+
+from universe.diagnostic.argument import ArgumentError
 
 let mut err = ArgumentError("age must be >= 0")
 System.print(err.message)

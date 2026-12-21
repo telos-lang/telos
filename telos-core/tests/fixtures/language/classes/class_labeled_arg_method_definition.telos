@@ -1,6 +1,8 @@
-// area: classes
-// spec: messages-and-selectors.md; selectors.md
-// status: PASS
+@!test
+@!phase.run
+//! area: classes
+//! spec: messages-and-selectors.md; selectors.md
+//! status: PASS
 
 class Point {
   mut _x
@@ -16,5 +18,9 @@ class Point {
   }
 }
 let p = Point(0, 0).move(to: 3, at: 4)
-System.print(p.x)
-System.print(p.y)
+/// @expect 3
+/// @expect.type Int
+p.x
+/// @expect 4
+/// @expect.type Int
+p.y

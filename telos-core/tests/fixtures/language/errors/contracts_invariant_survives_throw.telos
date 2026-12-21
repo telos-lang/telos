@@ -1,7 +1,14 @@
-// area: errors
-// spec: contract-annotations.md, ADR-0052 unwind-safety regression
-// status: PASS
-// contract: a thrown error inside an @invariant-checked call must not leave the guard permanently inflated
+@!test
+@!phase.run
+//! area: errors
+//! spec: contract-annotations.md, ADR-0052 unwind-safety regression
+//! status: PASS
+//! contract: a thrown error inside an @invariant-checked call must not leave the guard permanently inflated
+//!
+//! @expect.stdout """
+//! caught: insufficient funds
+//! 6
+//! """
 
 class Vault {
   mut _balance

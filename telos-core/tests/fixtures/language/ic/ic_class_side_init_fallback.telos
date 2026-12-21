@@ -1,4 +1,15 @@
-// Test repeated cached method resolution
+@!test
+@!phase.run
+//! Test repeated cached method resolution
+//!
+//! @expect.stdout """
+//! 42
+//! 42
+//! 42
+//! 42
+//! 42
+//! """
+
 class C { x -> Int = 42
 }
 

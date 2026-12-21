@@ -1,0 +1,10 @@
+@!test
+@!phase.check
+//! @expect.diagnostic(phase: semantic, message: "or-pattern alternatives must introduce the same binding names") "match.pattern.or_binding_mismatch"
+
+data Either { Left(_ value: Int) Right(_ value: String) }
+class Test {
+  run(_ value: Either) -> Dynamic {
+    match value { Either::Left(x) | Either::Right(y) => 1 _ => 0 }
+  }
+}

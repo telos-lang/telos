@@ -1,3 +1,10 @@
+@!test
+@!phase.run
+//! @expect.stdout """
+//! 2
+//! None
+//! """
+
 base class Base {
   mut Self._count = 0
   Self.bump() -> Int = _count = _count + 1

@@ -1,6 +1,10 @@
-// area: family/negative
-// spec: LANG004.C1.P2.R1 — a captured Setter BoundMethod rejects ordinary positional RHS lanes.
-// status: NEGATIVE
+@!test
+@!phase.check
+//! area: family/negative
+//! spec: LANG004.C1.P2.R1 — a captured Setter BoundMethod rejects ordinary positional RHS lanes.
+//! status: NEGATIVE
+//!
+//! @expect.diagnostic(phase: semantic) "type.call.shape_mismatch"
 
 class Box {
   mut _value
@@ -9,5 +13,5 @@ class Box {
   value=(_ x: Int) -> Unit { _value = x }
 }
 let b = Box()
-let setter = (Box >> #value=(_)).bind(b)
+let setter = (&Box#value=(_)).bind(b)
 setter(8)

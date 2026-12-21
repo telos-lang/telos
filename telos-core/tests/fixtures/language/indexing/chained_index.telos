@@ -1,5 +1,14 @@
+@!test
+@!phase.run
+
 let xs = [[1, 2], [3, 4]]
-System.print(xs[0][1])
-System.print(xs[1][0])
+/// @expect 2
+/// @expect.type Int
+xs[0][1]
+/// @expect 3
+/// @expect.type Int
+xs[1][0]
 xs[1][0] = 99
-System.print(xs[1][0])
+/// @expect 99
+/// @expect.type Int
+xs[1][0]

@@ -1,3 +1,6 @@
+@!test
+@!phase.run
+
 base class FieldBase {
   mut _count: Int
   init Self() { _count = 5 }
@@ -11,5 +14,9 @@ class FieldChild is FieldBase {
 }
 
 let child = FieldChild()
-System.print(child.value())
-System.print(child.label())
+/// @expect 5
+/// @expect.type Int
+child.value()
+/// @expect "child"
+/// @expect.type String
+child.label()

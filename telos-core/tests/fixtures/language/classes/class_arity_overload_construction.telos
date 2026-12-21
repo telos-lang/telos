@@ -1,6 +1,8 @@
-// area: classes
-// spec: classes.md; object-model.md; messages-and-selectors.md
-// status: PASS
+@!test
+@!phase.run
+//! area: classes
+//! spec: classes.md; object-model.md; messages-and-selectors.md
+//! status: PASS
 
 class Person {
   mut _name
@@ -17,7 +19,15 @@ class Person {
 }
 let p1 = Person("Ada")
 let p2 = Person("Grace", 36)
-System.print(p1.name)
-System.print(p1.age)
-System.print(p2.name)
-System.print(p2.age)
+/// @expect "Ada"
+/// @expect.type String
+p1.name
+/// @expect None
+/// @expect.type Int
+p1.age
+/// @expect "Grace"
+/// @expect.type String
+p2.name
+/// @expect 36
+/// @expect.type Int
+p2.age

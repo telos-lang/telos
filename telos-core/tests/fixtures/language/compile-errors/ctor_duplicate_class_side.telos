@@ -1,3 +1,7 @@
+@!test
+@!phase.check
+//! @expect.diagnostic(phase: semantic, message: "duplicate typed arm `new(_)` with domain (Int); first declared as (Int)") "route.duplicate-arm"
+
 class Foo {
   Self.new(_ value: Int) -> Int = 1
   Self.new(_ value: Int) -> Int = 2

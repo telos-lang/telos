@@ -1,7 +1,14 @@
-// area: sequence
-// spec: iteration.md §5; ADR-0035
-// status: PASS
-// all(where:) short-circuits when predicate fails, proven by counter
+@!test
+@!phase.run
+//! area: sequence
+//! spec: iteration.md §5; ADR-0035
+//! status: PASS
+//! all(where:) short-circuits when predicate fails, proven by counter
+//!
+//! @expect.stdout """
+//! false
+//! 3
+//! """
 
 let mut counter = 0
 let mut pred = |x| {

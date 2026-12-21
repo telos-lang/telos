@@ -1,6 +1,8 @@
-// area: dispatch
-// spec: method-lookup.md; messages-and-selectors.md; object-model.md
-// status: PASS
+@!test
+@!phase.run
+//! area: dispatch
+//! spec: method-lookup.md; messages-and-selectors.md; object-model.md
+//! status: PASS
 
 class Overload {
   m() -> Int {
@@ -14,6 +16,12 @@ class Overload {
   }
 }
 let o = Overload()
-System.print(o.m())
-System.print(o.m(7))
-System.print(o.m(2, 3))
+/// @expect 0
+/// @expect.type Int
+o.m()
+/// @expect 7
+/// @expect.type Int
+o.m(7)
+/// @expect 5
+/// @expect.type Int
+o.m(2, 3)

@@ -1,6 +1,11 @@
-// area: blocks
-// spec: blocks.md; functions.md
-// status: PENDING
+@!test
+@!phase.run
+//! area: blocks
+//! spec: blocks.md; functions.md
+//! status: PENDING
+//!
+//! @expect.stdout "6"
+
 let double = |n| n * 2
 
 System.print(double(3))

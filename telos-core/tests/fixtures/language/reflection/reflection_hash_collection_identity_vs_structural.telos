@@ -1,11 +1,21 @@
-// area: reflection
-// spec: core/decisions.md Q5; core/core-classes.md; ADR-0023
-// status: PASS
-// The Q5 hash contract split across collection mutability: `Tuple` is
-// immutable ⇒ hashable-by-value, so two independently-built structurally
-// equal tuples hash equal. `List` is mutable ⇒ NOT hashable-by-value — it
-// inherits `Object#hash` (identity), so two structurally equal-but-distinct
-// lists hash UNEQUAL even though `==` reports them equal.
+@!test
+@!phase.run
+//! area: reflection
+//! spec: core/decisions.md Q5; core/core-classes.md; ADR-0023
+//! status: PASS
+//! The Q5 hash contract split across collection mutability: `Tuple` is
+//! immutable ⇒ hashable-by-value, so two independently-built structurally
+//! equal tuples hash equal. `List` is mutable ⇒ NOT hashable-by-value — it
+//! inherits `Object#hash` (identity), so two structurally equal-but-distinct
+//! lists hash UNEQUAL even though `==` reports them equal.
+//!
+//! @expect.stdout """
+//! true
+//! true
+//! true
+//! false
+//! true
+//! """
 
 let t1 = (1, 2)
 let t2 = (1, 2)

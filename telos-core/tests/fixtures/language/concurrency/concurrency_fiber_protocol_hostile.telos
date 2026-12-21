@@ -1,13 +1,38 @@
-// area: concurrency
-// spec: concurrency.md; ADR-0030 §3
-// status: PASS
-// CONC002.C1.P4: manual Fiber protocol hostile cases.
-// Proves:
-// 1. Initial entry arguments and post-yield resume arguments are independent.
-// 2. Distinct yield sites can yield and receive heterogeneous types.
-// 3. Error/None/Unit yielded or returned as data are distinct from terminal failure.
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: concurrency.md; ADR-0030 §3
+//! status: PASS
+//! CONC002.C1.P4: manual Fiber protocol hostile cases.
+//! Proves:
+//! 1. Initial entry arguments and post-yield resume arguments are independent.
+//! 2. Distinct yield sites can yield and receive heterogeneous types.
+//! 3. Error/None/Unit yielded or returned as data are distinct from terminal failure.
+//! Case 1: Entry input differs from resume input
+//!
+//! @expect.stdout """
+//! f1 entry: 41
+//! f1 call 1: ready
+//! f1 resumed: continue
+//! f1 call 2: true
+//! f2 call 1: 1
+//! f2 yield 1 received: one
+//! f2 call 2: two
+//! f2 yield 2 received: true
+//! f2 call 3: 42
+//! fData yielded: yielded-data
+//! fData isDone after yield: false
+//! fData error after yield isNone: true
+//! fData received after err: resumed-with-string
+//! fData returned: returned-data
+//! fData isDone after return: true
+//! fData error after return isNone: true
+//! fFail try returned: genuine-failure
+//! fFail isDone: true
+//! fFail error isSome: true
+//! fFail error message: genuine-failure
+//! """
 
-// Case 1: Entry input differs from resume input
 let f1 = Fiber(|initial| {
   System.print("f1 entry: " + initial.toString)
   let response = Fiber.yield("ready")

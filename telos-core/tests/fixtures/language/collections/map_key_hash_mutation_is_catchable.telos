@@ -1,8 +1,16 @@
-// The G0 reentrancy lock raises an ordinary RuntimeError (ConcurrentMutation),
-// not a Raise — so, per the existing wrap-and-probe behavior
-// (primitive/block.rs), `.on(Error) { }` catches it like any other built-in
-// failure. The map is left exactly as it was before the aborted
-// `insert(_, for:)` call: the offending key's removal never went through.
+@!test
+@!phase.run
+//! The G0 reentrancy lock raises an ordinary RuntimeError (ConcurrentMutation),
+//! not a Raise — so, per the existing wrap-and-probe behavior
+//! (primitive/block.rs), `.on(Error) { }` catches it like any other built-in
+//! failure. The map is left exactly as it was before the aborted
+//! `insert(_, for:)` call: the offending key's removal never went through.
+//!
+//! @expect.stdout """
+//! cannot mutate this Map inside 'hash'/'==' of its own key (concurrent mutation)
+//! 1
+//! true
+//! """
 
 let mut m = MutMap()
 

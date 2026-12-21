@@ -1,6 +1,17 @@
-// A `Tuple` is immutable ⇒ hashable ⇒ a valid MutMap key (DEC-CT-C) —
-// distinguishes the "immutable" bar from "not a List": round-trips a Tuple
-// key through insert/get/contains/remove.
+@!test
+@!phase.run
+//! A `Tuple` is immutable ⇒ hashable ⇒ a valid MutMap key (DEC-CT-C) —
+//! distinguishes the "immutable" bar from "not a List": round-trips a Tuple
+//! key through insert/get/contains/remove.
+//!
+//! @expect.stdout """
+//! 1
+//! true
+//! true
+//! pair
+//! 0
+//! false
+//! """
 
 let m = MutMap()
 let k1 = (1, 2)

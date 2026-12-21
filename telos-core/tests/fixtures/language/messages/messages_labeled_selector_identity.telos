@@ -1,6 +1,8 @@
-// area: messages/selectors
-// spec: selectors.md; messages-and-selectors.md
-// status: PASS
+@!test
+@!phase.run
+//! area: messages/selectors
+//! spec: selectors.md; messages-and-selectors.md
+//! status: PASS
 
 class Point {
   move(_ to: Int, _ duration: Int) -> String {
@@ -11,5 +13,9 @@ class Point {
   }
 }
 let p = Point()
-System.print(p.move(1, 2))
-System.print(p.move(to: 1, duration: 2))
+/// @expect "positional"
+/// @expect.type String
+p.move(1, 2)
+/// @expect "labeled"
+/// @expect.type String
+p.move(to: 1, duration: 2)

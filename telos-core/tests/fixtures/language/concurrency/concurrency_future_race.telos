@@ -1,8 +1,16 @@
-// area: concurrency
-// spec: CONC002.C4.P2
-// status: PASS
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: CONC002.C4.P2
+//! status: PASS
+//! Test 1: ready input wins immediately
+//!
+//! @expect.stdout """
+//! race ready: winner immediate
+//! race async: second resolved first
+//! race rejected: rejected winner
+//! """
 
-// Test 1: ready input wins immediately
 let f1 = Future.value("winner immediate")
 let f2 = Future()
 let r1 = Future.race([f1, f2])

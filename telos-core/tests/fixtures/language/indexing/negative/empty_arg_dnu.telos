@@ -1,2 +1,6 @@
+@!test
+@!phase.run
+//! @expect.error(type: RuntimeError) "Array([1, 2, 3]) does not understand '[]'"
+
 let xs = [1, 2, 3]
 xs[]

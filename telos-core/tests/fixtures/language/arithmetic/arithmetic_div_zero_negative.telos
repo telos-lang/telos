@@ -1,5 +1,9 @@
-// area: arithmetic/operators
-// spec: object-model.md; values-and-absence.md
-// status: PASS
+@!test
+@!phase.run
+//! area: arithmetic/operators
+//! spec: object-model.md; values-and-absence.md
+//! status: PASS
+//!
+//! @expect.stdout "-Infinity\n"
 
 System.print(-1 / 0)

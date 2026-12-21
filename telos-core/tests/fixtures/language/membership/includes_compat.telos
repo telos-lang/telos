@@ -1,3 +1,11 @@
+@!test
+@!phase.run
+//! @expect.stdout """
+//! true
+//! false
+//! true
+//! """
+
 let mut l = [10, 20, 30]
 System.print(l.includes(20))
 System.print(l.includes(40))

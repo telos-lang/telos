@@ -1,3 +1,11 @@
+@!test
+@!phase.run
+//! @expect.stdout """
+//! true
+//! false
+//! true
+//! """
+
 System.print("ph" in "telos")
 System.print("xyz" in "telos")
 System.print("xyz" not in "telos")

@@ -1,8 +1,12 @@
-// area: list
-// spec: U-LIST-plan.md §7; ADR-0020
-// status: PASS
-// `toString` renders as `"[e1, e2, e3]"`. A primitive this unit (not
-// `.telos`-defined over `each`) — see the U-LIST return contract for why.
+@!test
+@!phase.run
+//! area: list
+//! spec: U-LIST-plan.md §7; ADR-0020
+//! status: PASS
+//! `toString` renders as `"[e1, e2, e3]"`. A primitive this unit (not
+//! `.telos`-defined over `each`) — see the U-LIST return contract for why.
+//!
+//! @expect.stdout "[1, 2, 3]\n"
 
 let l: List<Int> = []
 l.append(1)

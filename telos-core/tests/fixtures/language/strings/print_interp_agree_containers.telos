@@ -1,11 +1,20 @@
-// area: strings
-// spec: DEFERRED CB-6 fix — `Value::to_display_string` (System.print) and
-//       `\(…)` string interpolation must agree on the same container value.
-// status: PASS
-// Regression guard for CB-6 Site A: `to_display_string` used to skip the
-// `toString` send for `List`/`Map` (among others), so `System.print` could
-// disagree with `"\(…)"` on the exact same value. Both paths below print the
-// same object back to back — they must be identical.
+@!test
+@!phase.run
+//! area: strings
+//! spec: DEFERRED CB-6 fix — `Value::to_display_string` (System.print) and
+//!       `\(…)` string interpolation must agree on the same container value.
+//! status: PASS
+//! Regression guard for CB-6 Site A: `to_display_string` used to skip the
+//! `toString` send for `List`/`Map` (among others), so `System.print` could
+//! disagree with `"\(…)"` on the exact same value. Both paths below print the
+//! same object back to back — they must be identical.
+//!
+//! @expect.stdout """
+//! [<redacted>]
+//! [<redacted>]
+//! MutMap{k: <redacted>}
+//! MutMap{k: <redacted>}
+//! """
 
 class Secret { toString -> String = "<redacted>"
 }

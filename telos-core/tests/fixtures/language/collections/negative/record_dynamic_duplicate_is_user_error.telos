@@ -1,2 +1,6 @@
+@!test
+@!phase.run
+//! @expect.error(type: RuntimeError) "duplicate Record field `#same`"
+
 let label = #same
 { **(same: 1,), [label]: 2 }

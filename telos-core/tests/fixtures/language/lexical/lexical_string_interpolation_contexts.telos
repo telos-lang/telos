@@ -1,9 +1,18 @@
-// area: lexical/literals
-// spec: lexical-structure.md §5; ADR-0022
-// status: PASS
-// Interpolation must work as a complete expression in bindings, return values,
-// argument positions, field reads, nested sends, arithmetic, and at string
-// boundaries. `\\(` remains literal text.
+@!test
+@!phase.run
+//! area: lexical/literals
+//! spec: lexical-structure.md §5; ADR-0022
+//! status: PASS
+//! Interpolation must work as a complete expression in bindings, return values,
+//! argument positions, field reads, nested sends, arithmetic, and at string
+//! boundaries. `\\(` remains literal text.
+//!
+//! @expect.stdout """
+//! count: 5
+//! argument: next: 5
+//! 1|left2|right3
+//! literal \( stays; nested ok
+//! """
 
 class Counter {
   mut _value

@@ -1,8 +1,19 @@
-// area: absence
-// spec: values-and-absence.md §3.1; object-model.md; PDR-0033
-// status: PASS
-// `Some(value)` is canonical source syntax and lowers through the ordinary
-// class-side `Some.call(_)` method. `Some.new(_)` remains compatibility-only.
+@!test
+@!phase.run
+//! area: absence
+//! spec: values-and-absence.md §3.1; object-model.md; PDR-0033
+//! status: PASS
+//! `Some(value)` is canonical source syntax and lowers through the ordinary
+//! class-side `Some.call(_)` method. `Some.new(_)` remains compatibility-only.
+//!
+//! @expect.stdout """
+//! Some(42)
+//! Some(42)
+//! Some(42)
+//! true
+//! true
+//! true
+//! """
 
 System.print(Some(42))
 System.print(Some.call(42))

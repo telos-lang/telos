@@ -1,13 +1,24 @@
-// area: list
-// spec: D.1 §14; ADR-0020
-// status: PASS
-// Ported from Wren `test/core/list/reduce.wren`: `fold(initial:using:)` folds an
-// arbitrary 2-arity function across the elements, left-to-right — proved
-// here with two different folds (a max-tracking fold built over the atomic
-// `ifTrue(_, ifFalse:)`, and a `+`-based sum/concat fold reused for both
-// `Number` and `String` elements) and varying seeds, mirroring Wren's
-// `max`/`sum` `Fn` objects (stored here as blocks instead, `Fn`'s Telos
-// analog).
+@!test
+@!phase.run
+//! area: list
+//! spec: D.1 §14; ADR-0020
+//! status: PASS
+//! Ported from Wren `test/core/list/reduce.wren`: `fold(initial:using:)` folds an
+//! arbitrary 2-arity function across the elements, left-to-right — proved
+//! here with two different folds (a max-tracking fold built over the atomic
+//! `ifTrue(_, ifFalse:)`, and a `+`-based sum/concat fold reused for both
+//! `Number` and `String` elements) and varying seeds, mirroring Wren's
+//! `max`/`sum` `Fn` objects (stored here as blocks instead, `Fn`'s Telos
+//! analog).
+//!
+//! @expect.stdout """
+//! 5
+//! 10
+//! 13
+//! 12
+//! Hello World
+//! 1
+//! """
 
 let a: List<Int> = []
 a.append(1)

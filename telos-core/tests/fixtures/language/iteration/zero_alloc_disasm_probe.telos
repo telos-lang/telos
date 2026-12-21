@@ -1,11 +1,16 @@
+@!test
+@!phase.run
+//! @expect.stdout "0\n"
+
 class Probe {
   mut _size
   init Self(size) { _size = size }
   size -> Int = _size
   iterate(_ cursor: Int | None) -> Int | None {
-    let next = (cursor == None).ifTrue(|| { 0 }, ifFalse: || { cursor + 1 })
-    return (next < self.size).ifTrue(|| { next }, ifFalse: || { None })
+    let next = (cursor == Option<Never>::None).ifTrue(|| { 0 }, ifFalse: || { cursor + 1 })
+    return (next < self.size).ifTrue(|| { next }, ifFalse: || { Option<Never>::None })
   }
 }
 let p = Probe(size: 5)
-System.print(p.iterate(None))
+// An integer cursor keeps the disassembly probe independent of generic None inference.
+System.print(p.iterate(-1))

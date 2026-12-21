@@ -1,4 +1,9 @@
-// area: lexical/literals
-// spec: values-and-absence.md; object-model.md
-// status: PASS
-System.print(true)
+@!test
+@!phase.run
+//! area: lexical/literals
+//! spec: values-and-absence.md; object-model.md
+//! status: PASS
+
+/// @expect true
+/// @expect.type Bool
+true

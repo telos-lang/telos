@@ -1,10 +1,18 @@
-// area: concurrency
-// spec: U-SCHED implementation-spec.md §6 (`System.runScheduled`)
-// status: PASS
-// `System.runScheduled` drains everything queued so far, in order, then
-// returns — including a fiber a running scheduled fiber itself schedules
-// mid-drain (`System.nextScheduled` is re-read every loop iteration), before
-// control returns to `main`.
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: U-SCHED implementation-spec.md §6 (`System.runScheduled`)
+//! status: PASS
+//! `System.runScheduled` drains everything queued so far, in order, then
+//! returns — including a fiber a running scheduled fiber itself schedules
+//! mid-drain (`System.nextScheduled` is re-read every loop iteration), before
+//! control returns to `main`.
+//!
+//! @expect.stdout """
+//! outer
+//! nested
+//! after-run-scheduled
+//! """
 
 System.schedule(|| {
   System.print("outer")

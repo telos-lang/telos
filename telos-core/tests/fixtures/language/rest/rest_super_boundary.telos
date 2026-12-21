@@ -1,6 +1,8 @@
-// area: rest
-// spec: F.3-rest-capture-and-rest-pattern-dispatch-amended.md super dispatch
-// status: PASS
+@!test
+@!phase.run
+//! area: rest
+//! spec: F.3-rest-capture-and-rest-pattern-dispatch-amended.md super dispatch
+//! status: PASS
 
 base class GrandRest {
   choose(*items: Int) -> Int {
@@ -34,7 +36,15 @@ class ChildRestBoundary is ParentRestBoundary {
 }
 
 let child = ChildRestBoundary()
-System.print(child.inheritedRestSuper())
-System.print(child.inheritedRestSuperDynamic())
-System.print(child.exactSuper())
-System.print(child.exactSuperDynamic())
+/// @expect 302
+/// @expect.type Int
+child.inheritedRestSuper()
+/// @expect 302
+/// @expect.type Int
+child.inheritedRestSuperDynamic()
+/// @expect 500
+/// @expect.type Int
+child.exactSuper()
+/// @expect 500
+/// @expect.type Int
+child.exactSuperDynamic()

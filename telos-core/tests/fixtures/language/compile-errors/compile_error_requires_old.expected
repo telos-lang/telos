@@ -1,1 +1,0 @@
-contract.old_in_precondition: requires cannot contain old() expressions

@@ -1,0 +1,66 @@
+@!test
+@!phase.run
+// the inline semantic expectations. No physical expectation namespace.
+
+from universe.reflect.type_descriptor import TypeDescriptor
+
+// Closed fixed-slot read from a nonescaping heterogeneous product.
+fn scalar(_ value: Int, _ text: String) -> Int = (value, text)[0]
+
+/// @expect 42
+/// @expect.type Int
+let scalarResult = scalar(42, "unused")
+
+// Guaranteed presence does not require a single fixed coordinate.
+fn guaranteed(_ value: (Int, *: String, ready: Bool)) -> String | Bool {
+  return value[1]
+}
+
+/// @expect true
+/// @expect.type String | Bool
+let guaranteed0 = guaranteed((1, ready: true))
+
+/// @expect "a"
+/// @expect.type String | Bool
+let guaranteed1 = guaranteed((2, "a", ready: false))
+
+// Slice coordinates compose without exposing a materialization boundary.
+fn nestedSize(_ value: (Int, String, name: Symbol, ready: Bool)) -> Int {
+  return value[1..3][1..].size
+}
+
+/// @expect 1
+let sliced = nestedSize((1, "a", name: #n, ready: true))
+
+class RestConsumer {
+  count(_ fixed: Int, ***tail: Any) -> Int = tail.size
+}
+
+/// @expect 2
+let restCount = RestConsumer().count(1, "a", name: #n)
+
+// Match the reflected owner; consume a metadata sequence directly.
+fn descriptorCount(_ value: TypeDescriptor) -> Int {
+  match value {
+    TypeDescriptor::Applied(head, arguments) => arguments.size
+    _ => 0
+  }
+}
+
+fn descriptorLast(_ value: TypeDescriptor) -> Option<TypeDescriptor> {
+  match value {
+    TypeDescriptor::Applied(head, arguments) => arguments.at(-1)
+    _ => None
+  }
+}
+
+/// @expect 2
+let descriptorArity = descriptorCount(TypeDescriptor.reflect<Map<String, Int>>())
+
+let last = descriptorLast(TypeDescriptor.reflect<Map<String, Int>>())
+
+/// @expect true
+let descriptorPayload = match last {
+  Some(value) => value == TypeDescriptor.reflect<Int>()
+  None => false
+}

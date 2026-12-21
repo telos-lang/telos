@@ -1,11 +1,21 @@
-// area: concurrency
-// spec: concurrency.md; ADR-0030 §3
-// status: PASS
-// C-FIB-2 adversarial: `Fiber.yield(_)`'s return value (the argument
-// delivered by the *next* `call(_)`) is consumed and folded back into the
-// fiber's running total, then re-published on the *following* yield — a
-// two-way channel, not a one-shot echo. Each `call(n)` both delivers `n` and
-// receives the running total computed *before* `n` was applied.
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: concurrency.md; ADR-0030 §3
+//! status: PASS
+//! C-FIB-2 adversarial: `Fiber.yield(_)`'s return value (the argument
+//! delivered by the *next* `call(_)`) is consumed and folded back into the
+//! fiber's running total, then re-published on the *following* yield — a
+//! two-way channel, not a one-shot echo. Each `call(n)` both delivers `n` and
+//! receives the running total computed *before* `n` was applied.
+//!
+//! @expect.stdout """
+//! 0
+//! 5
+//! 15
+//! 115
+//! """
+
 let doubler = Fiber(|| {
   let mut total = 0
   let mut input = Fiber.yield(total)

@@ -1,6 +1,10 @@
-// area: absence
-// spec: values-and-absence.md; open-questions.md; ADR-0014
-// status: PASS
+@!test
+@!phase.run
+//! area: absence
+//! spec: values-and-absence.md; open-questions.md; ADR-0014
+//! status: PASS
+//!
+//! @expect.stdout "None"
 
 let mut x
 System.print(x)

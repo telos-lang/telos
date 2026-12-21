@@ -1,6 +1,22 @@
-// area: concurrency
-// spec: CONC002.C4.P1
-// status: PASS
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: CONC002.C4.P1
+//! status: PASS
+//!
+//! @expect.stdout """
+//! true
+//! false
+//! true
+//! false
+//! false
+//! first
+//! true
+//! false
+//! false
+//! true
+//! true
+//! """
 
 let cs = CompletionSource()
 System.print(cs.future == cs.future)

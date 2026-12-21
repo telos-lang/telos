@@ -1,5 +1,8 @@
-// area: typed-dispatch
-// law: declaration order is not dispatch priority
+@!test
+@!phase.run
+//! area: typed-dispatch
+//! law: declaration order is not dispatch priority
+
 base class A {}
 class A1 is A {}
 base class B {}
@@ -19,4 +22,6 @@ class Reverse {
   route(_ x: A, _ y: B) -> Int = 0
 }
 
-System.print(Forward().route(A1(), B1()) * 10 + Reverse().route(A1(), B1()))
+/// @expect 33
+/// @expect.type Int
+Forward().route(A1(), B1()) * 10 + Reverse().route(A1(), B1())

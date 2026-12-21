@@ -1,5 +1,14 @@
-// area: concurrency
-// spec: concurrency.md §2
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: concurrency.md §2
+//!
+//! @expect.stdout """
+//! rejected at admission
+//! 9
+//! healthy
+//! """
+
 let needsValue = Fiber(|value| { value })
 System.schedule(|| { System.print("healthy") })
 try {

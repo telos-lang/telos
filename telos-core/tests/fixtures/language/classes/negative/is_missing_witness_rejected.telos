@@ -1,7 +1,11 @@
-// area: classes
-// spec: typing/type-tests.md §11, §35.4
-// status: NEGATIVE
-// A symbolic type parameter has no runtime witness here, so runtime membership cannot be decided.
+@!test
+@!phase.check
+//! area: classes
+//! spec: typing/type-tests.md §11, §35.4
+//! status: NEGATIVE
+//! A symbolic type parameter has no runtime witness here, so runtime membership cannot be decided.
+//!
+//! @expect.diagnostic(phase: semantic, message: "argument at position 1 does not match expected parameter type `o`") "type.call.argument_mismatch"
 
 class Probe {
   Self.f<X>(_ o: Object) -> Bool { o is X }

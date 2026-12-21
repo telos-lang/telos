@@ -1,7 +1,11 @@
-// area: concurrency
-// spec: CONC002.C2.P1-R1
-// status: PASS
-// Proves that when ensure cleanup raises, it supersedes the prior raise.
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: CONC002.C2.P1-R1
+//! status: PASS
+//! Proves that when ensure cleanup raises, it supersedes the prior raise.
+//!
+//! @expect.stdout "caught: cleanup override failure\n"
 
 let mut action = || {
   let mut body = || { throw Error("body failure") }

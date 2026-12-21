@@ -1,0 +1,15 @@
+@!test
+@!phase.run
+//! area: option
+//! spec: values-and-absence.md §3.3; catalog-delta.md §2.2; U-STD §2.6
+//! status: PASS
+//! U-STD: `map(_)` lifts `f` over a `Some`'s value and re-wraps; a `None`
+//! passes through untouched. Extracting with `unwrapOr(_)` proves both arms.
+//!
+//! @expect.stdout """
+//! 6
+//! 0
+//! """
+
+System.print(Some(5).map |v| { v + 1 }.unwrapOr(0))
+System.print(Option<Int>::None.map |v| { v + 1 }.unwrapOr(0))

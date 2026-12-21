@@ -1,6 +1,8 @@
-// area: classes
-// spec: object-model.md; method-lookup.md
-// status: PASS
+@!test
+@!phase.run
+//! area: classes
+//! spec: object-model.md; method-lookup.md
+//! status: PASS
 
 base class Animal {
   speak() -> String {
@@ -14,4 +16,6 @@ class Dog is Animal {
   }
 }
 
-System.print(Dog().speak())
+/// @expect "... Woof"
+/// @expect.type String
+Dog().speak()

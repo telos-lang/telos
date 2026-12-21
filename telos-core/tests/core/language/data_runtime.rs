@@ -15,7 +15,7 @@ fn value_is_exactly_sixteen_bytes() {
 }
 
 #[test]
-fn p4_registry_separates_declaration_class_from_exact_descriptors() {
+fn registry_separates_declaration_class_from_exact_descriptors() {
     let mut vm = VM::new();
     let root_mod = vm.runtime_roots.unwrap().universe;
     let owner = DeclarationId::new(vm.heap.module(root_mod).id.clone(), "ShapeGeneric".into());

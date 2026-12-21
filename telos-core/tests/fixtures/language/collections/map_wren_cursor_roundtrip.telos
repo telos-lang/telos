@@ -1,11 +1,23 @@
-// area: collections
-// spec: map-and-set.md §2; iteration.md §1; ADR-0035 §1; ADR-0039; ADR-0048
-// status: PASS
-// Adapted from wren/test/core/map/{iterate,iterator_value}.wren onto
-// Telos's cursor protocol: `iter` returns a fail-fast native cursor whose
-// `next` yields the `(key:, value:)` entry in encounter order, then `None`
-// forever once exhausted. Wren's raw int cursor has no Telos analog; the
-// entry tuple is read once and is an independent snapshot.
+@!test
+@!phase.run
+//! area: collections
+//! spec: map-and-set.md §2; iteration.md §1; ADR-0035 §1; ADR-0039; ADR-0048
+//! status: PASS
+//! Adapted from wren/test/core/map/{iterate,iterator_value}.wren onto
+//! Telos's cursor protocol: `iter` returns a fail-fast native cursor whose
+//! `next` yields the `(key:, value:)` entry in encounter order, then `None`
+//! forever once exhausted. Wren's raw int cursor has no Telos analog; the
+//! entry tuple is read once and is an independent snapshot.
+//!
+//! @expect.stdout """
+//! one
+//! 1
+//! 1
+//! updated
+//! 2
+//! true
+//! true
+//! """
 
 let m = MutMap()
 m.insert(1, for: "one")

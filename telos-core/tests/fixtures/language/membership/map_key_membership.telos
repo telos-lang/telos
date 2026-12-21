@@ -1,5 +1,14 @@
-// A Map's `contains` takes an entry, so key membership is asked with
-// `containsKey(_)`.
+@!test
+@!phase.run
+//! A Map's `contains` takes an entry, so key membership is asked with
+//! `containsKey(_)`.
+//!
+//! @expect.stdout """
+//! true
+//! false
+//! true
+//! """
+
 let mut m = MutMap()
 m["a"] = 1
 m["b"] = 2

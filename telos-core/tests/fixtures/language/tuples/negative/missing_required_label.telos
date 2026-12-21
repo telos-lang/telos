@@ -1,0 +1,5 @@
+@!test
+@!phase.check
+fn accepts(_ value: (Int, name: Symbol, **: Bool)) -> Unit {}
+//! @expect.diagnostic(phase: semantic) "type.call.argument_mismatch"
+accepts((1,))

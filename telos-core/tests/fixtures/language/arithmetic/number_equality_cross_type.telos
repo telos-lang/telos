@@ -1,11 +1,26 @@
-// area: arithmetic/operators
-// spec: messages-and-selectors.md; object-model.md
-// status: PASS
-// ported from wren/test/core/number/equality.wren: a Number is never == to a
-// value of another class, even when the printed forms coincide.
-System.print(123 == "123")
-System.print(1 == true)
-System.print(0 == false)
-System.print(123 != "123")
-System.print(1 != true)
-System.print(0 != false)
+@!test
+@!phase.run
+//! area: arithmetic/operators
+//! spec: messages-and-selectors.md; object-model.md
+//! status: PASS
+//! ported from wren/test/core/number/equality.wren: a Number is never == to a
+//! value of another class, even when the printed forms coincide.
+
+/// @expect false
+/// @expect.type Bool
+123 == "123"
+/// @expect false
+/// @expect.type Bool
+1 == true
+/// @expect false
+/// @expect.type Bool
+0 == false
+/// @expect true
+/// @expect.type Bool
+123 != "123"
+/// @expect true
+/// @expect.type Bool
+1 != true
+/// @expect true
+/// @expect.type Bool
+0 != false

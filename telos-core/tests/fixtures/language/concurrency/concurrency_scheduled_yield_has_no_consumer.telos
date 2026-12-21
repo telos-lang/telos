@@ -1,5 +1,18 @@
-// area: concurrency
-// spec: concurrency.md §1
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: concurrency.md §1
+//!
+//! @expect.stdout """
+//! healthy
+//! true
+//! scheduled fiber cannot yield without a coroutine consumer
+//! element
+//! true
+//! None
+//! true
+//! """
+
 let result = Future.async || { Fiber.yield(Error("data")); 42 }
 System.schedule(|| { System.print("healthy") })
 System.runScheduled()

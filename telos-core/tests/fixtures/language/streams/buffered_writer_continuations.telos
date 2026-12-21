@@ -1,0 +1,32 @@
+@!test
+@!phase.run
+
+from universe.collection.bytes import BufferedWriter, BytesWriter
+
+let sink = BytesWriter()
+let writer = BufferedWriter(sink)
+
+// Overflow drains the old buffer and leaves the new write pending.
+/// @expect 8191
+writer.write(Bytes(8191)).await
+/// @expect 2
+writer.write(Bytes(2)).await
+/// @expect 2
+writer.pending
+
+// A full buffer bypasses buffering after draining those two bytes.
+/// @expect 8192
+/// @expect.type Int
+writer.write(Bytes(8192)).await
+/// @expect 0
+writer.pending
+/// @expect 16385
+sink.toBytes.size
+
+writer.flush.await
+/// @expect 1
+writer.write(Bytes(1)).await
+/// @expect true
+writer.finish.await.isOk
+/// @expect 16386
+sink.toBytes.size

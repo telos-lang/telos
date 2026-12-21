@@ -1,4 +1,9 @@
-// area: iterator
-// spec: E.1
-// status: PASS
+@!test
+@!phase.run
+//! area: iterator
+//! spec: E.1
+//! status: PASS
+//!
+//! @expect.error(type: RuntimeError) "take: n must be a non-negative integer"
+
 [1].iter.take(-1)

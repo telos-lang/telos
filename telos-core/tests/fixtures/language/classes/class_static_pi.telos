@@ -1,8 +1,13 @@
-// area: classes
-// spec: classes.md; object-model.md
-// status: PASS
+@!test
+@!phase.run
+//! area: classes
+//! spec: classes.md; object-model.md
+//! status: PASS
+
 class Calc {
   Self.pi -> Float = 3.1415
 }
 
-System.print(Calc.pi)
+/// @expect 3.1415
+/// @expect.type Float
+Calc.pi

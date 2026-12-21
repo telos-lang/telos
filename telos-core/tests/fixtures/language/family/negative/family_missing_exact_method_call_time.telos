@@ -1,7 +1,11 @@
-// area: family/negative
-// spec: docs/spec/lang/dispatch/typed-callables.md (FAM-EXACT-PRESENT)
-// status: NEGATIVE
-// A missing exact operation is rejected at acquisition, even without activation.
+@!test
+@!phase.check
+//! area: family/negative
+//! spec: docs/spec/lang/dispatch/typed-callables.md (FAM-EXACT-PRESENT)
+//! status: NEGATIVE
+//! A missing exact operation is rejected at acquisition, even without activation.
+//!
+//! @expect.diagnostic(phase: semantic, message: "cannot acquire exact Family for missing selector `typo(_)`") "associated.member.missing"
 
 class Foo {}
 let f = Foo()

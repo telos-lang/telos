@@ -1,11 +1,19 @@
-// area: blocks
-// spec: blocks.md §5; iteration.md; ADR-0013 (non-local return)
-// status: PASS
-// `return` inside a `for` loop's body unwinds all the way to the enclosing
-// METHOD activation, not merely out of the loop — the loop's own `break`
-// machinery is a jump within the same function and is not what fires here;
-// this is a full non-local return crossing the method boundary. `"after"`
-// must never print.
+@!test
+@!phase.run
+//! area: blocks
+//! spec: blocks.md §5; iteration.md; ADR-0013 (non-local return)
+//! status: PASS
+//! `return` inside a `for` loop's body unwinds all the way to the enclosing
+//! METHOD activation, not merely out of the loop — the loop's own `break`
+//! machinery is a jump within the same function and is not what fires here;
+//! this is a full non-local return crossing the method boundary. `"after"`
+//! must never print.
+//!
+//! @expect.stdout """
+//! 5
+//! after
+//! """
+
 class Scanner {
   firstOver(_ numbers: List<Int>, _ limit: Int) -> Int | None {
     for n in numbers {

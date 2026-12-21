@@ -1,11 +1,15 @@
-// area: runtime-errors
-// spec: U-LIST-plan.md §3/§7; ADR-0020; DEFERRED.md #18
-// status: NEGATIVE
-// Adapted from Wren `test/core/list/insert_index_too_large.wren` /
-// `insert_index_too_small.wren`: Telos has no `insert(_:_:)` (its `List`
-// API is `add`/`at(_:put:)`, not positional insertion), but `at(_:put:)`
-// shares the same "index must be in range" law as Wren's `insert` — writing
-// past the end is a hard type error, never a silent grow or panic.
+@!test
+@!phase.run
+//! area: runtime-errors
+//! spec: U-LIST-plan.md §3/§7; ADR-0020; DEFERRED.md #18
+//! status: NEGATIVE
+//! Adapted from Wren `test/core/list/insert_index_too_large.wren` /
+//! `insert_index_too_small.wren`: Telos has no `insert(_:_:)` (its `List`
+//! API is `add`/`at(_:put:)`, not positional insertion), but `at(_:put:)`
+//! shares the same "index must be in range" law as Wren's `insert` — writing
+//! past the end is a hard type error, never a silent grow or panic.
+//!
+//! @expect.error(type: RuntimeError) "Expected an in-range index, got an out-of-range Number"
 
 let l: List<Int> = []
 l.append(1)

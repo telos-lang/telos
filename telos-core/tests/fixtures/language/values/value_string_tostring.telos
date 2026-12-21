@@ -1,7 +1,11 @@
-// area: values
-// spec: values-and-absence.md; U-CORE-4 (R-INV-4.1)
-// status: PASS
-// `String#toString` is `.telos`-derived (`{ self }`, `core.telos`'s `String` reopen):
-// a string's display *is* itself, no representation read needed.
+@!test
+@!phase.run
+//! area: values
+//! spec: values-and-absence.md; U-CORE-4 (R-INV-4.1)
+//! status: PASS
+//! `String#toString` is `.telos`-derived (`{ self }`, `core.telos`'s `String` reopen):
+//! a string's display *is* itself, no representation read needed.
+//!
+//! @expect.stdout "hi\n"
 
 System.print("hi".toString)

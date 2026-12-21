@@ -1,0 +1,40 @@
+from tuple_provider import Row, baseRow, row(_), firstOf(_), lastOf(_), nameOf(_), suffix(_)
+
+/// @expect.type (Int, String, name: Symbol)
+/// @expect.value.static (7, "base", name: #key)
+const imported = baseRow
+
+/// @expect (8, "a", name: #n)
+/// @expect.type (Int, *: String, name: Symbol)
+/// @expect.type.runtime (Int, String, name: Symbol)
+let widened = row((8, "a", name: #n))
+
+/// @expect Some(8)
+/// @expect.type Option<Int>
+let first = firstOf(widened)
+
+/// @expect Some(#n)
+/// @expect.type Option<Symbol>
+let last = lastOf(widened)
+
+/// @expect #n
+/// @expect.type Symbol
+let name = nameOf(widened)
+
+/// @expect ("a", name: #n)
+/// @expect.type (*: String, name: Symbol)
+/// @expect.type.runtime (String, name: Symbol)
+let tail = suffix(widened)
+
+/// @expect None
+/// @expect.type Option<Never>
+let empty = firstOf(())
+
+if (imported != (7, "base", name: #key)) { Error("imported tuple mismatch").raise() }
+if (widened != (8, "a", name: #n)) { Error("row mismatch").raise() }
+if (first != Some(8)) { Error("first mismatch").raise() }
+if (last != Some(#n)) { Error("last mismatch").raise() }
+if (name != #n) { Error("name mismatch").raise() }
+if (tail != ("a", name: #n)) { Error("suffix mismatch").raise() }
+if (empty != Option<Never>::None) { Error("empty mismatch").raise() }
+System.print("tuple package verified")

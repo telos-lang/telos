@@ -205,16 +205,18 @@ fn nested_static_data_survives_source_free_package_loading() {
     let scratch = tempfile::tempdir().expect("scratch directory");
     let universe = full_universe(&limits, scratch.path());
     let root = scratch.path().join("packages");
+    let main_src = include_str!("../../fixtures/language/static-data/static_data_product_nested.telos")
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("@!"))
+        .collect::<Vec<_>>()
+        .join("\n");
     let package = package(
         &root,
         "staticdata",
         &[],
         &[
             (".telos", "expose .main\n"),
-            (
-                "main.telos",
-                include_str!("../../fixtures/language/static-data/static_data_product_nested.telos"),
-            ),
+            ("main.telos", &main_src),
         ],
     );
     let artifact = build_full_package_telosc(&package, &universe, &[], &limits).expect("build package with static Data products");
@@ -227,7 +229,7 @@ fn nested_static_data_survives_source_free_package_loading() {
     loaded.install_into(&mut vm).expect("execute package without source");
     assert_eq!(
         captured.bytes(),
-        include_bytes!("../../fixtures/language/static-data/static_data_product_nested.expected"),
+        b"3\n5\norigin\n7\n11\n13\n17\ntrue\n",
     );
 }
 
@@ -724,7 +726,7 @@ if left.trace != 12 { unreachable() }
 /// opt.artifact.artifact-validation-and-parity: the admitted package really contains the guarded NumberMul site,
 /// and its deferred miss survives source removal, not just generic dispatch.
 #[test]
-fn m6_number_mul_intrinsic_survives_source_free_package_loading() {
+fn number_mul_intrinsic_survives_source_free_package_loading() {
     use telos_compiler_artifact::container::TeloscContainerView;
     use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
     use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
@@ -2667,7 +2669,7 @@ System.print(slice[0])
 }
 
 #[test]
-fn stable_tuple_g4_open_receiver_executes_from_portable_package() {
+fn tuple_open_receiver_executes_from_portable_package() {
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().unwrap();
     let universe = full_universe(&limits, scratch.path());
@@ -2733,7 +2735,7 @@ System.print(Probe().readFirst((7, ready: false)) is Option<Int>)
 }
 
 #[test]
-fn stable_tuple_unqualified_static_key_calls_survive_source_free_package() {
+fn tuple_unqualified_static_key_calls_survive_source_free_package() {
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().unwrap();
     let universe = full_universe(&limits, scratch.path());
@@ -2767,7 +2769,7 @@ System.print(TypeDescriptor(of: first) == TypeDescriptor(of: Option<Int>::Some(0
 }
 
 #[test]
-fn stable_tuple_v47_checked_pack_forwarding_survives_source_free_package() {
+fn tuple_v47_checked_pack_forwarding_survives_source_free_package() {
     use telos_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
     use telos_compiler_artifact::digest::ArtifactDigest;
     use telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V47;
@@ -2838,7 +2840,7 @@ System.print(TypeDescriptor(of: mixed) == TypeDescriptor.reflect<(Int, String, n
 /// V48 must authenticate the actual foreign receiver producer even if an
 /// alternative module exposes exactly the same selector and generic contract.
 #[test]
-fn stable_tuple_v48_foreign_provider_source_denied_and_receiver_substitution() {
+fn tuple_v48_foreign_provider_source_denied_and_receiver_substitution() {
     use super::modules_package_chain_support::with_edited_executable;
     use telos_compiler_artifact::executable::{
         EXECUTABLE_SCHEMA_V48,
@@ -2935,7 +2937,7 @@ System.print(TypeDescriptor(of: forwarded) == TypeDescriptor.reflect<(Int, Strin
 }
 
 #[test]
-fn stable_tuple_v46_scalar_arguments_survive_source_free_package() {
+fn tuple_v46_scalar_arguments_survive_source_free_package() {
     use telos_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
     use telos_compiler_artifact::digest::ArtifactDigest;
     use telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V46;
@@ -3046,7 +3048,7 @@ System.print(TypeDescriptor(of: cached) == TypeDescriptor.reflect<(ready: Bool, 
 }
 
 #[test]
-fn stable_tuple_g4_literal_parameter_site_survives_portable_package() {
+fn tuple_literal_parameter_site_survives_portable_package() {
     use telos_compiler_artifact::container::TeloscContainerView;
     use telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V40;
     use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
@@ -3168,7 +3170,7 @@ System.print(Probe.read((7, 8)))
 }
 
 #[test]
-fn stable_tuple_g4_mandatory_precise_result_survives_portable_package() {
+fn tuple_mandatory_precise_result_survives_portable_package() {
     use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
     use telos_compiler_artifact::semantic::world::{CallableTupleAtResultV1, SemanticWorldV4};
     use telos_compiler_artifact::{
@@ -3490,7 +3492,7 @@ System.print(miss)
 }
 
 #[test]
-fn stable_tuple_g5_package_checks_slot_authority_without_source() {
+fn tuple_package_checks_slot_authority_without_source() {
     use telos_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
     use telos_compiler_artifact::digest::ArtifactDigest;
     use telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V41;
@@ -3625,7 +3627,7 @@ System.print(Probe.common(("shared", false)))
 }
 
 #[test]
-fn stable_tuple_g4_reified_and_conditional_package() {
+fn tuple_reified_and_conditional_package() {
     use telos_compiler_artifact::executable::{
         image::{ExecutableImageLimitsV1, ExecutableImageV1},
         prototype::PrototypeOwnerV1,
@@ -3863,7 +3865,7 @@ System.print(Probe.choose(false, (7, "text", 42)))
 }
 
 #[test]
-fn stable_tuple_g4_variadic_package() {
+fn tuple_variadic_package() {
     use telos_compiler_artifact::{
         container::TeloscContainerView,
         section::SectionKind,
@@ -4017,7 +4019,7 @@ System.print(concatHead)
 }
 
 #[test]
-fn stable_tuple_g4_forwarded_module_package_chain() {
+fn tuple_forwarded_module_package_chain() {
     use telos_compiler_artifact::{
         container::TeloscContainerView,
         section::SectionKind,
@@ -4128,7 +4130,7 @@ System.print(chainOpenB)
 }
 
 #[test]
-fn stable_tuple_g4_symbol_lookup_survives_portable_package_without_source() {
+fn tuple_symbol_lookup_survives_portable_package_without_source() {
     use telos_compiler_artifact::{
         container::{TeloscContainerBuilder, TeloscContainerView},
         digest::ArtifactDigest,
@@ -4307,7 +4309,7 @@ System.print(Probe.miss(tuple))
 }
 
 #[test]
-fn stable_tuple_g45_control_flow_and_large_literals_without_source() {
+fn tuple_control_flow_and_large_literals_without_source() {
     use telos_compiler_artifact::container::TeloscContainerView;
     use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
     use telos_compiler_artifact::section::SectionKind;
@@ -4391,7 +4393,7 @@ System.print(Probe.negative((7, "x")))
 }
 
 #[test]
-fn stable_tuple_g45_nested_closure_capture_without_source() {
+fn tuple_nested_closure_capture_without_source() {
     use telos_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
     use telos_compiler_artifact::digest::ArtifactDigest;
     use telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V42;
@@ -4609,7 +4611,7 @@ System.print(Probe.project((7, ready: true), (8, ready: false)))
 }
 
 #[test]
-fn stable_tuple_g45_module_initializer_without_source() {
+fn tuple_module_initializer_without_source() {
     use telos_compiler_artifact::container::TeloscContainerView;
     use telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V42;
     use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
@@ -4671,7 +4673,7 @@ System.print((7, ready: true).ready)
 }
 
 #[test]
-fn stable_tuple_g4_raising_subscript_survives_portable_package_without_source() {
+fn tuple_raising_subscript_survives_portable_package_without_source() {
     use telos_compiler_artifact::{
         container::{TeloscContainerBuilder, TeloscContainerView},
         digest::ArtifactDigest,
@@ -4904,7 +4906,7 @@ System.print(sliceErr)
 }
 
 #[test]
-fn stable_tuple_g4c_range_slice_survives_portable_package_without_source() {
+fn tuple_range_slice_survives_portable_package_without_source() {
     use telos_compiler_artifact::{
         container::{TeloscContainerBuilder, TeloscContainerView},
         digest::ArtifactDigest,
@@ -5497,7 +5499,7 @@ Probe.run()
 }
 
 #[test]
-fn stable_tuple_g5_prefix_replay_rejects_shadowing_getter_without_source() {
+fn tuple_prefix_replay_rejects_shadowing_getter_without_source() {
     use telos_compiler_artifact::{
         container::{TeloscContainerBuilder, TeloscContainerView},
         digest::ArtifactDigest,
@@ -5584,7 +5586,7 @@ System.print(Probe.read((7, ready: true)))
 }
 
 #[test]
-fn stable_tuple_g6_rest_capture_materializes_tuple_and_unit() {
+fn tuple_rest_capture_materializes_tuple_and_unit() {
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().unwrap();
     let universe = full_universe(&limits, scratch.path());
@@ -5641,7 +5643,7 @@ if not ok {
 }
 
 #[test]
-fn stable_tuple_g7_tuple_fusion_lazy_metadata_and_virtual_rest_counters() {
+fn tuple_fusion_lazy_metadata_and_virtual_rest_counters() {
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().unwrap();
     let universe = full_universe(&limits, scratch.path());
@@ -5757,7 +5759,7 @@ if not ok {
 }
 
 #[test]
-fn stable_tuple_g7_spec42_p01_to_p13_physical_ledger() {
+fn tuple_spec42_p01_to_p13_physical_ledger() {
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().unwrap();
     let universe = full_universe(&limits, scratch.path());
@@ -5939,7 +5941,7 @@ if not run() { 1 / 0 }
 }
 
 #[test]
-fn stable_tuple_match_scratch_provenance_rejects_forged_and_unwritten_paths() {
+fn tuple_match_scratch_provenance_rejects_forged_and_unwritten_paths() {
     use super::modules_package_chain_support::with_edited_executable;
     use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
 
@@ -6057,7 +6059,7 @@ System.print(pick(None, 1))
 }
 
 #[test]
-fn stable_tuple_loop_binding_survives_backedge_and_rejects_wrong_receiver() {
+fn tuple_loop_binding_survives_backedge_and_rejects_wrong_receiver() {
     use super::modules_package_chain_support::with_edited_executable;
     use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
 

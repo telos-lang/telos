@@ -1,0 +1,200 @@
+@!test
+@!phase.run
+// Abstract function bodies are exercised with distinct concrete inhabitants.
+
+let t = (42, "Telos", name: #altun, ready: true)
+
+/// @expect "Telos"
+/// @expect.type String
+/// @expect.tuple.lookup.presence Guaranteed
+/// @expect.tuple.lookup.slot Positional(1)
+let indexed = t[1]
+
+/// @expect true
+/// @expect.type Bool
+/// @expect.tuple.lookup.slot Labeled(1)
+let negative = t[-1]
+
+/// @expect #altun
+/// @expect.type Symbol
+let byLabel = t[#name]
+
+/// @expect Some(42)
+/// @expect.type Option<Int>
+let safeIndex = t.at(0)
+
+/// @expect Some(#altun)
+/// @expect.type Option<Symbol>
+let safeLabel = t.get(#name)
+
+/// @expect None
+/// @expect.type Option<Never>
+/// @expect.tuple.lookup.presence Impossible
+let absentIndex = t.at(100)
+
+/// @expect None
+/// @expect.type Option<Never>
+let absentLabel = t.get(#missing)
+
+/// @expect Some(42)
+/// @expect.type Option<Int>
+let first = t.first
+
+/// @expect Some(true)
+/// @expect.type Option<Bool>
+let last = t.last
+
+type Open = (Int, *: String, ready: Bool)
+
+fn inspectOpen(_ value: Open) -> (
+  Int, Bool, Bool, String | Bool, Option<String | Bool>,
+  Int | String, Option<Int>, Option<Bool>,
+) {
+  /// @expect.type Int
+  let p = value.0
+
+  /// @expect.type Bool
+  let ready = value.ready
+
+  /// @expect.type String | Bool
+  /// @expect.tuple.lookup.presence Guaranteed
+  /// @expect.tuple.lookup.slot None
+  let second = value[1]
+
+  /// @expect.type Option<String | Bool>
+  /// @expect.tuple.lookup.presence Conditional
+  let third = value.at(2)
+
+  /// @expect.type Int | String
+  let penultimate = value[-2]
+
+  /// @expect.type Bool
+  /// @expect.tuple.lookup.slot Labeled(0)
+  let end = value[-1]
+
+  /// @expect.type Option<Int>
+  let f = value.first
+
+  /// @expect.type Option<Bool>
+  let l = value.last
+
+  return (p, ready, end, second, third, penultimate, f, l)
+}
+
+/// @expect (10, true, true, true, None, 10, Some(10), Some(true))
+let open0 = inspectOpen((10, ready: true))
+
+/// @expect (20, false, false, "a", Some(false), "a", Some(20), Some(false))
+let open1 = inspectOpen((20, "a", ready: false))
+
+/// @expect (30, true, true, "a", Some("b"), "b", Some(30), Some(true))
+let open2 = inspectOpen((30, "a", "b", ready: true))
+
+// Equal payload type alone does not establish a unique fixed slot.
+fn samePayload(_ value: (Int, *: String, name: String)) -> String {
+  /// @expect.type String
+  /// @expect.tuple.lookup.presence Guaranteed
+  /// @expect.tuple.lookup.slot None
+  let second = value[1]
+  second
+}
+
+/// @expect "label"
+let same0 = samePayload((1, name: "label"))
+
+/// @expect "tail"
+let same1 = samePayload((1, "tail", name: "label"))
+
+type Both = (Int, *: String, name: Symbol, **: Bool)
+
+fn inspectBoth(_ value: Both, _ index: Int, _ key: Symbol) -> (
+  Symbol,
+  String | Symbol,
+  Symbol | Bool,
+  Option<Bool>,
+  Int | String | Symbol | Bool,
+  Option<Int | String | Symbol | Bool>,
+  Symbol | Bool,
+  Option<Symbol | Bool>,
+) {
+  /// @expect.type Symbol
+  let fixed = value[#name]
+
+  /// @expect.type String | Symbol
+  let second = value[1]
+
+  /// @expect.type Symbol | Bool
+  let end = value[-1]
+
+  /// @expect.type Option<Bool>
+  /// @expect.tuple.lookup.presence Conditional
+  let enabled = value.get(#enabled)
+
+  /// @expect.type Int | String | Symbol | Bool
+  let byIndex = value[index]
+
+  /// @expect.type Option<Int | String | Symbol | Bool>
+  let atIndex = value.at(index)
+
+  /// @expect.type Symbol | Bool
+  let byKey = value[key]
+
+  /// @expect.type Option<Symbol | Bool>
+  let getKey = value.get(key)
+
+  return (fixed, second, end, enabled, byIndex, atIndex, byKey, getKey)
+}
+
+/// @expect (#n, #n, #n, None, 1, Some(1), #n, Some(#n))
+let both0 = inspectBoth((1, name: #n), 0, #name)
+
+/// @expect (#n, "tail", true, Some(true), "tail", Some("tail"), true, Some(true))
+let both1 = inspectBoth((2, "tail", name: #n, enabled: true), 1, #enabled)
+
+// Exact selector identity, not just the base name.
+let selectors = (
+  #method(_): 1,
+  #method(_, to): "two",
+  [#[_]]: true
+)
+
+/// @expect 1
+/// @expect.type Int
+let oneArgument = selectors[#method(_)]
+
+/// @expect "two"
+/// @expect.type String
+let twoArguments = selectors[#method(_, to)]
+
+/// @expect true
+/// @expect.type Bool
+let subscriptLabel = selectors[#[_]]
+
+/// @expect None
+/// @expect.type Option<Never>
+let bareName = selectors.get(#method)
+
+// A completely open positional lane can be empty.
+fn inspectTail(_ value: (*: String)) -> Option<String> {
+  /// @expect.type Option<String>
+  /// @expect.tuple.lookup.presence Conditional
+  /// @expect.tuple.lookup.slot None
+  let first = value.at(0)
+  return first
+}
+
+/// @expect None
+let tail0 = inspectTail(())
+
+/// @expect Some("a")
+let tail1 = inspectTail(("a",))
+
+// A Symbol key cannot select a positional payload.
+fn positionalKey(_ value: (Int,), _ key: Symbol) -> Option<Never> {
+  /// @expect.type Option<Never>
+  let missing = value.get(key)
+  return missing
+}
+
+/// @expect None
+let positionalMiss = positionalKey((1,), #name)

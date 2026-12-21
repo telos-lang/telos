@@ -1,7 +1,19 @@
-// area: boolean tower
-// spec: ADR-0004; floor-census.md §2.6
-// status: PASS
-// True/False are concrete singleton subclasses of the abstract Bool.
+@!test
+@!phase.run
+//! area: boolean tower
+//! spec: ADR-0004; floor-census.md §2.6
+//! status: PASS
+//! True/False are concrete singleton subclasses of the abstract Bool.
+//!
+//! @expect.stdout """
+//! true
+//! true
+//! false
+//! false
+//! true
+//! true
+//! """
+
 System.print(true.class == True)
 System.print(false.class == False)
 System.print(true.class == False)

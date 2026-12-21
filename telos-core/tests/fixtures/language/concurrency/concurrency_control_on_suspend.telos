@@ -1,7 +1,14 @@
-// area: concurrency
-// spec: CONC002.C2.P1-R1
-// status: PASS
-// Proves that Block.on handler is suspension-transparent: it can yield and resume.
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: CONC002.C2.P1-R1
+//! status: PASS
+//! Proves that Block.on handler is suspension-transparent: it can yield and resume.
+//!
+//! @expect.stdout """
+//! caught boom
+//! handler final
+//! """
 
 let mut f = Fiber(|| {
   let mut h = || { throw Error("boom") }

@@ -1,8 +1,12 @@
-// area: inheritance
-// spec: method-lookup.md §1.14; messages-and-selectors.md §3 (overloadable operators)
-// status: PASS
-// U-ERR-FIX SUPER-OP-SYNTAX: `super.<operator>(...)` parses and dispatches —
-// operator methods are overridable and now super-callable too.
+@!test
+@!phase.run
+//! area: inheritance
+//! spec: method-lookup.md §1.14; messages-and-selectors.md §3 (overloadable operators)
+//! status: PASS
+//! U-ERR-FIX SUPER-OP-SYNTAX: `super.<operator>(...)` parses and dispatches —
+//! operator methods are overridable and now super-callable too.
+//!
+//! @expect.stdout "5\n"
 
 base class Vec {
   mut _x

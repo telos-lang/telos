@@ -1,5 +1,16 @@
+@!test
+@!phase.run
+
 let mut r = 1..5
-System.print(1 in r)
-System.print(4 in r)
-System.print(5 in r)
-System.print(5 not in r)
+/// @expect true
+/// @expect.type Bool
+1 in r
+/// @expect true
+/// @expect.type Bool
+4 in r
+/// @expect false
+/// @expect.type Bool
+5 in r
+/// @expect true
+/// @expect.type Bool
+5 not in r

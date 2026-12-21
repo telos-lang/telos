@@ -1,6 +1,10 @@
-// area: time
-// spec: stdlib/time.md
-// status: NEGATIVE
+@!test
+@!phase.run
+//! area: time
+//! spec: stdlib/time.md
+//! status: NEGATIVE
+//!
+//! @expect.error(type: RuntimeError) "call depth limit exceeded (10000); the computation recurses too deeply"
 
 from universe.time.calendar.date import Date, DateOverflow
 from universe.time.calendar.month import Month

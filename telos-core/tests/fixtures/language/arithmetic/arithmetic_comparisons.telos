@@ -1,10 +1,22 @@
-// area: arithmetic/operators
-// spec: values-and-absence.md; messages-and-selectors.md; control-flow.md
-// status: PASS
-// U5: comparison operators are ordinary Number sends (control-flow.md §1).
+@!test
+@!phase.run
+//! area: arithmetic/operators
+//! spec: values-and-absence.md; messages-and-selectors.md; control-flow.md
+//! status: PASS
+//! U5: comparison operators are ordinary Number sends (control-flow.md §1).
 
-System.print(3 < 5)
-System.print(5 < 3)
-System.print(3 <= 3)
-System.print(5 > 3)
-System.print(3 >= 5)
+/// @expect true
+/// @expect.type Bool
+3 < 5
+/// @expect false
+/// @expect.type Bool
+5 < 3
+/// @expect true
+/// @expect.type Bool
+3 <= 3
+/// @expect true
+/// @expect.type Bool
+5 > 3
+/// @expect false
+/// @expect.type Bool
+3 >= 5

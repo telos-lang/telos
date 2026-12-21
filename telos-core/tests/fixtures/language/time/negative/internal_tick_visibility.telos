@@ -1,5 +1,9 @@
-// area: time
-// spec: stdlib/time.md
-// status: NEGATIVE
+@!test
+@!phase.check
+//! area: time
+//! spec: stdlib/time.md
+//! status: NEGATIVE
+//!
+//! @expect.diagnostic(phase: semantic, message: "unresolved name `SystemClock`") "name.unresolved"
 
 SystemClock.monotonicNanoseconds

@@ -1,3 +1,14 @@
+@!test
+@!phase.run
+//! @expect.stdout """
+//! 5
+//! false
+//! true
+//! true
+//! true
+//! true
+//! """
+
 from universe.callable import Function, Closure, Family, UnboundFamily
 from universe.selector import Selector
 // User call protocol is open. Reflection and executable families are distinct.

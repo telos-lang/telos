@@ -1,3 +1,7 @@
+@!test
+@!phase.run
+//! @expect.stdout "1\n"
+
 trait ProbeGenerator {
   nextU64 -> Int
   choose<T>(_ values: List<T>) -> Option<T> {

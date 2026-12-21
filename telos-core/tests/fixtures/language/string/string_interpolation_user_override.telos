@@ -1,6 +1,10 @@
-// area: string
-// spec: string-interpolation.md §8
-// status: PASS
+@!test
+@!phase.run
+//! area: string
+//! spec: string-interpolation.md §8
+//! status: PASS
+//!
+//! @expect.stdout "custom:hello\n"
 
 class CustomString {
   mut _text

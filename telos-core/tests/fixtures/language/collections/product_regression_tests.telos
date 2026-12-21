@@ -1,15 +1,29 @@
-// A1-A3 product regression: zero normalization and recursive construction.
+@!test
+@!phase.run
+//! A1-A3 product regression: zero normalization and recursive construction.
 
 let emptyTuple = ()
 let emptyRecord = {}
-System.print(emptyTuple.class == Tuple)
-System.print(emptyRecord.class == Record)
-System.print(emptyTuple != emptyRecord)
+/// @expect true
+/// @expect.type Bool
+emptyTuple.class == Tuple
+/// @expect true
+/// @expect.type Bool
+emptyRecord.class == Record
+/// @expect true
+/// @expect.type Bool
+emptyTuple != emptyRecord
 
 let nestedTuple = ((1, 2), {a: 3})
 let nestedRecord = {a: (1, 2), b: {c: 3}}
 let labeledNestedTuple = ((a: 1),)
 
-System.print(nestedTuple == ((1, 2), {a: 3}))
-System.print(nestedRecord == {b: {c: 3}, a: (1, 2)})
-System.print(labeledNestedTuple == ((a: 1),))
+/// @expect true
+/// @expect.type Bool
+nestedTuple == ((1, 2), {a: 3})
+/// @expect true
+/// @expect.type Bool
+nestedRecord == {b: {c: 3}, a: (1, 2)}
+/// @expect true
+/// @expect.type Bool
+labeledNestedTuple == ((a: 1),)

@@ -1,8 +1,12 @@
-// area: compile-errors
-// spec: annotations-data.md §"@data" (Hazards: "==/hash derived together only")
-// status: NEGATIVE
-// `==`/`hash` are derived together or not at all — a class hand-writing one
-// and deriving the other via `@data` is `attr.accessor_collision`.
+@!test
+@!phase.check
+//! area: compile-errors
+//! spec: annotations-data.md §"@data" (Hazards: "==/hash derived together only")
+//! status: NEGATIVE
+//! `==`/`hash` are derived together or not at all — a class hand-writing one
+//! and deriving the other via `@data` is `attr.accessor_collision`.
+//!
+//! @expect.diagnostic(phase: semantic, message: "override `==(_)` is incompatible with the inherited contract from `Any`") "type.override.incompatible"
 
 @data
 class Money {

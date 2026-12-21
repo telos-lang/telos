@@ -1,6 +1,18 @@
-// area: concurrency
-// spec: concurrency.md §2
-// Matching callbacks are asynchronous; unmatched outcomes pass through.
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: concurrency.md §2
+//! Matching callbacks are asynchronous; unmatched outcomes pass through.
+//!
+//! @expect.stdout """
+//! Some(11)
+//! true
+//! Some(20)
+//! true
+//! Some(10)
+//! Some(99)
+//! """
+
 let a = Future.value(10).then |v| { Future.value(v + 1) }
 System.runScheduled()
 System.print(a.value)

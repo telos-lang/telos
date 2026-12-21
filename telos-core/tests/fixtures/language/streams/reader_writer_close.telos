@@ -1,3 +1,22 @@
+@!test
+@!phase.run
+//! @expect.stdout """
+//! Result::Ok(())
+//! Result::Ok(())
+//! UseAfterCloseError
+//! Result::Ok(())
+//! UseAfterCloseError
+//! Result::Ok(())
+//! 1
+//! true
+//! true
+//! true
+//! Result::Ok(())
+//! 1
+//! """
+
+from universe.collection.bytes import BytesReader, BytesWriter, BufferedReader
+
 let mut reader = BytesReader(Bytes.fromString("abc"))
 System.print(reader.close.toString)
 System.print(reader.close.toString)
@@ -24,7 +43,7 @@ class CloseCountingReader {
 
   close -> Result<Unit, Error> {
     _closeCount = _closeCount + 1
-    Result::Ok(None)
+    Result::Ok(())
   }
 
   closeCount -> Int = _closeCount

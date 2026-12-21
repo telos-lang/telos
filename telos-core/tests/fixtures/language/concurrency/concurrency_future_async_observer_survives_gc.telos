@@ -1,8 +1,12 @@
-// area: concurrency
-// spec: patch-grade plan C3/C4
-// status: PASS
-// A parked action and its completion observer survive a forced GC before the
-// dependency wakes the action.
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: patch-grade plan C3/C4
+//! status: PASS
+//! A parked action and its completion observer survive a forced GC before the
+//! dependency wakes the action.
+//!
+//! @expect.stdout "survived-gc\n"
 
 let dependency = Future()
 let result = Future.async || {

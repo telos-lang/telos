@@ -1,8 +1,16 @@
-// area: classes
-// spec: name-resolution.md §9.1; a `Dynamic` data component is one exact runtime slot
-// status: PASS
-// A data product with `Dynamic` components constructs, and reads each component
-// through a bare name, through `self`, and from outside.
+@!test
+@!phase.run
+//! area: classes
+//! spec: name-resolution.md §9.1; a `Dynamic` data component is one exact runtime slot
+//! status: PASS
+//! A data product with `Dynamic` components constructs, and reads each component
+//! through a bare name, through `self`, and from outside.
+//!
+//! @expect.stdout """
+//! 1
+//! two
+//! 1
+//! """
 
 data Goal(op: Symbol, left: Dynamic, right: Dynamic)
 

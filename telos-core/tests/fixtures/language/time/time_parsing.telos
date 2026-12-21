@@ -1,5 +1,20 @@
-// area: time
-// status: PASS
+@!test
+@!phase.run
+//! area: time
+//! status: PASS
+//!
+//! @expect.stdout """
+//! PT2000000000NS
+//! PT-5NS
+//! P1M2D
+//! P-1M2D
+//! P-1M-2D
+//! P0M0D
+//! 2024-01-05
+//! 03:04:05
+//! 03:04:05.123000000
+//! 2024-01-05T03:04:05.123000000
+//! """
 
 from universe.time import Date, DateTime, Duration, Month, Period, Time
 

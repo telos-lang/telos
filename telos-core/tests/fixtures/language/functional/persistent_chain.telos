@@ -1,4 +1,29 @@
-// status: PENDING
+@!test
+@!phase.run
+//!
+//! @expect.stdout """
+//! 3
+//! 4
+//! true
+//! 3
+//! true
+//! 12
+//! 6
+//! 3
+//! 2
+//! 1
+//! 2
+//! true
+//! false
+//! false
+//! false
+//! false
+//! true
+//! 9
+//! true
+//! true
+//! """
+
 from universe.functional import Chain, NonEmpty
 let original = Chain<Int>::Empty.prepend(3).prepend(2).prepend(1)
 let extended = original.prepend(0)

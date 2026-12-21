@@ -1,6 +1,21 @@
-// Cross-kind nesting: a List of Tuples, a MutMap whose values are Lists, and a
-// Tuple whose elements are a Range and a persistent Set — every combinator
-// composes with every other native collection with no special-casing.
+@!test
+@!phase.run
+//! Cross-kind nesting: a List of Tuples, a MutMap whose values are Lists, and a
+//! Tuple whose elements are a Range and a persistent Set — every combinator
+//! composes with every other native collection with no special-casing.
+//!
+//! @expect.stdout """
+//! 2
+//! 1
+//! 4
+//! [(1, 2), (3, 4)]
+//! [2, 4]
+//! 2
+//! 2
+//! [1, 2, 3]
+//! 2
+//! true
+//! """
 
 let pairs: List<(Int, Int)> = []
 pairs.append((1, 2))

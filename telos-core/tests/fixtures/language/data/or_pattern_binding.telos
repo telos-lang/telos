@@ -1,0 +1,9 @@
+@!test
+@!phase.run
+data Choice { Left(_ value: Int) Right(_ value: Int) }
+let value = Choice::Right(42)
+let result = match value { Choice::Left(x) | Choice::Right(x) => x }
+
+/// @expect 42
+/// @expect.type Int
+result

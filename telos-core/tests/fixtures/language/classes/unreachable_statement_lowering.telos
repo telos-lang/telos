@@ -1,8 +1,10 @@
-// area: classes
-// spec: control-flow.md; the checker never analyzes statements control flow cannot reach
-// status: PASS
-// Statements after `return`, or after a `while true` that cannot exit normally,
-// carry no lowering facts. They compile as dead code; reachable code is unchanged.
+@!test
+@!phase.run
+//! area: classes
+//! spec: control-flow.md; the checker never analyzes statements control flow cannot reach
+//! status: PASS
+//! Statements after `return`, or after a `while true` that cannot exit normally,
+//! carry no lowering facts. They compile as dead code; reachable code is unchanged.
 
 class C {
   afterReturn() -> Option<Int> {
@@ -23,7 +25,15 @@ class C {
   }
 }
 
-System.print(C().afterReturn().isNone)
-System.print(C().afterLoop().isNone)
-System.print(C().live(true).isNone)
-System.print(C().live(false).isNone)
+/// @expect true
+/// @expect.type Bool
+C().afterReturn().isNone
+/// @expect true
+/// @expect.type Bool
+C().afterLoop().isNone
+/// @expect true
+/// @expect.type Bool
+C().live(true).isNone
+/// @expect false
+/// @expect.type Bool
+C().live(false).isNone

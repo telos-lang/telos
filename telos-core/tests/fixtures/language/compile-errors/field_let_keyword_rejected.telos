@@ -1,7 +1,11 @@
-// area: compile-errors
-// spec: ADR-0064 §4 (L-2); U-BINDINGS §4
-// status: NEGATIVE
-// `let _x` is not a field form — mutable fields take no keyword.
+@!test
+@!phase.parse
+//! area: compile-errors
+//! spec: ADR-0064 §4 (L-2); U-BINDINGS §4
+//! status: NEGATIVE
+//! `let _x` is not a field form — mutable fields take no keyword.
+//!
+//! @expect.diagnostic(phase: parse, message: "`let` is not field syntax; use `_field` for an immutable field or `mut _field` for a mutable field") "syntax.message"
 
 class Widget {
   let _hidden

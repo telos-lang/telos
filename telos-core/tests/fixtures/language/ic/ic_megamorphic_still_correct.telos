@@ -1,3 +1,13 @@
+@!test
+@!phase.run
+//! @expect.stdout """
+//! A
+//! B
+//! C
+//! D
+//! A
+//! """
+
 class A { v -> String = "A"
 }
 

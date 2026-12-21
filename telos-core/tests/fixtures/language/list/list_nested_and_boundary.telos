@@ -1,10 +1,26 @@
-// area: list
-// spec: U-LIST-plan.md; ADR-0007; ADR-0020 (absence boundary)
-// status: PASS
-// Adversarial: a list of lists (a genuinely nested, mutable-in-mutable
-// structure — mutating an inner list is visible through the outer list's
-// reference); empty-list boundary for `each`/`map`/`filter`/`reduce`
-// (all must be no-ops/identity, never a panic on a zero-length receiver).
+@!test
+@!phase.run
+//! area: list
+//! spec: U-LIST-plan.md; ADR-0007; ADR-0020 (absence boundary)
+//! status: PASS
+//! Adversarial: a list of lists (a genuinely nested, mutable-in-mutable
+//! structure — mutating an inner list is visible through the outer list's
+//! reference); empty-list boundary for `each`/`map`/`filter`/`reduce`
+//! (all must be no-ops/identity, never a panic on a zero-length receiver).
+//!
+//! @expect.stdout """
+//! 2
+//! 2
+//! [1, 2, 99]
+//! 3
+//! [[1, 2, 99], [3]]
+//! true
+//! 0
+//! []
+//! []
+//! 0
+//! false
+//! """
 
 let outer: List<List<Int>> = []
 outer.append([1, 2])

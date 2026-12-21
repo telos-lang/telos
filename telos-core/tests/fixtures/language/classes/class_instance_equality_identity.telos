@@ -1,6 +1,13 @@
-// area: classes
-// spec: classes.md; messages-and-selectors.md
-// status: PASS
+@!test
+@!phase.run
+//! area: classes
+//! spec: classes.md; messages-and-selectors.md
+//! status: PASS
+//!
+//! @expect.stdout """
+//! true
+//! true
+//! """
 
 class Pt {
   mut _x

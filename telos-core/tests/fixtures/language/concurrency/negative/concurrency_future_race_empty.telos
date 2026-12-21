@@ -1,6 +1,10 @@
-// area: concurrency
-// spec: CONC002.C4.P2
-// status: NEGATIVE
+@!test
+@!phase.check
+//! area: concurrency
+//! spec: CONC002.C4.P2
+//! status: NEGATIVE
+//!
+//! @expect.diagnostic(phase: semantic, message: "unresolved name `Future`") "name.unresolved"
 
 let f = Future.race([])
 f.await

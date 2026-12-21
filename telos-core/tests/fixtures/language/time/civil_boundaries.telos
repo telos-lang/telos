@@ -1,6 +1,24 @@
-// area: time
-// spec: stdlib/time.md
-// status: PASS
+@!test
+@!phase.run
+//! area: time
+//! spec: stdlib/time.md
+//! status: PASS
+//!
+//! @expect.stdout """
+//! 0
+//! -1
+//! 5
+//! true
+//! 2
+//! 29
+//! 3
+//! 1
+//! 2023
+//! 12
+//! 29
+//! 0
+//! 999999999
+//! """
 
 from universe.time.calendar.date import Date, DateOverflow
 from universe.time.calendar.month import Month

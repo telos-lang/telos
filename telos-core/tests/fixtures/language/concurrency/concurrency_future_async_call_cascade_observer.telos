@@ -1,8 +1,12 @@
-// area: concurrency
-// spec: patch-grade plan C3/C4
-// status: PASS
-// A Call-mode child failure terminally fails the scheduler-owned action, and
-// the durable observer still rejects the outer Future exactly once.
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: patch-grade plan C3/C4
+//! status: PASS
+//! A Call-mode child failure terminally fails the scheduler-owned action, and
+//! the durable observer still rejects the outer Future exactly once.
+//!
+//! @expect.stdout "caught: cascade failure\n"
 
 let inner = Fiber(|| { throw Error("cascade failure") })
 let result = Future.async || { inner.call() }

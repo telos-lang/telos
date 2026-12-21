@@ -1,3 +1,6 @@
+@!test
+@!phase.run
+
 class Ref {
   mut _row
   mut _col
@@ -7,5 +10,9 @@ class Ref {
 }
 let mut C = Ref
 let mut r = C.at(2, 8)
-System.print(r.row)
-System.print(r.col)
+/// @expect 2
+/// @expect.type Int
+r.row
+/// @expect 8
+/// @expect.type Int
+r.col

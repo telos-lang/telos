@@ -1,4 +1,9 @@
-// Indexed write goes through IndexMut, which only the mutable MutMap provides.
+@!test
+@!phase.run
+//! Indexed write goes through IndexMut, which only the mutable MutMap provides.
+//!
+//! @expect.stdout "7\n"
+
 let m = MutMap()
 m.insert(1, for: #a)
 m[#a] = 7

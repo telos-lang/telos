@@ -1,11 +1,15 @@
-// area: concurrency
-// spec: concurrency.md; E010
-// status: NEGATIVE
+@!test
+@!phase.check
+//! area: concurrency
+//! spec: concurrency.md; E010
+//! status: NEGATIVE
+//! Root await keeps its quiescence diagnostic, but includes the unhandled
+//! scheduler failures produced while this await itself drove the scheduler.
+//! The top-level form is required: `try` would place the scheduler switch
+//! beneath the native `block_on` frame and must remain guarded.
+//!
+//! @expect.diagnostic(phase: semantic, message: "unresolved name `Future`") "name.unresolved"
 
-// Root await keeps its quiescence diagnostic, but includes the unhandled
-// scheduler failures produced while this await itself drove the scheduler.
-// The top-level form is required: `try` would place the scheduler switch
-// beneath the native `block_on` frame and must remain guarded.
 let pending = Future()
 System.schedule || {
   Error("settler failed").raise()

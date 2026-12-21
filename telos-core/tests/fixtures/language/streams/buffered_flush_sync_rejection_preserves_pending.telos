@@ -1,3 +1,14 @@
+@!test
+@!phase.run
+//! @expect.stdout """
+//! not accepted
+//! 5
+//! Result::Ok(())
+//! """
+
+from universe.collection.bytes import BufferedWriter
+from universe.concurrency import Future
+
 class RetryWriter {
   mut _reject
   init Self() { _reject = true }
@@ -10,7 +21,8 @@ class RetryWriter {
     return Future.value(src.size)
   }
 
-  close -> Result<Unit, Error> = Result::Ok(None)
+  flush -> Future<Dynamic> = Future<Dynamic>.value(Option<Dynamic>::None)
+  close -> Result<Unit, Error> = Result::Ok(())
 }
 
 let mut writer = RetryWriter()

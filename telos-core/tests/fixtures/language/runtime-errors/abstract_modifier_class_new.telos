@@ -1,5 +1,10 @@
-// area: runtime-errors
-// spec: source-declarations.md §1; objects/class-model.md §20
-// status: NEGATIVE
+@!test
+@!phase.run
+//! area: runtime-errors
+//! spec: source-declarations.md §1; objects/class-model.md §20
+//! status: NEGATIVE
+//!
+//! @expect.error(type: RuntimeError) "cannot instantiate abstract class NotConstructible"
+
 abstract class NotConstructible {}
 NotConstructible()

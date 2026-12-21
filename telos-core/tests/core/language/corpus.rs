@@ -5,11 +5,9 @@
 
 use super::support;
 
-/// Deliberately separate from existing labels: source implementation is present,
-/// but the first behavior-verification run is deferred to the follow-up task.
 #[test]
 fn functional() {
-    support::check_pending("functional");
+    support::check_pass("functional");
 }
 
 #[test]
@@ -34,7 +32,7 @@ fn arithmetic() {
 
 #[test]
 fn booleans() {
-    // U5: `and`/`or` are lazy sends over a block argument (control-flow.md
+    // `and`/`or` are lazy sends over a block argument (control-flow.md
     // §2) — graduated from PENDING.
     support::check_pass("booleans");
 }
@@ -56,7 +54,7 @@ fn dispatch() {
 
 #[test]
 fn typed_dispatch() {
-    // NEXT typed-route acceptance: explicit meet selection, runtime
+    // Typed routes cover explicit meet selection, runtime
     // specialization under a weaker static caller view, and declaration-order
     // invariance through the production ProgramCompiler + fresh VM corpus path.
     support::check_pass("typed-dispatch");
@@ -81,11 +79,7 @@ fn fields() {
 
 #[test]
 fn classes_negative() {
-    // U-REOPEN-FIX (ADR-0018 "attaches methods, not shadows"): the two
-    // reopen shapes ruled out of scope for the reopen-appends-methods fix —
-    // adding fields (the reused `ClassId` is never relayouted) and changing
-    // the superclass (forbidden by U13 sealed inheritance) — are rejected at
-    // compile time with a clear diagnostic instead of silently mishandled.
+    // Reopening cannot add fields or change the superclass.
     support::check_negative("classes/negative");
 }
 
@@ -130,14 +124,14 @@ fn absence_negative() {
     // has no `new()` (it is an immediate variant, ADR-0007/PDR-0033) and no
     // `not` (Telos's `!` is `Bool`-only, ADR-0021 — no truthiness
     // coercion makes `None` an exception) — both plain does-not-understand.
-    support::check_negative_at_phase("absence/negative", support::ExpectedFailurePhase::Runtime);
+    support::check_negative("absence/negative");
 }
 
 #[test]
 fn compile_errors() {
-    // U6: compile-time diagnostics — surface `nil` is undefined, `let` requires
+    // compile-time diagnostics — surface `nil` is undefined, `let` requires
     // an initializer and rejects reassignment (ADR-0014), and a literal
-    // `Option` condition has no truth value (BD-U6-1 Option A).
+    // `Option` condition has no truth value.
     // The directory also retains parse and runtime contract cases, so it stays
     // on the explicit mixed-lane oracle until those cases are split out.
     support::check_negative_at_phase("compile-errors", support::ExpectedFailurePhase::Any);
@@ -150,7 +144,7 @@ fn metaclass() {
 
 #[test]
 fn reflection() {
-    // U-CORE-1: kernel reflection — `hash` (stable/distinct/content-based) and
+    // kernel reflection — `hash` (stable/distinct/content-based) and
     // `Behavior#name` (a class's own name), all over the ADR-0023 floor.
     support::check_pass("reflection");
 }
@@ -162,11 +156,11 @@ fn blocks() {
 
 #[test]
 fn functions() {
-    // U-CORE-3: `Object#methodFor(_)` / `Method#invokeOn(_,***)` / `Method#bind(_)`
+    // `Object#methodFor(_)` / `Method#invokeOn(_,***)` / `Method#bind(_)`
     // / `Method#selector` / `Method#holder` — the Method reflection surface,
     // exercised over already-supported syntax (`Symbol(_)`,
     // `List().add(_)`). The remaining pending fixtures below are gated on
-    // U-LEX's `#...`/`[...]`/`::` literals.
+    // the `#...`/`[...]`/`::` literals.
     support::check_pass("functions");
 }
 
@@ -183,7 +177,7 @@ fn functions_negative() {
 
 #[test]
 fn errors() {
-    // U-ERR (ADR-0008/0031/0037/0038): `throw`/`try`/`on`/`catch`/`ensure` +
+    // `throw`/`try`/`on`/`catch`/`ensure` +
     // `Result`/`Ok`/`Err` + `Block#attempt()` — graduated from PENDING.
     support::check_pass("errors");
 }
@@ -210,7 +204,7 @@ fn math() {
 
 #[test]
 fn concurrency() {
-    // CONC002/C1: cooperative Fiber + scheduler/Future execution.
+    // cooperative Fiber + scheduler/Future execution.
     // The active corpus covers manual call/try/yield/current/abort semantics,
     // truthful Fiber lifecycle, scheduler reservation, ticketed Future await,
     // durable terminal completion, Future async/combinator behavior, scheduler
@@ -220,26 +214,26 @@ fn concurrency() {
     // VM-visible activations and may suspend when their execution owner permits
     // it. The remaining CannotYieldAcrossNativeFrame cases are specifically
     // native/host callbacks whose semantic continuation is still held in Rust
-    // state; C2.P1-R1 migrates the language-control cases while preserving guards
+    // state; Language-control cases retain guards
     // on residual synchronous host algorithms.
     support::check_pass("concurrency");
 }
 
 #[test]
 fn concurrency_negative() {
-    // U-FIBER reviewer follow-ons: `Fiber.abort(_)` on the root fiber
+    // `Fiber.abort(_)` on the root fiber
     // (no resumer, spec §2 rule 7/§6), `Fiber#call` gated by the
     // restricted-switch guard underneath a native re-entrant frame (a
     // resume-specific diagnostic, distinct from the yield-specific one),
     // and C-FIB-5 — a block escaping to a *different* fiber's stack still
     // raises `DeadFrameError` once its home activation is dead (ADR-0013
     // fencing is fiber-agnostic).
-    support::check_negative_at_phase("concurrency/negative", support::ExpectedFailurePhase::Runtime);
+    support::check_negative("concurrency/negative");
 }
 
 #[test]
 fn option() {
-    // U-STD: `Option` transform/extract combinators — `map(_)`, `flatMap(_)`,
+    // `Option` transform/extract combinators — `map(_)`, `flatMap(_)`,
     // `filter(_)`, `ifSome(_)`, `unwrapOr(_)`, all pure `.telos` over the native
     // `match` eliminator (values-and-absence.md §3.3; catalog-delta.md §2.2).
     support::check_pass("option");
@@ -247,14 +241,14 @@ fn option() {
 
 #[test]
 fn list() {
-    // U-LIST: kernel `List` — native array storage, `.telos`-defined
+    // kernel `List` — native array storage, `.telos`-defined
     // at(_:)/size/add(_:)/each(_:) protocol over the floor primitives.
     support::check_pass("list");
 }
 
 #[test]
 fn bytes() {
-    // U-BYTES (PDR-0011 + PDR-0013 ruling 4): the kernel octet buffer —
+    // the kernel octet buffer —
     // laws 1-8 of bytes.md §5, positive lane. The yield-mid-iteration row
     // (law 8) lives in the concurrency lane
     // (`concurrency_fiber_yield_through_block_call.telos`).
@@ -265,12 +259,12 @@ fn bytes() {
 fn bytes_negative() {
     // bytes.md law 1's raise half: every precondition violation raises with
     // the named diagnostic — never `None`, never a silent clamp.
-    support::check_negative_at_phase("bytes/negative", support::ExpectedFailurePhase::Runtime);
+    support::check_negative("bytes/negative");
 }
 
 #[test]
 fn collections() {
-    // U-CORE-5: the shared collection-protocol contract, certified against
+    // the shared collection-protocol contract, certified against
     // `List` as its reference implementation — sequence laws (size/at/add/
     // each) plus the structural `==`/`!=` this unit adds. Does not duplicate
     // `list()`'s own-unit corpus (see `list_map_and_filter.telos` etc.); this
@@ -293,7 +287,7 @@ fn ordered_set() {
     support::check_pass("ordered-set");
 }
 
-// NB: U-COLL's list/tuple/grouping/brace-disambiguation and bounded-expansion PASS
+// list/tuple/grouping/brace-disambiguation and bounded-expansion PASS
 // fixtures live in `tests/fixtures/language/collections/` and are exercised by
 // `collections()` above.
 
@@ -321,7 +315,7 @@ fn rest_dispatch_negative() {
 
 #[test]
 fn inheritance() {
-    // U-INH: single inheritance — `class B is A`, inherited instance
+    // single inheritance — `class B is A`, inherited instance
     // methods with subclass overrides, the parallel-metaclass rule making
     // `static` members inherit (ADR-0002 rule 4), `super.sel(…)` sends via the
     // `SuperSend` opcode (method-lookup.md §1.14), and constructor initializer chaining.
@@ -330,13 +324,13 @@ fn inheritance() {
 
 #[test]
 fn iteration() {
-    // U-ITER (ADR-0035, iteration.md): the two-selector cursor protocol
+    // the two-selector cursor protocol
     // (`iterate(_)`/`iteratorValue(_)`) on `List`, the `for (x in coll)`
     // surface lowering to an inlined cursor `while`, and `break`/`continue`
     // as jump-based loop control — all pure `.telos` + compiler lowering over the
     // existing floor (zero new primitives).
     //
-    // `for_generator_suspends.telos` (C-ITER-8, U-ITER deferred item 5): a `for`
+    // `for_generator_suspends.telos`: a `for`
     // loop body running inside a `Fiber` suspends at each `Fiber.yield` and
     // resumes at the next cursor position on the next `call` — the direct-jump
     // `for` lowering (C-ITER-4) composes with fiber suspension.
@@ -345,7 +339,7 @@ fn iteration() {
 
 #[test]
 fn iteration_disasm() {
-    // C-ITER-4 (the §7.1 preclusion guard, D-ITER-2): a `for` body lowers to a
+    // a `for` body lowers to a
     // direct jump loop — `JumpIfFalse`/`Loop` + `iterate`/`iteratorValue`
     // sends — and emits **no** `Closure`/`block_call` on the taken path, so a
     // `for` inside a fiber can `yield` freely.
@@ -356,19 +350,8 @@ fn iteration_disasm() {
 
 #[test]
 fn iteration_negative() {
-    // U-REOPEN-FIX (graduated from `iteration/pending`; ADR-0035 §3,
-    // iteration.md §3): `break`/`continue` reached through a block the
-    // inliner materializes as a real closure — the deopt fallback of a
-    // non-Bool `if` condition, or an ordinary block-arg closure like
-    // `each { break }` — cannot statically jump into the enclosing loop's
-    // chunk (`same_function` false). Rather than the silent no-op U-ITER
-    // originally shipped with, `Compiler::emit_deopt_block_control_trap`
-    // (compiler/lib.rs) now emits `Error(message).raise()` with a
-    // descriptive message, so the rare cross-block case fails **loudly**
-    // instead of quietly no-oping. The common `if (Bool) { break }` path is
-    // unaffected (inliner fast path never takes this deopt twin for a real
-    // Bool). See `docs/forge/DEFERRED.md` for the full non-local-break
-    // follow-on this does not attempt.
+    // A break or continue inside a materialized block cannot jump to an
+    // enclosing loop. These cases require a runtime error.
     support::check_negative_at_phase("iteration/negative", support::ExpectedFailurePhase::Runtime);
 }
 
@@ -386,19 +369,19 @@ fn iterator() {
 
 #[test]
 fn iterator_negative() {
-    support::check_negative_at_phase("iterator/negative", support::ExpectedFailurePhase::Runtime);
+    support::check_negative("iterator/negative");
 }
 
 #[test]
 fn sequence_negative() {
-    // U-SEQ: guard clauses raise `Error` for negative/non-number counts in
+    // guard clauses raise `Error` for negative/non-number counts in
     // `SkipView`/`TakeView` construction.
-    support::check_negative_at_phase("sequence/negative", support::ExpectedFailurePhase::Runtime);
+    support::check_negative("sequence/negative");
 }
 
 #[test]
 fn values() {
-    // U-CORE-4: per-type `toString` — `Number`/`String`/`Bool`/`Symbol`/
+    // per-type `toString` — `Number`/`String`/`Bool`/`Symbol`/
     // `None`/`Some(_)` message rendering, kept in agreement with the native
     // print path (`Value::to_string`), plus the `Object` default
     // (`"<ClassName>"`, ADR-0015, DEFERRED F4).
@@ -435,20 +418,14 @@ fn string() {
 
 #[test]
 fn strings() {
-    // U-STRING corpus (plan §3/§6): split/trim/multiply smoke case, promoted
-    // from tests/fixtures/language/string/pending/ once split() crash, trim*() dispatch,
-    // and codePointAt() stub were fixed; plus a bytes/codePoints sequence-view
-    // golden. See docs/forge/units/U-STRING/plan.md.
+    // String splitting, trimming, repetition and sequence views.
     support::check_pass("strings");
 }
 
 #[test]
 fn strings_negative() {
-    // U-STRING ArgumentError guards (plan §6): split/replace empty-delimiter,
-    // non-String charset/delimiter, indexOf empty needle, and *(count)
-    // range/type guards — the corpus gap the U-STRING review flagged as
-    // unreachable by the gate.
-    support::check_negative_at_phase("strings/negative", support::ExpectedFailurePhase::Runtime);
+    // Invalid delimiters, needles and repetition counts raise errors.
+    support::check_negative("strings/negative");
 }
 
 // NB: no `string_negative` test — the two Wren-suite NEGATIVE ports
@@ -459,13 +436,13 @@ fn strings_negative() {
 
 #[test]
 fn indexing() {
-    // U-INDEX: postfix `[]` and `[]=` syntax sugar over `at(_)` / `at(_,put:)`.
+    // postfix `[]` and `[]=` syntax sugar over `at(_)` / `at(_,put:)`.
     support::check_pass("indexing");
 }
 
 #[test]
 fn indexing_negative() {
-    // U-INDEX: negative indexing scenarios (OOB write raises, non-indexable doesNotUnderstand).
+    // negative indexing scenarios (OOB write raises, non-indexable doesNotUnderstand).
     support::check_negative("indexing/negative");
 }
 
@@ -474,7 +451,7 @@ fn decorators() {
     // Standalone core-library classes the ratified decorator specs need
     // (Tracer/OffBehavior/Backoff, decorators-behavioral.md/
     // decorators-dispatch-observability.md) — shipped ahead of the
-    // Install/Dispatch/Runtime decorator mechanism itself (PLAN-DECORATORS.md).
+    // The decorator mechanism has separate dispatch and runtime tests.
     support::check_pass("decorators");
 }
 
@@ -482,7 +459,7 @@ fn decorators() {
 fn ic() {
     // Dispatch-cache coherence: five tests verify that a version counter
     // correctly invalidates cached resolutions when the world is modified at
-    // runtime. (1)-(4) cover U-IC's monomorphic method cache and its global
+    // runtime. (1)-(4) cover the monomorphic method cache and its global
     // `world_version`; (5) covers F12's per-callsite *global-name* cache and its
     // per-module `globals_version`. Tests cover:
     // (1) override-after-caching — a missing version bump produces stale results;
@@ -526,4 +503,86 @@ fn static_data() {
     // static-eligible and every argument is static; it materializes lazily as an
     // ordinary immutable instance (static-evaluation.md §3, §12).
     support::check_pass("static-data");
+}
+
+
+#[test]
+fn corpus_inventory() {
+    support::check_inventory();
+}
+
+#[test]
+fn corpus_selection_rules() {
+    assert!(support::selector_matches("tuples/access", "tuples/access/lookup.telos"));
+    assert!(!support::selector_matches("tuples/access", "tuples/accessory/lookup.telos"));
+    assert!(support::selector_matches("tuples/access/lookup.telos", "tuples/access/lookup.telos"));
+    assert!(!support::selector_matches("tuples/access/lookup.telos", "tuples/access/lookup_extra.telos"));
+    assert!(support::selector_matches("lookup", "tuples/access/lookup.telos"));
+}
+
+
+#[test]
+fn data() {
+    support::check_pass("data");
+}
+
+#[test]
+fn data_negative() {
+    support::check_negative("data/negative");
+}
+
+#[test]
+fn patterns() {
+    support::check_pass("patterns");
+}
+
+#[test]
+fn patterns_negative() {
+    support::check_negative("patterns/negative");
+}
+
+
+#[test]
+fn run_selected_case() {
+    support::check_single_case();
+}
+
+#[test]
+fn collections_ranges() {
+    support::check_pass("collections/ranges");
+}
+
+#[test]
+fn option_combinators() {
+    support::check_pass("option/combinators");
+}
+
+#[test]
+fn dispatch_dnu() {
+    support::check_pass("dispatch/dnu");
+}
+
+#[test]
+fn reflection_methods() {
+    support::check_pass("reflection/methods");
+}
+
+#[test]
+fn control_flow_loops() {
+    support::check_pass("control-flow/loops");
+}
+
+#[test]
+fn iteration_protocols() {
+    support::check_pass("iteration/protocols");
+}
+
+#[test]
+fn classes_implementations() {
+    support::check_pass("classes/implementations");
+}
+
+#[test]
+fn classes_traits() {
+    support::check_pass("classes/traits");
 }

@@ -1,7 +1,17 @@
-// area: concurrency
-// spec: CONC002.C2.P1-R1
-// status: PASS
-// Proves that Block.whileTrue condition and body can suspend and resume freely.
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: CONC002.C2.P1-R1
+//! status: PASS
+//! Proves that Block.whileTrue condition and body can suspend and resume freely.
+//!
+//! @expect.stdout """
+//! checking 0
+//! body 0
+//! checking 1
+//! body 1
+//! checking 2
+//! """
 
 let mut f = Fiber(|| {
   let mut count = 0

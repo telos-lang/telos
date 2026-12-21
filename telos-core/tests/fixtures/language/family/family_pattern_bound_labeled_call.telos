@@ -1,6 +1,10 @@
-// area: family
-// spec: docs/spec/callables/family.md §3
-// status: PASS
+@!test
+@!phase.run
+//! area: family
+//! spec: docs/spec/callables/family.md §3
+//! status: PASS
+//!
+//! @expect.stdout "moved to 5 from 1, 0 in 2\n"
 
 class Point {
   mut _x
@@ -11,5 +15,5 @@ class Point {
   }
 }
 let p = Point(1, 0)
-let f = (Point >> #move(...)).bind(p)
+let f = (&Point#move(...)).bind(p)
 System.print(f(to: 5, duration: 2))

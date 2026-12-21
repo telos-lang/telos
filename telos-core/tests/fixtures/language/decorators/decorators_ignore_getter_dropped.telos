@@ -1,10 +1,16 @@
-// area: decorators
-// spec: docs/spec/v0.2/decorators/ignore.md
-// status: PASS
-// `@ignore` on a `Getter` specifically (`toString` is a `SignatureKind::
-// Getter`, ADR-0022's CB-1 amendment, so `Getter` is a load-bearing legal
-// target, not an afterthought). Sending the ignored getter's selector raises
-// `doesNotUnderstand`.
+@!test
+@!phase.run
+//! area: decorators
+//! spec: docs/spec/v0.2/decorators/ignore.md
+//! status: PASS
+//! `@ignore` on a `Getter` specifically (`toString` is a `SignatureKind::
+//! Getter`, ADR-0022's CB-1 amendment, so `Getter` is a load-bearing legal
+//! target, not an afterthought). Sending the ignored getter's selector raises
+//! `doesNotUnderstand`.
+//!
+//! @expect.stdout "<Widget instance> does not understand 'label'\n"
+
+from universe.diagnostic.error import MessageNotUnderstood
 
 class Widget {
   @ignore label -> String = "SHOULD NEVER RUN"

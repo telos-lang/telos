@@ -1,0 +1,42 @@
+@!test
+@!phase.run
+//! area: dispatch
+//! spec: method-lookup.md §2; ADR-0012
+//! status: PASS
+//! `doesNotUnderstand(_:)` is defined only on the top ancestor `A`. A message
+//! the chain DOES understand (`greet`, defined on the leaf `C`) dispatches
+//! normally without ever reaching DNU. Only a message the FULL 3-level chain
+//! misses falls through to `A`'s DNU handler — proving DNU itself is found by
+//! ordinary inherited lookup, and is only invoked after every level of the
+//! chain has failed to match.
+//!
+//! @expect.stdout """
+//! hi
+//! DNU: mystery()
+//! """
+
+from universe.diagnostic.error import MessageNotUnderstood
+from universe.message import Message
+from universe.selector import Selector
+
+base class A {
+  init Self() { }
+  doesNotUnderstand<TSel <: Selector, A <: (***: Any), R>(_ msg: Message<TSel, A, R>) -> R {
+    System.print("DNU: " + msg.selector.toString)
+    let fallback = ()
+    if fallback is R {
+      return fallback
+    }
+    throw MessageNotUnderstood(msg.selector.toString)
+  }
+}
+base class B is A {
+  init Self() { super() }
+}
+class C is B {
+  init Self() { super() }
+  greet -> String = "hi"
+}
+let c = C()
+System.print(c.greet)
+c.mystery()

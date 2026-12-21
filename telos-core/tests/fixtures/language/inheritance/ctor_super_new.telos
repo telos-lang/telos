@@ -1,3 +1,10 @@
+@!test
+@!phase.run
+//! @expect.stdout """
+//! 2
+//! 3
+//! """
+
 base class Base {
   mut _base
   init Self(_ value) { _base = value }

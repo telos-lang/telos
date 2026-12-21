@@ -1,5 +1,10 @@
-// Modules v1 retirement guard: imports after body statements are rejected
-// before the old U-CLASSCLOSE binding collision can be reached.
+@!test
+@!phase.parse
+//! Modules v1 retirement guard: imports after body statements are rejected
+//! before the old U-CLASSCLOSE binding collision can be reached.
+//!
+//! @expect.diagnostic(phase: parse, message: "import.outside_preamble: static `import` declarations must appear in the module dependency preamble at the top of the file") "syntax.message"
+
 class Point {}
 
 import "../lib/point_holder" as Point

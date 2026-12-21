@@ -1,8 +1,18 @@
-// area: concurrency
-// spec: CONC002.C4.P2
-// status: PASS
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: CONC002.C4.P2
+//! status: PASS
+//! Test 1: empty list resolves to empty list
+//!
+//! @expect.stdout """
+//! empty size: 0
+//! res1: 10, 20, 30
+//! res2: 1, 2, 3
+//! res3 size: 2, 99, 99
+//! all rejected: failure in all
+//! """
 
-// Test 1: empty list resolves to empty list
 let empty = Future.all([])
 System.print("empty size: " + empty.await.size.toString)
 

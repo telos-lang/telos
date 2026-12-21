@@ -1,5 +1,26 @@
-// area: arithmetic
-// spec: ===, matches, understands, ...
+@!test
+@!phase.run
+//! area: arithmetic
+//! spec: ===, matches, understands, ...
+//!
+//! @expect.stdout """
+//! true
+//! true
+//! false
+//! true
+//! false
+//! true
+//! true
+//! true
+//! false
+//! true
+//! true
+//! false
+//! ...
+//! true
+//! true
+//! false
+//! """
 
 from universe.ellipsis import Ellipsis
 from universe.selector import SelectorPattern

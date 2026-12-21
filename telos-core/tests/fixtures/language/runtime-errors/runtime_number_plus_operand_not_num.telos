@@ -1,7 +1,11 @@
-// area: errors
-// spec: values-and-absence.md; messages-and-selectors.md
-// status: NEGATIVE
-// ported from wren/test/core/number/plus_operand_not_num.wren: `+(_)`
-// requires a Number operand.
+@!test
+@!phase.check
+//! area: errors
+//! spec: values-and-absence.md; messages-and-selectors.md
+//! status: NEGATIVE
+//! ported from wren/test/core/number/plus_operand_not_num.wren: `+(_)`
+//! requires a Number operand.
+//!
+//! @expect.diagnostic(phase: semantic, message: "no typed arm of `+(_)` accepts arguments (Bool)") "route.no-applicable-arm"
 
 1 + false

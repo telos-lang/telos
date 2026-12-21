@@ -1,7 +1,11 @@
-// area: bindings
-// spec: values-and-absence.md; open-questions.md; ADR-0014
-// status: PASS
+@!test
+@!phase.run
+//! area: bindings
+//! spec: values-and-absence.md; open-questions.md; ADR-0014
+//! status: PASS
 
 let x = 5
 let y = x + 3
-System.print(y)
+/// @expect 8
+/// @expect.type Int
+y

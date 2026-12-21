@@ -1,0 +1,51 @@
+@!test
+@!phase.run
+
+from universe.diagnostic.argument import IndexError
+
+let list = List<Int>()
+list.append(10)
+list.append(20)
+let array: Array<Int> = <Int>[10, 20]
+let bytes = Bytes.fromList(list)
+/// @expect 10
+list.at(0)
+/// @expect 20
+array.at(1)
+/// @expect 20
+bytes.at(1)
+/// @expect 20
+list.get(-1).unwrap
+/// @expect 20
+array.get(-1).unwrap
+/// @expect 20
+bytes.get(-1).unwrap
+/// @expect true
+list.get(2).isNone
+/// @expect true
+array.get(2).isNone
+/// @expect true
+bytes.get(2).isNone
+
+let mut listRejected = false
+let mut arrayRejected = false
+let mut bytesRejected = false
+try { list.at(-1) } catch error { listRejected = IndexError.hasInstance(error) }
+try { array.at(-1) } catch error { arrayRejected = IndexError.hasInstance(error) }
+try { bytes.at(-1) } catch error { bytesRejected = IndexError.hasInstance(error) }
+/// @expect true
+listRejected
+/// @expect true
+arrayRejected
+/// @expect true
+bytesRejected
+
+let mut calls = 0
+/// @expect 20
+array.get(-1, orElse: |index| { calls = calls + 1; index })
+/// @expect 0
+calls
+/// @expect 2
+array.get(2, orElse: |index| { calls = calls + 1; index })
+/// @expect 1
+calls

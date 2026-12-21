@@ -1,11 +1,20 @@
-// area: lexical
-// spec: selectors.md §2
-// status: PASS
-// A selector symbol canonicalizes at compile time: whitespace inside the
-// parens is free (stripped), and the no-space + multi-line spellings below
-// intern to the same Symbol. A bare name symbol (`#size`) is distinct from
-// the zero-arity selector symbol it shares a spelling prefix with (`#size()`)
-// — a name symbol identifies a family, not a method.
+@!test
+@!phase.run
+//! area: lexical
+//! spec: selectors.md §2
+//! status: PASS
+//! A selector symbol canonicalizes at compile time: whitespace inside the
+//! parens is free (stripped), and the no-space + multi-line spellings below
+//! intern to the same Symbol. A bare name symbol (`#size`) is distinct from
+//! the zero-arity selector symbol it shares a spelling prefix with (`#size()`)
+//! — a name symbol identifies a family, not a method.
+//!
+//! @expect.stdout """
+//! #move(_,to,duration)
+//! true
+//! #size()
+//! false
+//! """
 
 let a = #move(_,to,duration)
 let b = #move(

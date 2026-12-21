@@ -1,7 +1,11 @@
-// area: values
-// spec: values-and-absence.md; U-CORE-4 (R-INV-4.1)
-// status: PASS
-// `Number#toString` (native, ADR-0019 amendment) renders the f64 value as a
-// decimal string — no `.telos` number->string path exists.
+@!test
+@!phase.run
+//! area: values
+//! spec: values-and-absence.md; U-CORE-4 (R-INV-4.1)
+//! status: PASS
+//! `Number#toString` (native, ADR-0019 amendment) renders the f64 value as a
+//! decimal string — no `.telos` number->string path exists.
+//!
+//! @expect.stdout "42\n"
 
 System.print(42.toString)

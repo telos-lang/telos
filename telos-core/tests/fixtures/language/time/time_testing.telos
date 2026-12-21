@@ -1,5 +1,15 @@
-// area: time
-// status: PASS
+@!test
+@!phase.run
+//! area: time
+//! status: PASS
+//!
+//! @expect.stdout """
+//! 25
+//! 12.0
+//! 3.0
+//! false
+//! false
+//! """
 
 from universe.time import Duration, Timestamp, clock, wallClock
 from universe.time.testing.clocks import ManualClock, ManualWallClock

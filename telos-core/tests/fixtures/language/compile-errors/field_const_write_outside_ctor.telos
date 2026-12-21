@@ -1,7 +1,11 @@
-// area: compile-errors
-// spec: ADR-0064 §5; U-BINDINGS §5
-// status: NEGATIVE
-// A write to a `const` field outside the constructor is `field.const_write`.
+@!test
+@!phase.check
+//! area: compile-errors
+//! spec: ADR-0064 §5; U-BINDINGS §5
+//! status: NEGATIVE
+//! A write to a `const` field outside the constructor is `field.const_write`.
+//!
+//! @expect.diagnostic(phase: semantic, message: "immutable field `_n` may only be initialized in its canonical constructor") "field.immutable_write_outside_construction"
 
 class Account {
   _n = 0

@@ -1,2 +1,7 @@
-// status: PASS
-System.print(1 + 2)
+@!test
+@!phase.run
+//! status: PASS
+
+/// @expect 3
+/// @expect.type Int
+1 + 2

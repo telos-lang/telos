@@ -1,11 +1,20 @@
-// area: errors
-// spec: annotations-data.md §"@data" (Hazards: "with(...) field-order
-// sensitivity" / "with(...) is shallow")
-// status: PASS
-// U-ANNOT-LAYOUT step 6: `with(...)` is a shallow functional update — a
-// `with(...)`-produced instance shares heap-object field values with its
-// source. Mutating a `List`-valued field through the copy must be visible
-// through the source, proving no deep clone snuck in.
+@!test
+@!phase.run
+//! area: errors
+//! spec: annotations-data.md §"@data" (Hazards: "with(...) field-order
+//! sensitivity" / "with(...) is shallow")
+//! status: PASS
+//! U-ANNOT-LAYOUT step 6: `with(...)` is a shallow functional update — a
+//! `with(...)`-produced instance shares heap-object field values with its
+//! source. Mutating a `List`-valued field through the copy must be visible
+//! through the source, proving no deep clone snuck in.
+//!
+//! @expect.stdout """
+//! [apple, banana]
+//! [apple, banana]
+//! alice
+//! bob
+//! """
 
 @data
 class Basket {
@@ -17,7 +26,7 @@ let items: List<String> = []
 items.append("apple")
 
 let source = Basket(items: items, owner: "alice")
-let copy = source.with(items: None, owner: "bob")
+let copy = source.with(items: Option<List<String>>::None, owner: "bob")
 
 copy.items.append("banana")
 

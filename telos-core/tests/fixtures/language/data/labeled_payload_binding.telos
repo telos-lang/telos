@@ -1,0 +1,9 @@
+@!test
+@!phase.run
+data Boxed { Value(named value: Int) }
+let boxed = Boxed::Value(named: 42)
+let result = match boxed { Boxed::Value(named: value) => value }
+
+/// @expect 42
+/// @expect.type Int
+result

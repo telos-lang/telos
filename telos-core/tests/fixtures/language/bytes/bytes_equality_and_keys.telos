@@ -1,9 +1,22 @@
-// area: bytes
-// spec: bytes.md law 5, §8; collection-protocol laws 3/4; PDR-0011 rulings 4/6
-// status: PASS
-// Structural ==/!= (List#=='s shape), non-Bytes argument unequal not error,
-// constant-time compare (equal / unequal / length mismatch -> false),
-// toTuple as the value-hashable Map-key escape hatch.
+@!test
+@!phase.run
+//! area: bytes
+//! spec: bytes.md law 5, §8; collection-protocol laws 3/4; PDR-0011 rulings 4/6
+//! status: PASS
+//! Structural ==/!= (List#=='s shape), non-Bytes argument unequal not error,
+//! constant-time compare (equal / unequal / length mismatch -> false),
+//! toTuple as the value-hashable Map-key escape hatch.
+//!
+//! @expect.stdout """
+//! true
+//! false
+//! true
+//! false
+//! true
+//! false
+//! false
+//! ok
+//! """
 
 let aValues: List<Int> = [1, 2]
 let bValues: List<Int> = [1, 2]

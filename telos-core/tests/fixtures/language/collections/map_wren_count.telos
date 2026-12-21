@@ -1,9 +1,19 @@
-// area: collections
-// spec: map-and-set.md §2; ADR-0039
-// status: PASS
-// Ported from wren/test/core/map/count.wren (Wren's `count` is Telos's
-// `size`): grows as new keys land, stays put when an existing key is
-// overwritten with a new value.
+@!test
+@!phase.run
+//! area: collections
+//! spec: map-and-set.md §2; ADR-0039
+//! status: PASS
+//! Ported from wren/test/core/map/count.wren (Wren's `count` is Telos's
+//! `size`): grows as new keys land, stays put when an existing key is
+//! overwritten with a new value.
+//!
+//! @expect.stdout """
+//! 0
+//! 1
+//! 2
+//! 3
+//! 3
+//! """
 
 let m = MutMap()
 System.print(m.size)

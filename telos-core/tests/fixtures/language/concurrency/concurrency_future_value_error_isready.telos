@@ -1,11 +1,20 @@
-// area: concurrency
-// spec: concurrency.md §2; ADR-0030
-// status: PASS
-// U-FUTURE Slice A: `Future.value(_)`/`Future.error(_)` build already-settled
-// futures; `isReady`/`value` read them without ever suspending (C-FUT-8).
-// `value` is the settled value as an `Option` — `Some(v)` once `fulfilled`,
-// `None` once `rejected` (the rejection reason is reached via `catch`/`then`,
-// not `value`).
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: concurrency.md §2; ADR-0030
+//! status: PASS
+//! U-FUTURE Slice A: `Future.value(_)`/`Future.error(_)` build already-settled
+//! futures; `isReady`/`value` read them without ever suspending (C-FUT-8).
+//! `value` is the settled value as an `Option` — `Some(v)` once `fulfilled`,
+//! `None` once `rejected` (the rejection reason is reached via `catch`/`then`,
+//! not `value`).
+//!
+//! @expect.stdout """
+//! true
+//! Some(42)
+//! true
+//! None
+//! """
 
 let ok = Future.value(42)
 System.print(ok.isReady)

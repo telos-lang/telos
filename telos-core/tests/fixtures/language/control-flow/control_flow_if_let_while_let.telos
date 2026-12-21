@@ -1,7 +1,24 @@
-// area: control flow
-// spec: if let and while let
+@!test
+@!phase.run
+//! area: control flow
+//! spec: if let and while let
+//! 1. if let with Some / None
+//!
+//! @expect.stdout """
+//! some: 42
+//! none
+//! pair: 10, 20
+//! rec: Telos v1
+//! count: 0
+//! count: 1
+//! count: 2
+//! pair: 0, 0
+//! pair: 1, 10
+//! annotated: 0
+//! annotated: 1
+//! annotated: 2
+//! """
 
-// 1. if let with Some / None
 let mut opt = Option::Some(42)
 if let Option::Some(x) = opt {
   System.print("some: \(x)")
@@ -32,7 +49,7 @@ if let { name: n, version: v } = rec {
 
 // 3. while let with iterator/cursor
 class Counter {
-  @get mut _curr
+  mut _curr
   init Self() { _curr = 0 }
 
   next -> Option<Int> {
@@ -52,7 +69,7 @@ while let Option::Some(val) = c.next {
 
 // 4. while let with tuple destructuring
 class PairGen {
-  @get mut _step
+  mut _step
   init Self() { _step = 0 }
 
   next -> Option<(Int, Int)> {

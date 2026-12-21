@@ -1,6 +1,14 @@
-// area: concurrency
-// spec: stdlib/reactor.md; concurrency.md
-// status: PASS
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: stdlib/reactor.md; concurrency.md
+//! status: PASS
+//!
+//! @expect.stdout """
+//! child: sleeping
+//! child: awake
+//! child fiber done: true
+//! """
 
 let fiber = Fiber(|| {
   System.print("child: sleeping")

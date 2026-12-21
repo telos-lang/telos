@@ -1,6 +1,15 @@
-// area: errors
-// spec: objects/enums.md
-// status: PASS
+@!test
+@!phase.run
+//! area: errors
+//! spec: objects/enums.md
+//! status: PASS
+//!
+//! @expect.stdout """
+//! <Ordering::Less>
+//! <Ordering::Greater>
+//! true
+//! true
+//! """
 
 data Ordering {
   Less

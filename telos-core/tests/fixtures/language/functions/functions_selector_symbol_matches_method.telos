@@ -1,3 +1,6 @@
+@!test
+@!phase.run
+
 from universe.selector import Selector
 // Exact selector data agrees with the canonical dictionary key.
 class Mover {
@@ -7,5 +10,9 @@ class Mover {
 }
 let m = Mover()
 let method = m.methodFor(Selector.parse("move(_,to,duration)").unwrap).unwrap
-System.print(method.selector.unwrap.toString)
-System.print(m.move("A", to: "B", duration: 3))
+/// @expect "move(_,to,duration)"
+/// @expect.type String
+method.selector.unwrap.toString
+/// @expect "A to B in 3"
+/// @expect.type String
+m.move("A", to: "B", duration: 3)

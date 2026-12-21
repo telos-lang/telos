@@ -1,3 +1,10 @@
+@!test
+@!phase.run
+//! @expect.stdout """
+//! Foo
+//! Bar
+//! """
+
 base class Foo {
   test() -> Class = class
 }

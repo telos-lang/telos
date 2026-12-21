@@ -1,9 +1,14 @@
-// area: concurrency
-// spec: concurrency.md; ADR-0030 §3
-// status: NEGATIVE
-// Ported from Wren `test/core/fiber/try_done.wren`: `try()` on an already
-// `Done` fiber shares the same "cannot resume a finished fiber" guard as
-// `call()` (fiber.rs `fiber_resume`), uncaught here.
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: concurrency.md; ADR-0030 §3
+//! status: NEGATIVE
+//! Ported from Wren `test/core/fiber/try_done.wren`: `try()` on an already
+//! `Done` fiber shares the same "cannot resume a finished fiber" guard as
+//! `call()` (fiber.rs `fiber_resume`), uncaught here.
+//!
+//! @expect.error(type: RuntimeError) "cannot resume a finished fiber"
+//! @expect.stdout "try\n"
 
 let fiber = Fiber(|| {
   System.print("try")

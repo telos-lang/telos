@@ -1,5 +1,9 @@
-// area: metaclass
-// spec: object-model.md
-// status: PASS
+@!test
+@!phase.run
+//! area: metaclass
+//! spec: object-model.md
+//! status: PASS
+//!
+//! @expect.stdout "true"
 
 System.print(Number.class.superclass.unwrap == Object.class)

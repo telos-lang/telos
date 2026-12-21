@@ -1,4 +1,21 @@
-// status: PENDING
+@!test
+@!phase.run
+//!
+//! @expect.stdout """
+//! 8
+//! 4
+//! kept
+//! 4
+//! 6
+//! 4
+//! 0
+//! 3
+//! 1
+//! 7
+//! 2
+//! small
+//! """
+
 from universe.functional import Arrow, Either, Validation, NonEmpty
 let increment = Arrow<Int, Int>(|n| { n + 1 })
 let double = Arrow<Int, Int>(|n| { n * 2 })
@@ -9,7 +26,7 @@ let parts = increment.fanout(double).call(3)
 System.print(parts[0])
 System.print(parts[1])
 let mut calls = 0
-let length = Arrow<String, Int>(|s| { calls = calls + 1; s.rawByteCount })
+let length = Arrow<String, Int>(|s| { calls = calls + 1; s.byteCount })
 let dispatch = increment.choose(length)
 System.print(dispatch.call(Either<Int, String>::Left(3)).merge)
 System.print(calls)

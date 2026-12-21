@@ -1,7 +1,17 @@
-// area: errors
-// spec: contract-annotations.md
-// status: PASS
-// contract: contracts validation under @requires, @ensures, and @invariant
+@!test
+@!phase.run
+//! area: errors
+//! spec: contract-annotations.md
+//! status: PASS
+//! contract: contracts validation under @requires, @ensures, and @invariant
+//!
+//! @expect.stdout """
+//! 10
+//! 15
+//! 12
+//! PreconditionError: Precondition failed for method `increment`: 492
+//! InvariantError: Invariant failed for class `Counter`: 394
+//! """
 
 class Counter {
   mut _val

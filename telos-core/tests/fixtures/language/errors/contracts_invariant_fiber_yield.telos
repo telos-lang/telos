@@ -1,8 +1,16 @@
-// area: errors
-// spec: contract-annotations.md, ADR-0052 fiber-switch hazard
-// status: PASS
-// Proves `Fiber.yield` inside an `@invariant`-guarded method conditional
-// executes cleanly without native re-entry frame restriction under C2.P1-R1.
+@!test
+@!phase.run
+//! area: errors
+//! spec: contract-annotations.md, ADR-0052 fiber-switch hazard
+//! status: PASS
+//! Proves `Fiber.yield` inside an `@invariant`-guarded method conditional
+//! executes cleanly without native re-entry frame restriction under C2.P1-R1.
+//!
+//! @expect.stdout """
+//! yield: 0
+//! resumed: ()
+//! n: 2
+//! """
 
 class Guard {
   mut _n

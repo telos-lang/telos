@@ -1,0 +1,28 @@
+@!test
+@!phase.run
+
+let buffer = Buffer<Int>(3)
+/// @expect true
+buffer.push(10).isOk
+/// @expect true
+buffer.push(20).isOk
+/// @expect true
+buffer.push(30).isOk
+/// @expect true
+buffer.push(40).isErr
+/// @expect 3
+buffer.size
+/// @expect 3
+buffer.capacity
+/// @expect 20
+buffer.at(1)
+/// @expect true
+buffer.get(3).isNone
+
+let fixed: Vector<Int, 4> = [1, 2, 3, 4]
+/// @expect 4
+fixed.size
+/// @expect 3
+fixed[2]
+/// @expect true
+fixed.at(4).isNone

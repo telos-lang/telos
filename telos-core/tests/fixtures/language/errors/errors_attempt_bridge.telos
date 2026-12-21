@@ -1,9 +1,18 @@
-// area: errors
-// spec: error-handling.md §5; result.md §3
-// status: PASS
-// `Closure#attempt()` — the throw -> value bridge: success is `Ok(v)`; a caught
-// `throw` becomes `Err(e)`. Composes with `Result`'s combinators
-// (error-handling.md §5's worked example).
+@!test
+@!phase.run
+//! area: errors
+//! spec: error-handling.md §5; result.md §3
+//! status: PASS
+//! `Closure#attempt()` — the throw -> value bridge: success is `Ok(v)`; a caught
+//! `throw` becomes `Err(e)`. Composes with `Result`'s combinators
+//! (error-handling.md §5's worked example).
+//!
+//! @expect.stdout """
+//! Result::Ok(42)
+//! Result::Error(<AttErr>)
+//! 43
+//! 0
+//! """
 
 class AttErr is Error {
   init Self(_ msg) { super(msg) }

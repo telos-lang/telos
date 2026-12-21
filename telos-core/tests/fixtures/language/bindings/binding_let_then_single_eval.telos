@@ -1,5 +1,15 @@
-// area: bindings
-// spec: let P = E1 then E2 evaluates E1 once and scopes P to E2
+@!test
+@!phase.run
+//! area: bindings
+//! spec: let P = E1 then E2 evaluates E1 once and scopes P to E2
+//!
+//! @expect.stdout """
+//! doubled: 2
+//! after: 2
+//! y: 11
+//! x: 1
+//! z: 4
+//! """
 
 class Counter {
   @get mut _curr

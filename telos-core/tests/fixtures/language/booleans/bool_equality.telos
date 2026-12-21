@@ -1,31 +1,69 @@
-// area: booleans
-// spec: values-and-absence.md; messages-and-selectors.md
-// status: PASS
-// Ported from Wren `test/core/bool/equality.wren`: `Bool#==`/`Bool#!=`
-// compare by value between two `Bool`s, and are unconditionally `false`/
-// `true` (respectively) against any other type — no coercion, no
-// truthiness (ADR-0021).
+@!test
+@!phase.run
+//! area: booleans
+//! spec: values-and-absence.md; messages-and-selectors.md
+//! status: PASS
+//! Ported from Wren `test/core/bool/equality.wren`: `Bool#==`/`Bool#!=`
+//! compare by value between two `Bool`s, and are unconditionally `false`/
+//! `true` (respectively) against any other type — no coercion, no
+//! truthiness (ADR-0021).
 
-System.print(true == true)
-System.print(true == false)
-System.print(false == true)
-System.print(false == false)
-
-// Not equal to other types.
-System.print(true == 1)
-System.print(false == 0)
-System.print(true == "true")
-System.print(false == "false")
-System.print(false == "")
-
-System.print(true != true)
-System.print(true != false)
-System.print(false != true)
-System.print(false != false)
+/// @expect true
+/// @expect.type Bool
+true == true
+/// @expect false
+/// @expect.type Bool
+true == false
+/// @expect false
+/// @expect.type Bool
+false == true
+/// @expect true
+/// @expect.type Bool
+false == false
 
 // Not equal to other types.
-System.print(true != 1)
-System.print(false != 0)
-System.print(true != "true")
-System.print(false != "false")
-System.print(false != "")
+/// @expect false
+/// @expect.type Bool
+true == 1
+/// @expect false
+/// @expect.type Bool
+false == 0
+/// @expect false
+/// @expect.type Bool
+true == "true"
+/// @expect false
+/// @expect.type Bool
+false == "false"
+/// @expect false
+/// @expect.type Bool
+false == ""
+
+/// @expect false
+/// @expect.type Bool
+true != true
+/// @expect true
+/// @expect.type Bool
+true != false
+/// @expect true
+/// @expect.type Bool
+false != true
+/// @expect false
+/// @expect.type Bool
+false != false
+
+// Not equal to other types.
+/// @expect true
+/// @expect.type Bool
+true != 1
+/// @expect true
+/// @expect.type Bool
+false != 0
+/// @expect true
+/// @expect.type Bool
+true != "true"
+/// @expect true
+/// @expect.type Bool
+false != "false"
+/// @expect true
+/// @expect.type Bool
+false != ""

@@ -1,5 +1,9 @@
-// area: absence
-// spec: values-and-absence.md; ADR-0007
-// status: PASS
+@!test
+@!phase.run
+//! area: absence
+//! spec: values-and-absence.md; ADR-0007
+//! status: PASS
+//!
+//! @expect.stdout "None"
 
 System.print(None)

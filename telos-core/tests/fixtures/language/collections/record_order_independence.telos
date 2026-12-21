@@ -1,7 +1,13 @@
-// A1-A3 product regression: Record equality and hash ignore encounter order.
+@!test
+@!phase.run
+//! A1-A3 product regression: Record equality and hash ignore encounter order.
 
 let first = {a: 1, b: 2}
 let second = {b: 2, a: 1}
 
-System.print(first == second)
-System.print(first.hash == second.hash)
+/// @expect true
+/// @expect.type Bool
+first == second
+/// @expect true
+/// @expect.type Bool
+first.hash == second.hash

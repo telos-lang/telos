@@ -1,9 +1,13 @@
-// area: classes
-// spec: error-handling.md §2; typing/type-tests.md §29
-// status: PASS
-// Catch matching is compiler-owned membership. A user `is` override on the
-// raised error class must not decide which `on` clause runs: `Oops.is` returns
-// true for everything, yet `on Other` must not match an `Oops` error.
+@!test
+@!phase.run
+//! area: classes
+//! spec: error-handling.md §2; typing/type-tests.md §29
+//! status: PASS
+//! Catch matching is compiler-owned membership. A user `is` override on the
+//! raised error class must not decide which `on` clause runs: `Oops.is` returns
+//! true for everything, yet `on Other` must not match an `Oops` error.
+//!
+//! @expect.stdout "catch-all: boom\n"
 
 class Oops is Error {
   init Self(_ msg) { super(msg) }

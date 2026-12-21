@@ -1,0 +1,39 @@
+@!test
+@!phase.run
+//! area: collections
+//! spec: tuple-and-range.md §2; U-COLLTYPES plan.md Phase 3; ADR-0039
+//! status: PASS
+//! Wren range/contains.wren (ordered-range slice only — Telos's Range has
+//! no backwards-range semantics; range_boundary_and_descending.telos already
+//! pins a `start > end` range as clamped to empty, size 0). `includes(_)` is
+//! the spec-anchored selector (Wren's `contains`): below-start, at-start,
+//! at-end (inclusive vs exclusive), and past-end all pinned for both bound
+//! kinds.
+
+let inc = Range(2, 5, true)
+/// @expect false
+/// @expect.type Bool
+inc.includes(1)
+/// @expect true
+/// @expect.type Bool
+inc.includes(2)
+/// @expect true
+/// @expect.type Bool
+inc.includes(5)
+/// @expect false
+/// @expect.type Bool
+inc.includes(6)
+
+let exc = Range(2, 5, false)
+/// @expect false
+/// @expect.type Bool
+exc.includes(1)
+/// @expect true
+/// @expect.type Bool
+exc.includes(2)
+/// @expect false
+/// @expect.type Bool
+exc.includes(5)
+/// @expect false
+/// @expect.type Bool
+exc.includes(6)

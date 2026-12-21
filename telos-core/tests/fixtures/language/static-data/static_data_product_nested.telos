@@ -1,8 +1,21 @@
-// area: static-data
-// spec: static-evaluation.md §3, §12; TDR-0098 §1–§2
-// status: PASS
-// Static Data products materialize with their components, including when a
-// product contains another product or appears inside a variant payload.
+@!test
+@!phase.run
+//! area: static-data
+//! spec: static-evaluation.md §3, §12; TDR-0098 §1–§2
+//! status: PASS
+//! Static Data products materialize with their components, including when a
+//! product contains another product or appears inside a variant payload.
+//!
+//! @expect.stdout """
+//! 3
+//! 5
+//! origin
+//! 7
+//! 11
+//! 13
+//! 17
+//! true
+//! """
 
 const data Point(_ x: Int, _ y: Int)
 const data Named { label: String, point: Point }

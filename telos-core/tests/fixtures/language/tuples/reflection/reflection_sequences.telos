@@ -1,0 +1,66 @@
+@!test
+@!phase.run
+// Tests semantic parity only. Does not assert actual lazy allocation/fusion.
+
+from universe.reflect.type_descriptor import TypeDescriptor
+
+fn argumentsOf(_ descriptor: TypeDescriptor) -> (*: TypeDescriptor) {
+  match descriptor {
+    TypeDescriptor::Applied(head, arguments) => arguments
+    _ => throw Error("Expected applied type descriptor")
+  }
+}
+
+let descriptor = TypeDescriptor.reflect<Map<String, Int>>()
+
+/// @expect.type (*: TypeDescriptor)
+let args = argumentsOf(descriptor)
+
+/// @expect 2
+let count = args.size
+
+/// @expect 0
+let labelCount = args.labeledSize
+
+/// @expect.type TypeDescriptor
+let first = args[0]
+
+/// @expect true
+let firstOK = first == TypeDescriptor.reflect<String>()
+
+/// @expect.type Option<TypeDescriptor>
+let last = args.at(-1)
+
+/// @expect true
+let lastOK = match last {
+  Some(value) => value == TypeDescriptor.reflect<Int>()
+  None => false
+}
+
+/// @expect.type Option<TypeDescriptor>
+/// @expect None
+let missing = args.at(100)
+
+/// @expect.type (*: TypeDescriptor)
+let tail = args[1..]
+
+/// @expect 1
+let tailSize = tail.size
+
+/// @expect true
+let tailOK = tail[0] == TypeDescriptor.reflect<Int>()
+
+/// @expect true
+let denseEqual = args == (TypeDescriptor.reflect<String>(), TypeDescriptor.reflect<Int>())
+
+/// @expect true
+let denseHash = args.hash == (TypeDescriptor.reflect<String>(), TypeDescriptor.reflect<Int>()).hash
+
+/// @expect true
+let fusedRead = argumentsOf(descriptor)[1..][0] == TypeDescriptor.reflect<Int>()
+
+/// @expect 1
+let fusedSize = argumentsOf(descriptor)[1..].size
+
+/// @expect ()
+let noLabels = args.labeled

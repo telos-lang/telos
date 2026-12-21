@@ -1,9 +1,20 @@
-// area: control flow
-// spec: control-flow.md §1
-// status: PASS
-// The keyword control forms and explicit sacred-selector sends have
-// observationally compatible runtime behavior, but retain separate semantic
-// identities (`if/else` vs. `ifTrue(_:ifFalse:)`, `while` vs. `whileTrue(_)`).
+@!test
+@!phase.run
+//! area: control flow
+//! spec: control-flow.md §1
+//! status: PASS
+//! The keyword control forms and explicit sacred-selector sends have
+//! observationally compatible runtime behavior, but retain separate semantic
+//! identities (`if/else` vs. `ifTrue(_:ifFalse:)`, `while` vs. `whileTrue(_)`).
+//!
+//! @expect.stdout """
+//! yes
+//! yes
+//! 0
+//! 1
+//! 0
+//! 1
+//! """
 
 System.print(if (3 > 2) { "yes" } else { "no" })
 System.print((3 > 2).ifTrue(|| { "yes" }, ifFalse: || { "no" }))

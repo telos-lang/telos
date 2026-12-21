@@ -478,7 +478,7 @@ let res = Runner.run(c)
 }
 
 #[test]
-fn p4_specialized_rest_dispatch_preserves_conformance_environment() {
+fn specialized_rest_dispatch_preserves_conformance_environment() {
     let source = r#"
 trait Printable {
   print -> String

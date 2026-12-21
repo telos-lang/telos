@@ -1,10 +1,19 @@
-// area: booleans
-// spec: object-model.md; values-and-absence.md
-// status: PASS
-// Ported from Wren `test/core/bool/type.wren`: `true is Bool`/`true is
-// Object`/`true is Num` become `isA(_)` sends (Telos has no `is` surface
-// operator yet — is-tests.md is an unratified proposal); `.type` becomes
-// `.class`.
+@!test
+@!phase.run
+//! area: booleans
+//! spec: object-model.md; values-and-absence.md
+//! status: PASS
+//! Ported from Wren `test/core/bool/type.wren`: `true is Bool`/`true is
+//! Object`/`true is Num` become `isA(_)` sends (Telos has no `is` surface
+//! operator yet — is-tests.md is an unratified proposal); `.type` becomes
+//! `.class`.
+//!
+//! @expect.stdout """
+//! true
+//! true
+//! false
+//! false
+//! """
 
 System.print(Bool.hasInstance(true))
 System.print(Object.hasInstance(true))

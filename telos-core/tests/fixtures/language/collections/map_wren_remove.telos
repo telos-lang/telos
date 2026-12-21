@@ -1,7 +1,21 @@
-// Adapted from wren/test/core/map/remove.wren. Wren's `remove(_)` returns the
-// removed value (or `null` if absent); Telos's `remove(_)` on a MutMap does
-// the same, returning `Some(value)` for a present key and `None` for an
-// absent one. Removing an absent key is a no-op.
+@!test
+@!phase.run
+//! Adapted from wren/test/core/map/remove.wren. Wren's `remove(_)` returns the
+//! removed value (or `null` if absent); Telos's `remove(_)` on a MutMap does
+//! the same, returning `Some(value)` for a present key and `None` for an
+//! absent one. Removing an absent key is a no-op.
+//!
+//! @expect.stdout """
+//! 3
+//! 2
+//! 2
+//! 3
+//! 1
+//! None
+//! 1
+//! 1
+//! 0
+//! """
 
 let m = MutMap()
 m.insert(1, for: "one")

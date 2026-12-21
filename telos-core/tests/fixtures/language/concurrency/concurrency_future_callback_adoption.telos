@@ -1,5 +1,17 @@
-// area: concurrency
-// spec: concurrency.md §2
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: concurrency.md §2
+//!
+//! @expect.stdout """
+//! false
+//! None
+//! nested
+//! Future callback cannot adopt its own result
+//! ()
+//! data
+//! """
+
 let inner = Future()
 let result = Future.value(1).then |v| { inner }
 System.runScheduled()

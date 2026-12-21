@@ -1,9 +1,17 @@
-// area: concurrency
-// spec: concurrency.md §2; ADR-0030
-// status: PASS
-// C-FUT-3: a `Future` settles exactly once. `Future.value(_)` already
-// settles `self` `fulfilled`; a subsequent `settleValue`/`settleError` call
-// (of either kind) is a no-op that leaves the first result untouched.
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: concurrency.md §2; ADR-0030
+//! status: PASS
+//! C-FUT-3: a `Future` settles exactly once. `Future.value(_)` already
+//! settles `self` `fulfilled`; a subsequent `settleValue`/`settleError` call
+//! (of either kind) is a no-op that leaves the first result untouched.
+//!
+//! @expect.stdout """
+//! Some(1)
+//! true
+//! None
+//! """
 
 let f = Future.value(1)
 f.settleValue(999)

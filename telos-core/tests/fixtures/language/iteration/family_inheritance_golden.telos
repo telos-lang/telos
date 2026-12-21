@@ -1,3 +1,7 @@
+@!test
+@!phase.run
+//! @expect.stdout "true\n"
+
 class MyList {
   map<T: Type>(_ f: (Self) -> T) -> T = f(self)
 }

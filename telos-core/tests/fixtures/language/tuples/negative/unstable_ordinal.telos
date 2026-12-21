@@ -1,0 +1,7 @@
+@!test
+@!phase.check
+// The corresponding explicit lookup has exact type String.
+fn invalid(_ value: (Int, *: String, name: String)) -> String {
+//! @expect.diagnostic(phase: semantic) "type.tuple.invalid_projection"
+  return value.1
+}

@@ -1,3 +1,23 @@
+@!test
+@!phase.run
+//! @expect.stdout """
+//! ABCDE
+//! WriteZeroError
+//! 4
+//! write failed
+//! ab
+//! 1
+//! abc
+//! 0
+//! layered
+//! 1
+//! ConcurrentOperationError
+//! 65
+//! """
+
+from universe.collection.bytes import BufferedWriter
+from universe.concurrency import Future
+
 class ScriptedWriter {
   mut _counts
   mut _index
@@ -15,22 +35,22 @@ class ScriptedWriter {
     _index = _index + 1
     src.slice(0, count).copyInto(_out, _written)
     _written = _written + count
-    Future.value(count)
+    Future<Int>.value(count)
   }
 
-  flush -> Future<Dynamic> = Future.value(None)
+  flush -> Future<Dynamic> = Future<Dynamic>.value(Option<Dynamic>::None)
 
   toBytes -> Bytes {
     _out.slice(0, _written)
   }
 
-  close -> Result<Unit, Error> = Result::Ok(None)
+  close -> Result<Unit, Error> = Result::Ok(())
 }
 
 class ZeroWriter {
-  write(_ src: Bytes) -> Future<Int> = Future.value(0)
-  flush -> Future<Dynamic> = Future.value(None)
-  close -> Result<Unit, Error> = Result::Ok(None)
+  write(_ src: Bytes) -> Future<Int> = Future<Int>.value(0)
+  flush -> Future<Dynamic> = Future<Dynamic>.value(Option<Dynamic>::None)
+  close -> Result<Unit, Error> = Result::Ok(())
 }
 
 class FailingWriter {
@@ -50,7 +70,7 @@ class FailingWriter {
       _failed = true
       src.slice(0, 2).copyInto(_out, 0)
       _written = 2
-      return Future.value(2)
+      return Future<Int>.value(2)
     }
     if (not _recovered) {
       _recovered = true
@@ -58,16 +78,16 @@ class FailingWriter {
     }
     src.copyInto(_out, _written)
     _written = _written + src.size
-    Future.value(src.size)
+    Future<Int>.value(src.size)
   }
 
-  flush -> Future<Dynamic> = Future.value(None)
+  flush -> Future<Dynamic> = Future<Dynamic>.value(Option<Dynamic>::None)
 
   toBytes -> Bytes {
     _out.slice(0, _written)
   }
 
-  close -> Result<Unit, Error> = Result::Ok(None)
+  close -> Result<Unit, Error> = Result::Ok(())
 }
 
 class FlushCountingWriter {
@@ -83,24 +103,24 @@ class FlushCountingWriter {
   write(_ src: Bytes) -> Future<Int> {
     src.copyInto(_out, _written)
     _written = _written + src.size
-    Future.value(src.size)
+    Future<Int>.value(src.size)
   }
 
   flush -> Future<Dynamic> {
     _flushes = _flushes + 1
-    Future.value(None)
+    Future<Dynamic>.value(Option<Dynamic>::None)
   }
 
   toBytes -> Bytes = _out.slice(0, _written)
   flushes -> Int = _flushes
-  close -> Result<Unit, Error> = Result::Ok(None)
+  close -> Result<Unit, Error> = Result::Ok(())
 }
 
 class PendingWriter {
   mut _pending
   mut _size
   init Self() {
-    _pending = Future()
+    _pending = Future<Int>()
     _size = 0
   }
 
@@ -108,9 +128,9 @@ class PendingWriter {
     _size = src.size
     _pending
   }
-  flush -> Future<Dynamic> = Future.value(None)
+  flush -> Future<Dynamic> = Future<Dynamic>.value(Option<Dynamic>::None)
   release -> Future<Int> = _pending.settleValue(_size)
-  close -> Result<Unit, Error> = Result::Ok(None)
+  close -> Result<Unit, Error> = Result::Ok(())
 }
 
 class SnapshotWriter {
@@ -118,9 +138,9 @@ class SnapshotWriter {
   mut _source
   mut _out
   init Self() {
-    _pending = Future()
-    _source = None
-    _out = None
+    _pending = Future<Int>()
+    _source = Option<Bytes>::None
+    _out = Option<Bytes>::None
   }
 
   write(_ src: Bytes) -> Future<Int> {
@@ -128,22 +148,22 @@ class SnapshotWriter {
     _pending
   }
 
-  flush -> Future<Dynamic> = Future.value(None)
+  flush -> Future<Dynamic> = Future<Dynamic>.value(Option<Dynamic>::None)
 
   release -> Future<Int> {
-    _out = Some(_source.unwrapOr(None).slice(0, _source.unwrapOr(None).size))
-    _pending.settleValue(_source.unwrapOr(None).size)
+    _out = Some(_source.unwrap.slice(0, _source.unwrap.size))
+    _pending.settleValue(_source.unwrap.size)
   }
 
   toBytes -> Bytes = _out.unwrapOr(Bytes(0))
-  close -> Result<Unit, Error> = Result::Ok(None)
+  close -> Result<Unit, Error> = Result::Ok(())
 }
 
 let shortSink = ScriptedWriter([2, 1, 2])
 let shortBuffered = BufferedWriter(shortSink)
 shortBuffered.write(Bytes.fromString("ABCDE"))
 shortBuffered.flush.await
-System.print(shortSink.toBytes.utf8)
+System.print(shortSink.toBytes.utf8.unwrap)
 
 let zeroBuffered = BufferedWriter(ZeroWriter())
 zeroBuffered.write(Bytes.fromString("zero"))
@@ -162,10 +182,10 @@ try {
 } catch e {
   System.print(e.message)
 }
-System.print(failingSink.toBytes.utf8)
+System.print(failingSink.toBytes.utf8.unwrap)
 System.print(failingBuffered.pending.toString)
 failingBuffered.flush.await
-System.print(failingSink.toBytes.utf8)
+System.print(failingSink.toBytes.utf8.unwrap)
 System.print(failingBuffered.pending.toString)
 
 let layeredSink = FlushCountingWriter()
@@ -173,7 +193,7 @@ let innerBuffered = BufferedWriter(layeredSink)
 let outerBuffered = BufferedWriter(innerBuffered)
 innerBuffered.write(Bytes.fromString("layered"))
 outerBuffered.flush.await
-System.print(layeredSink.toBytes.utf8)
+System.print(layeredSink.toBytes.utf8.unwrap)
 System.print(layeredSink.flushes.toString)
 
 let pendingSink = PendingWriter()

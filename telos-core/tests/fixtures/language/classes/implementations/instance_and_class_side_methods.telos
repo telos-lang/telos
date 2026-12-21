@@ -1,0 +1,20 @@
+@!test
+@!phase.run
+
+class User {}
+
+impl User {
+  greet() -> String { "hello" }
+
+  Self.origin() -> String { "impl-class" }
+}
+
+let instance_result = User().greet()
+let class_result = User.origin()
+
+/// @expect "hello"
+/// @expect.type String
+instance_result
+/// @expect "impl-class"
+/// @expect.type String
+class_result

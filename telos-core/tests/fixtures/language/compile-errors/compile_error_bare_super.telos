@@ -1,7 +1,12 @@
-// area: compile-errors
-// spec: method-lookup.md §1.14; U-INH §3.4
-// status: NEGATIVE
-// U-INH: a bare `super` is not a value; it only redirects a send's lookup start.
+@!test
+@!phase.run
+//! area: compile-errors
+//! spec: method-lookup.md §1.14; U-INH §3.4
+//! status: NEGATIVE
+//! U-INH: a bare `super` is not a value; it only redirects a send's lookup start.
+//!
+//! @expect.error(type: RuntimeError) "`super` may only be used as the receiver of a message send, e.g. `super.method(...)`."
+
 class X {
   init Self() { }
   m -> Dynamic = super

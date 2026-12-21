@@ -1,6 +1,11 @@
-// area: blocks
-// spec: blocks.md §5; functions.md §2
-// status: PASS
+@!test
+@!phase.run
+//! area: blocks
+//! spec: blocks.md §5; functions.md §2
+//! status: PASS
+//!
+//! @expect.stdout "15\n"
+
 let x = 10
 let addX = |n| n + x
 

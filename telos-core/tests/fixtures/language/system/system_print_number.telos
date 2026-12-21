@@ -1,5 +1,9 @@
-// area: system
-// spec: system.md
-// status: PASS
+@!test
+@!phase.run
+//! area: system
+//! spec: system.md
+//! status: PASS
+//!
+//! @expect.stdout "42"
 
 System.print(42)

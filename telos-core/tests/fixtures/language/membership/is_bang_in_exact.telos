@@ -1,6 +1,15 @@
+@!test
+@!phase.run
+
 base class Animal {}
 class Dog is Animal {}
 let mut d = Dog()
-System.print(d is in (Animal, Dog))
-System.print(d is! in (Dog, String))
-System.print(d is! in (Animal, String))
+/// @expect true
+/// @expect.type Bool
+d is in (Animal, Dog)
+/// @expect true
+/// @expect.type Bool
+d is! in (Dog, String)
+/// @expect false
+/// @expect.type Bool
+d is! in (Animal, String)

@@ -1,6 +1,31 @@
-// area: time
-// spec: stdlib/time.md
-// status: PASS
+@!test
+@!phase.run
+//! area: time
+//! spec: stdlib/time.md
+//! status: PASS
+//!
+//! @expect.stdout """
+//! true
+//! false
+//! true
+//! 0
+//! -1
+//! 11016
+//! 1970
+//! 1
+//! 1
+//! 1969
+//! 12
+//! 31
+//! -719528
+//! 0
+//! 1
+//! 1
+//! 2024
+//! 12
+//! 2025
+//! 2
+//! """
 
 from universe.time.calendar.month import Gregorian
 

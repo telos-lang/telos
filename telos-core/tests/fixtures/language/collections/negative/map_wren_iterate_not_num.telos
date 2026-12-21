@@ -1,10 +1,14 @@
-// area: collections
-// spec: map-and-set.md §2; iteration.md §1; ADR-0039; ADR-0048
-// status: NEGATIVE
-// Adapted from wren/test/core/map/iterate_iterator_not_num.wren — post-Route-B
-// (ADR-0048) `iterate(_)` does `cursor + 1` directly, so any `String` cursor
-// (content irrelevant) hits the same `Expected String, got number` arithmetic
-// rejection as `map_wren_iterate_not_int.telos`.
+@!test
+@!phase.check
+//! area: collections
+//! spec: map-and-set.md §2; iteration.md §1; ADR-0039; ADR-0048
+//! status: NEGATIVE
+//! Adapted from wren/test/core/map/iterate_iterator_not_num.wren — post-Route-B
+//! (ADR-0048) `iterate(_)` does `cursor + 1` directly, so any `String` cursor
+//! (content irrelevant) hits the same `Expected String, got number` arithmetic
+//! rejection as `map_wren_iterate_not_int.telos`.
+//!
+//! @expect.diagnostic(phase: semantic, message: "generic inference has insufficient value-producing evidence") "type.generic.underconstrained"
 
 let m = Map()
 m.at(1, put: 2)

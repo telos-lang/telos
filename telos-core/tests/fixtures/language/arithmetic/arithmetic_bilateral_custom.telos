@@ -1,5 +1,15 @@
-// area: arithmetic
-// spec: bilateral operators
+@!test
+@!phase.run
+//! area: arithmetic
+//! spec: bilateral operators
+//!
+//! @expect.stdout """
+//! CustomVal(30)
+//! CustomVal(15)
+//! CustomVal(90)
+//! CustomVal(10)
+//! CustomVal(999)
+//! """
 
 base class CustomVal {
   mut _val: Int

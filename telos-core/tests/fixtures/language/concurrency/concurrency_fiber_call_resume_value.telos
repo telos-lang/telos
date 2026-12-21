@@ -1,9 +1,19 @@
-// area: concurrency
-// spec: concurrency.md; ADR-0030 §3
-// status: PASS
-// C-FIB-2: the argument passed to a resuming `call(_)` is delivered as the
-// value `Fiber.yield(_)` returns inside the fiber. `System.print(_)` returns
-// `Unit` after emitting its argument.
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: concurrency.md; ADR-0030 §3
+//! status: PASS
+//! C-FIB-2: the argument passed to a resuming `call(_)` is delivered as the
+//! value `Fiber.yield(_)` returns inside the fiber. `System.print(_)` returns
+//! `Unit` after emitting its argument.
+//!
+//! @expect.stdout """
+//! ready
+//! 10
+//! ready again
+//! 20
+//! ()
+//! """
 
 let echo = Fiber(|| {
   let a = Fiber.yield("ready")

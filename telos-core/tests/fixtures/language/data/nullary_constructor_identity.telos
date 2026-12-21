@@ -1,0 +1,10 @@
+@!test
+@!phase.run
+data State { Ready() Done() }
+let first = State::Ready()
+let second = State::Ready()
+let same = first === second
+
+/// @expect true
+/// @expect.type Bool
+same

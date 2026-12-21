@@ -1,3 +1,7 @@
+@!test
+@!phase.run
+//! @expect.error "already defined in class"
+
 class Foo {
   mut _value
   init Self(_ value) { _value = value }

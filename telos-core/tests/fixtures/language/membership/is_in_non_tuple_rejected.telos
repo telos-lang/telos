@@ -1,6 +1,13 @@
-// area: membership
-// status: PASS
-// Candidate membership accepts tuples, not arbitrary iterables.
+@!test
+@!phase.run
+//! area: membership
+//! status: PASS
+//! Candidate membership accepts tuples, not arbitrary iterables.
+//!
+//! @expect.stdout """
+//! 2
+//! Expected Tuple of classes, got object
+//! """
 
 System.print([1, 2].size)
 try {

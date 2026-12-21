@@ -1,8 +1,17 @@
-// area: static-data
-// spec: static-evaluation.md §12; TDR-0098 §2; TDR-0077
-// status: PASS
-// Canonical `Option` constructions with static arguments are static values and
-// materialize as the immediate `Some` depth encoding.
+@!test
+@!phase.run
+//! area: static-data
+//! spec: static-evaluation.md §12; TDR-0098 §2; TDR-0077
+//! status: PASS
+//! Canonical `Option` constructions with static arguments are static values and
+//! materialize as the immediate `Some` depth encoding.
+//!
+//! @expect.stdout """
+//! Some(3)
+//! true
+//! None
+//! Some(None)
+//! """
 
 const o = Option::Some(3)
 const n = Option::None

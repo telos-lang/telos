@@ -1,18 +1,165 @@
+# Language corpus manifest
+
+The table describes the current source inventory. Each driver belongs to the most specific registered directory. A parent group excludes its registered descendants. Counts describe files, not passing executions.
+
+**1040 drivers**, 81 registered groups, 1 imported helper.
+
+| Directory | Cargo selector | Parse | Check | Compile | Run |
+|---|---|---:|---:|---:|---:|
+| `functional` | `corpus::functional` | 0 | 0 | 0 | 3 |
+| `functional/pending` | `corpus::functional` | 0 | 0 | 0 | 9 |
+| `random` | `corpus::random` | 0 | 0 | 0 | 1 |
+| `random-syntax` | `corpus::random_syntax` | 0 | 0 | 0 | 1 |
+| `lexical` | `corpus::lexical` | 0 | 0 | 0 | 25 |
+| `arithmetic` | `corpus::arithmetic` | 0 | 0 | 0 | 33 |
+| `booleans` | `corpus::booleans` | 0 | 0 | 0 | 12 |
+| `bindings` | `corpus::bindings` | 0 | 0 | 0 | 20 |
+| `messages` | `corpus::messages` | 0 | 0 | 0 | 7 |
+| `dispatch` | `corpus::dispatch` | 0 | 0 | 0 | 10 |
+| `typed-dispatch` | `corpus::typed_dispatch` | 0 | 0 | 0 | 3 |
+| `typed-dispatch/negative` | `corpus::typed_dispatch_negative` | 0 | 3 | 0 | 0 |
+| `classes` | `corpus::classes` | 0 | 0 | 0 | 54 |
+| `fields` | `corpus::fields` | 0 | 0 | 0 | 2 |
+| `classes/negative` | `corpus::classes_negative` | 9 | 4 | 0 | 3 |
+| `control-flow` | `corpus::control_flow` | 0 | 0 | 0 | 15 |
+| `control-flow/while_break_continue` | `corpus::control_flow_while_break_continue` | 0 | 0 | 0 | 1 |
+| `membership` | `corpus::membership` | 0 | 0 | 0 | 20 |
+| `syntax-errors` | `corpus::syntax_errors` | 15 | 0 | 0 | 0 |
+| `runtime-errors` | `corpus::runtime_errors` | 0 | 16 | 0 | 30 |
+| `absence` | `corpus::absence` | 0 | 0 | 0 | 29 |
+| `absence/negative` | `corpus::absence_negative` | 0 | 2 | 0 | 0 |
+| `compile-errors` | `corpus::compile_errors` | 14 | 24 | 0 | 19 |
+| `metaclass` | `corpus::metaclass` | 0 | 0 | 0 | 7 |
+| `reflection` | `corpus::reflection` | 0 | 0 | 0 | 10 |
+| `blocks` | `corpus::blocks` | 0 | 0 | 0 | 18 |
+| `functions` | `corpus::functions` | 0 | 0 | 0 | 9 |
+| `functions/negative` | `corpus::functions_negative` | 0 | 1 | 0 | 3 |
+| `errors` | `corpus::errors` | 0 | 0 | 0 | 25 |
+| `system` | `corpus::system` | 0 | 0 | 0 | 8 |
+| `time` | `corpus::time` | 0 | 0 | 0 | 13 |
+| `time/negative` | `corpus::time_negative` | 0 | 4 | 0 | 25 |
+| `math` | `corpus::math` | 0 | 0 | 0 | 4 |
+| `concurrency` | `corpus::concurrency` | 0 | 0 | 0 | 87 |
+| `concurrency/negative` | `corpus::concurrency_negative` | 0 | 8 | 0 | 6 |
+| `option` | `corpus::option` | 0 | 0 | 0 | 1 |
+| `list` | `corpus::list` | 0 | 0 | 0 | 15 |
+| `bytes` | `corpus::bytes` | 0 | 0 | 0 | 5 |
+| `bytes/negative` | `corpus::bytes_negative` | 0 | 3 | 0 | 7 |
+| `collections` | `corpus::collections` | 0 | 0 | 0 | 64 |
+| `mutable-bag` | `corpus::mutable_bag` | 0 | 0 | 0 | 1 |
+| `indexed-dict` | `corpus::indexed_dict` | 0 | 0 | 0 | 1 |
+| `ordered-set` | `corpus::ordered_set` | 0 | 0 | 0 | 1 |
+| `collections/negative` | `corpus::collections_literals_negative` | 6 | 13 | 0 | 16 |
+| `rest` | `corpus::rest_dispatch` | 0 | 0 | 0 | 9 |
+| `rest/negative` | `corpus::rest_dispatch_negative` | 0 | 2 | 0 | 0 |
+| `inheritance` | `corpus::inheritance` | 0 | 0 | 0 | 18 |
+| `iteration` | `corpus::iteration` | 0 | 0 | 0 | 19 |
+| `iteration/negative` | `corpus::iteration_negative` | 0 | 0 | 0 | 2 |
+| `sequence` | `corpus::sequence` | 0 | 0 | 0 | 23 |
+| `iterator` | `corpus::iterator` | 0 | 0 | 0 | 7 |
+| `iterator/negative` | `corpus::iterator_negative` | 0 | 1 | 0 | 1 |
+| `sequence/negative` | `corpus::sequence_negative` | 0 | 1 | 0 | 1 |
+| `values` | `corpus::values` | 0 | 0 | 0 | 17 |
+| `family` | `corpus::family` | 0 | 0 | 0 | 22 |
+| `family/negative` | `corpus::family_negative` | 0 | 4 | 0 | 3 |
+| `string` | `corpus::string` | 0 | 0 | 0 | 8 |
+| `strings` | `corpus::strings` | 0 | 0 | 0 | 5 |
+| `strings/negative` | `corpus::strings_negative` | 0 | 1 | 0 | 6 |
+| `indexing` | `corpus::indexing` | 0 | 0 | 0 | 7 |
+| `indexing/negative` | `corpus::indexing_negative` | 0 | 0 | 0 | 6 |
+| `decorators` | `corpus::decorators` | 0 | 0 | 0 | 7 |
+| `ic` | `corpus::ic` | 0 | 0 | 0 | 3 |
+| `streams` | `corpus::streams` | 0 | 0 | 0 | 9 |
+| `streams/negative` | `corpus::streams_negative` | 0 | 0 | 0 | 1 |
+| `path` | `corpus::path` | 0 | 0 | 0 | 2 |
+| `path/negative` | `corpus::path_negative` | 0 | 3 | 0 | 0 |
+| `static-data` | `corpus::static_data` | 0 | 0 | 0 | 5 |
+| `classes/implementations` | `corpus::classes_implementations` | 0 | 0 | 0 | 2 |
+| `classes/traits` | `corpus::classes_traits` | 0 | 0 | 0 | 3 |
+| `collections/ranges` | `corpus::collections_ranges` | 0 | 0 | 0 | 21 |
+| `option/combinators` | `corpus::option_combinators` | 0 | 0 | 0 | 9 |
+| `dispatch/dnu` | `corpus::dispatch_dnu` | 0 | 0 | 0 | 4 |
+| `reflection/methods` | `corpus::reflection_methods` | 0 | 0 | 0 | 1 |
+| `control-flow/loops` | `corpus::control_flow_loops` | 0 | 0 | 0 | 1 |
+| `iteration/protocols` | `corpus::iteration_protocols` | 0 | 0 | 0 | 4 |
+| `data` | `corpus::data` | 0 | 0 | 0 | 14 |
+| `data/negative` | `corpus::data_negative` | 0 | 1 | 0 | 0 |
+| `patterns` | `corpus::patterns` | 0 | 0 | 0 | 2 |
+| `patterns/negative` | `corpus::patterns_negative` | 0 | 1 | 0 | 0 |
+| `tuples` | `tuples::tuple_cases_in_both_product_modes` | 1 | 13 | 0 | 25 |
+
+Imported helpers are excluded from execution.
+
+- `classes/lib/point_holder.telos`
+
+## Selection and verification
+
+Run `cargo test -p telos-core --test language-corpus corpus::corpus_inventory -- --exact`
+to authenticate headers and check ownership and expectation presence. Run
+`corpus::corpus_selection_rules` for path-boundary checks. See
+[`tests/README.md`](../../README.md) for copyable commands.
+
+`TELOS_CORPUS_CASE` accepts comma-separated stem matches or relative paths
+and subject prefixes with a component boundary. A stem shared by multiple
+drivers must be qualified with its path. Pair a subject with its owning
+Cargo selector. To guarantee a single driver, set `TELOS_CORPUS_SINGLE=1`
+and select `corpus::run_selected_case` with `--exact`. Unknown paths fail.
+
+The runner reports selected paths, driver and mode counts, and each outcome.
+Tuple drivers run in both product modes by default. Set `TELOS_CORPUS_MODE`
+to `disabled`, `enabled` or `both` to override the default. Parse and check
+failures precede bytecode generation. Host tests retain physical bytecode,
+allocation and package artifact assertions.
+
+<!-- historical manifest begins -->
+
+## Historical feature notes
+
+The following notes describe earlier coverage and naming. Use the inventory
+above for current paths, phases and counts.
+
+## Historical feature notes
+
+The following notes describe earlier coverage and naming. Use the inventory
+above for current paths, phases and counts.
+
+## Historical feature notes
+
+The following notes describe earlier coverage and naming. Use the inventory
+above for current paths, phases and counts.
+
+## Historical feature notes
+
+The following notes describe earlier coverage and naming. Use the inventory
+above for current paths, phases and counts.
+
+## Historical feature notes
+
+The following notes describe earlier coverage and naming. Use the inventory
+above for current paths, phases and counts.
+
+## Historical feature notes
+
+The following notes describe earlier coverage and naming. Use the inventory
+above for current paths, phases and counts.
+
 # Telos Language Corpus Manifest
 
-Spec-conformance corpus for end-to-end CLI validation, organized by label
-directory. Each case is a `<name>.telos` plus a sibling `<name>.expected`.
+Spec-conformance corpus for end-to-end validation, organized by label
+directory. Each case is a standalone `<name>.telos` file using TelosDoc
+expectations (`@!test`, `@!phase.*`, `@!mode.*`, `//! @expect.*`, `/// @expect.*`).
 
 ## Model
 
-- **PASS** — feature works today; `.expected` is the exact verified stdout. Runs by
+- **PASS** — feature works today; verified via `/// @expect` / `/// @expect.type`
+  (value/type observations) and/or `//! @expect.stdout` (exact stdout). Runs by
   default (`check_pass`).
-- **NEGATIVE** — malformed input; must exit non-zero with the `.expected` diagnostic
-  as a substring, never panic. Runs by default (`check_negative`).
+- **NEGATIVE** — rejected input; declares `@!phase.{parse,check,compile,run}` and
+  `//! @expect.diagnostic(...)` or `//! @expect.error(...)`, never panics. Runs by
+  default (`check_negative` / `check_negative_at_phase`).
 - **PENDING** — a spec target the language does not implement yet. Lives in
-  `<label>/pending/`; `.expected` pins the *intended* spec output, not today's
-  behavior. Wired as `#[ignore]` `check_pending`, so it stays out of the green run and
-  graduates to PASS when the feature lands.
+  `<label>/pending/` with its intended TelosDoc expectations. Wired as
+  `check_pending`, graduating to PASS when the feature lands.
 
 ## Summary
 
@@ -328,9 +475,10 @@ cargo test -p telos-core --test language-corpus -- --ignored  # PENDING spec tar
 - Three known bugs are pinned as pending spec targets: setter parameter name hardcoded
   to `value`; keyword-argument calls build selectors no method definition can match;
   user-defined `==(other)` never dispatched for instances (identity fallback).
-- Adding a case: drop `<name>.telos` + `<name>.expected` in the label dir (or `pending/`);
+- Adding a case: drop `<name>.telos` with `@!test` + `@!phase.*` + `@expect.*`
+  directives in the label dir (or `pending/`);
   create the label dir first if new (a missing dir panics `collect_cases`), and wire the
-  label in `../lang.rs` if it has no `check_*` test yet.
+  label in `../core/language/corpus.rs` if it has no `check_*` test yet.
 - **Multi-file module fixtures:** project-level import cases belong under
   `tests/fixtures/modules_v1/<project>/` with an `Archon.toml`, `src/.telos`,
   and logical imports such as `import .answer as Answer`. The language corpus

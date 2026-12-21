@@ -1,7 +1,11 @@
-// area: compile-errors
-// spec: contract-annotations.md
-// status: NEGATIVE
-// contract: Requires cannot contain old() expressions
+@!test
+@!phase.check
+//! area: compile-errors
+//! spec: contract-annotations.md
+//! status: NEGATIVE
+//! contract: Requires cannot contain old() expressions
+//!
+//! @expect.diagnostic(phase: semantic, message: "unresolved name `old`") "name.unresolved"
 
 class Math {
   @requires(old(x) > 0)

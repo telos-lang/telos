@@ -1,7 +1,16 @@
-// area: decorators
-// spec: docs/spec/current/decorators/ignore.md
-// status: PASS
-// `@ignore` drops its member. A sibling member still compiles and works.
+@!test
+@!phase.run
+//! area: decorators
+//! spec: docs/spec/current/decorators/ignore.md
+//! status: PASS
+//! `@ignore` drops its member. A sibling member still compiles and works.
+//!
+//! @expect.stdout """
+//! fine
+//! <Gadget instance> does not understand 'frobnicate()'
+//! """
+
+from universe.diagnostic.error import MessageNotUnderstood
 
 class Gadget {
   @ignore frobnicate() -> Unit {

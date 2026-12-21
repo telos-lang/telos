@@ -1,0 +1,5 @@
+@!test
+@!phase.check
+let t = (name: "A")
+//! @expect.diagnostic(phase: semantic) "type.tuple.impossible_lookup"
+let invalid = t[#missing]

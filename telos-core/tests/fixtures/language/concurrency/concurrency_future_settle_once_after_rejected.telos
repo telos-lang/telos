@@ -1,14 +1,23 @@
-// area: concurrency
-// spec: concurrency.md §2; ADR-0030
-// status: PASS
-// C-FUT-3 adversarial: settle-once holds symmetrically from the `rejected`
-// side too — once a future has settled `rejected` with `firstErr`, *both* a
-// later `settleError(_)` (a different `Error` instance) and a later
-// `settleValue(_)` are no-ops that leave the original rejection completely
-// untouched. Confirmed not just by `isReady`/`value` (which can't distinguish
-// "still the same rejection" from "some other rejection") but by recovering
-// the captured error through `catch(_)` and checking its *identity* against
-// `firstErr`.
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: concurrency.md §2; ADR-0030
+//! status: PASS
+//! C-FUT-3 adversarial: settle-once holds symmetrically from the `rejected`
+//! side too — once a future has settled `rejected` with `firstErr`, *both* a
+//! later `settleError(_)` (a different `Error` instance) and a later
+//! `settleValue(_)` are no-ops that leave the original rejection completely
+//! untouched. Confirmed not just by `isReady`/`value` (which can't distinguish
+//! "still the same rejection" from "some other rejection") but by recovering
+//! the captured error through `catch(_)` and checking its *identity* against
+//! `firstErr`.
+//!
+//! @expect.stdout """
+//! true
+//! None
+//! Some(true)
+//! """
+
 let firstErr = Error()
 let secondErr = Error()
 let f = Future.error(firstErr)

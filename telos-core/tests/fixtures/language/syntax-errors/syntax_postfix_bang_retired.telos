@@ -1,8 +1,12 @@
-// area: errors
-// spec: next/is-tests.md
-// status: NEGATIVE
-// A trailing bare `!` after an expression is not a postfix operator either
-// (prefix `!` is fully retired, not merely reordered) — `!` only survives as
-// the first half of `!=`.
+@!test
+@!phase.parse
+//! area: errors
+//! spec: next/is-tests.md
+//! status: NEGATIVE
+//! A trailing bare `!` after an expression is not a postfix operator either
+//! (prefix `!` is fully retired, not merely reordered) — `!` only survives as
+//! the first half of `!=`.
+//!
+//! @expect.diagnostic(phase: parse, message: "Expected \")\"") "syntax.unrecognized_token"
 
 System.print(true !)

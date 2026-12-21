@@ -1,0 +1,52 @@
+@!test
+@!phase.run
+
+from universe.text.builder import StringBuilder
+
+class CountingText {
+  mut _calls: Int
+  _text: String
+  init Self(_ text: String) {
+    _calls = 0
+    _text = text
+  }
+  calls -> Int = _calls
+  toString -> String {
+    _calls = _calls + 1
+    _text
+  }
+}
+
+let source = CountingText("hello")
+let builder = StringBuilder(capacity: 0)
+builder.append(source)
+/// @expect 1
+source.calls
+/// @expect 5
+builder.byteCount
+/// @expect "hello"
+builder.toString
+/// @expect 1
+source.calls
+
+let reserved = StringBuilder(capacity: 128)
+reserved.reserve(4096)
+reserved.append("a")
+reserved.append("")
+reserved.appendLine("b")
+/// @expect 3
+reserved.byteCount
+/// @expect "ab\n"
+reserved.toString
+
+let alias = builder
+builder.clear()
+/// @expect true
+alias.isEmpty
+/// @expect 0
+alias.byteCount
+/// @expect ""
+alias.toString
+builder.append("after")
+/// @expect "after"
+alias.toString

@@ -1,6 +1,13 @@
-// area: classes
-// spec: classes.md; messages-and-selectors.md
-// status: PASS (graduated U5: == dispatches through the class hierarchy)
+@!test
+@!phase.run
+//! area: classes
+//! spec: classes.md; messages-and-selectors.md
+//! status: PASS (graduated U5: == dispatches through the class hierarchy)
+//!
+//! @expect.stdout """
+//! true
+//! false
+//! """
 
 class Pt {
   mut _x

@@ -1,0 +1,12 @@
+@!test
+@!phase.run
+
+data Point(_ x: Int, _ y: Int)
+impl Point {
+  sum() -> Int { self.x + self.y }
+}
+let result = Point(2, 3).sum()
+
+/// @expect 5
+/// @expect.type Int
+result

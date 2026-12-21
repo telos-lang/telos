@@ -1,3 +1,7 @@
+@!test
+@!phase.parse
+//! @expect.diagnostic(phase: parse, message: "`construct` is reserved; use `init Self(...)` or `init Self.name(...)`") "syntax.message"
+
 class Foo {
   construct() -> Int = 1
 }

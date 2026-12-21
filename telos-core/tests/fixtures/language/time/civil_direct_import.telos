@@ -1,6 +1,20 @@
-// area: time
-// spec: stdlib/time.md
-// status: PASS
+@!test
+@!phase.run
+//! area: time
+//! spec: stdlib/time.md
+//! status: PASS
+//!
+//! @expect.stdout """
+//! 60
+//! 5
+//! 23
+//! 123
+//! 29
+//! 58
+//! 29
+//! true
+//! 29
+//! """
 
 from universe.time.calendar.date import Date
 from universe.time.calendar.datetime import DateTime

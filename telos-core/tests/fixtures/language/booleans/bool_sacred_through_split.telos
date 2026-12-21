@@ -1,11 +1,26 @@
-// area: boolean tower
-// spec: ADR-0004; ADR-0018
-// status: PASS
-// The sacred control selectors stay on abstract Bool and are reached by
-// inheritance now that true/false are classed True/False.
-System.print(not true)
-System.print(not false)
-System.print(true and false)
-System.print(false or true)
-System.print(true)
-System.print(false)
+@!test
+@!phase.run
+//! area: boolean tower
+//! spec: ADR-0004; ADR-0018
+//! status: PASS
+//! The sacred control selectors stay on abstract Bool and are reached by
+//! inheritance now that true/false are classed True/False.
+
+/// @expect false
+/// @expect.type Bool
+not true
+/// @expect true
+/// @expect.type Bool
+not false
+/// @expect false
+/// @expect.type Bool
+true and false
+/// @expect true
+/// @expect.type Bool
+false or true
+/// @expect true
+/// @expect.type Bool
+true
+/// @expect false
+/// @expect.type Bool
+false

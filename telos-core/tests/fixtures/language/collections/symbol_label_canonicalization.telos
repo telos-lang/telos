@@ -1,8 +1,16 @@
-// A1-A3 product regression: equivalent static labels intern to one Symbol.
+@!test
+@!phase.run
+//! A1-A3 product regression: equivalent static labels intern to one Symbol.
 
 let tuple = (field: 1)
 let record = {field: 1}
 
-System.print(tuple.labelAt(0) == #field)
-System.print(record.labelAt(0) == #field)
-System.print(tuple.labelAt(0) == record.labelAt(0))
+/// @expect true
+/// @expect.type Bool
+tuple.labelAt(0) == #field
+/// @expect true
+/// @expect.type Bool
+record.labelAt(0) == #field
+/// @expect true
+/// @expect.type Bool
+tuple.labelAt(0) == record.labelAt(0)

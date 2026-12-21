@@ -1,4 +1,8 @@
-// area: runtime-errors
-// status: NEGATIVE
+@!test
+@!phase.run
+//! area: runtime-errors
+//! status: NEGATIVE
+//!
+//! @expect.error(type: RuntimeError) "Invalid shift count: shift count must be non-negative"
 
 1 << -1

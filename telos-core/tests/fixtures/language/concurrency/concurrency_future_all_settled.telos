@@ -1,8 +1,19 @@
-// area: concurrency
-// spec: CONC002.C4.P2
-// status: PASS
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: CONC002.C4.P2
+//! status: PASS
+//! Test 1: empty list resolves to empty list
+//!
+//! @expect.stdout """
+//! empty size: 0
+//! settled size: 4
+//! index 0: Ok(10)
+//! index 1: Err(rejected 1)
+//! index 2: Ok(20)
+//! index 3: Err(rejected 2)
+//! """
 
-// Test 1: empty list resolves to empty list
 let empty = Future.allSettled([])
 System.print("empty size: " + empty.await.size.toString)
 

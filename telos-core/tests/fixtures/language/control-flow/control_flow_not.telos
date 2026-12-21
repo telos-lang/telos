@@ -1,6 +1,12 @@
-// area: control flow
-// spec: control-flow.md
-// status: PASS
+@!test
+@!phase.run
+//! area: control flow
+//! spec: control-flow.md
+//! status: PASS
 
-System.print(not true)
-System.print(not false)
+/// @expect false
+/// @expect.type Bool
+not true
+/// @expect true
+/// @expect.type Bool
+not false

@@ -1,6 +1,13 @@
-// area: time
-// spec: stdlib/time.md
-// status: PASS
+@!test
+@!phase.run
+//! area: time
+//! spec: stdlib/time.md
+//! status: PASS
+//!
+//! @expect.stdout """
+//! 0
+//! 5
+//! """
 
 from universe.time.calendar.date import Date
 from universe.time.calendar.month import Month

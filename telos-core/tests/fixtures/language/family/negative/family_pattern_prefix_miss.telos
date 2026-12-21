@@ -1,11 +1,15 @@
-// area: family/negative
-// spec: docs/spec/callables/family.md §3
-// status: NEGATIVE
-// A prefix-constrained pattern does not silently widen to the same base name.
+@!test
+@!phase.check
+//! area: family/negative
+//! spec: docs/spec/callables/family.md §3
+//! status: NEGATIVE
+//! A prefix-constrained pattern does not silently widen to the same base name.
+//!
+//! @expect.diagnostic(phase: semantic) "type.call.shape_mismatch"
 
 class Router {
   route() -> Int = 0
   route(_ value: Int) -> Int = value
 }
-let family = (Router >> #route(_, ...)).bind(Router())
+let family = (&Router#route(_, ...)).bind(Router())
 System.print(family())

@@ -1,7 +1,11 @@
-// area: classes
-// spec: typing/type-tests.md §10.3, §35.5
-// status: NEGATIVE
-// A runtime-dependent test against an applied generic needs specialization evidence the value does not carry.
+@!test
+@!phase.check
+//! area: classes
+//! spec: typing/type-tests.md §10.3, §35.5
+//! status: NEGATIVE
+//! A runtime-dependent test against an applied generic needs specialization evidence the value does not carry.
+//!
+//! @expect.diagnostic(phase: semantic, message: "argument at position 1 does not match expected parameter type `o`") "type.call.argument_mismatch"
 
 class Probe {
   Self.f(_ o: Object) -> Bool { o is List<Int> }

@@ -1,8 +1,18 @@
-// area: collections
-// spec: map-and-set.md §2; ADR-0039
-// status: PASS
-// Ported from wren/test/core/map/contains_key.wren (Wren's `containsKey` is
-// Telos's `containsKey(_)`).
+@!test
+@!phase.run
+//! area: collections
+//! spec: map-and-set.md §2; ADR-0039
+//! status: PASS
+//! Ported from wren/test/core/map/contains_key.wren (Wren's `containsKey` is
+//! Telos's `containsKey(_)`).
+//!
+//! @expect.stdout """
+//! true
+//! true
+//! true
+//! false
+//! false
+//! """
 
 let m = MutMap()
 m.insert(1, for: "one")

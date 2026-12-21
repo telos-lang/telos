@@ -1,1 +1,5 @@
+@!test
+@!phase.check
+//! @expect.diagnostic(phase: semantic, message: "unresolved name `Path`") "name.unresolved"
+
 Path.of("a").join("b")

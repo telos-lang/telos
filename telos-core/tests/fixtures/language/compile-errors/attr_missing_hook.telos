@@ -1,8 +1,12 @@
-// area: compile-errors
-// spec: attribute-classes.md §"A-1"/§"The `Attribute` root and the hook protocol"
-// status: NEGATIVE
-// contract: a declared Install/Dispatch/Runtime tier with no matching hook
-// method implemented is attr.missing_hook (M-ATTR-ROOT)
+@!test
+@!phase.check
+//! area: compile-errors
+//! spec: attribute-classes.md §"A-1"/§"The `Attribute` root and the hook protocol"
+//! status: NEGATIVE
+//! contract: a declared Install/Dispatch/Runtime tier with no matching hook
+//! method implemented is attr.missing_hook (M-ATTR-ROOT)
+//!
+//! @expect.diagnostic(phase: semantic, message: "unresolved name `Method`") "name.unresolved"
 
 @On(Method, Install)
 class Memoize is Attribute {

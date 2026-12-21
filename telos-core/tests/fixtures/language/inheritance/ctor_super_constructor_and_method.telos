@@ -1,8 +1,16 @@
-// area: inheritance
-// spec: ADR-0063 §5 (constructor desugar and super-initializer rewrite)
-// status: PASS
-// A constructor's matching `super(...)` targets the hidden initializer, while
-// an unrelated `super.mark` remains an ordinary instance-side super-send.
+@!test
+@!phase.run
+//! area: inheritance
+//! spec: ADR-0063 §5 (constructor desugar and super-initializer rewrite)
+//! status: PASS
+//! A constructor's matching `super(...)` targets the hidden initializer, while
+//! an unrelated `super.mark` remains an ordinary instance-side super-send.
+//!
+//! @expect.stdout """
+//! 5
+//! 15
+//! """
+
 base class Base {
   mut _base
   mut _marked

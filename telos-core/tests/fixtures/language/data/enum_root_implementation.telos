@@ -1,0 +1,17 @@
+@!test
+@!phase.run
+
+data Status {
+  Ready
+  Failed
+}
+impl Status { isTerminal() -> Bool { true } }
+let ready = Status::Ready.isTerminal()
+let failed = Status::Failed.isTerminal()
+
+/// @expect true
+/// @expect.type Bool
+ready
+/// @expect true
+/// @expect.type Bool
+failed

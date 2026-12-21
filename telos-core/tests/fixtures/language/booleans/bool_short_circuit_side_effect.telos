@@ -1,7 +1,15 @@
-// area: control flow
-// spec: control-flow.md
-// status: PASS
-// short-circuit and proven by a side-effecting counter, not just avoided div-by-zero.
+@!test
+@!phase.run
+//! area: control flow
+//! spec: control-flow.md
+//! status: PASS
+//! short-circuit and proven by a side-effecting counter, not just avoided div-by-zero.
+//!
+//! @expect.stdout """
+//! false
+//! 0
+//! """
+
 let mut count = 0
 let bump = || {
   count = count + 1

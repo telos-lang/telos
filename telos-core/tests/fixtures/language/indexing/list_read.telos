@@ -1,2 +1,7 @@
+@!test
+@!phase.run
+
 let xs: List<Int> = [10, 20, 30]
-System.print(xs[1])
+/// @expect 20
+/// @expect.type Int
+xs[1]

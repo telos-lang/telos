@@ -1,8 +1,32 @@
-// area: family
-// spec: docs/spec/callables/reflection.md §2
-// status: PASS
-// Pattern capture walks effective behavior: subclass overrides shadow the base
-// exact route while unmatched inherited routes remain in the snapshot.
+@!test
+@!phase.run
+
+from universe.selector import Selector
+//! area: family
+//! spec: docs/spec/callables/reflection.md §2
+//! status: PASS
+//! Pattern capture walks effective behavior: subclass overrides shadow the base
+//! exact route while unmatched inherited routes remain in the snapshot.
+//!
+//! @expect.stdout """
+//! 2
+//! child-positional
+//! base-labeled
+//! """
+
+from universe.reflect import MethodTable
+from universe.selector import SelectorPattern
+
+fn countMatching(_ table: MethodTable, _ pattern: SelectorPattern) -> Int {
+  let mut cursor = table.entries.iter
+  let mut count = 0
+  while let Option::Some(descriptor) = cursor.next {
+    if descriptor.selector.isSome and pattern.matches(descriptor.selector.unwrap) {
+      count = count + 1
+    }
+  }
+  count
+}
 
 base class Base {
   route(_ value: Int) -> String = "base-positional"
@@ -12,8 +36,10 @@ class Child is Base {
   route(_ value: Int) -> String = "child-positional"
 }
 
-let family = Child >> #route(...)
-System.print(family.size)
-let bound = family.bind(Child())
-System.print(bound(1))
-System.print(bound(to: 2))
+
+System.print(countMatching(Child.effectiveMethods, SelectorPattern("route...")))
+let child = Child()
+let positional = Child.frozenFamily(Selector.parse("route(_)").unwrap).bind(child)
+let labeled = Child.frozenFamily(Selector.parse("route(to)").unwrap).bind(child)
+System.print(positional(1))
+System.print(labeled(to: 2))

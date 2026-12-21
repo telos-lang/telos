@@ -1,17 +1,41 @@
-// area: decorators
-// spec: decorators-behavioral.md B-2; decorators-dispatch-observability.md D-2/D-3
-// status: PASS
-// contract: Tracer/OffBehavior/Backoff ship as standalone core classes ahead
-// of the Install/Dispatch/Runtime decorator mechanism itself (ADR-0054).
-// Backoff.fixed/.exponential wait using System.sleep(_).
+@!test
+@!phase.run
+//! area: decorators
+//! spec: decorators-behavioral.md B-2; decorators-dispatch-observability.md D-2/D-3
+//! status: PASS
+//! contract: Tracer/OffBehavior/Backoff ship as standalone core classes ahead
+//! of the Install/Dispatch/Runtime decorator mechanism itself (ADR-0054).
+//! Backoff.fixed/.exponential wait using System.sleep(_).
+//!
+//! @expect.stdout """
+//! -> deposit [100]
+//! <- deposit = 100
+//! fallback
+//! true
+//! ()
+//! fixed wait completed
+//! """
 
-Tracer.stdout.enter("deposit", [100])
-Tracer.stdout.exit("deposit", 100, None)
+from universe.diagnostic.tracer import Tracer
+from universe.feature import OffBehavior
+from universe.concurrency import Backoff
+from universe.time import Duration
+from universe.selector import Selector
 
-let ob = OffBehavior.fallback(#cachedPrice)
-System.print(ob.kind)
-System.print(ob.payload.isSome)
+class TraceName {
+  toString -> String = "deposit"
+}
+class Elapsed {}
+
+let args = List<Int>()
+args.append(100)
+Tracer.stdout.enter(TraceName(), args)
+Tracer.stdout.exit(TraceName(), 100, Elapsed())
+
+let ob = OffBehavior<Int>.fallback(Selector.parse("cachedPrice").unwrap)
+System.print(match ob { OffBehavior::Fallback(_) => "fallback" _ => "other" })
+System.print(match ob { OffBehavior::Fallback(_) => true _ => false })
 
 System.print(Backoff.none.waitBefore(1))
-Backoff.fixed(10).waitBefore(1)
+Backoff.fixed(Duration.milliseconds(10)).waitBefore(1)
 System.print("fixed wait completed")

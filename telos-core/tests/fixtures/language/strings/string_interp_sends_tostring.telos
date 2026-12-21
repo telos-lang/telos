@@ -1,24 +1,37 @@
-// area: strings
-// spec: ADR-0022 §"Stringification target" (as amended 2026-07-15);
-//       ADR-0015 (Object default toString); DEFERRED CB-1
-// status: PASS
-// **Regression guard for DEFERRED CB-1.** `"\(x)"` must send `toString`, so a
-// user's override is honoured and interpolation agrees with `System.print` and
-// with an explicit `.toString` send — all three, for the same object.
-//
-// Before the fix the desugar wrapped each interpolation as `String.new(expr)`,
-// which renders through the native `Value::to_string` and falls to
-// `Value::to_debug` for anything it has no bespoke renderer for. So a plain
-// instance printed `<redacted>` via System.print but `<Secret instance>` via
-// `"\(p)"` — the override silently bypassed at by far the most common
-// stringify site.
-//
-// Why this matters beyond tidiness (CB-1's security note): ADR-0015's default
-// `toString` is redaction-safe — a `SecretKey` renders as `<SecretKey>`, not its
-// contents — and that property did not survive interpolation. The leak was
-// bounded only because `to_debug` happens to print no field contents today;
-// enriching it (an ordinary debug convenience someone will want) would have
-// turned every interpolation site into a field-disclosure bug.
+@!test
+@!phase.run
+//! area: strings
+//! spec: ADR-0022 §"Stringification target" (as amended 2026-07-15);
+//!       ADR-0015 (Object default toString); DEFERRED CB-1
+//! status: PASS
+//! **Regression guard for DEFERRED CB-1.** `"\(x)"` must send `toString`, so a
+//! user's override is honoured and interpolation agrees with `System.print` and
+//! with an explicit `.toString` send — all three, for the same object.
+//!
+//! Before the fix the desugar wrapped each interpolation as `String.new(expr)`,
+//! which renders through the native `Value::to_string` and falls to
+//! `Value::to_debug` for anything it has no bespoke renderer for. So a plain
+//! instance printed `<redacted>` via System.print but `<Secret instance>` via
+//! `"\(p)"` — the override silently bypassed at by far the most common
+//! stringify site.
+//!
+//! Why this matters beyond tidiness (CB-1's security note): ADR-0015's default
+//! `toString` is redaction-safe — a `SecretKey` renders as `<SecretKey>`, not its
+//! contents — and that property did not survive interpolation. The leak was
+//! bounded only because `to_debug` happens to print no field contents today;
+//! enriching it (an ordinary debug convenience someone will want) would have
+//! turned every interpolation site into a field-disclosure bug.
+//!
+//! @expect.stdout """
+//! <redacted>
+//! <redacted>
+//! <redacted>
+//! Secret
+//! 1 s true [1, 2] MutMap{a: 1} (1, 2) 1..=5
+//! Some(<redacted>)
+//! MutMap{k: <redacted>}
+//! [<redacted>]
+//! """
 
 class Secret { toString -> String = "<redacted>"
 }

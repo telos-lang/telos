@@ -1,0 +1,19 @@
+@!test
+@!phase.run
+
+trait Named {
+  name -> String
+  label -> String = "<\(self.name)>"
+}
+
+base class Entity {
+  name -> String = "inherited-user"
+}
+class User is Entity {}
+impl Named for User {}
+class Caller { run(_ user: User) -> String = user.label }
+let result = Caller().run(User())
+
+/// @expect "<inherited-user>"
+/// @expect.type String
+result

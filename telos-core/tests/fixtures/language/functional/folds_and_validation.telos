@@ -1,4 +1,18 @@
-// status: PENDING
+@!test
+@!phase.run
+//!
+//! @expect.stdout """
+//! 3:6
+//! 5
+//! true
+//! 1
+//! 3
+//! bad
+//! 2
+//! 2
+//! 13
+//! """
+
 from universe.functional import Chain, FoldFactory, Folds, Validation
 let source = Chain<Int>::Empty.prepend(3).prepend(2).prepend(1)
 let combined = FoldFactory.count<Int>().zipWith(FoldFactory.sum<Int>(), combine: |count, sum| { count.toString + ":" + sum.toString })

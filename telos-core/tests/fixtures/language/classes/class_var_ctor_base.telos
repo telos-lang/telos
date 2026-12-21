@@ -1,3 +1,12 @@
+@!test
+@!phase.run
+//! @expect.stdout """
+//! b1 = <Base>
+//! Base.count = 1
+//! b2 = <Base>
+//! Base.count = 2
+//! """
+
 class Base {
   mut Self._count = 0
 

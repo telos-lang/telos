@@ -1,7 +1,20 @@
-// area: bytes
-// spec: bytes.md §3-§5 (laws 1-4); PDR-0011
-// status: PASS
-// Zero-filled birth, size stability, set/at roundtrip, optional get (None on miss), debug toString.
+@!test
+@!phase.run
+//! area: bytes
+//! spec: bytes.md §3-§5 (laws 1-4); PDR-0011
+//! status: PASS
+//! Zero-filled birth, size stability, set/at roundtrip, optional get (None on miss), debug toString.
+//!
+//! @expect.stdout """
+//! Bytes(4)
+//! 4
+//! 0
+//! 72
+//! 105
+//! None
+//! 33
+//! 4
+//! """
 
 let b = Bytes(4)
 System.print(b.toString)

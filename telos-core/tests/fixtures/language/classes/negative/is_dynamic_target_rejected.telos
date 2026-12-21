@@ -1,7 +1,11 @@
-// area: classes
-// spec: typing/type-tests.md §17.2
-// status: NEGATIVE
-// `Dynamic` is a checking boundary, not a set of values, so it is not a membership target.
+@!test
+@!phase.check
+//! area: classes
+//! spec: typing/type-tests.md §17.2
+//! status: NEGATIVE
+//! `Dynamic` is a checking boundary, not a set of values, so it is not a membership target.
+//!
+//! @expect.diagnostic(phase: semantic, message: "`Dynamic` is not a membership target; it is not a set of values a runtime test can decide") "type-test.dynamic-target"
 
 class Probe {
   Self.f(_ o: Object) -> Bool { o is Dynamic }

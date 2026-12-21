@@ -1,6 +1,25 @@
-// area: time
-// spec: stdlib/time.md
-// status: PASS
+@!test
+@!phase.run
+//! area: time
+//! spec: stdlib/time.md
+//! status: PASS
+//!
+//! @expect.stdout """
+//! 0
+//! 1
+//! -1
+//! -93599
+//! 93599
+//! -21036
+//! 90000
+//! 93599
+//! -93599
+//! true
+//! true
+//! true
+//! true
+//! true
+//! """
 
 from universe.time import UtcOffset
 

@@ -1,5 +1,9 @@
-// area: time
-// status: NEGATIVE
+@!test
+@!phase.run
+//! area: time
+//! status: NEGATIVE
+//!
+//! @expect.error(type: RuntimeError) "Duration.parse: expected PT<nanoseconds>NS"
 
 from universe.time import Duration
 

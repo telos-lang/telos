@@ -32,7 +32,7 @@ fn run_universe_iterator_project(source: &str) -> (telos_core::vm::VM, telos_cor
 }
 
 #[test]
-fn cv40_iterator_like_derived_iterable_iterator_preserves_identity() {
+fn iterator_like_derived_iterable_iterator_preserves_identity() {
     let source = r#"
 trait Stepper {
   type Item
@@ -85,7 +85,7 @@ let res = Probe.same(c)
 }
 
 #[test]
-fn cv41_generic_callee_requiring_iterable_accepts_iterator_derived_evidence() {
+fn generic_callee_requiring_iterable_accepts_iterator_derived_evidence() {
     let source = r#"
 trait Stepper {
   type Item
@@ -142,7 +142,7 @@ let res = Consumer.forward(c)
 }
 
 #[test]
-fn cv42_guarded_derived_witness_executes_with_type_environment() {
+fn guarded_derived_witness_executes_with_type_environment() {
     let source = r#"
 trait Stepper {
   type Item
@@ -197,7 +197,7 @@ let res = Invoker.run(t)
 }
 
 #[test]
-fn cv43_guarded_derived_witness_executes_with_nested_conformance_environment() {
+fn guarded_derived_witness_executes_with_nested_conformance_environment() {
     let source = r#"
 trait Stepper {
   type Item
@@ -258,7 +258,7 @@ let res = Discharger.run(m)
 }
 
 #[test]
-fn cv44_repeated_guarded_derived_calls_reuse_runtime_environments() {
+fn repeated_guarded_derived_calls_reuse_runtime_environments() {
     let source = r#"
 trait Stepper {
   type Item
@@ -314,7 +314,7 @@ let r3 = Discharger.run(c1)
 }
 
 #[test]
-fn cv45_guarded_derived_evidence_survives_gc_before_deferred_invocation() {
+fn guarded_derived_evidence_survives_gc_before_deferred_invocation() {
     let source = r#"
 trait Stepper {
   type Item
@@ -370,7 +370,7 @@ let res = Discharger.run(c)
 }
 
 #[test]
-fn cv46_vm_executes_guarded_derived_evidence_without_rule_solver() {
+fn vm_executes_guarded_derived_evidence_without_rule_solver() {
     let source = r#"
 trait Stepper {
   type Item

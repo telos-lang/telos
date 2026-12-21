@@ -1,8 +1,13 @@
-// Bind an unbound live capability explicitly, not a reflected descriptor.
+@!test
+@!phase.run
+//! Bind an unbound live capability explicitly, not a reflected descriptor.
+
 class Greeter {
   greet(_ name: String) -> String = "Hello, " + name
 }
 let g = Greeter()
 let family = &Greeter#greet(_)
 let bound = family.bind(g)
-System.print(bound("World"))
+/// @expect "Hello, World"
+/// @expect.type String
+bound("World")

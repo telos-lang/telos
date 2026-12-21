@@ -1,6 +1,36 @@
-// area: time
-// spec: stdlib/time.md; system.md
-// status: PASS
+@!test
+@!phase.run
+//! area: time
+//! spec: stdlib/time.md; system.md
+//! status: PASS
+//!
+//! @expect.stdout """
+//! true
+//! 2500000000
+//! 2.5
+//! true
+//! true
+//! 0
+//! -1
+//! -2000000000
+//! true
+//! 1500000000
+//! true
+//! true
+//! true
+//! true
+//! true
+//! true
+//! 29
+//! 28
+//! 12
+//! 7
+//! 7
+//! 1000000000
+//! true
+//! true
+//! 7
+//! """
 
 from universe.time.duration import Measurement
 from universe.time import (

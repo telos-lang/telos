@@ -1,4 +1,9 @@
+@!test
+@!phase.run
+
 class Legacy {
   Self.answer() -> Int = 7
 }
-System.print(Legacy.answer())
+/// @expect 7
+/// @expect.type Int
+Legacy.answer()

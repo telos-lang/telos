@@ -1,10 +1,14 @@
-// area: classes
-// spec: classes.md; values-and-absence.md; ADR-0017
-// status: PASS
+@!test
+@!phase.run
+//! area: classes
+//! spec: classes.md; values-and-absence.md; ADR-0017
+//! status: PASS
+//! DEC-D (ADR-0017): an in-layout but unwritten static slot reads `None` via the
+//! same absence helper as instance fields — the private Nil sentinel never leaks.
+//! `_last` is in the static layout (assigned in `register`), but never written.
+//!
+//! @expect.stdout "None\n"
 
-// DEC-D (ADR-0017): an in-layout but unwritten static slot reads `None` via the
-// same absence helper as instance fields — the private Nil sentinel never leaks.
-// `_last` is in the static layout (assigned in `register`), but never written.
 class Registry {
   mut Self._last
   Self.register(_ v: Dynamic) -> Dynamic = _last = v

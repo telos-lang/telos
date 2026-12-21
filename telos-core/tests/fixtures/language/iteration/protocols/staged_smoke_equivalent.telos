@@ -1,0 +1,123 @@
+@!test
+@!phase.run
+//! The staged iteration smoke probe expressed with the public Iter and
+//! Iterate protocols. The output follows the original smoke sidecar.
+//!
+//! @expect.stdout """
+//! true
+//! true
+//! true
+//! 0
+//! 1
+//! true
+//! true
+//! 2
+//! 0
+//! 1
+//! 0
+//! 10
+//! 11
+//! """
+
+from universe.iteration import Iter, Iterate
+
+class OneCursor {
+  mut _done: Bool
+  init Self() { _done = false }
+
+  next -> Option<Option<Int>> {
+    if _done { return Option<Option<Int>>::None }
+    _done = true
+    Option<Option<Int>>::Some(Option<Int>::None)
+  }
+}
+
+impl Iter for OneCursor {
+  type Item = Option<Int>
+}
+
+class PullCursor {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  calls -> Int = _calls
+
+  next -> Option<Int> {
+    if _calls >= 2 { return Option<Int>::None }
+    _calls = _calls + 1
+    if _calls == 2 { return Option<Int>::None }
+    Option<Int>::Some(_calls)
+  }
+}
+
+impl Iter for PullCursor {
+  type Item = Int
+}
+
+class CounterCursor {
+  mut _value: Int
+  init Self() { _value = 0 }
+
+  next -> Option<Int> {
+    let value = _value
+    _value = _value + 1
+    Option<Int>::Some(value)
+  }
+}
+
+impl Iter for CounterCursor {
+  type Item = Int
+}
+
+class CounterSource {}
+impl Iterate for CounterSource {
+  type Item = Int
+  type Cursor = CounterCursor
+  iter -> CounterCursor = CounterCursor()
+}
+
+class SampleCursor {
+  mut _index: Int
+  init Self() { _index = 0 }
+
+  next -> Option<Int> {
+    if _index >= 2 { return Option<Int>::None }
+    let value = _index + 10
+    _index = _index + 1
+    Option<Int>::Some(value)
+  }
+}
+
+impl Iter for SampleCursor {
+  type Item = Int
+}
+
+class SampleSource {}
+impl Iterate for SampleSource {
+  type Item = Int
+  type Cursor = SampleCursor
+  iter -> SampleCursor = SampleCursor()
+}
+
+let one = OneCursor()
+let item: Option<Option<Int>> = one.next
+System.print(item.isSome)
+System.print(item.unwrap.isNone)
+System.print(one.next.isNone)
+
+let pull = PullCursor()
+System.print(pull.calls)
+System.print(pull.next.unwrap)
+System.print(pull.next.isNone)
+System.print(pull.next.isNone)
+System.print(pull.calls)
+
+let source = CounterSource()
+let left = source.iter
+let right = source.iter
+System.print(left.next.unwrap)
+System.print(left.next.unwrap)
+System.print(right.next.unwrap)
+
+for value in SampleSource() {
+  System.print(value)
+}

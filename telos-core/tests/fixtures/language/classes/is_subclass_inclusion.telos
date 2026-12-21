@@ -1,9 +1,21 @@
-// area: classes
-// spec: typing/type-tests.md §9, §30
-// status: PASS
-// Nominal membership is subclass-inclusive: a `Dog` is an `Animal`. Exact
-// class identity (`value.class === C`) is not. The runtime test walks the
-// class ancestry without dispatch, so it holds behind a wider static type.
+@!test
+@!phase.run
+//! area: classes
+//! spec: typing/type-tests.md §9, §30
+//! status: PASS
+//! Nominal membership is subclass-inclusive: a `Dog` is an `Animal`. Exact
+//! class identity (`value.class === C`) is not. The runtime test walks the
+//! class ancestry without dispatch, so it holds behind a wider static type.
+//!
+//! @expect.stdout """
+//! true
+//! false
+//! true
+//! false
+//! false
+//! true
+//! false
+//! """
 
 base class Animal {}
 class Dog is Animal {}

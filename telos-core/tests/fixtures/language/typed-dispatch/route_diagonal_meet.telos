@@ -1,5 +1,8 @@
-// area: typed-dispatch
-// laws: unique least arm, explicit meet, runtime selection
+@!test
+@!phase.run
+//! area: typed-dispatch
+//! laws: unique least arm, explicit meet, runtime selection
+
 base class A {}
 class A1 is A {}
 base class B {}
@@ -12,4 +15,6 @@ class Router {
   route(_ x: A1, _ y: B1) -> Int = 3
 }
 
-System.print(Router().route(A1(), B1()))
+/// @expect 3
+/// @expect.type Int
+Router().route(A1(), B1())

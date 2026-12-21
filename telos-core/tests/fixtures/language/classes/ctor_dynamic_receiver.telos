@@ -1,3 +1,10 @@
+@!test
+@!phase.run
+//! @expect.stdout """
+//! 4
+//! 7
+//! """
+
 class Point {
   mut _x
   mut _y

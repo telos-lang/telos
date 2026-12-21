@@ -1,4 +1,17 @@
-// status: PENDING
+@!test
+@!phase.run
+//!
+//! @expect.stdout """
+//! 4
+//! 5
+//! 7
+//! true
+//! 0
+//! 8
+//! true
+//! 9
+//! """
+
 from universe.functional import Iso, Prism
 data Wrapper(value: Int)
 let iso = Iso<Wrapper, Int>(forward: |source| { source.value }, backward: |n| { Wrapper(value: n) })
@@ -16,5 +29,5 @@ System.print(calls)
 System.print(some.asOptional.set(Option<Int>::Some(2), to: 8).unwrap)
 System.print(some.asOptional.set(Option<Int>::None, to: 8).isNone)
 // The reflected shape guard is exercised with an exact same-type product.
-let shaped = Iso<Wrapper, Wrapper>.sameShape(forward: |s| { s }, backward: |s| { s })
-System.print(shaped.convert(Wrapper(value: 9)).value)
+let shaped = Iso<(value: Int), (value: Int)>.sameShape(forward: |s| { s }, backward: |s| { s })
+System.print(shaped.convert((value: 9)).value)

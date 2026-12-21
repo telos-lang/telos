@@ -1,15 +1,19 @@
-// area: collections
-// spec: docs/deferred/error-handling-followups.md §1 (G0 reentrancy lock, RULED 2026-07-20)
-// status: NEGATIVE
-// The `Set` twin of `map_key_hash_mutates_same_map_rejected.telos`: a `Set`
-// binding reuses `Map`'s locate()/MapObject reentrancy lock. Pre-fix this was
-// the *silent* corruption mode, not the panic mode: `insert(_)`'s "already
-// present" arm is a no-op, so the stale slot `==`'s side effect leaves behind
-// was never dereferenced — `a` silently vanished (the malicious `remove`
-// went through), `b` was reported "added" without ever landing, and the set
-// ended up empty with exit 0, no diagnostic. Now the reentrant `remove` call
-// itself is rejected, raising a catchable Error before either corruption can
-// happen.
+@!test
+@!phase.check
+//! area: collections
+//! spec: docs/deferred/error-handling-followups.md §1 (G0 reentrancy lock, RULED 2026-07-20)
+//! status: NEGATIVE
+//! The `Set` twin of `map_key_hash_mutates_same_map_rejected.telos`: a `Set`
+//! binding reuses `Map`'s locate()/MapObject reentrancy lock. Pre-fix this was
+//! the *silent* corruption mode, not the panic mode: `insert(_)`'s "already
+//! present" arm is a no-op, so the stale slot `==`'s side effect leaves behind
+//! was never dereferenced — `a` silently vanished (the malicious `remove`
+//! went through), `b` was reported "added" without ever landing, and the set
+//! ended up empty with exit 0, no diagnostic. Now the reentrant `remove` call
+//! itself is rejected, raising a catchable Error before either corruption can
+//! happen.
+//!
+//! @expect.diagnostic(phase: semantic, message: "generic inference has insufficient value-producing evidence") "type.generic.underconstrained"
 
 let mut s = MutSet()
 

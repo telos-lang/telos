@@ -1,5 +1,12 @@
-// Ported from wren/test/core/map/new.wren — `Map()` starts empty; the
-// native `toString` renders it `Map{}` (the persistent Map rendering).
+@!test
+@!phase.run
+//! Ported from wren/test/core/map/new.wren — `Map()` starts empty; the
+//! native `toString` renders it `Map{}` (the persistent Map rendering).
+//!
+//! @expect.stdout """
+//! 0
+//! Map{}
+//! """
 
 let m = Map()
 System.print(m.size)

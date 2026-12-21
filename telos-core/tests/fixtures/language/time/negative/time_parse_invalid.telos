@@ -1,5 +1,9 @@
-// area: time
-// status: NEGATIVE
+@!test
+@!phase.run
+//! area: time
+//! status: NEGATIVE
+//!
+//! @expect.error(type: RuntimeError) "<Split instance> does not understand 'at(_)'"
 
 from universe.time import Time
 

@@ -1,3 +1,7 @@
+@!test
+@!phase.check
+//! @expect.diagnostic(phase: semantic, message: "generic constraint unsatisfied: type does not conform to trait `Eq`") "type.generic.constraint_unsatisfied"
+
 from universe.traits import Eq
 
 fn needsEq<T |= Eq>(_ value: T) -> Bool = value == value

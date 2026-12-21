@@ -1,15 +1,28 @@
-// The explicit `Map { IDENT : … }` literal desugars to a native persistent
-// `Map` construction — bare keys are symbols (ADR-0032 §3.1). Supersedes the
-// retired `negative/map_literal_pending.telos` (the map literal no longer
-// raises the "pending" diagnostic it used to pin).
-//
-// NOTE: keyed retrieval by an independently-reconstructed symbol
-// (`m[Symbol("a")]`) is not exercised here — it depends on `Symbol#==`
-// comparing equal for two separately-interned-but-identical symbols, a
-// pre-existing gap outside U-COLLTYPES's scope (see DEFERRED.md). `keys` and
-// `values` read the map's own stored keys back directly (no re-comparison
-// needed) and are exercised instead; the cursors are `Iter`-only, so they are
-// drained with `next`. Pair traversal reads `entries` the same way.
+@!test
+@!phase.run
+//! The explicit `Map { IDENT : … }` literal desugars to a native persistent
+//! `Map` construction — bare keys are symbols (ADR-0032 §3.1). Supersedes the
+//! retired `negative/map_literal_pending.telos` (the map literal no longer
+//! raises the "pending" diagnostic it used to pin).
+//!
+//! NOTE: keyed retrieval by an independently-reconstructed symbol
+//! (`m[Symbol("a")]`) is not exercised here — it depends on `Symbol#==`
+//! comparing equal for two separately-interned-but-identical symbols, a
+//! pre-existing gap outside U-COLLTYPES's scope (see DEFERRED.md). `keys` and
+//! `values` read the map's own stored keys back directly (no re-comparison
+//! needed) and are exercised instead; the cursors are `Iter`-only, so they are
+//! drained with `next`. Pair traversal reads `entries` the same way.
+//!
+//! @expect.stdout """
+//! Map{#a: 1, #b: 2}
+//! 2
+//! [#a, #b]
+//! [1, 2]
+//! #a
+//! 1
+//! #b
+//! 2
+//! """
 
 let m = Map {a: 1, b: 2}
 System.print(m)

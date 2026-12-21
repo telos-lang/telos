@@ -1,10 +1,15 @@
-// area: blocks
-// spec: blocks.md §5; functions.md §2; ADR-0013 (non-local return)
-// status: PASS
-// `return` lives inside TWO nested blocks (an outer `ifTrue` block wrapping
-// an inner `ifTrue` block), both reached through `List#each`'s native
-// `block_call` re-entry. The non-local return must unwind past both block
-// frames AND the native `each` frame to the enclosing method activation.
+@!test
+@!phase.run
+//! area: blocks
+//! spec: blocks.md §5; functions.md §2; ADR-0013 (non-local return)
+//! status: PASS
+//! `return` lives inside TWO nested blocks (an outer `ifTrue` block wrapping
+//! an inner `ifTrue` block), both reached through `List#each`'s native
+//! `block_call` re-entry. The non-local return must unwind past both block
+//! frames AND the native `each` frame to the enclosing method activation.
+//!
+//! @expect.stdout "8\n"
+
 class Finder {
   findFirstEven(_ numbers: List<Int>) -> Int | None {
     numbers.each |n| {

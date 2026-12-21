@@ -1,12 +1,16 @@
-// area: compile-errors
-// spec: docs/spec/v0.2/decorators/ignore.md §"Legality"
-// status: NEGATIVE
-// `@ignore` is legal only on `Method`/`Getter`/`Setter`/`Construct` — a
-// `Field` is excluded because dropping a field changes instance layout
-// (ADR-0011, ignore.md I-2). This is the trap fixture: a bare `retain` on
-// `ClassDef::members` (checking nothing) would silently drop the field
-// instead of raising `attr.illegal_target` — legality must be checked
-// *before* the drop.
+@!test
+@!phase.run
+//! area: compile-errors
+//! spec: docs/spec/v0.2/decorators/ignore.md §"Legality"
+//! status: NEGATIVE
+//! `@ignore` is legal only on `Method`/`Getter`/`Setter`/`Construct` — a
+//! `Field` is excluded because dropping a field changes instance layout
+//! (ADR-0011, ignore.md I-2). This is the trap fixture: a bare `retain` on
+//! `ClassDef::members` (checking nothing) would silently drop the field
+//! instead of raising `attr.illegal_target` — legality must be checked
+//! *before* the drop.
+//!
+//! @expect.error(type: RuntimeError) "attr.illegal_target: attribute `@ignore` is not legal on this target"
 
 class Widget {
   @ignore mut _hidden

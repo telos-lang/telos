@@ -1,6 +1,25 @@
-// Map/Set surface protocol: construction, keyed insert/get/overwrite,
-// contains, remove returning the removed value, keys/values in encounter
-// order, and MutSet insert idempotence.
+@!test
+@!phase.run
+//! Map/Set surface protocol: construction, keyed insert/get/overwrite,
+//! contains, remove returning the removed value, keys/values in encounter
+//! order, and MutSet insert idempotence.
+//!
+//! @expect.stdout """
+//! 0
+//! 2
+//! 10
+//! 99
+//! true
+//! false
+//! Some(20)
+//! 1
+//! [1]
+//! [99]
+//! 2
+//! true
+//! 1
+//! false
+//! """
 
 let m = MutMap()
 System.print(m.size)

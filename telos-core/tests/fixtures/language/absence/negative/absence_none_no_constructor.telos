@@ -1,10 +1,14 @@
-// area: absence
-// spec: values-and-absence.md; ADR-0007
-// status: NEGATIVE
-// Ported from Wren `test/core/null/no_constructor.wren`: `None` is the
-// shared blessed singleton (ADR-0007), not an instantiable class — sending
-// it `new()` is a plain does-not-understand, not a special-cased
-// diagnostic (Telos's `None`'s class has no `new()` method at all, unlike
-// Wren's `Null metaclass does not implement 'new()'` message).
+@!test
+@!phase.check
+//! area: absence
+//! spec: values-and-absence.md; ADR-0007
+//! status: NEGATIVE
+//! Ported from Wren `test/core/null/no_constructor.wren`: `None` is the
+//! shared blessed singleton (ADR-0007), not an instantiable class — sending
+//! it `new()` is a plain does-not-understand, not a special-cased
+//! diagnostic (Telos's `None`'s class has no `new()` method at all, unlike
+//! Wren's `Null metaclass does not implement 'new()'` message).
+//!
+//! @expect.diagnostic(phase: semantic, message: "no associated member matching call shape `None()` on `Option`") "associated.call.shape_missing"
 
 None()

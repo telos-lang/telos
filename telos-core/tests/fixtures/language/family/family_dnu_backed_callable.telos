@@ -1,16 +1,19 @@
-// area: family
-// spec: docs/spec/callables/family.md §1 and §3
-// status: PASS
-// Ordinary receiver-side doesNotUnderstand remains available for ordinary sends.
-// This case does not acquire a Family.
+@!test
+@!phase.run
+//! area: family
+//! spec: docs/spec/callables/family.md §1 and §3
+//! status: PASS
+//! Ordinary receiver-side doesNotUnderstand remains available for ordinary sends.
+//! This case does not acquire a Family.
+//!
+//! @expect.stdout "caught typo\n"
 
 from universe.diagnostic.error import MessageNotUnderstood
 from universe.message import Message
-from universe.pack import Pack
 from universe.selector import Selector
 
 class Proxy {
-  doesNotUnderstand<TSel <: Selector, A <: Pack<***: Any>, R>(_ msg: Message<TSel, A, R>) -> R {
+  doesNotUnderstand<TSel <: Selector, A <: (***: Any), R>(_ msg: Message<TSel, A, R>) -> R {
     let out = "caught " + msg.selector.toString
     if out is R {
       return out

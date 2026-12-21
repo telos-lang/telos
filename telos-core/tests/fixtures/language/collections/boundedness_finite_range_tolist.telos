@@ -1,1 +1,6 @@
-System.print((0..10).toList.size)
+@!test
+@!phase.run
+
+/// @expect 10
+/// @expect.type Int
+(0..10).toList.size

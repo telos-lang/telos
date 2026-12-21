@@ -1,7 +1,14 @@
-// area: collections
-// spec: map-and-set.md §2; ADR-0039
-// status: PASS
-// `clear()` empties a MutMap in place.
+@!test
+@!phase.run
+//! area: collections
+//! spec: map-and-set.md §2; ADR-0039
+//! status: PASS
+//! `clear()` empties a MutMap in place.
+//!
+//! @expect.stdout """
+//! MutMap{}
+//! 0
+//! """
 
 let a = MutMap()
 a.insert(1, for: 1)

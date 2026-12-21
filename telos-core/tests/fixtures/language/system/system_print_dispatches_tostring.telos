@@ -1,8 +1,12 @@
-// area: system
-// spec: system.md
-// status: PASS
-// Ported from Wren `test/core/system/print.wren` (first half): `System.print`
-// renders an instance by sending it `toString`, not a generic default.
+@!test
+@!phase.run
+//! area: system
+//! spec: system.md
+//! status: PASS
+//! Ported from Wren `test/core/system/print.wren` (first half): `System.print`
+//! renders an instance by sending it `toString`, not a generic default.
+//!
+//! @expect.stdout "Foo.toString\n"
 
 class Foo {
   init Self() {}

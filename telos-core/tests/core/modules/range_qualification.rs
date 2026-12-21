@@ -21,7 +21,7 @@ fn load_qualification_universe(limits: &ValidationLimits, scratch: &Path) -> Arc
 }
 
 #[test]
-fn stable_tuple_static_range_constants_survive_source_denied_roundtrip() {
+fn tuple_static_range_constants_survive_source_denied_roundtrip() {
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().unwrap();
     let universe = load_qualification_universe(&limits, scratch.path());
@@ -53,7 +53,7 @@ System.print(upperOpen.contains(100) and not upperOpen.contains(0))
 }
 
 #[test]
-fn stable_tuple_whole_range_constant_source_denied_and_producer_substitution() {
+fn tuple_whole_range_constant_source_denied_and_producer_substitution() {
     use telos_compiler_artifact::{
         container::{TeloscContainerBuilder, TeloscContainerView},
         digest::ArtifactDigest,

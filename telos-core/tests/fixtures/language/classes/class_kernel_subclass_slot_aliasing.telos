@@ -1,3 +1,7 @@
+@!test
+@!phase.run
+//! @expect.stdout "ok\n"
+
 class Sub is List {
   mut _tag
   init Self(_ t) { _tag = t }

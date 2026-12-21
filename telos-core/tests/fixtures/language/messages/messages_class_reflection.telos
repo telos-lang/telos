@@ -1,5 +1,9 @@
-// area: messages/selectors
-// spec: messages-and-selectors.md; object-model.md
-// status: PASS
+@!test
+@!phase.run
+//! area: messages/selectors
+//! spec: messages-and-selectors.md; object-model.md
+//! status: PASS
+//!
+//! @expect.stdout "System class"
 
 System.print(System.class)

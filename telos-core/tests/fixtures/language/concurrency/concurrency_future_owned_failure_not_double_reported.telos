@@ -1,10 +1,17 @@
-// area: concurrency
-// spec: concurrency.md; E010
-// status: PASS
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: concurrency.md; E010
+//! status: PASS
+//! A scheduler failure already owned by a durable Future completion observer
+//! must become a rejected Future only; it must not also leak into the pump's
+//! unhandled-failure channel.
+//!
+//! @expect.stdout """
+//! future: owned failure
+//! after pump
+//! """
 
-// A scheduler failure already owned by a durable Future completion observer
-// must become a rejected Future only; it must not also leak into the pump's
-// unhandled-failure channel.
 let owned = Future.async || {
   Error("owned failure").raise()
 }

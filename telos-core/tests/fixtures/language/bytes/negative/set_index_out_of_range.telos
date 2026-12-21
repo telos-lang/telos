@@ -1,2 +1,7 @@
-// area: bytes  status: NEGATIVE  spec: bytes.md law 1
+@!test
+@!phase.run
+//! area: bytes  status: NEGATIVE  spec: bytes.md law 1
+//!
+//! @expect.error(type: RuntimeError) "Bytes index out of range"
+
 Bytes(2).set(9, 1)

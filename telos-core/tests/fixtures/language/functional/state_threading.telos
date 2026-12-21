@@ -1,6 +1,22 @@
-// area: functional
-// status: PENDING
-// Deferred transitions run once per stage, threading state left to right.
+@!test
+@!phase.run
+//! area: functional
+//! Deferred transitions run once per stage, threading state left to right.
+//!
+//! @expect.stdout """
+//! 0
+//! 12
+//! 21
+//! 2
+//! 22
+//! 41
+//! 4
+//! 7
+//! 4
+//! 12
+//! same
+//! """
+
 from universe.functional import State, StateStep
 
 let mut calls = 0

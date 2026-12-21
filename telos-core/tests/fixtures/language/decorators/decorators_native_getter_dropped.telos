@@ -1,8 +1,14 @@
-// area: decorators
-// spec: docs/spec/current/decorators/ignore.md
-// status: PASS
-// `@ignore` drops a `Getter` member. The observable behaviour is that the
-// selector does not resolve.
+@!test
+@!phase.run
+//! area: decorators
+//! spec: docs/spec/current/decorators/ignore.md
+//! status: PASS
+//! `@ignore` drops a `Getter` member. The observable behaviour is that the
+//! selector does not resolve.
+//!
+//! @expect.stdout "<Gizmo instance> does not understand 'shown'\n"
+
+from universe.diagnostic.error import MessageNotUnderstood
 
 class Gizmo {
   @ignore shown -> String = "SHOULD NEVER RUN"

@@ -1,7 +1,15 @@
-// area: concurrency
-// spec: CONC002.C2.P1-R1
-// status: PASS
-// Proves that Block.ensure cleanup is suspension-transparent: it can yield and restores saved outcome.
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: CONC002.C2.P1-R1
+//! status: PASS
+//! Proves that Block.ensure cleanup is suspension-transparent: it can yield and restores saved outcome.
+//!
+//! @expect.stdout """
+//! cleanup step 1
+//! cleanup step 2
+//! 42
+//! """
 
 let mut f = Fiber(|| {
   let mut body = || { 42 }

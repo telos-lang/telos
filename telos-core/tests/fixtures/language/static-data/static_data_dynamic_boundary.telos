@@ -1,7 +1,11 @@
-// area: static-data
-// spec: static-evaluation.md §12; TDR-0095 (Dynamic is a boundary term)
-// status: PASS
-// `Dynamic` is the static constant `Boundary::Dynamic`, a payload-free case.
+@!test
+@!phase.run
+//! area: static-data
+//! spec: static-evaluation.md §12; TDR-0095 (Dynamic is a boundary term)
+//! status: PASS
+//! `Dynamic` is the static constant `Boundary::Dynamic`, a payload-free case.
+//!
+//! @expect.stdout "true\n"
 
 const b = Dynamic
 

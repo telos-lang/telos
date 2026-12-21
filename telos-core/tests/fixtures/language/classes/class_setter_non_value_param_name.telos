@@ -1,6 +1,8 @@
-// area: classes
-// spec: classes.md; selectors.md
-// status: PASS
+@!test
+@!phase.run
+//! area: classes
+//! spec: classes.md; selectors.md
+//! status: PASS
 
 class Person {
   mut _name
@@ -14,4 +16,6 @@ class Person {
 }
 let p = Person("Ada")
 p.name = "Bob"
-System.print(p.name)
+/// @expect "Bob"
+/// @expect.type String
+p.name

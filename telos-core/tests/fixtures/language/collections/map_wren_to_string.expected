@@ -1,4 +1,0 @@
-Map{}
-MutMap{1: 2}
-MutMap{1: MutMap{2: Map{}}}
-MutMap{1: 2, 3: 4, 5: 6}

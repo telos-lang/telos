@@ -1,7 +1,17 @@
-// area: list
-// spec: collection-protocol.md §2
-// status: PASS
-// `count` and `count(where:)` belong to the shared sequence protocol.
+@!test
+@!phase.run
+//! area: list
+//! spec: collection-protocol.md §2
+//! status: PASS
+//! `count` and `count(where:)` belong to the shared sequence protocol.
+//!
+//! @expect.stdout """
+//! 0
+//! 1
+//! 0
+//! 2
+//! 0
+//! """
 
 System.print([].count)
 System.print([1].count)

@@ -1,0 +1,41 @@
+@!test
+@!phase.run
+//! A proxy, overriding `doesNotUnderstand(_)`, reflectively forwards every
+//! missed send to a wrapped target via `Message#send(to: _)` — the proxy/forwarder mechanism.
+//! Both a getter (`greet`) and a two-arg method (`add`) round-trip through the miss path.
+//!
+
+from universe.message import Message
+from universe.selector import Selector
+
+class Target {
+  greet -> String = "hello"
+
+  add(_ x: Int, _ y: Int) -> Int = x + y
+}
+
+class Proxy {
+  mut _target
+
+  init Self(_ t) {
+    _target = t
+  }
+
+  doesNotUnderstand<TSel <: Selector, A <: (***: Any), R>(
+    _ msg: Message<TSel, A, R>
+  ) -> R {
+    /// @expect.type R
+    msg.send(to: _target)
+  }
+}
+
+/// @expect.type Proxy
+/// @expect.type.runtime Proxy
+/// @expect.class Proxy
+let p = Proxy(Target())
+
+/// @expect "hello"
+p.greet
+
+/// @expect 5
+p.add(2, 3)

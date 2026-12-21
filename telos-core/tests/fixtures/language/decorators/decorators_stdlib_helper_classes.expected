@@ -1,6 +1,0 @@
--> deposit [100]
-<- deposit = 100
-fallback
-true
-()
-fixed wait completed

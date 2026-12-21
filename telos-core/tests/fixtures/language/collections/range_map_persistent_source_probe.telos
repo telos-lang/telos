@@ -1,0 +1,23 @@
+@!test
+@!phase.run
+
+from universe.collection.range_map import RangeMap
+from universe.collection.interval import Interval
+
+let empty = RangeMap<Int, String>()
+let one = empty.inserting(Interval<Int>.closed(10, 20), "middle")
+let two = one.inserting(Interval<Int>.closed(30, 40), "high")
+/// @expect 0
+empty.size
+/// @expect 1
+one.size
+/// @expect 2
+two.size
+/// @expect true
+one.get(35).isNone
+/// @expect "middle"
+two.get(15).unwrap
+/// @expect "high"
+two.get(35).unwrap
+/// @expect true
+two.get(25).isNone

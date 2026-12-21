@@ -1,6 +1,8 @@
-// area: string
-// spec: string-interpolation.md §8
-// status: PASS
+@!test
+@!phase.run
+//! area: string
+//! spec: string-interpolation.md §8
+//! status: PASS
 
 let mut trace: List<String> = []
 
@@ -27,8 +29,18 @@ let mut a = Probe("a", trace)
 let mut b = Probe("b", trace)
 
 let mut result = "\(a.value)-\(b.value)"
-System.print(result)
-System.print(trace.at(0))
-System.print(trace.at(1))
-System.print(trace.at(2))
-System.print(trace.at(3))
+/// @expect "a-b"
+/// @expect.type String
+result
+/// @expect "expr:a"
+/// @expect.type String
+trace.at(0)
+/// @expect "string:a"
+/// @expect.type String
+trace.at(1)
+/// @expect "expr:b"
+/// @expect.type String
+trace.at(2)
+/// @expect "string:b"
+/// @expect.type String
+trace.at(3)

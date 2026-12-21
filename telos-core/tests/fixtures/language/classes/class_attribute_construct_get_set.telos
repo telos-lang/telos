@@ -1,6 +1,10 @@
-// area: classes
-// spec: classes.md; selectors.md
-// status: PENDING
+@!test
+@!phase.run
+//! area: classes
+//! spec: classes.md; selectors.md
+//! status: PENDING
+//!
+//! @expect.stdout "origin"
 
 class Point {
   mut _x

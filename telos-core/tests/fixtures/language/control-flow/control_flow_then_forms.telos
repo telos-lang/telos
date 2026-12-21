@@ -1,7 +1,17 @@
-// area: control flow
-// spec: brace-less then forms (if, if let, while, for) and braced then bodies
+@!test
+@!phase.run
+//! area: control flow
+//! spec: brace-less then forms (if, if let, while, for) and braced then bodies
+//! 1. if-then-else with brace-less branches
+//!
+//! @expect.stdout """
+//! yes
+//! out: 10
+//! i: 3
+//! total: 6
+//! j: 2
+//! """
 
-// 1. if-then-else with brace-less branches
 let flag = true
 let picked = if flag then "yes" else "no"
 System.print(picked)

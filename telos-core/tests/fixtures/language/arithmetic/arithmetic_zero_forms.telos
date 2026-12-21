@@ -1,7 +1,16 @@
-// area: arithmetic/operators
-// spec: values-and-absence.md
-// status: PASS
-// zero-valued dividend/modulus and normalized integer negative zero.
-System.print(0 / 5)
-System.print(0 % 5)
-System.print(-0)
+@!test
+@!phase.run
+//! area: arithmetic/operators
+//! spec: values-and-absence.md
+//! status: PASS
+//! zero-valued dividend/modulus and normalized integer negative zero.
+
+/// @expect 0.0
+/// @expect.type Float
+0 / 5
+/// @expect 0
+/// @expect.type Int
+0 % 5
+/// @expect 0
+/// @expect.type Int
+-0

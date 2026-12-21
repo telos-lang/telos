@@ -1,6 +1,15 @@
-// area: functions
-// spec: callable surface / parameter foundations
-// status: PASS
+@!test
+@!phase.run
+//! area: functions
+//! spec: callable surface / parameter foundations
+//! status: PASS
+//!
+//! @expect.stdout """
+//! 2
+//! true
+//! 2
+//! 5
+//! """
 
 let collect = |head, *tail| tail
 let wide = |a, b, c, d, e| e

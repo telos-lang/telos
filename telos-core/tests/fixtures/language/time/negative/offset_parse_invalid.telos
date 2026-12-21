@@ -1,5 +1,9 @@
-// area: time
-// status: NEGATIVE
+@!test
+@!phase.run
+//! area: time
+//! status: NEGATIVE
+//!
+//! @expect.error(type: RuntimeError) "UtcOffset.parse: expected signed offset"
 
 from universe.time import UtcOffset
 

@@ -1,10 +1,16 @@
-// area: concurrency
-// spec: concurrency.md §1 (Interface table: `isDone`, `error`); U-FIBER-REFLECT
-// status: PASS
-
-// `Fiber#isDone` is `true` once the receiver's entry has returned cleanly
-// (`Done`), and `Fiber#error` stays `None` — `result` holds the return
-// value, not an `Error`; `error` must not conflate the two.
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: concurrency.md §1 (Interface table: `isDone`, `error`); U-FIBER-REFLECT
+//! status: PASS
+//! `Fiber#isDone` is `true` once the receiver's entry has returned cleanly
+//! (`Done`), and `Fiber#error` stays `None` — `result` holds the return
+//! value, not an `Error`; `error` must not conflate the two.
+//!
+//! @expect.stdout """
+//! true
+//! None
+//! """
 
 let f = Fiber(|| { 42 })
 

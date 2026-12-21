@@ -1,6 +1,16 @@
-// Nesting: a MutMap value may itself be a List (or Map) — mutation through the
-// retrieved reference is visible on the next lookup (the map stores a
-// reference, not a snapshot).
+@!test
+@!phase.run
+//! Nesting: a MutMap value may itself be a List (or Map) — mutation through the
+//! retrieved reference is visible on the next lookup (the map stores a
+//! reference, not a snapshot).
+//!
+//! @expect.stdout """
+//! [1, 2]
+//! [1, 2, 3]
+//! 3
+//! 1
+//! MutMap{x: 1}
+//! """
 
 let inner = [1, 2]
 let m = MutMap()

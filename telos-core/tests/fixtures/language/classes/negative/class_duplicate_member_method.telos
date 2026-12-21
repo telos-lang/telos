@@ -1,5 +1,10 @@
-// U-CLASSCLOSE §2.2: a repeated method name inside one class body — no
-// silent last-writer-wins.
+@!test
+@!phase.parse
+//! U-CLASSCLOSE §2.2: a repeated method name inside one class body — no
+//! silent last-writer-wins.
+//!
+//! @expect.diagnostic(phase: parse, message: "getters require an explicit `-> Type` result annotation") "syntax.message"
+
 class Point { val { 1 }
     val -> Int = 2
 }

@@ -57,7 +57,7 @@ let res = Runner.run(1)
 }
 
 #[test]
-fn cv45_runtime_concrete_conditional_witness_executes() {
+fn runtime_concrete_conditional_witness_executes() {
     let source = r#"
 trait Printable {
   print -> String
@@ -103,7 +103,7 @@ let res = Discharger.display(b)
 }
 
 #[test]
-fn cv46_runtime_conditional_default_executes() {
+fn runtime_conditional_default_executes() {
     let source = r#"
 trait Printable {
   print -> String
@@ -150,7 +150,7 @@ let res = Discharger.display_label(b)
 }
 
 #[test]
-fn cv47_nested_runtime_evidence_invokes_nested_behavior() {
+fn nested_runtime_evidence_invokes_nested_behavior() {
     let source = r#"
 trait Printable {
   print -> String
@@ -211,7 +211,7 @@ let res = Discharger.display(b)
 }
 
 #[test]
-fn cv48_generic_assumed_nested_evidence() {
+fn generic_assumed_nested_evidence() {
     let source = r#"
 trait Printable {
   print -> String
@@ -272,7 +272,7 @@ let res = Wrapper.wrap_and_display(u)
 }
 
 #[test]
-fn cv49_runtime_type_env_receives_impl_substitution() {
+fn runtime_type_env_receives_impl_substitution() {
     let source = r#"
 trait Printable {
   print -> String
@@ -321,7 +321,7 @@ let res = Consumer.run(b)
 }
 
 #[test]
-fn cv50_slot_isolation_multiple_evidence_values() {
+fn slot_isolation_multiple_evidence_values() {
     let source = r#"
 trait First {
   first -> String
@@ -395,7 +395,7 @@ let res = Runner.run(p)
 }
 
 #[test]
-fn cv51_environment_reuse_repeated_invocations() {
+fn environment_reuse_repeated_invocations() {
     let source = r#"
 trait Printable {
   print -> String
@@ -444,7 +444,7 @@ let r2 = Caller.run(b2)
 }
 
 #[test]
-fn cv52_runtime_anti_authority_no_solver_in_vm() {
+fn runtime_anti_authority_no_solver_in_vm() {
     // Proves VM executes already-prepared evidence without runtime constraint solver
     let source = r#"
 trait Printable {
@@ -476,7 +476,7 @@ let res = Discharger.run(Item())
 }
 
 #[test]
-fn cv73_runtime_rooting_nested_evidence_survives_gc() {
+fn runtime_rooting_nested_evidence_survives_gc() {
     let source = r#"
 trait Printable {
   print -> String
@@ -538,7 +538,7 @@ let res = Consumer.run(b)
 }
 
 #[test]
-fn cv59_cross_module_conditional_witness_executes() {
+fn cross_module_conditional_witness_executes() {
     let temp = tempfile::tempdir().expect("temporary project");
     let root = temp.path();
     std::fs::write(

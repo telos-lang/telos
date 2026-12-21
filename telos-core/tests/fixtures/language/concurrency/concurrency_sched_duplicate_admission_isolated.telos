@@ -1,9 +1,20 @@
-// area: concurrency
-// spec: concurrency.md; E008
-// status: PASS
-// A fiber admitted once remains queued until the scheduler owns its resume.
-// Duplicate admission and a direct public resume must both fail without
-// disturbing an unrelated healthy scheduled fiber.
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: concurrency.md; E008
+//! status: PASS
+//! A fiber admitted once remains queued until the scheduler owns its resume.
+//! Duplicate admission and a direct public resume must both fail without
+//! disturbing an unrelated healthy scheduled fiber.
+//!
+//! @expect.stdout """
+//! fiber is already queued
+//! duplicate-ran
+//! healthy-ran
+//! Unhandled scheduled Fiber failure:
+//! fiber is queued for scheduler resume
+//! fiber is queued for scheduler resume
+//! """
 
 let f = Fiber(|| { System.print("duplicate-ran") })
 let probe = Fiber(|| { f.call() })

@@ -1,3 +1,7 @@
+@!test
+@!phase.run
+//! @expect.error(type: RuntimeError) "<A instance> does not understand '[_]'"
+
 class A {
   init Self() {}
 }

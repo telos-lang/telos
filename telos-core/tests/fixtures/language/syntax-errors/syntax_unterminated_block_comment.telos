@@ -1,5 +1,10 @@
-// area: errors
-// spec: lexical-structure.md
-// status: NEGATIVE
-// D1: a `/*` with no closing `*/` is an unterminated-comment lexical error.
+@!test
+@!phase.parse
+//! area: errors
+//! spec: lexical-structure.md
+//! status: NEGATIVE
+//! D1: a `/*` with no closing `*/` is an unterminated-comment lexical error.
+//!
+//! @expect.diagnostic(phase: parse, message: "Unterminated comment") "comment.unterminated"
+
 System.print(1) /* oops, never closed

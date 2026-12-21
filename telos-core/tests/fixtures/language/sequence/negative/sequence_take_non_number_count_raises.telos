@@ -1,6 +1,10 @@
-// area: sequence
-// spec: iteration.md §5; ADR-0035
-// status: PASS
-// Iterator take rejects a non-number count
+@!test
+@!phase.check
+//! area: sequence
+//! spec: iteration.md §5; ADR-0035
+//! status: PASS
+//! Iterator take rejects a non-number count
+//!
+//! @expect.diagnostic(phase: semantic, message: "argument at position 1 does not match expected parameter type `n`") "type.call.argument_mismatch"
 
 [1, 2, 3].iter.take("invalid")

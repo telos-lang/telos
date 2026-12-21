@@ -1,3 +1,10 @@
+@!test
+@!phase.run
+//! @expect.stdout """
+//! LR
+//! true
+//! """
+
 let mut order = List()
 let getLeft = || {
   order.append("L")

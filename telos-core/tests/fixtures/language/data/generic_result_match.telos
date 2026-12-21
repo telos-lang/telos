@@ -1,0 +1,9 @@
+@!test
+@!phase.run
+data Result<T, E> { Ok(_ value: T) -> Result<T, E> Err(_ error: E) -> Result<T, E> }
+let value = Result<Int, String>::Ok(42)
+let result = match value { Result::Ok(x) => x Result::Err(_) => 0 }
+
+/// @expect 42
+/// @expect.type Int
+result

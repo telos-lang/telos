@@ -1,0 +1,7 @@
+@!test
+@!phase.run
+fn duplicate(_ key: Symbol) -> (**: String) {
+  return (name: "A", [key]: "B")
+}
+//! @expect.error(kind: "DuplicateProductLabel") ""
+let invalid = duplicate(#name)

@@ -1,10 +1,22 @@
-// area: classes
-// spec: typing/type-tests.md §3.4
-// status: PASS
-// `is not` is a negation flag on the compiler-owned type test, not a `.not`
-// wrap over an `is` send. Explicit class-ancestry reflection (`C.hasInstance(v)`)
-// and exact-class identity (`v.class === C`) are ordinary expressions; their
-// negation is an ordinary `.not` send.
+@!test
+@!phase.run
+//! area: classes
+//! spec: typing/type-tests.md §3.4
+//! status: PASS
+//! `is not` is a negation flag on the compiler-owned type test, not a `.not`
+//! wrap over an `is` send. Explicit class-ancestry reflection (`C.hasInstance(v)`)
+//! and exact-class identity (`v.class === C`) are ordinary expressions; their
+//! negation is an ordinary `.not` send.
+//!
+//! @expect.stdout """
+//! false
+//! false
+//! true
+//! false
+//! true
+//! false
+//! false
+//! """
 
 System.print(3 is not Number) // false
 System.print(3 is not Int) // false

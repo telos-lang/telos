@@ -1,10 +1,17 @@
-// area: inheritance
-// spec: object-model.md §5 rule 4; method-lookup.md §1.14; ADR-0002 (parallel metaclass)
-// status: PASS
-// U-ERR-FIX SUPER-STATIC: `super.<name>` from inside a `static` override
-// resolves up the class-side (metaclass) tower, not the instance-side one.
-// A three-level static override chain, each calling `super`, proves the
-// walk starts at the *metaclass's* superclass.
+@!test
+@!phase.run
+//! area: inheritance
+//! spec: object-model.md §5 rule 4; method-lookup.md §1.14; ADR-0002 (parallel metaclass)
+//! status: PASS
+//! U-ERR-FIX SUPER-STATIC: `super.<name>` from inside a `static` override
+//! resolves up the class-side (metaclass) tower, not the instance-side one.
+//! A three-level static override chain, each calling `super`, proves the
+//! walk starts at the *metaclass's* superclass.
+//!
+//! @expect.stdout """
+//! hi-dog
+//! hi-dog-puppy
+//! """
 
 base class Animal {
   Self.greet -> String = "hi"

@@ -1,9 +1,20 @@
-// area: strings
-// spec: core-classes.md §String; docs/forge/units/U-STRING/plan.md §2.4, ADR-0048
-// status: PASS
-// bytes/codePoints sequence views over a string containing a 2-byte (€) and
-// a 4-byte (🎉) UTF-8 codepoint: byte-level iteration sees every raw byte,
-// codepoint-level iteration sees one entry per Unicode scalar value.
+@!test
+@!phase.run
+//! area: strings
+//! spec: core-classes.md §String; docs/forge/units/U-STRING/plan.md §2.4, ADR-0048
+//! status: PASS
+//! bytes/codePoints sequence views over a string containing a 2-byte (€) and
+//! a 4-byte (🎉) UTF-8 codepoint: byte-level iteration sees every raw byte,
+//! codepoint-level iteration sees one entry per Unicode scalar value.
+//!
+//! @expect.stdout """
+//! 8
+//! 8
+//! 3
+//! 97
+//! 8364
+//! 127881
+//! """
 
 let s = "a€🎉"
 System.print(s.size)

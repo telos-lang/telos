@@ -1,7 +1,11 @@
-// spec: concurrency.md §2; CONC002.C2.P2
-// status: PASS
-// A manually resumed Fiber may await a pending Future. When the Future is pending
-// and the scheduler is empty with no progress, quiescence detection raises a catchable error.
+@!test
+@!phase.run
+//! spec: concurrency.md §2; CONC002.C2.P2
+//! status: PASS
+//! A manually resumed Fiber may await a pending Future. When the Future is pending
+//! and the scheduler is empty with no progress, quiescence detection raises a catchable error.
+//!
+//! @expect.stdout "await: the future is still pending and the scheduler is empty; nothing can settle it\n"
 
 let pending = Future()
 let manual = Fiber(|| { pending.await })

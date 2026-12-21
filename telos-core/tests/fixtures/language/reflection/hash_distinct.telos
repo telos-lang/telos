@@ -1,5 +1,9 @@
-// area: reflection
-// spec: object-model.md
-// status: PASS
+@!test
+@!phase.run
+//! area: reflection
+//! spec: object-model.md
+//! status: PASS
+//!
+//! @expect.stdout "false\n"
 
 System.print(3.hash == 4.hash)

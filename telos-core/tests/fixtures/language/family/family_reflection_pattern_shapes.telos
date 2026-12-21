@@ -1,8 +1,30 @@
-// area: family
-// spec: docs/spec/callables/reflection.md §2
-// status: PASS
-// `Behavior >> pattern` uses the same structural prefix/suffix matching laws
-// as receiver-bound Family patterns. These counts also prove zero-width gaps.
+@!test
+@!phase.run
+//! area: family
+//! spec: docs/spec/callables/reflection.md §2
+//! status: PASS
+//! `Behavior >> pattern` uses the same structural prefix/suffix matching laws
+//! as receiver-bound Family patterns. These counts also prove zero-width gaps.
+//!
+//! @expect.stdout """
+//! 4
+//! 3
+//! 2
+//! """
+
+from universe.reflect import MethodTable
+from universe.selector import SelectorPattern
+
+fn countMatching(_ table: MethodTable, _ pattern: SelectorPattern) -> Int {
+  let mut cursor = table.entries.iter
+  let mut count = 0
+  while let Option::Some(descriptor) = cursor.next {
+    if descriptor.selector.isSome and pattern.matches(descriptor.selector.unwrap) {
+      count = count + 1
+    }
+  }
+  count
+}
 
 class Shape {
   pick(_ a: Any) -> Int = 1
@@ -13,6 +35,6 @@ class Shape {
   pick(bar: Any) -> Int = 6
 }
 
-System.print((Shape >> #pick(_, ...)).size)
-System.print((Shape >> #pick(..., foo)).size)
-System.print((Shape >> #pick(_, ..., foo)).size)
+System.print(countMatching(Shape.methods, SelectorPattern("pick(_, ...)")))
+System.print(countMatching(Shape.methods, SelectorPattern("pick(..., foo)")))
+System.print(countMatching(Shape.methods, SelectorPattern("pick(_, ..., foo)")))

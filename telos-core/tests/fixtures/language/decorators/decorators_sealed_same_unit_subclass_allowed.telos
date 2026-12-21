@@ -1,12 +1,20 @@
-// area: decorators
-// spec: objects/class-model.md §21
-// status: PASS
-// `sealed class` allows subclasses declared in the same module: a
-// subclass declared in the SAME module as its sealed superclass is legal. This
-// is the positive half of the decorator's headline enforcement; the negative
-// half (a cross-unit subclass) is NOT reachable for a user class — see
-// `decorators_sealed_cross_unit_needs_isolation.telos` for why.
-//
+@!test
+@!phase.run
+//! area: decorators
+//! spec: objects/class-model.md §21
+//! status: PASS
+//! `sealed class` allows subclasses declared in the same module: a
+//! subclass declared in the SAME module as its sealed superclass is legal. This
+//! is the positive half of the decorator's headline enforcement; the negative
+//! half (a cross-unit subclass) is NOT reachable for a user class — see
+//! `decorators_sealed_cross_unit_needs_isolation.telos` for why.
+//!
+//!
+//! @expect.stdout """
+//! 4
+//! true
+//! """
+
 sealed base class Shape {}
 class Square is Shape { area -> Int = 4
 }

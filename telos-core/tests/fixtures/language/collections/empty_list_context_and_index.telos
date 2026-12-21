@@ -1,0 +1,9 @@
+@!test
+@!phase.run
+let xs: List<Int> = []
+/// @expect 0
+/// @expect.type Int
+xs.size
+/// @expect true
+/// @expect.type Bool
+xs.at(0).isNone

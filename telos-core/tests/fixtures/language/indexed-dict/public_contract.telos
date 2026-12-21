@@ -1,6 +1,27 @@
-// area: collections
-// spec: docs/specs/collection-families.md §3
-// status: PASS
+@!test
+@!phase.run
+//! area: collections
+//! spec: docs/specs/collection-families.md §3
+//! status: PASS
+//!
+//! @expect.stdout """
+//! 2
+//! one
+//! true
+//! true
+//! 2
+//! one
+//! 0
+//! one
+//! 1
+//! ONE
+//! 1
+//! true
+//! true
+//! true
+//! false
+//! 0
+//! """
 
 let mut dict = IndexedDict<Int, String>()
 dict.insert("one", for: 1)

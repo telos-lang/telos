@@ -13,14 +13,40 @@ The path boundary is architectural, not a Cargo-package boundary:
 `telos-semantic` asserts formal identities and match proofs; compiler tests
 assert executable projection; VM tests assert runtime behavior and ownership.
 
-Use focused commands during migration:
+Use focused commands during migration. Paths in `TELOS_CORPUS_CASE` are
+relative to `tests/fixtures/language/`. A slash selects a path or a subject
+with a component boundary. Bare values retain comma-separated stem matching.
 
-```text
-cargo test -p telos-core --test core language::algebraic_data
-cargo test -p telos-core --test core memory
-cargo test -p telos-core --test language-corpus booleans
-cargo test -p telos-cli --test dev
+```sh
+# Avoid refreshing the repository's shared Universe artifact during focused runs.
+export TELOS_UNIVERSE_ARTIFACT=''
+# The class corpus can exceed the default test-thread stack.
+export RUST_MIN_STACK=33554432
+
+# One exact driver. Unknown paths fail.
+TELOS_CORPUS_SINGLE=1 TELOS_CORPUS_CASE=tuples/access/lookup.telos \
+  cargo test -p telos-core --test language-corpus corpus::run_selected_case -- --exact --nocapture
+
+# One subject, or only tuple rejections and runtime failures
+TELOS_CORPUS_CASE=tuples/access cargo test -p telos-core --test language-corpus tuples::tuple_cases_in_both_product_modes -- --exact --nocapture
+TELOS_CORPUS_CASE=tuples/negative cargo test -p telos-core --test language-corpus tuples::tuple_cases_in_both_product_modes -- --exact --nocapture
+
+# One product mode
+TELOS_CORPUS_MODE=disabled cargo test -p telos-core --test language-corpus tuples::tuple_cases_in_both_product_modes -- --exact --nocapture
+
+# Inventory and full suite
+cargo test -p telos-core --test language-corpus corpus::corpus_inventory -- --exact
+cargo test -p telos-core --test language-corpus -- --test-threads=1
 ```
+
+A subject selector must be paired with its owning Cargo test. The exact-driver
+test checks the path independently. Product modes control bytecode compilation
+when the VM materializes source. Parse and semantic rejections do not reach
+that stage.
+
+To use a separately built, current Universe artifact, set
+`TELOS_UNIVERSE_ARTIFACT` to its absolute path and
+`TELOS_UNIVERSE_ARTIFACT_STRICT=1`. Strict mode rejects a stale artifact.
 
 Shared helpers should stay small and domain-neutral. ADT-specific helpers belong
 under the language test tree; they must not become a second semantic authority.

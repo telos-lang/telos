@@ -1,1 +1,5 @@
+@!test
+@!phase.parse
+//! @expect.diagnostic(phase: parse, message: "Expected one of \";\", newline") "syntax.unrecognized_token"
+
 Map { *source }

@@ -1,6 +1,11 @@
-// area: arithmetic/operators
-// spec: messages-and-selectors.md
-// status: PASS
-// Parentheses preserve ordinary left-result comparison when equality follows
-// a relational chain.
-System.print((1 < 2) == true)
+@!test
+@!phase.run
+//! area: arithmetic/operators
+//! spec: messages-and-selectors.md
+//! status: PASS
+//! Parentheses preserve ordinary left-result comparison when equality follows
+//! a relational chain.
+
+/// @expect true
+/// @expect.type Bool
+(1 < 2) == true

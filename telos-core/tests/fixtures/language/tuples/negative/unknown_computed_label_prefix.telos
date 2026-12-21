@@ -1,0 +1,4 @@
+@!test
+@!phase.check
+//! @expect.diagnostic(phase: semantic) "type.return.mismatch"
+fn invalid(_ key: Symbol) -> (name: String, **: Bool) = ([key]: true, name: "A")

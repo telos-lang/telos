@@ -1,7 +1,16 @@
-// area: concurrency
-// spec: concurrency.md §2; CONC002.C2.P2
-// status: PASS
-// A scheduled Fiber with no active coroutine consumer cannot user-yield.
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: concurrency.md §2; CONC002.C2.P2
+//! status: PASS
+//! A scheduled Fiber with no active coroutine consumer cannot user-yield.
+//!
+//! @expect.stdout """
+//! Unhandled scheduled Fiber failure:
+//! scheduled fiber cannot yield without a coroutine consumer
+//! worker failed: true
+//! error: scheduled fiber cannot yield without a coroutine consumer
+//! """
 
 let worker = Fiber(|| {
   Fiber.yield(42)

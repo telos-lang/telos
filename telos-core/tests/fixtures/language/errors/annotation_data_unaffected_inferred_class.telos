@@ -1,10 +1,12 @@
-// area: errors
-// spec: U-ANNOT-LAYOUT §3 "Rubric" (mixed declared/inferred fields hazard)
-// status: PASS
-// Regression guard: an ordinary class with zero declared `FieldDef`s (fields
-// wholly inferred by first-assignment scan, the pre-U-ANNOT-LAYOUT path) and
-// no declaration-product attribute anywhere is byte-for-byte
-// unaffected by this unit's changes.
+@!test
+@!phase.run
+//! area: errors
+//! spec: U-ANNOT-LAYOUT §3 "Rubric" (mixed declared/inferred fields hazard)
+//! status: PASS
+//! Regression guard: an ordinary class with zero declared `FieldDef`s (fields
+//! wholly inferred by first-assignment scan, the pre-U-ANNOT-LAYOUT path) and
+//! no declaration-product attribute anywhere is byte-for-byte
+//! unaffected by this unit's changes.
 
 class Counter {
   mut _count
@@ -23,4 +25,6 @@ class Counter {
 let c = Counter(10)
 c.increment()
 c.increment()
-System.print(c.count)
+/// @expect 12
+/// @expect.type Int
+c.count

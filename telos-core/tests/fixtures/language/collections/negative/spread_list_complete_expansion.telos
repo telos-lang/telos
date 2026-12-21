@@ -1,6 +1,10 @@
-// area: collections
-// spec: collection spread Part I §5.2
-// status: NEGATIVE
-// A List has no labeled lane, so complete expansion is invalid syntax.
+@!test
+@!phase.parse
+//! area: collections
+//! spec: collection spread Part I §5.2
+//! status: NEGATIVE
+//! A List has no labeled lane, so complete expansion is invalid syntax.
+//!
+//! @expect.diagnostic(phase: parse, message: "`***` is not valid in a List literal; complete expansion requires positional and labeled lanes, but List has only a positional lane") "syntax.message"
 
 const l = [***xs]

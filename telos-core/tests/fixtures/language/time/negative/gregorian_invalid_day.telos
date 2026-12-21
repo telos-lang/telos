@@ -1,6 +1,10 @@
-// area: time
-// spec: stdlib/time.md
-// status: NEGATIVE
+@!test
+@!phase.run
+//! area: time
+//! spec: stdlib/time.md
+//! status: NEGATIVE
+//!
+//! @expect.error(type: RuntimeError) "Gregorian.daysFromCivil: day is outside the month"
 
 from universe.time.calendar.month import Gregorian
 

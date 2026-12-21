@@ -1,8 +1,17 @@
-// area: concurrency
-// spec: CONC002.C4.P2
-// status: PASS
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: CONC002.C4.P2
+//! status: PASS
+//! Test 1: source ready before call wins immediately
+//!
+//! @expect.stdout """
+//! ready timeout: 42
+//! resolved before timeout: 99
+//! timeout occurred: true
+//! timeout is Error: true
+//! """
 
-// Test 1: source ready before call wins immediately
 let ready = Future.value(42)
 let t1 = ready.timeout(Duration.milliseconds(100))
 System.print("ready timeout: " + t1.await.toString)

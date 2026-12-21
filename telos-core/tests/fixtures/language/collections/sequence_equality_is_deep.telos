@@ -1,9 +1,18 @@
-// area: collections
-// spec: U-CORE-5 as-built.md §2.2, §3.2, §3.3(b); R-INV-5.3 (E1,E2)
-// status: PASS
-// Structural equality recurses into nested lists (deep equality), is
-// order-sensitive, holds for two empty lists, and is `false` across kinds
-// (a `List` is never `==` to a non-`List`, without raising).
+@!test
+@!phase.run
+//! area: collections
+//! spec: U-CORE-5 as-built.md §2.2, §3.2, §3.3(b); R-INV-5.3 (E1,E2)
+//! status: PASS
+//! Structural equality recurses into nested lists (deep equality), is
+//! order-sensitive, holds for two empty lists, and is `false` across kinds
+//! (a `List` is never `==` to a non-`List`, without raising).
+//!
+//! @expect.stdout """
+//! true
+//! false
+//! true
+//! false
+//! """
 
 let nestedA = List<Dynamic>()
 let innerA: List<Int> = []

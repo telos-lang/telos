@@ -1,8 +1,23 @@
-// area: concurrency
-// spec: concurrency.md §2; patch-grade plan C4
-// status: PASS
-// Pending then/map/catch callbacks may park, return None or Error as data,
-// adopt a nested Future, and fail after waking.
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: concurrency.md §2; patch-grade plan C4
+//! status: PASS
+//! Pending then/map/catch callbacks may park, return None or Error as data,
+//! adopt a nested Future, and fail after waking.
+//!
+//! @expect.stdout """
+//! then-start
+//! map-start
+//! catch-start
+//! pending: false,false,false
+//! then-done
+//! None
+//! catch-data: data
+//! nested-pending: false
+//! nested-done
+//! callback-error: callback-failure
+//! """
 
 let source = Future()
 let gate = Future()

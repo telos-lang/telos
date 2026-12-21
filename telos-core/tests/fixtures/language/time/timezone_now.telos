@@ -1,5 +1,13 @@
-// area: time
-// status: PASS
+@!test
+@!phase.run
+//! area: time
+//! status: PASS
+//!
+//! @expect.stdout """
+//! true
+//! true
+//! true
+//! """
 
 from universe.time import Date, TimeZone, UtcOffset, ZonedDateTime
 

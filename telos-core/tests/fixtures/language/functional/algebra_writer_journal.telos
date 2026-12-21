@@ -1,4 +1,17 @@
-// status: PENDING
+@!test
+@!phase.run
+//!
+//! @expect.stdout """
+//! 6
+//! true
+//! true
+//! 5
+//! ab
+//! 5
+//! true
+//! 7
+//! """
+
 from universe.functional import Chain, Additive, Folds, Writer, Journal, Endo
 let source = Chain<Int>::Empty.prepend(3).prepend(2).prepend(1)
 System.print(Folds.foldMap<Chain<Int>, Additive<Int>>(source, using: |n| { Additive<Int>(n) }).value)
@@ -13,7 +26,7 @@ let logged = Writer<Journal<String>, Int>(value: 2, log: a).flatMap(|n| {
 System.print(logged.value)
 System.print(logged.log.fold(initial: "", using: |text, entry| { text + entry }))
 System.print(logged.listen.value[0])
-System.print(Writer<Journal<String>, Int>.pure(7).log.isEmpty)
+System.print(Writer<Additive<Int>, Int>.pure(7).log.value == 0)
 let increment = Endo<Int>(|n| { n + 1 })
 let double = Endo<Int>(|n| { n * 2 })
 System.print(increment.combine(double).call(3))

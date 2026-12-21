@@ -1,6 +1,16 @@
-// area: iterator
-// spec: E.1
-// status: PASS
+@!test
+@!phase.run
+//! area: iterator
+//! spec: E.1
+//! status: PASS
+//!
+//! @expect.stdout """
+//! 6
+//! 8
+//! 6
+//! 8
+//! """
+
 let mut first = [1, 2, 3, 4].iter.map |x| { x * 2 }.filter |x| { x > 4 }.toList
 let mut second = [1, 2, 3, 4].iter.filter |x| { x > 2 }.map |x| { x * 2 }.toList
 System.print(first.at(0))

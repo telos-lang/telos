@@ -1,6 +1,16 @@
-// area: concurrency
-// spec: concurrency.md; E010
-// status: PASS
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: concurrency.md; E010
+//! status: PASS
+//!
+//! @expect.stdout """
+//! third sibling ran
+//! Unhandled scheduled Fiber failure:
+//! first detached failure
+//! Unhandled scheduled Fiber failure:
+//! second detached failure
+//! """
 
 System.schedule || { Error("first detached failure").raise() }
 System.schedule || { Error("second detached failure").raise() }

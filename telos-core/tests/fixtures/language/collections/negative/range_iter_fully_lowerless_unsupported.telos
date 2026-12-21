@@ -1,4 +1,9 @@
-// area: collections
-// spec: E.2 §6
-// status: NEGATIVE
+@!test
+@!phase.run
+//! area: collections
+//! spec: E.2 §6
+//! status: NEGATIVE
+//!
+//! @expect.error(type: RuntimeError) "Range iteration unsupported when lower bound is absent"
+
 (..=5).toList

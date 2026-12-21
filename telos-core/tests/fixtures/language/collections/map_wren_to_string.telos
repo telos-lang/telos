@@ -1,15 +1,24 @@
-// Adapted from wren/test/core/map/to_string.wren — empty map, non-quoted
-// string values, and nested maps via the native `toString` rendering.
-// Two cases are dropped from the Wren original: (1) a custom-class element's
-// own `toString` override is NOT honored when the element is nested inside a
-// collection being stringified — a pre-existing, already-tracked gap
-// (DEFERRED.md #19, the "toString-message trap" `List#map` also dodges);
-// (2) the "iteration order is unspecified, check one of six orderings"
-// case — Telos's maps are insertion-ordered (not hash-bucket-ordered), so
-// the rendering is deterministic and pinned directly instead of branched.
-// Persistent `Map` renders `Map{…}`; mutable `MutMap` renders `MutMap{…}`.
+@!test
+@!phase.run
+//! Adapted from wren/test/core/map/to_string.wren — empty map, non-quoted
+//! string values, and nested maps via the native `toString` rendering.
+//! Two cases are dropped from the Wren original: (1) a custom-class element's
+//! own `toString` override is NOT honored when the element is nested inside a
+//! collection being stringified — a pre-existing, already-tracked gap
+//! (DEFERRED.md #19, the "toString-message trap" `List#map` also dodges);
+//! (2) the "iteration order is unspecified, check one of six orderings"
+//! case — Telos's maps are insertion-ordered (not hash-bucket-ordered), so
+//! the rendering is deterministic and pinned directly instead of branched.
+//! Persistent `Map` renders `Map{…}`; mutable `MutMap` renders `MutMap{…}`.
+//! Handle empty map.
+//!
+//! @expect.stdout """
+//! Map{}
+//! MutMap{1: 2}
+//! MutMap{1: MutMap{2: Map{}}}
+//! MutMap{1: 2, 3: 4, 5: 6}
+//! """
 
-// Handle empty map.
 System.print(Map())
 
 // Does not quote strings.

@@ -1,6 +1,8 @@
-// area: classes
-// spec: classes.md; object-model.md
-// status: PASS
+@!test
+@!phase.run
+//! area: classes
+//! spec: classes.md; object-model.md
+//! status: PASS
 
 class Box {
   mut _v
@@ -11,4 +13,6 @@ class Box {
     return _v
   }
 }
-System.print(Box(42).value)
+/// @expect 42
+/// @expect.type Int
+Box(42).value

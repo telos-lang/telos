@@ -1,3 +1,12 @@
-System.print(3 is in (Number, String))
-System.print("hello" is in (Number, String))
-System.print(true is in (Number, String))
+@!test
+@!phase.run
+
+/// @expect true
+/// @expect.type Bool
+3 is in (Number, String)
+/// @expect true
+/// @expect.type Bool
+"hello" is in (Number, String)
+/// @expect false
+/// @expect.type Bool
+true is in (Number, String)

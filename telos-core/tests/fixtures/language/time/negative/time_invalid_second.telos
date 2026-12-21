@@ -1,6 +1,10 @@
-// area: time
-// spec: stdlib/time.md
-// status: NEGATIVE
+@!test
+@!phase.run
+//! area: time
+//! spec: stdlib/time.md
+//! status: NEGATIVE
+//!
+//! @expect.error(type: RuntimeError) "Time(...): second must be between 0 and 59"
 
 from universe.time.calendar.time import Time
 

@@ -1,0 +1,79 @@
+@!test
+@!phase.run
+//! area: functional
+
+let mut calls = 0
+let fallback = || { calls = calls + 1; 8 }
+let present: Option<Int> = Option::Some(3)
+let absent: Option<Int> = Option::None
+/// @expect 3
+/// @expect.type Int
+present.unwrapOrElse(fallback)
+/// @expect 0
+/// @expect.type Int
+calls
+/// @expect 8
+/// @expect.type Int
+absent.unwrapOrElse(fallback)
+/// @expect 1
+/// @expect.type Int
+calls
+/// @expect true
+/// @expect.type Bool
+present.isSomeAnd(|n| { n > 2 })
+/// @expect false
+/// @expect.type Bool
+absent.isSomeAnd(|n| { calls = calls + 1; true })
+/// @expect 1
+/// @expect.type Int
+calls
+/// @expect 7
+/// @expect.type Int
+present.zipWith(Option<Int>::Some(4), combine: |a, b| { a + b }).unwrap
+/// @expect true
+/// @expect.type Bool
+absent.zipWith(present, combine: |a, b| { calls = calls + 1; a + b }).isNone
+/// @expect 1
+/// @expect.type Int
+calls
+let nested: Option<Option<Int>> = Option::Some(present)
+/// @expect 3
+/// @expect.type Int
+nested.flatten<Int>().unwrap
+let optionalResult: Option<Result<Int, String>> = Option::Some(Result<Int, String>::Error("bad"))
+/// @expect "bad"
+/// @expect.type String
+optionalResult.transpose<Int, String>().err.unwrap
+let emptyResult: Option<Result<Int, String>> = Option::None
+/// @expect true
+/// @expect.type Bool
+emptyResult.transpose<Int, String>().ok.unwrap.isNone
+/// @expect 3
+/// @expect.type Int
+present.xor(absent).unwrap
+/// @expect true
+/// @expect.type Bool
+present.xor(present).isNone
+/// @expect true
+/// @expect.type Bool
+absent.xor(absent).isNone
+/// @expect 3
+/// @expect.type Int
+present.okOrElse(|| { calls = calls + 1; "missing" }).ok.unwrap
+/// @expect 1
+/// @expect.type Int
+calls
+/// @expect "missing"
+/// @expect.type String
+absent.okOrElse(|| { calls = calls + 1; "missing" }).err.unwrap
+/// @expect 2
+/// @expect.type Int
+calls
+let left: Result<Int, String> = Result::Error("first")
+let right: Result<Int, String> = Result::Error("second")
+/// @expect "first"
+/// @expect.type String
+left.zipWith(right, combine: |a, b| { calls = calls + 1; a + b }).err.unwrap
+/// @expect 2
+/// @expect.type Int
+calls

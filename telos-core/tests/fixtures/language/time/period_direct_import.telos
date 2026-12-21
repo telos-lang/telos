@@ -1,6 +1,10 @@
-// area: time
-// spec: stdlib/time.md
-// status: PASS
+@!test
+@!phase.run
+//! area: time
+//! spec: stdlib/time.md
+//! status: PASS
+//!
+//! @expect.stdout "1\n"
 
 from universe.time.calendar.period import Period
 

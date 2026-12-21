@@ -1,0 +1,10 @@
+@!test
+@!phase.run
+//! area: collections
+//! spec: E.2 §11, §13
+//! status: PASS
+
+let result = (0..).iter.take(5).toList
+/// @expect [0, 1, 2, 3, 4]
+/// @expect.type List<Number>
+result

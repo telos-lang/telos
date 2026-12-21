@@ -1,7 +1,15 @@
-// area: list
-// spec: collection-protocol.md §2
-// status: PASS
-// `find(where:)` returns the first matching element or `None`.
+@!test
+@!phase.run
+//! area: list
+//! spec: collection-protocol.md §2
+//! status: PASS
+//! `find(where:)` returns the first matching element or `None`.
+//!
+//! @expect.stdout """
+//! Some(4)
+//! Some(2)
+//! None
+//! """
 
 let list: List<Int> = []
 list.append(0)

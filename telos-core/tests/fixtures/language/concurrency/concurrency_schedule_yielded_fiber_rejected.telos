@@ -1,7 +1,11 @@
-// area: concurrency
-// spec: concurrency.md §2; CONC002.C2.P2
-// status: PASS
-// System.schedule rejects a Fiber that is already in Yielded status.
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: concurrency.md §2; CONC002.C2.P2
+//! status: PASS
+//! System.schedule rejects a Fiber that is already in Yielded status.
+//!
+//! @expect.stdout "caught: cannot schedule a yielded fiber\n"
 
 let f = Fiber(|| {
   Fiber.yield("yielded")

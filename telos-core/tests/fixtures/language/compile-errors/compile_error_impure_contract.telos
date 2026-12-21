@@ -1,7 +1,11 @@
-// area: compile-errors
-// spec: contract-annotations.md
-// status: NEGATIVE
-// contract: Impure expressions are rejected in contracts
+@!test
+@!phase.check
+//! area: compile-errors
+//! spec: contract-annotations.md
+//! status: NEGATIVE
+//! contract: Impure expressions are rejected in contracts
+//!
+//! @expect.diagnostic(phase: semantic, message: "cannot reassign immutable binding `x`; declare it with `let mut` to allow mutation") "binding.assign_to_immutable"
 
 class Math {
   @requires(x = 10)

@@ -1,6 +1,8 @@
-// area: classes
-// spec: classes.md; messages-and-selectors.md
-// status: PASS
+@!test
+@!phase.run
+//! area: classes
+//! spec: classes.md; messages-and-selectors.md
+//! status: PASS
 
 class Counter {
   mut _v
@@ -12,4 +14,6 @@ class Counter {
     return Counter(_v + 1)
   }
 }
-System.print(Counter(0).inc().inc().inc().value)
+/// @expect 3
+/// @expect.type Int
+Counter(0).inc().inc().inc().value

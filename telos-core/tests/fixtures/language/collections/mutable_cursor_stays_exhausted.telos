@@ -1,0 +1,37 @@
+@!test
+@!phase.run
+
+from universe.collection.mutable_bag import MutableBag
+
+let list = List<Int>()
+list.append(1)
+let mut listCursor = list.iter
+/// @expect 1
+listCursor.next.unwrap
+/// @expect true
+listCursor.next.isNone
+list.append(2)
+/// @expect true
+listCursor.next.isNone
+
+let buffer = Buffer<Int>(4)
+buffer.push(1).unwrap
+let mut bufferCursor = buffer.iter
+/// @expect 1
+bufferCursor.next.unwrap
+/// @expect true
+bufferCursor.next.isNone
+buffer.push(2).unwrap
+/// @expect true
+bufferCursor.next.isNone
+
+let bag = MutableBag<Int>()
+bag.add(1)
+let mut bagCursor = bag.iter
+/// @expect 1
+bagCursor.next.unwrap
+/// @expect true
+bagCursor.next.isNone
+bag.add(2)
+/// @expect true
+bagCursor.next.isNone

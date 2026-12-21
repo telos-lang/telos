@@ -1,13 +1,20 @@
-// area: errors
-// spec: contract-annotations.md
-// status: PASS
-// contract: a @requires-only method called with a valid argument runs normally
+@!test
+@!phase.run
+//! area: errors
+//! spec: contract-annotations.md
+//! status: PASS
+//! contract: a @requires-only method called with a valid argument runs normally
+//!
+//! @expect.stdout """
+//! 5.0
+//! ran without exception
+//! """
 
 class Divider {
   init Self() { }
 
   @requires(divisor > 0)
-  divide(_ value: Int, _ divisor: Int) -> Int {
+  divide(_ value: Int, _ divisor: Int) -> Float {
     return value / divisor
   }
 }

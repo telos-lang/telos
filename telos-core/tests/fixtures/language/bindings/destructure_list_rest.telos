@@ -1,8 +1,18 @@
-// area: bindings
-// spec: open-questions.md Q7; ADR-0046
-// status: PASS
-// U14: `const [first, *rest] = list` — the rest sub-pattern binds a fresh
-// `List` holding everything from index `elements.len()` onward.
+@!test
+@!phase.run
+//! area: bindings
+//! spec: open-questions.md Q7; ADR-0046
+//! status: PASS
+//! U14: `const [first, *rest] = list` — the rest sub-pattern binds a fresh
+//! `List` holding everything from index `elements.len()` onward.
+//!
+//! @expect.stdout """
+//! 1
+//! 2
+//! 2
+//! 3
+//! """
+
 let values: List<Int> = [1, 2, 3]
 let [first, *rest] = values
 System.print(first)

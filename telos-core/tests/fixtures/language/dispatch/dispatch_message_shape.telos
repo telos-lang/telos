@@ -1,20 +1,28 @@
-// area: dispatch
-// spec: method-lookup.md §2; ADR-0012
-// status: PASS
-// Inside a `doesNotUnderstand(_:)` override, the reified `Message` exposes the
-// missed send's `selector` (a `Selector`) and `arguments` pack. A fully-labeled
-// call (`move(to:duration:)`) verifies the selector decoder: `base` is the bare
-// method name, `slots` are the keyword labels, and the argument pack retains
-// their values.
+@!test
+@!phase.run
+//! area: dispatch
+//! spec: method-lookup.md §2; ADR-0012
+//! status: PASS
+//! Inside a `doesNotUnderstand(_:)` override, the reified `Message` exposes the
+//! missed send's `selector` (a `Selector`) and `arguments` pack. A fully-labeled
+//! call (`move(to:duration:)`) verifies the selector decoder: `base` is the bare
+//! method name, `slots` are the keyword labels, and the argument pack retains
+//! their values.
+//!
+//! @expect.stdout """
+//! move(to,duration)
+//! #move
+//! 2
+//! 2
+//! """
 
 from universe.diagnostic.error import MessageNotUnderstood
 from universe.message import Message
-from universe.pack import Pack
 from universe.selector import Selector
 from universe.selector import SelectorBase
 
 class Recorder {
-  doesNotUnderstand<TSel <: Selector, A <: Pack<***: Any>, R>(_ msg: Message<TSel, A, R>) -> R {
+  doesNotUnderstand<TSel <: Selector, A <: (***: Any), R>(_ msg: Message<TSel, A, R>) -> R {
     System.print(msg.selector.toString)
     match msg.selector.base {
       SelectorBase::Named(name) => System.print(name.toString)

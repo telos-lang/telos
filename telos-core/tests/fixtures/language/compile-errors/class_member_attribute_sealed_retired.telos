@@ -1,6 +1,11 @@
-// area: compile-errors
-// spec: source-declarations.md §1; objects/class-model.md §21
-// status: NEGATIVE
+@!test
+@!phase.parse
+//! area: compile-errors
+//! spec: source-declarations.md §1; objects/class-model.md §21
+//! status: NEGATIVE
+//!
+//! @expect.diagnostic(phase: parse, message: "Expected attribute name") "syntax.unrecognized_token"
+
 class LegacySealedMember {
   @sealed
   value -> Int = 1

@@ -1,0 +1,27 @@
+@!test
+@!phase.run
+
+const tupleSource = (1, 2, name: "Ada", age: 42)
+const recordSource = { original: "Record" }
+let mapSource = Map { mapEntry: 7 }
+
+let recordFromTuple = { **tupleSource }
+let recordFromRecord = { id: 7, **recordSource }
+let mapFromTuple = Map { **tupleSource }
+let mapFromRecord = Map { **recordSource }
+let mapFromMap = Map { **mapSource }
+
+let tupleRecord = recordFromTuple.size == 2 and
+  recordFromTuple.get(#name).match(some: |value| { value == "Ada" }, none: || { false }) and
+  recordFromTuple.get(#age).match(some: |value| { value == 42 }, none: || { false })
+let recordRecord = recordFromRecord.size == 2 and
+  recordFromRecord.get(#id).match(some: |value| { value == 7 }, none: || { false }) and
+  recordFromRecord.get(#original).match(some: |value| { value == "Record" }, none: || { false })
+let tupleMap = mapFromTuple.size == 2
+let recordMap = mapFromRecord.size == 1
+let mapMap = mapFromMap.size == 1
+let result = tupleRecord and recordRecord and tupleMap and recordMap and mapMap
+
+/// @expect true
+/// @expect.type Bool
+result

@@ -1,6 +1,11 @@
-// area: blocks
-// spec: functions.md §1 (reflective surface: `arity`, `name`)
-// status: PASS
+@!test
+@!phase.run
+//! area: blocks
+//! spec: functions.md §1 (reflective surface: `arity`, `name`)
+//! status: PASS
+//!
+//! @expect.stdout "2\n"
+
 let add = |a, b| { a + b }
 
 System.print(add.arity)

@@ -1,5 +1,19 @@
-// area: arithmetic
-// spec: Ordering and <=>
+@!test
+@!phase.run
+//! area: arithmetic
+//! spec: Ordering and <=>
+//!
+//! @expect.stdout """
+//! Ordering.less
+//! Ordering.greater
+//! Ordering.equal
+//! Ordering.greater
+//! Ordering.less
+//! true
+//! true
+//! true
+//! false
+//! """
 
 class NumWrapper {
   mut _n: Int

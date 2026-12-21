@@ -1,7 +1,15 @@
-// area: sequence
-// spec: D.1 eager traversal + E.1 explicit iterator pipeline
-// status: PASS
-// Iterator map applies its function during traversal; no direct collection lazy API is involved.
+@!test
+@!phase.run
+//! area: sequence
+//! spec: D.1 eager traversal + E.1 explicit iterator pipeline
+//! status: PASS
+//! Iterator map applies its function during traversal; no direct collection lazy API is involved.
+//!
+//! @expect.stdout """
+//! 2
+//! 4
+//! 6
+//! """
 
 let mut source = [1, 2, 3]
 let mut view = source.iter.map |x| { x * 2 }

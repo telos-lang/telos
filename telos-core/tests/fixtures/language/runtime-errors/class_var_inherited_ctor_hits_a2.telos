@@ -1,3 +1,7 @@
+@!test
+@!phase.run
+//! @expect.error(type: RuntimeError) "unsupported operands for +(_): None and Int"
+
 base class Base {
   mut Self._count = 0
 

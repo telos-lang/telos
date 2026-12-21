@@ -1,8 +1,16 @@
-// area: lexical
-// spec: selectors.md §2
-// status: PASS
-// Bare operator symbols (`#+`, `#==`) preserve their spelling without
-// inferring selector arity; explicit slots select operator methods.
+@!test
+@!phase.run
+//! area: lexical
+//! spec: selectors.md §2
+//! status: PASS
+//! Bare operator symbols (`#+`, `#==`) preserve their spelling without
+//! inferring selector arity; explicit slots select operator methods.
+//!
+//! @expect.stdout """
+//! #+
+//! #==
+//! true
+//! """
 
 System.print(#+)
 System.print(#==)

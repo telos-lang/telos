@@ -1,15 +1,23 @@
-// area: classes
-// spec: classes.md §1; object-model.md §5; ADR-0002
-// status: PASS
-// A constructor resolves through *any* receiver expression, not only a
-// literal class name.
-//
-// A class call sends `call(...)` through the metaclass tower. The selected
-// method's canonical construction product determines allocation and
-// initialization, whether the receiver is a literal class name, a variable, or
-// a collection element. Regression: only a bare-identifier receiver used to
-// reach the constructor; other shapes silently allocated an instance with
-// unset fields.
+@!test
+@!phase.run
+//! area: classes
+//! spec: classes.md §1; object-model.md §5; ADR-0002
+//! status: PASS
+//! A constructor resolves through *any* receiver expression, not only a
+//! literal class name.
+//!
+//! A class call sends `call(...)` through the metaclass tower. The selected
+//! method's canonical construction product determines allocation and
+//! initialization, whether the receiver is a literal class name, a variable, or
+//! a collection element. Regression: only a bare-identifier receiver used to
+//! reach the constructor; other shapes silently allocated an instance with
+//! unset fields.
+//!
+//! @expect.stdout """
+//! 1
+//! 2
+//! 3
+//! """
 
 class Counter {
   mut _n

@@ -1,6 +1,10 @@
-// area: time
-// spec: stdlib/time.md
-// status: NEGATIVE
+@!test
+@!phase.run
+//! area: time
+//! spec: stdlib/time.md
+//! status: NEGATIVE
+//!
+//! @expect.error(type: RuntimeError) "<data Period> does not understand '<(_)'"
 
 from universe.time.calendar.period import Period
 

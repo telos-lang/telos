@@ -1,4 +1,9 @@
-// area: lexical/literals
-// spec: lexical-structure.md; object-model.md
-// status: PASS
-System.print("")
+@!test
+@!phase.run
+//! area: lexical/literals
+//! spec: lexical-structure.md; object-model.md
+//! status: PASS
+
+/// @expect ""
+/// @expect.type String
+""

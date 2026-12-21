@@ -1,4 +1,9 @@
-// area: bytes  status: NEGATIVE  spec: collection-protocol law 4; PDR-0011 ruling 4
-// Mutable => identity hash => rejected as a Map key (DEC-CT-C's rejection
-// set, extended to Bytes); toTuple is the sanctioned escape hatch.
+@!test
+@!phase.check
+//! area: bytes  status: NEGATIVE  spec: collection-protocol law 4; PDR-0011 ruling 4
+//! Mutable => identity hash => rejected as a Map key (DEC-CT-C's rejection
+//! set, extended to Bytes); toTuple is the sanctioned escape hatch.
+//!
+//! @expect.diagnostic(phase: semantic, message: "generic constraint cannot be proven for an explicit Dynamic argument") "type.generic.constraint_unsatisfied"
+
 MutMap<Dynamic, Dynamic>().insert("bad", for: Bytes(2))

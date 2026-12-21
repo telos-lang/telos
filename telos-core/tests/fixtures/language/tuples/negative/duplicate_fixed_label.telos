@@ -1,0 +1,4 @@
+@!test
+@!phase.check
+//! @expect.diagnostic(phase: semantic) "type.tuple.duplicate_label"
+let invalid = (name: "A", name: "B")

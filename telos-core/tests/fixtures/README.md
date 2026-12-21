@@ -2,7 +2,8 @@
 
 This directory contains all Telos test fixtures.
 
-- `language/` contains the source-language corpus and its `.expected` sidecars.
+- `language/` contains the source-language corpus using inline TelosDoc expectations (`@!test`, `@!phase.*`, `@!mode.*`, `//! @expect.*`, `/// @expect.*`).
+- `modules/` contains package fixtures, including the tuple provider and consumer.
 - `modules_linker/`, `modules_v1/`, and `universe_v1/` contain
   focused compiler, module, and runtime fixtures.
 

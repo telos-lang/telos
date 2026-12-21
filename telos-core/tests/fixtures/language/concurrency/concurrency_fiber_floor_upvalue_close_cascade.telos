@@ -1,11 +1,16 @@
-// E002 regression, cascade case: `outer` captures a local (z) and escapes a
-// block over it, then .call()s `inner`, which fails uncaught. The
-// fiber-floor cascade walks the Call-mode resumer chain (inner -> outer)
-// without ever making `outer` the live/running fiber again, so `outer`'s
-// open upvalues live only in its *parked* FiberObject fields, not
-// VM::open_upvalues — exercising the fiber-scoped close_fiber_upvalues_from
-// path (as opposed to concurrency_fiber_floor_upvalue_close.telos, which
-// exercises the originating, still-live fiber's close_upvalues_from(0) path).
+@!test
+@!phase.run
+//! E002 regression, cascade case: `outer` captures a local (z) and escapes a
+//! block over it, then .call()s `inner`, which fails uncaught. The
+//! fiber-floor cascade walks the Call-mode resumer chain (inner -> outer)
+//! without ever making `outer` the live/running fiber again, so `outer`'s
+//! open upvalues live only in its *parked* FiberObject fields, not
+//! VM::open_upvalues — exercising the fiber-scoped close_fiber_upvalues_from
+//! path (as opposed to concurrency_fiber_floor_upvalue_close.telos, which
+//! exercises the originating, still-live fiber's close_upvalues_from(0) path).
+//!
+//! @expect.stdout "7\n"
+
 let mut leak = || { 0 }
 let mut inner = Fiber(|| {
   Fiber.abort(Error())

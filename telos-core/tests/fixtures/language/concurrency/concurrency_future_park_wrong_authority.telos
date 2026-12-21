@@ -1,8 +1,22 @@
-// area: concurrency
-// spec: concurrency.md §2; patch-grade plan C2
-// status: PASS
-// A Future park is not a public coroutine suspension: call, try, and schedule
-// cannot steal it, and the authorized Future wake still resumes the waiter.
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: concurrency.md §2; patch-grade plan C2
+//! status: PASS
+//! A Future park is not a public coroutine suspension: call, try, and schedule
+//! cannot steal it, and the authorized Future wake still resumes the waiter.
+//!
+//! @expect.stdout """
+//! waiter-start
+//! Unhandled scheduled Fiber failure:
+//! fiber is parked on a Future
+//! Unhandled scheduled Fiber failure:
+//! fiber is parked on a Future
+//! schedule: fiber is parked on a Future
+//! call: fiber is parked on a Future
+//! try: fiber is parked on a Future
+//! waiter-resumed
+//! """
 
 let future = Future()
 let waiter = Fiber(|| {

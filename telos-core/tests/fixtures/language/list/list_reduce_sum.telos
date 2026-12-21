@@ -1,7 +1,11 @@
-// area: list
-// spec: D.1 §14; ADR-0020
-// status: PASS
-// `fold(initial:using:)` folds left-to-right from its explicit initial value.
+@!test
+@!phase.run
+//! area: list
+//! spec: D.1 §14; ADR-0020
+//! status: PASS
+//! `fold(initial:using:)` folds left-to-right from its explicit initial value.
+//!
+//! @expect.stdout "6\n"
 
 let l: List<Int> = []
 l.append(1)

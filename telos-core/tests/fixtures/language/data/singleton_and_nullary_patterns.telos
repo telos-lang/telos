@@ -1,0 +1,14 @@
+@!test
+@!phase.run
+data State { Ready Ready() }
+let singleton = State::Ready
+let nullary = State::Ready()
+let a = match singleton { State::Ready => 1 State::Ready() => 2 }
+let b = match nullary { State::Ready => 1 State::Ready() => 2 }
+
+/// @expect 1
+/// @expect.type Int
+a
+/// @expect 2
+/// @expect.type Int
+b

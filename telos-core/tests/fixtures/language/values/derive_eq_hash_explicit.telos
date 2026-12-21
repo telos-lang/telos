@@ -1,8 +1,19 @@
-// area: values
-// spec: attributes/deriving.md; traits/derivation.md
-// status: PASS
-// ATTR-DERIVING-EXPLICIT: Eq/Hash are derived only on request, per logical
-// component, conditional on the exact applied type's evidence.
+@!test
+@!phase.run
+//! area: values
+//! spec: attributes/deriving.md; traits/derivation.md
+//! status: PASS
+//! ATTR-DERIVING-EXPLICIT: Eq/Hash are derived only on request, per logical
+//! component, conditional on the exact applied type's evidence.
+//!
+//! @expect.stdout """
+//! true
+//! true
+//! false
+//! true
+//! true
+//! """
+
 from universe.traits import Eq, Hash
 
 fn needsEq<T |= Eq>(_ value: T) -> Bool = value == value

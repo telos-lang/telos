@@ -1,6 +1,10 @@
-// area: classes
-// spec: typing/type-tests.md §3.5
-// status: NEGATIVE
-// `is!` is not a type-test operator; exact class identity is `value.class === C`.
+@!test
+@!phase.parse
+//! area: classes
+//! spec: typing/type-tests.md §3.5
+//! status: NEGATIVE
+//! `is!` is not a type-test operator; exact class identity is `value.class === C`.
+//!
+//! @expect.diagnostic(phase: parse, message: "`is!` is not a type-test operator; use `value.class === C` for exact runtime class identity, or `is` for semantic type membership") "type-test.legacy-is-bang"
 
 System.print(3 is! Int)

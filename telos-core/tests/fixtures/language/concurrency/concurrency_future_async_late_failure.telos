@@ -1,8 +1,16 @@
-// area: concurrency
-// spec: concurrency.md §2; patch-grade plan C4
-// status: PASS
-// A late post-await failure rejects the outer Future rather than being
-// mistaken for a nonterminal park.
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: concurrency.md §2; patch-grade plan C4
+//! status: PASS
+//! A late post-await failure rejects the outer Future rather than being
+//! mistaken for a nonterminal park.
+//!
+//! @expect.stdout """
+//! pending: false
+//! ready: true
+//! caught: late failure
+//! """
 
 let dependency = Future()
 let result = Future.async || {

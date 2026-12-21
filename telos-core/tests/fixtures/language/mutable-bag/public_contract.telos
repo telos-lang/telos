@@ -1,6 +1,24 @@
-// area: collections
-// spec: docs/specs/collection-families.md §2
-// status: PASS
+@!test
+@!phase.run
+//! area: collections
+//! spec: docs/specs/collection-families.md §2
+//! status: PASS
+//!
+//! @expect.stdout """
+//! 4
+//! 4
+//! 2
+//! 3
+//! true
+//! 1
+//! 0
+//! 1
+//! 2
+//! -1
+//! -1
+//! true
+//! 0
+//! """
 
 let mut bag = MutableBag<Int>()
 bag.add(4, count: 3)

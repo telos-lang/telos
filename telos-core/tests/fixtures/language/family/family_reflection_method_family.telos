@@ -1,8 +1,17 @@
-// area: family
-// spec: docs/spec/callables/reflection.md §2
-// status: PASS
-// Pattern extraction returns MethodFamily. Binding the snapshot routes exact
-// captured implementations without receiver-side reselection.
+@!test
+@!phase.run
+//! area: family
+//! spec: docs/spec/callables/reflection.md §2
+//! status: PASS
+//! Pattern extraction returns MethodFamily. Binding the snapshot routes exact
+//! captured implementations without receiver-side reselection.
+//!
+//! @expect.stdout """
+//! 3
+//! zero
+//! one
+//! to
+//! """
 
 class Router {
   route() -> String = "zero"
@@ -10,9 +19,9 @@ class Router {
   route(to: Int) -> String = "to"
 }
 
-let methods = Router >> #route(...)
-System.print(methods.size)
-let bound = methods.bind(Router())
+let methods = Router.methods
+System.print(methods.count)
+let bound = (&Router#route(...)).bind(Router())
 System.print(bound())
 System.print(bound(7))
 System.print(bound(to: 8))

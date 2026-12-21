@@ -1,14 +1,27 @@
-// area: concurrency
-// spec: concurrency.md; ADR-0030
-// status: PASS
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: concurrency.md; ADR-0030
+//! status: PASS
+//! E004 regression. Before the fix, NO test in the corpus had a fiber await a
+//! pending future and later resume — every `await` in the suite ran on the root
+//! fiber (which takes the pump branch and never yields) or deliberately under a
+//! native frame (which is expected to raise). The feature's central operation
+//! was uncovered, and it did not work.
+//! E004(a): a non-root fiber awaiting a pending future must PARK, not fail.
+//!
+//! @expect.stdout """
+//! worker: awaiting
+//! parked, not failed: isDone = false
+//! no error: None
+//! worker: got 42
+//! after settle: isDone = true
+//! doomed died: true
+//! healthy waiter still ran with 7
+//! caught: await: the future is still pending and the scheduler is empty; nothing can settle it
+//! guard intact: true
+//! """
 
-// E004 regression. Before the fix, NO test in the corpus had a fiber await a
-// pending future and later resume — every `await` in the suite ran on the root
-// fiber (which takes the pump branch and never yields) or deliberately under a
-// native frame (which is expected to raise). The feature's central operation
-// was uncovered, and it did not work.
-
-// E004(a): a non-root fiber awaiting a pending future must PARK, not fail.
 let f = Future()
 let worker = Fiber(|| {
   System.print("worker: awaiting")

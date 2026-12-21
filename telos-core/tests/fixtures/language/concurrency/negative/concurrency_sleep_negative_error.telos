@@ -1,5 +1,9 @@
-// area: concurrency
-// spec: stdlib/reactor.md; concurrency.md
-// status: NEGATIVE
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: stdlib/reactor.md; concurrency.md
+//! status: NEGATIVE
+//!
+//! @expect.error(type: RuntimeError) "Expected non-negative Duration, got negative Duration"
 
 System.sleep(Duration.milliseconds(-10))

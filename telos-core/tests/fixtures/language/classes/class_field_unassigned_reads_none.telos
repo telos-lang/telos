@@ -1,6 +1,8 @@
-// area: classes
-// spec: classes.md; values-and-absence.md; ADR-0011
-// status: PASS
+@!test
+@!phase.run
+//! area: classes
+//! spec: classes.md; values-and-absence.md; ADR-0011
+//! status: PASS
 
 class Person {
   mut _name
@@ -11,4 +13,6 @@ class Person {
   age=(_ v: Int) -> Unit { _age = v }
 }
 let p = Person(name: "Ada")
-System.print(p.age)
+/// @expect None
+/// @expect.type Int
+p.age

@@ -1,3 +1,6 @@
+@!test
+@!phase.run
+
 base class Base {
   mut _value
   init Self() { _value = 1 }
@@ -7,5 +10,9 @@ class Derived is Base {
   init Self(_ value) { super(); _value = value }
   value -> Int = _value
 }
-System.print(Derived().value) // None
-System.print(Derived(5).value) // 5
+/// @expect None
+/// @expect.type Int
+Derived().value // None
+/// @expect 5
+/// @expect.type Int
+Derived(5).value // 5

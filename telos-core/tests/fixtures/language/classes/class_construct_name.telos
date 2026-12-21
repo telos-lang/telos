@@ -1,6 +1,9 @@
-// area: classes
-// spec: classes.md; object-model.md
-// status: PASS
+@!test
+@!phase.run
+//! area: classes
+//! spec: classes.md; object-model.md
+//! status: PASS
+
 class Person {
   mut _name
   mut _age
@@ -12,4 +15,6 @@ class Person {
   name -> String = _name
 }
 
-System.print(Person(name: "Ada", age: 7).name)
+/// @expect "Ada"
+/// @expect.type String
+Person(name: "Ada", age: 7).name

@@ -1,7 +1,13 @@
+@!test
+@!phase.run
+//! @expect.stdout "hello\n"
+
+from universe.collection.bytes import BytesWriter, BufferedWriter
+
 let mut writer = BytesWriter()
 let mut bw = BufferedWriter(writer)
-bw.write(Bytes.fromString("hello"))
-bw.flush
-System.print(writer.toBytes.utf8)
+bw.write(Bytes.fromString("hello")).await
+bw.flush.await
+System.print(writer.toBytes.utf8.unwrap)
 bw.close
 writer.close

@@ -1,4 +1,4 @@
-//! End-to-end integration tests for first-class data declarations (LANG005.C1.P1).
+//! End-to-end integration tests for first-class data declarations.
 
 use std::sync::Arc;
 use telos_core::error::PhError;
@@ -1144,7 +1144,7 @@ let domestic = Policy<Jurisdiction::Domestic>().isExport
 }
 
 #[test]
-fn stable_tuple_exact_symbol_and_computed_key_lowering_agree_at_runtime() {
+fn tuple_exact_symbol_and_computed_key_lowering_agree_at_runtime() {
     let source = r#"
 class Probe {
   Self.build(_ key: Symbol) -> (name: Int, **: Bool) {
@@ -1164,7 +1164,7 @@ let runtimeResult = runtime.labelAt(0) == #name and runtime.labelAt(1) == #ready
 }
 
 #[test]
-fn stable_tuple_dynamic_payload_constructs_a_tuple_at_runtime() {
+fn tuple_dynamic_payload_constructs_a_tuple_at_runtime() {
     let source = r#"
 class Probe {
   Self.build(value: Dynamic) -> Dynamic { (name: value, count: 1) }
@@ -1180,7 +1180,7 @@ let valid = result == (name: 7, count: 1) and result.labelAt(0) == #name and res
 }
 
 #[test]
-fn stable_tuple_unordered_expansion_bounds_agree_with_runtime_admission() {
+fn tuple_unordered_expansion_bounds_agree_with_runtime_admission() {
     let source = r#"
 class Probe {
   Self.fromRow(_ row: {z: Int, a: Bool}) -> (**: Int | Bool | String) {
@@ -1202,7 +1202,7 @@ let mapResult = map is (tag: Int, **: String) and map.size == 2 and map.labelAt(
 }
 
 #[test]
-fn stable_tuple_rejected_inference_keeps_construction_without_type_claims() {
+fn tuple_rejected_inference_keeps_construction_without_type_claims() {
     use telos_semantic::checker::analysis::{TupleConstructionContribution as Contribution, TupleConstructionLabelEvidence as LabelEvidence};
 
     let rejected_source = r#"
@@ -1280,7 +1280,7 @@ let pair = (non_generic_dyn(1), count: 2)
 }
 
 #[test]
-fn stable_tuple_g3_proper_member_source_execution() {
+fn tuple_proper_member_source_execution() {
     let source = r#"
 type Open = (Int, *: String, ready: Bool)
 fn p(_ x: Open::Positionals) -> Open::Positionals { x }
@@ -1297,14 +1297,14 @@ let valid = positional.size == 2 and labeled.labelAt(0) == #ready and a(true) ==
 /// An explicit artifact path makes the same execution probes usable in a
 /// fresh process with source bootstrap denied. Do not allow fallback to a
 /// source-backed compiler when this test authority was supplied.
-fn run_g4_inline(source: &str) -> Result<(VM, telos_core::heap::ObjRef), telos_core::error::VmDriveError> {
+fn run_tuple_source(source: &str) -> Result<(VM, telos_core::heap::ObjRef), telos_core::error::VmDriveError> {
     let Some(path) = std::env::var_os("TELOS_TEST_G4_ARTIFACT") else {
         return run_inline(source);
     };
     let artifact = telos_core::modules::canonical_artifact::load_universe_telosc(std::path::Path::new(&path), &Default::default())
         .expect("validated full Universe artifact");
     assert!(artifact.has_portable_executable());
-    let package = tempfile::tempdir().expect("G4 package fixture");
+    let package = tempfile::tempdir().expect("tuple project fixture");
     std::fs::write(package.path().join(".telos"), "expose .main\n").unwrap();
     std::fs::write(package.path().join("main.telos"), source).unwrap();
     let program = artifact
@@ -1323,7 +1323,7 @@ fn run_g4_inline(source: &str) -> Result<(VM, telos_core::heap::ObjRef), telos_c
 }
 
 #[test]
-fn stable_tuple_g4_legacy_public_at_checked_execution() {
+fn tuple_legacy_public_at_checked_execution() {
     let source = r#"
 let t = (10, 20, last: 30)
 let first = t.at(0).unwrapOr(-999)
@@ -1334,12 +1334,12 @@ let huge = t.at(1000000000000000000000000000000000000)
 let none = Option<Never>::None
 let valid = first == 10 and last == 30 and before == none and after == none and huge == none
 "#;
-    let (vm, module) = run_g4_inline(source).expect("checked source must execute the transitional public Tuple at contract");
+    let (vm, module) = run_tuple_source(source).expect("checked source must execute the transitional public Tuple at contract");
     assert_eq!(vm.heap.module(module).get(vm.interner.find("valid").unwrap()), Some(Value::bool(true)));
 }
 
 #[test]
-fn stable_tuple_g4_native_get_symbol_broad_carrier_identity() {
+fn tuple_native_get_symbol_broad_carrier_identity() {
     use telos_native_meta::{NativeDispatch, PrimitiveAbi, PrimitiveKey, UniverseKey};
 
     let source = r#"
@@ -1349,7 +1349,7 @@ let name = t.get(#name)
 let missing = t.get(#missing)
 let valid = ready == Option<Bool | String>::Some(true) and name == Option<Bool | String>::Some("x") and missing == Option<Bool | String>::None
 "#;
-    let (vm, module) = run_g4_inline(source).expect("checked native broad Tuple Symbol lookup");
+    let (vm, module) = run_tuple_source(source).expect("checked native broad Tuple Symbol lookup");
     assert_eq!(vm.heap.module(module).get(vm.interner.find("valid").unwrap()), Some(Value::bool(true)));
 
     let tuple = vm.universe.classes.resolve(UniverseKey::Tuple);
@@ -1371,8 +1371,32 @@ let valid = ready == Option<Bool | String>::Some(true) and name == Option<Bool |
     assert_eq!(implementation.abi, Some(PrimitiveAbi::Shape));
 }
 
+/// Compile a source module with project ownership so imports resolve in both
+/// source and validated-artifact runs.
+fn run_tuple_project(source: &str) -> Result<(VM, telos_core::heap::ObjRef), telos_core::error::VmDriveError> {
+    let project = tempfile::tempdir().expect("tuple project fixture");
+    std::fs::write(project.path().join(".telos"), "expose .main\n").unwrap();
+    std::fs::write(project.path().join("main.telos"), source).unwrap();
+    let (mut vm, program) = if let Some(path) = std::env::var_os("TELOS_TEST_G4_ARTIFACT") {
+        let artifact = telos_core::modules::canonical_artifact::load_universe_telosc(std::path::Path::new(&path), &Default::default())
+            .expect("validated full Universe artifact");
+        assert!(artifact.has_portable_executable());
+        let program = artifact.compile_user_entry(EntrySelection::Package(project.path().to_path_buf())).map_err(PhError::from)?;
+        (artifact.new_vm().expect("artifact VM"), program)
+    } else {
+        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Package(project.path().to_path_buf())).map_err(PhError::from)?;
+        (VM::new(), program)
+    };
+    vm.run_compiled(&program)?;
+    let entry = program.initialization_order.iter()
+        .find(|id| !id.project.is_universe() && id.path.to_string() == "main")
+        .expect("main fixture module");
+    let module = vm.module_registry.get(entry).unwrap().object;
+    Ok((vm, module))
+}
+
 #[test]
-fn stable_tuple_g4_native_raising_subscript_routes() {
+fn tuple_native_raising_subscript_routes() {
     let source = r#"
 from universe.diagnostic.argument import IndexError, KeyError
 let t = (10, ready: true, name: "x")
@@ -1388,20 +1412,20 @@ try { let _ = runtimeIndex(t, 99) } catch e { indexRejected = IndexError.hasInst
 try { let _ = runtimeLabel(t, #missing) } catch e { labelRejected = KeyError.hasInstance(e) }
 let valid = first == 10 and last == "x" and ready == true and name == "x" and indexRejected and labelRejected
 "#;
-    let (vm, module) = run_g4_inline(source).expect("typed native Tuple subscripts must execute");
+    let (vm, module) = run_tuple_project(source).expect("typed native Tuple subscripts must execute");
     assert_eq!(vm.heap.module(module).get(vm.interner.find("valid").unwrap()), Some(Value::bool(true)));
 }
 
 #[test]
-fn stable_tuple_g4_raising_subscript_rejects_static_impossible_keys() {
+fn tuple_raising_subscript_rejects_static_impossible_keys() {
     for source in ["let t = (10, ready: true)\nlet _ = t[99]\n", "let t = (10, ready: true)\nlet _ = t[#missing]\n"] {
-        let error = run_g4_inline(source).err().expect("statically impossible raising Tuple lookup must reject");
+        let error = run_tuple_source(source).err().expect("statically impossible raising Tuple lookup must reject");
         assert!(format!("{error:?}").contains("type.tuple.impossible_lookup"), "{error:?}");
     }
 }
 
 #[test]
-fn stable_tuple_g4_native_at_broad_carrier_identity() {
+fn tuple_native_at_broad_carrier_identity() {
     use telos_core::typing::{RuntimeStaticArgument, identity, inspect};
     use telos_native_meta::{NativeDispatch, PrimitiveAbi, PrimitiveKey, UniverseKey};
     let source = r#"
@@ -1420,7 +1444,7 @@ let wider = widened((10, "text"), 0)
 let widerMiss = widened((10, "text"), 2)
 let widerExpected = Option<Any>::None
 "#;
-    let (vm, module) = run_g4_inline(source).expect("checked native broad Tuple lookup");
+    let (vm, module) = run_tuple_source(source).expect("checked native broad Tuple lookup");
     let read = |name| vm.heap.module(module).get(vm.interner.find(name).unwrap()).unwrap();
     let tuple = vm.universe.classes.resolve(UniverseKey::Tuple);
     let method = vm
@@ -1522,7 +1546,7 @@ let widerExpected = Option<Any>::None
 }
 
 #[test]
-fn stable_tuple_g4_native_at_broad_generic_and_bound_routes() {
+fn tuple_native_at_broad_generic_and_bound_routes() {
     let source = r#"
 class Lookup {
     Self.generic<***Es>(_ t: Tuple<***Es>, _ index: Int) -> Option<Tuple<***Es>::Element> {
@@ -1535,7 +1559,7 @@ let genericMiss = Lookup.generic<***(Int, String)>(t, 2)
 let reader = &t.at(_)
 let boundHit = reader.call(0)
 "#;
-    let (vm, module) = run_g4_inline(source).expect("native broad Tuple explicit generic and bound family call routes");
+    let (vm, module) = run_tuple_source(source).expect("native broad Tuple explicit generic and bound family call routes");
     let read = |name| vm.heap.module(module).get(vm.interner.find(name).unwrap()).unwrap();
     assert_eq!(vm.unwrap_some_value(read("genericHit")), Some(Value::int(10)));
     assert!(read("genericMiss").is_none());
@@ -1557,7 +1581,7 @@ let boundHit = reader.call(0)
 }
 
 #[test]
-fn stable_tuple_g4_native_at_broad_open_receiver() {
+fn tuple_native_at_broad_open_receiver() {
     let source = r#"
 type Open = (Int, *: String, ready: Bool)
 fn read(_ t: Open, _ index: Int) -> Option<Int | String | Bool> {
@@ -1575,7 +1599,7 @@ let bothHit = readBoth((7, ready: true, extra: #tail), -1)
 let bothMiss = readBoth((7, ready: false), 9)
 let bothExpected = Option<Int | String | Bool | Symbol>::None
 "#;
-    let (vm, module) = run_g4_inline(source).expect("native broad Tuple open receiver");
+    let (vm, module) = run_tuple_source(source).expect("native broad Tuple open receiver");
     let read = |name| vm.heap.module(module).get(vm.interner.find(name).unwrap()).unwrap();
     assert_eq!(vm.unwrap_some_value(read("hit")), Some(Value::bool(true)));
     assert!(vm.unwrap_some_value(read("tailHit")).is_some());
@@ -1620,7 +1644,7 @@ let bothExpected = Option<Int | String | Bool | Symbol>::None
 }
 
 #[test]
-fn stable_tuple_g4_mandatory_precise_result_source_execution() {
+fn tuple_mandatory_precise_result_source_execution() {
     let source = r#"
 const key: Int = 1
 class Probe {
@@ -1668,7 +1692,7 @@ let signed = Probe.signed((7, "text"))
 let positive = Probe.positive((7, "text"))
 let constant = Probe.constant((7, "text"))
 "#;
-    let (vm, module) = run_g4_inline(source).expect("checked source precise Tuple calls");
+    let (vm, module) = run_tuple_source(source).expect("checked source precise Tuple calls");
     let read = |name| vm.heap.module(module).get(vm.interner.find(name).unwrap()).unwrap();
     assert!(read("miss").is_none());
     assert!(read("genericMiss").is_none());
@@ -1711,7 +1735,7 @@ let constant = Probe.constant((7, "text"))
 }
 
 #[test]
-fn stable_tuple_g4_dependent_endpoint_getters() {
+fn tuple_dependent_endpoint_getters() {
     use telos_compiler_artifact::{
         container::TeloscContainerView,
         executable::{
@@ -1785,7 +1809,7 @@ fn stable_tuple_g4_dependent_endpoint_getters() {
         }
         assert_eq!(site.expression, at.expression);
     }
-    let (vm, module) = run_g4_inline(
+    let (vm, module) = run_tuple_source(
         r#"
 let row = (7, first: "field", last: true)
 let first = row.first
@@ -1830,7 +1854,7 @@ let open = openLast((7, "text", ready: false))
 /// The nullary covering-impl receiver profile must be authenticated even
 /// when the attacker changes semantic and executable evidence together.
 #[test]
-fn stable_tuple_g4_endpoint_artifact_rejects_forgery() {
+fn tuple_endpoint_artifact_rejects_forgery() {
     use telos_compiler_artifact::{
         container::{TeloscContainerBuilder, TeloscContainerView},
         digest::{ArtifactDigest, DOMAIN_SEMANTIC_WORLD},
@@ -2008,7 +2032,7 @@ fn stable_tuple_g4_endpoint_artifact_rejects_forgery() {
 /// fingerprints. These are deliberately modified relocated products, not
 /// forged receipts and not a second artifact admission implementation.
 #[test]
-fn stable_tuple_g4_endpoint_semantic_replay_rejects_erasure() {
+fn tuple_endpoint_semantic_replay_rejects_erasure() {
     use std::sync::Arc;
     use telos_semantic::{
         checker::CallableAnalysisTable,

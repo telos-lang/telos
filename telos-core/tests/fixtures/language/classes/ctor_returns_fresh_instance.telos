@@ -1,3 +1,6 @@
+@!test
+@!phase.run
+
 class Box {
   mut _value
   init Self(_ value) {
@@ -6,4 +9,6 @@ class Box {
   }
   value -> Int = _value
 }
-System.print(Box(9).value)
+/// @expect 9
+/// @expect.type Int
+Box(9).value

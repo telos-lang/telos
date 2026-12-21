@@ -1,6 +1,15 @@
-// A `Tuple` is immutable ⇒ hashable ⇒ a valid Set element (DEC-CT-C):
-// two independently-built value-equal tuples dedup to one member. The
-// persistent `Set` is built with `adding`, which returns the new set.
+@!test
+@!phase.run
+//! A `Tuple` is immutable ⇒ hashable ⇒ a valid Set element (DEC-CT-C):
+//! two independently-built value-equal tuples dedup to one member. The
+//! persistent `Set` is built with `adding`, which returns the new set.
+//!
+//! @expect.stdout """
+//! 2
+//! true
+//! true
+//! false
+//! """
 
 let t1 = (1, 2)
 let t2 = (1, 2)

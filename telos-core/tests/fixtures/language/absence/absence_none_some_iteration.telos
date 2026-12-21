@@ -1,8 +1,16 @@
-// area: absence
-// spec: values-and-absence.md §3.1; iteration.md; PDR-0033
-// status: PASS
-// `Some(None)` is present during iteration; only the cursor's exact `None`
-// value terminates the loop.
+@!test
+@!phase.run
+//! area: absence
+//! spec: values-and-absence.md §3.1; iteration.md; PDR-0033
+//! status: PASS
+//! `Some(None)` is present during iteration; only the cursor's exact `None`
+//! value terminates the loop.
+//!
+//! @expect.stdout """
+//! None
+//! Some(None)
+//! true
+//! """
 
 let values = [None, Some(None)]
 values.each |value| { System.print(value) }

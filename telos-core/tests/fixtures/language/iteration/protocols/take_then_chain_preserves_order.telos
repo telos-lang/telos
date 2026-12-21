@@ -1,0 +1,24 @@
+@!test
+@!phase.run
+
+let mut calls = 0
+let mut first = [1, 2, 3].iter.map |value| {
+  calls = calls + 1
+  value * 10
+}.take(2)
+let mut second = [30, 40].iter
+let mut both = first.chain(second)
+/// @expect 0
+calls
+/// @expect 10
+both.next.unwrap
+/// @expect 20
+both.next.unwrap
+/// @expect 30
+both.next.unwrap
+/// @expect 40
+both.next.unwrap
+/// @expect true
+both.next.isNone
+/// @expect 2
+calls

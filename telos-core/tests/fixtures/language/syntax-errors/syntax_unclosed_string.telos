@@ -1,4 +1,9 @@
-// area: errors
-// spec: lexical-structure.md; implementation-status.md
-// status: NEGATIVE
+@!test
+@!phase.parse
+//! area: errors
+//! spec: lexical-structure.md; implementation-status.md
+//! status: NEGATIVE
+//!
+//! @expect.diagnostic(phase: parse, message: "Raw newline is not allowed in a string literal") "string.raw_newline"
+
 System.print("unterminated)

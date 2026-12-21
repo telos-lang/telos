@@ -1,6 +1,16 @@
-// C-ITER-3 (iteration.md §3.3): the iterable expression is evaluated exactly
-// once — bound to a synthetic temporary before the loop — so a side-effecting
-// receiver runs a single time.
+@!test
+@!phase.run
+//! C-ITER-3 (iteration.md §3.3): the iterable expression is evaluated exactly
+//! once — bound to a synthetic temporary before the loop — so a side-effecting
+//! receiver runs a single time.
+//!
+//! @expect.stdout """
+//! built
+//! 1
+//! 2
+//! 1
+//! """
+
 class Source {
   mut _calls
   init Self() { _calls = 0 }

@@ -1,0 +1,9 @@
+@!test
+@!phase.run
+data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }
+let value = Expr<Int>::Int(42)
+let result = match value { Expr::Int(x) => x }
+
+/// @expect 42
+/// @expect.type Int
+result

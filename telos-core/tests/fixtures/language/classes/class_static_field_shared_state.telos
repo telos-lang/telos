@@ -1,10 +1,14 @@
-// area: classes
-// spec: classes.md; object-model.md; ADR-0017
-// status: PASS
+@!test
+@!phase.run
+//! area: classes
+//! spec: classes.md; object-model.md; ADR-0017
+//! status: PASS
+//! DEC-D (ADR-0017): `static _count` is class-side STORED state living on the
+//! class object's own slot vector, shared across all instances. Each
+//! construction mutates the one shared slot, not a per-instance field.
+//!
+//! @expect.stdout "3\n"
 
-// DEC-D (ADR-0017): `static _count` is class-side STORED state living on the
-// class object's own slot vector, shared across all instances. Each
-// construction mutates the one shared slot, not a per-instance field.
 class Counter {
   mut Self._count = 0
   Self.bump() -> Int = _count = _count + 1

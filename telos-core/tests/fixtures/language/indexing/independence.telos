@@ -1,7 +1,12 @@
-// A class that defines [] but NOT at — xs[i] works, xs.at(i) doesNotUnderstand.
+@!test
+@!phase.run
+//! A class that defines [] but NOT at — xs[i] works, xs.at(i) doesNotUnderstand.
+
 class OnlyIndex {
   init Self() {}
   [_ i: Int] -> Int = i * 2
 }
 let obj = OnlyIndex()
-System.print(obj[3])
+/// @expect 6
+/// @expect.type Int
+obj[3]

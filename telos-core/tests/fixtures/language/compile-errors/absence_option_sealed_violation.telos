@@ -1,7 +1,11 @@
-// area: compile-errors
-// spec: values-and-absence.md §3.1; objects/class-model.md §21
-// status: NEGATIVE
-// `Option` is sealed to the core module at bootstrap — user code must not
-// extend it.
+@!test
+@!phase.check
+//! area: compile-errors
+//! spec: values-and-absence.md §3.1; objects/class-model.md §21
+//! status: NEGATIVE
+//! `Option` is sealed to the core module at bootstrap — user code must not
+//! extend it.
+//!
+//! @expect.diagnostic(phase: semantic, message: "class `Option` is not declared as a base class") "class.not_base"
 
 class MyOpt is Option<Int> {}

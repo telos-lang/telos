@@ -980,7 +980,7 @@ let nested_hash_equal = Pack(Pack(7)).hash == Pack(Pack(7)).hash
 }
 
 #[test]
-fn stable_tuple_duplicate_computed_reservation_precedes_payload_effect() {
+fn tuple_duplicate_computed_reservation_precedes_payload_effect() {
     let source = r#"
 let mut state = 0
 let result = (
@@ -999,7 +999,7 @@ let result = (
 }
 
 #[test]
-fn stable_tuple_rejected_inference_downgrades_computed_key_reservation_and_validation() {
+fn tuple_rejected_inference_downgrades_computed_key_reservation_and_validation() {
     use telos_semantic::checker::analysis::{TupleConstructionContribution as Contribution, TupleConstructionLabelEvidence as LabelEvidence};
 
     // 1. Valid computed key after rejected inference: key executes before payload, Runtime label preserved.

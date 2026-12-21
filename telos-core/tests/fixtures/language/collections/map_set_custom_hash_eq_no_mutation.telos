@@ -1,8 +1,25 @@
-// The G0 lock only rejects a key's hash/== *mutating the collection it is
-// being compared for*; ordinary custom hash/== (reading fields, no side
-// effects on the map/set) is unaffected — insert/overwrite/remove/contains all
-// still work through the locked window, and a MutSet built over the same key
-// class behaves identically.
+@!test
+@!phase.run
+//! The G0 lock only rejects a key's hash/== *mutating the collection it is
+//! being compared for*; ordinary custom hash/== (reading fields, no side
+//! effects on the map/set) is unaffected — insert/overwrite/remove/contains all
+//! still work through the locked window, and a MutSet built over the same key
+//! class behaves identically.
+//!
+//! @expect.stdout """
+//! 1
+//! a
+//! 1
+//! b
+//! 2
+//! Some(b)
+//! 1
+//! false
+//! true
+//! 1
+//! true
+//! 0
+//! """
 
 class Pt {
   mut _x

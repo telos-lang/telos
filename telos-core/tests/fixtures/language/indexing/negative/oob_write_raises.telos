@@ -1,2 +1,6 @@
+@!test
+@!phase.run
+//! @expect.error(type: RuntimeError) "Expected an in-range index, got an out-of-range Number"
+
 let xs = [1]
 xs[5] = 9

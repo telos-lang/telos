@@ -1,0 +1,10 @@
+@!test
+@!phase.run
+//! area: collections
+//! spec: E.2 §9
+//! status: PASS
+
+let r = 0..1
+/// @expect [0]
+/// @expect.type List<Number>
+r.toList

@@ -1,5 +1,10 @@
-// area: typed-dispatch
-// negative: equivalent parameter domains are duplicate route arms
+@!test
+@!phase.check
+//! area: typed-dispatch
+//! negative: equivalent parameter domains are duplicate route arms
+//!
+//! @expect.diagnostic(phase: semantic, message: "duplicate typed arm `route(_)` with domain (A); first declared as (A)") "route.duplicate-arm"
+
 class A {}
 
 class Router {

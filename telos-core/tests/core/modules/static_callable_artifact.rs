@@ -3657,7 +3657,7 @@ System.print(greater(Comparison::Greater(Price(3), Price(1))))
 }
 
 #[test]
-fn stable_tuple_ordered_membership_executes_from_source_denied_package_chain() {
+fn tuple_ordered_membership_executes_from_source_denied_package_chain() {
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().unwrap();
     let universe = full_universe(&limits, scratch.path());
@@ -3720,7 +3720,7 @@ System.print(Kernel.empty(()) is ())
 }
 
 #[test]
-fn stable_tuple_static_key_demand_reuses_source_denied_constant_owner() {
+fn tuple_static_key_demand_reuses_source_denied_constant_owner() {
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().unwrap();
     let universe = full_universe(&limits, scratch.path());
@@ -3775,7 +3775,7 @@ System.print(Kernel.read({token: 7}))
 }
 
 #[test]
-fn stable_tuple_static_key_demand_executes_source_denied_definition_chain() {
+fn tuple_static_key_demand_executes_source_denied_definition_chain() {
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().unwrap();
     let universe = full_universe(&limits, scratch.path());

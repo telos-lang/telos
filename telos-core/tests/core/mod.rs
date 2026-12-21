@@ -66,8 +66,8 @@ mod modules_project_reflection;
 mod modules_reflection;
 #[path = "modules/slotmap_package.rs"]
 mod modules_slotmap_package;
-#[path = "modules/stable_tuple_qualification.rs"]
-mod modules_stable_tuple_qualification;
+#[path = "modules/tuple_artifacts.rs"]
+mod modules_tuple_artifacts;
 #[path = "modules/static_callable_artifact.rs"]
 mod modules_static_callable_artifact;
 #[path = "modules/telogue_project.rs"]

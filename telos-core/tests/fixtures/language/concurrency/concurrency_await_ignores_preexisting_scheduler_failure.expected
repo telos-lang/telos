@@ -1,3 +1,0 @@
-Unhandled scheduled Fiber failure:
-old detached failure
-caught: await: the future is still pending and the scheduler is empty; nothing can settle it

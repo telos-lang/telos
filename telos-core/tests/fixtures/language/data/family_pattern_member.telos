@@ -1,0 +1,9 @@
+@!test
+@!phase.run
+data State { Ready Ready() Done }
+let value = State::Ready()
+let result = match value { Ready* => 1 Done => 2 }
+
+/// @expect 1
+/// @expect.type Int
+result

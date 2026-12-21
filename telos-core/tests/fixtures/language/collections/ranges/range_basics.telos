@@ -1,0 +1,46 @@
+@!test
+@!phase.run
+//! area: collections
+//! spec: tuple-and-range.md §2; U-COLLTYPES plan.md Phase 3; ADR-0039
+//! status: PASS
+//! Range surface protocol: inclusive/exclusive bound parity, size/first/last/
+//! includes, each/toList, structural == over independently-built ranges.
+
+let r = Range(1, 5, true)
+/// @expect 5
+/// @expect.type Number
+r.size
+/// @expect 1
+/// @expect.type Number
+r.first
+/// @expect 5
+/// @expect.type Number
+r.last
+/// @expect true
+/// @expect.type Bool
+r.includes(5)
+/// @expect false
+/// @expect.type Bool
+r.includes(6)
+/// @expect [1, 2, 3, 4, 5]
+/// @expect.type List<Number>
+r.toList
+
+let e = Range(1, 5, false)
+/// @expect 4
+/// @expect.type Number
+e.size
+/// @expect 4
+/// @expect.type Number
+e.last
+/// @expect false
+/// @expect.type Bool
+e.includes(5)
+
+let r2 = Range(1, 5, true)
+/// @expect true
+/// @expect.type Bool
+r == r2
+/// @expect true
+/// @expect.type Bool
+r.hash == r2.hash

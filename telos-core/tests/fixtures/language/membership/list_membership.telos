@@ -1,3 +1,10 @@
+@!test
+@!phase.run
+
 let values: List<Int> = [1, 2, 3]
-System.print(2 in values)
-System.print(4 in values)
+/// @expect true
+/// @expect.type Bool
+2 in values
+/// @expect false
+/// @expect.type Bool
+4 in values

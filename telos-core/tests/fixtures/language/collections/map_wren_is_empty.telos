@@ -1,4 +1,11 @@
-// `Map` implements the shared `Iterable#isEmpty` predicate.
+@!test
+@!phase.run
+//! `Map` implements the shared `Iterable#isEmpty` predicate.
+//!
+//! @expect.stdout """
+//! true
+//! false
+//! """
 
 System.print(Map().isEmpty)
 let m = MutMap()

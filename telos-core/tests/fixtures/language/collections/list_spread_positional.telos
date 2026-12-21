@@ -1,8 +1,20 @@
-// area: collections
-// spec: collection spread Part I §§2.2–2.4, 9–11
-// status: PASS
-// List spread consumes Unit as empty, Tuple positionals without its labeled
-// lane, and ordinary cursor-protocol sources in lexical order.
+@!test
+@!phase.run
+//! area: collections
+//! spec: collection spread Part I §§2.2–2.4, 9–11
+//! status: PASS
+//! List spread consumes Unit as empty, Tuple positionals without its labeled
+//! lane, and ordinary cursor-protocol sources in lexical order.
+//!
+//! @expect.stdout """
+//! [0, 1, 2, 4]
+//! [5, 6, 7]
+//! [0, 1, 2]
+//! [8]
+//! [0, 1, 2]
+//! [[1, 2], ()]
+//! 65536
+//! """
 
 let mixed: List<Int> = [0, *(1, 2, name: 3), 4]
 let spreadSource: List<Int> = [5, 6]

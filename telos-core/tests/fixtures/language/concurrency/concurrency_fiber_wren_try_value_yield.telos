@@ -1,10 +1,21 @@
-// area: concurrency
-// spec: concurrency.md; ADR-0030 §6
-// status: PASS
-// Ported from Wren `test/core/fiber/try_value_yield.wren`: a first `try(_)`
-// resume delivers its argument at the entry parameter and suspends at
-// `Fiber.yield`; a second `try(_)` delivers its argument as the `yield`'s
-// return value and then captures the subsequent uncaught failure.
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: concurrency.md; ADR-0030 §6
+//! status: PASS
+//! Ported from Wren `test/core/fiber/try_value_yield.wren`: a first `try(_)`
+//! resume delivers its argument at the entry parameter and suspends at
+//! `Fiber.yield`; a second `try(_)` delivers its argument as the `yield`'s
+//! return value and then captures the subsequent uncaught failure.
+//!
+//! @expect.stdout """
+//! before
+//! value1
+//! value2
+//! MessageNotUnderstood
+//! true does not understand 'unknownMethod'
+//! after try
+//! """
 
 let fiber = Fiber(|v| {
   System.print("before")

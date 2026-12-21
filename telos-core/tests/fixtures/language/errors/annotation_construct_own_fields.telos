@@ -1,8 +1,10 @@
-// area: errors
-// spec: annotations-construct.md
-// status: PASS
-// U-ANNOT-LAYOUT step 3: deriving Init creates a primary initializer from
-// declared fields only, with no superclass chaining.
+@!test
+@!phase.run
+//! area: errors
+//! spec: annotations-construct.md
+//! status: PASS
+//! U-ANNOT-LAYOUT step 3: deriving Init creates a primary initializer from
+//! declared fields only, with no superclass chaining.
 
 class Point {
   mut _x
@@ -11,4 +13,6 @@ class Point {
   sum -> Int = _x + _y
 } deriving Init
 
-System.print(Point(x: 3, y: 4).sum)
+/// @expect 7
+/// @expect.type Int
+Point(x: 3, y: 4).sum

@@ -1,10 +1,21 @@
-// area: concurrency
-// spec: concurrency.md; ADR-0030 §3
-// status: PASS
-// Ported from Wren `test/core/fiber/yield.wren`: three no-argument
-// `Fiber.yield()` suspension points interleave with the caller's own prints
-// across three `call()` resumes — a bare `yield()` still hands control back
-// even though no value is threaded.
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: concurrency.md; ADR-0030 §3
+//! status: PASS
+//! Ported from Wren `test/core/fiber/yield.wren`: three no-argument
+//! `Fiber.yield()` suspension points interleave with the caller's own prints
+//! across three `call()` resumes — a bare `yield()` still hands control back
+//! even though no value is threaded.
+//!
+//! @expect.stdout """
+//! fiber 1
+//! main 1
+//! fiber 2
+//! main 2
+//! fiber 3
+//! main 3
+//! """
 
 let fiber = Fiber(|| {
   System.print("fiber 1")

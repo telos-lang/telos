@@ -1,6 +1,14 @@
-// area: control flow
-// spec: control-flow.md
-// status: PASS
+@!test
+@!phase.run
+//! area: control flow
+//! spec: control-flow.md
+//! status: PASS
+//!
+//! @expect.stdout """
+//! 0
+//! 1
+//! 2
+//! """
 
 let mut i = 0
 while (i < 3) {

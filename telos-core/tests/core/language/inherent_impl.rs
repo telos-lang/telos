@@ -47,26 +47,6 @@ let result = left.union(right).size
 }
 
 #[test]
-fn class_impl_instance_and_class_side_methods_dispatch() {
-    let source = r#"
-class User {}
-
-impl User {
-  greet() -> String { "hello" }
-
-  Self.origin() -> String { "impl-class" }
-}
-
-let instance_result = User().greet()
-let class_result = User.origin()
-"#;
-
-    let (vm, module) = vm_support::run_inline(source).expect("class impl should execute");
-    assert_eq!(named(&vm, module, "instance_result").to_string(&vm), "hello");
-    assert_eq!(named(&vm, module, "class_result").to_string(&vm), "impl-class");
-}
-
-#[test]
 fn impl_installation_is_independent_of_source_order() {
     fn run(source: &str) -> Result<String, VmDriveError> {
         let (vm, module) = vm_support::run_inline(source)?;
@@ -102,50 +82,6 @@ let total = first + second
     assert_eq!(named(&vm, module, "first"), Value::int(1));
     assert_eq!(named(&vm, module, "second"), Value::int(2));
     assert_eq!(named(&vm, module, "total"), Value::int(3));
-}
-
-#[test]
-fn inherited_impl_method_uses_ordinary_class_hierarchy_dispatch() {
-    let source = r#"
-base class Base {}
-impl Base { greet() -> String { "base" } }
-class Child is Base {}
-let result = Child().greet()
-"#;
-
-    let (vm, module) = vm_support::run_inline(source).expect("inherited impl should execute");
-    assert_eq!(named(&vm, module, "result").to_string(&vm), "base");
-}
-
-#[test]
-fn data_impl_method_uses_existing_data_behavior_class() {
-    let source = r#"
-data Point(_ x: Int, _ y: Int)
-impl Point {
-  sum() -> Int { self.x + self.y }
-}
-let result = Point(2, 3).sum()
-"#;
-
-    let (vm, module) = vm_support::run_inline(source).expect("data impl should execute");
-    assert_eq!(named(&vm, module, "result"), Value::int(5));
-}
-
-#[test]
-fn enum_root_impl_method_is_available_on_each_case() {
-    let source = r#"
-data Status {
-  Ready
-  Failed
-}
-impl Status { isTerminal() -> Bool { true } }
-let ready = Status::Ready.isTerminal()
-let failed = Status::Failed.isTerminal()
-"#;
-
-    let (vm, module) = vm_support::run_inline(source).expect("enum-root impl should execute");
-    assert_eq!(named(&vm, module, "ready"), Value::bool(true));
-    assert_eq!(named(&vm, module, "failed"), Value::bool(true));
 }
 
 #[test]
@@ -451,7 +387,7 @@ let result = Box<String>.kind()
 }
 
 #[test]
-fn p4_conditional_inherent_call_preserves_conformance_environment() {
+fn conditional_inherent_call_preserves_conformance_environment() {
     let source = r#"
 trait Printable {
   print -> String
@@ -539,7 +475,7 @@ let repeated = box.render(RightItem())
 }
 
 #[test]
-fn p4_conditional_bound_family_preserves_captured_conformance_environment() {
+fn conditional_bound_family_preserves_captured_conformance_environment() {
     let source = r#"
 trait Printable {
   print -> String
@@ -610,7 +546,7 @@ let many = render("?", "!", ".")
 }
 
 #[test]
-fn p4_conditional_bound_family_escapes_creator_with_forwarded_evidence() {
+fn conditional_bound_family_escapes_creator_with_forwarded_evidence() {
     let source = r#"
 trait Printable {
   print -> String

@@ -1,9 +1,13 @@
-// area: decorators
-// spec: attribute-classes.md "Deferred to v0.3" (A-5)
-// status: NEGATIVE
-// contract: a class's attribute-retention store is frozen once, at the end
-// of its own class-definition (M-ATTR-ROOT) — a further `Object#__attach(_)`
-// against it raises `attr.frozen` rather than silently mutating.
+@!test
+@!phase.check
+//! area: decorators
+//! spec: attribute-classes.md "Deferred to v0.3" (A-5)
+//! status: NEGATIVE
+//! contract: a class's attribute-retention store is frozen once, at the end
+//! of its own class-definition (M-ATTR-ROOT) — a further `Object#__attach(_)`
+//! against it raises `attr.frozen` rather than silently mutating.
+//!
+//! @expect.diagnostic(phase: semantic, message: "unresolved type `Attribute`") "type.annotation.unresolved"
 
 @On(Class)
 class Author is Attribute {

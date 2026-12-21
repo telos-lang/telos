@@ -1,0 +1,25 @@
+@!test
+@!phase.run
+
+trait Readable {
+  value -> Int
+}
+
+class Source {
+  value -> Int { 42 }
+}
+
+impl Readable for Source {}
+
+class Factory {
+  make<S>(_ source: S) -> () -> Int where S |= Readable {
+    || { source.value }
+  }
+}
+
+let read = Factory().make(Source())
+let result = read()
+
+/// @expect 42
+/// @expect.type Int
+result

@@ -1,7 +1,18 @@
-// Boundary: an empty MutSet — size 0, `contains` false, `remove` on an absent
-// element is a no-op. Adversarial: inserting a *value-equal* (not
-// identical-instance) element is deduped by structural `==`/`hash`, not
-// reference identity.
+@!test
+@!phase.run
+//! Boundary: an empty MutSet — size 0, `contains` false, `remove` on an absent
+//! element is a no-op. Adversarial: inserting a *value-equal* (not
+//! identical-instance) element is deduped by structural `==`/`hash`, not
+//! reference identity.
+//!
+//! @expect.stdout """
+//! 0
+//! false
+//! 0
+//! 1
+//! true
+//! 2
+//! """
 
 let s = MutSet()
 System.print(s.size)

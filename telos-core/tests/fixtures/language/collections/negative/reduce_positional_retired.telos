@@ -1,5 +1,9 @@
-// area: collections
-// spec: D.1 §15.1
-// status: NEGATIVE
+@!test
+@!phase.run
+//! area: collections
+//! spec: D.1 §15.1
+//! status: NEGATIVE
+//!
+//! @expect.error(type: RuntimeError) "Array([1, 2]) does not understand 'reduce(_,_)'"
 
 [1, 2].reduce(0, |acc, x| { acc + x })

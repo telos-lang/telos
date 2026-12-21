@@ -1,9 +1,18 @@
+@!test
+@!phase.run
+
 class CustomBox {
   mut _val
   init Self(_ val) { _val = val }
   contains(_ x: Int) -> Bool = _val == x
 }
 let mut box = CustomBox(42)
-System.print(42 in box)
-System.print(99 in box)
-System.print(99 not in box)
+/// @expect true
+/// @expect.type Bool
+42 in box
+/// @expect false
+/// @expect.type Bool
+99 in box
+/// @expect true
+/// @expect.type Bool
+99 not in box

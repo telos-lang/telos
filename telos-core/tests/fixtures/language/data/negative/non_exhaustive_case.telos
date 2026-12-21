@@ -1,0 +1,10 @@
+@!test
+@!phase.check
+//! @expect.diagnostic(phase: semantic, message: "non-exhaustive match: reachable values remain uncovered") "match.non_exhaustive"
+
+data Choice { A B }
+class Test {
+  run(_ value: Choice) -> Dynamic {
+    match value { Choice::A => 1 }
+  }
+}

@@ -1,0 +1,40 @@
+@!test
+@!phase.run
+//! @expect.stdout """
+//! 3
+//! 2
+//! 1
+//! 0
+//! """
+
+from universe.iteration import Iter, Iterate
+
+class CountdownCursor {
+  mut _current
+  init Self(_ start: Int) { _current = start }
+
+  next -> Option<Int> {
+    if _current < 0 { return Option<Int>::None }
+    let value = _current
+    _current = _current - 1
+    Option<Int>::Some(value)
+  }
+}
+
+impl Iter for CountdownCursor {
+  type Item = Int
+}
+
+class Countdown {
+  _start: Int
+  init Self(_ start: Int) { _start = start }
+  start -> Int = _start
+}
+
+impl Iterate for Countdown {
+  type Item = Int
+  type Cursor = CountdownCursor
+  iter -> CountdownCursor = CountdownCursor(self.start)
+}
+
+for x in Countdown(3) { System.print(x) }

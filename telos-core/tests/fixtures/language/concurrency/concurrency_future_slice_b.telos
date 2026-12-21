@@ -1,8 +1,28 @@
-// area: concurrency
-// spec: concurrency.md; ADR-0030
-// status: PASS
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: concurrency.md; ADR-0030
+//! status: PASS
+//! C-FUT-1: value/error await
+//!
+//! @expect.stdout """
+//! ok
+//! caught: rejected
+//! async running
+//! async result
+//! then run: settled
+//! map run: settled
+//! then result
+//! map result
+//! settled
+//! catch run error: failed
+//! catch recovered
+//! then flattened
+//! map flattened
+//! catch flattened
+//! caught yield across native frame: cannot switch fibers across a native call frame (e.g. inside an .on(_) handler or .ensure(_) cleanup)
+//! """
 
-// C-FUT-1: value/error await
 let f1 = Future.value("ok")
 System.print(f1.await)
 

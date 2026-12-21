@@ -1,2 +1,6 @@
+@!test
+@!phase.run
+//! @expect.error(type: RuntimeError) "Array index out of range"
+
 let xs = [10, 20, 30]
 xs[-10]

@@ -1,9 +1,18 @@
-// area: classes
-// spec: typing/type-tests.md §29.2
-// status: PASS
-// A user method named `is` is ordinary dispatch and cannot change the `is` / `is not`
-// type test, which is compiler-owned membership. Explicit class-ancestry reflection
-// (`C.hasInstance(v)`) also ignores the override, so flow refinement stays sound.
+@!test
+@!phase.run
+//! area: classes
+//! spec: typing/type-tests.md §29.2
+//! status: PASS
+//! A user method named `is` is ordinary dispatch and cannot change the `is` / `is not`
+//! type test, which is compiler-owned membership. Explicit class-ancestry reflection
+//! (`C.hasInstance(v)`) also ignores the override, so flow refinement stays sound.
+//!
+//! @expect.stdout """
+//! false
+//! true
+//! false
+//! true
+//! """
 
 class Drawable {}
 

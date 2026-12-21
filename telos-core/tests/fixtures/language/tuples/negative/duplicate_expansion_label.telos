@@ -1,0 +1,7 @@
+@!test
+@!phase.run
+fn duplicate(_ fields: (**: String)) -> (**: String) {
+  return (name: "A", **fields)
+}
+//! @expect.error(kind: "DuplicateProductLabel") ""
+let invalid = duplicate((name: "B"))

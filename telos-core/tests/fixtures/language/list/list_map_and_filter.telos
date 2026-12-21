@@ -1,10 +1,17 @@
-// area: list
-// spec: catalog-delta.md §2.4; ADR-0020; U-STD §2.6
-// status: PASS
-// U-STD: `map(_)` builds a new List of `f(x)`; `filter(_)` keeps elements for
-// which `pred(x)` holds. Rendering the whole List via its native `toString`
-// (safe path — element values via `list_to_string`), never the `toString`
-// *message* on an individual element (the class-name trap, DEFERRED.md #19).
+@!test
+@!phase.run
+//! area: list
+//! spec: catalog-delta.md §2.4; ADR-0020; U-STD §2.6
+//! status: PASS
+//! U-STD: `map(_)` builds a new List of `f(x)`; `filter(_)` keeps elements for
+//! which `pred(x)` holds. Rendering the whole List via its native `toString`
+//! (safe path — element values via `list_to_string`), never the `toString`
+//! *message* on an individual element (the class-name trap, DEFERRED.md #19).
+//!
+//! @expect.stdout """
+//! [2, 4, 6]
+//! [2, 3]
+//! """
 
 let l: List<Int> = []
 l.append(1)

@@ -1,0 +1,10 @@
+@!test
+@!phase.run
+data Inner { Value(_ value: Int) }
+data Outer { Some(_ value: Inner) }
+let value = Outer::Some(Inner::Value(42))
+let result = match value { Outer::Some(Inner::Value(x)) => x }
+
+/// @expect 42
+/// @expect.type Int
+result

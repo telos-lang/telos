@@ -9,7 +9,7 @@ use telos_core::value::Value;
 use telos_core::vm::VM;
 
 #[test]
-fn adt_gc_01_payload_object_is_traced_through_case() {
+fn payload_object_is_traced_through_case() {
     let mut vm = VM::new();
     let payload = vm.alloc_string_value("payload".into());
     let case = alloc_case(&mut vm, RuntimeVariantId::from_raw(1), Box::new([payload]));
@@ -19,7 +19,7 @@ fn adt_gc_01_payload_object_is_traced_through_case() {
 }
 
 #[test]
-fn adt_gc_02_nested_case_traces_inner_case_and_payload() {
+fn nested_case_traces_inner_case_and_payload() {
     let mut vm = VM::new();
     let payload = vm.alloc_string_value("nested".into());
     let inner = alloc_case(&mut vm, RuntimeVariantId::from_raw(2), Box::new([payload]));
@@ -31,14 +31,14 @@ fn adt_gc_02_nested_case_traces_inner_case_and_payload() {
 }
 
 #[test]
-fn adt_gc_03_case_behavior_owner_is_rooted_by_registered_descriptor() {
+fn case_behavior_owner_is_rooted_by_registered_descriptor() {
     let mut vm = VM::new();
     let owner = vm.heap.alloc(Object::Instance(InstanceObject::new(vm.universe.classes.object_class, 0)));
     assert!(vm.heap.try_get(owner).is_some());
 }
 
 #[test]
-fn adt_gc_04_family_descriptor_keeps_bound_owner_alive() {
+fn family_descriptor_keeps_bound_owner_alive() {
     let mut vm = VM::new();
     let owner = vm.heap.alloc(Object::Instance(InstanceObject::new(vm.universe.classes.object_class, 0)));
     let descriptor = Arc::new(ExecutableFamilyDescriptor { entries: Box::new([]) });
@@ -49,7 +49,7 @@ fn adt_gc_04_family_descriptor_keeps_bound_owner_alive() {
 }
 
 #[test]
-fn adt_gc_05_unreachable_case_is_collected_after_root_release() {
+fn unreachable_case_is_collected_after_root_release() {
     let mut vm = VM::new();
     let case = alloc_case(&mut vm, RuntimeVariantId::from_raw(4), Box::new([]));
     vm.push_root_for_test(Value::obj(case));
@@ -61,7 +61,7 @@ fn adt_gc_05_unreachable_case_is_collected_after_root_release() {
 
 #[test]
 #[ignore = "GATED: forced collection during match staging needs dedicated VM hook"]
-fn adt_gc_06_match_scratch_roots_payload_before_branch_use() {
+fn match_scratch_roots_payload_before_branch_use() {
     let mut vm = VM::new();
     let payload = vm.alloc_string_value("match-payload".into());
     let case = alloc_case(&mut vm, RuntimeVariantId::from_raw(5), Box::new([payload]));
@@ -75,7 +75,7 @@ fn adt_gc_06_match_scratch_roots_payload_before_branch_use() {
 
 #[test]
 #[ignore = "GATED: closure-after-arm fixture is required"]
-fn adt_gc_07_closure_capture_survives_arm_scratch_cleanup() {
+fn closure_capture_survives_arm_scratch_cleanup() {
     let source = "let captured = 42\nlet closure = { captured }\nlet result = closure()\n";
     let result = run_inline(source);
     assert!(result.is_ok(), "closure capture fixture should execute");

@@ -1,27 +1,29 @@
-// area: rest
-// spec: F.3-rest-capture-and-rest-pattern-dispatch-amended.md §5, §15-20
-// status: PASS
-// A class defining both an ordinary two-arg `sum(_,_)` and a positional rest
-// `sum(*numbers)` under the same bare name: exact lookup wins for two args,
-// while three args miss the fixed selector and use rest-family fallback.
-
-from universe.pack import PositionalPackView
+@!test
+@!phase.run
+//! area: rest
+//! spec: F.3-rest-capture-and-rest-pattern-dispatch-amended.md §5, §15-20
+//! status: PASS
+//! A class defining both an ordinary two-arg `sum(_,_)` and a positional rest
+//! `sum(*numbers)` under the same bare name: exact lookup wins for two args,
+//! while three args miss the fixed selector and use rest-family fallback.
+//!
+//! @expect.stdout """
+//! -1
+//! 6
+//! """
 
 class Adder {
   sum(_ a: Int, _ b: Int) -> Int {
     return -1
   }
   sum(*numbers: Int) -> Int {
-    return self.sumView(numbers.positionalView)
-  }
-  sumView(_ view: PositionalPackView<Any>) -> Int {
-    match view {
-      PositionalPackView::Empty => 0
-      PositionalPackView::Entry(value, rest) => {
-        let head = if value is Int { value } else { 0 }
-        return head + self.sumView(rest.positionalView)
-      }
+    let mut total = 0
+    let mut index = 0
+    while index < numbers.size {
+      total = total + numbers[index]
+      index = index + 1
     }
+    return total
   }
 }
 let a = Adder()

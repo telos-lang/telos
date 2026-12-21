@@ -1,2 +1,6 @@
+@!test
+@!phase.check
+//! @expect.diagnostic(phase: semantic, message: "unresolved name `constructor`") "name.unresolved"
+
 @constructor
 class Foo {}

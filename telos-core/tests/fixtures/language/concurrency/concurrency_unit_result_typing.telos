@@ -1,5 +1,13 @@
-// area: concurrency
-// spec: 01-core-type-lattice-and-unit.md §5; concurrency.md §2
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: 01-core-type-lattice-and-unit.md §5; concurrency.md §2
+//!
+//! @expect.stdout """
+//! true
+//! ()
+//! """
+
 class UnitResultProbe {
   Self.method(_ param: Int) -> Result<(), Error> {
     Ok(())

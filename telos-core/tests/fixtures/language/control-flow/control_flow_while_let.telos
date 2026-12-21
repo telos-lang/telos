@@ -1,9 +1,17 @@
-// area: control flow
-// spec: control-flow.md
-// status: PASS
-// U6: the loop counter is reassigned, so it is a
-// mutable `let` binding (ADR-0014); a `const` here would be an AssignToImmutable
-// compile error.
+@!test
+@!phase.run
+//! area: control flow
+//! spec: control-flow.md
+//! status: PASS
+//! U6: the loop counter is reassigned, so it is a
+//! mutable `let` binding (ADR-0014); a `const` here would be an AssignToImmutable
+//! compile error.
+//!
+//! @expect.stdout """
+//! 0
+//! 1
+//! 2
+//! """
 
 let mut i = 0
 while (i < 3) {

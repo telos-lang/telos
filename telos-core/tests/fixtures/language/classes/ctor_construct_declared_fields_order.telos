@@ -1,3 +1,6 @@
+@!test
+@!phase.run
+
 class Pair {
   mut _first
   mut _second
@@ -5,5 +8,9 @@ class Pair {
   second -> Int = _second
 } deriving Init
 let mut p = Pair(first: 1, second: 2)
-System.print(p.first)
-System.print(p.second)
+/// @expect 1
+/// @expect.type Int
+p.first
+/// @expect 2
+/// @expect.type Int
+p.second

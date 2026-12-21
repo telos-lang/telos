@@ -1,5 +1,8 @@
-// area: typed-dispatch
-// law: runtime specialization preserves the weaker caller contract
+@!test
+@!phase.run
+//! area: typed-dispatch
+//! law: runtime specialization preserves the weaker caller contract
+
 base class A {}
 class A1 is A {}
 base class B {}
@@ -14,4 +17,6 @@ class Router {
 
 let x: A = A1()
 let y: B = B1()
-System.print(Router().route(x, y))
+/// @expect 3
+/// @expect.type Int
+Router().route(x, y)

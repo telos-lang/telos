@@ -1,6 +1,8 @@
-// area: classes
-// spec: classes.md; messages-and-selectors.md
-// status: PASS
+@!test
+@!phase.run
+//! area: classes
+//! spec: classes.md; messages-and-selectors.md
+//! status: PASS
 
 class Vec {
   mut _x
@@ -18,5 +20,9 @@ class Vec {
 let a = Vec(1, 2)
 let b = Vec(3, 4)
 let c = a + b
-System.print(c.x)
-System.print(c.y)
+/// @expect 4
+/// @expect.type Int
+c.x
+/// @expect 6
+/// @expect.type Int
+c.y

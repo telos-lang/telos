@@ -1,5 +1,9 @@
-// area: arithmetic/operators
-// spec: values-and-absence.md; messages-and-selectors.md
-// status: PASS
+@!test
+@!phase.run
+//! area: arithmetic/operators
+//! spec: values-and-absence.md; messages-and-selectors.md
+//! status: PASS
 
-System.print(1 + 2.5)
+/// @expect 3.5
+/// @expect.type Float
+1 + 2.5

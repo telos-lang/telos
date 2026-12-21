@@ -1,0 +1,10 @@
+@!test
+@!phase.run
+//! area: collections
+//! spec: E.2 §13
+//! status: PASS
+
+let evens = (0..).iter.filter |x| { x % 2 == 0 }.take(5).toList
+/// @expect [0, 2, 4, 6, 8]
+/// @expect.type List<Number>
+evens

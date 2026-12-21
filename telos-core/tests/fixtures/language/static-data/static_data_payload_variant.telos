@@ -1,8 +1,17 @@
-// area: static-data
-// spec: static-evaluation.md §3, §12; TDR-0098 §1–§2
-// status: PASS
-// A case with static payload arguments is a static value; it materializes as an
-// ordinary immutable instance whose fields read back unchanged.
+@!test
+@!phase.run
+//! area: static-data
+//! spec: static-evaluation.md §3, §12; TDR-0098 §1–§2
+//! status: PASS
+//! A case with static payload arguments is a static value; it materializes as an
+//! ordinary immutable instance whose fields read back unchanged.
+//!
+//! @expect.stdout """
+//! 9
+//! 20
+//! true
+//! <Shape::Circle(radius)>
+//! """
 
 const data Shape {
   Circle(radius: Int)

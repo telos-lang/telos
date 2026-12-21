@@ -1,9 +1,11 @@
-// area: classes
-// spec: callables/methods.md; callables/selectors.md
-// status: PASS
-// A rest-parameter method declared in an `impl` block links its structural
-// selector (`of()`, rest slots carry no selector slot) to the runtime selector
-// (`of(*)`), and dispatches like the same method declared in the class body.
+@!test
+@!phase.run
+//! area: classes
+//! spec: callables/methods.md; callables/selectors.md
+//! status: PASS
+//! A rest-parameter method declared in an `impl` block links its structural
+//! selector (`of()`, rest slots carry no selector slot) to the runtime selector
+//! (`of(*)`), and dispatches like the same method declared in the class body.
 
 class Probe { }
 
@@ -16,5 +18,9 @@ impl Probe {
   }
 }
 
-System.print(Probe.of(1, 2, 3))
-System.print(Probe().total(10, 1, 2))
+/// @expect 3
+/// @expect.type Int
+Probe.of(1, 2, 3)
+/// @expect 12
+/// @expect.type Int
+Probe().total(10, 1, 2)

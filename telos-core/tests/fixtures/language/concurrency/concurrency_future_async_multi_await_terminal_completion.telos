@@ -1,7 +1,19 @@
-// area: concurrency
-// spec: concurrency.md §2; patch-grade plan C4
-// status: PASS
-// Future.async settles only after an action completes all of its awaits.
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: concurrency.md §2; patch-grade plan C4
+//! status: PASS
+//! Future.async settles only after an action completes all of its awaits.
+//!
+//! @expect.stdout """
+//! ready-0: false
+//! async-start
+//! ready-1: false
+//! async-mid
+//! ready-2: false
+//! ready-3: true
+//! async-done
+//! """
 
 let first = Future()
 let second = Future()

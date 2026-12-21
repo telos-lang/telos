@@ -1,5 +1,10 @@
-// area: typed-dispatch
-// negative: unordered overlap requires an explicit meet arm
+@!test
+@!phase.check
+//! area: typed-dispatch
+//! negative: unordered overlap requires an explicit meet arm
+//!
+//! @expect.diagnostic(phase: semantic, message: "typed arms `route(_,_)` (A1, B) and (A, B1) overlap without order; declare an explicit arm for their meet") "route.incoherent"
+
 base class A {}
 class A1 is A {}
 base class B {}

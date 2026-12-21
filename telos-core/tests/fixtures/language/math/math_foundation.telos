@@ -1,5 +1,21 @@
-// area: math
-// status: PASS
+@!test
+@!phase.run
+//! area: math
+//! status: PASS
+//!
+//! @expect.stdout """
+//! 3.141592653589793
+//! 6.283185307179586
+//! 2.718281828459045
+//! 3.0
+//! 5.0
+//! 3.0
+//! 180.0
+//! 3.141592653589793
+//! 6
+//! 42
+//! 100
+//! """
 
 from universe.math import pi, tau, sqrt, hypot, gcd, lcm, isqrt
 import universe.math as math

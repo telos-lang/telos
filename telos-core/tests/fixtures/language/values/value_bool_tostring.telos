@@ -1,9 +1,16 @@
-// area: values
-// spec: values-and-absence.md; U-CORE-4 (R-INV-4.1)
-// status: PASS
-// `Bool#toString` is `.telos`-derived over the sacred `ifTrue(_, ifFalse)`
-// selector (`core.telos`'s `Bool` reopen); non-sacred itself, so no inliner
-// deopt (floor-census §5).
+@!test
+@!phase.run
+//! area: values
+//! spec: values-and-absence.md; U-CORE-4 (R-INV-4.1)
+//! status: PASS
+//! `Bool#toString` is `.telos`-derived over the sacred `ifTrue(_, ifFalse)`
+//! selector (`core.telos`'s `Bool` reopen); non-sacred itself, so no inliner
+//! deopt (floor-census §5).
+//!
+//! @expect.stdout """
+//! true
+//! false
+//! """
 
 System.print(true.toString)
 System.print(false.toString)

@@ -1,1 +1,5 @@
+@!test
+@!phase.run
+//! @expect.error(type: RuntimeError) "cannot exhaust a provably unbounded source with `toList`"
+
 (0..).iter.skip(5).toList

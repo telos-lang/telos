@@ -1,6 +1,19 @@
-// area: collections
-// spec: D.1 §14-15
-// status: PASS
+@!test
+@!phase.run
+//! area: collections
+//! spec: D.1 §14-15
+//! status: PASS
+//!
+//! @expect.stdout """
+//! 7
+//! 0
+//! 4
+//! true
+//! 42
+//! 0
+//! 6
+//! true
+//! """
 
 let mut fold_calls = 0
 System.print([].fold(initial: 7, using: |acc, x| {

@@ -1,8 +1,16 @@
-// area: concurrency
-// spec: CONC002.C4.P2
-// status: PASS
+@!test
+@!phase.run
+//! area: concurrency
+//! spec: CONC002.C4.P2
+//! status: PASS
+//! Test 1: Backoff.none returns immediately
+//!
+//! @expect.stdout """
+//! none completed
+//! fixed completed
+//! exp completed
+//! """
 
-// Test 1: Backoff.none returns immediately
 let bNone = Backoff.none
 bNone.waitBefore(0)
 bNone.waitBefore(5)

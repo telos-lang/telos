@@ -29,38 +29,6 @@ fn random_facade_client_has_complete_source_trait_evidence() {
 }
 
 #[test]
-fn constrained_generic_conformance_survives_closure_capture() {
-    let source = r#"
-trait Readable {
-  value -> Int
-}
-
-class Source {
-  value -> Int { 42 }
-}
-
-impl Readable for Source {}
-
-class Factory {
-  make<S>(_ source: S) -> () -> Int where S |= Readable {
-    || { source.value }
-  }
-}
-
-let read = Factory().make(Source())
-let result = read()
-"#;
-    let mut session = telos_core::modules::compile_session::ProgramCompilationSession::standalone().unwrap();
-    let program = session
-        .compile_fixture(std::path::Path::new("generic-conformance-closure.telos"), source)
-        .expect("a constrained generic call in a closure must lower with its conformance evidence");
-    let mut vm = vm_support::universe_vm();
-    vm.run_compiled(&program).expect("captured trait call executes");
-    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
-    assert_eq!(named(&vm, module, "result").unwrap().to_string(&vm), "42");
-}
-
-#[test]
 fn initializer_local_conformances_survive_multiple_nested_closures() {
     let source = r#"
 trait Readable {
@@ -653,51 +621,6 @@ let result = Caller().run(User())
     vm.run_compiled(&program).expect("nested trait defaults execute");
     let module = vm.module_registry.get(&program.entry).expect("entry module").object;
     assert_eq!(named(&vm, module, "result").expect("result binding").to_string(&vm), "[user]");
-}
-
-#[test]
-fn trait_default_executes_abstract_getter_satisfied_by_inherent_member() {
-    let source = r#"
-trait Named {
-  name -> String
-  label -> String = "<\(self.name)>"
-}
-
-class User {
-  name -> String = "inherent-user"
-}
-impl Named for User {}
-class Caller { run(_ user: User) -> String = user.label }
-let result = Caller().run(User())
-"#;
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("inherent trait witness compiles");
-    let mut vm = vm_support::universe_vm();
-    vm.run_compiled(&program).expect("inherent trait witness executes");
-    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
-    assert_eq!(named(&vm, module, "result").expect("result binding").to_string(&vm), "<inherent-user>");
-}
-
-#[test]
-fn trait_default_executes_abstract_getter_satisfied_by_inherited_member() {
-    let source = r#"
-trait Named {
-  name -> String
-  label -> String = "<\(self.name)>"
-}
-
-base class Entity {
-  name -> String = "inherited-user"
-}
-class User is Entity {}
-impl Named for User {}
-class Caller { run(_ user: User) -> String = user.label }
-let result = Caller().run(User())
-"#;
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("inherited trait witness compiles");
-    let mut vm = vm_support::universe_vm();
-    vm.run_compiled(&program).expect("inherited trait witness executes");
-    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
-    assert_eq!(named(&vm, module, "result").expect("result binding").to_string(&vm), "<inherited-user>");
 }
 
 #[test]

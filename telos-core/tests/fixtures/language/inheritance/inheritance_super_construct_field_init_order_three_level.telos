@@ -1,10 +1,12 @@
-// area: inheritance
-// spec: ADR-0011 (fixed slot layout); object-model.md §5.1; ADR-0040
-// status: PASS
-// U-INH §3.5 extended to 3 levels: `super()` chains A -> B -> C, each
-// level allocating its own field into its own fresh slot. All three fields
-// survive independently on the final `C` instance, confirming field-init
-// ordering holds transitively, not just for a single super-construct hop.
+@!test
+@!phase.run
+//! area: inheritance
+//! spec: ADR-0011 (fixed slot layout); object-model.md §5.1; ADR-0040
+//! status: PASS
+//! U-INH §3.5 extended to 3 levels: `super()` chains A -> B -> C, each
+//! level allocating its own field into its own fresh slot. All three fields
+//! survive independently on the final `C` instance, confirming field-init
+//! ordering holds transitively, not just for a single super-construct hop.
 
 base class A {
   mut _a
@@ -28,6 +30,12 @@ class C is B {
   c -> String = _c
 }
 let x = C()
-System.print(x.a)
-System.print(x.b)
-System.print(x.c)
+/// @expect "A"
+/// @expect.type String
+x.a
+/// @expect "B"
+/// @expect.type String
+x.b
+/// @expect "C"
+/// @expect.type String
+x.c

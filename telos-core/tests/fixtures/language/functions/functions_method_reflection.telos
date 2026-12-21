@@ -1,3 +1,6 @@
+@!test
+@!phase.run
+
 from universe.selector import Selector
 // Root methodFor observes metadata only; live activation is acquired separately.
 from universe.reflect.routes import MethodDescriptor
@@ -10,6 +13,12 @@ class Greeter {
 let g = Greeter()
 let m: MethodDescriptor = g.methodFor(Selector.parse("greet(_)").unwrap).unwrap
 let f = &g.greet(_)
-System.print(f("World"))
-System.print(m.selector.unwrap.toString)
-System.print(g.methodFor(Selector.parse("nope()").unwrap).isNone)
+/// @expect "Hello, World"
+/// @expect.type String
+f("World")
+/// @expect "greet(_)"
+/// @expect.type String
+m.selector.unwrap.toString
+/// @expect true
+/// @expect.type Bool
+g.methodFor(Selector.parse("nope()").unwrap).isNone

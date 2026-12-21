@@ -1,4 +1,9 @@
-// area: errors
-// spec: lexical-structure.md; implementation-status.md
-// status: NEGATIVE
+@!test
+@!phase.parse
+//! area: errors
+//! spec: lexical-structure.md; implementation-status.md
+//! status: NEGATIVE
+//!
+//! @expect.diagnostic(phase: parse, message: "Unexpected end of file. Expected \")\"") "syntax.unrecognized_eof"
+
 System.print(1 + 2

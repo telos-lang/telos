@@ -1,3 +1,10 @@
+@!test
+@!phase.run
+//! @expect.stdout """
+//! None
+//! None
+//! """
+
 class Empty {
   mut _value
   value -> Int = _value

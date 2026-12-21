@@ -1,10 +1,23 @@
-// area: collections
-// spec: map-and-set.md §2; U-COLLTYPES plan.md Phase 1; ADR-0039
-// status: PASS
-// Boundary: a freshly-constructed empty MutMap — size 0, `get` on an absent key
-// is total (None, never a panic/error), `containsKey` false, `remove` on an
-// absent key is a no-op that returns None. `keys` and `values` are live
-// views, so their iterable contents are observed by draining them with `next`.
+@!test
+@!phase.run
+//! area: collections
+//! spec: map-and-set.md §2; U-COLLTYPES plan.md Phase 1; ADR-0039
+//! status: PASS
+//! Boundary: a freshly-constructed empty MutMap — size 0, `get` on an absent key
+//! is total (None, never a panic/error), `containsKey` false, `remove` on an
+//! absent key is a no-op that returns None. `keys` and `values` are live
+//! views, so their iterable contents are observed by draining them with `next`.
+//!
+//! @expect.stdout """
+//! 0
+//! None
+//! true
+//! false
+//! None
+//! 0
+//! []
+//! []
+//! """
 
 let m = MutMap()
 System.print(m.size)

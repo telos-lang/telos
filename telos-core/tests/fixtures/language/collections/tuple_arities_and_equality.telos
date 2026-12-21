@@ -1,10 +1,23 @@
-// area: collections
-// spec: tuple-and-range.md §1; U-COLLTYPES plan.md Phase 2; ADR-0039
-// status: PASS
-// Boundary: fixed-arity construction at 0/1/2/3 elements, and independent
-// value-equality — two separately-built tuples of the same arity/elements
-// compare `==` (and `!=` correctly negates), while a same-elements arity
-// mismatch is unequal.
+@!test
+@!phase.run
+//! area: collections
+//! spec: tuple-and-range.md §1; U-COLLTYPES plan.md Phase 2; ADR-0039
+//! status: PASS
+//! Boundary: fixed-arity construction at 0/1/2/3 elements, and independent
+//! value-equality — two separately-built tuples of the same arity/elements
+//! compare `==` (and `!=` correctly negates), while a same-elements arity
+//! mismatch is unequal.
+//!
+//! @expect.stdout """
+//! true
+//! 1
+//! 9
+//! true
+//! false
+//! 3
+//! false
+//! true
+//! """
 
 let t0 = ()
 System.print(t0 == ())

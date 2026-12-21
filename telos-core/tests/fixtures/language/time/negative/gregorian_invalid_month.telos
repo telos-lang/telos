@@ -1,6 +1,10 @@
-// area: time
-// spec: stdlib/time.md
-// status: NEGATIVE
+@!test
+@!phase.run
+//! area: time
+//! spec: stdlib/time.md
+//! status: NEGATIVE
+//!
+//! @expect.error(type: RuntimeError) "Gregorian.daysInMonth: month must be between 1 and 12"
 
 from universe.time.calendar.month import Gregorian
 

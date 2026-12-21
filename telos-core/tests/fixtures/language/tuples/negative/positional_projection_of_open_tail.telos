@@ -1,0 +1,4 @@
+@!test
+@!phase.check
+//! @expect.diagnostic(phase: semantic) "type.tuple.invalid_projection"
+fn invalid(_ value: (*: String)) -> String = value.0

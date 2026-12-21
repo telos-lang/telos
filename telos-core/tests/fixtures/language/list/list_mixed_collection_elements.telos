@@ -1,6 +1,19 @@
-// Cross-kind: a List holding heterogeneous native collection elements
-// (Tuple, MutMap, persistent Set) — `at(_, put:)` overwriting one slot's
-// element type leaves neighboring elements/kinds untouched.
+@!test
+@!phase.run
+//! Cross-kind: a List holding heterogeneous native collection elements
+//! (Tuple, MutMap, persistent Set) — `at(_, put:)` overwriting one slot's
+//! element type leaves neighboring elements/kinds untouched.
+//!
+//! @expect.stdout """
+//! 3
+//! (1, 2)
+//! MutMap{k: 1}
+//! 2
+//! true
+//! true
+//! MutMap{k: 1}
+//! 2
+//! """
 
 let km = MutMap()
 km.insert(1, for: "k")

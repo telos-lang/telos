@@ -1,0 +1,21 @@
+@!test
+@!phase.run
+
+class Probe {
+
+  Self.run() -> Bool {
+    let source = { name: "Ada", age: 42, city: "Istanbul" }
+    let { name, **rest } = source
+    let { city, **_ } = source
+    name == "Ada" and rest.class == Record and rest.size == 2 and
+      city == "Istanbul" and
+      rest.get(#age).match(some: |value| { value == 42 }, none: || { false }) and
+      rest.get(#city).match(some: |value| { value == "Istanbul" }, none: || { false }) and
+      rest.get(#name).isNone
+  }
+}
+let result = Probe.run()
+
+/// @expect true
+/// @expect.type Bool
+result

@@ -1,7 +1,11 @@
-// area: metaclass
-// spec: object-model.md
-// status: PASS
+@!test
+@!phase.run
+//! area: metaclass
+//! spec: object-model.md
+//! status: PASS
 
 class Point {
 }
-System.print(Point.class.superclass.unwrap == Point.superclass.unwrap.class)
+/// @expect true
+/// @expect.type Bool
+Point.class.superclass.unwrap == Point.superclass.unwrap.class

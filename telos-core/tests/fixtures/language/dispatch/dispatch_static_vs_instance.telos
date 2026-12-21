@@ -1,6 +1,8 @@
-// area: dispatch
-// spec: method-lookup.md; object-model.md
-// status: PASS
+@!test
+@!phase.run
+//! area: dispatch
+//! spec: method-lookup.md; object-model.md
+//! status: PASS
 
 class Calc {
   Self.double(_ n: Int) -> Int {
@@ -10,5 +12,9 @@ class Calc {
     return n * 3;
   }
 }
-System.print(Calc.double(5))
-System.print(Calc().triple(5))
+/// @expect 10
+/// @expect.type Int
+Calc.double(5)
+/// @expect 15
+/// @expect.type Int
+Calc().triple(5)

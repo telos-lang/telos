@@ -1,6 +1,11 @@
+@!test
+@!phase.run
+
 class Canonical {
   mut _value
   init Self(_ value) { _value = value }
   value -> Int = _value
 }
-System.print(Canonical(6).value)
+/// @expect 6
+/// @expect.type Int
+Canonical(6).value

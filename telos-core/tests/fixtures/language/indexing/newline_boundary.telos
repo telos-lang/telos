@@ -1,3 +1,8 @@
+@!test
+@!phase.run
+
 let xs = [1, 2, 3]
 [10, 20]
-System.print(xs[0])
+/// @expect 1
+/// @expect.type Int
+xs[0]

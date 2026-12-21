@@ -36,8 +36,8 @@ mod compiler_lowering;
 mod compiler_lowering_scenarios;
 #[path = "compiler/runtime_intrinsic_entry_domain.rs"]
 mod compiler_runtime_intrinsic_entry_domain;
-#[path = "compiler/runtime_intrinsic_m6.rs"]
-mod compiler_runtime_intrinsic_m6;
+#[path = "compiler/runtime_intrinsics.rs"]
+mod compiler_runtime_intrinsics;
 
 #[path = "abstract_classes.rs"]
 mod abstract_classes;
@@ -61,8 +61,8 @@ mod generic_conformance;
 mod inherent_impl;
 #[path = "iteration.rs"]
 mod iteration;
-#[path = "k04_specialization_conformance.rs"]
-mod k04_specialization_conformance;
+#[path = "specialization_conformance.rs"]
+mod specialization_conformance;
 #[path = "maps.rs"]
 mod maps;
 #[path = "native_decline.rs"]
@@ -71,14 +71,10 @@ mod native_decline;
 mod numeric_values;
 #[path = "option.rs"]
 mod option;
-#[path = "protocol_type_tests.rs"]
-mod protocol_type_tests;
+#[path = "protocol_types.rs"]
+mod protocol_types;
 #[path = "range_last_option.rs"]
 mod range_last_option;
-#[path = "record_patterns.rs"]
-mod record_patterns;
-#[path = "record_spread.rs"]
-mod record_spread;
 #[path = "strings_text_model.rs"]
 mod strings_text_model;
 #[path = "traits.rs"]

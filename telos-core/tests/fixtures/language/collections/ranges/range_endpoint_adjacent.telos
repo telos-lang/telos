@@ -1,0 +1,11 @@
+@!test
+@!phase.run
+/// @expect false
+/// @expect.type Bool
+(2..5).includes(5)
+/// @expect true
+/// @expect.type Bool
+(2..=5).includes(5)
+/// @expect false
+/// @expect.type Bool
+(2..=5).includes(6)

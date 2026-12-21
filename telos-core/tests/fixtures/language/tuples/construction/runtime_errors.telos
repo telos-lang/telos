@@ -1,0 +1,121 @@
+@!test
+@!phase.run
+// Runtime keys enter abstract helpers; no static impossible raising key
+// can cause an unrelated source rejection.
+
+from universe.diagnostic.argument import IndexError, KeyError, SliceError
+
+fn badIndex(_ value: (Int,), _ key: Int) -> Bool {
+  let mut caught = false
+  try {
+    let result = value[key]
+  } on IndexError error {
+    caught = true
+  }
+  return caught
+}
+
+fn badLabel(_ value: (name: String), _ key: Symbol) -> Bool {
+  let mut caught = false
+  try {
+    let result = value[key]
+  } on KeyError error {
+    caught = true
+  }
+  return caught
+}
+
+fn badRange(_ value: (Int,), _ bounds: Range) -> Bool {
+  let mut caught = false
+  try {
+    let result = value[bounds]
+  } on SliceError error {
+    caught = true
+  }
+  return caught
+}
+
+/// @expect true
+let positiveOutside = badIndex((7,), 1)
+
+/// @expect true
+let negativeOutside = badIndex((7,), -2)
+
+/// @expect false
+let validNegative = badIndex((7,), -1)
+
+/// @expect true
+let missing = badLabel((name: "A"), #missing)
+
+/// @expect false
+let existing = badLabel((name: "A"), #name)
+
+/// @expect true
+let fractionalLower = badRange((7,), 0.5..1)
+
+/// @expect true
+let fractionalUpper = badRange((7,), 0..=0.5)
+
+/// @expect false
+let validRange = badRange((7,), 0..1)
+
+// labelAt addresses only the labeled lane, and is not end-relative.
+fn badLabelIndex(_ value: (Int, name: String), _ index: Int) -> Bool {
+  let mut caught = false
+  try {
+    let result = value.labelAt(index)
+  } on IndexError error {
+    caught = true
+  }
+  return caught
+}
+
+/// @expect true
+let negativeLabelIndex = badLabelIndex((7, name: "A"), -1)
+
+/// @expect true
+let outsideLabelIndex = badLabelIndex((7, name: "A"), 1)
+
+/// @expect false
+let validLabelIndex = badLabelIndex((7, name: "A"), 0)
+
+fn unitIndex(_ value: (), _ index: Int) -> Bool {
+  let mut caught = false
+  try {
+    let result = value[index]
+  } on IndexError error {
+    caught = true
+  }
+  return caught
+}
+
+/// @expect true
+let unitDynamicIndex = unitIndex((), 0)
+
+fn unitLabel(_ value: (), _ label: Symbol) -> Bool {
+  let mut caught = false
+  try {
+    let result = value[label]
+  } on KeyError error {
+    caught = true
+  }
+  return caught
+}
+
+/// @expect true
+let unitDynamicLabel = unitLabel((), #missing)
+
+// Unlike a statically impossible raising subscript, labelAt remains an
+// ordinary typed call, even for a literal impossible coordinate.
+fn staticBadLabelIndex() -> Bool {
+  let mut caught = false
+  try {
+    let result = (name: "A").labelAt(-1)
+  } on IndexError error {
+    caught = true
+  }
+  return caught
+}
+
+/// @expect true
+let literalNegativeLabelIndex = staticBadLabelIndex()

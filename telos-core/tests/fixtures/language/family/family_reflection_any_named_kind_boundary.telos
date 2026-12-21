@@ -1,7 +1,28 @@
-// area: family
-// spec: docs/spec/callables/reflection.md §2
-// status: PASS
-// AnyNamed includes getter/setter/method selectors. `name(...)` is method-only.
+@!test
+@!phase.run
+//! area: family
+//! spec: docs/spec/callables/reflection.md §2
+//! status: PASS
+//! AnyNamed includes getter/setter/method selectors. `name(...)` is method-only.
+//!
+//! @expect.stdout """
+//! 4
+//! 2
+//! """
+
+from universe.reflect import MethodTable
+from universe.selector import SelectorPattern
+
+fn countMatching(_ table: MethodTable, _ pattern: SelectorPattern) -> Int {
+  let mut cursor = table.entries.iter
+  let mut count = 0
+  while let Option::Some(descriptor) = cursor.next {
+    if descriptor.selector.isSome and pattern.matches(descriptor.selector.unwrap) {
+      count = count + 1
+    }
+  }
+  count
+}
 
 class Box {
   value -> Int = 1
@@ -10,5 +31,5 @@ class Box {
   value=(_ x: Int) -> Int { 4 }
 }
 
-System.print((Box >> #value...).size)
-System.print((Box >> #value(...)).size)
+System.print(countMatching(Box.methods, SelectorPattern("value...")))
+System.print(countMatching(Box.methods, SelectorPattern("value(...)")))

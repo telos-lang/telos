@@ -1,8 +1,15 @@
+@!test
+@!phase.run
+
 class Foo {
   mut _value
   init Self() { _value = 0 }
   init Self(_ value) { _value = value }
   value -> Int = _value
 }
-System.print(Foo().value)
-System.print(Foo(9).value)
+/// @expect 0
+/// @expect.type Int
+Foo().value
+/// @expect 9
+/// @expect.type Int
+Foo(9).value

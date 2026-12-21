@@ -1,6 +1,19 @@
-// area: string
-// spec: docs/pdr/0034-multiline-string-text-blocks.md
-// status: PASS
+@!test
+@!phase.run
+//! area: string
+//! spec: docs/pdr/0034-multiline-string-text-blocks.md
+//! status: PASS
+//!
+//! @expect.stdout """
+//! true
+//! true
+//! true
+//! true
+//! hello
+//! world
+//! sum: 3
+//! end
+//! """
 
 let mut basic = """
     hello

@@ -1,0 +1,22 @@
+@!test
+@!phase.run
+//! area: dispatch
+//! spec: method-lookup.md
+//! status: PASS
+//!
+//! @expect.stdout "missing: frobnicate()"
+
+from universe.diagnostic.error import MessageNotUnderstood
+from universe.message import Message
+from universe.selector import Selector
+
+class Proxy {
+  doesNotUnderstand<TSel <: Selector, A <: (***: Any), R>(_ msg: Message<TSel, A, R>) -> R {
+    let result = "missing: " + msg.selector.toString
+    if result is R {
+      return result
+    }
+    throw MessageNotUnderstood(msg.selector.toString)
+  }
+}
+System.print(Proxy().frobnicate())
