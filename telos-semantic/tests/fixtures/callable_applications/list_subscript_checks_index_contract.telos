@@ -1,0 +1,2 @@
+
+class Probe { run() -> Int { let values: List<Int> = [1]; values["wrong"] } }

@@ -1,0 +1,8 @@
+
+class Probe {
+  value -> Int { 7 }
+  read -> Int {
+    let value = 5
+    value
+  }
+}

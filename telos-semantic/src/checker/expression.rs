@@ -6178,6 +6178,15 @@ fn apply_closed_tuple_binding_expansion(
 }
 
 fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, expected: &ExpectedType) -> TypedExpression {
+    if ctx.in_ensures_contract
+        && call.method == "call"
+        && call.method_range.is_none()
+        && call.type_arguments.is_none()
+        && matches!(&call.object, Expr::Var { value, .. } if value == "old")
+        && let [PackItem::Positional { expr: inner, .. }] = call.args.as_slice()
+    {
+        return analyze_expression(ctx, inner, expected);
+    }
     if call.method == "call"
         && call.method_range.is_none()
         && call.type_arguments.is_none()
@@ -6452,6 +6461,26 @@ fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, 
         let unresolved = expansion_fallback.map_or(UnresolvedApplicationReason::DispatchMissing, UnresolvedApplicationReason::DynamicShape);
         return analyze_unresolved_application(ctx, &premise, &arguments, unresolved).into();
     };
+    if let Some(SemanticDenotation::TypeForm(class_form)) = recv_typed.denotation.as_ref()
+        && let Some((owner, _)) = ctx.store.applied_nominal_static_parts(*class_form)
+        && let Some(class_object_type) = ctx.declaration_info(&owner).and_then(|info| info.class_object_type)
+        && expansion_fallback.is_none()
+        && let ResolvedDispatchResult::Found(resolved) = ctx.resolve_dispatch_target_with_specialization(
+            class_object_type,
+            receiver_form,
+            DispatchSide::Class,
+            &selector,
+            recv_typed.dispatch_lookup.clone(),
+        )
+        && resolved.callable.owner.try_declaration() == Some(&owner)
+    {
+        let target = specialize_class_side_target(
+            ctx,
+            CallableApplicationTarget::from_dispatch(resolved),
+            Some(*class_form),
+        );
+        return apply_resolved_callable(ctx, &target, &premise, &arguments, expected, call.range).into();
+    }
     if let TypeData::Union(members) = ctx.store.get(receiver_ty).clone() {
         if let Some(reason) = expansion_fallback {
             return analyze_unresolved_application(ctx, &premise, &arguments, UnresolvedApplicationReason::DynamicShape(reason)).into();
@@ -7503,6 +7532,13 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
     // against a type declaration with the same spelling.
     if let Some(arguments) = &call.type_arguments {
         ctx.explicit_method_type_arguments.insert(call.range, arguments.clone());
+    }
+    if ctx.in_ensures_contract
+        && call.name == "old"
+        && call.type_arguments.is_none()
+        && let [PackItem::Positional { expr: inner, .. }] = call.args.as_slice()
+    {
+        return analyze_expression(ctx, inner, expected);
     }
     if let Some(intrinsic) = crate::bottom_intrinsic::BottomIntrinsic::from_name(&call.name) {
         if !intrinsic.accepts_arity(call.args.len()) {

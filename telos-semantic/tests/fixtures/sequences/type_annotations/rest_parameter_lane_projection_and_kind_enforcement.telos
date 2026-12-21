@@ -1,0 +1,4 @@
+
+class C {
+    Self.f<*P>(*args: *P) -> Unit {}
+}

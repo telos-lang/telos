@@ -1,0 +1,7 @@
+
+class Probe {
+  Self.run() -> Unit {
+    let positional: (Int, Option<Int>) = (missing, Option::None)
+    let labeled: (first: Int, next: Option<Int>) = (first: missing, next: Option::None)
+  }
+}

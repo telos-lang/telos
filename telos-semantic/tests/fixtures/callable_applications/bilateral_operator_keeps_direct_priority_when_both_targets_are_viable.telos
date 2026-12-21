@@ -1,0 +1,15 @@
+
+class DirectResult {}
+class ReflectedResult {}
+
+class Operand {
+  init Self() {}
+  +(_ other: Operand) -> DirectResult { DirectResult() }
+  +(from other: Operand) -> ReflectedResult { ReflectedResult() }
+}
+
+class Probe {
+  run(left: Operand, right: Operand) -> DirectResult {
+    left + right
+  }
+}

@@ -1,0 +1,5 @@
+
+class Box<T> {}
+class Target {
+    _field: Box<_>
+}

@@ -1,0 +1,6 @@
+
+class Probe {
+  Self.run() -> Unit {
+    let invalid = { [1.0]: 2 }
+  }
+}

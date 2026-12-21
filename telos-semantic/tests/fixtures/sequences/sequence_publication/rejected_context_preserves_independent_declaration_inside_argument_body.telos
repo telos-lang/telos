@@ -1,0 +1,10 @@
+
+class Consumer {
+  Self.apply<T>(_ f: (Int) -> Vector<T, 1>, _ second: Vector<T, 1>) -> Int { 0 }
+  Self.run() -> Dynamic {
+    let result = Consumer.apply(|value| {
+      let independent = <Int, 1>[9]
+      <Int, 1>[1]
+    }, <String, 1>["bad"])
+  }
+}

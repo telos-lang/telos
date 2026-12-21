@@ -2109,6 +2109,7 @@ pub struct CheckingContext<'a> {
     pub(crate) constructor_super_prologue_allowed: bool,
     pub(crate) constructor_super_call_seen: bool,
     pub(crate) constructor_super_initializer: Option<crate::checker::analysis::ConstructorSuperCallResolution>,
+    pub(crate) in_ensures_contract: bool,
     pub data_table: Option<&'a crate::data_semantics::DataSemanticTable>,
     pub enum_table: Option<&'a crate::enum_semantics::EnumSemanticTable>,
     pub associated_table: Option<&'a crate::associated::AssociatedFamilyTable>,
@@ -2415,6 +2416,7 @@ impl<'a> CheckingContext<'a> {
             constructor_super_prologue_allowed: false,
             constructor_super_call_seen: false,
             constructor_super_initializer: None,
+            in_ensures_contract: false,
             data_table: None,
             enum_table: None,
             associated_table: None,
@@ -2577,6 +2579,7 @@ impl<'a> CheckingContext<'a> {
             constructor_super_prologue_allowed: false,
             constructor_super_call_seen: false,
             constructor_super_initializer: None,
+            in_ensures_contract: false,
             data_table: None,
             enum_table: None,
             associated_table: None,
@@ -2719,6 +2722,7 @@ impl<'a> CheckingContext<'a> {
             constructor_super_prologue_allowed: self.constructor_super_prologue_allowed,
             constructor_super_call_seen: self.constructor_super_call_seen,
             constructor_super_initializer: self.constructor_super_initializer.clone(),
+            in_ensures_contract: self.in_ensures_contract,
             data_table: self.data_table,
             enum_table: self.enum_table,
             associated_table: self.associated_table,
@@ -3956,6 +3960,16 @@ impl<'a> CheckingContext<'a> {
 
     pub(crate) fn call_status_is_recorded(&self) -> bool {
         self.call_dependency_frames.last().is_some_and(|frame| frame.status.is_some())
+    }
+
+    /// Returns `true` when the active call frame recorded a non-executable status
+    /// (unlike `DynamicBoundary` and `Blocked`, which still compile and need their call specialization).
+    pub(crate) fn call_status_blocks_specialization(&self) -> bool {
+        self.call_dependency_frames.last().is_some_and(|frame| {
+            frame.status.as_ref().is_some_and(|status| {
+                !matches!(status, AnalysisStatus::DynamicBoundary(_) | AnalysisStatus::Blocked(_))
+            })
+        })
     }
 
     pub(crate) fn current_call_explanations(&self) -> Vec<crate::identity::ExplanationId> {

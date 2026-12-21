@@ -712,32 +712,38 @@ pub(crate) fn resolve_trait_evidenced_candidates_with_reads(
         #[cfg(feature = "perf-observability")]
         telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TraitSurfacesExamined, 1);
         if let Some(target_family) = target_family.as_ref() {
-            for contribution in index.candidates_for(target_family, selector, side) {
-                if contribution.trait_declaration != trait_declaration {
-                    continue;
-                }
-                let Some(source) = conformance_index.get(&contribution.head_id) else {
-                    continue;
-                };
-                // An impl-generic trait reference such as `Tr<A>` in
-                // `impl<A> Tr<A> for D<A>` names the impl's own parameters.
-                // Instantiate them from the receiver so the proof goal is
-                // `D<Int> |= Tr<Int>` rather than an unsatisfiable `Tr<A>`.
-                let mut bindings = std::collections::HashMap::new();
-                let goal_trait_ref =
-                    if crate::impls::match_impl_domain_head(store, source.target_head, receiver, &source.impl_id, &mut bindings) && !bindings.is_empty() {
-                        let substitution = bindings
-                            .iter()
-                            .fold(crate::types::substitution::TypeSubstitution::new(), |mut substitution, (&parameter, &ty)| {
-                                substitution.bind(parameter, ty);
-                                substitution
-                            });
-                        crate::generic_evidence::substitute_trait_ref(&source.trait_ref, &substitution, store)
-                    } else {
-                        source.trait_ref.clone()
+            let mut families = vec![target_family.clone()];
+            if let TraitDispatchTargetFamily::ExactEnumCase(variant) = target_family {
+                families.push(TraitDispatchTargetFamily::Declaration(variant.owner.clone()));
+            }
+            for family in &families {
+                for contribution in index.candidates_for(family, selector, side) {
+                    if contribution.trait_declaration != trait_declaration {
+                        continue;
+                    }
+                    let Some(source) = conformance_index.get(&contribution.head_id) else {
+                        continue;
                     };
-                for requirement in &requirements {
-                    candidate_goals.insert((goal_trait_ref.clone(), requirement.clone()));
+                    // An impl-generic trait reference such as `Tr<A>` in
+                    // `impl<A> Tr<A> for D<A>` names the impl's own parameters.
+                    // Instantiate them from the receiver so the proof goal is
+                    // `D<Int> |= Tr<Int>` rather than an unsatisfiable `Tr<A>`.
+                    let mut bindings = std::collections::HashMap::new();
+                    let goal_trait_ref =
+                        if crate::impls::match_impl_domain_head(store, source.target_head, receiver, &source.impl_id, &mut bindings) && !bindings.is_empty() {
+                            let substitution = bindings
+                                .iter()
+                                .fold(crate::types::substitution::TypeSubstitution::new(), |mut substitution, (&parameter, &ty)| {
+                                    substitution.bind(parameter, ty);
+                                    substitution
+                                });
+                            crate::generic_evidence::substitute_trait_ref(&source.trait_ref, &substitution, store)
+                        } else {
+                            source.trait_ref.clone()
+                        };
+                    for requirement in &requirements {
+                        candidate_goals.insert((goal_trait_ref.clone(), requirement.clone()));
+                    }
                 }
             }
         }

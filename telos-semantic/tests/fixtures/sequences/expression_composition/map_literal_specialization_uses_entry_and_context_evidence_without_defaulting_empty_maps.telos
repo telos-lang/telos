@@ -1,0 +1,12 @@
+
+class Probe {
+  Self.run() -> Unit {
+    let explicit = Map<String, Int> { ["key"]: 1 }
+    let inferred = Map { [1]: "value" }
+    let symbol_key = Map { key: 1 }
+    let source = Map { key: 1 }
+    let expanded = Map { **source }
+    let contextual: Map<Int, String> = Map { [1]: "context" }
+    let empty = Map {}
+  }
+}

@@ -1,0 +1,5 @@
+
+class Probe {
+  work() -> Int { 1 }
+  read -> Int { work }
+}

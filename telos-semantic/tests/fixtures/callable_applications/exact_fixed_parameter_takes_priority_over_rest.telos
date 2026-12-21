@@ -1,0 +1,7 @@
+
+class Probe {
+  run(format: (String, ...Int) -> String) -> String {
+    format("hello")
+    format("hello", 1, 2)
+  }
+}

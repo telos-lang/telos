@@ -1,0 +1,7 @@
+
+class Probe {
+  Self.staticAt<I: Int>(_ t: (Int, String, ready: Bool)) -> Option<(Int, String, ready: Bool)::At<I>> {
+    let result = t.at(I)
+    return result
+  }
+}

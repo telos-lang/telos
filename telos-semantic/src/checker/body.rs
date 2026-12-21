@@ -517,6 +517,7 @@ fn analyze_callable_body_with_attribute_context(
             Some(crate::attribute_analysis::AttributeAnalysisContext::RequiresContract | crate::attribute_analysis::AttributeAnalysisContext::EnsuresContract)
         );
         if contract_attribute {
+            ctx.in_ensures_contract = attribute_context == Some(crate::attribute_analysis::AttributeAnalysisContext::EnsuresContract);
             ctx.push_scope();
             for parameter in &contract.parameters {
                 ctx.bind_canonical_callable_parameter(parameter, body_range);

@@ -1,0 +1,4 @@
+
+class Probe {
+  run(worker: (Int) -> String) -> String { worker(1) }
+}

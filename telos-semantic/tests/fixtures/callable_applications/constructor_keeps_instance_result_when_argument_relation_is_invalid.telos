@@ -1,0 +1,3 @@
+
+class CellNum { init Self(_ value: Int) {} }
+class Probe { run() -> CellNum { CellNum("wrong") } }

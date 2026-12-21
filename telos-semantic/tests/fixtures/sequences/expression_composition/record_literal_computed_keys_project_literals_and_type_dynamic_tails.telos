@@ -1,0 +1,8 @@
+
+class Probe {
+  Self.run(_ key: String, _ second: Symbol, _ value: Int, _ flag: Bool) -> Unit {
+    let literal = { ["name"]: "A", [42]: 1, [true]: false, [#token]: 2 }
+    let dynamic = { [key]: value }
+    let joined = { [key]: value, [second]: flag }
+  }
+}

@@ -1,0 +1,12 @@
+
+class Probe {
+  Self.run(_ key: Symbol, _ xs: (*: String), _ fields: (**: Bool)) -> Unit {
+    let before = (1, *xs, name: "s", [key]: true)
+    let after = (*xs, 1, [key]: true, name: "s")
+    let expanded = (**fields, name: "s")
+    let empty = (***(), name: "s")
+    let both = (1, name: "s")
+    let positional = (*both,)
+    let labeled = (**both,)
+  }
+}

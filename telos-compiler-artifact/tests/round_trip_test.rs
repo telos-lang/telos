@@ -2162,7 +2162,7 @@ fn type_form_identity_operations_require_v41_and_round_trip() {
 }
 
 #[test]
-fn stable_tuple_semantic_world_v56_preserves_scoped_open_shape_and_rejects_legacy() {
+fn tuple_semantic_world_v56_preserves_scoped_open_shape_and_rejects_legacy() {
     use telos_compiler_artifact::semantic::type_store::{ArtifactScopedTypeId, ScopedPackV1, ScopedRemainderV1, ScopedTypeV1};
     use telos_compiler_artifact::semantic::world::{SEMANTIC_WORLD_SCHEMA_CURRENT, SEMANTIC_WORLD_SCHEMA_V55};
 

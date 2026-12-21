@@ -86,6 +86,17 @@ impl ModuleMetadata {
 
     /// Validates and constructs `ModuleMetadata` from AST attributes for the given file kind.
     pub fn from_ast(ast_attrs: &[AstModuleMetadataAttribute], kind: ModuleKind) -> Result<Self, InterfaceError> {
+        Self::from_ast_with_testing_admission(ast_attrs, kind, false)
+    }
+
+    /// Validates and constructs `ModuleMetadata` from AST attributes, optionally
+    /// admitting recognized module-test header constructions (`@!test`, `@!phase.*`,
+    /// `@!mode.*`, etc.) when invoked from an authenticated testing/dev context.
+    pub fn from_ast_with_testing_admission(
+        ast_attrs: &[AstModuleMetadataAttribute],
+        kind: ModuleKind,
+        admit_testing_headers: bool,
+    ) -> Result<Self, InterfaceError> {
         let target = match kind {
             ModuleKind::Package => MetadataTarget::Package,
             ModuleKind::Module => MetadataTarget::Module,
@@ -93,10 +104,18 @@ impl ModuleMetadata {
 
         let mut attributes = Vec::new();
         for attr in ast_attrs {
-            // A source construction cannot be downgraded to inert metadata
-            // or serialized through LiteralV1. Until a validated policy
-            // consumer admits it, reject rather than compile with defaults.
             if attr.construction.is_some() {
+                if admit_testing_headers
+                    && kind == ModuleKind::Module
+                    && crate::testing_header::is_recognized_testing_attribute(&attr.name)
+                {
+                    // Validated and authenticated separately via `RecoveredModuleTestPolicyRequest`.
+                    // Do not downgrade constructed policies into inert `LiteralV1` metadata.
+                    continue;
+                }
+                // A source construction cannot be downgraded to inert metadata
+                // or serialized through LiteralV1. Until a validated policy
+                // consumer admits it, reject rather than compile with defaults.
                 return Err(InterfaceError::InvalidModuleMetadata {
                     name: attr.name.clone(),
                     reason: "header construction requires an admitted policy context".into(),

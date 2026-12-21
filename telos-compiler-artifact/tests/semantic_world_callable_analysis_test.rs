@@ -2547,8 +2547,10 @@ fn typed_native_arm_round_trips_in_v17_semantic_world() {
     let restored = SemanticWorldV4::decode(&encoded, &Default::default()).expect("typed native signature decodes");
     assert_eq!(restored.callable_signatures[0].native_id, current.callable_signatures[0].native_id);
 
-    let mut limits = telos_compiler_artifact::ValidationLimits::default();
-    limits.max_string_bytes = 12;
+    let limits = telos_compiler_artifact::ValidationLimits {
+        max_string_bytes: 12,
+        ..Default::default()
+    };
     current.validate(&limits).expect("the short arm fits the bound");
     current.callable_signatures[0].native_id.as_mut().unwrap().arm = "FloatArmTooLong".into();
     assert!(current.validate(&limits).is_err(), "oversized native arm must be rejected");

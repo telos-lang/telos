@@ -1,0 +1,5 @@
+
+class Probe {
+  Self.firstOf<***Es>(_ t: Tuple<***Es>) -> Option<Tuple<***Es>::At<0>> { t.at(0) }
+  Self.lastOf<***Es>(_ t: Tuple<***Es>) -> Option<Tuple<***Es>::At<-1>> { t.at(-1) }
+}

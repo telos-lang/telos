@@ -1,0 +1,5 @@
+
+class Box {
+  mut _value: Int = 0
+  run() -> Unit { self._value = "wrong" }
+}

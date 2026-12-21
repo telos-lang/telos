@@ -1,0 +1,5 @@
+
+class Box {
+  value -> Int { 1 }
+  run() -> Int { self.value }
+}

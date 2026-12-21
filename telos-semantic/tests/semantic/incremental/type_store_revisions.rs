@@ -1364,7 +1364,7 @@ fn generated_variant_getters_follow_incremental_payload_edits() {
 }
 
 #[test]
-fn stable_tuple_g5_getter_changes_named_resolution_only() {
+fn tuple_getter_changes_named_resolution_only() {
     use telos_semantic::checker::AssociatedResolutionKind;
     let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("tuple").unwrap()]));
     let source = r#"
@@ -1406,7 +1406,7 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_g5_cross_module_getter_invalidates_named_projection_only() {
+fn tuple_cross_module_getter_invalidates_named_projection_only() {
     use crate::semantic::incremental::support::multi_module_input;
     use telos_semantic::checker::AssociatedResolutionKind;
 
@@ -1460,7 +1460,7 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_g5_relabel_and_reorder_invalidation() {
+fn tuple_relabel_and_reorder_invalidation() {
     use telos_semantic::checker::AssociatedResolutionKind;
     use telos_semantic::types::store::TupleLane;
 
@@ -1511,7 +1511,7 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_g5_union_common_coordinate_invalidation() {
+fn tuple_union_common_coordinate_invalidation() {
     use telos_semantic::checker::AssociatedResolutionKind;
     use telos_semantic::types::store::TupleLane;
 

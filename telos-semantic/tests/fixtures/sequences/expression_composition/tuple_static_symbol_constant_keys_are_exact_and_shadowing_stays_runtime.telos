@@ -1,0 +1,14 @@
+
+const key: Symbol = #token
+const alias: Symbol = key
+
+class Probe {
+  Self.exact() -> Unit {
+    let direct = ([key]: 1,)
+    let throughAlias = ([alias]: 2,)
+  }
+
+  Self.shadow(_ key: Symbol) -> Unit {
+    let runtime = ([key]: 3,)
+  }
+}

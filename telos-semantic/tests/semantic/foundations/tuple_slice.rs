@@ -45,47 +45,9 @@ fn contains_type_member_projection(store: &TypeStore, ty: TypeId) -> bool {
 }
 
 #[test]
-fn stable_tuple_g4c_slice_narrowing_and_observations() {
+fn tuple_slice_narrowing_and_observations() {
     let fixture = Fixture::new(
-        r#"
-const End: Int = 2
-
-data Dead(_ impossible: Never)
-
-class Probe {
-  Self.whole(_ t: (Int, ready: Bool, name: String)) -> (Int, ready: Bool, name: String) { t[..] }
-  Self.wholeExplicit(_ t: (Int, ready: Bool, name: String)) -> (Int, ready: Bool, name: String) { t[0..3] }
-  Self.wholeNeg(_ t: (Int, ready: Bool, name: String)) -> (Int, ready: Bool, name: String) { t[..=-1] }
-  Self.emptyDesc(_ t: (Int, ready: Bool, name: String)) -> Unit { t[2..1] }
-  Self.emptyOob(_ t: (Int, ready: Bool, name: String)) -> Unit { t[5..10] }
-  Self.prefix(_ t: (Int, ready: Bool, name: String)) -> (Int, ready: Bool) { t[0..2] }
-  Self.prefixSigned(_ t: (Int, ready: Bool, name: String)) -> (Int, ready: Bool) { t[+0..+2] }
-  Self.suffixInc(_ t: (Int, ready: Bool, name: String)) -> (ready: Bool, name: String) { t[1..=2] }
-  Self.negMid(_ t: (Int, ready: Bool, name: String)) -> (ready: Bool,) { t[-2..-1] }
-  Self.negTail(_ t: (Int, ready: Bool, name: String)) -> (name: String,) { t[-1..] }
-  Self.negParen(_ t: (Int, ready: Bool, name: String)) -> (name: String,) { t[-(1)..] }
-  Self.bigWhole(_ t: (Int, ready: Bool, name: String)) -> (Int, ready: Bool, name: String) { t[0..999999999999999999999999999999] }
-  Self.bigEmpty(_ t: (Int, ready: Bool, name: String)) -> Unit { t[-999999999999999999999999999999..0] }
-  Self.constEnd(_ t: (Int, ready: Bool, name: String)) -> (Int, ready: Bool) { t[0..End] }
-  Self.staticParamEnd<N: Int>(_ t: (Int, ready: Bool, name: String)) -> (*: Int | Bool | String, **: Bool | String) { t[0..N] }
-  Self.floatExact(_ t: (Int, ready: Bool, name: String)) -> (*: Int | Bool | String, **: Bool | String) { t[0..2.0] }
-  Self.floatFrac(_ t: (Int, ready: Bool, name: String)) -> (*: Int | Bool | String, **: Bool | String) { t[0.5..1.5] }
-  Self.runtimeRange(_ t: (Int, ready: Bool, name: String), _ r: Range) -> (*: Int | Bool | String, **: Bool | String) { t[r] }
-  Self.openPrefix(_ t: (Int, *: String, ready: Bool)) -> (Int,) { t[0..1] }
-  Self.openEmpty(_ t: (Int, *: String, ready: Bool)) -> Unit { t[0..0] }
-  Self.openWhole(_ t: (Int, *: String, ready: Bool)) -> (Int, *: String, ready: Bool) { t[..] }
-  Self.closedEmptyTail(_ t: (Int, *: Dead)) -> (Int,) { t[..] }
-  Self.unionSlice(_ t: (Int, Bool) | (String, Float)) -> (*: Int | Bool) | (*: String | Float) { t[0..1] }
-  Self.genericHead<T, U>(_ t: (T, U)) -> (T,) { t[0..1] }
-  Self.uninhabitedEmpty(_ t: (Never,)) -> Never { t[0..0] }
-  Self.uninhabitedWhole(_ t: (Never,)) -> Never { t[..] }
-  Self.uninhabitedRuntime(_ t: (Never,), _ r: Range) -> Never { t[r] }
-  Self.mutableLocal() -> (Int, ready: Bool) {
-    let mut t = (7, ready: true, name: "telos")
-    t[0..2]
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/tuple_slice/tuple_slice_narrowing_and_observations.telos"),
     );
     assert!(
         !fixture.analysis.snapshot.has_errors(),
@@ -198,7 +160,7 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_g4c_const_endpoint_incremental_invalidation() {
+fn tuple_const_endpoint_incremental_invalidation() {
     let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("slice_const_inc").unwrap()]));
     let rev1 = r#"
 const End: Int = 2
@@ -229,20 +191,9 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_g4c_open_tail_generic_calculus_and_projection() {
+fn tuple_open_tail_generic_calculus_and_projection() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.elem<K>(_ x: (*: K)::Element) -> K { x }
-  Self.openId<K>(_ t: (*: (*: K)::Element)) -> (*: K) { t }
-  Self.first<K>(_ t: (Int, *: K)) -> Option<Int> { t.at(0) }
-  Self.head<K>(_ t: (Int, *: K)) -> (Int,) { t[0..1] }
-  Self.tail<K>(_ t: (Int, *: K)) -> (*: K) { t[1..] }
-  Self.genericAt<T>(_ t: (T, Int)) -> Option<T> { t.at(0) }
-  Self.neverAt(_ t: (Never, Int)) -> Option<Never> { t.at(0) }
-  Self.symbolicAt1<K>(_ t: (Int, *: K)) -> Option<(Int, *: K)::At<1>> { t.at(1) }
-}
-"#,
+        include_str!("../../fixtures/sequences/tuple_slice/tuple_open_tail_generic_calculus_and_projection.telos"),
     );
     assert!(
         !fixture.analysis.snapshot.has_errors(),
@@ -266,21 +217,9 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_g6_static_tuple_slicing_and_indexing() {
+fn tuple_static_tuple_slicing_and_indexing() {
     let fixture = Fixture::new(
-        r#"
-const BASE: (Int, Int, ready: Bool, name: String) = (10, 20, ready: true, name: "telos")
-const SLICE: (Int, ready: Bool) = BASE[1..3]
-const WHOLE: (Int, Int, ready: Bool, name: String) = BASE[0..]
-const EMPTY: Unit = BASE[2..1]
-const POS0: Int = BASE[0]
-const NEG1: String = BASE[-1]
-const READY: Bool = BASE[#ready]
-const AT1: Option<Int> = BASE.at(1)
-const AT_MISS: Option<Never> = BASE.at(99)
-const GET_READY: Option<Bool> = BASE.get(#ready)
-const GET_MISS: Option<Never> = BASE.get(#missing)
-"#,
+        include_str!("../../fixtures/sequences/tuple_slice/tuple_static_tuple_slicing_and_indexing.telos"),
     );
     assert!(
         !fixture.analysis.snapshot.has_errors(),

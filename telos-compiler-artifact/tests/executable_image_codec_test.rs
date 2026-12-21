@@ -2224,7 +2224,7 @@ fn runtime_intrinsic_wrapper_certificates_require_v38_and_round_trip() {
 }
 
 #[test]
-fn stable_tuple_schema_39_preserves_open_recipes_and_rejects_malformed_shapes() {
+fn tuple_schema_39_preserves_open_recipes_and_rejects_malformed_shapes() {
     use telos_compiler_artifact::executable::semantic::{
         PortableTupleRemainderV1 as R, PortableTupleTypeElementV1, PortableTypeRecipeId, PortableTypeRecipeV1 as T,
     };
@@ -2293,7 +2293,7 @@ fn stable_tuple_schema_39_preserves_open_recipes_and_rejects_malformed_shapes() 
 }
 
 #[test]
-fn stable_tuple_attributes_schema_2_admits_only_checked_open_recipes() {
+fn tuple_attributes_schema_2_admits_only_checked_open_recipes() {
     use telos_compiler_artifact::attribute::{
         ATTRIBUTE_SECTION_SCHEMA_V1, ATTRIBUTE_SECTION_SCHEMA_V2, AttributeArtifactSectionV1, AttributeSectionLimitsV1, PortableExecutableAttributeSectionV1,
     };
@@ -2369,7 +2369,7 @@ fn stable_tuple_attributes_schema_2_admits_only_checked_open_recipes() {
 }
 
 #[test]
-fn stable_tuple_v43_downgrade_and_illegal_symbol_or_range_descriptors_fail_decode() {
+fn tuple_v43_downgrade_and_illegal_symbol_or_range_descriptors_fail_decode() {
     use telos_compiler_artifact::executable::prototype::{PortableRangeKeyV1, PortableTupleAtSiteV1, PortableTupleOperationV1};
     use telos_compiler_artifact::executable::semantic::{PortableRuntimeTypeRecipeV1, PortableTypeRecipeId, PortableTypeRecipeV1 as T};
 

@@ -1,0 +1,10 @@
+
+from universe.tuple import Tuple, CompleteTypePack
+trait Left { ready -> Bool { true } }
+trait Right { ready -> Bool { false } }
+impl<***Es> Left for Tuple<***Es> {}
+impl<***Es> Right for Tuple<***Es> {}
+class Probe {
+    Self.named(_ t: (Int, ready: Bool)) -> Bool { t.ready }
+    Self.ordinal(_ t: (Int, ready: Bool)) -> Bool { t.1 }
+}

@@ -439,6 +439,7 @@ pub struct WorkspaceManifest {
 
 /// Top-level `Archon.toml` document: either a package manifest or a virtual workspace manifest.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[allow(clippy::large_enum_variant)]
 pub enum ArchonDocument {
     /// A package manifest (`[package]`).
     Package(Manifest),

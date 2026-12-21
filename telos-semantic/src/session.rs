@@ -8230,9 +8230,75 @@ impl SemanticWorkspaceSession {
                     .expect("a valid generated factory selector remains valid with an initializer name");
                 let initializer = CallableId::new(owner.clone(), initializer_selector, DispatchSide::Instance);
                 let (factory_signature, initializer_signature, parameter_bindings) =
-                    generated_constructor_signatures(&owner, factory.clone(), initializer.clone(), parameter_fields, Arc::make_mut(&mut self.store));
+                    generated_constructor_signatures(&owner, factory.clone(), initializer.clone(), parameter_fields.clone(), Arc::make_mut(&mut self.store));
                 callable_signatures.insert(factory_signature);
                 callable_signatures.insert(initializer_signature);
+                if has_data_attribute {
+                    let unknown_type = || crate::declaration_type::DeclaredTypeFact::unknown(crate::types::evidence::UnknownReason::NoTypeEvidence);
+                    let mut insert_synthetic_data_method = |selector: Selector, param_specs: Vec<(String, Option<String>)>| {
+                        let callable = CallableId::new(owner.clone(), selector.clone(), DispatchSide::Instance);
+                        if callable_signatures.get(&callable).is_none() {
+                            let parameters = param_specs
+                                .into_iter()
+                                .enumerate()
+                                .map(|(index, (local_name, label))| {
+                                    let parameter = crate::identity::CallableParameterId::new(callable.clone(), index as u32);
+                                    let mut param = CallableParameterSemantic::new(parameter, local_name, unknown_type());
+                                    if let Some(label) = label {
+                                        param = param.with_label(label);
+                                    }
+                                    param
+                                })
+                                .collect::<Vec<_>>()
+                                .into_boxed_slice();
+                            callable_signatures.insert(CallableSemanticSignature {
+                                static_call_contract: crate::signature::StaticCallContract::RuntimeOrdinary,
+                                callable,
+                                owner: owner.clone(),
+                                side: DispatchSide::Instance,
+                                selector,
+                                generics: None,
+                                parameters,
+                                declared_return: unknown_type(),
+                                return_validation: ReturnContractValidation::NotApplicable,
+                                inferred_return: None,
+                                source: None,
+                                implementation: telos_common::modifier::ImplementationKind::Telos,
+                                native_id: None,
+                                effects: telos_native_meta::EffectSpec::Unknown,
+                                raises: telos_native_meta::RaisesSpec::Unknown,
+                                flow: telos_native_meta::ReturnFlowSpec::Value,
+                                lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
+                                is_final: false,
+                                is_intrinsic: false,
+                            });
+                        }
+                    };
+                    for field in &instance_fields {
+                        let getter_name = strip_constructor_field_prefix(&field.name);
+                        if let Ok(getter_selector) = Selector::getter(getter_name) {
+                            insert_synthetic_data_method(getter_selector, Vec::new());
+                        }
+                    }
+                    if let Ok(eq_selector) = Selector::method("==", vec![SelectorSlot::Positional]) {
+                        insert_synthetic_data_method(eq_selector, vec![("other".to_string(), None)]);
+                    }
+                    if let Ok(hash_selector) = Selector::getter("hash") {
+                        insert_synthetic_data_method(hash_selector, Vec::new());
+                    }
+                    if let Ok(to_string_selector) = Selector::getter("toString") {
+                        insert_synthetic_data_method(to_string_selector, Vec::new());
+                    }
+                    if !parameter_fields.is_empty()
+                        && let Ok(with_selector) = Selector::method("with", factory.selector.slots.to_vec())
+                    {
+                        let with_params = parameter_fields
+                            .iter()
+                            .map(|(local_name, label, _, _)| (local_name.clone(), Some(label.clone())))
+                            .collect();
+                        insert_synthetic_data_method(with_selector, with_params);
+                    }
+                }
                 constructor_initializations.insert(ConstructorInitializationProduct {
                     factory,
                     initializer,

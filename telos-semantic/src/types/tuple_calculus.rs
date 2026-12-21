@@ -846,13 +846,13 @@ mod tests {
         })
     }
     #[test]
-    fn stable_tuple_calculus_oracle_lookup_and_union() {
+    fn tuple_calculus_oracle_lookup_and_union() {
         let mut store = TypeStore::new();
         let mut count = 0;
         for (source, symbol) in [
-            (include_str!("../../tests/fixtures/stable_tuple_g3/integer-lookup.json"), false),
-            (include_str!("../../tests/fixtures/stable_tuple_g3/symbol-lookup.json"), true),
-            (include_str!("../../tests/fixtures/stable_tuple_g3/generic-substitution.json"), false),
+            (include_str!("../../tests/fixtures/tuples/operations/integer-lookup.json"), false),
+            (include_str!("../../tests/fixtures/tuples/operations/symbol-lookup.json"), true),
+            (include_str!("../../tests/fixtures/tuples/operations/generic-substitution.json"), false),
         ] {
             for c in cases(source) {
                 let receiver = if let Some(a) = c["alternatives"].as_array() {
@@ -891,10 +891,10 @@ mod tests {
         assert_eq!(count, 47);
     }
     #[test]
-    fn stable_tuple_calculus_oracle_slice() {
+    fn tuple_calculus_oracle_slice() {
         let mut store = TypeStore::new();
         let mut count = 0;
-        for c in cases(include_str!("../../tests/fixtures/stable_tuple_g3/slicing.json")) {
+        for c in cases(include_str!("../../tests/fixtures/tuples/operations/slicing.json")) {
             let receiver = shape(&mut store, &c["shape"]);
             let expected = shape(&mut store, &c["expected"]);
             let range = c["range"].as_array().map(|r| IntegralRange {
@@ -920,10 +920,10 @@ mod tests {
         assert_eq!(count, 29);
     }
     #[test]
-    fn stable_tuple_calculus_generated_symbol_and_range_corpus() {
+    fn tuple_calculus_generated_symbol_and_range_corpus() {
         let mut store = TypeStore::new();
         let mut count = 0;
-        for c in cases(include_str!("../../tests/fixtures/stable_tuple_g3/generated-symbols.json")) {
+        for c in cases(include_str!("../../tests/fixtures/tuples/operations/generated-symbols.json")) {
             let receiver = shape(&mut store, &c["shape"]);
             let expected = expected_lookup(&mut store, &c);
             let mut budget = QueryBudget::default();
@@ -943,7 +943,7 @@ mod tests {
         }
         assert_eq!(count, 180);
         count = 0;
-        for c in cases(include_str!("../../tests/fixtures/stable_tuple_g3/generated-slices.json")) {
+        for c in cases(include_str!("../../tests/fixtures/tuples/operations/generated-slices.json")) {
             let receiver = shape(&mut store, &c["shape"]);
             let expected = shape(&mut store, &c["expected"]);
             let r = c["range"].as_array().unwrap();
@@ -971,7 +971,7 @@ mod tests {
     }
 
     #[test]
-    fn stable_tuple_calculus_exhaustive_small_integer_shapes() {
+    fn tuple_calculus_exhaustive_small_integer_shapes() {
         // Independent concrete sequence enumeration; repeated lengths above
         // the queried distance cannot introduce a new origin.
         let mut store = TypeStore::new();
@@ -1068,7 +1068,7 @@ mod tests {
         assert_eq!(count, 1152);
     }
     #[test]
-    fn stable_tuple_calculus_terminal_outcomes() {
+    fn tuple_calculus_terminal_outcomes() {
         let mut store = TypeStore::new();
         let any = store.any();
         let receiver = store.open_tuple(Box::new([]), Tail::Unconstrained, Tail::Typed(any));

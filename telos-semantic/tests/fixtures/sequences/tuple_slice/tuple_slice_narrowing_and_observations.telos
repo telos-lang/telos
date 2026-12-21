@@ -1,0 +1,38 @@
+
+const End: Int = 2
+
+data Dead(_ impossible: Never)
+
+class Probe {
+  Self.whole(_ t: (Int, ready: Bool, name: String)) -> (Int, ready: Bool, name: String) { t[..] }
+  Self.wholeExplicit(_ t: (Int, ready: Bool, name: String)) -> (Int, ready: Bool, name: String) { t[0..3] }
+  Self.wholeNeg(_ t: (Int, ready: Bool, name: String)) -> (Int, ready: Bool, name: String) { t[..=-1] }
+  Self.emptyDesc(_ t: (Int, ready: Bool, name: String)) -> Unit { t[2..1] }
+  Self.emptyOob(_ t: (Int, ready: Bool, name: String)) -> Unit { t[5..10] }
+  Self.prefix(_ t: (Int, ready: Bool, name: String)) -> (Int, ready: Bool) { t[0..2] }
+  Self.prefixSigned(_ t: (Int, ready: Bool, name: String)) -> (Int, ready: Bool) { t[+0..+2] }
+  Self.suffixInc(_ t: (Int, ready: Bool, name: String)) -> (ready: Bool, name: String) { t[1..=2] }
+  Self.negMid(_ t: (Int, ready: Bool, name: String)) -> (ready: Bool,) { t[-2..-1] }
+  Self.negTail(_ t: (Int, ready: Bool, name: String)) -> (name: String,) { t[-1..] }
+  Self.negParen(_ t: (Int, ready: Bool, name: String)) -> (name: String,) { t[-(1)..] }
+  Self.bigWhole(_ t: (Int, ready: Bool, name: String)) -> (Int, ready: Bool, name: String) { t[0..999999999999999999999999999999] }
+  Self.bigEmpty(_ t: (Int, ready: Bool, name: String)) -> Unit { t[-999999999999999999999999999999..0] }
+  Self.constEnd(_ t: (Int, ready: Bool, name: String)) -> (Int, ready: Bool) { t[0..End] }
+  Self.staticParamEnd<N: Int>(_ t: (Int, ready: Bool, name: String)) -> (*: Int | Bool | String, **: Bool | String) { t[0..N] }
+  Self.floatExact(_ t: (Int, ready: Bool, name: String)) -> (*: Int | Bool | String, **: Bool | String) { t[0..2.0] }
+  Self.floatFrac(_ t: (Int, ready: Bool, name: String)) -> (*: Int | Bool | String, **: Bool | String) { t[0.5..1.5] }
+  Self.runtimeRange(_ t: (Int, ready: Bool, name: String), _ r: Range) -> (*: Int | Bool | String, **: Bool | String) { t[r] }
+  Self.openPrefix(_ t: (Int, *: String, ready: Bool)) -> (Int,) { t[0..1] }
+  Self.openEmpty(_ t: (Int, *: String, ready: Bool)) -> Unit { t[0..0] }
+  Self.openWhole(_ t: (Int, *: String, ready: Bool)) -> (Int, *: String, ready: Bool) { t[..] }
+  Self.closedEmptyTail(_ t: (Int, *: Dead)) -> (Int,) { t[..] }
+  Self.unionSlice(_ t: (Int, Bool) | (String, Float)) -> (*: Int | Bool) | (*: String | Float) { t[0..1] }
+  Self.genericHead<T, U>(_ t: (T, U)) -> (T,) { t[0..1] }
+  Self.uninhabitedEmpty(_ t: (Never,)) -> Never { t[0..0] }
+  Self.uninhabitedWhole(_ t: (Never,)) -> Never { t[..] }
+  Self.uninhabitedRuntime(_ t: (Never,), _ r: Range) -> Never { t[r] }
+  Self.mutableLocal() -> (Int, ready: Bool) {
+    let mut t = (7, ready: true, name: "telos")
+    t[0..2]
+  }
+}

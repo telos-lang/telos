@@ -779,6 +779,10 @@ impl ModuleLinker {
         }
     }
 
+    pub fn interfaces(&self) -> &BTreeMap<ModuleId, UnlinkedModuleInterface> {
+        &self.interfaces
+    }
+
     /// Resolves remote exports against completed immutable module products.
     /// External modules never become local linking or initialization work.
     pub fn with_external_modules(mut self, external: Arc<dyn crate::external_authority::ExternalModuleAuthority>) -> Self {
@@ -1707,13 +1711,16 @@ impl ModuleLinker {
     }
 }
 
+type ImportSourceKey = (ModuleId, Box<str>, Selector);
+type ImportSourceInfo = (SourceRange, ReferenceKind, ModuleId);
+
 struct LinkContext<'a> {
     linker: &'a ModuleLinker,
     resolved: &'a BTreeMap<(ModuleId, String), ModuleId>,
     allow_unresolved_imports: bool,
     tolerant: bool,
-    import_routes: BTreeMap<(ModuleId, Box<str>, Selector), LinkedModuleRouteTarget>,
-    import_sources: BTreeMap<(ModuleId, Box<str>, Selector), (SourceRange, ReferenceKind, ModuleId)>,
+    import_routes: BTreeMap<ImportSourceKey, LinkedModuleRouteTarget>,
+    import_sources: BTreeMap<ImportSourceKey, ImportSourceInfo>,
     linked_routes: BTreeMap<(ModuleId, Selector), LinkedModuleRoute>,
     resolving_routes: BTreeSet<(ModuleId, Selector)>,
     expanding_providers: BTreeSet<ModuleId>,

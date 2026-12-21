@@ -1,0 +1,9 @@
+
+class Probe {
+  Self.merge<R: RecordFields, S: RecordFields>(
+      _ left: { left: Int, **R },
+      _ right: { right: Int, **S }
+  ) -> Dynamic {
+    let result = { **left, **right }
+  }
+}

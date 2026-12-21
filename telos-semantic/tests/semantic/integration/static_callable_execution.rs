@@ -1615,7 +1615,7 @@ const alias = getter
 }
 
 #[test]
-fn stable_tuple_shared_symbol_authority_reduces_exact_record_keys() {
+fn tuple_shared_symbol_authority_reduces_exact_record_keys() {
     let fixture = Fixture::new(
         r#"
 const exact = {[#move(_)]: 1, [#move(_,to)]: 2, [#[_]]: 3}

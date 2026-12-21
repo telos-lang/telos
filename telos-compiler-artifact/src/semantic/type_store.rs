@@ -2083,7 +2083,7 @@ mod tests {
     }
 
     #[test]
-    fn stable_tuple_scoped_wire_requires_proper_payload_in_each_context() {
+    fn tuple_scoped_wire_requires_proper_payload_in_each_context() {
         let mut graph = TypeGraphV1 {
             kinds: vec![
                 KindV1::Type,

@@ -1,0 +1,6 @@
+
+class Box {
+  _value: Int = 0
+  value=(_ next: Int) { _value = next }
+  run() -> Unit { self.value = "wrong" }
+}

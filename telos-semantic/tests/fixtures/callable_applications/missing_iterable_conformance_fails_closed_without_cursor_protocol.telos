@@ -1,0 +1,11 @@
+
+class Stream {
+  iter -> String { "item" }
+}
+class Probe {
+  run(stream: Stream) -> Unit {
+    for item in stream {
+      const copy: String = item
+    }
+  }
+}

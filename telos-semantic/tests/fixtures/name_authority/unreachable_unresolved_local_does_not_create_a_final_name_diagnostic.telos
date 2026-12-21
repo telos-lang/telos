@@ -1,0 +1,4 @@
+
+class Probe {
+  Self.run() -> Int { if false { missing } else { 1 } }
+}

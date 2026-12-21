@@ -1,0 +1,2 @@
+
+class Probe { run() -> Dynamic { self.noSuchMethod(missing) } }

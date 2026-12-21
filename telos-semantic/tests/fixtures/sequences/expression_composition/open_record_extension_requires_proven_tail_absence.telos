@@ -1,0 +1,6 @@
+
+class Probe {
+  Self.extend<**R>(_ value: { known: Int, **R }) -> Unit where R: RecordFields {
+    let result = { **value, extra: true }
+  }
+}

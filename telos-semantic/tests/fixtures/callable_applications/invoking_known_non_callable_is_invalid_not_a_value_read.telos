@@ -1,0 +1,2 @@
+
+class Probe { run() -> Dynamic { let value = 1; value() } }

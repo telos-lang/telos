@@ -285,6 +285,7 @@ pub(crate) struct OperationalValidationContext<'a> {
     pub(super) callable: Option<(super::world::CallableAnalysisValidationView<'a>, &'a [super::world::StaticCallableCallSiteV1])>,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn validate_op(
     op: &OperationalOpV1,
     param_count: u32,

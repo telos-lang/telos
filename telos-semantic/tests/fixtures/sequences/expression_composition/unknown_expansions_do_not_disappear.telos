@@ -1,0 +1,9 @@
+
+class Probe {
+  Self.run() -> Unit {
+    let list: List<Int> = [*missing, 1]
+    let tuple = (*missing, 1)
+    let map = Map { **missing, key: 1 }
+    let record = {**missing, key: 1}
+  }
+}

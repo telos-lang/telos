@@ -2996,7 +2996,12 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
     }
 
     // 2A. Nominal conformance index lookup (exact / conditional)
-    if let TypeTerm::Canonical(target_type) = key.subject {
+    if let TypeTerm::Canonical(mut target_type) = key.subject {
+        if let Some(store) = context.store.as_deref() {
+            while let crate::types::store::TypeData::ExactCase { enum_type, .. } = store.get(target_type) {
+                target_type = *enum_type;
+            }
+        }
         if let (Some(index), Some(plans), Some(surfaces), Some(decls), Some(hier)) = (
             context.conformance_index,
             context.witness_plans,

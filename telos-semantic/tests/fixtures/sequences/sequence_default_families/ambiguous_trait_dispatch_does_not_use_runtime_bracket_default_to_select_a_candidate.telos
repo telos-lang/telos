@@ -1,0 +1,13 @@
+
+trait ListChoice {
+    choose(_ values: List<Int>) -> Int { 1 }
+}
+trait VectorChoice {
+    choose(_ values: Vector<Int, 1>) -> Int { 2 }
+}
+class User {}
+impl ListChoice for User {}
+impl VectorChoice for User {}
+class Caller {
+    read(_ user: User) -> Int { user.choose([1]) }
+}

@@ -1,0 +1,10 @@
+
+fn complete<***Es>(***values: ***Es) -> Tuple<***Es> { values }
+class Probe {
+    Self.replay<***Es>(_ value: Tuple<***Es>) -> Tuple<***Es> {
+        return complete(***value)
+    }
+    Self.mixed(_ p: (Int, String, Bool), _ l: (name: Symbol, ready: Bool)) -> (Int, String, name: Symbol, ready: Bool) {
+        return complete(*p.positionals[0..2], **l)
+    }
+}

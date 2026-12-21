@@ -658,7 +658,19 @@ impl InterfaceBuilder {
     /// Builds an `UnlinkedModuleInterface` from a parsed `Program`.
     #[allow(deprecated)]
     pub fn build(id: ModuleId, kind: ModuleKind, program: &Program) -> Result<UnlinkedModuleInterface, InterfaceError> {
-        let metadata = ModuleMetadata::from_ast(&program.preamble.metadata, kind)?;
+        Self::build_with_testing_admission(id, kind, program, false)
+    }
+
+    /// Builds an `UnlinkedModuleInterface` from a parsed `Program`, optionally
+    /// admitting recognized module-test header constructions for test/dev runners.
+    #[allow(deprecated)]
+    pub fn build_with_testing_admission(
+        id: ModuleId,
+        kind: ModuleKind,
+        program: &Program,
+        admit_testing_headers: bool,
+    ) -> Result<UnlinkedModuleInterface, InterfaceError> {
+        let metadata = ModuleMetadata::from_ast_with_testing_admission(&program.preamble.metadata, kind, admit_testing_headers)?;
         let source_contributions = module_source_contributions(program);
         if let Some(collision) = source_contributions.collisions.first() {
             return Err(InterfaceError::DuplicateBehaviorSelector {

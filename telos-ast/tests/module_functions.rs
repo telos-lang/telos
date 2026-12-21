@@ -1,4 +1,5 @@
-use std::hash::{DefaultHasher, Hasher};
+use std::hash::Hasher;
+use telos_type_meta::stable_hash::StableHasher;
 
 use telos_ast::{
     StructuralHash,
@@ -16,7 +17,7 @@ fn parse_function(source: &str) -> FunctionDef {
 }
 
 fn structural_hash(value: &impl StructuralHash) -> u64 {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = StableHasher::new();
     value.hash_structure(&mut hasher);
     hasher.finish()
 }

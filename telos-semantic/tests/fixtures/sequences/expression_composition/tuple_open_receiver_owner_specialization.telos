@@ -1,0 +1,7 @@
+
+class Probe {
+  Self.run(_ t: (Int, *: String, ready: Bool, **: Symbol), _ index: Int) -> Unit {
+    let exact = t.at(0)
+    let broad = t.at(index)
+  }
+}

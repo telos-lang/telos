@@ -2183,7 +2183,7 @@ fn test_static_constant_lkg_survives_semantic_failure() {
 }
 
 #[test]
-fn stable_tuple_g4_at_static_key_demand_replays_only_selected_body() {
+fn tuple_at_static_key_demand_replays_only_selected_body() {
     use telos_semantic::db::QueryKey;
     use telos_semantic::identity::CallableId;
 

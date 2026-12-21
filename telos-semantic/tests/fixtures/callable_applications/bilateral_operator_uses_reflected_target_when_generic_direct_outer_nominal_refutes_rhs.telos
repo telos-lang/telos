@@ -1,0 +1,20 @@
+
+class DirectResult {}
+class ReflectedResult {}
+data Box<T>(_ value: T)
+
+class Left {
+  init Self() {}
+  +<T>(_ other: Box<T>) -> DirectResult { DirectResult() }
+}
+
+class Right {
+  init Self() {}
+  +(from other: Left) -> ReflectedResult { ReflectedResult() }
+}
+
+class Probe {
+  run(left: Left, right: Right) -> ReflectedResult {
+    left + right
+  }
+}

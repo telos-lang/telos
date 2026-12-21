@@ -1,0 +1,7 @@
+
+class Probe {
+  Self.run() -> Unit {
+    let pair = (1, missing)
+    let record = {field: missing}
+  }
+}

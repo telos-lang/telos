@@ -1,4 +1,5 @@
 //! `telos-modules` — logical module system, project manifests, source identity, and path visibility for Telos.
+#![allow(clippy::result_large_err)]
 
 pub mod artifact;
 pub mod authority;

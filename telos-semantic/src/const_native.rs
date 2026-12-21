@@ -496,7 +496,7 @@ mod tuple_projection_tests {
     use super::*;
 
     #[test]
-    fn stable_tuple_const_native_projects_visible_lanes() {
+    fn tuple_const_native_projects_visible_lanes() {
         use ConstNativeOperation as Op;
         let mut values = StaticValueStore::new();
         let a = values.intern_int(1);

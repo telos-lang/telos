@@ -1,0 +1,7 @@
+
+class Probe {
+  Self.run() -> Unit {
+    let source = { known: 1 }
+    let result = { **source, known: 2 }
+  }
+}

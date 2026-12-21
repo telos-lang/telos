@@ -1,0 +1,2 @@
+
+class Probe { run(values: Map<String, Int>) -> Int { values[1] } }

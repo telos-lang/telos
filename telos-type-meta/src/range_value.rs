@@ -329,7 +329,7 @@ mod tests {
         let positive_zero = make(StaticRangeBound::FloatBits(0.0f64.to_bits()));
         let negative_zero = make(StaticRangeBound::FloatBits((-0.0f64).to_bits()));
         let hash = |range: &StaticRange| {
-            let mut h = std::collections::hash_map::DefaultHasher::new();
+            let mut h = crate::stable_hash::StableHasher::new();
             range.hash_semantic(&mut h);
             h.finish()
         };

@@ -142,6 +142,7 @@ impl TestTargetIdentityV2 {
 pub struct ArtifactIdentity(pub [u8; 32]);
 
 impl ArtifactIdentity {
+    #[allow(clippy::too_many_arguments)]
     pub fn derive_compiler(
         package_digest: &[u8; 32],
         target: &TestTargetIdentityV2,

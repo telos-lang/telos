@@ -1,0 +1,8 @@
+
+class Table {
+  [_ key: Int]=(_ value: String) -> String {
+    value
+  }
+
+  run() -> Unit { self[1] = "value" }
+}

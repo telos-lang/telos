@@ -1,0 +1,5 @@
+
+class Sized<T: Type, N: Int> {}
+class Container<N: Int> {
+    test(_ source: Sized<Int, N>) -> Sized<Int, N> { source }
+}

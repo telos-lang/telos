@@ -17,17 +17,7 @@ fn canonical_call_diagnostic_codes_are_stable() {
 #[test]
 fn fixed_method_return_survives_argument_mismatch() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  accept(_ value: Int) -> Int {
-    1
-  }
-
-  run() -> Int {
-    self.accept("wrong")
-  }
-}
-"#,
+        include_str!("../../fixtures/callable_applications/fixed_method_return_survives_argument_mismatch.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let call = fixture.expression(run, r#"self.accept("wrong")"#);
@@ -40,12 +30,7 @@ class Probe {
 #[test]
 fn explicit_method_call_publishes_exact_callable_identity() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  value() -> Int { 1 }
-  run() -> Int { self.value() }
-}
-"#,
+        include_str!("../../fixtures/callable_applications/explicit_method_call_publishes_exact_callable_identity.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let call = fixture.expression(run, "self.value()");
@@ -55,12 +40,7 @@ class Probe {
 #[test]
 fn getter_call_publishes_exact_callable_identity() {
     let fixture = Fixture::new(
-        r#"
-class Box {
-  value -> Int { 1 }
-  run() -> Int { self.value }
-}
-"#,
+        include_str!("../../fixtures/callable_applications/getter_call_publishes_exact_callable_identity.telos"),
     );
     let run = fixture.callable("Box", "run", DispatchSide::Instance);
     let getter = fixture.expression(run, "self.value");
@@ -70,10 +50,7 @@ class Box {
 #[test]
 fn assumed_receiver_caps_fixed_method_result() {
     let fixture = Fixture::new(
-        r#"
-class Worker { value() -> Int { 1 } }
-class Probe { run(worker: Worker) -> Int { worker.value() } }
-"#,
+        include_str!("../../fixtures/callable_applications/assumed_receiver_caps_fixed_method_result.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let call = fixture.expression(run, "worker.value()");
@@ -84,9 +61,7 @@ class Probe { run(worker: Worker) -> Int { worker.value() } }
 #[test]
 fn dispatch_miss_still_analyzes_argument_expressions() {
     let fixture = Fixture::new(
-        r#"
-class Probe { run() -> Dynamic { self.noSuchMethod(missing) } }
-"#,
+        include_str!("../../fixtures/callable_applications/dispatch_miss_still_analyzes_argument_expressions.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let argument = fixture.expression(run, "missing");
@@ -97,10 +72,7 @@ class Probe { run() -> Dynamic { self.noSuchMethod(missing) } }
 #[test]
 fn spread_call_shape_is_dynamic_not_one_positional_slot() {
     let fixture = Fixture::new(
-        r#"
-class Receiver { target(_ value: Int) -> Int { value } }
-class Probe { run(receiver: Receiver, values: Dynamic) -> Dynamic { receiver.target(*values) } }
-"#,
+        include_str!("../../fixtures/callable_applications/spread_call_shape_is_dynamic_not_one_positional_slot.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let call = fixture.expression(run, "receiver.target(*values)");
@@ -111,9 +83,7 @@ class Probe { run(receiver: Receiver, values: Dynamic) -> Dynamic { receiver.tar
 #[test]
 fn invoking_known_non_callable_is_invalid_not_a_value_read() {
     let fixture = Fixture::new(
-        r#"
-class Probe { run() -> Dynamic { let value = 1; value() } }
-"#,
+        include_str!("../../fixtures/callable_applications/invoking_known_non_callable_is_invalid_not_a_value_read.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let call = fixture.expression(run, "value()");
@@ -125,12 +95,7 @@ class Probe { run() -> Dynamic { let value = 1; value() } }
 #[test]
 fn lexical_unknown_callee_does_not_fall_back_to_self_method() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  helper() -> Int { 1 }
-  run(value: Dynamic) -> Unit { let helper = value; helper() }
-}
-"#,
+        include_str!("../../fixtures/callable_applications/lexical_unknown_callee_does_not_fall_back_to_self_method.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     assert!(fixture.expression(run, "helper()").callable.is_none());
@@ -139,37 +104,20 @@ class Probe {
 #[test]
 fn binary_operator_checks_rhs_parameter_relation() {
     let fixture = Fixture::new(
-        r#"
-class Probe { run() -> Int { 1 + "wrong" } }
-"#,
+        include_str!("../../fixtures/callable_applications/binary_operator_checks_rhs_parameter_relation.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let expr = fixture.expression(run, r#"1 + "wrong""#);
-    assert_eq!(expr.knowledge.ty(), Some(fixture.ty("Int")));
+    assert!(expr.knowledge.ty().is_none(), "expected no result type, got {:?}", expr.knowledge.ty());
     assert!(matches!(expr.status, AnalysisStatus::Invalid(cause) if expr.causal_invalidity.contains(cause)));
-    assert_eq!(expr.callable.as_ref().map(|_| true), Some(true));
+    assert!(expr.callable.is_none(), "expected no winning callable, got {:?}", expr.callable);
     fixture.assert_diagnostic(DiagnosticCode::ArgumentMismatch, 1);
 }
 
 #[test]
 fn bilateral_operator_keeps_direct_priority_when_both_targets_are_viable() {
     let fixture = Fixture::new(
-        r#"
-class DirectResult {}
-class ReflectedResult {}
-
-class Operand {
-  init Self() {}
-  +(_ other: Operand) -> DirectResult { DirectResult() }
-  +(from other: Operand) -> ReflectedResult { ReflectedResult() }
-}
-
-class Probe {
-  run(left: Operand, right: Operand) -> DirectResult {
-    left + right
-  }
-}
-"#,
+        include_str!("../../fixtures/callable_applications/bilateral_operator_keeps_direct_priority_when_both_targets_are_viable.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let expression = fixture.expression(run, "left + right");
@@ -187,21 +135,7 @@ class Probe {
 #[test]
 fn bilateral_operator_uses_reflected_target_when_direct_contract_is_impossible() {
     let fixture = Fixture::new(
-        r#"
-class ReflectedResult {}
-
-class Operand {
-  init Self() {}
-  +(from other: Int) -> ReflectedResult { ReflectedResult() }
-}
-
-class Probe {
-  run() -> ReflectedResult {
-    let right = Operand()
-    1 + right
-  }
-}
-"#,
+        include_str!("../../fixtures/callable_applications/bilateral_operator_uses_reflected_target_when_direct_contract_is_impossible.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let expression = fixture.expression(run, "1 + right");
@@ -228,27 +162,7 @@ class Probe {
 #[test]
 fn bilateral_operator_uses_reflected_target_when_generic_direct_outer_nominal_refutes_rhs() {
     let fixture = Fixture::new(
-        r#"
-class DirectResult {}
-class ReflectedResult {}
-data Box<T>(_ value: T)
-
-class Left {
-  init Self() {}
-  +<T>(_ other: Box<T>) -> DirectResult { DirectResult() }
-}
-
-class Right {
-  init Self() {}
-  +(from other: Left) -> ReflectedResult { ReflectedResult() }
-}
-
-class Probe {
-  run(left: Left, right: Right) -> ReflectedResult {
-    left + right
-  }
-}
-"#,
+        include_str!("../../fixtures/callable_applications/bilateral_operator_uses_reflected_target_when_generic_direct_outer_nominal_refutes_rhs.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let expression = fixture.expression(run, "left + right");
@@ -268,26 +182,7 @@ class Probe {
 #[test]
 fn bilateral_operator_prefers_rhs_strict_subtype_reflected_override() {
     let fixture = Fixture::new(
-        r#"
-class DirectResult {}
-class ReflectedResult {}
-
-base class BaseOperand {
-  init Self() {}
-  +(_ other: BaseOperand) -> DirectResult { DirectResult() }
-}
-
-class SubOperand is BaseOperand {
-  init Self() { super() }
-  +(from other: BaseOperand) -> ReflectedResult { ReflectedResult() }
-}
-
-class Probe {
-  run(left: BaseOperand, right: SubOperand) -> ReflectedResult {
-    left + right
-  }
-}
-"#,
+        include_str!("../../fixtures/callable_applications/bilateral_operator_prefers_rhs_strict_subtype_reflected_override.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let expression = fixture.expression(run, "left + right");
@@ -305,19 +200,7 @@ class Probe {
 #[test]
 fn reflected_generic_operator_constrains_preanalyzed_lhs_against_parameter() {
     let fixture = Fixture::new(
-        r#"
-class Operand {
-  init Self() {}
-  +<T>(from other: T) -> T { other }
-}
-
-class Probe {
-  run() -> Int {
-    let right = Operand()
-    1 + right
-  }
-}
-"#,
+        include_str!("../../fixtures/callable_applications/reflected_generic_operator_constrains_preanalyzed_lhs_against_parameter.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let expression = fixture.expression(run, "1 + right");
@@ -330,9 +213,7 @@ class Probe {
 #[test]
 fn unary_operator_respects_receiver_authority() {
     let fixture = Fixture::new(
-        r#"
-class Probe { run(value: Int) -> Int { -value } }
-"#,
+        include_str!("../../fixtures/callable_applications/unary_operator_respects_receiver_authority.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     assert_eq!(fixture.expression(run, "-value").knowledge.status(), Some(EvidenceStatus::Assumed));
@@ -341,15 +222,7 @@ class Probe { run(value: Int) -> Int { -value } }
 #[test]
 fn direct_field_assignment_expression_is_unit() {
     let fixture = Fixture::new(
-        r#"
-class Box {
-  _value: Int = 0
-
-  run() -> Unit {
-    let result = (self._value = 1)
-  }
-}
-"#,
+        include_str!("../../fixtures/callable_applications/direct_field_assignment_expression_is_unit.telos"),
     );
     let run = fixture.callable("Box", "run", DispatchSide::Instance);
     assert_eq!(
@@ -361,12 +234,7 @@ class Box {
 #[test]
 fn direct_field_assignment_keeps_field_mismatch_status() {
     let fixture = Fixture::new(
-        r#"
-class Box {
-  mut _value: Int = 0
-  run() -> Unit { self._value = "wrong" }
-}
-"#,
+        include_str!("../../fixtures/callable_applications/direct_field_assignment_keeps_field_mismatch_status.telos"),
     );
     let run = fixture.callable("Box", "run", DispatchSide::Instance);
     let assignment = fixture.expression(run, r#"self._value = "wrong""#);
@@ -381,14 +249,7 @@ class Box {
 #[test]
 fn setter_assignment_expression_is_unit_and_keeps_callable() {
     let fixture = Fixture::new(
-        r#"
-class Box {
-  _value: Int = 0
-  value -> Dynamic { _value }
-  value=(_ next: Int) { _value = next }
-  run() -> Unit { let result = (self.value = 1) }
-}
-"#,
+        include_str!("../../fixtures/callable_applications/setter_assignment_expression_is_unit_and_keeps_callable.telos"),
     );
     let run = fixture.callable("Box", "run", DispatchSide::Instance);
     let assignment = fixture.expression(run, "self.value = 1");
@@ -400,13 +261,7 @@ class Box {
 #[test]
 fn setter_assignment_checks_value_and_keeps_unit() {
     let fixture = Fixture::new(
-        r#"
-class Box {
-  _value: Int = 0
-  value=(_ next: Int) { _value = next }
-  run() -> Unit { self.value = "wrong" }
-}
-"#,
+        include_str!("../../fixtures/callable_applications/setter_assignment_checks_value_and_keeps_unit.telos"),
     );
     let run = fixture.callable("Box", "run", DispatchSide::Instance);
     let assignment = fixture.expression(run, r#"self.value = "wrong""#);
@@ -418,9 +273,7 @@ class Box {
 #[test]
 fn list_subscript_checks_index_contract() {
     let fixture = Fixture::new(
-        r#"
-class Probe { run() -> Int { let values: List<Int> = [1]; values["wrong"] } }
-"#,
+        include_str!("../../fixtures/callable_applications/list_subscript_checks_index_contract.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let index = fixture.expression(run, r#"values["wrong"]"#);
@@ -432,9 +285,7 @@ class Probe { run() -> Int { let values: List<Int> = [1]; values["wrong"] } }
 #[test]
 fn map_subscript_checks_key_contract() {
     let fixture = Fixture::new(
-        r#"
-class Probe { run(values: Map<String, Int>) -> Int { values[1] } }
-"#,
+        include_str!("../../fixtures/callable_applications/map_subscript_checks_key_contract.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let index = fixture.expression(run, "values[1]");
@@ -446,9 +297,7 @@ class Probe { run(values: Map<String, Int>) -> Int { values[1] } }
 #[test]
 fn assumed_list_receiver_caps_structural_index_result() {
     let fixture = Fixture::new(
-        r#"
-class Probe { run(values: List<Int>) -> Int { values[0] } }
-"#,
+        include_str!("../../fixtures/callable_applications/assumed_list_receiver_caps_structural_index_result.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     assert_eq!(fixture.expression(run, "values[0]").knowledge.status(), Some(EvidenceStatus::Assumed));
@@ -457,9 +306,7 @@ class Probe { run(values: List<Int>) -> Int { values[0] } }
 #[test]
 fn list_subscript_set_checks_index_and_value_and_returns_unit() {
     let fixture = Fixture::new(
-        r#"
-class Probe { run() -> Unit { let values: List<Int> = [1]; values["wrong"] = "wrong" } }
-"#,
+        include_str!("../../fixtures/callable_applications/list_subscript_set_checks_index_and_value_and_returns_unit.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let assignment = fixture.expression(run, r#"values["wrong"] = "wrong""#);
@@ -471,15 +318,7 @@ class Probe { run() -> Unit { let values: List<Int> = [1]; values["wrong"] = "wr
 #[test]
 fn user_defined_subscript_set_keeps_exact_callable_identity() {
     let fixture = Fixture::new(
-        r#"
-class Table {
-  [_ key: Int]=(_ value: String) -> String {
-    value
-  }
-
-  run() -> Unit { self[1] = "value" }
-}
-"#,
+        include_str!("../../fixtures/callable_applications/user_defined_subscript_set_keeps_exact_callable_identity.telos"),
     );
     let run = fixture.callable("Table", "run", DispatchSide::Instance);
     let assignment = fixture.expression(run, r#"self[1] = "value""#);
@@ -492,11 +331,7 @@ class Table {
 #[test]
 fn callable_local_uses_canonical_application_and_assumed_authority() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  run(worker: (Int) -> String) -> String { worker(1) }
-}
-"#,
+        include_str!("../../fixtures/callable_applications/callable_local_uses_canonical_application_and_assumed_authority.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let call = fixture.expression(run, "worker(1)");
@@ -508,15 +343,7 @@ class Probe {
 #[test]
 fn known_invalid_receiver_remains_analyzable_and_causal() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  accept(_ value: Int) -> Int { 1 }
-  run() -> Int {
-    let bad = self.accept("wrong")
-    bad + 1
-  }
-}
-"#,
+        include_str!("../../fixtures/callable_applications/known_invalid_receiver_remains_analyzable_and_causal.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let call = fixture.expression(run, "bad + 1");
@@ -527,14 +354,7 @@ class Probe {
 #[test]
 fn generic_call_on_assumed_receiver_is_capped() {
     let fixture = Fixture::new(
-        r#"
-class Box {
-  echo<T>(_ value: T) -> T { value }
-}
-class Probe {
-  run(box: Box) -> Int { box.echo(1) }
-}
-"#,
+        include_str!("../../fixtures/callable_applications/generic_call_on_assumed_receiver_is_capped.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let call = fixture.expression(run, "box.echo(1)");
@@ -545,34 +365,7 @@ class Probe {
 #[test]
 fn canonical_iterator_getter_and_next_use_associated_item_contract() {
     let fixture = Fixture::new(
-        r#"
-trait Iter {
-  type Item
-  next -> Option<Self::Item>
-}
-trait Iterate {
-  type Item
-  type Cursor
-  iter -> Self::Cursor
-}
-class StreamIter {
-  next -> Option<String> { None }
-}
-impl Iter for StreamIter { type Item = String }
-class Stream {
-  iter -> StreamIter { StreamIter() }
-}
-impl Iterate for Stream {
-  type Item = String
-  type Cursor = StreamIter
-}
-class Probe {
-  run(stream: Stream) -> Unit {
-    let item = stream.iter.next
-    const copy: Option<String> = item
-  }
-}
-"#,
+        include_str!("../../fixtures/callable_applications/canonical_iterator_getter_and_next_use_associated_item_contract.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let item = fixture.binding(run, "item");
@@ -582,18 +375,7 @@ class Probe {
 #[test]
 fn missing_iterable_conformance_fails_closed_without_cursor_protocol() {
     let fixture = Fixture::new(
-        r#"
-class Stream {
-  iter -> String { "item" }
-}
-class Probe {
-  run(stream: Stream) -> Unit {
-    for item in stream {
-      const copy: String = item
-    }
-  }
-}
-"#,
+        include_str!("../../fixtures/callable_applications/missing_iterable_conformance_fails_closed_without_cursor_protocol.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let item = fixture.binding(run, "item");
@@ -604,10 +386,7 @@ class Probe {
 #[test]
 fn constructor_keeps_instance_result_when_argument_relation_is_invalid() {
     let fixture = Fixture::new(
-        r#"
-class CellNum { init Self(_ value: Int) {} }
-class Probe { run() -> CellNum { CellNum("wrong") } }
-"#,
+        include_str!("../../fixtures/callable_applications/constructor_keeps_instance_result_when_argument_relation_is_invalid.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let call = fixture.expression(run, r#"CellNum("wrong")"#);
@@ -619,12 +398,7 @@ class Probe { run() -> CellNum { CellNum("wrong") } }
 #[test]
 fn constructor_result_keeps_constructor_semantics_origin() {
     let fixture = Fixture::new(
-        r#"
-class CellNum {
-  init Self() {}
-}
-class Probe { run() -> CellNum { CellNum() } }
-"#,
+        include_str!("../../fixtures/callable_applications/constructor_result_keeps_constructor_semantics_origin.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let call = fixture.expression(run, "CellNum()");
@@ -635,15 +409,7 @@ class Probe { run() -> CellNum { CellNum() } }
 #[test]
 fn positional_rest_parameter_binds_multiple_positional_arguments() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  run(sum: (...Int) -> Int) -> Int {
-    sum()
-    sum(1)
-    sum(1, 2, 3)
-  }
-}
-"#,
+        include_str!("../../fixtures/callable_applications/positional_rest_parameter_binds_multiple_positional_arguments.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     assert_eq!(fixture.expression(run, "sum()").knowledge.ty(), Some(fixture.ty("Int")));
@@ -654,14 +420,7 @@ class Probe {
 #[test]
 fn labeled_rest_parameter_binds_arbitrary_labeled_arguments() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  run(accept: (...options: Int) -> Int) -> Int {
-    accept()
-    accept(options: 1)
-  }
-}
-"#,
+        include_str!("../../fixtures/callable_applications/labeled_rest_parameter_binds_arbitrary_labeled_arguments.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     assert_eq!(fixture.expression(run, "accept()").knowledge.ty(), Some(fixture.ty("Int")));
@@ -671,14 +430,7 @@ class Probe {
 #[test]
 fn exact_fixed_parameter_takes_priority_over_rest() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  run(format: (String, ...Int) -> String) -> String {
-    format("hello")
-    format("hello", 1, 2)
-  }
-}
-"#,
+        include_str!("../../fixtures/callable_applications/exact_fixed_parameter_takes_priority_over_rest.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     assert_eq!(fixture.expression(run, r#"format("hello")"#).knowledge.ty(), Some(fixture.ty("String")));
@@ -688,13 +440,7 @@ class Probe {
 #[test]
 fn missing_fixed_parameter_fails_even_with_rest_parameter() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  run(format: (String, ...Int) -> String) -> String {
-    format()
-  }
-}
-"#,
+        include_str!("../../fixtures/callable_applications/missing_fixed_parameter_fails_even_with_rest_parameter.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Instance);
     let call = fixture.expression(run, "format()");

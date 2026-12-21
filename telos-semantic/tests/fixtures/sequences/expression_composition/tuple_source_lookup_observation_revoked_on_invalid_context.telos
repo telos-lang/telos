@@ -1,0 +1,8 @@
+
+class Probe {
+  Self.run() -> Unit {
+    let t = (10, "text")
+    let invalid: Int = t.at(0)
+    let good = t.at(1)
+  }
+}

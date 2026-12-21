@@ -1,0 +1,2 @@
+
+class Probe { run(value: Int) -> Int { -value } }

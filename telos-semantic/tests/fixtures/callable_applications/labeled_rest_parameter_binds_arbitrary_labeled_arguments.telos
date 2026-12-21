@@ -1,0 +1,7 @@
+
+class Probe {
+  run(accept: (...options: Int) -> Int) -> Int {
+    accept()
+    accept(options: 1)
+  }
+}

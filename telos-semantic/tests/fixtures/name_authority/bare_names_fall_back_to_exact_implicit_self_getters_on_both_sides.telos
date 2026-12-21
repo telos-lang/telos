@@ -1,0 +1,8 @@
+
+class Probe {
+  value -> Int { 7 }
+  read -> Int { value }
+
+  Self.classValue -> Int { 9 }
+  Self.readClassValue -> Int { classValue }
+}

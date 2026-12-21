@@ -1,0 +1,11 @@
+
+class Adder {
+  add(_ a: Int, _ b: Int, _ c: Int) -> Int = a + b + c
+}
+
+class Probe {
+  Self.run() -> Unit {
+    let args = [1, 2, 3]
+    let values = ["kept", Adder().add(*args)]
+  }
+}

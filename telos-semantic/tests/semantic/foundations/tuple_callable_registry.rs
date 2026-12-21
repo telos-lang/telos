@@ -349,7 +349,7 @@ fn canonical_tuple_at_source_contract_is_recognized() {
 }
 
 #[test]
-fn stable_tuple_g4_prefix_rejects_absent_and_changed_native_declaration() {
+fn tuple_prefix_rejects_absent_and_changed_native_declaration() {
     use std::sync::Arc;
     use telos_semantic::core_surface::tuple_calls::{has_tuple_at_observations, validate_tuple_at_observation_prefix};
     use telos_semantic::signature::CallableSignatureTable;

@@ -1,0 +1,6 @@
+
+class Container {
+    Self.test(rest: List<Int>) -> Dynamic {
+        let xs: List<Int> = [1, *rest, 3]
+    }
+}

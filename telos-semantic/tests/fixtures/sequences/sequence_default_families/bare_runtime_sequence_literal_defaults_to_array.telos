@@ -1,0 +1,6 @@
+
+class Container {
+    Self.test() -> Dynamic {
+        let values = [1, 2, 3]
+    }
+}

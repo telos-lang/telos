@@ -1,0 +1,28 @@
+
+trait Iterate {
+  type Item
+}
+impl<T> Iterate for Array<T> {
+  type Item = T
+}
+data Analysis<T> {
+  Ready(_ value: T)
+  Blocked(_ reason: Int)
+}
+fn traverse<T, U, I>(_ source: I, using transform: (T) -> Analysis<U>) -> Analysis<List<U>>
+where I |= Iterate<Item = T> {
+  let empty = List<U>()
+  Analysis::Ready(empty)
+}
+class Consumer {
+  Self.run() -> Analysis<List<Int>> {
+    let result = traverse([1, 2, 3], using: |value| {
+      if value == 2 {
+        Analysis::Blocked(1)
+      } else {
+        Analysis::Ready(value)
+      }
+    })
+    result
+  }
+}

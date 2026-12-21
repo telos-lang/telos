@@ -1723,11 +1723,11 @@ fn project_package_module_world_base_impl(
         .semantics
         .nodes()
         .iter()
-        .filter_map(|node| {
+        .filter(|node| {
             let owner = match node {
                 SemanticNodeId::Module(module) | SemanticNodeId::Declaration { module, .. } => module,
             };
-            local_ids.contains_key(owner).then_some(node)
+            local_ids.contains_key(owner)
         })
         .map(|node| {
             let row_node = package_semantic_row_node(node, &local_ids)?;
@@ -2952,6 +2952,7 @@ fn authority_error(error: ModuleAuthorityBuildError) -> ArtifactError {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn load_module_world_inner(
     wire: ModuleWorldRead<'_>,
     limits: &ValidationLimits,
@@ -2978,6 +2979,7 @@ fn load_module_world_inner(
 
 /// Shared loader body. Indices below `wire.modules.len()` name local rows;
 /// indices past it name `external_ids` (already proven members of `prefix`).
+#[allow(clippy::too_many_arguments)]
 fn load_module_world_inner_with_prefix(
     wire: ModuleWorldRead<'_>,
     limits: &ValidationLimits,

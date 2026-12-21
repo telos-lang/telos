@@ -2718,9 +2718,9 @@ impl Wire for CallableTupleAtRowsV1 {
     }
 }
 
-/// Owner-local actual scalar operands, not an admitted parameter contract.
-/// These rows are semantic candidates; executable consumption requires
-/// separate instruction-level producer and label authentication.
+// Owner-local actual scalar operands, not an admitted parameter contract.
+// These rows are semantic candidates; executable consumption requires
+// separate instruction-level producer and label authentication.
 record!(CallableActualScalarArgumentV1 {
     producer: u32,
     label: Option<Box<str>>,
@@ -2755,8 +2755,8 @@ impl Wire for CallableActualScalarArgumentRowsV1 {
     }
 }
 
-/// V73 records the mandatory source call census separately from optional
-/// scalar type candidates. These are body-local checked operand identities.
+// V73 records the mandatory source call census separately from optional
+// scalar type candidates. These are body-local checked operand identities.
 tagged!(CallableCheckedPackContributionKindV1 {
     0 => Positional,
     1 => Labeled { label: Box<str> },
@@ -4182,8 +4182,11 @@ impl CallableAnalysisValidationSet<'_> {
     }
 }
 
+pub(super) type UpstreamCallableAuthorityFn<'a> = &'a dyn Fn(&StableCallableRef, &mut AllocationBudget) -> Result<(), ArtifactError>;
+type UpstreamInvocationAuthorityFn<'a> = &'a dyn Fn(&InvocationTargetV1, &mut AllocationBudget) -> Result<(), ArtifactError>;
+
 #[derive(Clone, Copy)]
-pub(super) struct SemanticWorldValidationView<'a> {
+struct SemanticWorldValidationView<'a> {
     pub(super) type_graph: &'a TypeGraphV1,
     pub(super) structural: StructuralValidationAuthority<'a>,
     pub(super) enum_requirements: &'a [EnumRequirementOwnerV1],
@@ -4206,9 +4209,9 @@ pub(super) struct SemanticWorldValidationView<'a> {
     pub(super) static_case_signatures: &'a [StaticCaseSignatureRecordV1],
     pub(super) associated_surfaces: &'a [AssociatedSurfaceRecordV1],
     pub(super) static_callable_bodies: Option<&'a [StaticCallableBodyRecordV1]>,
-    upstream_callable_authority: Option<&'a dyn Fn(&StableCallableRef, &mut AllocationBudget) -> Result<(), ArtifactError>>,
+    upstream_callable_authority: Option<UpstreamCallableAuthorityFn<'a>>,
     external_callable_projects: Option<&'a [StableProjectRef]>,
-    upstream_structural_invocation_authority: Option<&'a dyn Fn(&InvocationTargetV1, &mut AllocationBudget) -> Result<(), ArtifactError>>,
+    upstream_structural_invocation_authority: Option<UpstreamInvocationAuthorityFn<'a>>,
     #[cfg(test)]
     scan_callable_signatures: bool,
     #[cfg(test)]
@@ -7245,7 +7248,7 @@ impl SemanticWorldV4 {
         &self,
         limits: &ValidationLimits,
         transaction: &mut AllocationBudget,
-        upstream: Option<&dyn Fn(&StableCallableRef, &mut AllocationBudget) -> Result<(), ArtifactError>>,
+        upstream: Option<UpstreamCallableAuthorityFn<'_>>,
     ) -> Result<(), ArtifactError> {
         self.validate_with_scoped_callable_authority(limits, transaction, None, upstream)
     }
@@ -7257,7 +7260,7 @@ impl SemanticWorldV4 {
         limits: &ValidationLimits,
         transaction: &mut AllocationBudget,
         external_projects: Option<&[StableProjectRef]>,
-        upstream: Option<&dyn Fn(&StableCallableRef, &mut AllocationBudget) -> Result<(), ArtifactError>>,
+        upstream: Option<UpstreamCallableAuthorityFn<'_>>,
     ) -> Result<(), ArtifactError> {
         self.validate_with_scoped_invocation_authority(limits, transaction, external_projects, upstream, None)
     }
@@ -7269,8 +7272,8 @@ impl SemanticWorldV4 {
         limits: &ValidationLimits,
         transaction: &mut AllocationBudget,
         external_projects: Option<&[StableProjectRef]>,
-        upstream: Option<&dyn Fn(&StableCallableRef, &mut AllocationBudget) -> Result<(), ArtifactError>>,
-        upstream_structural: Option<&dyn Fn(&InvocationTargetV1, &mut AllocationBudget) -> Result<(), ArtifactError>>,
+        upstream: Option<UpstreamCallableAuthorityFn<'_>>,
+        upstream_structural: Option<UpstreamInvocationAuthorityFn<'_>>,
     ) -> Result<(), ArtifactError> {
         let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
         let mut allocations = transaction.child(section_limit);
@@ -12397,7 +12400,7 @@ mod case_trait_dispatch_wire_tests {
 
     #[test]
     fn v48_case_trait_rows_round_trip_and_are_not_read_as_v47() {
-        assert!(SEMANTIC_WORLD_SCHEMA_CURRENT >= SEMANTIC_WORLD_SCHEMA_V55);
+        const { assert!(SEMANTIC_WORLD_SCHEMA_CURRENT >= SEMANTIC_WORLD_SCHEMA_V55) };
         let expected = CallableCaseTraitDispatchRowsV1(vec![row()]);
         let mut writer = BinaryWriter::new();
         expected.write(&mut writer).unwrap();

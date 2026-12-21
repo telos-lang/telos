@@ -1,0 +1,6 @@
+
+class Probe {
+  Self.run(_ value: Int) -> Unit {
+    let values = Map { key: value }
+  }
+}

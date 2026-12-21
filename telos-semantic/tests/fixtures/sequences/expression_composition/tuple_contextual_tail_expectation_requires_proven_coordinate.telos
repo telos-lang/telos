@@ -1,0 +1,8 @@
+
+class Probe {
+  Self.run(_ key: Symbol, _ fields: (**: List<Int>)) -> Unit {
+    let first: (**: List<Int>) = ([key]: [],)
+    let next: (**: List<Int>) = (**fields, tail: [])
+    let fixed: (name: List<Int>, **: List<Int>) = (name: [], [key]: [])
+  }
+}

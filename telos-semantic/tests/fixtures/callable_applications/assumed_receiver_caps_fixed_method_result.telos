@@ -1,0 +1,3 @@
+
+class Worker { value() -> Int { 1 } }
+class Probe { run(worker: Worker) -> Int { worker.value() } }

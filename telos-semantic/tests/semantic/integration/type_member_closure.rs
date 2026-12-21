@@ -979,7 +979,7 @@ fn test_symbolic_projection_survives_generic_substitution() {
 }
 
 #[test]
-fn stable_tuple_g3_substitution_of_open_tail_and_static_key() {
+fn tuple_substitution_of_open_tail_and_static_key() {
     use telos_semantic::types::store::{AnonymousTupleRemainder as Tail, StaticArgument};
     let mut store = TypeStore::new();
     let owner = TypeParameterOwner::Declaration(DeclarationId::new(ModuleId::universe_root(), "OpenLookup".into()));
@@ -1043,7 +1043,7 @@ fn stable_tuple_g3_substitution_of_open_tail_and_static_key() {
 }
 
 #[test]
-fn stable_tuple_g3_map_transforms_declared_bottom_and_unconstrained_tails() {
+fn tuple_map_transforms_declared_bottom_and_unconstrained_tails() {
     use telos_semantic::types::store::AnonymousTupleRemainder as Tail;
     let mut env = setup();
     let never = env.store.never();
@@ -1090,7 +1090,7 @@ fn stable_tuple_g3_map_transforms_declared_bottom_and_unconstrained_tails() {
 }
 
 #[test]
-fn stable_tuple_g3_union_members_keep_alternative_shapes() {
+fn tuple_union_members_keep_alternative_shapes() {
     let mut env = setup();
     let int = env.store.nominal(decl("Int"));
     let string = env.store.nominal(decl("String"));
@@ -1344,7 +1344,7 @@ fn canonical_structural_projection_metadata_round_trips_preserve_source_owners()
 }
 
 #[test]
-fn stable_tuple_g3_exact_nominal_inhabitance_and_dependencies() {
+fn tuple_exact_nominal_inhabitance_and_dependencies() {
     use crate::semantic::support::WorkspaceFixture;
     use num_bigint::BigInt;
     use std::cell::RefCell;

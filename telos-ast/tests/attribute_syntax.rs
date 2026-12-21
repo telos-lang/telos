@@ -568,11 +568,12 @@ fn malformed_qualified_header_is_not_truncated() {
 
 #[test]
 fn structured_header_hash_distinguishes_getters_calls_and_units() {
-    use std::hash::{DefaultHasher, Hasher};
+    use std::hash::Hasher;
     use telos_ast::StructuralHash;
+    use telos_type_meta::stable_hash::StableHasher;
     fn hash(source: &str) -> u64 {
         let parsed = parse_source(source, 0).unwrap();
-        let mut state = DefaultHasher::new();
+        let mut state = StableHasher::new();
         parsed.preamble.metadata.hash_structure(&mut state);
         state.finish()
     }

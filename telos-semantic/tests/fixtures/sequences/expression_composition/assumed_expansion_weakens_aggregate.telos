@@ -1,0 +1,7 @@
+
+class Probe {
+  Self.run(_ value: Int) -> Unit {
+    let values: List<Int> = [value]
+    let list: List<Int> = [*values, 1]
+  }
+}

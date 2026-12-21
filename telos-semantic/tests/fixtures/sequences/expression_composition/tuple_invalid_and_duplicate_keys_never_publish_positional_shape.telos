@@ -1,0 +1,8 @@
+
+class Probe {
+  Self.run(_ key: Symbol) -> Unit {
+    let invalid = ([42]: 1,)
+    let duplicate = (#move(_): 1, [#move(_)]: 2)
+    let widenedDuplicate = (name: 1, [key]: true, name: 2)
+  }
+}

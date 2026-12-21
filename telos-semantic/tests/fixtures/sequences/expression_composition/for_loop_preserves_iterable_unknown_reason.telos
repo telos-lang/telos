@@ -1,0 +1,8 @@
+
+class Probe {
+  Self.run() -> Unit {
+    for value in missing {
+      let copy = value
+    }
+  }
+}

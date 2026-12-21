@@ -210,7 +210,7 @@ pub enum WorkspaceModuleSessionError {
     #[error(transparent)]
     Project(#[from] ProjectError),
     #[error(transparent)]
-    Module(#[from] ModuleLoadError),
+    Module(Box<ModuleLoadError>),
     #[error(transparent)]
     Resolution(#[from] ModuleResolutionError),
     #[error(transparent)]
@@ -242,6 +242,12 @@ pub enum WorkspaceModuleSessionError {
         existing: SourceId,
         requested: SourceId,
     },
+}
+
+impl From<ModuleLoadError> for WorkspaceModuleSessionError {
+    fn from(error: ModuleLoadError) -> Self {
+        Self::Module(Box::new(error))
+    }
 }
 
 /// A staged overlay wrapper over any SourceProvider that intercepts overlay reads
@@ -863,6 +869,7 @@ pub struct WorkspaceModuleSession {
     topology: Arc<ModuleTopology>,
     #[doc(hidden)]
     pub late_failure_injected: bool,
+    admit_testing_headers: bool,
 }
 
 impl Default for WorkspaceModuleSession {
@@ -933,7 +940,14 @@ impl WorkspaceModuleSession {
             generation: 0,
             topology,
             late_failure_injected: false,
+            admit_testing_headers: false,
         }
+    }
+
+    /// Enables or disables admission of recognized module-test header constructions
+    /// (`@!test`, `@!phase.*`, `@!mode.*`, etc.) for standalone/overlay sessions.
+    pub fn set_admit_testing_headers(&mut self, admit: bool) {
+        self.admit_testing_headers = admit;
     }
 
     #[doc(hidden)]
@@ -1750,7 +1764,12 @@ impl WorkspaceModuleSession {
                     retain = false;
                     break;
                 }
-                let result = InterfaceBuilder::build(module.clone(), state.kind, &state.parsed.program);
+                let result = InterfaceBuilder::build_with_testing_admission(
+                    module.clone(),
+                    state.kind,
+                    &state.parsed.program,
+                    self.admit_testing_headers,
+                );
                 retain = result.as_ref().is_ok_and(|next| {
                     self.interfaces
                         .get(module)
@@ -2351,7 +2370,14 @@ impl WorkspaceModuleSession {
             stats.interfaces_built += 1;
             let result = staged_interfaces
                 .remove(module)
-                .unwrap_or_else(|| InterfaceBuilder::build(module.clone(), state.kind, &state.parsed.program));
+                .unwrap_or_else(|| {
+                    InterfaceBuilder::build_with_testing_admission(
+                        module.clone(),
+                        state.kind,
+                        &state.parsed.program,
+                        self.admit_testing_headers,
+                    )
+                });
             match result {
                 Ok(interface) => {
                     let new_fp = interface.fingerprint();

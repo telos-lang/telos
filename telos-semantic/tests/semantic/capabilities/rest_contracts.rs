@@ -33,7 +33,7 @@ class C {
 }
 
 #[test]
-fn stable_tuple_closed_complete_expansion_checks_fixed_and_rest_slots_once() {
+fn tuple_closed_complete_expansion_checks_fixed_and_rest_slots_once() {
     use telos_semantic::types::store::AnonymousTupleRemainder;
     let f = Fixture::new(r#"
 class Capture {
@@ -690,7 +690,7 @@ class Test {
 
 
 #[test]
-fn stable_tuple_actual_scalar_arguments_are_distinct_from_formal_rest_contract() {
+fn tuple_actual_scalar_arguments_are_distinct_from_formal_rest_contract() {
     let f = Fixture::new(r#"
 class Capture {
     capture(_ head: Int, ***tail: Any) -> (***: Any) = tail

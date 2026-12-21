@@ -1,0 +1,4 @@
+
+class Probe {
+  Self.run() -> Dynamic { missing() }
+}

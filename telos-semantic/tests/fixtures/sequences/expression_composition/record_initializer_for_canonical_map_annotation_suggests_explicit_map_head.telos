@@ -1,0 +1,6 @@
+
+class Probe {
+  Self.run() -> Unit {
+    let associations: Map<String, Int> = { key: 1 }
+  }
+}

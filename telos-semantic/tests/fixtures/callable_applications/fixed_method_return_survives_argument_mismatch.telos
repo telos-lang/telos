@@ -1,0 +1,10 @@
+
+class Probe {
+  accept(_ value: Int) -> Int {
+    1
+  }
+
+  run() -> Int {
+    self.accept("wrong")
+  }
+}

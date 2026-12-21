@@ -1,0 +1,4 @@
+
+class Probe {
+  Self.run() -> Unit { let value: MissingType = 1 }
+}

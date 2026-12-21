@@ -1,0 +1,9 @@
+
+class Consumer {
+  Self.reject<T>(_ values: Vector<T, 1>) -> Int where T == String { 0 }
+  Self.run() -> Dynamic {
+    let source = <Int, 1>[1]
+    let independent = <Int, 1>[9]
+    let rejected = Consumer.reject([*source])
+  }
+}

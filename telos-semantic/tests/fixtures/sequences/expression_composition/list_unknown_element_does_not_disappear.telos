@@ -1,0 +1,6 @@
+
+class Probe {
+  Self.run() -> Unit {
+    let xs: List<Int> = [1, missing]
+  }
+}

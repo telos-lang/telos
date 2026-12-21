@@ -1,0 +1,3 @@
+
+class Receiver { target(_ value: Int) -> Int { value } }
+class Probe { run(receiver: Receiver, values: Dynamic) -> Dynamic { receiver.target(*values) } }

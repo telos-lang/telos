@@ -25,6 +25,7 @@ pub struct Program {
 }
 
 #[derive(Debug, Clone)]
+#[allow(clippy::large_enum_variant)]
 pub enum Statement {
     Class(ClassDef),
     Data(AlgebraicDef),

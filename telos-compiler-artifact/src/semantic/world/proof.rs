@@ -873,7 +873,7 @@ fn derive_case_trait_slot(
         .structural
         .enum_contracts()
         .iter()
-        .find(|owner| &owner.owner == &variant.owner)
+        .find(|owner| owner.owner == variant.owner)
         .and_then(|owner| owner.generic_signature.as_ref());
     let variant_contract = proof_world
         .structural
@@ -1907,15 +1907,14 @@ impl ProofValidator<'_> {
                     }
                     if let Some(info) = world.structural.data_contracts().iter().find(|info| &info.owner == owner) {
                         use crate::semantic::aggregates::{DataProductContributionV1, DataShapeV1};
-                        if info.static_data.is_some()
+                        if (info.static_data.is_some()
                             || info
                                 .shape_contributions
                                 .iter()
-                                .any(|item| matches!(item, DataProductContributionV1::Expansion { .. }))
+                                .any(|item| matches!(item, DataProductContributionV1::Expansion { .. })))
+                            && blocked.is_none()
                         {
-                            if blocked.is_none() {
-                                return Err(invalid("unsupported product pattern declaration"));
-                            }
+                            return Err(invalid("unsupported product pattern declaration"));
                         }
                         if blocked.is_none() && fields.len() != info.components.iter().filter(|field| !field.local_name.starts_with('_')).count() {
                             return Err(invalid("product pattern is incomplete for its projection"));

@@ -1,0 +1,5 @@
+
+class Probe {
+  Self.tupleIndex(_ t: (Int, Int, Int)) -> Int { t[0] }
+  Self.tupleArithmetic(_ t: (Int, Int)) -> Int { t[0] + t[1] }
+}

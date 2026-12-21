@@ -3311,11 +3311,7 @@ fn rest_parameter_lane_projection_and_kind_enforcement() {
 
     // 1. Explicit lane *P lowers to Lane(P)
     let f1 = Fixture::new(
-        r#"
-class C {
-    Self.f<*P>(*args: *P) -> Unit {}
-}
-"#,
+        include_str!("../../fixtures/sequences/type_annotations/rest_parameter_lane_projection_and_kind_enforcement.telos"),
     );
     f1.assert_no_error_diagnostics();
 
@@ -3448,7 +3444,7 @@ fn misspelled_dynamic_reports_an_unresolved_name() {
 }
 
 #[test]
-fn stable_tuple_scoped_annotation_retains_remainders_through_beta_and_artifact() {
+fn tuple_scoped_annotation_retains_remainders_through_beta_and_artifact() {
     use telos_ast::ast::{AnonymousRemainderSyntax, RemainderLaneMode, TupleRemainderSyntax, TypeTupleItem};
     use telos_compiler_artifact::ValidationLimits;
     use telos_compiler_artifact::semantic::type_store::{ScopedTypeV1, TYPE_GRAPH_SCHEMA_V11, TypeGraphV1};
@@ -3586,7 +3582,7 @@ fn stable_tuple_scoped_annotation_retains_remainders_through_beta_and_artifact()
 }
 
 #[test]
-fn stable_tuple_source_annotation_bottom_tails_normalize_before_and_after_binding() {
+fn tuple_source_annotation_bottom_tails_normalize_before_and_after_binding() {
     use telos_ast::ast::{AnonymousRemainderSyntax, RemainderLaneMode, TupleRemainderSyntax, TypeTupleItem};
     let mut env = setup();
     let body = |name: &str| TypeAnnotation {

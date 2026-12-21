@@ -1,0 +1,9 @@
+
+class Consumer {
+  Self.choose<T, U>(_ values: Vector<T, 1>) -> U { 0 }
+  Self.ignore<U>(_ value: U) -> Int { 42 }
+  Self.run() -> Dynamic {
+    let independent = <Int, 1>[9]
+    let result = Consumer.ignore(Consumer.choose(<Int, 1>[1]))
+  }
+}

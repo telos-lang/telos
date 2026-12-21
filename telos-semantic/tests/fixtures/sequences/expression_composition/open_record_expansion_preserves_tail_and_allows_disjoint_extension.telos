@@ -1,0 +1,7 @@
+
+class Probe {
+  Self.spread<**R>(_ value: { known: Int, **R }) -> { known: Int, extra: Bool, **R } where R: RecordFields {
+    let result = { **value, extra: true }
+    result
+  }
+}

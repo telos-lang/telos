@@ -1398,7 +1398,7 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_static_application_normalizes_fixed_and_both_tail_payloads() {
+fn tuple_static_application_normalizes_fixed_and_both_tail_payloads() {
     let fixture = WorkspaceFixture::new()
         .module(
             "main",

@@ -229,7 +229,7 @@ fn review_ast_02_record_and_map_patterns_keep_distinct_discriminants() {
 }
 
 #[test]
-fn review_m3_01_method_callable_pattern_projects_method_slots() {
+fn method_callable_pattern_projects_method_slots() {
     use telos_ast::selector::selector_pattern_from_variant_pattern;
     let range = SourceRange::new(0, 1);
     let pattern = VariantPattern {
@@ -253,7 +253,7 @@ fn review_m3_01_method_callable_pattern_projects_method_slots() {
 }
 
 #[test]
-fn review_m3_02_getter_singleton_does_not_project_as_callable_method() {
+fn getter_singleton_does_not_project_as_callable_method() {
     use telos_ast::selector::{selector_from_exact_variant_pattern, selector_pattern_from_variant_pattern};
     let range = SourceRange::new(0, 1);
     let pattern = VariantPattern {
@@ -271,7 +271,7 @@ fn review_m3_02_getter_singleton_does_not_project_as_callable_method() {
 }
 
 #[test]
-fn review_m3_03_selector_projection_does_not_invent_kind_for_family_gap() {
+fn selector_projection_does_not_invent_kind_for_family_gap() {
     use telos_ast::selector::selector_pattern_from_variant_pattern;
     let range = SourceRange::new(0, 1);
     let pattern = VariantPattern {
@@ -291,7 +291,7 @@ fn review_m3_03_selector_projection_does_not_invent_kind_for_family_gap() {
 
 #[test]
 #[ignore = "GATED: non-method callable variant syntax is not admitted"]
-fn review_m3_04_non_method_callable_variant_kind_is_preserved() {
+fn non_method_callable_variant_kind_is_preserved() {
     use telos_ast::selector::selector_pattern_from_variant_pattern;
     let range = SourceRange::new(0, 1);
     let pattern = VariantPattern {

@@ -1,0 +1,8 @@
+
+class Sized<T: Type, N: Int> {}
+class Container {
+    Self.test(_ positive: Sized<Int, 100000000000000000000>, _ negative: Sized<Int, -100000000000000000000>) -> Dynamic {
+        let first = positive
+        let second = negative
+    }
+}

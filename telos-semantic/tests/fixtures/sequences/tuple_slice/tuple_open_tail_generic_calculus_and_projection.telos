@@ -1,0 +1,11 @@
+
+class Probe {
+  Self.elem<K>(_ x: (*: K)::Element) -> K { x }
+  Self.openId<K>(_ t: (*: (*: K)::Element)) -> (*: K) { t }
+  Self.first<K>(_ t: (Int, *: K)) -> Option<Int> { t.at(0) }
+  Self.head<K>(_ t: (Int, *: K)) -> (Int,) { t[0..1] }
+  Self.tail<K>(_ t: (Int, *: K)) -> (*: K) { t[1..] }
+  Self.genericAt<T>(_ t: (T, Int)) -> Option<T> { t.at(0) }
+  Self.neverAt(_ t: (Never, Int)) -> Option<Never> { t.at(0) }
+  Self.symbolicAt1<K>(_ t: (Int, *: K)) -> Option<(Int, *: K)::At<1>> { t.at(1) }
+}

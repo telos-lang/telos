@@ -1,0 +1,27 @@
+
+trait Iter {
+  type Item
+  next -> Option<Self::Item>
+}
+trait Iterate {
+  type Item
+  type Cursor
+  iter -> Self::Cursor
+}
+class StreamIter {
+  next -> Option<String> { None }
+}
+impl Iter for StreamIter { type Item = String }
+class Stream {
+  iter -> StreamIter { StreamIter() }
+}
+impl Iterate for Stream {
+  type Item = String
+  type Cursor = StreamIter
+}
+class Probe {
+  run(stream: Stream) -> Unit {
+    let item = stream.iter.next
+    const copy: Option<String> = item
+  }
+}

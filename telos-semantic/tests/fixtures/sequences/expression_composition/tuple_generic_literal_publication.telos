@@ -1,0 +1,4 @@
+
+class Probe {
+  Self.pick<T>(_ t: (T, String)) -> Option<(T, String)::At<0>> { t.at(0) }
+}

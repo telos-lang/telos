@@ -2140,7 +2140,7 @@ fn canonical_callable_rest_mode_schema_23_is_exact_and_legacy_is_not_authority()
 }
 
 #[test]
-fn stable_tuple_metadata_rejects_malformed_base_and_scoped_topology() {
+fn tuple_metadata_rejects_malformed_base_and_scoped_topology() {
     use telos_type_meta::scoped_type::{ScopedAnonymousTupleRemainderRef as SR, ScopedOpenTupleTypeRef, ScopedTupleElementRef};
     use telos_type_meta::type_node::{AnonymousTupleRemainderRef as R, OpenTupleTypeRef, TupleElementRef};
     let limits = ValidationLimits::default();
@@ -2253,7 +2253,7 @@ fn stable_tuple_metadata_rejects_malformed_base_and_scoped_topology() {
 }
 
 #[test]
-fn stable_tuple_metadata_rejects_noncanonical_base_identity() {
+fn tuple_metadata_rejects_noncanonical_base_identity() {
     use telos_type_meta::type_node::{AnonymousTupleRemainderRef as R, OpenTupleTypeRef, TupleElementRef};
     let limits = ValidationLimits::default();
     let mut base = sample_bundle(10, true);
@@ -2293,7 +2293,7 @@ fn stable_tuple_metadata_rejects_noncanonical_base_identity() {
 }
 
 #[test]
-fn stable_tuple_metadata_authenticates_lexical_binder_kinds() {
+fn tuple_metadata_authenticates_lexical_binder_kinds() {
     use telos_type_meta::scoped_type::{ScopedAnonymousTupleRemainderRef as R, ScopedOpenTupleTypeRef, TypeLambdaRef};
     let mut bundle = sample_bundle(10, true);
     bundle.kinds = Box::new([

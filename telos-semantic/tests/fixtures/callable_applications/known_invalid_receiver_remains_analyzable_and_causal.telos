@@ -1,0 +1,8 @@
+
+class Probe {
+  accept(_ value: Int) -> Int { 1 }
+  run() -> Int {
+    let bad = self.accept("wrong")
+    bad + 1
+  }
+}

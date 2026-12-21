@@ -1,0 +1,9 @@
+
+class Probe {
+  Self.dependent<N: Int>(_ t: (Int, String)) -> Unit {
+    let value = t.at(N)
+  }
+  Self.open<***Es>(_ t: Tuple<***Es>) -> Unit {
+    let value = t.at(0)
+  }
+}

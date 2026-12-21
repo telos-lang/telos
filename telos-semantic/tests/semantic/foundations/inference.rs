@@ -1151,7 +1151,7 @@ fn p3_complete_pack_lane_projection_keeps_inference_subject() {
 }
 
 #[test]
-fn stable_tuple_g4_complete_pack_inference_rejects_foreign_lane_authority() {
+fn tuple_complete_pack_inference_rejects_foreign_lane_authority() {
     use telos_semantic::types::type_member::{ProjectionSubject, TypeLevelProjection, TypeMemberDeclarationId, TypeMemberSelector};
     let mut store = TypeStore::new();
     let owner = TypeParameterOwner::Declaration(test_decl("Owner"));
@@ -1182,7 +1182,7 @@ fn stable_tuple_g4_complete_pack_inference_rejects_foreign_lane_authority() {
 }
 
 #[test]
-fn stable_tuple_g4_symbolic_complete_pack_forwarding() {
+fn tuple_symbolic_complete_pack_forwarding() {
     let mut store = TypeStore::new();
     let hierarchy = MapTypeHierarchy::new();
     let owner = TypeParameterOwner::Declaration(test_decl("Caller"));
@@ -1214,7 +1214,7 @@ fn stable_tuple_g4_symbolic_complete_pack_forwarding() {
 }
 
 #[test]
-fn stable_tuple_g4_complete_pack_inference_reconstructs_both_lanes() {
+fn tuple_complete_pack_inference_reconstructs_both_lanes() {
     use telos_semantic::types::store::{AnonymousTupleRemainder as R, LabeledTypePackElement, TupleTypeElement};
     let mut store = TypeStore::new();
     let hierarchy = MapTypeHierarchy::new();
@@ -2360,7 +2360,7 @@ fn g2b_open_tuple_occurs_check_visits_typed_tails() {
 }
 
 #[test]
-fn stable_tuple_g4_concat_materializes_explicit_binding_in_order() {
+fn tuple_concat_materializes_explicit_binding_in_order() {
     let mut store = TypeStore::new();
     let int = store.nominal(test_decl("Int"));
     let string = store.nominal(test_decl("String"));

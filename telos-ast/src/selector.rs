@@ -291,7 +291,7 @@ mod exact_symbol_tests {
     use crate::ast::SymbolLiteralKind as S;
 
     #[test]
-    fn stable_tuple_exact_symbol_spelling_keeps_slot_identity_and_escaping() {
+    fn tuple_exact_symbol_spelling_keeps_slot_identity_and_escaping() {
         let slots = vec![None, Some("a,b".to_owned()), Some("_".to_owned())];
         for kind in [
             S::Selector {

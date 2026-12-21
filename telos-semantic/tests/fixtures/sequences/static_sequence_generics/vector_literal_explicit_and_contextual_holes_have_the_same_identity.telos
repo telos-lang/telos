@@ -1,0 +1,13 @@
+
+class Container {
+    Self.test() -> Dynamic {
+        let a = <Int, 3>[1, 2, 3]
+        let b = <Int, _>[1, 2, 3]
+        let c = <_, 3>[1, 2, 3]
+        let d = <_, _>[1, 2, 3]
+        let e: Vector<Int, 3> = [1, 2, 3]
+        let f: Vector<Int, _> = [1, 2, 3]
+        let g: Vector<_, 3> = [1, 2, 3]
+        let h: Vector<_, _> = [1, 2, 3]
+    }
+}

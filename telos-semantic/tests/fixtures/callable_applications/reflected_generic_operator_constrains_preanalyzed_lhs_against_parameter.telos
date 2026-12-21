@@ -1,0 +1,12 @@
+
+class Operand {
+  init Self() {}
+  +<T>(from other: T) -> T { other }
+}
+
+class Probe {
+  run() -> Int {
+    let right = Operand()
+    1 + right
+  }
+}

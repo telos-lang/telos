@@ -1,0 +1,9 @@
+
+class Probe {
+  Self.run() -> Int {
+    match Option::Some(1) {
+      Some(value) => missing
+      None => 1
+    }
+  }
+}

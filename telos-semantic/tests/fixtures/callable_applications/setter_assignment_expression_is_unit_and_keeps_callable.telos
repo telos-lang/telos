@@ -1,0 +1,7 @@
+
+class Box {
+  _value: Int = 0
+  value -> Dynamic { _value }
+  value=(_ next: Int) { _value = next }
+  run() -> Unit { let result = (self.value = 1) }
+}

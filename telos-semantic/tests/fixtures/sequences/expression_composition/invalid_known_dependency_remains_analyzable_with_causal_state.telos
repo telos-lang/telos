@@ -1,0 +1,14 @@
+
+class CellNum {
+  init Self() {}
+  value() -> Int { 1 }
+}
+
+class Probe {
+  Self.run(_ assumed: Int) -> Unit {
+    let bad: Int = CellNum()
+    let known = bad.value()
+    let list: List<Int> = [1, assumed]
+    let unresolved: List<Int> = [1, missing]
+  }
+}

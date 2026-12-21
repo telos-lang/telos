@@ -1,0 +1,5 @@
+
+class Probe {
+  value() -> Int { 1 }
+  run() -> Int { self.value() }
+}

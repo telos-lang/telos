@@ -1,0 +1,11 @@
+
+class Consumer {
+  Self.accept<T>(_ values: Vector<T, 1>) -> Int where T == Int { 0 }
+  Self.run() -> Dynamic {
+    let accepted = Consumer.accept(<Int, 1>[1])
+    let canonical: Vector<Int, 1> = [2]
+    let partial: Vector<_, _> = [3]
+    let explicit = <_, 1>[4]
+  }
+}
+

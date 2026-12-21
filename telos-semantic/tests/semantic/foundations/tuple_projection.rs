@@ -18,7 +18,7 @@ fn analyze(source: &str) -> Arc<telos_semantic::SemanticSnapshot> {
 }
 
 #[test]
-fn stable_tuple_g5_projection() {
+fn tuple_projection() {
     let snapshot = analyze(
         r#"
 class Probe {
@@ -47,7 +47,7 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_g5_prohibits_unstable_ordinal() {
+fn tuple_prohibits_unstable_ordinal() {
     for source in ["t.1", "t.4294967296", "t.18446744073709551616"] {
         let snapshot = analyze(&format!(
             "class Probe {{\n Self.read(_ t: (Int, *: String, ready: Bool)) -> Any {{ {source} }}\n}}\n"
@@ -57,7 +57,7 @@ fn stable_tuple_g5_prohibits_unstable_ordinal() {
 }
 
 #[test]
-fn stable_tuple_g5_conditional_getter_surface_blocks_named_structural_fallback() {
+fn tuple_conditional_getter_surface_blocks_named_structural_fallback() {
     let module = telos_modules::ModuleId::universe(telos_modules::ModulePath::from_components(vec![
         telos_modules::ModuleComponent::from_identifier("tuple").unwrap(),
     ]));
@@ -99,7 +99,7 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_g5_union_requires_common_coordinate() {
+fn tuple_union_requires_common_coordinate() {
     let common = analyze(
         r#"
 class Probe {
@@ -136,7 +136,7 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_g5_inaccessible_getter_blocks_named_projection() {
+fn tuple_inaccessible_getter_blocks_named_projection() {
     let module = telos_modules::ModuleId::universe(telos_modules::ModulePath::from_components(vec![
         telos_modules::ModuleComponent::from_identifier("tuple").unwrap(),
     ]));
@@ -192,20 +192,10 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_g5_ambiguous_getter_blocks_named_projection() {
+fn tuple_ambiguous_getter_blocks_named_projection() {
     use crate::semantic::support::Fixture;
     let fixture = Fixture::new(
-        r#"
-from universe.tuple import Tuple, CompleteTypePack
-trait Left { ready -> Bool { true } }
-trait Right { ready -> Bool { false } }
-impl<***Es> Left for Tuple<***Es> {}
-impl<***Es> Right for Tuple<***Es> {}
-class Probe {
-    Self.named(_ t: (Int, ready: Bool)) -> Bool { t.ready }
-    Self.ordinal(_ t: (Int, ready: Bool)) -> Bool { t.1 }
-}
-"#,
+        include_str!("../../fixtures/sequences/tuple_projection/tuple_ambiguous_getter_blocks_named_projection.telos"),
     );
     let snapshot = &fixture.analysis.snapshot;
     let (_, named) = snapshot
@@ -238,7 +228,7 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_g5_validate_projection_prefix_rejects_shadowing_and_conditional_getters() {
+fn tuple_validate_projection_prefix_rejects_shadowing_and_conditional_getters() {
     use crate::semantic::incremental::support::single_module_input;
     use telos_semantic::SemanticWorkspaceSession;
     use telos_semantic::core_surface::tuple_projection::validate_projection_prefix;

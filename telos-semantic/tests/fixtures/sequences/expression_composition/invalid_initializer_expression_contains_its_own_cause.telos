@@ -1,0 +1,10 @@
+
+class CellNum {
+  init Self() {}
+}
+
+class Probe {
+  Self.run() -> Unit {
+    let x: Int = CellNum()
+  }
+}

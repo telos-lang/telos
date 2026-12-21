@@ -1,0 +1,5 @@
+
+class Probe {
+  helper() -> Int { 1 }
+  run(value: Dynamic) -> Unit { let helper = value; helper() }
+}

@@ -1,0 +1,14 @@
+
+class ReflectedResult {}
+
+class Operand {
+  init Self() {}
+  +(from other: Int) -> ReflectedResult { ReflectedResult() }
+}
+
+class Probe {
+  run() -> ReflectedResult {
+    let right = Operand()
+    1 + right
+  }
+}

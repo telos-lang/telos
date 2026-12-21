@@ -1,0 +1,6 @@
+
+class Probe {
+  Self.run() -> Unit {
+    let value = (#move(_): 1, #move(_,to): "two", [#[_]]: true, [#[_]=(_)]: 3)
+  }
+}

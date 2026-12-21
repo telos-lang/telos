@@ -11,17 +11,7 @@ use telos_semantic::types::store::TypeData;
 #[test]
 fn invalid_initializer_expression_contains_its_own_cause() {
     let fixture = Fixture::new(
-        r#"
-class CellNum {
-  init Self() {}
-}
-
-class Probe {
-  Self.run() -> Unit {
-    let x: Int = CellNum()
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/invalid_initializer_expression_contains_its_own_cause.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     let initializer = fixture.expression(run, "CellNum()");
@@ -34,13 +24,7 @@ class Probe {
 #[test]
 fn list_unknown_element_does_not_disappear() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.run() -> Unit {
-    let xs: List<Int> = [1, missing]
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/list_unknown_element_does_not_disappear.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     let expected = TypeKnowledge::Unknown(UnknownReason::UnresolvedName("missing".into()));
@@ -51,13 +35,7 @@ class Probe {
 #[test]
 fn assumed_list_element_weakens_aggregate() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.run(_ value: Int) -> Unit {
-    let xs: List<Int> = [1, value]
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/assumed_list_element_weakens_aggregate.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     assert_eq!(fixture.binding(run, "xs").current.status(), Some(EvidenceStatus::Assumed));
@@ -66,13 +44,7 @@ class Probe {
 #[test]
 fn map_unknown_key_and_value_do_not_disappear() {
     let value_fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.run() -> Unit {
-    let values = Map { key: missing }
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/map_unknown_key_and_value_do_not_disappear.telos"),
     );
     let run = value_fixture.callable("Probe", "run", DispatchSide::Class);
     assert_eq!(
@@ -99,13 +71,7 @@ class Probe {
 #[test]
 fn assumed_map_value_weakens_map_evidence() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.run(_ value: Int) -> Unit {
-    let values = Map { key: value }
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/assumed_map_value_weakens_map_evidence.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     assert_eq!(fixture.expression(run, "Map { key: value }").knowledge.status(), Some(EvidenceStatus::Assumed));
@@ -114,14 +80,7 @@ class Probe {
 #[test]
 fn explicit_map_literal_requires_the_canonical_universe_head() {
     let canonical = Fixture::new(
-        r#"
-class Probe {
-  Self.run() -> Unit {
-    let values = Map<String, Int> { key: 1 }
-    let empty: Map<String, Int> = Map {}
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/explicit_map_literal_requires_the_canonical_universe_head.telos"),
     );
     let run = canonical.callable("Probe", "run", DispatchSide::Class);
     assert_eq!(
@@ -170,19 +129,7 @@ class Probe {
 #[test]
 fn map_literal_specialization_uses_entry_and_context_evidence_without_defaulting_empty_maps() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.run() -> Unit {
-    let explicit = Map<String, Int> { ["key"]: 1 }
-    let inferred = Map { [1]: "value" }
-    let symbol_key = Map { key: 1 }
-    let source = Map { key: 1 }
-    let expanded = Map { **source }
-    let contextual: Map<Int, String> = Map { [1]: "context" }
-    let empty = Map {}
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/map_literal_specialization_uses_entry_and_context_evidence_without_defaulting_empty_maps.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
 
@@ -213,15 +160,7 @@ class Probe {
 #[test]
 fn record_literal_computed_keys_project_literals_and_type_dynamic_tails() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.run(_ key: String, _ second: Symbol, _ value: Int, _ flag: Bool) -> Unit {
-    let literal = { ["name"]: "A", [42]: 1, [true]: false, [#token]: 2 }
-    let dynamic = { [key]: value }
-    let joined = { [key]: value, [second]: flag }
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/record_literal_computed_keys_project_literals_and_type_dynamic_tails.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
 
@@ -279,13 +218,7 @@ class Probe {
 #[test]
 fn record_literal_rejects_computed_keys_outside_field_key() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.run() -> Unit {
-    let invalid = { [1.0]: 2 }
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/record_literal_rejects_computed_keys_outside_field_key.telos"),
     );
     assert_eq!(fixture.diagnostics(DiagnosticCode::RecordInvalidFieldKey).len(), 1);
 }
@@ -293,13 +226,7 @@ class Probe {
 #[test]
 fn record_initializer_for_canonical_map_annotation_suggests_explicit_map_head() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.run() -> Unit {
-    let associations: Map<String, Int> = { key: 1 }
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/record_initializer_for_canonical_map_annotation_suggests_explicit_map_head.telos"),
     );
     let diagnostics = fixture.diagnostics(DiagnosticCode::BindingInitializerMismatch);
     assert_eq!(diagnostics.len(), 1);
@@ -310,14 +237,7 @@ class Probe {
 #[test]
 fn tuple_and_record_members_preserve_unknown_and_assumed_state() {
     let unknown = Fixture::new(
-        r#"
-class Probe {
-  Self.run() -> Unit {
-    let pair = (1, missing)
-    let record = {field: missing}
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/tuple_and_record_members_preserve_unknown_and_assumed_state.telos"),
     );
     let run = unknown.callable("Probe", "run", DispatchSide::Class);
     let expected = TypeKnowledge::Unknown(UnknownReason::UnresolvedName("missing".into()));
@@ -342,13 +262,7 @@ class Probe {
 #[test]
 fn tuple_pattern_preserves_unknown_source_reason() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.run() -> Unit {
-    let (left, right) = missing
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/tuple_pattern_preserves_unknown_source_reason.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     let expected = TypeKnowledge::Unknown(UnknownReason::UnresolvedName("missing".into()));
@@ -359,14 +273,7 @@ class Probe {
 #[test]
 fn tuple_pattern_preserves_causal_invalidity_without_suppressing_known_components() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.run() -> Unit {
-    let pair: Int = (1, 2)
-    let (left, right) = pair
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/tuple_pattern_preserves_causal_invalidity_without_suppressing_known_components.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     let left = fixture.binding(run, "left");
@@ -382,21 +289,7 @@ class Probe {
 #[test]
 fn exact_expansions_contribute_to_aggregate_shapes() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.run() -> Unit {
-    let values: List<Int> = [1, 2]
-    let list: List<Int> = [*values, 3]
-    let tuple_values = (1, 2)
-    let tuple = (*tuple_values, 3)
-    let mapping = Map { base: 1 }
-    let map = Map { **mapping, key: 2 }
-    let source = {base: 1}
-    let record = {**source, name: 2}
-  }
-}
-
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/exact_expansions_contribute_to_aggregate_shapes.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     assert!(fixture.binding(run, "list").current.ty().is_some());
@@ -408,13 +301,7 @@ class Probe {
 #[test]
 fn expected_record_field_guides_nested_empty_collection() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.run() -> Unit {
-    let result: { values: List<Int> } = {values: []}
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/expected_record_field_guides_nested_empty_collection.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     let result = fixture.binding(run, "result").current.ty().expect("record result");
@@ -434,14 +321,7 @@ class Probe {
 #[test]
 fn open_record_expansion_preserves_tail_and_allows_disjoint_extension() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.spread<**R>(_ value: { known: Int, **R }) -> { known: Int, extra: Bool, **R } where R: RecordFields {
-    let result = { **value, extra: true }
-    result
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/open_record_expansion_preserves_tail_and_allows_disjoint_extension.telos"),
     );
     let spread = fixture.callable("Probe", "spread", DispatchSide::Class);
     let result = fixture.binding(spread, "result").current.ty().expect("expanded record result");
@@ -462,13 +342,7 @@ class Probe {
 #[test]
 fn concrete_record_annotation_proves_open_extension_disjointness() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.extend<**R>(_ value: { known: Int, **R }) -> Unit where R: RecordFields {
-    let result: { known: Int, extra: Bool, **R } = { **value, extra: true }
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/concrete_record_annotation_proves_open_extension_disjointness.telos"),
     );
     let extend = fixture.callable("Probe", "extend", DispatchSide::Class);
     let result = fixture.binding(extend, "result").current.clone();
@@ -480,13 +354,7 @@ class Probe {
 #[test]
 fn open_record_extension_requires_proven_tail_absence() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.extend<**R>(_ value: { known: Int, **R }) -> Unit where R: RecordFields {
-    let result = { **value, extra: true }
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/open_record_extension_requires_proven_tail_absence.telos"),
     );
     let extend = fixture.callable("Probe", "extend", DispatchSide::Class);
     let literal = fixture.expression(extend, "{ **value, extra: true }");
@@ -509,13 +377,7 @@ class Probe {
 #[test]
 fn duplicate_record_literal_field_has_explicit_diagnostic() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.run() -> Unit {
-    let result = { known: 1, known: 2 }
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/duplicate_record_literal_field_has_explicit_diagnostic.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     let literal = fixture.expression(run, "{ known: 1, known: 2 }");
@@ -531,14 +393,7 @@ class Probe {
 #[test]
 fn duplicate_record_literal_field_from_expansion_has_explicit_diagnostic() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.run() -> Unit {
-    let source = { known: 1 }
-    let result = { **source, known: 2 }
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/duplicate_record_literal_field_from_expansion_has_explicit_diagnostic.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     let literal = fixture.expression(run, "{ **source, known: 2 }");
@@ -554,16 +409,7 @@ class Probe {
 #[test]
 fn incompatible_open_record_expansions_have_explicit_diagnostic() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.merge<R: RecordFields, S: RecordFields>(
-      _ left: { left: Int, **R },
-      _ right: { right: Int, **S }
-  ) -> Dynamic {
-    let result = { **left, **right }
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/incompatible_open_record_expansions_have_explicit_diagnostic.telos"),
     );
     let merge = fixture.callable("Probe", "merge", DispatchSide::Class);
     let literal = fixture.expression(merge, "{ **left, **right }");
@@ -579,14 +425,7 @@ class Probe {
 #[test]
 fn map_expansion_does_not_fabricate_record_row() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.run() -> Unit {
-    let source = Map { base: 1 }
-    let result = { **source, name: 2 }
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/map_expansion_does_not_fabricate_record_row.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     let source = fixture.binding(run, "source").current.ty().expect("spread source must have a Map type");
@@ -605,14 +444,7 @@ class Probe {
 #[test]
 fn assumed_expansion_weakens_aggregate() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.run(_ value: Int) -> Unit {
-    let values: List<Int> = [value]
-    let list: List<Int> = [*values, 1]
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/assumed_expansion_weakens_aggregate.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     assert_eq!(fixture.binding(run, "list").current.status(), Some(EvidenceStatus::Assumed));
@@ -621,16 +453,7 @@ class Probe {
 #[test]
 fn unknown_expansions_do_not_disappear() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.run() -> Unit {
-    let list: List<Int> = [*missing, 1]
-    let tuple = (*missing, 1)
-    let map = Map { **missing, key: 1 }
-    let record = {**missing, key: 1}
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/unknown_expansions_do_not_disappear.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     let expected = TypeKnowledge::Unknown(UnknownReason::UnresolvedName("missing".into()));
@@ -642,15 +465,7 @@ class Probe {
 #[test]
 fn for_loop_preserves_iterable_unknown_reason() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.run() -> Unit {
-    for value in missing {
-      let copy = value
-    }
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/for_loop_preserves_iterable_unknown_reason.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     let values = fixture.bindings_named(run, "value");
@@ -661,21 +476,7 @@ class Probe {
 #[test]
 fn invalid_known_dependency_remains_analyzable_with_causal_state() {
     let fixture = Fixture::new(
-        r#"
-class CellNum {
-  init Self() {}
-  value() -> Int { 1 }
-}
-
-class Probe {
-  Self.run(_ assumed: Int) -> Unit {
-    let bad: Int = CellNum()
-    let known = bad.value()
-    let list: List<Int> = [1, assumed]
-    let unresolved: List<Int> = [1, missing]
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/invalid_known_dependency_remains_analyzable_with_causal_state.telos"),
     );
     fixture.assert_expression_product_invariants();
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
@@ -687,18 +488,7 @@ class Probe {
 #[test]
 fn dynamic_element_sequence_literal_publishes_any_without_erasure() {
     let fixture = Fixture::new(
-        r#"
-class Adder {
-  add(_ a: Int, _ b: Int, _ c: Int) -> Int = a + b + c
-}
-
-class Probe {
-  Self.run() -> Unit {
-    let args = [1, 2, 3]
-    let values = ["kept", Adder().add(*args)]
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/dynamic_element_sequence_literal_publishes_any_without_erasure.telos"),
     );
     fixture.assert_expression_product_invariants();
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
@@ -710,15 +500,9 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_exact_symbol_labels_distinguish_selector_slots() {
+fn tuple_exact_symbol_labels_distinguish_selector_slots() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.run() -> Unit {
-    let value = (#move(_): 1, #move(_,to): "two", [#[_]]: true, [#[_]=(_)]: 3)
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/tuple_exact_symbol_labels_distinguish_selector_slots.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     let store = &fixture.analysis.snapshot.store;
@@ -734,27 +518,13 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_static_symbol_constant_keys_are_exact_and_shadowing_stays_runtime() {
+fn tuple_static_symbol_constant_keys_are_exact_and_shadowing_stays_runtime() {
     use telos_semantic::checker::analysis::SemanticDependency;
     use telos_semantic::static_constant::StaticConstantId;
     use telos_semantic::types::store::AnonymousTupleRemainder as R;
 
     let fixture = Fixture::new(
-        r#"
-const key: Symbol = #token
-const alias: Symbol = key
-
-class Probe {
-  Self.exact() -> Unit {
-    let direct = ([key]: 1,)
-    let throughAlias = ([alias]: 2,)
-  }
-
-  Self.shadow(_ key: Symbol) -> Unit {
-    let runtime = ([key]: 3,)
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/tuple_static_symbol_constant_keys_are_exact_and_shadowing_stays_runtime.telos"),
     );
     let exact = fixture.callable("Probe", "exact", DispatchSide::Class);
     let direct = fixture
@@ -797,22 +567,10 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_runtime_symbol_key_and_expansion_preserve_prefix_bounds() {
+fn tuple_runtime_symbol_key_and_expansion_preserve_prefix_bounds() {
     use telos_semantic::types::store::AnonymousTupleRemainder as R;
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.run(_ key: Symbol, _ xs: (*: String), _ fields: (**: Bool)) -> Unit {
-    let before = (1, *xs, name: "s", [key]: true)
-    let after = (*xs, 1, [key]: true, name: "s")
-    let expanded = (**fields, name: "s")
-    let empty = (***(), name: "s")
-    let both = (1, name: "s")
-    let positional = (*both,)
-    let labeled = (**both,)
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/tuple_runtime_symbol_key_and_expansion_preserve_prefix_bounds.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     let store = &fixture.analysis.snapshot.store;
@@ -851,17 +609,9 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_invalid_and_duplicate_keys_never_publish_positional_shape() {
+fn tuple_invalid_and_duplicate_keys_never_publish_positional_shape() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.run(_ key: Symbol) -> Unit {
-    let invalid = ([42]: 1,)
-    let duplicate = (#move(_): 1, [#move(_)]: 2)
-    let widenedDuplicate = (name: 1, [key]: true, name: 2)
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/tuple_invalid_and_duplicate_keys_never_publish_positional_shape.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     for name in ["invalid", "duplicate", "widenedDuplicate"] {
@@ -873,23 +623,10 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_unordered_expansions_cannot_forge_ordered_prefixes() {
+fn tuple_unordered_expansions_cannot_forge_ordered_prefixes() {
     use telos_semantic::types::store::AnonymousTupleRemainder as R;
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.run(_ row: {z: Int, a: Bool}, _ map: Map<Symbol, String>) -> Unit {
-    let fromRecord = (**row, later: "s")
-    let fromMap = (tag: 1, **map)
-    let afterMap = (**map, tag: 1)
-    let empty = (**{}, tag: 1)
-    let duplicate = (z: 1, **row)
-    let wrongMode = (***map,)
-    let invalid = (**42,)
-    let wrongKey = ([42]: 1,)
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/tuple_unordered_expansions_cannot_forge_ordered_prefixes.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     let store = &fixture.analysis.snapshot.store;
@@ -919,17 +656,9 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_contextual_tail_expectation_requires_proven_coordinate() {
+fn tuple_contextual_tail_expectation_requires_proven_coordinate() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.run(_ key: Symbol, _ fields: (**: List<Int>)) -> Unit {
-    let first: (**: List<Int>) = ([key]: [],)
-    let next: (**: List<Int>) = (**fields, tail: [])
-    let fixed: (name: List<Int>, **: List<Int>) = (name: [], [key]: [])
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/tuple_contextual_tail_expectation_requires_proven_coordinate.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     for name in ["first", "next", "fixed"] {
@@ -939,16 +668,9 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_unknown_fixed_payload_preserves_later_contextual_coordinate() {
+fn tuple_unknown_fixed_payload_preserves_later_contextual_coordinate() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.run() -> Unit {
-    let positional: (Int, Option<Int>) = (missing, Option::None)
-    let labeled: (first: Int, next: Option<Int>) = (first: missing, next: Option::None)
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/tuple_unknown_fixed_payload_preserves_later_contextual_coordinate.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     assert_eq!(
@@ -963,30 +685,12 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_g4_source_lookup_observation() {
+fn tuple_source_lookup_observation() {
     use telos_semantic::core_surface::tuple_calls::{TupleAtKeyOrigin, TupleAtSourceKey};
     use telos_semantic::types::tuple_calculus::{Observation, Presence};
 
     let fixture = Fixture::new(
-        r#"
-class Other {
-  at(_ i: Int) -> Int { i }
-}
-
-class Probe {
-  Self.run(_ t: (Any, String, last: Bool), _ index: Int) -> Unit {
-    let first = t.at(0)
-    let last = t.at(-1)
-    let plus = t.at(+1)
-    let miss = t.at(3)
-    let huge = t.at(922337203685477580800)
-    let runtime = t.at(index)
-    let local = 0
-    let runtimeLocal = t.at(local)
-    let sameSelector = Other().at(0)
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/tuple_source_lookup_observation.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     let store = &fixture.analysis.snapshot.store;
@@ -1053,17 +757,9 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_g4_source_lookup_observation_revoked_on_invalid_context() {
+fn tuple_source_lookup_observation_revoked_on_invalid_context() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.run() -> Unit {
-    let t = (10, "text")
-    let invalid: Int = t.at(0)
-    let good = t.at(1)
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/tuple_source_lookup_observation_revoked_on_invalid_context.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     let invalid = fixture.expression(run, "t.at(0)");
@@ -1073,20 +769,11 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_g4_dependent_key_source_observation() {
+fn tuple_dependent_key_source_observation() {
     use telos_semantic::core_surface::tuple_calls::TupleAtSourceKey;
     use telos_semantic::types::type_member::{ProjectionSubject, TypeMemberArgument, TypeMemberDeclarationId, TypeMemberSelector};
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.dependent<N: Int>(_ t: (Int, String)) -> Unit {
-    let value = t.at(N)
-  }
-  Self.open<***Es>(_ t: Tuple<***Es>) -> Unit {
-    let value = t.at(0)
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/tuple_dependent_key_source_observation.telos"),
     );
     let snapshot = &fixture.analysis.snapshot;
     let store = &snapshot.store;
@@ -1132,13 +819,9 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_g4_generic_literal_publication() {
+fn tuple_generic_literal_publication() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.pick<T>(_ t: (T, String)) -> Option<(T, String)::At<0>> { t.at(0) }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/tuple_generic_literal_publication.telos"),
     );
     let body = fixture.callable("Probe", "pick", DispatchSide::Class);
     let expression = fixture.expression(body, "t.at(0)");
@@ -1158,14 +841,9 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_g4_variadic_literal_publication() {
+fn tuple_variadic_literal_publication() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.firstOf<***Es>(_ t: Tuple<***Es>) -> Option<Tuple<***Es>::At<0>> { t.at(0) }
-  Self.lastOf<***Es>(_ t: Tuple<***Es>) -> Option<Tuple<***Es>::At<-1>> { t.at(-1) }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/tuple_variadic_literal_publication.telos"),
     );
     for (name, syntax) in [("firstOf", "t.at(0)"), ("lastOf", "t.at(-1)")] {
         let body = fixture.callable("Probe", name, DispatchSide::Class);
@@ -1182,18 +860,11 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_g4_open_receiver_owner_specialization() {
+fn tuple_open_receiver_owner_specialization() {
     use telos_semantic::types::store::{AnonymousTupleRemainder, StaticArgument};
     use telos_semantic::types::tuple_calculus::{Observation, Presence};
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.run(_ t: (Int, *: String, ready: Bool, **: Symbol), _ index: Int) -> Unit {
-    let exact = t.at(0)
-    let broad = t.at(index)
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/tuple_open_receiver_owner_specialization.telos"),
     );
     let run = fixture.callable("Probe", "run", DispatchSide::Class);
     let store = &fixture.analysis.snapshot.store;
@@ -1245,15 +916,9 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_g4_concat_publication() {
+fn tuple_concat_publication() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.prefix<*Ps>(_ t: (Int, *Ps)) -> Option<(Int, *Ps)::At<1>> { t.at(1) }
-  Self.suffix<*Ps>(_ t: (*Ps, String)) -> Option<(*Ps, String)::At<-1>> { t.at(-1) }
-  Self.mixed<*Ps, **Ls>(_ t: (Int, *Ps, **Ls)) -> Option<(Int, *Ps, **Ls)::At<-1>> { t.at(-1) }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/tuple_concat_publication.telos"),
     );
     for (name, syntax) in [("prefix", "t.at(1)"), ("suffix", "t.at(-1)"), ("mixed", "t.at(-1)")] {
         let body = fixture.callable("Probe", name, DispatchSide::Class);
@@ -1269,17 +934,10 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_g4_static_int_parameter_publication() {
+fn tuple_static_int_parameter_publication() {
     use telos_semantic::core_surface::tuple_calls::TupleAtSourceKey;
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.staticAt<I: Int>(_ t: (Int, String, ready: Bool)) -> Option<(Int, String, ready: Bool)::At<I>> {
-    let result = t.at(I)
-    return result
-  }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/tuple_static_int_parameter_publication.telos"),
     );
     let body = fixture.callable("Probe", "staticAt", DispatchSide::Class);
     let expr = fixture.expression(body, "t.at(I)");
@@ -1294,17 +952,9 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_fixed_generic_structural_projections() {
+fn tuple_fixed_generic_structural_projections() {
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.first<K, V>(_ pair: (K, V)) -> K { pair[0] }
-  Self.second<K, V>(_ pair: (K, V)) -> (K, V)::At<1> { pair[1] }
-  Self.entryKey<K, V>(_ entry: (key: K, value: V)) -> K { entry.key }
-  Self.entryValue<K, V>(_ entry: (key: K, value: V)) -> V { entry.value }
-  Self.elementType<K, V>(_ pair: (K, V)) -> (K, V)::Element { pair[0] }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/tuple_fixed_generic_structural_projections.telos"),
     );
     let diags: Vec<_> = fixture.analysis.snapshot.diagnostics.values().flat_map(|d| d.iter()).collect();
     assert!(diags.is_empty(), "unexpected diagnostics: {diags:#?}");
@@ -1322,15 +972,10 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_raising_int_refines_concrete_tuple() {
+fn tuple_raising_int_refines_concrete_tuple() {
     use telos_semantic::core_surface::tuple_calls::CanonicalTupleCallOperation;
     let fixture = Fixture::new(
-        r#"
-class Probe {
-  Self.tupleIndex(_ t: (Int, Int, Int)) -> Int { t[0] }
-  Self.tupleArithmetic(_ t: (Int, Int)) -> Int { t[0] + t[1] }
-}
-"#,
+        include_str!("../../fixtures/sequences/expression_composition/tuple_raising_int_refines_concrete_tuple.telos"),
     );
     let diags: Vec<_> = fixture.analysis.snapshot.diagnostics.values().flat_map(|d| d.iter()).collect();
     assert!(diags.is_empty(), "unexpected diagnostics: {diags:#?}");
@@ -1350,26 +995,8 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_module_rest_extensions_preserve_independent_lanes() {
-    let fixture = Fixture::new(r#"
-fn positional<*Ts>(*values: *Ts) -> Tuple<*Ts> { values }
-fn labeled<**Ls>(**values: **Ls) -> Tuple<**Ls> { values }
-fn complete<***Es>(***values: ***Es) -> Tuple<***Es> { values }
-fn prefer(*values: Int) -> Int { 0 }
-fn prefer(_ value: String) -> String { value }
-class Probe {
-    Self.run() -> Unit {
-        let p = positional(1, "a", true)
-        let l = labeled(name: #n, ready: true)
-        let c = complete(1, "a", name: #n, ready: true)
-        let ep = positional()
-        let el = labeled()
-        let ec = complete()
-        let exact = prefer("exact")
-        let rest = prefer(1, 2)
-    }
-}
-"#);
+fn tuple_module_rest_extensions_preserve_independent_lanes() {
+    let fixture = Fixture::new(include_str!("../../fixtures/sequences/expression_composition/tuple_module_rest_extensions_preserve_independent_lanes.telos"));
     let body = fixture.callable("Probe", "run", DispatchSide::Class);
     let snapshot = &fixture.analysis.snapshot;
     assert!(!snapshot.has_errors(), "{:#?}", snapshot.diagnostics);
@@ -1402,18 +1029,8 @@ class Probe {
 }
 
 #[test]
-fn stable_tuple_module_rest_pack_forwarding_specialization() {
-    let fixture = Fixture::new(r#"
-fn complete<***Es>(***values: ***Es) -> Tuple<***Es> { values }
-class Probe {
-    Self.replay<***Es>(_ value: Tuple<***Es>) -> Tuple<***Es> {
-        return complete(***value)
-    }
-    Self.mixed(_ p: (Int, String, Bool), _ l: (name: Symbol, ready: Bool)) -> (Int, String, name: Symbol, ready: Bool) {
-        return complete(*p.positionals[0..2], **l)
-    }
-}
-"#);
+fn tuple_module_rest_pack_forwarding_specialization() {
+    let fixture = Fixture::new(include_str!("../../fixtures/sequences/expression_composition/tuple_module_rest_pack_forwarding_specialization.telos"));
     let snapshot = &fixture.analysis.snapshot;
     assert!(!snapshot.has_errors(), "{:#?}", snapshot.diagnostics);
     for (name, syntax) in [("replay", "complete(***value)"), ("mixed", "complete(*p.positionals[0..2], **l)")] {

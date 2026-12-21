@@ -1,0 +1,8 @@
+
+class Probe {
+  Self.first<K, V>(_ pair: (K, V)) -> K { pair[0] }
+  Self.second<K, V>(_ pair: (K, V)) -> (K, V)::At<1> { pair[1] }
+  Self.entryKey<K, V>(_ entry: (key: K, value: V)) -> K { entry.key }
+  Self.entryValue<K, V>(_ entry: (key: K, value: V)) -> V { entry.value }
+  Self.elementType<K, V>(_ pair: (K, V)) -> (K, V)::Element { pair[0] }
+}

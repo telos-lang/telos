@@ -1,0 +1,18 @@
+
+fn positional<*Ts>(*values: *Ts) -> Tuple<*Ts> { values }
+fn labeled<**Ls>(**values: **Ls) -> Tuple<**Ls> { values }
+fn complete<***Es>(***values: ***Es) -> Tuple<***Es> { values }
+fn prefer(*values: Int) -> Int { 0 }
+fn prefer(_ value: String) -> String { value }
+class Probe {
+    Self.run() -> Unit {
+        let p = positional(1, "a", true)
+        let l = labeled(name: #n, ready: true)
+        let c = complete(1, "a", name: #n, ready: true)
+        let ep = positional()
+        let el = labeled()
+        let ec = complete()
+        let exact = prefer("exact")
+        let rest = prefer(1, 2)
+    }
+}

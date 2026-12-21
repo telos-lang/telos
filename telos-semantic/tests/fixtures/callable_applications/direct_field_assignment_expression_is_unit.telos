@@ -1,0 +1,8 @@
+
+class Box {
+  _value: Int = 0
+
+  run() -> Unit {
+    let result = (self._value = 1)
+  }
+}

@@ -290,6 +290,14 @@ fn parse_positive_duration(arg: &ModuleHeaderArgument) -> Option<u64> {
     }
 }
 
+/// Returns `true` when `name` is a recognized module-test header attribute family.
+pub fn is_recognized_testing_attribute(name: &str) -> bool {
+    matches!(
+        name,
+        "test" | "suite" | "mode" | "phase" | "contractMetadata" | "diagnostics" | "tag" | "timeout" | "isolate" | "skip"
+    )
+}
+
 /// Decode only the approved syntactic profile, without executing any authored
 /// getter or function. Unknown ordinary inert metadata is left to its current
 /// consumer. Unknown constructions and invalid reserved names are rejected.

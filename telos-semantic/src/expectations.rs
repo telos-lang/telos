@@ -83,6 +83,7 @@ pub struct AttachedExpectation {
     pub namespace: ExpectationNamespace,
     pub options: Box<[ExpectationOption]>,
     pub payload: Box<str>,
+    pub is_multiline_literal: bool,
     pub payload_range: SourceRange,
     pub directive_range: SourceRange,
     pub message: Option<Box<str>>,
@@ -108,6 +109,7 @@ pub enum ExpectValuePattern {
     OptionNone,
     OptionSome(Box<ExpectValuePattern>),
     Tuple(Vec<TuplePatternElement>),
+    List(Vec<ExpectValuePattern>),
 }
 
 /// Exact float pattern preserving signed zero, infinities, and explicit NaN.
@@ -202,6 +204,9 @@ impl<'a> PatternParser<'a> {
         }
         if rest.starts_with('(') {
             return self.parse_tuple_or_grouped();
+        }
+        if rest.starts_with('[') {
+            return self.parse_list();
         }
         if rest.starts_with('"') {
             let s = self.parse_quoted_string()?;
@@ -313,6 +318,35 @@ impl<'a> PatternParser<'a> {
         } else {
             Ok(ExpectValuePattern::Tuple(elements))
         }
+    }
+
+    fn parse_list(&mut self) -> Result<ExpectValuePattern, String> {
+        self.pos += 1; // '['
+        let mut elements = Vec::new();
+        loop {
+            self.skip_ws();
+            if self.rest().starts_with(']') {
+                self.pos += 1;
+                break;
+            }
+            let pattern = self.parse_pattern()?;
+            elements.push(pattern);
+            self.skip_ws();
+            if self.rest().starts_with(',') {
+                self.pos += 1;
+                self.skip_ws();
+                if self.rest().starts_with(']') {
+                    self.pos += 1;
+                    break;
+                }
+            } else if self.rest().starts_with(']') {
+                self.pos += 1;
+                break;
+            } else {
+                return Err(format!("expected `,` or `]` in list pattern, found `{}`", self.rest()));
+            }
+        }
+        Ok(ExpectValuePattern::List(elements))
     }
 
     fn try_parse_label(&mut self) -> Option<Box<str>> {
@@ -452,6 +486,7 @@ pub fn attach_module_expectations(
             ExpectationNamespace,
             Box<[ExpectationOption]>,
             Box<str>,
+            bool,
             SourceRange,
             SourceRange,
             Option<Box<str>>,
@@ -463,6 +498,7 @@ pub fn attach_module_expectations(
                     namespace,
                     options,
                     payload,
+                    is_multiline_literal,
                     payload_range,
                     range,
                     ..
@@ -471,6 +507,7 @@ pub fn attach_module_expectations(
                         namespace.clone(),
                         options.clone(),
                         payload.clone(),
+                        *is_multiline_literal,
                         *payload_range,
                         *range,
                         None,
@@ -484,13 +521,13 @@ pub fn attach_module_expectations(
                                 .into(),
                         });
                     };
-                    if last.5.is_some() {
+                    if last.6.is_some() {
                         return Err(ExpectationAttachmentError {
                             range: *range,
                             message: "duplicate `@msg` directive for the same expectation".into(),
                         });
                     }
-                    last.5 = Some(message.text.clone());
+                    last.6 = Some(message.text.clone());
                 }
                 DocDirectiveSyntax::Param { .. }
                 | DocDirectiveSyntax::TypeParam { .. }
@@ -520,13 +557,14 @@ pub fn attach_module_expectations(
             }
         };
 
-        for (namespace, options, payload, payload_range, directive_range, message) in block_expectations {
+        for (namespace, options, payload, is_multiline_literal, payload_range, directive_range, message) in block_expectations {
             attached.push(AttachedExpectation {
                 id: next_id,
                 module: module.clone(),
                 namespace,
                 options,
                 payload,
+                is_multiline_literal,
                 payload_range,
                 directive_range,
                 message,
@@ -835,17 +873,98 @@ fn collect_statement_targets(
                             .and_then(|a| a.body_source_owner.clone())
                             .or_else(|| body_ana.map(|a| SourceOwner::Callable(a.callable.clone())))
                             .unwrap_or(m_owner);
+                        if let Some(ana) = body_ana {
+                            let expr_range = body_expr.range();
+                            if let Some(expr_id) = find_expression_by_range(ana, expr_range) {
+                                out.push(CandidateTarget {
+                                    attach_start: expr_range.start,
+                                    attach_end: expr_range.end,
+                                    target: ExpectationTargetKind::Expression {
+                                        owner: body_owner.clone(),
+                                        callable: ana.callable.clone(),
+                                        expression: expr_id,
+                                        range: expr_range,
+                                    },
+                                });
+                            }
+                        }
                         collect_expr_targets(snapshot, module, &body_owner, body_ana, body_expr, out);
                     }
                 }
             }
         }
+        Statement::Impl(impl_def) => {
+            out.push(CandidateTarget {
+                attach_start: stmt_range.start,
+                attach_end: stmt_range.end,
+                target: ExpectationTargetKind::Declaration {
+                    owner: owner.clone(),
+                    range: stmt_range,
+                },
+            });
+            for member in &impl_def.members {
+                if let telos_ast::ast::ImplMember::Behavior(method) = member {
+                    let m_range = method.range();
+                    let m_owner = owner.clone();
+                    out.push(CandidateTarget {
+                        attach_start: m_range.start,
+                        attach_end: m_range.end,
+                        target: ExpectationTargetKind::Declaration {
+                            owner: m_owner.clone(),
+                            range: m_range,
+                        },
+                    });
+                    let m_body = method.body();
+                    if let Some(stmts) = m_body.statements() {
+                        let body_ana = find_analysis_for_callable_range(snapshot, m_range);
+                        let body_owner = body_ana
+                            .and_then(|a| a.body_source_owner.clone())
+                            .or_else(|| body_ana.map(|a| SourceOwner::Callable(a.callable.clone())))
+                            .unwrap_or(m_owner);
+                        for body_stmt in stmts {
+                            collect_statement_targets(snapshot, module, &body_owner, body_ana, body_stmt, out);
+                        }
+                    } else if let MemberBody::Expression(body_expr) = m_body {
+                        let body_ana = find_analysis_for_callable_range(snapshot, m_range);
+                        let body_owner = body_ana
+                            .and_then(|a| a.body_source_owner.clone())
+                            .or_else(|| body_ana.map(|a| SourceOwner::Callable(a.callable.clone())))
+                            .unwrap_or(m_owner);
+                        if let Some(ana) = body_ana {
+                            let expr_range = body_expr.range();
+                            if let Some(expr_id) = find_expression_by_range(ana, expr_range) {
+                                out.push(CandidateTarget {
+                                    attach_start: expr_range.start,
+                                    attach_end: expr_range.end,
+                                    target: ExpectationTargetKind::Expression {
+                                        owner: body_owner.clone(),
+                                        callable: ana.callable.clone(),
+                                        expression: expr_id,
+                                        range: expr_range,
+                                    },
+                                });
+                            }
+                        }
+                        collect_expr_targets(snapshot, module, &body_owner, body_ana, &body_expr, out);
+                    }
+                }
+            }
+        }
+        Statement::For(for_stmt) => {
+            out.push(CandidateTarget {
+                attach_start: stmt_range.start,
+                attach_end: stmt_range.end,
+                target: ExpectationTargetKind::Declaration {
+                    owner: owner.clone(),
+                    range: stmt_range,
+                },
+            });
+            collect_expr_targets(snapshot, module, owner, analysis, &for_stmt.body, out);
+        }
         Statement::Data(_)
         | Statement::Trait(_)
         | Statement::Protocol(_)
-        | Statement::Impl(_)
         | Statement::TypeDefinition(_)
-        | Statement::For(_)
         | Statement::Break { .. }
         | Statement::Continue { .. }
         | Statement::Throw { .. }
@@ -891,6 +1010,21 @@ fn collect_function_body_targets(
             collect_statement_targets(snapshot, module, &body_owner, body_ana, stmt, out);
         }
     } else if let MemberBody::Expression(expr) = body {
+        if let Some(ana) = body_ana {
+            let expr_range = expr.range();
+            if let Some(expr_id) = find_expression_by_range(ana, expr_range) {
+                out.push(CandidateTarget {
+                    attach_start: expr_range.start,
+                    attach_end: expr_range.end,
+                    target: ExpectationTargetKind::Expression {
+                        owner: body_owner.clone(),
+                        callable: ana.callable.clone(),
+                        expression: expr_id,
+                        range: expr_range,
+                    },
+                });
+            }
+        }
         collect_expr_targets(snapshot, module, &body_owner, body_ana, &expr, out);
     }
 }
@@ -931,6 +1065,20 @@ fn collect_expr_targets(
         Expr::Let(let_expr) => {
             collect_expr_targets(snapshot, module, owner, analysis, &let_expr.initializer, out);
             collect_expr_targets(snapshot, module, owner, analysis, &let_expr.body, out);
+        }
+        Expr::Match(match_expr) => {
+            for arm in &match_expr.arms {
+                match &arm.branch {
+                    telos_ast::ast::MatchArmBody::Expression(expr) => {
+                        collect_expr_targets(snapshot, module, owner, analysis, expr, out);
+                    }
+                    telos_ast::ast::MatchArmBody::Block(block) => {
+                        for stmt in &block.body {
+                            collect_statement_targets(snapshot, module, owner, analysis, stmt, out);
+                        }
+                    }
+                }
+            }
         }
         _ => {}
     }
@@ -1499,10 +1647,13 @@ fn evaluate_diagnostic_expectation(
     exp: &AttachedExpectation,
     make: impl Fn(ExpectationOutcomeStatus, String) -> ExpectationResult,
 ) -> ExpectationResult {
-    let expected_code = exp.payload.trim().trim_matches('"');
+    let expected_code = match telos_doc::decode_expectation_string_payload(&exp.payload, exp.is_multiline_literal) {
+        Ok(code) => code,
+        Err(err) => return make(ExpectationOutcomeStatus::Blocked, err),
+    };
     let mut expected_severity: Option<DiagnosticSeverity> = None;
     let mut expected_phase: Option<&str> = None;
-    let mut expected_msg: Option<&str> = None;
+    let mut expected_msg: Option<String> = None;
 
     for opt in exp.options.iter() {
         match opt.name.as_ref() {
@@ -1517,7 +1668,12 @@ fn evaluate_diagnostic_expectation(
                 }
             },
             "phase" => expected_phase = Some(opt.value.as_ref()),
-            "message" => expected_msg = Some(opt.value.trim_matches('"')),
+            "message" => {
+                match telos_doc::decode_expectation_string_payload(&opt.value, false) {
+                    Ok(decoded) => expected_msg = Some(decoded),
+                    Err(err) => return make(ExpectationOutcomeStatus::Blocked, err),
+                }
+            }
             other => {
                 return make(
                     ExpectationOutcomeStatus::Blocked,
@@ -1558,8 +1714,8 @@ fn evaluate_diagnostic_expectation(
                 return false;
             }
         }
-        if let Some(msg) = expected_msg {
-            if diag.message.as_str() != msg {
+        if let Some(msg) = &expected_msg {
+            if diag.message.as_str() != msg.as_str() {
                 return false;
             }
         }
@@ -1580,6 +1736,58 @@ fn evaluate_diagnostic_expectation(
             ExpectationOutcomeStatus::Fail,
             format!("no matching semantic diagnostic `{expected_code}` found"),
         )
+    }
+}
+
+/// Parses an optional `tolerance` numeric option from `@expect(...)`.
+pub fn parse_expect_tolerance(options: &[ExpectationOption]) -> Result<Option<f64>, String> {
+    let mut tol = None;
+    for opt in options {
+        if opt.name.as_ref() == "tolerance" {
+            let parsed: f64 = opt
+                .value
+                .trim()
+                .parse()
+                .map_err(|_| format!("invalid tolerance `{}`", opt.value))?;
+            if !parsed.is_finite() || parsed < 0.0 {
+                return Err(format!("tolerance must be finite and non-negative, got `{parsed}`"));
+            }
+            if tol.is_some() {
+                return Err("duplicate `tolerance` option".to_string());
+            }
+            tol = Some(parsed);
+        }
+    }
+    Ok(tol)
+}
+
+/// Compares actual stdout bytes against an expected string according to spec 07:
+/// unless `exact == true`, strips at most one terminal LF or CRLF from each operand.
+pub fn matches_expected_stdout(actual: &[u8], expected: &str, exact: bool) -> Result<(), String> {
+    let mut act = actual.to_vec();
+    let mut exp = expected.as_bytes().to_vec();
+    if !exact {
+        if act.ends_with(b"\n") {
+            act.pop();
+            if act.ends_with(b"\r") {
+                act.pop();
+            }
+        }
+        if exp.ends_with(b"\n") {
+            exp.pop();
+            if exp.ends_with(b"\r") {
+                exp.pop();
+            }
+        }
+    }
+    if act == exp {
+        Ok(())
+    } else {
+        Err(format!(
+            "stdout mismatch: expected {:?}, got {:?}",
+            String::from_utf8_lossy(&exp),
+            String::from_utf8_lossy(&act)
+        ))
     }
 }
 

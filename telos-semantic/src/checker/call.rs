@@ -6286,7 +6286,7 @@ fn finalize_owner_call_specialization(ctx: &mut CheckingContext<'_>, target: &Ca
     }
     let existing = ctx.take_call_specialization(expression);
     let callable_has_generic_domains = target.signature.generics.as_ref().is_some_and(|signature| !signature.parameters.is_empty());
-    if ctx.call_status_is_recorded() || (callable_has_generic_domains && existing.is_none()) {
+    if ctx.call_status_blocks_specialization() || (callable_has_generic_domains && existing.is_none()) {
         if std::env::var_os("TELOS_DEBUG_TY").is_some() {
             eprintln!(
                 "[OWNERSPEC] {} skipped status_recorded={} at {call_range:?}",

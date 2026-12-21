@@ -1,0 +1,8 @@
+
+class Sized<T: Type, N: Int> {}
+class Container {
+    Self.test() -> Dynamic {
+        let first: Sized<Int, 3> = 0
+        let second: Sized<Int, 4> = 0
+    }
+}

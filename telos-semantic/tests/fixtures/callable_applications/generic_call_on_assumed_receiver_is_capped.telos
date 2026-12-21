@@ -1,0 +1,7 @@
+
+class Box {
+  echo<T>(_ value: T) -> T { value }
+}
+class Probe {
+  run(box: Box) -> Int { box.echo(1) }
+}

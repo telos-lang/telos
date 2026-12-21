@@ -1,0 +1,6 @@
+
+class Probe {
+  Self.run() -> Unit {
+    let (left, right) = missing
+  }
+}

@@ -1357,7 +1357,7 @@ class Transformer {
 }
 
 #[test]
-fn stable_tuple_g3_nominal_inhabitance_edit_matches_cold_signature() {
+fn tuple_nominal_inhabitance_edit_matches_cold_signature() {
     let module = module();
     let source =
         |payload| format!("data Payload(_ value: {payload})\nclass Probe {{\n  pick(_ x: (Int, *: Payload)::At<1>) -> (Int, *: Payload)::At<1> {{ x }}\n}}\n");
@@ -1383,7 +1383,7 @@ fn stable_tuple_g3_nominal_inhabitance_edit_matches_cold_signature() {
 }
 
 #[test]
-fn stable_tuple_g3_published_nominal_inhabitance_edit_matches_cold() {
+fn tuple_published_nominal_inhabitance_edit_matches_cold() {
     use telos_semantic::types::ProjectionNormalizationResult;
     let module = module();
     let source =
@@ -1413,7 +1413,7 @@ fn stable_tuple_g3_published_nominal_inhabitance_edit_matches_cold() {
 }
 
 #[test]
-fn stable_tuple_g3_cross_module_transitive_inhabitance_replays_exact_owners() {
+fn tuple_cross_module_transitive_inhabitance_replays_exact_owners() {
     use std::sync::Arc;
     use telos_modules::{SourceId, SourceLocation, SourceRevision, WorkspaceSourceBatchMutation};
     use telos_semantic::db::QueryKey;

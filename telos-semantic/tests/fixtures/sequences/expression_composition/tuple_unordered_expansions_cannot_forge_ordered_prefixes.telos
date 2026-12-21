@@ -1,0 +1,13 @@
+
+class Probe {
+  Self.run(_ row: {z: Int, a: Bool}, _ map: Map<Symbol, String>) -> Unit {
+    let fromRecord = (**row, later: "s")
+    let fromMap = (tag: 1, **map)
+    let afterMap = (**map, tag: 1)
+    let empty = (**{}, tag: 1)
+    let duplicate = (z: 1, **row)
+    let wrongMode = (***map,)
+    let invalid = (**42,)
+    let wrongKey = ([42]: 1,)
+  }
+}

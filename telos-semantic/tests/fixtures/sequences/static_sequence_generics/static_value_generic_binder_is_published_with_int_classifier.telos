@@ -1,0 +1,2 @@
+
+class Sized<T: Type, N: Int> {}

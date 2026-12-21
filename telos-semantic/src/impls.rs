@@ -3101,7 +3101,7 @@ pub fn resolve_conformance_evidence_with_surfaces(
     declarations: &DeclarationTypeTable,
     store: &mut TypeStore,
     hierarchy: &dyn TypeHierarchy,
-    target: TypeId,
+    mut target: TypeId,
     trait_ref: &TraitRef,
 ) -> ConformanceResolution {
     let mut budget = QueryBudget::default();
@@ -3121,7 +3121,7 @@ pub(crate) fn resolve_conformance_evidence_with_control(
     declarations: &DeclarationTypeTable,
     store: &mut TypeStore,
     hierarchy: &dyn TypeHierarchy,
-    target: TypeId,
+    mut target: TypeId,
     trait_ref: &TraitRef,
     budget: &mut QueryBudget,
     cancellation: &CancellationToken,
@@ -3169,7 +3169,7 @@ fn resolve_conformance_evidence_inner(
     declarations: &DeclarationTypeTable,
     store: &mut TypeStore,
     hierarchy: &dyn TypeHierarchy,
-    target: TypeId,
+    mut target: TypeId,
     trait_ref: &TraitRef,
     budget: &mut QueryBudget,
     cancellation: &CancellationToken,
@@ -3177,6 +3177,9 @@ fn resolve_conformance_evidence_inner(
     peak: &mut u16,
     preserve_relation_pairs: bool,
 ) -> ConformanceResolution {
+    while let TypeData::ExactCase { enum_type, .. } = store.get(target) {
+        target = *enum_type;
+    }
     let Some(trait_surface) = trait_surfaces.get(&trait_ref.declaration) else {
         return ConformanceResolution::InternalFailure("trait surface is unavailable for conformance evidence".into());
     };
@@ -6626,10 +6629,13 @@ fn direct_impl_parameter_in_static_argument(store: &TypeStore, argument: StaticA
 pub fn match_impl_domain_head(
     store: &mut TypeStore,
     domain_head: TypeId,
-    receiver_form: TypeId,
+    mut receiver_form: TypeId,
     impl_id: &ImplId,
     bindings: &mut HashMap<TypeParameterId, TypeId>,
 ) -> bool {
+    while let TypeData::ExactCase { enum_type, .. } = store.get(receiver_form) {
+        receiver_form = *enum_type;
+    }
     let mut candidate = bindings.clone();
     if match_conformance_head_with_mode(store, domain_head, receiver_form, ConformanceMatchMode::Directional { impl_id, rigid_captures: false }, &mut candidate) {
         *bindings = candidate;

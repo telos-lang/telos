@@ -1,0 +1,18 @@
+
+class Other {
+  at(_ i: Int) -> Int { i }
+}
+
+class Probe {
+  Self.run(_ t: (Any, String, last: Bool), _ index: Int) -> Unit {
+    let first = t.at(0)
+    let last = t.at(-1)
+    let plus = t.at(+1)
+    let miss = t.at(3)
+    let huge = t.at(922337203685477580800)
+    let runtime = t.at(index)
+    let local = 0
+    let runtimeLocal = t.at(local)
+    let sameSelector = Other().at(0)
+  }
+}

@@ -1,0 +1,7 @@
+
+class Probe {
+  Self.run() -> Unit {
+    let source = Map { base: 1 }
+    let result = { **source, name: 2 }
+  }
+}
