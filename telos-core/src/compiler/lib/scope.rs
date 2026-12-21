@@ -1307,7 +1307,7 @@ mod send_site_attachment_tests {
     }
 
     #[test]
-    fn stable_tuple_actual_scalar_candidates_attach_only_to_matching_ordinary_sends() {
+    fn tuple_actual_scalar_candidates_attach_only_to_matching_ordinary_sends() {
         use crate::modules::semantic_lowering::{ActualScalarArgumentLoweringSpec, ActualScalarArgumentsLoweringSpec};
         use crate::typing::{RuntimeTypeRecipe, RuntimeTypeRef, MetadataPoolId};
         use telos_semantic::identity::{BodyId, LocalExpressionId};

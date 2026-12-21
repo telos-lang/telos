@@ -1180,8 +1180,14 @@ impl<'vm> Compiler<'vm> {
                 let mutable = binding.kind.is_mutable();
                 let as_global = self.functions.last().unwrap().scope_depth == 0;
 
-                // Check if product optimizer decided to virtualize this binding
-                let virtual_candidate = if !as_global && !mutable {
+                // Check if product optimizer decided to virtualize this binding.
+                // Never virtualize when an active expectation observes the initializer expression.
+                let is_observed_init = self.observe_expectations
+                    && binding
+                        .value
+                        .as_ref()
+                        .is_some_and(|expr| self.observation_sites_by_range.contains_key(&expr.range()));
+                let virtual_candidate = if !as_global && !mutable && !is_observed_init {
                     if let Pattern::Name { name, .. } = &binding.pattern {
                         self.functions
                             .last()

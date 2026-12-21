@@ -1,6 +1,6 @@
 # Build artifacts
 /target
-/docs/workflow/plans/stable-tuples/impl-spec/code/target/
+/docs/workflow/plans/language/tuples/impl-spec/code/target/
 /.amp/portals/*
 .telos/
 
@@ -19,6 +19,11 @@ skills-lock.json
 
 # Generated files
 *.log
+# Keep the checked-in qualification transcripts visible after relocation.
+!/docs/workflow/plans/language/tuples/qualification/continuation-2026-12-*/**/*.log
+!/docs/workflow/logs/planning/optimization/compiler/archon/evidence/acq-038b-20261208/**/*.log
+!/docs/workflow/logs/planning/optimization/compiler/archon/evidence/acq-039-20261208/**/*.log
+!/docs/workflow/logs/planning/optimization/runtime/intrinsics/evidence/m6-*-ecom-parity.log
 *.telosc
 # Committed canonical Universe artifact shared by every test process.
 !/artifacts/universe.telosc

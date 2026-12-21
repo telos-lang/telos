@@ -1717,23 +1717,15 @@ fn build_data_to_string(class_name: &str, fields: &[FieldDef], range: SourceRang
                 range,
             }));
         }
-        let stringified = Expr::MethodCall(Box::new(MethodCallExpr {
-            object: Expr::Var {
-                value: "String".to_string(),
+        let stringified = Expr::GetProperty(Box::new(telos_ast::ast::GetPropertyExpr {
+            object: Expr::Field {
+                value: f.name.clone(),
+                kind: FieldKind::Source,
                 range,
             },
-            method: "call".to_string(),
-            method_range: None,
-            args: vec![PackItem::Positional {
-                expr: Expr::Field {
-                    value: f.name.clone(),
-                    kind: FieldKind::Source,
-                    range,
-                },
-                range,
-            }],
-            type_arguments: None,
-            invocation_authority: Default::default(),
+            property: telos_ast::ast::PropertyKey::Named("toString".to_string()),
+            property_range: None,
+            interpolation_site: None,
             range,
         }));
         acc = Expr::Binary(Box::new(BinaryExpr {
@@ -2793,7 +2785,7 @@ fn self_send0(method: &str, range: SourceRange) -> Expr {
         method_range: None,
         args: Vec::new(),
         type_arguments: None,
-        invocation_authority: Default::default(),
+        invocation_authority: telos_ast::ast::InvocationAuthority::CompilerInternal,
         range,
     }))
 }

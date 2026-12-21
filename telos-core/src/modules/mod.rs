@@ -29,7 +29,7 @@ mod telosc_compiler_wire;
 mod telosc_dependency_plan;
 mod telosc_staging;
 pub(crate) mod testing_framework_authority;
-pub(crate) mod testing_policy_authority;
+pub mod testing_policy_authority;
 pub mod universe_artifact_store;
 
 pub use crate::heap::RuntimeAttributeRegistration;

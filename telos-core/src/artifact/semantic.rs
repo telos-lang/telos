@@ -3532,7 +3532,7 @@ mod type_recipe_canonicalization_tests {
     use super::*;
 
     #[test]
-    fn stable_tuple_open_executable_recipe_projection_and_source_free_materialization() {
+    fn tuple_open_executable_recipe_projection_and_source_free_materialization() {
         use crate::typing::overlay::{RuntimeOverlayTypeNode as N, RuntimePackRemainder as R, RuntimeTupleElement};
         use telos_semantic::identity::{SemanticRevision, WorkspaceId};
         let snapshot = SemanticSnapshot::new(
@@ -3608,7 +3608,7 @@ mod type_recipe_canonicalization_tests {
     }
 
     #[test]
-    fn stable_tuple_attributes_v2_reflection_root_survives_source_free_relocation() {
+    fn tuple_attributes_v2_reflection_root_survives_source_free_relocation() {
         use crate::typing::overlay::{RuntimeOverlayTypeNode as N, RuntimePackRemainder as R, RuntimeTupleElement};
         use telos_compiler_artifact::attribute::{
             ATTRIBUTE_SECTION_SCHEMA_V2, AttributeArtifactSectionV1, AttributeSectionLimitsV1, PortableDataComponentReflectionSpecV1,

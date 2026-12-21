@@ -113,11 +113,18 @@ impl VM {
         Ok(Some(ScalarRestArgumentTypes(types.into_boxed_slice())))
     }
 
-    fn pack_builder_error(&self, error: crate::heap::PackBuilderError) -> RuntimeError {
+    fn pack_builder_error(&self, kind: crate::heap::PackBuilderKind, error: crate::heap::PackBuilderError) -> RuntimeError {
         match error {
-            crate::heap::PackBuilderError::DuplicateLabel(label) => RuntimeError::DuplicateArgumentLabel {
-                label: self.resolve_symbol(label).to_owned(),
-            },
+            crate::heap::PackBuilderError::DuplicateLabel(label) => {
+                let label = self.resolve_symbol(label).to_owned();
+                match kind {
+                    crate::heap::PackBuilderKind::Tuple => RuntimeError::DuplicateProductLabel {
+                        product: "Tuple label",
+                        label,
+                    },
+                    crate::heap::PackBuilderKind::Argument => RuntimeError::DuplicateArgumentLabel { label },
+                }
+            }
             crate::heap::PackBuilderError::MissingPendingLabel => RuntimeError::Internal("pack fill without a reserved label".into()),
             crate::heap::PackBuilderError::PendingLabelExists => RuntimeError::Internal("pack contribution attempted while a label is pending".into()),
             crate::heap::PackBuilderError::AlreadyConsumed => RuntimeError::Internal("pack builder already consumed".into()),
@@ -2457,7 +2464,11 @@ impl VM {
     /// fiber's failure is always a catchable `Error` value, never a native
     /// Rust error type leaking across the fiber boundary.
     fn capture_error_value(&mut self, e: &PhError) -> Value {
-        if let PhError::Runtime(RuntimeError::Raise { error, .. }) = e {
+        let mut cur = e;
+        while let PhError::NativeOrigin { source, .. } = cur {
+            cur = source;
+        }
+        if let PhError::Runtime(RuntimeError::Raise { error, .. }) = cur {
             return *error;
         }
         let error_class = self.universe.classes.error_class;
@@ -3558,7 +3569,19 @@ impl VM {
                         .strip_prefix('\u{1f}')
                         .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
             });
-        if actual.callable != recipe.callable && !is_function_call_trampoline && !is_route_arm_of_entry {
+        let is_inherited_data_impl_method = matches!(
+            (&actual.callable.owner, &recipe.callable.owner),
+            (
+                telos_type_meta::identity::StableCallableOwnerRef::Variant(variant),
+                telos_type_meta::identity::StableCallableOwnerRef::Declaration(decl),
+            ) if &variant.owner == decl
+        ) && actual.callable.side == recipe.callable.side
+            && actual.callable.selector == recipe.callable.selector;
+        if actual.callable != recipe.callable
+            && !is_function_call_trampoline
+            && !is_route_arm_of_entry
+            && !is_inherited_data_impl_method
+        {
             return Err(RuntimeError::Internal(format!(
                 "specialized call canonical callable identity mismatch: metadata {:?} vs recipe {:?}",
                 actual.callable, recipe.callable
@@ -6987,6 +7010,10 @@ impl VM {
                     let id = self.heap.alloc(Object::PackBuilder(Box::new(crate::heap::ArgumentPackBuilderObject::new())));
                     self.stack.push(Value::obj(id));
                 }
+                Bytecode::NewTuplePack => {
+                    let id = self.heap.alloc(Object::PackBuilder(Box::new(crate::heap::ArgumentPackBuilderObject::new_tuple())));
+                    self.stack.push(Value::obj(id));
+                }
                 Bytecode::PackPushPositional => {
                     let builder = self.pop()?;
                     let value = self.pop()?;
@@ -7001,10 +7028,11 @@ impl VM {
                     let Some(id) = builder.as_obj() else {
                         return Err(RuntimeError::Internal("pack builder is not an object".into()).into());
                     };
+                    let kind = self.heap.pack_builder(id).kind();
                     self.heap
                         .pack_builder_mut(id)
                         .reserve_label(label)
-                        .map_err(|error| self.pack_builder_error(error))?;
+                        .map_err(|error| self.pack_builder_error(kind, error))?;
                 }
                 Bytecode::PackReserveComputedLabel => {
                     let builder = self.pop()?;
@@ -7015,10 +7043,11 @@ impl VM {
                     let Some(id) = builder.as_obj() else {
                         return Err(RuntimeError::Internal("pack builder is not an object".into()).into());
                     };
+                    let kind = self.heap.pack_builder(id).kind();
                     self.heap
                         .pack_builder_mut(id)
                         .reserve_label(label)
-                        .map_err(|error| self.pack_builder_error(error))?;
+                        .map_err(|error| self.pack_builder_error(kind, error))?;
                 }
                 Bytecode::PackFillReservedLabel => {
                     let builder = self.pop()?;
@@ -7065,11 +7094,12 @@ impl VM {
                     } else {
                         self.snapshot_labeled_lane(operand)?
                     };
+                    let kind = self.heap.pack_builder(builder).kind();
                     for (label, value) in entries {
                         self.heap
                             .pack_builder_mut(builder)
                             .append_labeled(label, value)
-                            .map_err(|error| self.pack_builder_error(error))?;
+                            .map_err(|error| self.pack_builder_error(kind, error))?;
                     }
                     if complete {
                         if let Some(view) = self.tuple_view_value(operand) {
@@ -7109,7 +7139,11 @@ impl VM {
                     let Some(id) = builder.as_obj() else {
                         return Err(RuntimeError::Internal("pack builder is not an object".into()).into());
                     };
-                    let completed = self.heap.pack_builder_mut(id).complete().map_err(|error| self.pack_builder_error(error))?;
+                    let kind = self.heap.pack_builder(id).kind();
+                    if kind != crate::heap::PackBuilderKind::Tuple {
+                        return Err(RuntimeError::Internal("FinishTuplePack requires a Tuple pack builder".into()).into());
+                    }
+                    let completed = self.heap.pack_builder_mut(id).complete().map_err(|error| self.pack_builder_error(kind, error))?;
                     let tuple = crate::product::finish_tuple_from_completed(self, completed)
                         .map_err(|error| crate::product::runtime_error(self, "Tuple label", error))?;
                     self.stack.push(tuple);
@@ -7147,11 +7181,12 @@ impl VM {
                     let Some(id) = builder.as_obj() else {
                         return Err(RuntimeError::Internal("pack builder is not an object".into()).into());
                     };
+                    let builder_kind = self.heap.pack_builder(id).kind();
                     let completed = self
                         .heap
                         .pack_builder_mut(id)
                         .complete()
-                        .map_err(|error| self.pack_builder_error(error))?;
+                        .map_err(|error| self.pack_builder_error(builder_kind, error))?;
                     let pos_len = completed.positionals.len();
                     let arity = pos_len + completed.labeled_values.len();
                     if arity > u8::MAX as usize {
@@ -8499,7 +8534,7 @@ mod tests {
     }
 
     #[test]
-    fn stable_tuple_scalar_rest_retains_actual_types_and_reifies_unknown_components() {
+    fn tuple_scalar_rest_retains_actual_types_and_reifies_unknown_components() {
         use crate::chunk::{ActualScalarSiteCandidate, ActualScalarSlotCandidate};
         use crate::method::{RestLayout, RestMode};
         use crate::typing::{

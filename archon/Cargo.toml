@@ -38,6 +38,7 @@ telos-observability = { path = "../telos-observability", optional = true }
 telos-ast = { path = "../telos-ast" }
 telos-doc = { path = "../telos-doc" }
 telos-doc-site = { path = "../telos-doc-site" }
+telos-type-meta = { path = "../telos-type-meta" }
 serde_json = { workspace = true }
 blake3 = { workspace = true }
 fs2 = "0.4.3"

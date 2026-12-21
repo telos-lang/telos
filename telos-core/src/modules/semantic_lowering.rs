@@ -13909,7 +13909,7 @@ mod tests {
     }
 
     #[test]
-    fn stable_tuple_actual_scalar_recipes_project_only_from_matching_producers() {
+    fn tuple_actual_scalar_recipes_project_only_from_matching_producers() {
         use std::sync::Arc;
         use telos_modules::{ModuleId, ProjectUniverse};
         let module = ModuleId::resolved(

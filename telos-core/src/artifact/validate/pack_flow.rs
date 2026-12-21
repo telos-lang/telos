@@ -70,7 +70,7 @@ impl PackFlow {
             let code = &prototype.code;
             let op = &code[ip];
             let result = match op {
-                Op::NewArgumentPack {} => {
+                Op::NewArgumentPack {} | Op::NewTuplePack {} => {
                     if matches!((ip.checked_sub(1).and_then(|p| code.get(p)), code.get(ip + 1), code.get(ip + 2)),
                         (Some(Op::ReserveScratchLocal { operand0: reserve }), Some(Op::SetLocal { operand0: store }), Some(Op::Pop {})) if reserve == store)
                     {

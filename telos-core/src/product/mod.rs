@@ -794,7 +794,7 @@ mod tests {
     }
 
     #[test]
-    fn stable_tuple_descriptor_type_preserves_checked_components_and_visible_slice() {
+    fn tuple_descriptor_type_preserves_checked_components_and_visible_slice() {
         use crate::typing::overlay::{RuntimeOverlayTypeNode, RuntimeTupleElement};
         use crate::typing::{RuntimeTypeRecipe, inspect, reify};
 
@@ -833,7 +833,7 @@ mod tests {
     }
 
     #[test]
-    fn stable_tuple_empty_slice_checks_source_and_lane_bounds_before_unit() {
+    fn tuple_empty_slice_checks_source_and_lane_bounds_before_unit() {
         let mut vm = VM::new_kernel();
         let ready = vm.interner.intern("ready");
         let root = finish_tuple(&mut vm, vec![Value::int(7)], vec![(ready, Value::bool(true))]).unwrap();

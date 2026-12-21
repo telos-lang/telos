@@ -483,7 +483,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn stable_tuple_overlay_checked_and_transactional_formation() {
+    fn tuple_overlay_checked_and_transactional_formation() {
         use RuntimeOverlayTypeNode as N;
         use RuntimePackRemainder as R;
         let mut overlay = RuntimeTypingOverlay::new();

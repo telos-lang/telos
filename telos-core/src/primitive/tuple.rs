@@ -1049,7 +1049,7 @@ mod tests {
     use num_bigint::BigInt;
 
     #[test]
-    fn stable_tuple_g4_strict_integer_lookup_kernel() {
+    fn tuple_strict_integer_lookup_kernel() {
         let mut vm = VM::new_kernel();
         let label = vm.interner.intern("last");
         let tuple = finish_tuple(&mut vm, vec![Value::int(10), Value::int(20)], vec![(label, Value::int(30))]).unwrap();
@@ -1075,7 +1075,7 @@ mod tests {
     }
 
     #[test]
-    fn stable_tuple_g4c_runtime_slice_preserves_labels_and_bounds() {
+    fn tuple_runtime_slice_preserves_labels_and_bounds() {
         let mut vm = VM::new_kernel();
         let ready = vm.interner.intern("ready");
         let name = vm.interner.intern("name");
@@ -1154,7 +1154,7 @@ mod tests {
     }
 
     #[test]
-    fn stable_tuple_g4c_slice_bound_normalization_matches_reference() {
+    fn tuple_slice_bound_normalization_matches_reference() {
         // Direct reference translation of `Range.sliceBoundary` & `Range.sliceInclusiveEnd`
         // in `packages/universe/src/collection/range.telos`.
         let reference = |coord: &BigInt, size: usize, inclusive: bool| -> usize {
@@ -1237,7 +1237,7 @@ mod tests {
     }
 
     #[test]
-    fn stable_tuple_g7_tuple_slice_root_view_gc_exactness_and_parity() {
+    fn tuple_tuple_slice_root_view_gc_exactness_and_parity() {
         // This qualification witness must work with source bootstrap denied,
         // using the same pinned canonical authority as the corpus and CI.
         let path = std::env::var_os("TELOS_TEST_FULL_TELOSC_PATH")

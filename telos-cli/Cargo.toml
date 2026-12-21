@@ -46,3 +46,4 @@ telos-toolchain-info = { path = "../telos-toolchain-info" }
 
 [dev-dependencies]
 tempfile = "3"
+telos-doc = { path = "../telos-doc" }

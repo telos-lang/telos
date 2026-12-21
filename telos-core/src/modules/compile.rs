@@ -2469,8 +2469,14 @@ fn link_and_analyze_in_session(
         |_| telos_observability::PerfOutcome::LinkError,
     )?);
     let attribute_execution_mode = semantic_attribute_execution_mode(compile_mode);
+    let precomputed_interfaces = linker
+        .interfaces()
+        .iter()
+        .map(|(id, iface)| (id.clone(), Arc::new(iface.clone())))
+        .collect::<BTreeMap<_, _>>();
     let semantic_input = telos_semantic::SemanticWorkspaceInput::new(semantic.to_unfinalized_program(), sources.clone(), generation)
         .with_semantic_linked(semantic.clone())
+        .with_interfaces(precomputed_interfaces)
         .with_attribute_execution_mode(attribute_execution_mode);
 
     let mut owned_semantic_session;
@@ -2779,7 +2785,12 @@ impl ProgramAnalyzer {
                 let mut ids = telos_modules::SyntheticProjectIdAllocator;
                 let entry_id = ModuleId::synthetic(ids.allocate(), ModulePath::root());
                 let universe = Arc::new(ProjectUniverse::new());
-                let interface = InterfaceBuilder::build(entry_id.clone(), ModuleKind::Module, &parsed.program)?;
+                let (interface, _) = build_entry_interface(
+                    &entry_id,
+                    &parsed.program,
+                    SourceId("inline".into()),
+                    &source_text,
+                )?;
                 let mut interfaces = BTreeMap::new();
                 interfaces.insert(entry_id.clone(), interface);
 
@@ -2867,7 +2878,17 @@ impl ProgramAnalyzer {
         let mut ids = telos_modules::SyntheticProjectIdAllocator;
         let entry_id = ModuleId::synthetic(ids.allocate(), ModulePath::root());
         let universe = Arc::new(ProjectUniverse::new());
-        let interface = InterfaceBuilder::build(entry_id.clone(), ModuleKind::Module, &parsed.program)?;
+        let (interface, header_compile_mode) = build_entry_interface(
+            &entry_id,
+            &parsed.program,
+            SourceId(canonical.to_string_lossy().into()),
+            &source_text,
+        )?;
+        let effective_compile_mode = if compile_mode == CompileMode::Debug {
+            header_compile_mode.unwrap_or(compile_mode)
+        } else {
+            compile_mode
+        };
         let mut interfaces = BTreeMap::from([(entry_id.clone(), interface)]);
 
         let mut sources = BTreeMap::new();
@@ -2937,14 +2958,14 @@ impl ProgramAnalyzer {
             &runtime_modules,
             SemanticAnalysisSettings {
                 generation: 0,
-                compile_mode,
+                compile_mode: effective_compile_mode,
                 session: semantic_session,
             },
             None,
         )?;
 
         Ok(AnalyzedProgram {
-            compile_mode,
+            compile_mode: effective_compile_mode,
             project_universe: universe,
             linked,
             semantic,
@@ -3169,7 +3190,12 @@ impl ProgramAnalyzer {
         let mut ids = telos_modules::SyntheticProjectIdAllocator;
         let entry = ModuleId::synthetic(ids.allocate(), ModulePath::root());
         let universe = Arc::new(ProjectUniverse::new());
-        let interface = InterfaceBuilder::build(entry.clone(), ModuleKind::Module, &parsed.program)?;
+        let (interface, _) = build_entry_interface(
+            &entry,
+            &parsed.program,
+            SourceId(canonical.to_string_lossy().into()),
+            &source_text,
+        )?;
         let parsed_unit = Arc::new(telos_modules::source::ParsedModuleUnit::new(
             entry.clone(),
             ModuleKind::Module,
@@ -3216,7 +3242,12 @@ impl ProgramAnalyzer {
         let mut ids = telos_modules::SyntheticProjectIdAllocator;
         let entry = ModuleId::synthetic(ids.allocate(), ModulePath::root());
         let universe = Arc::new(ProjectUniverse::new());
-        let interface = InterfaceBuilder::build(entry.clone(), ModuleKind::Module, &parsed.program)?;
+        let (interface, _) = build_entry_interface(
+            &entry,
+            &parsed.program,
+            SourceId("inline".into()),
+            &source_text,
+        )?;
         let parsed_unit = Arc::new(telos_modules::source::ParsedModuleUnit::new(
             entry.clone(),
             ModuleKind::Module,
@@ -3260,6 +3291,9 @@ impl ProgramAnalyzer {
             .collect::<BTreeSet<_>>();
         let linker = ModuleLinker::new(universe.clone(), discovered.interfaces.clone()).with_external_modules(image.modules().clone());
         let mut semantic_session = telos_semantic::SemanticWorkspaceSession::from_image(telos_semantic::identity::WorkspaceId(1), image);
+        if standalone_entry.is_some() {
+            semantic_session.module_session_mut().set_admit_testing_headers(true);
+        }
         let (linked, semantic) = link_analyze_finalize(
             &linker,
             entry.clone(),
@@ -3375,16 +3409,25 @@ impl ProgramCompiler {
     /// Compiles an analyzed program while reusing cached `ModuleLoweringSemantics`
     /// for modules whose lowering inputs are unchanged.
     pub fn compile_analyzed_with_cache(analyzed: &AnalyzedProgram, cache: &mut ModuleLoweringCache) -> Result<CompiledProgram, ProgramCompileError> {
-        if analyzed.semantic.has_errors() {
-            return Err(ProgramCompileError::Semantic(ProgramSemanticDiagnostics::from_snapshot(&analyzed.semantic)));
-        }
         let mut options = ProgramCompilationOptions::default();
         if let Some(universe) = super::universe_artifact_store::configured_universe_artifact()
             && let Some(exec) = universe.executable()
         {
             options = options.with_universe_wrapper_authority(exec.wrapper_authority());
         }
-        Self::project_analyzed_with_projection_and_cache(analyzed, &options, None, Some(cache))
+        Self::compile_analyzed_with_cache_and_options(analyzed, cache, &options)
+    }
+
+    /// Compiles with an explicit lowering cache and compilation options.
+    pub fn compile_analyzed_with_cache_and_options(
+        analyzed: &AnalyzedProgram,
+        cache: &mut ModuleLoweringCache,
+        options: &ProgramCompilationOptions,
+    ) -> Result<CompiledProgram, ProgramCompileError> {
+        if analyzed.semantic.has_errors() {
+            return Err(ProgramCompileError::Semantic(ProgramSemanticDiagnostics::from_snapshot(&analyzed.semantic)));
+        }
+        Self::project_analyzed_with_projection_and_cache(analyzed, options, None, Some(cache))
     }
 
     /// Compiles with an explicit metadata profile while retaining the analysis's
@@ -5237,6 +5280,54 @@ impl ProgramCompiler {
         let analyzed = ProgramAnalyzer::analyze_entry_selection_with_image_and_availability(entry, image, availability)?;
         Self::compile_analyzed_with_options(&analyzed, options)
     }
+}
+
+fn build_entry_interface(
+    entry_id: &ModuleId,
+    program: &telos_ast::ast::Program,
+    source_id: SourceId,
+    source_text: &Arc<str>,
+) -> Result<(telos_modules::UnlinkedModuleInterface, Option<CompileMode>), ProgramCompileError> {
+    let has_testing_header = program
+        .preamble
+        .metadata
+        .iter()
+        .any(|attr| telos_modules::testing_header::is_recognized_testing_attribute(&attr.name));
+    let mut header_compile_mode = None;
+    if has_testing_header {
+        let rev = telos_modules::session::SourceRevision(0);
+        let recovered = telos_modules::testing_header::RecoveredModuleTestPolicyRequest::recover(
+            entry_id.clone(),
+            source_id.clone(),
+            rev,
+            Arc::clone(source_text),
+        )
+        .map_err(|err| {
+            ProgramCompileError::Interface(telos_modules::InterfaceError::InvalidModuleMetadata {
+                name: "test".into(),
+                reason: err.reason.into(),
+                range: err.range,
+            })
+        })?;
+        let policy = crate::modules::testing_policy_authority::authenticate_module_test_policy(
+            &recovered,
+            entry_id,
+            &source_id,
+            rev,
+            source_text,
+            true,
+        )
+        .map_err(|err| {
+            ProgramCompileError::Interface(telos_modules::InterfaceError::InvalidModuleMetadata {
+                name: "test".into(),
+                reason: err.to_string(),
+                range: Default::default(),
+            })
+        })?;
+        header_compile_mode = Some(policy.compile_mode);
+    }
+    let interface = InterfaceBuilder::build_with_testing_admission(entry_id.clone(), ModuleKind::Module, program, has_testing_header)?;
+    Ok((interface, header_compile_mode))
 }
 
 fn relative_path_to_module_path(rel_path: &Path) -> Result<ModulePath, ProgramCompileError> {

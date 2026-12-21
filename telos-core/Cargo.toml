@@ -92,6 +92,7 @@ blake3 = { workspace = true }
 tempfile = "3"
 getrandom = "0.3.3"
 telos-ast = { path = "../telos-ast" }
+telos-doc = { path = "../telos-doc" }
 telos-common = { path = "../telos-common" }
 #telos-type-syntax = { path = "../telos-type-syntax" }
 telos-native-meta = { path = "../telos-native-meta" }

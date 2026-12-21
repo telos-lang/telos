@@ -551,7 +551,7 @@ impl<'a> DocParser<'a> {
                 let payload_open_norm = current_line_norm_start + payload_start_in_line;
                 let mut interior_lines: Vec<String> = Vec::new();
                 let mut closed = false;
-                while let Some((next_idx, next_line)) = lines.next() {
+                for (next_idx, next_line) in lines.by_ref() {
                     let next_len = next_line.len();
                     let next_start = *current_offset;
                     final_end = next_start + next_len;
@@ -821,6 +821,116 @@ fn is_expectation_directive_start(trimmed: &str) -> bool {
         return false;
     };
     rest.is_empty() || rest.starts_with('.') || rest.starts_with('(') || rest.starts_with(|c: char| c.is_ascii_whitespace())
+}
+
+/// Extracts the first module-level `//! @expect.stdout` directive from `source`,
+/// returning `(decoded_stdout, exact)`.
+pub fn extract_module_stdout_expectation(source: &str) -> Result<Option<(String, bool)>, String> {
+    let trivia = telos_ast::scan_comment_trivia(source).map_err(|e| format!("{e:?}"))?;
+    for block in crate::normalize::form_doc_blocks(source, &trivia) {
+        if block.kind != crate::raw::DocCommentKind::Inner {
+            continue;
+        }
+        let parsed = parse_documentation(&block);
+        for directive in parsed.document.directives {
+            if let DocDirectiveSyntax::Expect {
+                namespace: ExpectationNamespace::Stdout,
+                options,
+                payload,
+                is_multiline_literal,
+                ..
+            } = directive
+            {
+                let exact = options
+                    .iter()
+                    .any(|o| o.name.as_ref() == "exact" && o.value.trim() == "true");
+                let decoded = decode_expectation_string_payload(&payload, is_multiline_literal)?;
+                return Ok(Some((decoded, exact)));
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// Extracts the first `@expect.diagnostic` or `@expect.error` expectation string
+/// (code or message) from `source` for CLI/perf harnesses.
+pub fn extract_first_negative_expectation(source: &str) -> Result<Option<String>, String> {
+    let trivia = telos_ast::scan_comment_trivia(source).map_err(|e| format!("{e:?}"))?;
+    for block in crate::normalize::form_doc_blocks(source, &trivia) {
+        let parsed = parse_documentation(&block);
+        for directive in parsed.document.directives {
+            if let DocDirectiveSyntax::Expect {
+                namespace: ExpectationNamespace::Diagnostic | ExpectationNamespace::Error,
+                payload,
+                is_multiline_literal,
+                ..
+            } = directive
+            {
+                let decoded = decode_expectation_string_payload(&payload, is_multiline_literal)?;
+                return Ok(Some(decoded));
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// Decodes an expectation string payload (`@expect.stdout`, `@expect.stderr`,
+/// `@expect.diagnostic`, `@expect.error`, or `message:` option).
+///
+/// Multiline triple-quoted payloads (`is_multiline_literal == true`) are already
+/// normalized by `normalize_triple_quoted_lines` and returned verbatim.
+/// Single-line payloads must be double-quoted string literals and are unescaped.
+pub fn decode_expectation_string_payload(payload: &str, is_multiline_literal: bool) -> Result<String, String> {
+    if is_multiline_literal {
+        return Ok(payload.to_string());
+    }
+    let trimmed = payload.trim();
+    let Some(inner) = trimmed.strip_prefix('"').and_then(|s| s.strip_suffix('"')) else {
+        return Err(format!("expected double-quoted string payload, found `{trimmed}`"));
+    };
+    let mut out = String::with_capacity(inner.len());
+    let mut chars = inner.chars();
+    while let Some(ch) = chars.next() {
+        if ch != '\\' {
+            out.push(ch);
+            continue;
+        }
+        let Some(esc) = chars.next() else {
+            return Err("unterminated escape sequence in expectation string payload".to_string());
+        };
+        match esc {
+            'n' => out.push('\n'),
+            'r' => out.push('\r'),
+            't' => out.push('\t'),
+            '\\' => out.push('\\'),
+            '"' => out.push('"'),
+            '0' => out.push('\0'),
+            'u' => {
+                if chars.next() != Some('{') {
+                    return Err("expected `{` after `\\u` in expectation string payload".to_string());
+                }
+                let mut hex = String::new();
+                let mut closed = false;
+                for hc in chars.by_ref() {
+                    if hc == '}' {
+                        closed = true;
+                        break;
+                    }
+                    hex.push(hc);
+                }
+                if !closed || hex.is_empty() {
+                    return Err("malformed `\\u{...}` escape in expectation string payload".to_string());
+                }
+                let code = u32::from_str_radix(&hex, 16)
+                    .map_err(|_| format!("invalid hex in `\\u{{{hex}}}`"))?;
+                let decoded = char::from_u32(code)
+                    .ok_or_else(|| format!("invalid Unicode scalar `\\u{{{hex}}}`"))?;
+                out.push(decoded);
+            }
+            other => return Err(format!("unsupported escape `\\{other}` in expectation string payload")),
+        }
+    }
+    Ok(out)
 }
 
 fn normalize_triple_quoted_lines(interior_lines: &[String]) -> String {

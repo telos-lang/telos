@@ -1480,7 +1480,6 @@ impl VM {
             self.pending_route_arm_lowering = program
                 .modules
                 .iter()
-                .filter(|(id, _)| !id.project.is_universe())
                 .map(|(id, compiled)| (id.clone(), compiled.lowering.clone()))
                 .collect();
         }
@@ -1678,6 +1677,13 @@ impl VM {
                 continue;
             }
             self.bind_declaration_method_semantics(class_id, pool_id, &loaded.bundle, declaration);
+            if let Some(projects) = self.pending_metadata_project_universe.clone()
+                && let Ok(module_id) = telos_semantic::metadata::stable_identity::from_stable_module(&declaration.declaration.module)
+                && let Some(lowering) = self.pending_route_arm_lowering.get(&module_id).cloned()
+            {
+                let identity_context = telos_semantic::metadata::stable_identity::StableIdentityContext::new(&projects);
+                self.bind_route_arm_metadata_for_class(class_id, &declaration.declaration, &lowering, &identity_context)?;
+            }
         }
         Ok(())
     }
@@ -1720,9 +1726,6 @@ impl VM {
                 .callable_signatures
                 .get(callable)
                 .ok_or_else(|| RuntimeError::Internal(format!("typed route lowering has no callable signature for {callable:?}")))?;
-            if signature.implementation == telos_common::modifier::ImplementationKind::Native {
-                continue;
-            }
 
             let target_class = match callable.side {
                 DispatchSide::Instance => class_id,

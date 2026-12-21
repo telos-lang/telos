@@ -3813,7 +3813,7 @@ mod tests {
     }
 
     #[test]
-    fn stable_tuple_g4_native_lookup_constructs_exact_option() {
+    fn tuple_native_lookup_constructs_exact_option() {
         use crate::primitive::tuple::tuple_at_with_payload;
         use crate::product::finish_tuple_value;
 
@@ -3870,7 +3870,7 @@ mod tests {
     }
 
     #[test]
-    fn stable_tuple_g4_native_lookup_instantiates_checked_template() {
+    fn tuple_native_lookup_instantiates_checked_template() {
         use crate::primitive::tuple::tuple_at_with_result_recipe;
         use telos_type_meta::identity::StableTypeMemberRef;
         use telos_type_meta::type_node::{TypeMemberArgumentRef, TypeMemberProjectionRef, TypeMemberSelectorRef};
@@ -3936,7 +3936,7 @@ mod tests {
     }
 
     #[test]
-    fn stable_tuple_g4_checked_native_result_rejects_inconsistent_operands_and_recipes() {
+    fn tuple_checked_native_result_rejects_inconsistent_operands_and_recipes() {
         use crate::primitive::tuple::{TupleAtCheckedResultRecipes, tuple_at_with_checked_result};
         use crate::typing::environment::RuntimeStaticValueRef;
 
@@ -4566,15 +4566,15 @@ mod tests {
         );
     }
 
-    mod stable_tuple_oracle {
-        include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../telos-semantic/tests/support/stable_tuple_oracle.rs"));
+    mod tuple_oracle {
+        include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../telos-semantic/tests/support/tuple_oracle.rs"));
     }
 
     #[test]
-    fn stable_tuple_production_runtime_matches_independent_oracle() {
+    fn tuple_production_runtime_matches_independent_oracle() {
         use crate::typing::overlay::{RuntimeOverlayTypeNode as N, RuntimePackRemainder as R, RuntimeTupleElement};
         use std::collections::HashMap;
-        let corpus = stable_tuple_oracle::load();
+        let corpus = tuple_oracle::load();
         let mut vm = VM::new_kernel();
         let mut builder = MetaBuilder::new();
         let mut atoms = HashMap::new();
@@ -4614,7 +4614,7 @@ mod tests {
             }
             for (label, ty) in &s.l {
                 elements.push(TupleElementRef {
-                    label: Some(stable_tuple_oracle::label(label).into()),
+                    label: Some(tuple_oracle::label(label).into()),
                     ty: payload(&mut builder, &mut atoms, ty),
                     presence: StructuralMemberPresenceRef::Required,
                 });
@@ -4699,7 +4699,7 @@ mod tests {
                     _ => panic!("unknown oracle atom {atom}"),
                 };
                 vm.push_temp_root(value);
-                elements.push((label.as_deref().map(stable_tuple_oracle::label), value));
+                elements.push((label.as_deref().map(tuple_oracle::label), value));
             }
             let value = make_tuple(&mut vm, elements);
             vm.push_temp_root(value);
@@ -4727,7 +4727,7 @@ mod tests {
     }
 
     #[test]
-    fn stable_tuple_forged_overlay_topology_cannot_grant_membership() {
+    fn tuple_forged_overlay_topology_cannot_grant_membership() {
         use crate::typing::handle::RuntimeOverlayTypeId;
         use crate::typing::overlay::{RuntimeOverlayTypeNode as N, RuntimeTupleElement};
         let mut vm = VM::new_kernel();
@@ -4785,7 +4785,7 @@ mod tests {
     }
 
     #[test]
-    fn stable_tuple_ordered_membership_base_and_overlay() {
+    fn tuple_ordered_membership_base_and_overlay() {
         use crate::typing::overlay::{RuntimeOverlayTypeNode, RuntimePackRemainder, RuntimeTupleElement};
         let mut vm = VM::new_kernel();
         let string_decl = to_stable_declaration(&universe_declaration(UniverseKey::String));

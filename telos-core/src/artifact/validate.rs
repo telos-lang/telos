@@ -520,47 +520,47 @@ impl<'a> ExecutableValidationContext<'a> {
         })
     }
 
-    fn has_p7_module(&self, module: &StableModuleRef) -> bool {
+    fn has_semantic_module(&self, module: &StableModuleRef) -> bool {
         self.linked_modules.contains_key(module)
     }
 
-    fn has_p7_declaration(&self, declaration: &StableDeclarationRef) -> bool {
+    fn has_semantic_declaration(&self, declaration: &StableDeclarationRef) -> bool {
         if matches!(
             declaration.path.as_ref(),
             [name] if name.as_ref() == telos_semantic::identity::MODULE_BEHAVIOR_DECLARATION_NAME
         ) {
-            return self.has_p7_module(&declaration.module);
+            return self.has_semantic_module(&declaration.module);
         }
         self.declarations.contains(declaration)
     }
 
-    fn has_p7_callable(&self, callable: &telos_type_meta::identity::StableCallableRef) -> bool {
+    fn has_semantic_callable(&self, callable: &telos_type_meta::identity::StableCallableRef) -> bool {
         self.callables.contains(callable)
     }
 
-    fn has_p7_class(&self, class: &StableClassRefV1) -> bool {
+    fn has_semantic_class(&self, class: &StableClassRefV1) -> bool {
         self.class_declarations.contains(&class.declaration)
             || self.enum_variants.contains_key(&class.declaration)
             || self.data_declarations.contains(&class.declaration)
     }
 
-    fn has_p7_variant(&self, variant: &StableVariantRef) -> bool {
+    fn has_semantic_variant(&self, variant: &StableVariantRef) -> bool {
         self.variants.contains(variant)
     }
 
-    fn has_p7_data_component(&self, component: &StableDataComponentRef) -> bool {
+    fn has_semantic_data_component(&self, component: &StableDataComponentRef) -> bool {
         self.data_components.contains(component)
     }
 
-    fn has_p7_variant_field(&self, field: &StableVariantFieldRef) -> bool {
+    fn has_semantic_variant_field(&self, field: &StableVariantFieldRef) -> bool {
         self.variant_fields.contains(field)
     }
 
-    fn has_p7_type_parameter(&self, parameter: &StableTypeParameterRef) -> bool {
-        self.type_parameters.contains(parameter) || self.has_p7_variant_constructor_parameter(parameter)
+    fn has_semantic_type_parameter(&self, parameter: &StableTypeParameterRef) -> bool {
+        self.type_parameters.contains(parameter) || self.has_semantic_variant_constructor_parameter(parameter)
     }
 
-    fn has_p7_variant_constructor_parameter(&self, parameter: &StableTypeParameterRef) -> bool {
+    fn has_semantic_variant_constructor_parameter(&self, parameter: &StableTypeParameterRef) -> bool {
         // Variant constructors are structural identities, not necessarily
         // installed callable metadata. Authenticate their binders from the
         // exact constructor signature in the formal semantic snapshot.
@@ -570,7 +570,7 @@ impl<'a> ExecutableValidationContext<'a> {
         let StableCallableOwnerRef::Variant(variant) = &owner.owner else {
             return false;
         };
-        if !self.has_p7_variant(variant) {
+        if !self.has_semantic_variant(variant) {
             return false;
         }
         let Ok(variant) = telos_semantic::metadata::stable_identity::from_stable_variant(variant) else {
@@ -596,11 +596,11 @@ impl<'a> ExecutableValidationContext<'a> {
         })
     }
 
-    fn has_p7_implementation(&self, implementation: &StableImplRef) -> bool {
+    fn has_semantic_implementation(&self, implementation: &StableImplRef) -> bool {
         self.implementations.contains(implementation)
     }
 
-    fn has_p7_static_constant(&self, constant: &StableStaticConstantRef) -> bool {
+    fn has_semantic_static_constant(&self, constant: &StableStaticConstantRef) -> bool {
         self.static_constants.contains(constant)
     }
 }
@@ -1962,7 +1962,7 @@ fn validate_module_coverage(image: &ExecutableImageV1, context: &ExecutableValid
         }
     }
     for module in &actual_modules {
-        if !context.has_p7_module(module) {
+        if !context.has_semantic_module(module) {
             return Err(ExecutableValidationError::UnknownP7Module(module.clone()));
         }
     }
@@ -1986,7 +1986,7 @@ fn validate_module_coverage(image: &ExecutableImageV1, context: &ExecutableValid
                 (PortableLinkedReadV1::StaticConstant { module, name }, LinkedReadSpec::Binding(expected)) => {
                     module == &to_stable_module(&expected.module)
                         && name == expected.name.as_ref()
-                        && context.has_p7_static_constant(&StableStaticConstantRef {
+                        && context.has_semantic_static_constant(&StableStaticConstantRef {
                             module: module.clone(),
                             name: name.clone().into_boxed_str(),
                         })
@@ -2002,7 +2002,7 @@ fn validate_module_coverage(image: &ExecutableImageV1, context: &ExecutableValid
         }
         for dependency in &linked.runtime_dependencies {
             let stable = to_stable_module(dependency);
-            if !context.has_p7_module(&stable) {
+            if !context.has_semantic_module(&stable) {
                 return Err(ExecutableValidationError::MissingLinkedDependency(stable));
             }
         }
@@ -2291,13 +2291,13 @@ fn validate_classes(image: &ExecutableImageV1, context: &ExecutableValidationCon
                 }
             }
         }
-        if !context.has_p7_module(&row.class.declaration.module) {
+        if !context.has_semantic_module(&row.class.declaration.module) {
             return Err(ExecutableValidationError::UnknownClassModule(row.class.declaration.module.clone()));
         }
-        if !context.has_p7_declaration(&row.class.declaration) {
+        if !context.has_semantic_declaration(&row.class.declaration) {
             return Err(ExecutableValidationError::UnknownP7Declaration(row.class.declaration.clone()));
         }
-        if !context.has_p7_class(&row.class) {
+        if !context.has_semantic_class(&row.class) {
             return Err(ExecutableValidationError::UnknownP7Declaration(row.class.declaration.clone()));
         }
         let Some(metaclass) = &row.metaclass else {
@@ -2725,15 +2725,15 @@ fn validate_prototype_owner_shape(image: &ExecutableImageV1) -> Result<(), Execu
 fn validate_formal_prototype_owner_authority(image: &ExecutableImageV1, context: &ExecutableValidationContext<'_>) -> Result<(), ExecutableValidationError> {
     for prototype in &image.prototypes {
         match &prototype.owner {
-            PrototypeOwnerV1::ModuleInitializer { module } if !context.has_p7_module(module) => {
+            PrototypeOwnerV1::ModuleInitializer { module } if !context.has_semantic_module(module) => {
                 return Err(ExecutableValidationError::UnknownP7Module(module.clone()));
             }
             PrototypeOwnerV1::Callable { callable } => {
                 let module = callable_module(callable);
-                if !context.has_p7_module(module) {
+                if !context.has_semantic_module(module) {
                     return Err(ExecutableValidationError::UnknownCallableModule(module.clone()));
                 }
-                if !context.has_p7_callable(callable) {
+                if !context.has_semantic_callable(callable) {
                     return Err(ExecutableValidationError::UnknownP7Callable(Box::new(callable.clone())));
                 }
             }
@@ -2971,7 +2971,7 @@ fn validate_method_recipes(image: &ExecutableImageV1) -> Result<(), ExecutableVa
 
 fn validate_detached_methods(image: &ExecutableImageV1, context: &ExecutableValidationContext<'_>) -> Result<(), ExecutableValidationError> {
     for (index, detached) in image.detached_methods.iter().enumerate() {
-        if !context.has_p7_callable(&detached.callable) {
+        if !context.has_semantic_callable(&detached.callable) {
             return Err(ExecutableValidationError::UnknownP7Callable(Box::new(detached.callable.clone())));
         }
         let method_constant = detached.method_constant.0 as usize;
@@ -3161,7 +3161,7 @@ fn validate_closure_template_constants(image: &ExecutableImageV1, context: &Exec
                 detail: format!("target prototype {} is absent", target.0),
             });
         }
-        if !context.has_p7_module(module) || prototype_module(image, target_index)? != module {
+        if !context.has_semantic_module(module) || prototype_module(image, target_index)? != module {
             return Err(ExecutableValidationError::InvalidExecutableReference {
                 table: "closure-template constants",
                 index: constant_index,
@@ -3169,7 +3169,7 @@ fn validate_closure_template_constants(image: &ExecutableImageV1, context: &Exec
             });
         }
         for class in lexical_class.iter().chain(super_anchor.iter()) {
-            if !context.has_p7_class(class)
+            if !context.has_semantic_class(class)
                 || !image
                     .classes
                     .iter()
@@ -4756,7 +4756,7 @@ fn validate_instruction_operand(
                 (OperandDomainV1::SymbolConstant, ConstantRecipeV1::Symbol { .. }) => true,
                 (OperandDomainV1::ClosureTemplateConstant, ConstantRecipeV1::ClosureTemplate { .. }) => true,
                 (OperandDomainV1::MethodConstant, ConstantRecipeV1::Method { .. }) => true,
-                (OperandDomainV1::ModuleConstant, ConstantRecipeV1::Module { module }) => context.has_p7_module(module),
+                (OperandDomainV1::ModuleConstant, ConstantRecipeV1::Module { module }) => context.has_semantic_module(module),
                 (OperandDomainV1::SelectorSpecification, ConstantRecipeV1::Symbol { .. } | ConstantRecipeV1::SelectorPattern { .. }) => true,
                 (OperandDomainV1::Constant, _) => true,
                 _ => false,
@@ -5643,7 +5643,7 @@ fn instruction_stack_transfer(
             Ok(linear(2, 1))
         }
         I::MatchInvariantFailure {} => Ok(linear(0, 0)),
-        I::NewArgumentPack {} => Ok(linear(0, 1)),
+        I::NewArgumentPack {} | I::NewTuplePack {} => Ok(linear(0, 1)),
         I::PackPushPositional {} => {
             require_stack_values(state, prototype, instruction_index, 2)?;
             Ok(linear(2, 0))
@@ -6183,9 +6183,9 @@ fn collect_executable_provenance(
                     declaration: declaration.clone(),
                     side: detached.callable.side,
                 };
-                (context.has_p7_class(&class) && image.classes.iter().any(|entry| entry.class == class)).then_some(FieldLayoutAuthority::Class(class))
+                (context.has_semantic_class(&class) && image.classes.iter().any(|entry| entry.class == class)).then_some(FieldLayoutAuthority::Class(class))
             }
-            StableCallableOwnerRef::Variant(variant) => context.has_p7_variant(variant).then_some(FieldLayoutAuthority::Variant(variant.clone())),
+            StableCallableOwnerRef::Variant(variant) => context.has_semantic_variant(variant).then_some(FieldLayoutAuthority::Variant(variant.clone())),
             StableCallableOwnerRef::Conformance(_) => None,
         };
         let authority = layout.map_or(ProvenanceFact::Unknown, |layout| {
@@ -6546,7 +6546,7 @@ fn validate_forwarded_conformance_authority(
             let limit = match caller {
                 Some(ProvenanceFact::Exact(None)) => 0,
                 Some(ProvenanceFact::Exact(Some(callable))) => {
-                    require_p7_callable(context, pool_index, "forwarding caller", row, callable)?;
+                    require_semantic_callable(context, pool_index, "forwarding caller", row, callable)?;
                     if let Some(limit) = limits.get(callable) {
                         *limit
                     } else {
@@ -6774,7 +6774,7 @@ fn analyze_prototype_provenance(
                     declaration: declaration.clone(),
                     side: StableDispatchSide::Instance,
                 };
-                if !context.has_p7_class(&class) {
+                if !context.has_semantic_class(&class) {
                     return Err(ExecutableValidationError::UnknownSemanticIdentity {
                         pool: pool_index,
                         family: "enum root class owner",
@@ -6807,7 +6807,7 @@ fn analyze_prototype_provenance(
                     declaration: declaration.clone(),
                     side: StableDispatchSide::Instance,
                 };
-                if !context.has_p7_class(&class) {
+                if !context.has_semantic_class(&class) {
                     return Err(ExecutableValidationError::UnknownSemanticIdentity {
                         pool: pool_index,
                         family: "data root class owner",
@@ -7117,7 +7117,7 @@ fn constant_value_provenance(image: &ExecutableImageV1, context: &ExecutableVali
     match image.constants.get(constant) {
         Some(ConstantRecipeV1::Method { .. }) => ProvenanceFact::Exact(RuntimeValueProvenance::Method { constant }),
         Some(ConstantRecipeV1::Class { reference })
-            if reference.side == StableDispatchSide::Instance && context.has_p7_class(reference) && image.classes.iter().any(|row| row.class == *reference) =>
+            if reference.side == StableDispatchSide::Instance && context.has_semantic_class(reference) && image.classes.iter().any(|row| row.class == *reference) =>
         {
             ProvenanceFact::Exact(RuntimeValueProvenance::ClassObject {
                 declaration: reference.declaration.clone(),
@@ -7171,7 +7171,7 @@ fn explicit_template_authority(
     inherited: &ProvenanceFact<ActivationAuthority>,
 ) -> ProvenanceFact<ActivationAuthority> {
     if let (Some(lexical), Some(anchor)) = (lexical_class, super_anchor) {
-        if lexical.declaration != anchor.declaration || !context.has_p7_class(anchor) || !image.classes.iter().any(|row| row.class == *anchor) {
+        if lexical.declaration != anchor.declaration || !context.has_semantic_class(anchor) || !image.classes.iter().any(|row| row.class == *anchor) {
             return ProvenanceFact::Conflict;
         }
         return match inherited {
@@ -7260,7 +7260,7 @@ fn prove_method_installation(
         declaration: declaration.clone(),
         side: if is_static { StableDispatchSide::Class } else { StableDispatchSide::Instance },
     };
-    if !context.has_p7_class(&layout) || !image.classes.iter().any(|row| row.class == layout) {
+    if !context.has_semantic_class(&layout) || !image.classes.iter().any(|row| row.class == layout) {
         return Err(ExecutableValidationError::UnknownMethodInstallationReceiver {
             installer_prototype,
             instruction,
@@ -7323,7 +7323,7 @@ fn prove_variant_method_installation(
         .semantic_pools
         .get(pool_index)
         .and_then(|pool| pool.variant_targets.get(usize::from(variant_index)))
-        .filter(|variant| context.has_p7_variant(variant))
+        .filter(|variant| context.has_semantic_variant(variant))
         .cloned()
         .ok_or(ExecutableValidationError::InvalidExecutableReference {
             table: "variant method installation targets",
@@ -7396,7 +7396,7 @@ fn validate_field_receiver(
     };
     let field_count = match &authority {
         FieldLayoutAuthority::Class(class) => {
-            if !context.has_p7_class(class) {
+            if !context.has_semantic_class(class) {
                 return Err(unknown_field_receiver(image, prototype, instruction, slot, receiver));
             }
             image.classes.iter().find(|row| row.class == *class).map(|row| row.field_count as usize)
@@ -7839,7 +7839,7 @@ fn prototype_module(image: &ExecutableImageV1, index: usize) -> Result<&StableMo
 
 fn validate_required_declarations(image: &ExecutableImageV1, context: &ExecutableValidationContext<'_>) -> Result<(), ExecutableValidationError> {
     for declaration in &image.bootstrap.required_declarations {
-        if !context.has_p7_module(&declaration.module) || !context.has_p7_declaration(declaration) {
+        if !context.has_semantic_module(&declaration.module) || !context.has_semantic_declaration(declaration) {
             return Err(ExecutableValidationError::UnknownRequiredDeclaration(declaration.clone()));
         }
     }
@@ -7879,7 +7879,7 @@ fn validate_canonical_semantic_roots(image: &ExecutableImageV1, context: &Execut
                             recipe: recipe_index,
                         });
                     }
-                    if !context.has_p7_module(&class.declaration.module) || !context.has_p7_declaration(&class.declaration) {
+                    if !context.has_semantic_module(&class.declaration.module) || !context.has_semantic_declaration(&class.declaration) {
                         return Err(ExecutableValidationError::UnknownSemanticDeclaration {
                             pool: pool_index,
                             recipe: recipe_index,
@@ -7888,13 +7888,13 @@ fn validate_canonical_semantic_roots(image: &ExecutableImageV1, context: &Execut
                 }
                 PortableTypeRecipeV1::Parameter { parameter } => match &parameter.owner {
                     PortableTypeParameterOwnerV1::Declaration { owner } => {
-                        if !context.has_p7_module(&owner.module) {
+                        if !context.has_semantic_module(&owner.module) {
                             return Err(ExecutableValidationError::UnknownSemanticModule {
                                 pool: pool_index,
                                 recipe: recipe_index,
                             });
                         }
-                        if !context.has_p7_declaration(owner) {
+                        if !context.has_semantic_declaration(owner) {
                             return Err(ExecutableValidationError::UnknownSemanticDeclaration {
                                 pool: pool_index,
                                 recipe: recipe_index,
@@ -7902,7 +7902,7 @@ fn validate_canonical_semantic_roots(image: &ExecutableImageV1, context: &Execut
                         }
                     }
                     PortableTypeParameterOwnerV1::Callable { owner } => {
-                        if !context.has_p7_module(callable_module(owner)) {
+                        if !context.has_semantic_module(callable_module(owner)) {
                             return Err(ExecutableValidationError::UnknownSemanticModule {
                                 pool: pool_index,
                                 recipe: recipe_index,
@@ -7912,7 +7912,7 @@ fn validate_canonical_semantic_roots(image: &ExecutableImageV1, context: &Execut
                             owner: StableTypeParameterOwnerRef::Callable(owner.clone()),
                             index: parameter.index,
                         };
-                        if !context.has_p7_callable(owner) && !context.has_p7_variant_constructor_parameter(&stable) {
+                        if !context.has_semantic_callable(owner) && !context.has_semantic_variant_constructor_parameter(&stable) {
                             return Err(ExecutableValidationError::UnknownSemanticCallable {
                                 pool: pool_index,
                                 recipe: recipe_index,
@@ -7920,7 +7920,7 @@ fn validate_canonical_semantic_roots(image: &ExecutableImageV1, context: &Execut
                         }
                     }
                     PortableTypeParameterOwnerV1::Implementation { owner } => {
-                        if !context.has_p7_module(&owner.module) {
+                        if !context.has_semantic_module(&owner.module) {
                             return Err(ExecutableValidationError::UnknownSemanticModule {
                                 pool: pool_index,
                                 recipe: recipe_index,
@@ -7955,7 +7955,7 @@ fn validate_semantic_pools(image: &ExecutableImageV1, context: &ExecutableValida
         for site in &prototype.resolved_call_environments {
             if let Some(PortableInstructionV1::ConstructVariant { variant, .. }) = prototype.code.get(site.instruction as usize)
                 && let Some(target) = pool.variant_targets.get(*variant as usize)
-                && context.has_p7_variant(target)
+                && context.has_semantic_variant(target)
                 && let Ok(variant) = telos_semantic::metadata::stable_identity::from_stable_variant(target)
                 && context
                     .snapshot
@@ -8016,7 +8016,7 @@ fn validate_semantic_pools(image: &ExecutableImageV1, context: &ExecutableValida
                         variant: expected.clone(),
                         index: field.index,
                     };
-                    if field.index as usize != field_index || !context.has_p7_variant_field(&stable) {
+                    if field.index as usize != field_index || !context.has_semantic_variant_field(&stable) {
                         return Err(ExecutableValidationError::UnknownSemanticIdentity {
                             pool: pool_index,
                             family: "variant field",
@@ -8044,7 +8044,7 @@ fn validate_semantic_pools(image: &ExecutableImageV1, context: &ExecutableValida
         }
 
         for (row, variant) in pool.variant_targets.iter().enumerate() {
-            require_p7_variant(context, pool_index, "variant target", row, variant)?;
+            require_semantic_variant(context, pool_index, "variant target", row, variant)?;
         }
 
         for (row, spec) in pool.data_specs.iter().enumerate() {
@@ -8073,7 +8073,7 @@ fn validate_semantic_pools(image: &ExecutableImageV1, context: &ExecutableValida
                     owner: spec.owner.clone(),
                     index: component.index,
                 };
-                if !context.has_p7_data_component(&stable) {
+                if !context.has_semantic_data_component(&stable) {
                     return Err(ExecutableValidationError::UnknownSemanticIdentity {
                         pool: pool_index,
                         family: "data component",
@@ -8111,7 +8111,7 @@ fn validate_semantic_pools(image: &ExecutableImageV1, context: &ExecutableValida
             validate_runtime_type_recipe(pool_index, "data construction", row, pool, &construction.type_recipe)?;
         }
         for (row, construction) in pool.variant_constructions.iter().enumerate() {
-            if !context.has_p7_variant(&construction.variant) {
+            if !context.has_semantic_variant(&construction.variant) {
                 return Err(ExecutableValidationError::UnknownSemanticIdentity {
                     pool: pool_index,
                     family: "variant construction",
@@ -8125,7 +8125,7 @@ fn validate_semantic_pools(image: &ExecutableImageV1, context: &ExecutableValida
         }
         for (row, test) in pool.type_tests.iter().enumerate() {
             validate_runtime_type_recipe(pool_index, "reified type test", row, pool, &test.target)?;
-            if !context.has_p7_module(&test.viewer) {
+            if !context.has_semantic_module(&test.viewer) {
                 return Err(ExecutableValidationError::UnknownSemanticIdentity {
                     pool: pool_index,
                     family: "reified type-test viewer",
@@ -8138,7 +8138,7 @@ fn validate_semantic_pools(image: &ExecutableImageV1, context: &ExecutableValida
             if let Some(result_carrier) = &carrier.result_carrier {
                 validate_runtime_type_recipe(pool_index, "runtime test carrier result", row, pool, result_carrier)?;
             }
-            if !context.has_p7_module(&carrier.viewer) {
+            if !context.has_semantic_module(&carrier.viewer) {
                 return Err(ExecutableValidationError::UnknownSemanticIdentity {
                     pool: pool_index,
                     family: "runtime test carrier viewer",
@@ -8158,7 +8158,7 @@ fn validate_semantic_pools(image: &ExecutableImageV1, context: &ExecutableValida
             if !context.trait_requirements.contains(&environment.callable)
                 && !variant_constructor_recipes.contains(&(pool_index, row, environment.callable.clone()))
             {
-                require_p7_callable(context, pool_index, "call environment", row, &environment.callable)?;
+                require_semantic_callable(context, pool_index, "call environment", row, &environment.callable)?;
             }
             for binding in &environment.bindings {
                 validate_type_parameter_identity(context, pool_index, "call-environment binding", row, &binding.parameter)?;
@@ -8183,12 +8183,12 @@ fn validate_semantic_pools(image: &ExecutableImageV1, context: &ExecutableValida
         }
         for (row, family) in pool.acquired_families.iter().enumerate() {
             for member in &family.members {
-                require_p7_callable(context, pool_index, "acquired family member", row, &member.callable)?;
+                require_semantic_callable(context, pool_index, "acquired family member", row, &member.callable)?;
             }
         }
         for (row, family) in pool.conditional_families.iter().enumerate() {
             for entry in &family.entries {
-                require_p7_declaration(context, pool_index, "conditional-family owner", row, &entry.declaring_owner)?;
+                require_semantic_declaration(context, pool_index, "conditional-family owner", row, &entry.declaring_owner)?;
                 if !matches!(image.constants.get(entry.fallback_method.0 as usize), Some(ConstantRecipeV1::Method { .. })) {
                     return Err(ExecutableValidationError::InvalidSemanticProduct {
                         pool: pool_index,
@@ -8201,7 +8201,7 @@ fn validate_semantic_pools(image: &ExecutableImageV1, context: &ExecutableValida
             }
         }
         for (row, invocation) in pool.trait_invocations.iter().enumerate() {
-            if !context.has_p7_implementation(&invocation.source_impl) {
+            if !context.has_semantic_implementation(&invocation.source_impl) {
                 return Err(ExecutableValidationError::UnknownSemanticIdentity {
                     pool: pool_index,
                     family: "trait invocation implementation",
@@ -8557,46 +8557,46 @@ fn validate_type_parameter_identity(
         PortableTypeParameterOwnerV1::Implementation { owner } => StableTypeParameterOwnerRef::Impl(owner.clone()),
     };
     let stable = StableTypeParameterRef { owner, index: parameter.index };
-    if !context.has_p7_type_parameter(&stable) {
+    if !context.has_semantic_type_parameter(&stable) {
         return Err(ExecutableValidationError::UnknownSemanticIdentity { pool, family, row });
     }
     Ok(())
 }
 
-fn require_p7_declaration(
+fn require_semantic_declaration(
     context: &ExecutableValidationContext<'_>,
     pool: usize,
     family: &'static str,
     row: usize,
     declaration: &StableDeclarationRef,
 ) -> Result<(), ExecutableValidationError> {
-    if !context.has_p7_declaration(declaration) {
+    if !context.has_semantic_declaration(declaration) {
         return Err(ExecutableValidationError::UnknownSemanticIdentity { pool, family, row });
     }
     Ok(())
 }
 
-fn require_p7_callable(
+fn require_semantic_callable(
     context: &ExecutableValidationContext<'_>,
     pool: usize,
     family: &'static str,
     row: usize,
     callable: &StableCallableRef,
 ) -> Result<(), ExecutableValidationError> {
-    if !context.has_p7_module(callable_module(callable)) || !context.has_p7_callable(callable) {
+    if !context.has_semantic_module(callable_module(callable)) || !context.has_semantic_callable(callable) {
         return Err(ExecutableValidationError::UnknownSemanticIdentity { pool, family, row });
     }
     Ok(())
 }
 
-fn require_p7_variant(
+fn require_semantic_variant(
     context: &ExecutableValidationContext<'_>,
     pool: usize,
     family: &'static str,
     row: usize,
     variant: &StableVariantRef,
 ) -> Result<(), ExecutableValidationError> {
-    if !context.has_p7_variant(variant) {
+    if !context.has_semantic_variant(variant) {
         return Err(ExecutableValidationError::UnknownSemanticIdentity { pool, family, row });
     }
     Ok(())
@@ -8614,7 +8614,7 @@ fn validate_trait_requirement(
         side: requirement.side,
         selector: requirement.selector.clone().into_boxed_str(),
     };
-    if !context.has_p7_module(&requirement.owner.module) || !context.trait_requirements.contains(&callable) {
+    if !context.has_semantic_module(&requirement.owner.module) || !context.trait_requirements.contains(&callable) {
         return Err(ExecutableValidationError::UnknownSemanticIdentity { pool, family, row });
     }
     Ok(())
@@ -8628,13 +8628,13 @@ fn validate_trait_selection(
     selection: &PortableTraitSelectionTargetV1,
 ) -> Result<(), ExecutableValidationError> {
     match selection {
-        PortableTraitSelectionTargetV1::Callable { callable } => require_p7_callable(context, pool, family, row, callable),
+        PortableTraitSelectionTargetV1::Callable { callable } => require_semantic_callable(context, pool, family, row, callable),
         PortableTraitSelectionTargetV1::DataComponent { component, .. } => {
             let stable = StableDataComponentRef {
                 owner: component.owner.clone(),
                 index: component.index,
             };
-            if context.has_p7_data_component(&stable) {
+            if context.has_semantic_data_component(&stable) {
                 Ok(())
             } else {
                 Err(ExecutableValidationError::UnknownSemanticIdentity { pool, family, row })
@@ -8653,10 +8653,10 @@ fn validate_invocation_target(
 ) -> Result<(), ExecutableValidationError> {
     match target {
         PortableInvocationTargetV1::Behavioral { lookup_owner, callable, .. } => {
-            require_p7_declaration(context, pool_index, family, row, lookup_owner)?;
-            require_p7_callable(context, pool_index, family, row, callable)
+            require_semantic_declaration(context, pool_index, family, row, lookup_owner)?;
+            require_semantic_callable(context, pool_index, family, row, callable)
         }
-        PortableInvocationTargetV1::VariantConstructor { variant } => require_p7_variant(context, pool_index, family, row, variant),
+        PortableInvocationTargetV1::VariantConstructor { variant } => require_semantic_variant(context, pool_index, family, row, variant),
         PortableInvocationTargetV1::DataConstructor { constructor, construction } => {
             validate_data_construction_reference(pool_index, family, row, pool, context, constructor, *construction)
         }
@@ -8674,11 +8674,11 @@ fn validate_family_target(
 ) -> Result<(), ExecutableValidationError> {
     match target {
         PortableFamilyTargetV1::Singleton { variant } | PortableFamilyTargetV1::VariantConstructor { variant } => {
-            require_p7_variant(context, pool_index, family, row, variant)
+            require_semantic_variant(context, pool_index, family, row, variant)
         }
         PortableFamilyTargetV1::SpecializedSingleton { variant, construction }
         | PortableFamilyTargetV1::SpecializedVariantConstructor { variant, construction } => {
-            require_p7_variant(context, pool_index, family, row, variant)?;
+            require_semantic_variant(context, pool_index, family, row, variant)?;
             let spec = pool
                 .variant_constructions
                 .get(*construction as usize)
@@ -8792,7 +8792,7 @@ fn validate_runtime_intrinsic_sites(
         let coverage = runtime_intrinsic_coverage(&site.coverage);
 
         // Rule 6: stable callable must exist in formal P7 authority.
-        if !context.has_p7_callable(&site.callable) {
+        if !context.has_semantic_callable(&site.callable) {
             return Err(ExecutableValidationError::UnknownSemanticIdentity {
                 pool: pool_index,
                 family: "runtime intrinsic callable",
@@ -9395,7 +9395,7 @@ fn validate_conformance_slot(
 ) -> Result<(), ExecutableValidationError> {
     match slot {
         PortableConformanceSlotV1::Selection { callable, nested, .. } => {
-            require_p7_callable(context, pool_index, "conformance selection", row, callable)?;
+            require_semantic_callable(context, pool_index, "conformance selection", row, callable)?;
             validate_conformance_slot_entries(pool_index, row, pool, context, nested, forward_limit)
         }
         PortableConformanceSlotV1::Forwarded { slot } => {
@@ -9412,7 +9412,7 @@ fn validate_conformance_slot(
         PortableConformanceSlotV1::DerivedConditional {
             callable, bindings, nested, ..
         } => {
-            require_p7_callable(context, pool_index, "derived conformance selection", row, callable)?;
+            require_semantic_callable(context, pool_index, "derived conformance selection", row, callable)?;
             for binding in bindings {
                 validate_type_parameter_identity(context, pool_index, "conformance binding", row, &binding.parameter)?;
             }
@@ -12652,19 +12652,19 @@ class Compare {
             snapshot: Some(&snapshot),
             ..Default::default()
         };
-        assert!(!context.has_p7_type_parameter(&parameter), "unpublished variant cannot authorize a parameter");
+        assert!(!context.has_semantic_type_parameter(&parameter), "unpublished variant cannot authorize a parameter");
         context.variants.insert(to_stable_variant(&dispatch.variant));
-        assert!(context.has_p7_variant_constructor_parameter(&parameter));
-        assert!(context.has_p7_type_parameter(&parameter));
+        assert!(context.has_semantic_variant_constructor_parameter(&parameter));
+        assert!(context.has_semantic_type_parameter(&parameter));
         let mut wrong_index = parameter.clone();
         wrong_index.index = u32::MAX;
-        assert!(!context.has_p7_type_parameter(&wrong_index));
+        assert!(!context.has_semantic_type_parameter(&wrong_index));
         let mut wrong_selector = parameter;
         let StableTypeParameterOwnerRef::Callable(owner) = &mut wrong_selector.owner else {
             unreachable!()
         };
         owner.selector = "other(_)".into();
-        assert!(!context.has_p7_type_parameter(&wrong_selector));
+        assert!(!context.has_semantic_type_parameter(&wrong_selector));
     }
 
     #[test]
@@ -13335,7 +13335,7 @@ class Compare {
         context.trait_requirements.insert(identity.clone());
         // A persisted abstract requirement needs no runtime declaration or body.
         assert!(validate_trait_requirement(72, "trait requirement invocation", 0, &context, &requirement).is_ok());
-        assert!(require_p7_callable(&context, 72, "call target", 0, &identity).is_err());
+        assert!(require_semantic_callable(&context, 72, "call target", 0, &identity).is_err());
 
         let mut forged = requirement.clone();
         forged.selector = "next".into();
@@ -13459,24 +13459,24 @@ class Compare {
     }
 
     #[test]
-    fn stable_tuple_checked_pack_attachment_and_producer_census() {
+    fn tuple_checked_pack_attachment_and_producer_census() {
         run_checked_pack_attachment_census(false, false, false);
     }
 
     /// Exercise P7 directly: V47's portable image codec deliberately still
     /// rejects cross-module call environments until a schema is coordinated.
     #[test]
-    fn stable_tuple_checked_pack_canonical_provider_flow() {
+    fn tuple_checked_pack_canonical_provider_flow() {
         run_checked_pack_attachment_census(true, false, false);
     }
 
     #[test]
-    fn stable_tuple_checked_pack_immutable_local_alias() {
+    fn tuple_checked_pack_immutable_local_alias() {
         run_checked_pack_attachment_census(false, true, false);
     }
 
     #[test]
-    fn stable_tuple_checked_pack_hidden_module_receiver_flow() {
+    fn tuple_checked_pack_hidden_module_receiver_flow() {
         run_checked_pack_attachment_census(false, false, true);
     }
 
@@ -13724,12 +13724,12 @@ class Probe {
     }
 
     #[test]
-    fn stable_tuple_checked_pack_exact_literal_and_lane_projection() {
+    fn tuple_checked_pack_exact_literal_and_lane_projection() {
         run_checked_pack_projection(false);
     }
 
     #[test]
-    fn stable_tuple_checked_pack_composed_range_projection() {
+    fn tuple_checked_pack_composed_range_projection() {
         run_checked_pack_projection(true);
     }
 
@@ -13739,7 +13739,7 @@ class Probe {
     }
 
     #[test]
-    fn stable_tuple_checked_pack_exact_primitive_literal_payloads() {
+    fn tuple_checked_pack_exact_primitive_literal_payloads() {
         use ConstantRecipeV1 as C;
         let mut large = vec![0; 9];
         large[8] = 1; // 2^64, outside the ordinary integer recipe.
@@ -13965,7 +13965,7 @@ class Probe {
     }
 
     #[test]
-    fn stable_tuple_scalar_operand_flow_authenticates_rest_selector_and_recipe() {
+    fn tuple_scalar_operand_flow_authenticates_rest_selector_and_recipe() {
         use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
         use telos_compiler_artifact::executable::prototype::{ConstantId, PortableActualScalarArgumentV1, PortableActualScalarArgumentsV1, PortableSendSiteKindV1, PortableSendSiteV2};
         use telos_compiler_artifact::executable::semantic::PortableTypeRecipeId;

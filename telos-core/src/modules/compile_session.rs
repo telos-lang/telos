@@ -43,7 +43,8 @@ impl ProgramCompilationSession {
                     .map_err(|error| ProgramCompileError::ExternalSemanticAuthority(error.to_string()))?,
             )
         };
-        let semantic_session = SemanticWorkspaceSession::from_image(telos_semantic::identity::WorkspaceId::from_raw(1), image);
+        let mut semantic_session = SemanticWorkspaceSession::from_image(telos_semantic::identity::WorkspaceId::from_raw(1), image);
+        semantic_session.module_session_mut().set_admit_testing_headers(true);
         #[cfg(any(test, feature = "test-timings"))]
         let pending_session_init = init_started.elapsed();
         let mut synthetic_ids = SyntheticProjectIdAllocator;
@@ -75,6 +76,32 @@ impl ProgramCompilationSession {
         path: &Path,
         source_text: &str,
         compile_mode: crate::compiler::attributes::CompileMode,
+    ) -> Result<CompiledProgram, ProgramCompileError> {
+        self.compile_fixture_with_mode_and_options(
+            path,
+            source_text,
+            compile_mode,
+            &super::compile::ProgramCompilationOptions::default(),
+        )
+    }
+
+    /// Replaces a fixture with explicit compilation options (such as `observe_expectations`).
+    pub fn compile_fixture_with_options(
+        &mut self,
+        path: &Path,
+        source_text: &str,
+        compile_mode: crate::compiler::attributes::CompileMode,
+        options: &super::compile::ProgramCompilationOptions,
+    ) -> Result<CompiledProgram, ProgramCompileError> {
+        self.compile_fixture_with_mode_and_options(path, source_text, compile_mode, options)
+    }
+
+    fn compile_fixture_with_mode_and_options(
+        &mut self,
+        path: &Path,
+        source_text: &str,
+        compile_mode: crate::compiler::attributes::CompileMode,
+        options: &super::compile::ProgramCompilationOptions,
     ) -> Result<CompiledProgram, ProgramCompileError> {
         #[cfg(any(test, feature = "test-timings"))]
         {
@@ -188,7 +215,7 @@ impl ProgramCompilationSession {
 
         #[cfg(any(test, feature = "test-timings"))]
         let projection_started = Instant::now();
-        let compiled = ProgramCompiler::compile_analyzed_with_cache(&analyzed, &mut self.lowering_cache);
+        let compiled = ProgramCompiler::compile_analyzed_with_cache_and_options(&analyzed, &mut self.lowering_cache, options);
         #[cfg(any(test, feature = "test-timings"))]
         {
             self.last_fixture_timing.compile_projection = projection_started.elapsed();
@@ -206,7 +233,7 @@ impl ProgramCompilationSession {
 fn map_workspace_error(error: WorkspaceModuleSessionError) -> ProgramCompileError {
     match error {
         WorkspaceModuleSessionError::Project(error) => error.into(),
-        WorkspaceModuleSessionError::Module(error) => error.into(),
+        WorkspaceModuleSessionError::Module(error) => (*error).into(),
         WorkspaceModuleSessionError::Resolution(error) => error.into(),
         WorkspaceModuleSessionError::Interface(error) => error.into(),
         WorkspaceModuleSessionError::Link(error) => error.into(),

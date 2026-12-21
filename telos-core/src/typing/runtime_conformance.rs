@@ -1596,13 +1596,13 @@ fn resolve_runtime_conformance_environment_impl(
             }
         }
 
-        let mut header_store = (*snapshot.store).clone();
         if let Ok(header_layout) = callee_evidence.plan_header_witness_layout(
-            &mut header_store,
+            &mut adapter.store,
             &snapshot.trait_surfaces,
             &mut telos_semantic::types::outcome::QueryBudget::default(),
             &telos_semantic::types::outcome::CancellationToken::new(),
         ) {
+            let mut missing_header_slot = false;
             for (coordinate, header_slot) in header_layout.slots() {
                 let h_idx = *header_slot as usize;
                 if h_idx >= nodes.len() {
@@ -1623,6 +1623,83 @@ fn resolve_runtime_conformance_environment_impl(
                     && let Some(node) = nodes.get(direct_slot as usize).and_then(|n| n.clone())
                 {
                     nodes[h_idx] = Some(node);
+                } else {
+                    missing_header_slot = true;
+                }
+            }
+            if missing_header_slot {
+                let caller_empty = GenericEvidenceEnvironment::empty();
+                let mut budget = telos_semantic::types::outcome::QueryBudget::default();
+                let cancel = telos_semantic::types::outcome::CancellationToken::new();
+                let mut header_substitution = substitution.clone();
+                for (&param, &ty) in substitution.bindings() {
+                    if let TypeData::ExactCase { enum_type, .. } = adapter.store.get(ty) {
+                        header_substitution.bind(param, *enum_type);
+                    }
+                }
+                let header_source_evidence: BTreeMap<GenericConformanceKey, GenericConformanceEvidence> = proven_conformances
+                    .values()
+                    .map(|evidence| (evidence.key(), evidence.clone()))
+                    .collect();
+                let header_plan = callee_evidence
+                    .plan_header_witness_entry_with_source_evidence_and_self(
+                        &caller_empty,
+                        &header_substitution,
+                        None,
+                        &header_source_evidence,
+                        &snapshot,
+                        &mut adapter.store,
+                        &mut budget,
+                        &cancel,
+                    )
+                    .map_err(|err| {
+                        RuntimeError::Internal(format!(
+                            "{context_label}: header witness entry planning failed for `{}`: {err:?}",
+                            callable_id.selector,
+                        ))
+                    })?;
+                for entry in header_plan.entries() {
+                        let h_idx = entry.slot as usize;
+                        if h_idx < nodes.len() && nodes[h_idx].is_some() {
+                            continue;
+                        }
+                        if h_idx >= nodes.len() {
+                            nodes.resize(h_idx + 1, None);
+                        }
+                        let (prerequisite, req_key) = match &entry.source {
+                            telos_semantic::generic_evidence::HeaderWitnessEntrySource::Exact(witness) => (
+                                GenericConformanceEvidence::Exact(witness.prerequisite.clone()),
+                                GenericEvidenceSlotKey::new(
+                                    GenericConformanceKey::new(
+                                        entry.coordinate.header.instantiated.subject.clone(),
+                                        entry.coordinate.header.instantiated.trait_ref.clone(),
+                                    ),
+                                    witness.requirement.clone(),
+                                ),
+                            ),
+                            telos_semantic::generic_evidence::HeaderWitnessEntrySource::Evidenced(witness) => (
+                                witness.prerequisite.clone(),
+                                GenericEvidenceSlotKey::new(
+                                    GenericConformanceKey::new(
+                                        entry.coordinate.header.instantiated.subject.clone(),
+                                        entry.coordinate.header.instantiated.trait_ref.clone(),
+                                    ),
+                                    witness.requirement.clone(),
+                                ),
+                            ),
+                            telos_semantic::generic_evidence::HeaderWitnessEntrySource::Forwarded { .. } => continue,
+                        };
+                        nodes[h_idx] = Some(build_slot_node(
+                            &adapter,
+                            &snapshot,
+                            &mut overlay,
+                            &prerequisite,
+                            &req_key,
+                            caller_slots,
+                            receiver_slots,
+                            true,
+                            context_label,
+                        )?);
                 }
             }
         }

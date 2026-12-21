@@ -172,6 +172,7 @@ pub const BYTECODE_NAMES: [&str; Bytecode::VARIANTS] = [
     "ReflectTupleCount",
     "ReflectTupleLookup",
     "ObserveSite",
+    "NewTuplePack",
 ];
 
 /// Compiler-owned runtime operation on reified type-form denotations.
@@ -781,6 +782,7 @@ pub enum Bytecode {
     /// Builds a List from the top `n` stack items.
     BuildList(u16),
     NewArgumentPack,
+    NewTuplePack,
     PackPushPositional,
     PackReserveStaticLabel(u16),
     PackReserveComputedLabel,
@@ -1094,7 +1096,7 @@ const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);
 impl Bytecode {
     /// Number of distinct opcodes — the length of [`BYTECODE_NAMES`] and of the
     /// histogram in `opcode_stats`.
-    pub const VARIANTS: usize = 168;
+    pub const VARIANTS: usize = 169;
 
     /// This opcode's dense index in `0..VARIANTS`, for array-indexed bookkeeping.
     ///
@@ -1273,6 +1275,7 @@ impl Bytecode {
             Bytecode::ReflectTupleCount => 165,
             Bytecode::ReflectTupleLookup => 166,
             Bytecode::ObserveSite(..) => 167,
+            Bytecode::NewTuplePack => 168,
         }
     }
 
@@ -1389,6 +1392,7 @@ impl Bytecode {
             | Bytecode::ArrayTryExpandTuplePositionals
             | Bytecode::BuildList(..)
             | Bytecode::NewArgumentPack
+            | Bytecode::NewTuplePack
             | Bytecode::PackPushPositional
             | Bytecode::PackReserveStaticLabel(..)
             | Bytecode::PackReserveComputedLabel

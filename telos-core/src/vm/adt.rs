@@ -207,6 +207,7 @@ impl VM {
         actual: Value,
         expected: crate::typing::RuntimeTypeRef,
     ) -> crate::error::PhResult<RuntimeError> {
+        eprintln!("DEBUG_ROUTE_TYPE_ERROR selector={} actual={} expected={:?}", self.interner.lookup(selector), actual.to_string(self), crate::typing::inspect::overlay_node(&self.runtime_typing_context, expected));
         let ids = CoreDeclarationIds::default();
         let data = self
             .data_registry

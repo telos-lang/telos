@@ -13,7 +13,10 @@ pub use diagnostic::{DocDiagnostic, DocDiagnosticCode, DocDiagnosticLabel, DocDi
 pub use directive::{DocDirectiveSyntax, ExpectationNamespace, ExpectationOption};
 pub use example::{DocExampleMode, DocExampleSyntax};
 pub use normalize::form_doc_blocks;
-pub use parser::{DocParseResult, parse_documentation};
+pub use parser::{
+    DocParseResult, decode_expectation_string_payload, extract_first_negative_expectation,
+    extract_module_stdout_expectation, parse_documentation,
+};
 pub use raw::{DocCommentKind, RawDocBlock, RawDocLine};
 pub use reference::{DocMemberSide, DocReferenceSyntax, ReferenceTarget, parse_reference_target};
 pub use syntax::{DocDocumentSyntax, DocMarkdownFragment};

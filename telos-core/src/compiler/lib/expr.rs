@@ -1227,7 +1227,7 @@ impl<'vm> Compiler<'vm> {
 
         if Self::needs_dynamic_pack(&args) {
             let builder_slot = self.reserve_pack_scratch("$tuple_builder", range)?;
-            self.emit(Bytecode::NewArgumentPack, range);
+            self.emit(Bytecode::NewTuplePack, range);
             self.emit(Bytecode::SetLocal(builder_slot), range);
             self.emit(Bytecode::Pop, range);
             self.compile_dynamic_pack_items(builder_slot, args)?;
@@ -2499,7 +2499,7 @@ impl<'vm> Compiler<'vm> {
                 });
                 if dynamic {
                     let builder_slot = self.reserve_pack_scratch("$tuple_pack_builder", tuple_expr.range)?;
-                    self.emit(Bytecode::NewArgumentPack, tuple_expr.range);
+                    self.emit(Bytecode::NewTuplePack, tuple_expr.range);
                     self.emit(Bytecode::SetLocal(builder_slot), tuple_expr.range);
                     self.emit(Bytecode::Pop, tuple_expr.range);
                     for (entry, contribution) in tuple_expr.entries.into_iter().zip(checked_tuple.contributions.iter()) {

@@ -71,10 +71,16 @@ fn fixture_blocks_escaping_counter() {
 
 #[test]
 fn fixture_control_flow_if_let_while_let() {
-    let expected = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../telos-core/tests/fixtures/language/control-flow/control_flow_if_let_while_let.expected"),
+    let source = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../telos-core/tests/fixtures/language/control-flow/control_flow_if_let_while_let.telos"),
     )
-    .expect("read expected");
+    .expect("read fixture source");
+    let (mut expected, exact) = telos_doc::extract_module_stdout_expectation(&source)
+        .expect("parse stdout expectation")
+        .expect("expected //! @expect.stdout in control_flow_if_let_while_let.telos");
+    if !exact && !expected.ends_with('\n') {
+        expected.push('\n');
+    }
     assert_golden(
         "../telos-core/tests/fixtures/language/control-flow/control_flow_if_let_while_let.telos",
         &expected,

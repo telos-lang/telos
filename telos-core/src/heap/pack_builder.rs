@@ -39,9 +39,17 @@ pub struct CompletedArguments {
 
 const LABEL_INDEX_THRESHOLD: usize = 8;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PackBuilderKind {
+    #[default]
+    Argument,
+    Tuple,
+}
+
 /// Compiler-owned, deliberately unobservable outgoing-argument accumulator.
 #[derive(Default)]
 pub struct ArgumentPackBuilderObject {
+    kind: PackBuilderKind,
     positionals: Vec<Value>,
     labels: Vec<Symbol>,
     labeled_values: Vec<Value>,
@@ -54,6 +62,17 @@ pub struct ArgumentPackBuilderObject {
 impl ArgumentPackBuilderObject {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn new_tuple() -> Self {
+        Self {
+            kind: PackBuilderKind::Tuple,
+            ..Self::default()
+        }
+    }
+
+    pub fn kind(&self) -> PackBuilderKind {
+        self.kind
     }
 
     pub fn push_positional(&mut self, value: Value) {

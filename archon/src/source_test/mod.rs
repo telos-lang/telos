@@ -355,25 +355,73 @@ pub fn verify_runtime_expectations(
 
     let mut by_range: std::collections::BTreeMap<telos_common::range::SourceRange, Vec<RuntimeExpectationOracle>> = std::collections::BTreeMap::new();
     let mut expected_stdout: Option<String> = None;
+    let mut expected_err_stream: Option<String> = None;
     let mut expected_error: Option<String> = None;
     for exp in &attached {
+        let target_range = || match &exp.target {
+            ExpectationTargetKind::Initializer { range, .. }
+            | ExpectationTargetKind::Expression { range, .. } => telos_common::range::SourceRange::new(range.start, range.end),
+            ExpectationTargetKind::Module | ExpectationTargetKind::Declaration { .. } => {
+                telos_common::range::SourceRange::new(exp.directive_range.start, exp.directive_range.end)
+            }
+        };
         match &exp.namespace {
             telos_doc::directive::ExpectationNamespace::Value => {
-                let range = match &exp.target {
-                    ExpectationTargetKind::Initializer { range, .. }
-                    | ExpectationTargetKind::Expression { range, .. } => telos_common::range::SourceRange::new(range.start, range.end),
-                    ExpectationTargetKind::Module | ExpectationTargetKind::Declaration { .. } => {
-                        telos_common::range::SourceRange::new(exp.directive_range.start, exp.directive_range.end)
-                    }
-                };
                 let pattern = parse_expect_value_pattern(&exp.payload)?;
-                by_range.entry(range).or_default().push(RuntimeExpectationOracle::Value { pattern, tolerance: None });
+                let tolerance = telos_semantic::expectations::parse_expect_tolerance(&exp.options)?;
+                by_range.entry(target_range()).or_default().push(RuntimeExpectationOracle::Value { pattern, tolerance });
+            }
+            telos_doc::directive::ExpectationNamespace::Class => {
+                by_range.entry(target_range()).or_default().push(RuntimeExpectationOracle::Class {
+                    expected_name: exp.payload.trim().trim_matches('"').into(),
+                });
+            }
+            telos_doc::directive::ExpectationNamespace::TypeRuntime => {
+                let callable = match &exp.target {
+                    ExpectationTargetKind::Initializer { callable, .. }
+                    | ExpectationTargetKind::Expression { callable, .. } => callable,
+                    _ => return Err("runtime type target must be an expression or initializer".to_string()),
+                };
+                let (store, ty) = telos_semantic::expectations::resolve_expected_type_in_isolated_store(
+                    snapshot, &exp.module, callable, &exp.payload,
+                )
+                .map_err(|err| format!("runtime type oracle: {err}"))?;
+                let bundle = telos_semantic::metadata::MetadataExporter::new(
+                    &store,
+                    None,
+                    None,
+                    None,
+                    telos_type_meta::header::MetadataProfile::RuntimeMinimal,
+                )
+                .with_project_universe(&snapshot.module_products.universe)
+                .build_bundle(&[(&exp.module, "expectation", ty)])
+                .map_err(|err| format!("runtime type export: {err}"))?;
+                telos_type_meta::validate::validate_metadata_bundle(
+                    &bundle,
+                    &telos_type_meta::validate::ValidationLimits::default(),
+                )
+                .map_err(|err| format!("invalid runtime type metadata: {err}"))?;
+                let form = bundle
+                    .runtime_roots
+                    .first()
+                    .ok_or_else(|| "expectation root missing".to_string())?
+                    .form;
+                by_range.entry(target_range()).or_default().push(RuntimeExpectationOracle::IsolatedTypeRuntime {
+                    bundle: std::sync::Arc::new(bundle),
+                    form,
+                });
             }
             telos_doc::directive::ExpectationNamespace::Stdout => {
-                expected_stdout = Some(exp.payload.trim().trim_matches('"').to_string());
+                let decoded = telos_doc::decode_expectation_string_payload(&exp.payload, exp.is_multiline_literal)?;
+                expected_stdout = Some(decoded);
+            }
+            telos_doc::directive::ExpectationNamespace::Stderr => {
+                let decoded = telos_doc::decode_expectation_string_payload(&exp.payload, exp.is_multiline_literal)?;
+                expected_err_stream = Some(decoded);
             }
             telos_doc::directive::ExpectationNamespace::Error => {
-                expected_error = Some(exp.payload.trim().trim_matches('"').to_string());
+                let decoded = telos_doc::decode_expectation_string_payload(&exp.payload, exp.is_multiline_literal)?;
+                expected_error = Some(decoded);
             }
             _ => {}
         }
@@ -412,14 +460,17 @@ pub fn verify_runtime_expectations(
     };
     let guest_error = run_result.err().map(|e| format!("{e:?}"));
 
-    let stdout_ok = expected_stdout.as_ref().is_none_or(|exp| stdout.contains(exp));
+    let stdout_ok = expected_stdout
+        .as_ref()
+        .is_none_or(|exp| telos_semantic::expectations::matches_expected_stdout(stdout.as_bytes(), exp, false).is_ok());
+    let err_stream_ok = expected_err_stream.is_none();
     let error_ok = match (&expected_error, &guest_error) {
         (Some(exp), Some(actual)) => actual.contains(exp),
         (Some(_), None) => false,
         (None, Some(_)) => false,
         (None, None) => true,
     };
-    let passed = observer_errors.is_empty() && stdout_ok && error_ok;
+    let passed = observer_errors.is_empty() && stdout_ok && err_stream_ok && error_ok;
 
     Ok(RuntimeExpectationOutcome {
         passed,

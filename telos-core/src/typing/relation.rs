@@ -3669,7 +3669,7 @@ mod tests {
     };
 
     #[test]
-    fn stable_tuple_runtime_conversion_preserves_open_lanes_and_admission() {
+    fn tuple_runtime_conversion_preserves_open_lanes_and_admission() {
         use crate::typing::overlay::{RuntimePackRemainder as R, RuntimeTypingOverlay};
         let registry = RuntimeTypingRegistry::new();
         let context = TypingContextData::new(Box::new([]));

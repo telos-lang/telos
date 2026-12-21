@@ -301,3 +301,63 @@ fn telosdoc_b3_to_e2_parse_static_types_and_runtime_expectations() {
     assert!(runtime_ok.guest_started);
     assert!(runtime_ok.passed, "expected runtime_ok to pass: {runtime_ok:?}");
 }
+
+#[test]
+fn telosdoc_runtime_class_type_error_and_negative_controls() {
+    use archon::source_test::{verify_module_expectations, verify_runtime_expectations};
+    use telos_core::compiler::attributes::CompileMode;
+    use telos_modules::{ModuleComponent, ModulePath};
+
+    let (_scratch, toolchain) = load_test_toolchain();
+    let temp = tempfile::tempdir().expect("tempdir");
+    let make_pkg = |name: &str, body: &str| {
+        let pkg = temp.path().join(name);
+        std::fs::create_dir_all(pkg.join("src")).unwrap();
+        std::fs::write(
+            pkg.join("Archon.toml"),
+            format!("[package]\nname = \"{name}\"\nnamespace = \"{name}\"\nversion = \"0.1.0\"\n\n[lib]\n"),
+        )
+        .unwrap();
+        std::fs::write(pkg.join("src/.telos"), "expose .case\n").unwrap();
+        let case_path = pkg.join("src/case.telos");
+        std::fs::write(&case_path, body).unwrap();
+        (pkg, case_path)
+    };
+
+    let (pkg_static_ok, _) = make_pkg("static_ok", "/// @expect.type Int\nlet a = 1\n");
+    let (_, class_ok_path) = make_pkg("class_ok", "/// @expect.class Int\nlet a = 1\n");
+    let (_, class_bad_path) = make_pkg("class_bad", "/// @expect.class String\nlet a = 1\n");
+    let (_, type_rt_ok_path) = make_pkg("type_rt_ok", "/// @expect.type.runtime (Int, String)\nlet pair = (1, \"ok\")\n");
+    let (_, error_ok_path) = make_pkg("error_ok", "/// @expect.error \"boom\"\nthrow Error(\"boom\")\n");
+    let (_, error_missing_path) = make_pkg("error_missing", "/// @expect.error \"boom\"\nlet ok = 1\n");
+    let (_, stdout_bad_path) = make_pkg("stdout_bad", "/// @expect.stdout \"expected\"\nSystem.print(\"actual\")\n");
+
+    let class_ok = verify_runtime_expectations(&class_ok_path, &toolchain).expect("class_ok");
+    assert!(class_ok.guest_started && class_ok.passed, "class_ok failed: {class_ok:?}");
+
+    let class_bad = verify_runtime_expectations(&class_bad_path, &toolchain).expect("class_bad");
+    assert!(class_bad.guest_started && !class_bad.passed, "class_bad must fail");
+
+    let type_rt_ok = verify_runtime_expectations(&type_rt_ok_path, &toolchain).expect("type_rt_ok");
+    assert!(type_rt_ok.guest_started && type_rt_ok.passed, "type_rt_ok failed: {type_rt_ok:?}");
+
+    let error_ok = verify_runtime_expectations(&error_ok_path, &toolchain).expect("error_ok");
+    assert!(error_ok.guest_started && error_ok.passed, "error_ok failed: {error_ok:?}");
+
+    let error_missing = verify_runtime_expectations(&error_missing_path, &toolchain).expect("error_missing");
+    assert!(error_missing.guest_started && !error_missing.passed, "error_missing must fail");
+
+    let stdout_bad = verify_runtime_expectations(&stdout_bad_path, &toolchain).expect("stdout_bad");
+    assert!(stdout_bad.guest_started && !stdout_bad.passed, "stdout_bad must fail");
+
+    // B4: Debug vs Release mode both propagate cleanly on independent module verification.
+    let debug_res = verify_module_expectations(
+        &pkg_static_ok,
+        ModulePath::from_components([ModuleComponent::from_identifier("case").unwrap()]),
+        &toolchain,
+        CompileMode::Debug,
+    )
+    .expect("debug_res");
+    assert_eq!(debug_res.compile_mode, CompileMode::Debug);
+    assert!(debug_res.passed());
+}

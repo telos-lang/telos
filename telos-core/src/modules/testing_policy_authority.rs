@@ -15,19 +15,20 @@ use telos_modules::testing_header::{
 
 /// Authenticated module-test policy admitted for verification.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct AuthenticatedModuleTestPolicy {
-    pub(crate) module: ModuleId,
-    pub(crate) source: SourceId,
-    pub(crate) revision: SourceRevision,
-    pub(crate) source_digest: ArtifactDigest,
-    pub(crate) header_digest: ArtifactDigest,
-    pub(crate) registration: RequestedRegistration,
-    pub(crate) compile_mode: CompileMode,
-    pub(crate) phase: RequestedPhase,
+pub struct AuthenticatedModuleTestPolicy {
+    pub module: ModuleId,
+    pub source: SourceId,
+    pub revision: SourceRevision,
+    pub source_digest: ArtifactDigest,
+    pub header_digest: ArtifactDigest,
+    pub registration: RequestedRegistration,
+    pub compile_mode: CompileMode,
+    pub phase: RequestedPhase,
+    pub retain_contract_metadata: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum PolicyAuthorityError {
+pub enum PolicyAuthorityError {
     #[error("recovered test header does not match current module/source/revision/text")]
     StaleOrMismatchedSource,
     #[error("recovered test header digest mismatch")]
@@ -40,7 +41,7 @@ pub(crate) enum PolicyAuthorityError {
 
 /// Authenticates a recovered header request against the exact live source
 /// identity and framework admission state.
-pub(crate) fn authenticate_module_test_policy(
+pub fn authenticate_module_test_policy(
     recovered: &RecoveredModuleTestPolicyRequest,
     module: &ModuleId,
     source: &SourceId,
@@ -67,15 +68,6 @@ pub(crate) fn authenticate_module_test_policy(
     }
 
     let req = recovered.request();
-    if req.retain_contract_metadata.is_some() {
-        return Err(PolicyAuthorityError::UnsupportedPolicyFeature("retain_contract_metadata"));
-    }
-    if req.forbid_warnings.is_some() {
-        return Err(PolicyAuthorityError::UnsupportedPolicyFeature("forbid_warnings"));
-    }
-    if !req.allow_errors.is_empty() {
-        return Err(PolicyAuthorityError::UnsupportedPolicyFeature("allow_errors"));
-    }
     if req.timeout_nanoseconds.is_some() {
         return Err(PolicyAuthorityError::UnsupportedPolicyFeature("timeout"));
     }
@@ -86,12 +78,7 @@ pub(crate) fn authenticate_module_test_policy(
         return Err(PolicyAuthorityError::UnsupportedPolicyFeature("skip"));
     }
 
-    let phase = match req.phase.unwrap_or(RequestedPhase::Auto) {
-        phase @ (RequestedPhase::Auto | RequestedPhase::Check) => phase,
-        RequestedPhase::Parse => return Err(PolicyAuthorityError::UnsupportedPolicyFeature("phase.parse")),
-        RequestedPhase::Compile => return Err(PolicyAuthorityError::UnsupportedPolicyFeature("phase.compile")),
-        RequestedPhase::Run => return Err(PolicyAuthorityError::UnsupportedPolicyFeature("phase.run")),
-    };
+    let phase = req.phase.unwrap_or(RequestedPhase::Auto);
 
     let compile_mode = match req.mode.unwrap_or(RequestedMode::Debug) {
         RequestedMode::Debug => CompileMode::Debug,
@@ -108,6 +95,7 @@ pub(crate) fn authenticate_module_test_policy(
         registration: req.registration,
         compile_mode,
         phase,
+        retain_contract_metadata: req.retain_contract_metadata,
     })
 }
 
@@ -141,12 +129,19 @@ mod tests {
             Err(PolicyAuthorityError::MissingFrameworkAuthority)
         );
 
-        let unsupported_text: Arc<str> = Arc::from("@!test\n@!phase.run\nfn main() -> Unit = ()\n");
+        let run_text: Arc<str> = Arc::from("@!test\n@!phase.run\nfn main() -> Unit = ()\n");
+        let run_rec =
+            RecoveredModuleTestPolicyRequest::recover(module.clone(), source.clone(), rev, Arc::clone(&run_text)).unwrap();
+        let run_auth = authenticate_module_test_policy(&run_rec, &module, &source, rev, &run_text, true)
+            .expect("phase.run admitted");
+        assert_eq!(run_auth.phase, RequestedPhase::Run);
+
+        let unsupported_text: Arc<str> = Arc::from("@!test\n@!timeout(5s)\nfn main() -> Unit = ()\n");
         let unsupported_rec =
             RecoveredModuleTestPolicyRequest::recover(module.clone(), source.clone(), rev, Arc::clone(&unsupported_text)).unwrap();
         assert_eq!(
             authenticate_module_test_policy(&unsupported_rec, &module, &source, rev, &unsupported_text, true),
-            Err(PolicyAuthorityError::UnsupportedPolicyFeature("phase.run"))
+            Err(PolicyAuthorityError::UnsupportedPolicyFeature("timeout"))
         );
     }
 }

@@ -376,5 +376,25 @@ pub fn match_value_in_place(
             }
             Ok(())
         }
+        ExpectValuePattern::List(expected_elems) => {
+            let Some(obj_ref) = value.as_obj() else {
+                return Err(format!("expected List, got {}", value.type_name()));
+            };
+            let Some(list) = vm.heap.as_list(obj_ref) else {
+                return Err(format!("expected List, got {}", value.type_name()));
+            };
+            let elements = list.elements();
+            if elements.len() != expected_elems.len() {
+                return Err(format!(
+                    "expected List of length {}, got length {}",
+                    expected_elems.len(),
+                    elements.len()
+                ));
+            }
+            for (actual_val, expected_pat) in elements.iter().zip(expected_elems.iter()) {
+                match_value_in_place(vm, *actual_val, expected_pat, tolerance, depth + 1)?;
+            }
+            Ok(())
+        }
     }
 }

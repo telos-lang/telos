@@ -25,7 +25,11 @@ fn run(path: &Path) -> Output {
 #[test]
 fn successful_file_run_preserves_stdout_and_status() {
     let path = fixture("system/system_print_string.telos");
-    let expected = std::fs::read(path.with_extension("expected")).expect("stdout expected sidecar");
+    let source = std::fs::read_to_string(&path).expect("read fixture source");
+    let (expected_str, exact) = telos_doc::extract_module_stdout_expectation(&source)
+        .expect("parse stdout expectation")
+        .expect("expected //! @expect.stdout in system_print_string.telos");
+    let expected = expected_str.into_bytes();
     let output = run(&path);
     assert!(
         output.status.success(),
@@ -34,7 +38,7 @@ fn successful_file_run_preserves_stdout_and_status() {
         String::from_utf8_lossy(&output.stderr)
     );
     let mut actual = output.stdout;
-    if actual.ends_with(b"\n") {
+    if !exact && actual.ends_with(b"\n") {
         actual.pop();
         if actual.ends_with(b"\r") {
             actual.pop();

@@ -1,6 +1,6 @@
 //! RIF M6 same-binary timing control. Disable only projected RIF sites in a
 //! cloned program, preserving semantic authority and the interpreter layout.
-//! Run with `cargo run --release -p telos-core --example rif_m6_bench`.
+//! Run with `cargo run --release -p telos-core --example number_mul_bench`.
 //! Compilation/materialization are outside timing; samples alternate A/B order.
 
 use std::sync::Arc;

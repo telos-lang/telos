@@ -3271,7 +3271,7 @@ mod tests {
     };
 
     #[test]
-    fn stable_tuple_g4_concat_recipe_preserves_open_lanes() {
+    fn tuple_concat_recipe_preserves_open_lanes() {
         use crate::typing::overlay::RuntimePackRemainder as R;
         use telos_type_meta::type_node::LabeledTypePackElementRef;
         let (mut bundle, parameter, _) = row_test_bundle();
@@ -4082,7 +4082,7 @@ mod tests {
     }
 
     #[test]
-    fn stable_tuple_source_free_metadata_load_and_instantiation() {
+    fn tuple_source_free_metadata_load_and_instantiation() {
         use crate::typing::overlay::RuntimePackRemainder as R;
         use telos_semantic::metadata::export::MetadataExporter;
         use telos_semantic::types::id::KindId;
@@ -4200,7 +4200,7 @@ mod tests {
     }
 
     #[test]
-    fn stable_tuple_recipe_normalizes_bottom_tails_across_base_overlay_scoped() {
+    fn tuple_recipe_normalizes_bottom_tails_across_base_overlay_scoped() {
         use crate::typing::overlay::RuntimePackRemainder as R;
         use telos_type_meta::scoped_type::{
             ScopedAnonymousTupleRemainderRef as S, ScopedOpenTupleTypeRef, ScopedTypeNode, ScopedTypeNodeEntry, ScopedTypeNodeId,

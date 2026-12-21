@@ -19,7 +19,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = (
-    REPO_ROOT / "docs/workflow/plans/stable-tuples/qualification"
+    REPO_ROOT / "docs/workflow/plans/language/tuples/qualification"
     / "evidence-manifest-v1.schema.json"
 )
 # Stable IDs for the minimum G8 acceptance inventory. Additional mandatory
