@@ -43,7 +43,7 @@ pub enum ManifestVerification {
 #[derive(Debug, Clone)]
 pub enum CaseVerification {
     StdoutExact { expected: String },
-    SidecarExpected,
+    TelosDocExpected,
     NegativeDiagnostic { substring: String },
     ExitZeroOnly,
 }
@@ -114,7 +114,11 @@ pub enum Lane {
 pub fn collect_corpus_cases(dir: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     walk_ph_files(dir, &mut out);
-    out.retain(|p| p.with_extension("expected").exists());
+    out.retain(|p| {
+        fs::read_to_string(p)
+            .map(|src| src.contains("@!test"))
+            .unwrap_or(false)
+    });
     out.sort();
     out
 }

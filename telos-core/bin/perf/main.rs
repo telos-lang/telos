@@ -489,12 +489,16 @@ fn handle_run(args: RunArgs) {
                 let name = suite::case_name(&path, &root);
                 let verification = match lane {
                     Lane::Negative => {
-                        let expected = fs::read_to_string(path.with_extension("expected")).unwrap_or_default();
+                        let source = fs::read_to_string(&path).unwrap_or_default();
+                        let expected = telos_doc::extract_first_negative_expectation(&source)
+                            .ok()
+                            .flatten()
+                            .unwrap_or_default();
                         suite::CaseVerification::NegativeDiagnostic {
                             substring: expected.trim().to_string(),
                         }
                     }
-                    _ => suite::CaseVerification::SidecarExpected,
+                    _ => suite::CaseVerification::TelosDocExpected,
                 };
                 let (sample, note, _stdout) = measure::measure_sample(meter, &bin, &path, &verification, 0, None);
                 let ok = sample.status == SampleStatus::Ok;
