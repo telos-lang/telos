@@ -20,15 +20,15 @@ let plato = entities.insertWithKey |id| {
 
 for entry in entities {
   let (id, entity) = entry
-  System.print("\(id) => \(entity.name)")
+  print("\(id) => \(entity.name)")
 }
 
 entities.remove(socrates)
 
 // The type is still correct, but the generation is stale.
 match entities.get(socrates) {
-  Option::Some(_) => System.print("unexpected live key")
-  Option::None => System.print("removed handle is safely stale")
+  Option::Some(_) => print("unexpected live key")
+  Option::None => print("removed handle is safely stale")
 }
 
-System.print(entities[plato].name)
+print(entities[plato].name)

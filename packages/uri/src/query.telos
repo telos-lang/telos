@@ -147,9 +147,9 @@ fn constructingSearchQuery() -> Unit {
     Parameter("debug", None)
   ])
   let nextPage = filters.setting("page", "3")
-  System.print(filters.toQuery.encoded)
-  System.print(nextPage.toQuery.encoded)
-  System.print(nextPage.all("tag"))
+  print(filters.toQuery.encoded)
+  print(nextPage.toQuery.encoded)
+  print(nextPage.all("tag"))
 }
 
 @bench

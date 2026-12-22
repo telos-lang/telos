@@ -24,4 +24,4 @@ impl<S> Intercept<S> for Pass {
 }
 
 let proxied = Proxy(of: Svc(), via: Pass())
-System.print("\(proxied.go(1))")
+print("\(proxied.go(1))")

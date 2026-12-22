@@ -60,7 +60,7 @@ export fn formProjection(
 /// Resolves and normalizes a canonical associated-type projection strictly
 /// through conformance authority. Unresolved projections block instead of
 /// fabricating an error or refutation.
-export fn normalizeProjection(
+export fn normalizeProjectionWithArgs(
   _ store: TypeStore,
   _ environment: ConstraintEnvironment,
   _ constraints: SemanticConstraintAuthority,
@@ -69,6 +69,7 @@ export fn normalizeProjection(
   _ witnesses: ImplementationWitnessAuthority,
   _ associatedTypes: AssociatedTypeAuthority,
   _ proofs: SemanticProofStore,
+  _ traitArguments: List<SemanticTypeId>,
   _ typeId: SemanticTypeId,
   _ steps: Int,
 ) -> Analysis<SemanticTypeId> {
@@ -84,7 +85,7 @@ export fn normalizeProjection(
           )
         }
       }
-      let req = TraitRequirementRef(traitDecl, [])
+      let req = TraitRequirementRef(traitDecl, traitArguments)
       match deriveConformanceInEnvironment(
         store,
         environment,
@@ -144,3 +145,29 @@ export fn normalizeProjection(
     _ => Analysis::Ready(typeId)
   }
 }
+
+export fn normalizeProjection(
+  _ store: TypeStore,
+  _ environment: ConstraintEnvironment,
+  _ constraints: SemanticConstraintAuthority,
+  _ relationAuthority: RelationAuthority,
+  _ candidates: ConformanceCandidateIndex,
+  _ witnesses: ImplementationWitnessAuthority,
+  _ associatedTypes: AssociatedTypeAuthority,
+  _ proofs: SemanticProofStore,
+  _ typeId: SemanticTypeId,
+  _ steps: Int,
+) -> Analysis<SemanticTypeId> =
+  normalizeProjectionWithArgs(
+    store,
+    environment,
+    constraints,
+    relationAuthority,
+    candidates,
+    witnesses,
+    associatedTypes,
+    proofs,
+    [],
+    typeId,
+    steps,
+  )

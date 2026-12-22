@@ -48,10 +48,10 @@ match prebuilt {
           method.invoke(message, on: calc)
         })
       }
-      Option::None => System.print("resolution failed")
+      Option::None => print("resolution failed")
     }
   }
-  Result::Error(error) => System.print(error.message)
+  Result::Error(error) => print(error.message)
 }
 
 Bench.micro("7 Message(for:with:) + send(to:) (allocates a message)", body: || {

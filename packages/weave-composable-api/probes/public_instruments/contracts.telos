@@ -48,7 +48,7 @@ rule.ensures<Int>("late", |result| { false })
 let snapshot = wrapped.square(2) == 4 and attached.size == 2 and policy.size == 3
 let next = policy.guard(target)
 let post = (|| { next.square(2) }).attempt().isErr
-System.print("##probe checked-contracts \(if badPack and badResult and ok and denied and before and snapshot and post and target.runs == 3 { "pass" } else { "FAIL" })")
+print("##probe checked-contracts \(if badPack and badResult and ok and denied and before and snapshot and post and target.runs == 3 { "pass" } else { "FAIL" })")
 
 let legacy = ContractPolicy()
   .requires<(Int)>(SelectorPattern.from(#square(_)), "positive", |args| { Args.first(args) >= 0 })
@@ -59,7 +59,7 @@ let permissive = legacy.attach
 let other = Proxy<Surface, Target, Contracts>(of: target, via: permissive)
 let good = other.square(4) == 16 and permissive.stats.checked == 2 and permissive.stats.notApplicable == 1 and permissive.stats.unmatched == 1
 let failure = (|| { other.fail(1) }).attempt().isErr
-System.print("##probe permissive-contracts \(if good and failure and permissive.stats.checked == 2 and permissive.stats.unmatched == 3 { "pass" } else { "FAIL" })")
+print("##probe permissive-contracts \(if good and failure and permissive.stats.checked == 2 and permissive.stats.unmatched == 3 { "pass" } else { "FAIL" })")
 
 
 let inner = ContractSet<Surface>()
@@ -71,4 +71,4 @@ let composed = W.weave<Surface>(direct, outer)
 let accepted = composed.square(3) == 9
 let pre = (|| { composed.square(-1) }).attempt().isErr
 let postRejected = (|| { composed.square(4) }).attempt().isErr
-System.print("##probe nested-contracts \(if accepted and pre and postRejected { "pass" } else { "FAIL" })")
+print("##probe nested-contracts \(if accepted and pre and postRejected { "pass" } else { "FAIL" })")

@@ -9,5 +9,5 @@ fn printingFullName() -> () {
         age: 30,
         email: "john.doe@example.com"
     )
-    System.print(user.fullName);
+    print(user.fullName);
 }

@@ -12,15 +12,15 @@ class Coordinates {
       if row == column { 0.0 } else if row == 0 { -1.0 } else { 1.0 }
     })
     let world = Vector<Float, 2, World>.tabulate(|index| { if index == 0 { 3.0 } else { 4.0 } })
-    System.print(rotation.apply(world).coordinates.values)
+    print(rotation.apply(world).coordinates.values)
     let origin = Point<Float, 2, World>.from(world.coordinates)
     let shift = Vector<Float, 2, Camera>.tabulate(|_| { 1.0 })
     let transform = AffineMap<Float, 2, 2, World, Camera>(linear: rotation, translation: shift)
-    System.print(transform.apply(origin).coordinates.values)
+    print(transform.apply(origin).coordinates.values)
     // Dimension-safe displacement: lengths are handled by measure's scalar
     // capabilities, rather than asserting that Quantity has a new conformance.
     let displacement = Vector<Quantity<Length, Float>, 2, World>.tabulate(|index| { m.approx(Float(index + 1)) })
-    System.print(QuantityVectors.scaled(displacement, by: 2.0).coordinates.values)
+    print(QuantityVectors.scaled(displacement, by: 2.0).coordinates.values)
     ()
   }
 }

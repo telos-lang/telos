@@ -6,16 +6,24 @@
 //! traces; those facilities extend the session rather than rebuilding
 //! upstream authority independently.
 
-from .identity import DeclarationId, SemanticTypeId
+from .identity import DeclarationId, ModuleId, SemanticTypeId
 from .workspace import SemanticConfig
 from .workspace_graph import WorkspaceIndex
 from .workspace_authority import WorkspaceAuthority
+from .query import Analysis, QueryRuntime, QueryRuntimeMetrics
 from .analysis import WorkspaceAnalysis, analyzeWorkspace(_, _, _)
 from .constraint.environment import (
   ConstraintEnvironmentId,
   ConstraintEnvironment,
   declarationConstraintEnvironment(_, _, _),
   extendConstraintEnvironment(_, _, _, _),
+)
+from .types.type import SemanticType, TupleRemainder
+from .types.row import (
+  RecordField,
+  RecordFieldPresence,
+  RecordRowTail,
+  SemanticFieldKey,
 )
 from .types.store import TypeStore
 from .types.relation import (
@@ -36,13 +44,66 @@ from .types.derive import (
   deriveEquivalentWithAuthority(_, _, _, _, _, _),
   deriveEquivalentInEnvironment(_, _, _, _, _, _, _),
 )
-from .proof import SemanticProofStore
+from .types.projection import (
+  AssociatedTypeAuthority,
+  normalizeProjectionWithArgs(_, _, _, _, _, _, _, _, _, _, _),
+)
+from .proof import (
+  CertifiedRefutation,
+  SemanticJudgment,
+  SemanticProofStore,
+  SemanticRefutationId,
+  SemanticRefutationPremise,
+  SemanticRefutationPremiseRole,
+  SemanticRefutationRule,
+  SemanticRefutationStore,
+  TraceRecorder,
+)
 from .conformance import (
   ConformanceCandidateIndex,
   SemanticConformanceDerivation,
   TraitRequirementRef,
   deriveConformanceInEnvironment(_, _, _, _, _, _, _, _, _, _),
 )
+
+fn refutationFieldName(_ key: SemanticFieldKey) -> String {
+  match key {
+    SemanticFieldKey::Symbol(name) => name
+  }
+}
+
+fn isOptionalPresence(_ presence: RecordFieldPresence) -> Bool {
+  match presence {
+    RecordFieldPresence::Optional => true
+    RecordFieldPresence::Required => false
+  }
+}
+
+fn isRequiredPresence(_ presence: RecordFieldPresence) -> Bool {
+  match presence {
+    RecordFieldPresence::Required => true
+    RecordFieldPresence::Optional => false
+  }
+}
+
+fn isRefutableConcreteHead(_ ty: SemanticType) -> Bool {
+  match ty {
+    SemanticType::Tuple(_) |
+    SemanticType::Callable(_) |
+    SemanticType::Record(_) |
+    SemanticType::Nominal(_, _) => true
+    _ => false
+  }
+}
+
+fn relationKey(
+  _ kind: String,
+  _ envId: Int,
+  _ left: SemanticTypeId,
+  _ right: SemanticTypeId,
+) -> String {
+  kind + ":" + envId.toString + ":" + left.raw.toString + ":" + right.raw.toString
+}
 
 /// Reusable semantic authority for one workspace generation.
 ///
@@ -58,7 +119,12 @@ export class SemanticSession {
   _relations: RelationAuthority
   _proofs: RelationProofStore
   _semanticProofs: SemanticProofStore
+  _refutations: SemanticRefutationStore
+  mut _associatedTypes: AssociatedTypeAuthority
   _candidates: ConformanceCandidateIndex
+  _queryCache: QueryRuntime<Relation>
+  _allModules: List<ModuleId>
+  mut _trace: Option<TraceRecorder>
 
   init Self(
     _ workspace: WorkspaceIndex,
@@ -77,7 +143,17 @@ export class SemanticSession {
     )
     _proofs = RelationProofStore()
     _semanticProofs = SemanticProofStore()
+    _refutations = SemanticRefutationStore()
+    _associatedTypes = AssociatedTypeAuthority([])
     _candidates = ConformanceCandidateIndex(_analysis.implementations)
+    _queryCache = QueryRuntime<Relation>()
+    _allModules = List<ModuleId>()
+    for pkg in workspace.packages {
+      for mod in pkg.index.modules {
+        _allModules.append(mod.moduleId)
+      }
+    }
+    _trace = Option<TraceRecorder>::None
   }
 
   workspace -> WorkspaceIndex = _workspace
@@ -88,6 +164,37 @@ export class SemanticSession {
   relations -> RelationAuthority = _relations
   proofs -> RelationProofStore = _proofs
   semanticProofs -> SemanticProofStore = _semanticProofs
+  refutations -> SemanticRefutationStore = _refutations
+  associatedTypes -> AssociatedTypeAuthority = _associatedTypes
+  queryMetrics -> QueryRuntimeMetrics = _queryCache.metrics
+  trace -> Option<TraceRecorder> = _trace
+
+  setAssociatedTypes(_ associatedTypes: AssociatedTypeAuthority) -> Unit {
+    _associatedTypes = associatedTypes
+  }
+
+  enableTrace(_ maxEvents: Int) -> Unit {
+    _trace = Some(TraceRecorder(maxEvents))
+  }
+
+  disableTrace -> Unit {
+    _trace = Option<TraceRecorder>::None
+  }
+
+  recordTrace(_ category: String, _ summary: String) -> Unit {
+    match _trace {
+      Some(recorder) => recorder.record(category, summary)
+      None => {}
+    }
+  }
+
+  /// Advances the session generation and selectively invalidates cached
+  /// relation queries (including negative `Refuted` entries) that depend on
+  /// any changed module (`A08`).
+  beginNextGeneration(_ changedModules: List<ModuleId>) -> Unit {
+    _queryCache.beginNextGeneration(changedModules)
+    self.recordTrace("generation", "advanced")
+  }
 
   /// Forms a declaration-local constraint environment from this generation's
   /// semantic constraint authority. The owner identity supplies a stable
@@ -183,27 +290,59 @@ export class SemanticSession {
     )
   }
 
-  /// Fast subtype decision under the session's shared hierarchy authority.
-  subtype(
+  /// Fast subtype decision under the session's shared hierarchy authority with
+  /// generation-scoped memoization and optional trace recording.
+  subtypeWithDeps(
     _ lower: SemanticTypeId,
     _ upper: SemanticTypeId,
+    dependencies deps: List<ModuleId>,
   ) -> Relation {
-    isSubtypeWithAuthority(
+    let key = relationKey("sub", -1, lower, upper)
+    match _queryCache.get(key) {
+      Some(cached) => {
+        self.recordTrace("cache.hit", key)
+        return cached
+      }
+      None => {
+        self.recordTrace("cache.miss", key)
+      }
+    }
+    let result = isSubtypeWithAuthority(
       _store,
       _relations,
       lower,
       upper,
       _config.relationBudget,
     )
+    _queryCache.insert(key, result, dependencies: deps)
+    self.recordTrace("subtype", key)
+    result
   }
 
-  /// Subtype decision under the supplied lexical assumptions.
-  subtypeInEnvironment(
+  subtype(
+    _ lower: SemanticTypeId,
+    _ upper: SemanticTypeId,
+  ) -> Relation = self.subtypeWithDeps(lower, upper, dependencies: _allModules)
+
+  /// Subtype decision under the supplied lexical assumptions with
+  /// generation-scoped memoization and optional trace recording.
+  subtypeInEnvironmentWithDeps(
     _ environment: ConstraintEnvironment,
     _ lower: SemanticTypeId,
     _ upper: SemanticTypeId,
+    dependencies deps: List<ModuleId>,
   ) -> Relation {
-    isSubtypeInEnvironment(
+    let key = relationKey("sub_env", environment.id.raw, lower, upper)
+    match _queryCache.get(key) {
+      Some(cached) => {
+        self.recordTrace("cache.hit", key)
+        return cached
+      }
+      None => {
+        self.recordTrace("cache.miss", key)
+      }
+    }
+    let result = isSubtypeInEnvironment(
       _store,
       _relations,
       environment,
@@ -211,29 +350,67 @@ export class SemanticSession {
       upper,
       _config.relationBudget,
     )
+    _queryCache.insert(key, result, dependencies: deps)
+    self.recordTrace("subtype_env", key)
+    result
   }
 
-  /// Authority-aware equivalence decision.
+  subtypeInEnvironment(
+    _ environment: ConstraintEnvironment,
+    _ lower: SemanticTypeId,
+    _ upper: SemanticTypeId,
+  ) -> Relation =
+    self.subtypeInEnvironmentWithDeps(
+      environment,
+      lower,
+      upper,
+      dependencies: _allModules,
+    )
+
+  /// Authority-aware equivalence decision with memoization.
   equivalent(
     _ left: SemanticTypeId,
     _ right: SemanticTypeId,
   ) -> Relation {
-    equivalentWithAuthority(
+    let key = relationKey("eq", -1, left, right)
+    match _queryCache.get(key) {
+      Some(cached) => {
+        self.recordTrace("cache.hit", key)
+        return cached
+      }
+      None => {
+        self.recordTrace("cache.miss", key)
+      }
+    }
+    let result = equivalentWithAuthority(
       _store,
       _relations,
       left,
       right,
       _config.relationBudget,
     )
+    _queryCache.insert(key, result, dependencies: _allModules)
+    self.recordTrace("equivalent", key)
+    result
   }
 
-  /// Equivalence decision under an explicit lexical environment.
+  /// Equivalence decision under an explicit lexical environment with memoization.
   equivalentInEnvironment(
     _ environment: ConstraintEnvironment,
     _ left: SemanticTypeId,
     _ right: SemanticTypeId,
   ) -> Relation {
-    equivalentInEnvironment(
+    let key = relationKey("eq_env", environment.id.raw, left, right)
+    match _queryCache.get(key) {
+      Some(cached) => {
+        self.recordTrace("cache.hit", key)
+        return cached
+      }
+      None => {
+        self.recordTrace("cache.miss", key)
+      }
+    }
+    let result = equivalentInEnvironment(
       _store,
       _relations,
       environment,
@@ -241,7 +418,322 @@ export class SemanticSession {
       right,
       _config.relationBudget,
     )
+    _queryCache.insert(key, result, dependencies: _allModules)
+    self.recordTrace("equivalent_env", key)
+    result
   }
+
+  /// Certifies a negative subtype judgment in `refutations` for closed tuples,
+  /// closed records, callables, complete nominal hierarchies, and incompatible
+  /// concrete heads. Indeterminate/incomplete cases return `NotRefuted`.
+  refuteSubtype(
+    _ lower: SemanticTypeId,
+    _ upper: SemanticTypeId,
+  ) -> CertifiedRefutation =
+    self.certifySubtypeRefutation(ConstraintEnvironmentId(-1), lower, upper, 0)
+
+  refuteSubtypeInEnvironment(
+    _ environment: ConstraintEnvironment,
+    _ lower: SemanticTypeId,
+    _ upper: SemanticTypeId,
+  ) -> CertifiedRefutation =
+    self.certifySubtypeRefutation(environment.id, lower, upper, 0)
+
+  nominalReachable(
+    _ subDecl: DeclarationId,
+    _ subArgs: List<SemanticTypeId>,
+    _ supDecl: DeclarationId,
+    _ depth: Int,
+  ) -> Bool {
+    if subDecl.raw == supDecl.raw {
+      return true
+    }
+    if depth >= _config.relationBudget {
+      return true
+    }
+    if not _relations.hierarchyComplete(subDecl) {
+      return true
+    }
+    match _relations.directSupertype(_store, subDecl, subArgs) {
+      Analysis::Ready(Some(parentTy)) => {
+        match _store.get(parentTy) {
+          SemanticType::Nominal(parentDecl, parentArgs) =>
+            self.nominalReachable(
+              parentDecl,
+              parentArgs.toList,
+              supDecl,
+              depth + 1,
+            )
+          _ => true
+        }
+      }
+      Analysis::Ready(None) => false
+      _ => true
+    }
+  }
+
+  certifySubtypeRefutation(
+    _ envId: ConstraintEnvironmentId,
+    _ lower: SemanticTypeId,
+    _ upper: SemanticTypeId,
+    _ depth: Int,
+  ) -> CertifiedRefutation {
+    if depth >= _config.relationBudget {
+      return CertifiedRefutation::NotRefuted
+    }
+    if _store.same(lower, upper) {
+      return CertifiedRefutation::NotRefuted
+    }
+    let judgment = SemanticJudgment::Subtype(envId, lower, upper)
+    let subTy = _store.get(lower)
+    let supTy = _store.get(upper)
+
+    match (subTy, supTy) {
+      (SemanticType::Tuple(subTuple), SemanticType::Tuple(supTuple)) => {
+        let subClosed = match (subTuple.positionalRemainder, subTuple.labeledRemainder) {
+          (TupleRemainder::None, TupleRemainder::None) => true
+          _ => false
+        }
+        let supClosed = match (supTuple.positionalRemainder, supTuple.labeledRemainder) {
+          (TupleRemainder::None, TupleRemainder::None) => true
+          _ => false
+        }
+        if subClosed and supClosed {
+          if subTuple.elements.size != supTuple.elements.size {
+            self.recordTrace("refutation", "tuple_arity")
+            return CertifiedRefutation::Refuted(
+              _refutations.append(
+                judgment,
+                SemanticRefutationRule::TupleArityMismatch(
+                  subTuple.elements.size,
+                  supTuple.elements.size,
+                ),
+                [],
+              ),
+            )
+          }
+          let mut i = 0
+          while i < subTuple.elements.size {
+            let subEl = subTuple.elements.at(i)
+            let supEl = supTuple.elements.at(i)
+            if subEl.label != supEl.label {
+              self.recordTrace("refutation", "tuple_label")
+              return CertifiedRefutation::Refuted(
+                _refutations.append(
+                  judgment,
+                  SemanticRefutationRule::TupleLabelMismatch(i),
+                  [],
+                ),
+              )
+            }
+            match self.certifySubtypeRefutation(
+              envId,
+              subEl.elementType,
+              supEl.elementType,
+              depth + 1,
+            ) {
+              CertifiedRefutation::Refuted(child) => {
+                self.recordTrace("refutation", "tuple_element")
+                return CertifiedRefutation::Refuted(
+                  _refutations.append(
+                    judgment,
+                    SemanticRefutationRule::TupleElementRefuted(i),
+                    [
+                      SemanticRefutationPremise(
+                        SemanticRefutationPremiseRole::TupleElement(i),
+                        child,
+                      ),
+                    ],
+                  ),
+                )
+              }
+              CertifiedRefutation::NotRefuted => {}
+            }
+            i = i + 1
+          }
+        }
+        CertifiedRefutation::NotRefuted
+      }
+
+      (SemanticType::Callable(subFn), SemanticType::Callable(supFn)) => {
+        if subFn.parameters.size != supFn.parameters.size {
+          self.recordTrace("refutation", "callable_arity")
+          return CertifiedRefutation::Refuted(
+            _refutations.append(
+              judgment,
+              SemanticRefutationRule::CallableArityMismatch(
+                subFn.parameters.size,
+                supFn.parameters.size,
+              ),
+              [],
+            ),
+          )
+        }
+        CertifiedRefutation::NotRefuted
+      }
+
+      (SemanticType::Record(subRowId), SemanticType::Record(supRowId)) => {
+        let subRow = _store.row(subRowId)
+        let supRow = _store.row(supRowId)
+        let subClosed = match subRow.tail {
+          RecordRowTail::Closed => true
+          _ => false
+        }
+        let supClosed = match supRow.tail {
+          RecordRowTail::Closed => true
+          _ => false
+        }
+        if subClosed and supClosed {
+          let mut si = 0
+          while si < subRow.fields.size {
+            let subField = subRow.fields.at(si)
+            let key = refutationFieldName(subField.key)
+            let mut found = false
+            let mut pi = 0
+            while pi < supRow.fields.size {
+              let supField = supRow.fields.at(pi)
+              if refutationFieldName(supField.key) == key {
+                found = true
+              }
+              pi = pi + 1
+            }
+            if not found {
+              self.recordTrace("refutation", "record_width")
+              return CertifiedRefutation::Refuted(
+                _refutations.append(
+                  judgment,
+                  SemanticRefutationRule::RecordWidthDisallowed(key),
+                  [],
+                ),
+              )
+            }
+            si = si + 1
+          }
+          let mut pi = 0
+          while pi < supRow.fields.size {
+            let supField = supRow.fields.at(pi)
+            let key = refutationFieldName(supField.key)
+            let mut matchedSub = false
+            let mut si = 0
+            while si < subRow.fields.size {
+              let subField = subRow.fields.at(si)
+              if refutationFieldName(subField.key) == key {
+                matchedSub = true
+                if isOptionalPresence(subField.presence) and isRequiredPresence(supField.presence) {
+                  self.recordTrace("refutation", "record_presence")
+                  return CertifiedRefutation::Refuted(
+                    _refutations.append(
+                      judgment,
+                      SemanticRefutationRule::RecordPresenceMismatch(key),
+                      [],
+                    ),
+                  )
+                }
+                match self.certifySubtypeRefutation(
+                  envId,
+                  subField.fieldType,
+                  supField.fieldType,
+                  depth + 1,
+                ) {
+                  CertifiedRefutation::Refuted(child) => {
+                    self.recordTrace("refutation", "record_field")
+                    return CertifiedRefutation::Refuted(
+                      _refutations.append(
+                        judgment,
+                        SemanticRefutationRule::RecordFieldRefuted(key),
+                        [
+                          SemanticRefutationPremise(
+                            SemanticRefutationPremiseRole::RecordField(key),
+                            child,
+                          ),
+                        ],
+                      ),
+                    )
+                  }
+                  CertifiedRefutation::NotRefuted => {}
+                }
+              }
+              si = si + 1
+            }
+            if not matchedSub and isRequiredPresence(supField.presence) {
+              self.recordTrace("refutation", "record_missing")
+              return CertifiedRefutation::Refuted(
+                _refutations.append(
+                  judgment,
+                  SemanticRefutationRule::RecordMissingRequired(key),
+                  [],
+                ),
+              )
+            }
+            pi = pi + 1
+          }
+        }
+        CertifiedRefutation::NotRefuted
+      }
+
+      (
+        SemanticType::Nominal(subDecl, subArgs),
+        SemanticType::Nominal(supDecl, _),
+      ) => {
+        if subDecl.raw != supDecl.raw and
+          _relations.hierarchyComplete(subDecl) and
+          not self.nominalReachable(subDecl, subArgs.toList, supDecl, 0) {
+          self.recordTrace("refutation", "nominal_absent")
+          return CertifiedRefutation::Refuted(
+            _refutations.append(
+              judgment,
+              SemanticRefutationRule::NominalHierarchyAbsent(subDecl, supDecl),
+              [],
+            ),
+          )
+        }
+        CertifiedRefutation::NotRefuted
+      }
+
+      _ => {
+        if isRefutableConcreteHead(subTy) and isRefutableConcreteHead(supTy) {
+          self.recordTrace("refutation", "head_mismatch")
+          return CertifiedRefutation::Refuted(
+            _refutations.append(
+              judgment,
+              SemanticRefutationRule::StructuralHeadMismatch,
+              [],
+            ),
+          )
+        }
+        CertifiedRefutation::NotRefuted
+      }
+    }
+  }
+
+  /// Normalizes a canonical associated-type projection using the session's
+  /// `associatedTypes` authority and `semanticProofs`.
+  normalizeProjectionWithArgs(
+    _ environment: ConstraintEnvironment,
+    _ traitArguments: List<SemanticTypeId>,
+    _ typeId: SemanticTypeId,
+  ) -> Analysis<SemanticTypeId> {
+    self.recordTrace("projection", typeId.raw.toString)
+    normalizeProjectionWithArgs(
+      _store,
+      environment,
+      _analysis.constraints,
+      _relations,
+      _candidates,
+      _analysis.witnesses,
+      _associatedTypes,
+      _semanticProofs,
+      traitArguments,
+      typeId,
+      _config.relationBudget,
+    )
+  }
+
+  normalizeProjection(
+    _ environment: ConstraintEnvironment,
+    _ typeId: SemanticTypeId,
+  ) -> Analysis<SemanticTypeId> =
+    self.normalizeProjectionWithArgs(environment, [], typeId)
 
   /// Derives generic and conditional conformance into `semanticProofs`.
   deriveConformance(
@@ -249,6 +741,7 @@ export class SemanticSession {
     _ subject: SemanticTypeId,
     _ requirement: TraitRequirementRef,
   ) -> SemanticConformanceDerivation {
+    self.recordTrace("conformance", subject.raw.toString)
     deriveConformanceInEnvironment(
       _store,
       environment,

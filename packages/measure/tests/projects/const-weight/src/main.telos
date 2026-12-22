@@ -5,4 +5,4 @@ const gravity = mps2(10)
 const mass = kg(1500)
 const weight = mass * gravity
 
-System.print(weight.in(N))
+print(weight.in(N))

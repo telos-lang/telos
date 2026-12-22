@@ -4,4 +4,4 @@ from measure.standard.si.base import s
 let payload = 1GiB
 let rate = 100Mbps
 let duration = payload * rate
-System.print(duration.in(s))
+print(duration.in(s))

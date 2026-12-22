@@ -7,7 +7,7 @@ let iterations = 1000
 let hexAlpha = Alphabet("0123456789abcdef")
 let hexGen = NanoIdGenerator(hexAlpha, 16)
 
-System.print("Benchmarking power-of-two alphabet (size 16) across \(iterations) iterations...")
+print("Benchmarking power-of-two alphabet (size 16) across \(iterations) iterations...")
 for i in 0..iterations {
   let id = hexGen.generate()
 }
@@ -16,9 +16,9 @@ for i in 0..iterations {
 let base62Alpha = Alphabet("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
 let base62Gen = NanoIdGenerator(base62Alpha, 21)
 
-System.print("Benchmarking non-power-of-two alphabet (size 62) across \(iterations) iterations...")
+print("Benchmarking non-power-of-two alphabet (size 62) across \(iterations) iterations...")
 for j in 0..iterations {
   let id = base62Gen.generate()
 }
 
-System.print("Custom alphabet benchmarks complete.")
+print("Custom alphabet benchmarks complete.")

@@ -27,7 +27,7 @@ export fn describeIdentifier<T>(_ identifier: T) -> String where T |= ResourceId
 /// The same generic operation can consume any of the three absolute types.
 @example
 fn consumingResourceIdentifiers() -> Unit {
-  System.print(describeIdentifier(uri("telos:module/universe")))
-  System.print(describeIdentifier(url("https://example.com/v1")))
-  System.print(describeIdentifier(urn("urn:example:resource")))
+  print(describeIdentifier(uri("telos:module/universe")))
+  print(describeIdentifier(url("https://example.com/v1")))
+  print(describeIdentifier(urn("urn:example:resource")))
 }

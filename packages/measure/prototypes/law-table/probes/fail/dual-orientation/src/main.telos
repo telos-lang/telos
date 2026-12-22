@@ -18,4 +18,4 @@ impl ProductLaw<ProbeLeft> for ProbeRight {
 }
 
 let ambiguous: Product<ProbeLeft, ProbeRight> = ForwardResult()
-System.print(1)
+print(1)

@@ -6,4 +6,4 @@ while i < 100000 {
   distance = distance + step
   i = i + 1
 }
-System.print(distance.toString)
+print(distance.toString)

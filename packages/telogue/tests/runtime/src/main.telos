@@ -8,4 +8,4 @@ import prolog_tests.construction_test
 import prolog_tests.stream_test
 import prolog_tests.ergonomics_test
 
-System.print("telogue runtime tests complete")
+print("telogue runtime tests complete")

@@ -18,7 +18,7 @@ let duplicate = (|| { method.onPack<(Circle, Circle)>(|args| { "duplicate" }) })
 method.onPack<(Int, Int, Int, Int)>(|args| { "four" })
 let four = method.call(1, 2, 3, 4) == "four"
 let labels = (|| { method.callPack((1, name: 2)) }).attempt().isErr
-System.print("##probe pack-multimethod \(if ambiguous and ok and packed and duplicate and four and labels { "pass" } else { "FAIL" })")
+print("##probe pack-multimethod \(if ambiguous and ok and packed and duplicate and four and labels { "pass" } else { "FAIL" })")
 
 let cache = Multimethod<Int>("cache", capacity: 2, viewer: __module__)
 cache.on1<Int>(|n| { n + 1 })
@@ -30,7 +30,7 @@ let afterMiss = cache.stats.cachedChoices == 1 and cache.stats.flushes == 0
 cache.call("x")
 cache.call(1.5)
 let bounded = cache.stats.cachedChoices == 1 and cache.stats.flushes == 1
-System.print("##probe multimethod-cache \(if first and missed and afterMiss and bounded { "pass" } else { "FAIL" })")
+print("##probe multimethod-cache \(if first and missed and afterMiss and bounded { "pass" } else { "FAIL" })")
 
 let compatibility = Multimethod<Int>("compatibility")
 compatibility.on0(|| { 0 })
@@ -41,4 +41,4 @@ let empty = compatibility.call() == 0
 let message = Message<Selector, (Int), Int>(for: Selector.parse("call(_)").unwrap, with: (9,)).unwrap
 let exact = cache.callMessage(message) == 10
 let open = (|| { compatibility.onPack<(*: Int)>(|args| { 0 }) }).attempt().isErr
-System.print("##probe multimethod-compatibility \(if old and empty and exact and open { "pass" } else { "FAIL" })")
+print("##probe multimethod-compatibility \(if old and empty and exact and open { "pass" } else { "FAIL" })")

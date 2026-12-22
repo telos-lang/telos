@@ -14,7 +14,8 @@ from ..identity import (
   DeclarationId,
   SemanticTypeId,
 )
-from ..types.type import SemanticType
+from ..frozen_list import FrozenList
+from ..types.type import CallableParameter, SemanticType
 from ..types.relation import Relation
 from ..types.store import TypeStore
 from ..constraint.environment import ConstraintEnvironment
@@ -71,7 +72,9 @@ export class BodyChecker {
   _store: TypeStore
   _environment: ConstraintEnvironment
   _arena: SyntaxArena
-  _bindings: IndexedDict<String, SemanticTypeId>
+  _bindings: IndexedDict<String, Option<SemanticTypeId>>
+  _overloads: IndexedDict<String, List<OverloadCandidate>>
+  _scopeUndo: List<(String, Option<SemanticTypeId>)>
   _product: CheckedBodyProduct
 
   init Self(
@@ -84,18 +87,47 @@ export class BodyChecker {
     _store = session.store
     _environment = environment
     _arena = arena
-    _bindings = IndexedDict<String, SemanticTypeId>()
+    _bindings = IndexedDict<String, Option<SemanticTypeId>>()
+    _overloads = IndexedDict<String, List<OverloadCandidate>>()
+    _scopeUndo = List<(String, Option<SemanticTypeId>)>()
     _product = CheckedBodyProduct(owner, _store.any)
   }
 
   product -> CheckedBodyProduct = _product
 
-  bindLocal(_ name: String, _ ty: SemanticTypeId) -> Unit {
-    let _ = _bindings.insert(ty, for: name)
+  registerOverload(_ name: String, _ candidate: OverloadCandidate) -> Unit {
+    match _overloads.get(name) {
+      Some(existing) => {
+        existing.append(candidate)
+        let _ = _overloads.insert(existing, for: name)
+      }
+      None => {
+        let _ = _overloads.insert([candidate], for: name)
+      }
+    }
   }
 
-  lookupLocal(_ name: String) -> Option<SemanticTypeId> =
-    _bindings.get(name)
+  pushScope -> Int = _scopeUndo.size
+
+  popScope(_ mark: Int) -> Unit {
+    while _scopeUndo.size > mark {
+      let entry = _scopeUndo.remove(at: _scopeUndo.size - 1).unwrap
+      let _ = _bindings.insert(entry.1, for: entry.0)
+    }
+  }
+
+  bindLocal(_ name: String, _ ty: SemanticTypeId) -> Unit {
+    let previous = self.lookupLocal(name)
+    _scopeUndo.append((name, previous))
+    let _ = _bindings.insert(Some(ty), for: name)
+  }
+
+  lookupLocal(_ name: String) -> Option<SemanticTypeId> {
+    match _bindings.get(name) {
+      Some(inner) => inner
+      None => Option<SemanticTypeId>::None
+    }
+  }
 
   joinTypes(_ left: SemanticTypeId, _ right: SemanticTypeId) -> SemanticTypeId {
     if _store.same(left, right) then left else _store.union(left, right)
@@ -208,38 +240,96 @@ export class BodyChecker {
       }
       Expr::Call(callee, arguments) |
       Expr::TrailingCall(callee, arguments) => {
-        let calleeTy = self.checkExpr(callee, Option<SemanticTypeId>::None)
-        let _ = self.checkCallArgs(arguments)
-        match _store.get(calleeTy) {
-          SemanticType::Callable(shape) => shape.resultType
-          _ => match expected {
-            Some(ty) => ty
-            None => _store.dynamic
+        let argTypes = self.checkCallArgs(arguments)
+        match _arena.expr(callee) {
+          Expr::Name(tok) => {
+            let name = tok.raw.toString
+            match _overloads.get(name) {
+              Some(candidates) => {
+                match resolveOverload(_session, _environment, candidates, argTypes) {
+                  OverloadResolution::Resolved(matched) => {
+                    _product.recordCall(exprId, matched.callable)
+                    matched.resultType
+                  }
+                  _ => {
+                    let calleeTy = self.checkExpr(callee, Option<SemanticTypeId>::None)
+                    match _store.get(calleeTy) {
+                      SemanticType::Callable(shape) => shape.resultType
+                      _ => match expected {
+                        Some(ty) => ty
+                        None => _store.dynamic
+                      }
+                    }
+                  }
+                }
+              }
+              None => {
+                let calleeTy = self.checkExpr(callee, Option<SemanticTypeId>::None)
+                match _store.get(calleeTy) {
+                  SemanticType::Callable(shape) => shape.resultType
+                  _ => match expected {
+                    Some(ty) => ty
+                    None => _store.dynamic
+                  }
+                }
+              }
+            }
+          }
+          _ => {
+            let calleeTy = self.checkExpr(callee, Option<SemanticTypeId>::None)
+            match _store.get(calleeTy) {
+              SemanticType::Callable(shape) => shape.resultType
+              _ => match expected {
+                Some(ty) => ty
+                None => _store.dynamic
+              }
+            }
           }
         }
       }
       Expr::Closure(parameters, body) => {
+        let mark = self.pushScope
+        let expectedParams = match expected {
+          Some(expTy) => match _store.get(expTy) {
+            SemanticType::Callable(shape) => Some(shape.parameters)
+            _ => Option<FrozenList<CallableParameter>>::None
+          }
+          None => Option<FrozenList<CallableParameter>>::None
+        }
+        let expectedResult = match expected {
+          Some(expTy) => match _store.get(expTy) {
+            SemanticType::Callable(shape) => Some(shape.resultType)
+            _ => Option<SemanticTypeId>::None
+          }
+          None => Option<SemanticTypeId>::None
+        }
         let paramTypes = List<SemanticTypeId>()
         let mut i = 0
         while i < parameters.size {
           let param = parameters.at(i)
-          let paramTy = _store.dynamic
+          let paramTy = match expectedParams {
+            Some(eps) => if i < eps.size { eps.at(i).parameterType } else { _store.dynamic }
+            None => _store.dynamic
+          }
           if param.binding.isSome {
             self.bindLocal(param.binding.unwrap.raw.toString, paramTy)
           }
           paramTypes.append(paramTy)
           i = i + 1
         }
-        let bodyTy = self.checkExpr(body, Option<SemanticTypeId>::None)
+        let bodyTy = self.checkExpr(body, expectedResult)
+        self.popScope(mark)
         _store.callable(paramTypes, bodyTy)
       }
       Expr::Block(items) => {
+        let mark = self.pushScope
         let mut last = _store.tuple([])
         let mut i = 0
         while i < items.size {
           last = self.checkItem(items.at(i))
           i = i + 1
         }
+        self.popScope(mark)
         last
       }
       Expr::If(cond, consequent, alternative) => {

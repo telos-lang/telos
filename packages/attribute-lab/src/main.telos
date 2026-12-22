@@ -142,8 +142,8 @@ if runCount != 2 {
   throw Error("dynamic mediator expected two method-body executions, got \(runCount)")
 }
 
-System.print("getter implementation chain: \(transformedBalance)")
-System.print("method argument replacement: \(scaledResult)")
-System.print("dynamic mediation result: \(mediatedResult)")
-System.print("final transformed balance: \(finalBalance)")
-System.print("method body executions: \(runCount)")
+print("getter implementation chain: \(transformedBalance)")
+print("method argument replacement: \(scaledResult)")
+print("dynamic mediation result: \(mediatedResult)")
+print("final transformed balance: \(finalBalance)")
+print("method body executions: \(runCount)")

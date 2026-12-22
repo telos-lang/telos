@@ -426,7 +426,7 @@ fn resolvingDocumentAssets() -> Unit {
   let document = uri("https://docs.example.com/guides/compiler/index.html?lang=en")
   for asset in ["../images/architecture.svg", "../../styles/main.css", "//cdn.example.com/runtime.js", "#type-system"] {
     match document.resolve(reference(asset)) {
-      Result::Ok(target) => System.print(asset + " => " + target.toString)
+      Result::Ok(target) => print(asset + " => " + target.toString)
       Result::Error(error) => throw Error(error.toString)
     }
   }
@@ -435,9 +435,9 @@ fn resolvingDocumentAssets() -> Unit {
 fn constructingGenericResource() -> Unit {
   let identifier = uri("telos:modules/universe?version=next#String")
   let modified = identifier.withFragment(Fragment.fromText("byte count"))
-  System.print(identifier.scheme.name)
-  System.print(identifier.path.encoded)
-  System.print(modified.toString)
+  print(identifier.scheme.name)
+  print(identifier.path.encoded)
+  print(modified.toString)
 }
 @bench
 fn parseHierarchicalURI() -> Unit {

@@ -9,7 +9,7 @@ class Test {
   }
 
   Self.pass(_ name: String) -> Unit {
-    System.print("PASS " + name)
+    print("PASS " + name)
   }
 
   /// Renders a parse outcome for string-equality assertions.

@@ -246,10 +246,10 @@ export parseURN(_), urn(_), asURN(_)
 fn comparingPersistentIdentifiers() -> Unit {
   let chapter = urn("urn:isbn:9780131103627#chapter-1")
   let appendix = urn("urn:ISBN:9780131103627#appendix")
-  System.print(chapter.assignedName)
-  System.print(chapter == appendix)
-  System.print(chapter.isEquivalentTo(appendix))
-  System.print(appendix.toURI.toString)
+  print(chapter.assignedName)
+  print(chapter == appendix)
+  print(chapter.isEquivalentTo(appendix))
+  print(appendix.toURI.toString)
 }
 @bench
 fn parseURNWithComponents() -> Unit {

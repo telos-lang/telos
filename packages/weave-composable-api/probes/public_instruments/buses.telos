@@ -63,7 +63,7 @@ let wrong = (|| { CommandBus().discover<Lookup>(Wrong()) }).attempt().isErr
 let found: String = bus.dispatch(Lookup(id: 4))
 let count: Int = bus.dispatch(Count(id: 7))
 let ok = found == "item 4" and count == 7 and bus.size == 2 and handler.calls == 2 and duplicate and wrong
-System.print("##probe command-bus \(if ok { "pass" } else { "FAIL" })")
+print("##probe command-bus \(if ok { "pass" } else { "FAIL" })")
 
 let events = EventBus()
 let subscribers = Subscribers()
@@ -71,7 +71,7 @@ events.discover(subscribers)
 events.discover(subscribers)
 let invalid = (|| { events.discover(Invalid()) }).attempt().isErr
 let eventOk = invalid and events.size == 2 and events.publish(Derived()) == 2 and subscribers.sequence == "nb"
-System.print("##probe event-bus \(if eventOk { "pass" } else { "FAIL" })")
+print("##probe event-bus \(if eventOk { "pass" } else { "FAIL" })")
 
 
 let oldBindings = bus.bindings
@@ -81,7 +81,7 @@ bus.discover<Lookup>(handler)
 let rebound = bus.dispatch(Lookup(id: 2)) == "item 2"
 bus.clear()
 let eventRemoved = events.unregister(subscribers) == 2 and events.publish(Derived()) == 0
-System.print("##probe bus-lifecycle \(if removed and absent and rebound and oldBindings.size == 2 and bus.size == 0 and eventRemoved { "pass" } else { "FAIL" })")
+print("##probe bus-lifecycle \(if removed and absent and rebound and oldBindings.size == 2 and bus.size == 0 and eventRemoved { "pass" } else { "FAIL" })")
 
 let registry = Registry.standard.discover(handler)
 let first: String = registry.dispatch<Lookup, String>(Lookup(id: 8))
@@ -89,7 +89,7 @@ let second = registry.tryDispatch<Lookup, String>(Lookup(id: 9)).unwrap
 let cacheOk = registry.stats.cachedChoices == 1 and registry.stats.choiceHits == 1 and registry.stats.choiceMisses == 1
 let removedLegacy = registry.unregister(handler) == 2 and registry.stats.cachedChoices == 0
 let noBinding = registry.tryDispatch<Lookup, String>(Lookup(id: 8)).isNone
-System.print("##probe registry-legacy \(if first == "item 8" and second == "item 9" and cacheOk and removedLegacy and noBinding { "pass" } else { "FAIL" })")
+print("##probe registry-legacy \(if first == "item 8" and second == "item 9" and cacheOk and removedLegacy and noBinding { "pass" } else { "FAIL" })")
 
 let lru = Lru<Int, String>(2)
 lru.put(1, "one")
@@ -99,7 +99,7 @@ lru.put(3, "three")
 let evicted = lru.peek(2).isNone and lru.evictions == 1
 let dropped = lru.removeAll(where: |key| { key > 1 })
 let lruOk = one == "one" and evicted and dropped == 1 and lru.size == 1 and lru.peek(1).isSome
-System.print("##probe lru-regression \(if lruOk { "pass" } else { "FAIL" })")
+print("##probe lru-regression \(if lruOk { "pass" } else { "FAIL" })")
 
 let methods = MethodIndex.of(handler.class)
 let attributed = methods.attributed<Handles>().size + methods.attributed<handles>().size
@@ -107,4 +107,4 @@ let exactCount = methods.withArity(1).size
 let detached = methods.all
 detached.clear
 let indexed = attributed == 2 and methods.named(Symbol("lookup")).size == 1 and exactCount >= 2 and methods.count > 0
-System.print("##probe method-index \(if indexed { "pass" } else { "FAIL" })")
+print("##probe method-index \(if indexed { "pass" } else { "FAIL" })")

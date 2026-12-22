@@ -11,4 +11,4 @@ const staticResult = match HttpUrl.parse(longSource) {
   ParseStep::Failure(_, _) => false
 }
 
-System.print(staticResult)
+print(staticResult)

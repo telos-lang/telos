@@ -165,9 +165,9 @@ export fn comparingResourceOrigins() -> Unit {
   let first = url("https://example.com/api/users?q=1#results")
   let second = url("https://example.com:443/assets")
   let third = url("http://example.com/api/users")
-  System.print(sameOrigin(first, second))
-  System.print(sameOrigin(first, third))
-  System.print(requestTarget(first))
+  print(sameOrigin(first, second))
+  print(sameOrigin(first, third))
+  print(requestTarget(first))
 }
 
 @bench

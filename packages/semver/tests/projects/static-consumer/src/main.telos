@@ -17,5 +17,5 @@ const parsedAccepted = match parsedVersion {
   Result::Error(_) => false
 }
 
-System.print(accepted)
-System.print(parsedAccepted)
+print(accepted)
+print(parsedAccepted)

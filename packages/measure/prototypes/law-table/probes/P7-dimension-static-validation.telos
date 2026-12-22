@@ -29,4 +29,4 @@ type ValidateDimensions: Bool {
 // rather than leaving this as an unforced validator sketch.
 const catalogDimensionsValid: Bool = ValidateDimensions<>
 
-System.print(catalogDimensionsValid)
+print(catalogDimensionsValid)

@@ -13,7 +13,7 @@ class Test {
   }
 
   Self.pass(_ name: String) -> Unit {
-    System.print("PASS " + name)
+    print("PASS " + name)
   }
 }
 

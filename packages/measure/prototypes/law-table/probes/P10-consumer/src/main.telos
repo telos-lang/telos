@@ -13,4 +13,4 @@ let forward: TypeWitness<GridArea> =
 let reverse: TypeWitness<GridArea> =
   TypeWitness<Product<GridWidth, GridHeight>>(1)
 
-System.print(forward.marker + reverse.marker)
+print(forward.marker + reverse.marker)

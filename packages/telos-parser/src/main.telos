@@ -3,9 +3,9 @@ from universe.callable import Family
 from universe.traits import Eq
 from universe.selector import Selector
 
-let print: Family<_> = &System.print(...)
+let printFamily: Family<_> = &print
 let selector = Selector.parse(#print(_))
-print(print.spec.pattern.matches(selector.unwrap))
+print(printFamily.spec.pattern.matches(selector.unwrap))
 
-print(TypeDescriptor(of: print).head.name)
-//print(TypeDescriptor(of: print).arguments[0].name)
+print(TypeDescriptor(of: printFamily).head.name)
+//print(TypeDescriptor(of: printFamily).arguments[0].name)

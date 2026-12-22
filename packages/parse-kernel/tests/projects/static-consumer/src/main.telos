@@ -165,7 +165,7 @@ let runtimeOk = match runtimeScan {
   _ => false
 }
 
-System.print(staticOk)
+print(staticOk)
 if not staticOk or not staticHexOk or not runtimeOk {
   throw Error("static and runtime parse-kernel errors, controls, values, and spans must agree")
 }

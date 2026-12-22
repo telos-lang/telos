@@ -253,16 +253,16 @@ fn validateRequirementMembers(
         }
       }
 
-      if exact.size == 1 {
-        witnesses.append(MemberWitness(
-          requiredMember.id,
-          exact.at(0),
-        ))
-      } else if exact.size > 1 {
+      if exact.size > 1 {
         ambiguous.append(requiredMember.id)
       } else if blockedSameName {
         return Analysis::Blocked(AnalysisBlock::MissingAuthority(
           "implementation member signature",
+        ))
+      } else if exact.size == 1 {
+        witnesses.append(MemberWitness(
+          requiredMember.id,
+          exact.at(0),
         ))
       } else if sameNameCount == 0 {
         missing.append(requiredMember.id)

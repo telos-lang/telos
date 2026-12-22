@@ -14,20 +14,20 @@ from weave_composable_api.testing import Accounts
 
 let accounts = Accounts()
 let first = TypeDescriptor(of: accounts)
-System.print("##probe typedescriptor pass")
-System.print("##probe descriptor-eq \(if first == TypeDescriptor(of: Accounts()) { "pass" } else { "FAIL" })")
-System.print("##probe descriptor-eq-int \(if TypeDescriptor(of: 1) == TypeDescriptor(of: 2) { "pass" } else { "FAIL" })")
-System.print("##probe descriptor-eq-instance \(if first == TypeDescriptor(of: accounts) { "pass" } else { "FAIL" })")
-System.print("##probe descriptor-eq-reflect \(if TypeDescriptor.reflect<List<Int>>() == TypeDescriptor(of: List<Int>()) { "pass" } else { "FAIL" })")
+print("##probe typedescriptor pass")
+print("##probe descriptor-eq \(if first == TypeDescriptor(of: Accounts()) { "pass" } else { "FAIL" })")
+print("##probe descriptor-eq-int \(if TypeDescriptor(of: 1) == TypeDescriptor(of: 2) { "pass" } else { "FAIL" })")
+print("##probe descriptor-eq-instance \(if first == TypeDescriptor(of: accounts) { "pass" } else { "FAIL" })")
+print("##probe descriptor-eq-reflect \(if TypeDescriptor.reflect<List<Int>>() == TypeDescriptor(of: List<Int>()) { "pass" } else { "FAIL" })")
 let mut reflectedClass = "not run"
 try {
   reflectedClass = "\(TypeDescriptor.reflect<Accounts>() == first)"
 } catch error {
   reflectedClass = error.message
 }
-System.print("##probe reflect-user-class \(reflectedClass)")
+print("##probe reflect-user-class \(reflectedClass)")
 accounts.open("a", balance: 3)
-System.print("##probe mutmap \(if accounts.balance("a") == Option<Int>::Some(3) { "pass" } else { "FAIL" })")
-System.print("##probe mirror \(if Mirror.of(accounts).isGenerated { "FAIL" } else { "pass" })")
+print("##probe mutmap \(if accounts.balance("a") == Option<Int>::Some(3) { "pass" } else { "FAIL" })")
+print("##probe mirror \(if Mirror.of(accounts).isGenerated { "FAIL" } else { "pass" })")
 let plain = Weave.of(accounts).build
-System.print("##probe zero-layer \(if plain.deposit("a", amount: 4) == 7 { "pass" } else { "FAIL" })")
+print("##probe zero-layer \(if plain.deposit("a", amount: 4) == 7 { "pass" } else { "FAIL" })")

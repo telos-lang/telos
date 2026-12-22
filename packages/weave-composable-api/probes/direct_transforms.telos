@@ -59,17 +59,17 @@ let caught = match safe.withdraw("a", amount: 50) {
   Result::Ok(_) => false
   Result::Error(_) => true
 }
-System.print("##probe direct-catching \(if caught { "pass" } else { "FAIL" })")
+print("##probe direct-catching \(if caught { "pass" } else { "FAIL" })")
 
 let optional = W.quieting<Accounts::Surface>(accounts)
 let quiet = optional.withdraw("a", amount: 50) == Option<Int>::None
-System.print("##probe direct-quieting \(if quiet { "pass" } else { "FAIL" })")
+print("##probe direct-quieting \(if quiet { "pass" } else { "FAIL" })")
 
 let clock = ManualClock(0)
 let counter = Counter(clock: clock, cost: Duration.milliseconds(3))
 let measured = W.measuring<Counter::Surface>(counter, clock: clock).double(7)
 let measuredOk = measured.value == 14 and measured.elapsed == Duration.milliseconds(3)
-System.print("##probe direct-measuring \(if measuredOk { "pass" } else { "FAIL" })")
+print("##probe direct-measuring \(if measuredOk { "pass" } else { "FAIL" })")
 
 let deferredCounter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
 let thunk = W.deferring<Counter::Surface>(deferredCounter).add(2, 3)
@@ -77,7 +77,7 @@ let before = deferredCounter.runs == 0
 let first = thunk.call() == 5
 let second = thunk.call() == 5
 let deferredOk = before and first and second and deferredCounter.runs == 2
-System.print("##probe direct-deferring \(if deferredOk { "pass" } else { "FAIL" })")
+print("##probe direct-deferring \(if deferredOk { "pass" } else { "FAIL" })")
 
 let composedClock = ManualClock(0)
 let composedCounter = Counter(clock: composedClock, cost: Duration.milliseconds(2))
@@ -87,4 +87,4 @@ let composed = match safeMeasured.double(6) {
   Result::Ok(value) => value.value == 12 and value.elapsed == Duration.milliseconds(2)
   Result::Error(_) => false
 }
-System.print("##probe direct-compose \(if composed and composedCounter.runs == 1 { "pass" } else { "FAIL" })")
+print("##probe direct-compose \(if composed and composedCounter.runs == 1 { "pass" } else { "FAIL" })")

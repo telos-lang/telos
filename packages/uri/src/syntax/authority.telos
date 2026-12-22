@@ -101,8 +101,8 @@ fn removingAuthorityCredentials() -> Unit {
     Result::Ok(value) => value
     Result::Error(error) => throw Error(error.toString)
   }
-  System.print(authority.host.value)
-  System.print(authority.withoutUserInfo.toString)
+  print(authority.host.value)
+  print(authority.withoutUserInfo.toString)
 }
 @bench
 fn parseLiteralAuthority() -> Unit {

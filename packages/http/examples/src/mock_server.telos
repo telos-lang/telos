@@ -15,8 +15,8 @@ export fn mockServer() -> Unit {
   }
 
   let response = driver.deliver(RequestBuilder.get("/").build).await
-  System.print(response.status.toString)
-  System.print(response.body.utf8.unwrapOr(""))
+  print(response.status.toString)
+  print(response.body.utf8.unwrapOr(""))
   handle.close
   ()
 }

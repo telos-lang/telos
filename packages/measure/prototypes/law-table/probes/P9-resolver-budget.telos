@@ -76,4 +76,4 @@ let distinct: ForceTypeEvaluation<DistinctProducts> =
 let repeated: ForceTypeEvaluation<RepeatedProduct> =
   ForceTypeEvaluation(21)
 
-System.print(distinct.marker + repeated.marker)
+print(distinct.marker + repeated.marker)

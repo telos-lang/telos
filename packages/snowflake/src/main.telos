@@ -1,3 +1,3 @@
 from .node import SnowflakeNode
 
-System.print(SnowflakeNode(nodeId: 1).generate())
+print(SnowflakeNode(nodeId: 1).generate())

@@ -35,11 +35,11 @@ rule.answers<(Int), Int>(|args| {
 let computed = stub.target.square(5) == 6
 rule.raises(Error("canned"))
 let raised = (|| { stub.target.square(2) }).attempt().isErr
-System.print("##probe checked-stub \(if wrong and first and forwarded and computed and raised { "pass" } else { "FAIL" })")
+print("##probe checked-stub \(if wrong and first and forwarded and computed and raised { "pass" } else { "FAIL" })")
 
 let family = Stub<Surface>(on: source)
 family.when(&source.square(_)).returns(55)
-System.print("##probe family-stub \(if family.target.square(2) == 55 and source.calls == 1 { "pass" } else { "FAIL" })")
+print("##probe family-stub \(if family.target.square(2) == 55 and source.calls == 1 { "pass" } else { "FAIL" })")
 
 let mock = Mock<Surface>(on: source)
 mock.expect(selector, times: 1)
@@ -49,9 +49,9 @@ let expected = mock.target.square(2) == 7 and mock.verify.agrees
 let extra = (|| { mock.target.square(2) }).attempt().isErr
 let unknown = (|| { mock.target.concat("a", "b") }).attempt().isErr
 let ok = missing and expected and extra and unknown and mock.verify.rejected == 2 and not mock.verify.agrees and source.calls == 1
-System.print("##probe strict-mock \(if ok { "pass" } else { "FAIL" })")
+print("##probe strict-mock \(if ok { "pass" } else { "FAIL" })")
 
 let strict = Stub<Surface>(on: source, strict: true)
 let strictMiss = (|| { strict.target.square(2) }).attempt().isErr
 let invalidSelector = (|| { strict.when(selector: Selector.parse("calls").unwrap) }).attempt().isErr
-System.print("##probe strict-stub \(if strictMiss and invalidSelector and source.calls == 1 { "pass" } else { "FAIL" })")
+print("##probe strict-stub \(if strictMiss and invalidSelector and source.calls == 1 { "pass" } else { "FAIL" })")

@@ -44,4 +44,4 @@ impl<K> Quantity<K>
 }
 
 let product = Quantity(LeftKind(), 6) * Quantity(RightKind(), 7)
-System.print(product.value)
+print(product.value)

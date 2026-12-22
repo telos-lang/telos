@@ -112,9 +112,9 @@ export fn runHttpDemo() -> Unit {
     throw Error("mock server did not deliver the request through the composed router")
   }
 
-  System.print("HTTP reflection routes: \(methodsCount(users) + methodsCount(health)) discovered")
-  System.print("nested route + proxy + middleware: \(userResponse.body.utf8.unwrapOr(""))")
-  System.print("mock server route: \(mockResponse.body.utf8.unwrapOr(""))")
+  print("HTTP reflection routes: \(methodsCount(users) + methodsCount(health)) discovered")
+  print("nested route + proxy + middleware: \(userResponse.body.utf8.unwrapOr(""))")
+  print("mock server route: \(mockResponse.body.utf8.unwrapOr(""))")
 }
 
 fn methodsCount(_ router: Router) -> Int = router.routes.size

@@ -1,4 +1,4 @@
 from probe_pack import Probe
 
 let p = Probe<Int>(|a: Int, b: Int| { a + b })
-System.print("##probe variadic-callable \(if p.call(2, 3) == 5 { "pass" } else { "FAIL" })")
+print("##probe variadic-callable \(if p.call(2, 3) == 5 { "pass" } else { "FAIL" })")

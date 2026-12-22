@@ -44,7 +44,7 @@ impl<S> Intercept<S> for Noop {
 
 let clock = SystemClock.instance
 
-System.print("## group: baseline and layer depth (square(7) on a pure target)")
+print("## group: baseline and layer depth (square(7) on a pure target)")
 let direct = Pure()
 let baseline = Bench.micro("direct send", body: || { direct.square(7) })
 
@@ -58,11 +58,11 @@ for depth in depths {
   }
   let woven = Weave.stack(Pure(), layers)
   let row = Bench.micro("noop x\(depth)", body: || { woven.square(7) })
-  System.print("##per-layer\tx\(depth)\t\((row.medianNanoseconds - baseline.medianNanoseconds) ~/ depth)")
+  print("##per-layer\tx\(depth)\t\((row.medianNanoseconds - baseline.medianNanoseconds) ~/ depth)")
   Bench.settle
 }
 
-System.print("## group: one layer of each aspect")
+print("## group: one layer of each aspect")
 let noop = Weave.of(Pure()).with(Noop()).build
 let noopRow = Bench.micro("aspect: noop", body: || { noop.square(7) })
 
@@ -100,7 +100,7 @@ Bench.micro("aspect: rate limiter (admitting)", body: || { limiter.square(7) })
 let contracts = Weave.of(Pure()).with(Contracts()).build
 Bench.micro("aspect: contracts (empty)", body: || { contracts.square(7) })
 
-System.print("## group: a realistic stack: contracts, retry, breaker, timing, memoize")
+print("## group: a realistic stack: contracts, retry, breaker, timing, memoize")
 let stack = Weave.of(Pure())
   .with(Memoize.everything(capacity: 128, clock: clock))
   .with(Timing(Histogram(), clock: clock))
@@ -110,4 +110,4 @@ let stack = Weave.of(Pure())
   .build
 Bench.micro("stack: five layers, memoized hit", body: || { stack.square(7) })
 
-System.print("##ratio\tnoop-vs-direct\t\(baseline.overheadPercent(of: noopRow))")
+print("##ratio\tnoop-vs-direct\t\(baseline.overheadPercent(of: noopRow))")

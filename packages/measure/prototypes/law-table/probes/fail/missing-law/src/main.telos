@@ -6,4 +6,4 @@ from measure_law_table_prototype.resolver import Product
 from measure.standard.kinds import Length, Mass
 
 let missing: Product<Length, Mass> = Mass()
-System.print(1)
+print(1)

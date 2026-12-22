@@ -43,4 +43,4 @@ let accepted: Product<ProbeLeft, ProbeRight> = WrongOutput()
 let dimensionsDisagree: Bool = not accepted.dimension.equivalent(
   ProbeLeft().dimension * ProbeRight().dimension
 )
-System.print(dimensionsDisagree)
+print(dimensionsDisagree)

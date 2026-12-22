@@ -25,4 +25,4 @@ class Resolver {
 }
 
 let result = Resolver.resolve<Int, String>()
-System.print(result)
+print(result)

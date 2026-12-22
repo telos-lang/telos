@@ -33,10 +33,10 @@ class Verifier {
 }
 const staticallyVerified: Bool = Verifier.verify()
 
-System.print("distance = \(distanceKm) km")
-System.print("weight = \(weightN) N")
-System.print("load = \(loadN) N")
-System.print("speed = \(speedKmph) km/h")
-System.print("work = \(workJ) J")
-System.print("thermal = \(thermalDeltaC) ΔC")
-System.print("statically verified = \(staticallyVerified)")
+print("distance = \(distanceKm) km")
+print("weight = \(weightN) N")
+print("load = \(loadN) N")
+print("speed = \(speedKmph) km/h")
+print("work = \(workJ) J")
+print("thermal = \(thermalDeltaC) ΔC")
+print("statically verified = \(staticallyVerified)")

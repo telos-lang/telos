@@ -28,4 +28,4 @@ let tile = LinearUnit<GridLength>.base(GridLength(), "tile")
 let chunk = tile.scaled(by: Rational.whole(32), symbol: "chunk")
 
 let area = chunk(3) * chunk(2)
-System.print(area.toString)
+print(area.toString)

@@ -5,9 +5,9 @@ let input = "# config\ntitle = \"demo\"\n[server]\nport = 8_080\nhosts = [\n  'a
 
 match Toml.parse(input) {
   RunResult::Ok(parsed) => {
-    System.print(parsed.statements.size)
+    print(parsed.statements.size)
   }
   RunResult::Err(error) => {
-    System.print(error.describe)
+    print(error.describe)
   }
 }

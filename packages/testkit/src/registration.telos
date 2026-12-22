@@ -91,7 +91,7 @@ impl Attribute for test {}
 ///
 /// @example
 /// fn greeting() -> Unit {
-///   System.print("Hello, Telos!")
+///   print("Hello, Telos!")
 /// }
 /// ```
 ///

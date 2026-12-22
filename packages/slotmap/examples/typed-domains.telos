@@ -12,8 +12,8 @@ let propositions = SlotMap<Propositions, String>()
 let socrates: PhilosopherId = philosophers.insert("Socrates")
 let mortality: PropositionId = propositions.insert("All humans are mortal")
 
-System.print(philosophers[socrates])
-System.print(propositions[mortality])
+print(philosophers[socrates])
+print(propositions[mortality])
 
 // Intentionally does not type-check:
 // propositions.get(socrates)

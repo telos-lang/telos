@@ -7,7 +7,12 @@ from telos_semantic.checking import (
   resolveOverload(_, _, _, _),
 )
 from telos_semantic.query import QueryRuntime
-from telos_semantic.proof import TraceRecorder
+from telos_semantic.proof import (
+  CertifiedRefutation,
+  SemanticRefutationRule,
+  TraceRecorder,
+)
+from telos_semantic.types.relation import Relation
 from telos_semantic import (
   CallableId,
   CoreDeclarationAuthority,
@@ -149,6 +154,134 @@ suite.case("runs deterministic self-analysis on semantic module sources") || {
   )
   if session1.analysis.metrics.typeStore.nodeCount != session2.analysis.metrics.typeStore.nodeCount {
     throw Error("self-analysis must be deterministic across fresh sessions")
+  }
+}
+
+suite.case("emits certified refutations from SemanticSession and preserves indeterminate cases") || {
+  let input = parseModuleInput(
+    ModuleId(9200),
+    SemanticModuleKind::Package,
+    SemanticModulePath(["main"]),
+    SourceDocument("class Alpha\nclass Beta\n"),
+  )
+  let workspace = indexWorkspace([
+    WorkspacePackageInput(
+      PackageInput(PackageId(920), "refute_pkg", [input]),
+      "refute_pkg",
+      WorkspacePackageKind::Package,
+      [],
+    ),
+  ])
+  let store = TypeStore()
+  let session = analyzeSession(
+    workspace,
+    WorkspaceAuthority([], CoreDeclarationAuthority([]), []),
+    store,
+    SemanticConfig(512, 512),
+  )
+  let alpha = store.nominal(workspace.allDeclarations.at(0).id, [])
+  let beta = store.nominal(workspace.allDeclarations.at(1).id, [])
+  let pair = store.tuple([alpha, beta])
+  let single = store.tuple([alpha])
+
+  match session.refuteSubtype(pair, single) {
+    CertifiedRefutation::Refuted(id) => {
+      match session.refutations.get(id).rule {
+        SemanticRefutationRule::TupleArityMismatch(2, 1) => {}
+        _ => { throw Error("expected TupleArityMismatch(2, 1)") }
+      }
+    }
+    _ => { throw Error("expected certified tuple arity refutation") }
+  }
+
+  match session.refuteSubtype(pair, alpha) {
+    CertifiedRefutation::Refuted(id) => {
+      match session.refutations.get(id).rule {
+        SemanticRefutationRule::StructuralHeadMismatch => {}
+        _ => { throw Error("expected StructuralHeadMismatch") }
+      }
+    }
+    _ => { throw Error("expected certified head mismatch refutation") }
+  }
+
+  match session.refuteSubtype(alpha, beta) {
+    CertifiedRefutation::Refuted(id) => {
+      match session.refutations.get(id).rule {
+        SemanticRefutationRule::NominalHierarchyAbsent(_, _) => {}
+        _ => { throw Error("expected NominalHierarchyAbsent") }
+      }
+    }
+    _ => { throw Error("expected certified nominal absence refutation") }
+  }
+
+  match session.refuteSubtype(store.dynamic, alpha) {
+    CertifiedRefutation::NotRefuted => {}
+    _ => { throw Error("Dynamic must never be refuted") }
+  }
+}
+
+suite.case("memoizes session relations, invalidates negatives across generations (A08), and isolates trace budget (A09)") || {
+  let m1 = ModuleId(9300)
+  let m2 = ModuleId(9301)
+  let mod1 = parseModuleInput(
+    m1,
+    SemanticModuleKind::Package,
+    SemanticModulePath(["a"]),
+    SourceDocument("class A\n"),
+  )
+  let mod2 = parseModuleInput(
+    m2,
+    SemanticModuleKind::Package,
+    SemanticModulePath(["b"]),
+    SourceDocument("class B\n"),
+  )
+  let workspace = indexWorkspace([
+    WorkspacePackageInput(
+      PackageInput(PackageId(930), "cache_pkg", [mod1, mod2]),
+      "cache_pkg",
+      WorkspacePackageKind::Package,
+      [],
+    ),
+  ])
+  let store = TypeStore()
+  let session = analyzeSession(
+    workspace,
+    WorkspaceAuthority([], CoreDeclarationAuthority([]), []),
+    store,
+    SemanticConfig(512, 512),
+  )
+  let tyA = store.nominal(workspace.allDeclarations.at(0).id, [])
+  let tyB = store.nominal(workspace.allDeclarations.at(1).id, [])
+
+  session.enableTrace(2)
+  match session.subtypeWithDeps(tyA, tyA, dependencies: [m1]) {
+    Relation::Proven => {}
+    _ => { throw Error("expected Proven for A <: A") }
+  }
+  match session.subtypeWithDeps(tyA, tyB, dependencies: [m1]) {
+    Relation::Refuted => {}
+    _ => { throw Error("expected Refuted for A <: B") }
+  }
+  // Third call hits cache and exceeds trace budget (max 2 events)
+  match session.subtypeWithDeps(tyA, tyA, dependencies: [m1]) {
+    Relation::Proven => {}
+    _ => { throw Error("trace truncation must never alter Proven decision (A09)") }
+  }
+  match session.trace {
+    Some(rec) => {
+      if not rec.truncated or rec.size != 2 {
+        throw Error("expected truncated trace recorder with 2 events")
+      }
+    }
+    None => { throw Error("expected active trace recorder") }
+  }
+  if session.queryMetrics.inGenHits != 1 {
+    throw Error("expected 1 in-generation cache hit")
+  }
+
+  session.beginNextGeneration([m1])
+  if session.queryMetrics.invalidated != 2 {
+    throw Error("both positive and negative cached entries for m1 must invalidate (A08)")
   }
 }
 

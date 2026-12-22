@@ -43,4 +43,4 @@ let contextual = Wrap.over<Service>(Svc(), via: Pass())
 let erased: Dynamic = contextual
 let hiddenRejected = (|| { erased.hidden() }).attempt().isErr
 let ok = explicit.go(1) == 1 and contextual.go(2) == 2 and hiddenRejected
-System.print("##probe proxy-creation \(if ok { "pass" } else { "FAIL" })")
+print("##probe proxy-creation \(if ok { "pass" } else { "FAIL" })")

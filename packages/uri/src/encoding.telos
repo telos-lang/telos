@@ -78,9 +78,9 @@ export fn formDecode(_ encoded: String) -> Result<String, PercentDecodeError>
 fn encodingResourceName() -> Unit {
   let raw = "café/İstanbul?50%"
   let encoded = percentEncodePathSegment(raw)
-  System.print(encoded)
+  print(encoded)
   match percentDecode(encoded) {
-    Result::Ok(value) => System.print(value)
+    Result::Ok(value) => print(value)
     Result::Error(error) => throw Error(error.toString)
   }
 }

@@ -7,6 +7,6 @@ from parse.text import Text
 let digit = Text.asciiDigit.map |byte| { byte - 48 }
 
 match Parse.run(digit, TextSource("7x")) {
-  RunResult::Ok(value) => { System.print("digit: " + value.toString) }
-  RunResult::Err(error) => { System.print("error: " + error.describe) }
+  RunResult::Ok(value) => { print("digit: " + value.toString) }
+  RunResult::Err(error) => { print("error: " + error.describe) }
 }

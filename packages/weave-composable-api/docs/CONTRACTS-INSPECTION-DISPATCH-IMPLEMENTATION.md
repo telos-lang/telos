@@ -70,7 +70,7 @@ let inspector = Inspector.activeGetters(depth: 4, nodes: 64)
   .allowing(Selector.parse("next").unwrap)
   .redacting(Selector.parse("secret").unwrap)
 let snapshot = inspector.snapshot(value)
-System.print(Inspector.render(snapshot))
+print(Inspector.render(snapshot))
 ```
 
 Metadata returns the reified descriptor, viewer-relative surface and

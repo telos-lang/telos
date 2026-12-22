@@ -9,10 +9,10 @@ let outcome: RunResult<List<Int>> = Parse.runAll(Text.asciiDigit.many1, TextSour
 
 match outcome {
   RunResult::Ok(value) => {
-    System.print(value)
+    print(value)
   }
   RunResult::Err(error) => {
-    System.print(error.describe)
+    print(error.describe)
   }
 }
 
@@ -30,9 +30,9 @@ numbers.append(21)
 
 match Parse.runAll(odds, ListSource<Int>(numbers)) {
   RunResult::Ok(value) => {
-    System.print(value)
+    print(value)
   }
   RunResult::Err(error) => {
-    System.print(error.describe)
+    print(error.describe)
   }
 }

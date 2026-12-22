@@ -27,7 +27,7 @@ memo.invalidate(Selector.parse("square(_)").unwrap)
 let invalidated = memo.target.square(3) == 9 and target.runs == 2
 memo.clear()
 let cleared = memo.statistics.entries == 0 and memo.target.square(3) == 9 and target.runs == 3
-System.print("##probe memoization-instrument \(if first and invalidated and cleared { "pass" } else { "FAIL" })")
+print("##probe memoization-instrument \(if first and invalidated and cleared { "pass" } else { "FAIL" })")
 
 let spy = Spy<Service>(on: target)
 let observed = spy.target.square(4) == 16 and spy.count(pattern) == 1
@@ -35,11 +35,11 @@ let raised = (|| { spy.target.fail() }).attempt().isErr
 let snapshot = spy.calls
 let recorded = spy.count == 2 and snapshot.at(1).failure.isSome
 spy.clear()
-System.print("##probe spy-instrument \(if observed and raised and recorded and spy.count == 0 and snapshot.size == 2 { "pass" } else { "FAIL" })")
+print("##probe spy-instrument \(if observed and raised and recorded and spy.count == 0 and snapshot.size == 2 { "pass" } else { "FAIL" })")
 
 let recorder = Recorder<Service>(on: target)
 let delivered = recorder.target.square(5) == 25
 let failed = (|| { recorder.target.fail() }).attempt().isErr
 let candidate = Target()
 let report = recorder.replay(on: candidate)
-System.print("##probe recorder-instrument \(if delivered and failed and report.total == 2 and report.agrees and candidate.runs == 1 { "pass" } else { "FAIL" })")
+print("##probe recorder-instrument \(if delivered and failed and report.total == 2 and report.agrees and candidate.runs == 1 { "pass" } else { "FAIL" })")

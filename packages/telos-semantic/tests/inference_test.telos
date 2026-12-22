@@ -211,4 +211,95 @@ suite.case("detects occurs check and concrete type conflicts") || {
   }
 }
 
+suite.case("verifies multiple lower and upper bounds against materialized solution") || {
+  let input = parseModuleInput(
+    ModuleId(8040),
+    SemanticModuleKind::Package,
+    SemanticModulePath(["main"]),
+    SourceDocument("class Base {}\nclass Sub is Base {}\nclass Other {}\n"),
+  )
+  let workspace = indexWorkspace([
+    WorkspacePackageInput(
+      PackageInput(PackageId(804), "bounds", [input]),
+      "bounds",
+      WorkspacePackageKind::Package,
+      [],
+    ),
+  ])
+  let store = TypeStore()
+  let session = analyzeSession(
+    workspace,
+    WorkspaceAuthority([], CoreDeclarationAuthority([]), []),
+    store,
+    SemanticConfig(512, 512),
+  )
+  let baseId = workspace.allDeclarations.at(0).id
+  let subId = workspace.allDeclarations.at(1).id
+  let otherId = workspace.allDeclarations.at(2).id
+  let baseTy = store.nominal(baseId, [])
+  let subTy = store.nominal(subId, [])
+  let otherTy = store.nominal(otherId, [])
+  let env = session.constraintEnvironment(baseId)
+
+  // Conflicting lower bounds: Sub <: T and Other <: T must NOT silently succeed.
+  let solverConflict = InferenceSolver(store)
+  let tv = solverConflict.freshVar
+  match solverConflict.solve(
+    session,
+    env,
+    [
+      InferenceConstraint::Subtype(SolverTerm::Concrete(subTy), SolverTerm::Var(tv)),
+      InferenceConstraint::Subtype(SolverTerm::Concrete(otherTy), SolverTerm::Var(tv)),
+    ],
+  ) {
+    InferenceOutcome::Failed(InferenceError::Conflict(_)) |
+    InferenceOutcome::Failed(InferenceError::Blocked(_)) => {}
+    InferenceOutcome::Solved(_, _) => {
+      throw Error("conflicting lower bounds Sub <: T and Other <: T must not solve")
+    }
+    _ => { throw Error("unexpected outcome for conflicting lower bounds") }
+  }
+
+  // Compatible lower + upper bound: Sub <: T and T <: Base must succeed.
+  let solverOk = InferenceSolver(store)
+  let tv2 = solverOk.freshVar
+  match solverOk.solve(
+    session,
+    env,
+    [
+      InferenceConstraint::Subtype(SolverTerm::Concrete(subTy), SolverTerm::Var(tv2)),
+      InferenceConstraint::Subtype(SolverTerm::Var(tv2), SolverTerm::Concrete(baseTy)),
+    ],
+  ) {
+    InferenceOutcome::Solved(bindings, _) => {
+      if bindings.size != 1 or not store.same(bindings.at(0).ty, subTy) {
+        throw Error("expected T = Sub for Sub <: T <: Base")
+      }
+    }
+    _ => { throw Error("compatible bounds Sub <: T <: Base must succeed") }
+  }
+
+  // Callable term vs concrete callable type unification.
+  let fnTy = store.callable([subTy], baseTy)
+  let solverFn = InferenceSolver(store)
+  let rv = solverFn.freshVar
+  match solverFn.solve(
+    session,
+    env,
+    [
+      InferenceConstraint::Equal(
+        SolverTerm::Callable([SolverTerm::Concrete(subTy)], SolverTerm::Var(rv)),
+        SolverTerm::Concrete(fnTy),
+      ),
+    ],
+  ) {
+    InferenceOutcome::Solved(bindings, _) => {
+      if bindings.size != 1 or not store.same(bindings.at(0).ty, baseTy) {
+        throw Error("expected callable result variable to unify with Base")
+      }
+    }
+    _ => { throw Error("Callable term vs concrete Callable must unify") }
+  }
+}
+
 export suite

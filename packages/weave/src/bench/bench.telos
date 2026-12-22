@@ -78,7 +78,7 @@ class Bench {
       r = r + 1
     }
     let result = Bench.summarize(name, iterations, samples)
-    System.print(result.record)
+    print(result.record)
     result
   }
 

@@ -32,7 +32,7 @@ let family = KnowledgeBase.of(
 let who = Variable<Symbol>.named(#Who)
 let question = Query.of(grandparent(#alice, who))
 let answers = LogicEngine(family).solve(question).unwrap
-System.print(answers.at(0).value(of: who))
+print(answers.at(0).value(of: who))
 ```
 
 The corresponding Prolog program is:

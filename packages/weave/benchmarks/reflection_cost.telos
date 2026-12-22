@@ -22,7 +22,7 @@ let calc = Calc()
 let accounts = Accounts()
 let circle = Circle(radius: 3)
 
-System.print("## group: descriptor materialization")
+print("## group: descriptor materialization")
 Bench.micro("TypeDescriptor(of: Int)", body: || { TypeDescriptor(of: 1) })
 Bench.micro("TypeDescriptor(of: List<Int>)", body: || { TypeDescriptor(of: List<Int>()) })
 Bench.micro("TypeDescriptor.reflect<Map<String, List<Int>>>", body: || {
@@ -32,7 +32,7 @@ Bench.micro("descriptor equality (interned)", body: || {
   TypeDescriptor.reflect<List<Int>>() == TypeDescriptor(of: List<Int>())
 })
 
-System.print("## group: surfaces (small and large)")
+print("## group: surfaces (small and large)")
 let small = TypeDescriptor(of: calc)
 let large = TypeDescriptor(of: accounts)
 Bench.micro("surface(viewedFrom) small", body: || { small.surface(viewedFrom: Viewer.library) })
@@ -46,7 +46,7 @@ Bench.micro("SurfaceDescriptor#lookup small", body: || { smallSurface.lookup(dou
 Bench.micro("SurfaceDescriptor#lookup large", body: || { largeSurface.lookup(depositSelector) })
 Bench.micro("SurfaceDescriptor#resolve (rest) large", body: || { largeSurface.resolve(sumSelector) })
 
-System.print("## group: subtype and conformance")
+print("## group: subtype and conformance")
 let shapeType = TypeDescriptor.reflect<Shape>()
 let circleType = TypeDescriptor(of: circle)
 Bench.micro("isSubtype nominal (hit)", body: || { circleType.isSubtype(of: shapeType, viewedFrom: Viewer.library) })
@@ -66,7 +66,7 @@ Bench.micro("SurfaceCompat.oracle Shape/Circle (Telos side)", body: || {
   )
 })
 
-System.print("## group: weave readers")
+print("## group: weave readers")
 Bench.micro("TypeText.render(List<Int>)", body: || { TypeText.render(TypeDescriptor.reflect<List<Int>>()) })
 Bench.run("TypeText.surface large", iterations: 500, rounds: 7, warmup: 50, body: || {
   TypeText.surface(largeSurface)

@@ -9,4 +9,4 @@ while i < 10000 {
   value = ((value * b) / b) * c / c * d / d
   i = i + 1
 }
-System.print(value)
+print(value)

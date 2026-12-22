@@ -61,36 +61,36 @@ let service = Weave.of(Accounts())
 
 service.open("alice", balance: 100)
 service.deposit("alice", amount: 25)
-System.print(service.describe("alice"))
-System.print(service.describe("alice"))
+print(service.describe("alice"))
+print(service.describe("alice"))
 
-System.print("--- call tree")
-System.print(tracer.render)
+print("--- call tree")
+print(tracer.render)
 
-System.print("--- latency by selector")
+print("--- latency by selector")
 for selector in histogram.selectors {
   let stats = histogram.stats(for: selector).unwrap
-  System.print("\(selector): \(stats.count) calls, mean \(stats.meanNanoseconds) ns")
+  print("\(selector): \(stats.count) calls, mean \(stats.meanNanoseconds) ns")
 }
 
 // The same target through a transformer: errors become data on a new surface.
 let safe = Weave.of(Accounts()).transforming<Attempted>(Catching()).build
 match safe.withdraw("nobody", amount: 5) {
-  Result::Ok(balance) => System.print("withdrew, balance \(balance)")
-  Result::Error(error) => System.print("withdraw failed: \(error.message)")
+  Result::Ok(balance) => print("withdrew, balance \(balance)")
+  Result::Error(error) => print("withdraw failed: \(error.message)")
 }
 
 // A command bus whose handlers are found by reflection; the handler class talks to the woven service.
 let bus = Registry.standard.discover(Commands(service))
-System.print("bus deposit: \(bus.dispatch<Deposit, Int>(Deposit("alice", 5)))")
+print("bus deposit: \(bus.dispatch<Deposit, Int>(Deposit("alice", 5)))")
 
 // Reflection tools: what does the proxy offer, and is a subclass a safe replacement?
-System.print("--- proxy surface")
-System.print(Mirror.of(service).render)
+print("--- proxy surface")
+print(Mirror.of(service).render)
 let report = SurfaceCompat.between(
   Mirror.reflect<Shape>().descriptor,
   Mirror.reflect<Circle>().descriptor,
   viewer: Viewer.library
 )
-System.print("Circle can replace Shape: \(report.isCompatible)")
-System.print(Inspector.render(Inspector.standard(depth: 2).snapshot(Circle(radius: 2))))
+print("Circle can replace Shape: \(report.isCompatible)")
+print(Inspector.render(Inspector.standard(depth: 2).snapshot(Circle(radius: 2))))

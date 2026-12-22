@@ -72,27 +72,27 @@ class Stack {
 let s = Stack.empty
 s.push(10).push(20).push(30)
 
-System.print(s.toString)                 // Stack(size: 3)
-System.print("empty? \(s.isEmpty)")      // empty? false
+print(s.toString)                 // Stack(size: 3)
+print("empty? \(s.isEmpty)")      // empty? false
 
 // Option-returning peek, handled without nil.
-s.top.ifSome |v| { System.print("top is \(v)") }        // top is 30
-Stack.empty.top.ifNone || { System.print("nothing to peek") } // nothing to peek
+s.top.ifSome |v| { print("top is \(v)") }        // top is 30
+Stack.empty.top.ifNone || { print("nothing to peek") } // nothing to peek
 
 // Higher-order fold with a two-argument block.
 let sum = s.fold(initial: 0, using: |acc, x| { acc + x })
-System.print("sum = \(sum)")             // sum = 60
+print("sum = \(sum)")             // sum = 60
 
 // Operator overloading: concatenation.
 let t = Stack.empty.push(40).push(50)
-System.print("combined \((s + t).size)") // combined 5
+print("combined \((s + t).size)") // combined 5
 
 // Structural equality.
 let a = Stack.empty.push(1).push(2)
 let b = Stack.empty.push(1).push(2)
-System.print("a == b: \(a == b)")        // a == b: true
+print("a == b: \(a == b)")        // a == b: true
 
 // Introspection over the object model.
-System.print("class of s : \(s.class)")       // <class Stack>
-System.print("s isA Stack : \(s.isA(Stack))") // true
-System.print("s isA Object: \(s.isA(Object))")// true
+print("class of s : \(s.class)")       // <class Stack>
+print("s isA Stack : \(s.isA(Stack))") // true
+print("s isA Object: \(s.isA(Object))")// true

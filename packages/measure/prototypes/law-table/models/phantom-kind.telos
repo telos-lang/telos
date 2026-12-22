@@ -38,5 +38,5 @@ impl<K> Q<K>
 let length = Q<Length>(2)
 let area: Q<Area> = length * length
 let volume: Q<Volume> = area * length
-System.print(area)
-System.print(volume)
+print(area)
+print(volume)

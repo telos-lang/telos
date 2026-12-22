@@ -23,10 +23,10 @@ class Models {
     let model = NoiseModel(rate: 2.0, noise: 0.25, family: "poisson")
     match Models.schema.encode(model) {
       Result::Ok(coordinates) => {
-        System.print(coordinates.values)
-        System.print(Models.schema.decode(coordinates, into: model))
+        print(coordinates.values)
+        print(Models.schema.decode(coordinates, into: model))
       }
-      Result::Error(error) => System.print(error)
+      Result::Error(error) => print(error)
     }
     ()
   }

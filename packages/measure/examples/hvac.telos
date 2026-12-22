@@ -7,4 +7,4 @@ let rise = target - start
 let rate = deltaCPerMin(2)
 let required = rise / rate
 
-System.print(required.in(min))
+print(required.in(min))

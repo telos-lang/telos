@@ -6,5 +6,5 @@ from measure.standard.si.base import s
 let area: Quantity<GridArea, Rational> = chunk(3) * chunk(2)
 let moved: Quantity<GridLength, Rational> = tileps(10) * s(2)
 
-System.print(area.toString)
-System.print(moved.in(tile))
+print(area.toString)
+print(moved.in(tile))

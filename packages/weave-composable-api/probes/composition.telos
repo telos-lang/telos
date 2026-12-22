@@ -64,4 +64,4 @@ let mapped = match safe.double(5) {
   Result::Ok(value) => value.value == 10 and value.elapsed == Duration.milliseconds(2)
   Result::Error(_) => false
 }
-System.print("##probe composition \(if independent and narrowed and mapped and target.runs == 1 { "pass" } else { "FAIL" })")
+print("##probe composition \(if independent and narrowed and mapped and target.runs == 1 { "pass" } else { "FAIL" })")

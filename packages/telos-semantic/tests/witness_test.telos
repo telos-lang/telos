@@ -286,4 +286,46 @@ suite.case("validates generic trait member witness via TypeSubstitution") || {
   }
 }
 
+suite.case("blocks exact witness when a same-name competitor signature is blocked (A07)") || {
+  let workspace = workspaceFor(
+    PackageId(706),
+    ModuleId(7006),
+    "class Item {}\n" +
+    "trait Provider {\n" +
+    "  value -> Item\n" +
+    "}\n" +
+    "class Impl {}\n" +
+    "impl Provider for Impl {\n" +
+    "  value -> Item { Item() }\n" +
+    "  value -> MissingType { Item() }\n" +
+    "}\n",
+  )
+  let store = TypeStore()
+  let authority = emptyAuthority()
+  let signatures = buildSignatureAuthority(workspace, authority, store)
+  let implementations = buildImplementationConformanceAuthority(
+    workspace,
+    authority,
+    store,
+  )
+  let witnesses = buildImplementationWitnessAuthority(
+    workspace,
+    store,
+    signatures,
+    implementations,
+  )
+  let candidate = match implementations.entries.at(0).result {
+    Analysis::Ready(value) => value
+    _ => { throw Error("expected impl candidate") }
+  }
+  match witnesses.validation(candidate.declaration) {
+    Analysis::Blocked(_) => {}
+    _ => {
+      throw Error(
+        "exact witness must be blocked when a same-name competitor signature is blocked",
+      )
+    }
+  }
+}
+
 export suite

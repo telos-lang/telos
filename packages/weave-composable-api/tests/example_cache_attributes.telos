@@ -30,12 +30,12 @@ class Catalog {
 fn cacheAttributes() -> Unit {
   let catalog = Catalog()
 
-  System.print(catalog.product(7))
-  System.print(catalog.product(7))
-  System.print(catalog.lookups)
+  print(catalog.product(7))
+  print(catalog.product(7))
+  print(catalog.lookups)
 
-  System.print(catalog.schema)
-  System.print(catalog.schema)
-  System.print(catalog.schemaBuilds)
+  print(catalog.schema)
+  print(catalog.schema)
+  print(catalog.schemaBuilds)
   ()
 }

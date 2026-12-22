@@ -442,9 +442,9 @@ fn constructingResourceEndpoint() -> Unit {
     Result::Ok(value) => value
     Result::Error(error) => throw Error(error.toString)
   }
-  System.print(base.toString)
-  System.print(endpoint.toString)
-  System.print(endpoint.path.encoded)
+  print(base.toString)
+  print(endpoint.toString)
+  print(endpoint.path.encoded)
 }
 @bench
 fn parseHTTPSLocator() -> Unit {
@@ -479,9 +479,9 @@ fn constructingLocatorFromComponents() -> Unit {
     Result::Ok(value) => value
     Result::Error(error) => throw Error(error.toString)
   }
-  System.print(resource.toString)
-  System.print(resource.encodedAuthority)
-  System.print(resource.transportPort)
+  print(resource.toString)
+  print(resource.encodedAuthority)
+  print(resource.transportPort)
 }
 @bench
 fn constructLocatorFromTypedComponents() -> Unit {

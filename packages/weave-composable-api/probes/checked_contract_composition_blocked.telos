@@ -16,4 +16,4 @@ let outer = ContractSet<Surface>()
 // Direct W.weave<Surface>(target, inner) is certified; the combined derived
 // conformance is not. Do not widen source authority to bypass this failure.
 let composed = W.weave<Surface>(target, compose(outer, inner))
-System.print("##probe checked-contract-compose \(if composed.square(3) == 9 { "pass" } else { "FAIL" })")
+print("##probe checked-contract-compose \(if composed.square(3) == 9 { "pass" } else { "FAIL" })")

@@ -16,9 +16,9 @@ let policy = compose(PassPolicy(), PassPolicy())
 let service: Service = W.weave<Service>(target, policy)
 let erased: Dynamic = service
 let ok = service.go(2) == 3 and (|| { erased.hidden() }).attempt().isErr
-System.print("##probe isolated-composition \(if ok { "pass" } else { "FAIL" })")
+print("##probe isolated-composition \(if ok { "pass" } else { "FAIL" })")
 
 let mapped = W.weave<Service>(target, compose(Mark(), Mark()))
 let result = mapped.go(4)
 let nestedOk = result.marker == 7 and result.value.marker == 7 and result.value.value == 5
-System.print("##probe isolated-mapped-composition \(if nestedOk { "pass" } else { "FAIL" })")
+print("##probe isolated-mapped-composition \(if nestedOk { "pass" } else { "FAIL" })")

@@ -20,7 +20,7 @@ class Test {
 
   /// Prints the completion marker for one fixture module.
   Self.pass(_ name: String) -> Unit {
-    System.print("ok: \(name)")
+    print("ok: \(name)")
     ()
   }
 }

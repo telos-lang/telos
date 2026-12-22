@@ -29,6 +29,6 @@ let answers = LogicEngine(family).solve(Query.of(grandparent(#alice, who))).unwr
 let mut index = 0
 
 while index < answers.size {
-  System.print("Who = \(answers.at(index).value(of: who))")
+  print("Who = \(answers.at(index).value(of: who))")
   index = index + 1
 }

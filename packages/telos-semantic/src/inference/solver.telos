@@ -5,9 +5,10 @@ from ..identity import (
   SemanticTypeId,
   TypeParameterId,
 )
+from ..query import AnalysisBlock
 from ..types.type import SemanticType
 from ..types.store import TypeStore
-from ..types.relation import Relation
+from ..types.relation import Relation, RelationBlock
 from ..constraint.environment import ConstraintEnvironment
 from ..conformance import (
   SemanticConformanceDerivation,
@@ -31,6 +32,17 @@ data BoundEntry(
   _ variable: InferVariableId,
   _ bound: SemanticTypeId,
 )
+
+fn relationBlockToAnalysisBlock(_ block: RelationBlock) -> AnalysisBlock {
+  match block {
+    RelationBlock::BudgetExhausted => AnalysisBlock::BudgetExhausted
+    RelationBlock::Cancelled => AnalysisBlock::Cancelled
+    RelationBlock::DependencyCycle => AnalysisBlock::DependencyCycle
+    RelationBlock::Unsupported(feature) => AnalysisBlock::Unsupported(feature)
+    RelationBlock::MissingAuthority(_) =>
+      AnalysisBlock::MissingAuthority("relation authority")
+  }
+}
 
 /// Solver-local proper-type inference engine.
 export class InferenceSolver {
@@ -186,6 +198,24 @@ export class InferenceSolver {
           }
         }
         self.unify(lr, rr)
+      }
+      (SolverTerm::Callable(lp, lr), SolverTerm::Concrete(ct)) |
+      (SolverTerm::Concrete(ct), SolverTerm::Callable(lp, lr)) => {
+        match _store.get(ct) {
+          SemanticType::Callable(shape) => {
+            if lp.size != shape.parameters.size {
+              return Some(InferenceError::Conflict("callable arity mismatch"))
+            }
+            for lparam in lp, rparam in shape.parameters {
+              match self.unify(lparam, SolverTerm::Concrete(rparam.parameterType)) {
+                Some(err) => return Some(err)
+                None => {}
+              }
+            }
+            self.unify(lr, SolverTerm::Concrete(shape.resultType))
+          }
+          _ => Some(InferenceError::Conflict("callable vs non-callable"))
+        }
       }
       _ => Some(InferenceError::Conflict("incompatible type shapes"))
     }
@@ -385,6 +415,38 @@ export class InferenceSolver {
       v = v + 1
     }
 
+    // Verify all lower and upper bounds against the materialized solution.
+    for lb in _lowerBounds {
+      let varTy = match self.materialize(SolverTerm::Var(lb.variable)) {
+        Some(t) => t
+        None => return InferenceOutcome::Failed(InferenceError::Underconstrained(lb.variable))
+      }
+      match session.subtypeInEnvironment(environment, lb.bound, varTy) {
+        Relation::Proven => {}
+        Relation::Refuted =>
+          return InferenceOutcome::Failed(InferenceError::Conflict("lower bound refuted"))
+        Relation::Blocked(reason) =>
+          return InferenceOutcome::Failed(
+            InferenceError::Blocked(relationBlockToAnalysisBlock(reason)),
+          )
+      }
+    }
+    for ub in _upperBounds {
+      let varTy = match self.materialize(SolverTerm::Var(ub.variable)) {
+        Some(t) => t
+        None => return InferenceOutcome::Failed(InferenceError::Underconstrained(ub.variable))
+      }
+      match session.subtypeInEnvironment(environment, varTy, ub.bound) {
+        Relation::Proven => {}
+        Relation::Refuted =>
+          return InferenceOutcome::Failed(InferenceError::Conflict("upper bound refuted"))
+        Relation::Blocked(reason) =>
+          return InferenceOutcome::Failed(
+            InferenceError::Blocked(relationBlockToAnalysisBlock(reason)),
+          )
+      }
+    }
+
     // Verify all subtype obligations through the semantic kernel.
     for ob in _subtypeObligations {
       let lowerTy = match self.materialize(ob.0) {
@@ -399,8 +461,10 @@ export class InferenceSolver {
         Relation::Proven => {}
         Relation::Refuted =>
           return InferenceOutcome::Failed(InferenceError::Conflict("subtype obligation refuted"))
-        Relation::Blocked(_) =>
-          return InferenceOutcome::Failed(InferenceError::Conflict("subtype obligation blocked"))
+        Relation::Blocked(reason) =>
+          return InferenceOutcome::Failed(
+            InferenceError::Blocked(relationBlockToAnalysisBlock(reason)),
+          )
       }
     }
 

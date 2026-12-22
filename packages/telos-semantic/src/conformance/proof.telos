@@ -21,14 +21,23 @@ from ..constraint.environment import (
   declarationConstraintEnvironment(_, _, _),
 )
 from ..types.relation import (
+  AuthorityRequirement,
   Relation,
   RelationAuthority,
   RelationBlock,
   RelationBudget,
 )
+from ..types.proof import (
+  RelationDerivation,
+  RelationJudgment,
+  RelationProofId,
+  RelationProofPremiseRole,
+  RelationProofRule,
+  RelationProofStore,
+)
 from ..types.derive import (
-  isSubtypeInEnvironment(_, _, _, _, _, _),
-  equivalentInEnvironment(_, _, _, _, _, _),
+  deriveSubtypeInEnvironment(_, _, _, _, _, _, _),
+  deriveEquivalentInEnvironment(_, _, _, _, _, _, _),
 )
 from ..types.substitution import (
   TypeSubstitution,
@@ -315,6 +324,115 @@ export fn proveConformance(
   )
 }
 
+fn relationBlockToAnalysisBlock(_ block: RelationBlock) -> AnalysisBlock {
+  match block {
+    RelationBlock::BudgetExhausted => AnalysisBlock::BudgetExhausted
+    RelationBlock::Cancelled => AnalysisBlock::Cancelled
+    RelationBlock::DependencyCycle => AnalysisBlock::DependencyCycle
+    RelationBlock::Unsupported(feature) => AnalysisBlock::Unsupported(feature)
+    RelationBlock::MissingAuthority(req) => match req {
+      AuthorityRequirement::Analysis(desc) => AnalysisBlock::MissingAuthority(desc)
+      _ => AnalysisBlock::MissingAuthority("missing relation authority")
+    }
+  }
+}
+
+fn mapRelationRule(_ rule: RelationProofRule) -> SemanticProofRule {
+  match rule {
+    RelationProofRule::Reflexive => SemanticProofRule::Reflexive
+    RelationProofRule::NeverSubtype => SemanticProofRule::NeverSubtype
+    RelationProofRule::AnySupertype => SemanticProofRule::AnySupertype
+    RelationProofRule::Assumption(decl, ordinal) =>
+      SemanticProofRule::Assumption(decl, ordinal)
+    RelationProofRule::Transitivity => SemanticProofRule::Transitivity
+    RelationProofRule::UnionSource => SemanticProofRule::UnionSource
+    RelationProofRule::UnionTargetMember(member) =>
+      SemanticProofRule::UnionTargetMember(member)
+    RelationProofRule::IntersectionTarget => SemanticProofRule::IntersectionTarget
+    RelationProofRule::IntersectionSourceMember(member) =>
+      SemanticProofRule::IntersectionSourceMember(member)
+    RelationProofRule::TupleElementwise => SemanticProofRule::TupleElementwise
+    RelationProofRule::CallableVariance => SemanticProofRule::CallableVariance
+    RelationProofRule::NominalSupertype(decl) =>
+      SemanticProofRule::NominalSupertype(decl)
+    RelationProofRule::NominalVariance(decl) =>
+      SemanticProofRule::NominalVariance(decl)
+    RelationProofRule::ExistentialConformance(req) =>
+      SemanticProofRule::ExistentialConformance(DeclarationId(req.raw))
+    RelationProofRule::RecordCompatibility => SemanticProofRule::RecordCompatibility
+    RelationProofRule::CanonicalEquivalent => SemanticProofRule::CanonicalEquivalent
+    RelationProofRule::EquivalentSymmetry => SemanticProofRule::EquivalentSymmetry
+    RelationProofRule::EquivalentTransitivity =>
+      SemanticProofRule::EquivalentTransitivity
+    RelationProofRule::EquivalentTuple => SemanticProofRule::EquivalentTuple
+    RelationProofRule::EquivalentCallable => SemanticProofRule::EquivalentCallable
+    RelationProofRule::EquivalentNominal(decl) =>
+      SemanticProofRule::EquivalentNominal(decl)
+    RelationProofRule::EquivalentRecord => SemanticProofRule::EquivalentRecord
+  }
+}
+
+fn mapRelationPremiseRole(_ role: RelationProofPremiseRole) -> SemanticProofPremiseRole {
+  match role {
+    RelationProofPremiseRole::Assumption => SemanticProofPremiseRole::Assumption
+    RelationProofPremiseRole::UnionMember(ordinal) =>
+      SemanticProofPremiseRole::UnionMember(ordinal)
+    RelationProofPremiseRole::UnionWitness(ordinal) =>
+      SemanticProofPremiseRole::UnionWitness(ordinal)
+    RelationProofPremiseRole::IntersectionMember(ordinal) =>
+      SemanticProofPremiseRole::IntersectionMember(ordinal)
+    RelationProofPremiseRole::IntersectionWitness(ordinal) =>
+      SemanticProofPremiseRole::IntersectionWitness(ordinal)
+    RelationProofPremiseRole::TupleElement(ordinal) =>
+      SemanticProofPremiseRole::TupleElement(ordinal)
+    RelationProofPremiseRole::CallableParameter(ordinal) =>
+      SemanticProofPremiseRole::CallableParameter(ordinal)
+    RelationProofPremiseRole::CallableResult =>
+      SemanticProofPremiseRole::CallableResult
+    RelationProofPremiseRole::SubtypePrefix =>
+      SemanticProofPremiseRole::SubtypePrefix
+    RelationProofPremiseRole::SubtypeSuffix =>
+      SemanticProofPremiseRole::SubtypeSuffix
+    RelationProofPremiseRole::NominalParent =>
+      SemanticProofPremiseRole::NominalParent
+    RelationProofPremiseRole::TypeArgument(ordinal) =>
+      SemanticProofPremiseRole::TypeArgument(ordinal)
+    RelationProofPremiseRole::RecordField(key) =>
+      SemanticProofPremiseRole::RecordField(key)
+    RelationProofPremiseRole::RecordTail =>
+      SemanticProofPremiseRole::RecordTail
+    RelationProofPremiseRole::EquivalenceSource =>
+      SemanticProofPremiseRole::EquivalenceSource
+    RelationProofPremiseRole::EquivalencePrefix =>
+      SemanticProofPremiseRole::EquivalencePrefix
+    RelationProofPremiseRole::EquivalenceSuffix =>
+      SemanticProofPremiseRole::EquivalenceSuffix
+  }
+}
+
+fn importRelationProof(
+  _ environmentId: ConstraintEnvironmentId,
+  _ source: RelationProofStore,
+  _ target: SemanticProofStore,
+  _ rootId: RelationProofId,
+) -> SemanticProofId {
+  let node = source.get(rootId)
+  let importedPremises = List<SemanticProofPremise>()
+  for premise in node.premises {
+    let child = importRelationProof(environmentId, source, target, premise.proof)
+    importedPremises.append(
+      SemanticProofPremise(mapRelationPremiseRole(premise.role), child),
+    )
+  }
+  let judgment = match node.judgment {
+    RelationJudgment::Subtype(lower, upper) =>
+      SemanticJudgment::Subtype(environmentId, lower, upper)
+    RelationJudgment::Equivalent(left, right) =>
+      SemanticJudgment::Equivalent(environmentId, left, right)
+  }
+  target.append(judgment, mapRelationRule(node.rule), importedPremises)
+}
+
 /// Proof-producing conformance outcome backed by `SemanticProofStore`.
 export data SemanticConformanceDerivation {
   Proven(_ proof: SemanticProofId)
@@ -433,6 +551,13 @@ class ConformanceEngine {
               }
 
               SemanticConstraint::Subtype(rawLower, rawUpper) => {
+                if not _budget.consume {
+                  return Some(
+                    SemanticConformanceDerivation::Blocked(
+                      AnalysisBlock::BudgetExhausted,
+                    ),
+                  )
+                }
                 let lower = match substituteTypeComplete(_store, rawLower, subst) {
                   Analysis::Ready(v) => v
                   Analysis::Blocked(reason) =>
@@ -447,19 +572,22 @@ class ConformanceEngine {
                   Analysis::Invalid(_) =>
                     return Some(SemanticConformanceDerivation::Incomplete(declaration))
                 }
-                match isSubtypeInEnvironment(
+                let relProofs = RelationProofStore()
+                match deriveSubtypeInEnvironment(
                   _store,
                   _relationAuthority,
                   _environment,
+                  relProofs,
                   lower,
                   upper,
                   _budget.remaining,
                 ) {
-                  Relation::Proven => {
-                    let subProof = _proofs.append(
-                      SemanticJudgment::Subtype(_environment.id, lower, upper),
-                      SemanticProofRule::Transitivity,
-                      [],
+                  RelationDerivation::Proven(relProofId) => {
+                    let subProof = importRelationProof(
+                      _environment.id,
+                      relProofs,
+                      _proofs,
+                      relProofId,
                     )
                     premises.append(
                       SemanticProofPremise(
@@ -468,15 +596,13 @@ class ConformanceEngine {
                       ),
                     )
                   }
-                  Relation::Refuted => {
+                  RelationDerivation::Refuted => {
                     return Some(SemanticConformanceDerivation::Missing)
                   }
-                  Relation::Blocked(_) => {
+                  RelationDerivation::Blocked(reason) => {
                     return Some(
                       SemanticConformanceDerivation::Blocked(
-                        AnalysisBlock::MissingAuthority(
-                          "where subtype constraint",
-                        ),
+                        relationBlockToAnalysisBlock(reason),
                       ),
                     )
                   }
@@ -484,6 +610,13 @@ class ConformanceEngine {
               }
 
               SemanticConstraint::Equivalent(rawLeft, rawRight) => {
+                if not _budget.consume {
+                  return Some(
+                    SemanticConformanceDerivation::Blocked(
+                      AnalysisBlock::BudgetExhausted,
+                    ),
+                  )
+                }
                 let left = match substituteTypeComplete(_store, rawLeft, subst) {
                   Analysis::Ready(v) => v
                   Analysis::Blocked(reason) =>
@@ -498,19 +631,22 @@ class ConformanceEngine {
                   Analysis::Invalid(_) =>
                     return Some(SemanticConformanceDerivation::Incomplete(declaration))
                 }
-                match equivalentInEnvironment(
+                let relProofs = RelationProofStore()
+                match deriveEquivalentInEnvironment(
                   _store,
                   _relationAuthority,
                   _environment,
+                  relProofs,
                   left,
                   right,
                   _budget.remaining,
                 ) {
-                  Relation::Proven => {
-                    let eqProof = _proofs.append(
-                      SemanticJudgment::Equivalent(_environment.id, left, right),
-                      SemanticProofRule::CanonicalEquivalent,
-                      [],
+                  RelationDerivation::Proven(relProofId) => {
+                    let eqProof = importRelationProof(
+                      _environment.id,
+                      relProofs,
+                      _proofs,
+                      relProofId,
                     )
                     premises.append(
                       SemanticProofPremise(
@@ -519,15 +655,13 @@ class ConformanceEngine {
                       ),
                     )
                   }
-                  Relation::Refuted => {
+                  RelationDerivation::Refuted => {
                     return Some(SemanticConformanceDerivation::Missing)
                   }
-                  Relation::Blocked(_) => {
+                  RelationDerivation::Blocked(reason) => {
                     return Some(
                       SemanticConformanceDerivation::Blocked(
-                        AnalysisBlock::MissingAuthority(
-                          "where equivalence constraint",
-                        ),
+                        relationBlockToAnalysisBlock(reason),
                       ),
                     )
                   }

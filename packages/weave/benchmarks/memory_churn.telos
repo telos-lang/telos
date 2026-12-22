@@ -32,7 +32,7 @@ impl<S> Intercept<S> for Tag {
 /// Marks a scenario boundary for external samplers and collects garbage first.
 class Phases {
   Self.mark(_ name: String) -> Unit {
-    System.print("##phase\t\(name)")
+    print("##phase\t\(name)")
     Bench.settle
   }
 }
@@ -80,13 +80,13 @@ let keys = Cursor()
 Bench.run("memoize churn", iterations: 5000, rounds: 12, warmup: 500, body: || {
   memoized.square(keys.next)
 })
-System.print("##retained\tmemo.size\t\(memo.store.size)\tcapacity\t256")
+print("##retained\tmemo.size\t\(memo.store.size)\tcapacity\t256")
 
 Phases.mark("tracer growth is linear by design; clearing returns to flat")
 let tracer = Tracer(clock)
 let traced = Weave.of(Pure()).with(Tracing(tracer)).build
 Bench.run("tracer without clear", iterations: 2000, rounds: 8, warmup: 0, body: || { traced.square(1) })
-System.print("##retained\ttracer.count\t\(tracer.count)")
+print("##retained\ttracer.count\t\(tracer.count)")
 tracer.clear
 Bench.run("tracer with clear", iterations: 2000, rounds: 8, warmup: 0, body: || {
   traced.square(1)
@@ -114,4 +114,4 @@ Phases.mark("histogram: 242000 observations into fixed buckets")
 let histogram = Histogram()
 let timed = Weave.of(Pure()).with(Timing(histogram, clock: clock)).build
 Bench.run("histogram churn", iterations: 20000, rounds: 12, warmup: 2000, body: || { timed.square(1) })
-System.print("##retained\thistogram.selectors\t\(histogram.selectors.size)")
+print("##retained\thistogram.selectors\t\(histogram.selectors.size)")

@@ -145,7 +145,7 @@ class Harness {
       let names = self.listCases(filter: self.hostFilter)
       let mut index = 0
       while index < names.size {
-        System.print(names[index])
+        print(names[index])
         index = index + 1
       }
       return List<TestEvent>()
@@ -203,7 +203,7 @@ class Harness {
             let _ = self.deliver(event)
           } else {
             match LegacyRenderer.renderEvent(event) {
-              Option::Some(record) => System.print(record)
+              Option::Some(record) => print(record)
               Option::None => ()
             }
           }

@@ -125,7 +125,7 @@ class InventoryService {
     let future = Future()
 
     System.schedule {
-      System.print("[inventory] reserving \(order.units) x \(order.sku)")
+      print("[inventory] reserving \(order.units) x \(order.sku)")
       future.settleValue(
         Reservation(order.id, order.sku, order.units)
       )
@@ -140,7 +140,7 @@ class ShippingService {
     let future = Future()
 
     System.schedule {
-      System.print("[shipping] quoting order \(order.id)")
+      print("[shipping] quoting order \(order.id)")
       future.settleValue(
         ShippingQuote("FalconExpress", 875)
       )
@@ -155,7 +155,7 @@ class PaymentGateway {
     let future = Future()
 
     System.schedule {
-      System.print(
+      print(
         "[payment] authorizing \(amountCents) cents for \(order.id)"
       )
       future.settleValue(
@@ -171,7 +171,7 @@ class PaymentGateway {
 // Test 1 — scheduler is deferred and root await drives progress
 // -----------------------------------------------------------------------------
 
-System.print("== scheduler / root-await ==")
+print("== scheduler / root-await ==")
 
 let mut scheduledRan = false
 let scheduledProbe = Future()
@@ -203,7 +203,7 @@ Assert.truth(
 // Test 2 — realistic fulfillment flow with overlapping Futures
 // -----------------------------------------------------------------------------
 
-System.print("== fulfillment workflow ==")
+print("== fulfillment workflow ==")
 
 let order = Order(
   "ORD-1042",
@@ -285,7 +285,7 @@ Assert.equal(
 // Fiber.call(value) must become the return value of the suspended Fiber.yield.
 // -----------------------------------------------------------------------------
 
-System.print("== warehouse fiber handshake ==")
+print("== warehouse fiber handshake ==")
 
 let station = Fiber(|| {
   let pickAck = Fiber.yield(
@@ -352,7 +352,7 @@ Assert.truth(
 // escape.
 // -----------------------------------------------------------------------------
 
-System.print("== fiber failure containment ==")
+print("== fiber failure containment ==")
 
 let labelWorker = Fiber(|| {
   Error(
@@ -387,7 +387,7 @@ Assert.equal(
 // the outer worker and acts as the containment boundary.
 // -----------------------------------------------------------------------------
 
-System.print("== nested call/try failure boundary ==")
+print("== nested call/try failure boundary ==")
 
 let carrierSession = Fiber(|| {
   Error("carrier connection dropped").raise()
@@ -440,7 +440,7 @@ Assert.truth(
 // behavior is checked before the blocker is exposed.
 // -----------------------------------------------------------------------------
 
-System.print("== Future.async suspension probe ==")
+print("== Future.async suspension probe ==")
 
 let databaseReply = Future()
 
@@ -469,4 +469,4 @@ Assert.equal(
   "Future.async must settle with the action's terminal result after resumption"
 )
 
-System.print("ALL CONCURRENCY CHECKS PASSED")
+print("ALL CONCURRENCY CHECKS PASSED")
