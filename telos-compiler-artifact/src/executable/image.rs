@@ -199,6 +199,14 @@ impl ExecutableImageV1 {
         self.prototypes.iter().any(PortablePrototypeV1::has_proven_send_sites)
     }
 
+    /// Reports whether serialized console-intrinsic specifications or opcodes require schema 49.
+    pub fn requires_executable_schema_v49(&self) -> bool {
+        self.semantic_pools.iter().any(|pool| !pool.console_intrinsics.is_empty())
+            || self.prototypes.iter().flat_map(|p| &p.code).any(|op| {
+                matches!(op, PortableInstructionV1::InvokeIntrinsic { .. } | PortableInstructionV1::InvokeIntrinsicPack { .. })
+            })
+    }
+
     /// Reports whether exact value-type retention targets or instructions require schema 9.
     pub fn requires_executable_schema_v9(&self) -> bool {
         self.semantic_pools.iter().any(|pool| !pool.exact_value_types.is_empty())
@@ -647,6 +655,12 @@ impl ExecutableImageV1 {
                 .map(PortableSemanticPoolPreWrapperCertificatesV1::try_from)
                 .collect::<Result<Vec<_>, _>>()?;
             legacy.write(&mut out)?;
+        } else if compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V49 {
+            let legacy = semantic_pools
+                .iter()
+                .map(PortableSemanticPoolPreConsoleIntrinsicsV1::try_from)
+                .collect::<Result<Vec<_>, _>>()?;
+            legacy.write(&mut out)?;
         } else {
             semantic_pools.write(&mut out)?;
         }
@@ -734,7 +748,7 @@ impl ExecutableImageV1 {
             super::EXECUTABLE_SCHEMA_V41 | super::EXECUTABLE_SCHEMA_V42 | super::EXECUTABLE_SCHEMA_V43 | super::EXECUTABLE_SCHEMA_V44 => {
                 self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V20
             }
-            super::EXECUTABLE_SCHEMA_V45 | super::EXECUTABLE_SCHEMA_V46 | super::EXECUTABLE_SCHEMA_V47 | super::EXECUTABLE_SCHEMA_V48 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V21,
+            super::EXECUTABLE_SCHEMA_V45 | super::EXECUTABLE_SCHEMA_V46 | super::EXECUTABLE_SCHEMA_V47 | super::EXECUTABLE_SCHEMA_V48 | super::EXECUTABLE_SCHEMA_V49 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V21,
             super::EXECUTABLE_SCHEMA_V22 => self.compatibility.portable_bytecode_abi == super::PORTABLE_BYTECODE_ABI_V12,
             _ => false,
         };
@@ -788,6 +802,9 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
             return Err(invalid("caller surfaces and specialized super sends require executable schema 14"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V49 && self.requires_executable_schema_v49() {
+            return Err(invalid("console-intrinsic pools and opcodes require executable schema 49"));
         }
         if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V48 && self.requires_executable_schema_v48() {
             return Err(invalid("foreign-provider checked pack call environments require executable schema 48"));
@@ -1740,6 +1757,7 @@ fn decode_inner(
             | super::EXECUTABLE_SCHEMA_V46
             | super::EXECUTABLE_SCHEMA_V47
             | super::EXECUTABLE_SCHEMA_V48
+            | super::EXECUTABLE_SCHEMA_V49
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }
@@ -1861,6 +1879,11 @@ fn decode_inner(
             .collect()
     } else if schema < super::EXECUTABLE_SCHEMA_V38 {
         read_vec_with_cap::<PortableSemanticPoolPreWrapperCertificatesV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
+            .into_iter()
+            .map(Into::into)
+            .collect()
+    } else if schema < super::EXECUTABLE_SCHEMA_V49 {
+        read_vec_with_cap::<PortableSemanticPoolPreConsoleIntrinsicsV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
             .into_iter()
             .map(Into::into)
             .collect()
@@ -2840,7 +2863,8 @@ fn check_conformance_slot_owner(slot: &PortableConformanceSlotV1, admitted: &BTr
 
 fn check_invocation_target_owner(target: &PortableInvocationTargetV1, admitted: &BTreeSet<StableImplRef>) -> Result<(), ArtifactError> {
     match target {
-        PortableInvocationTargetV1::Behavioral { callable, .. } => check_callable_owner(callable, admitted),
+        PortableInvocationTargetV1::Behavioral { callable, .. }
+        | PortableInvocationTargetV1::Intrinsic { callable, .. } => check_callable_owner(callable, admitted),
         PortableInvocationTargetV1::VariantConstructor { .. }
         | PortableInvocationTargetV1::DataConstructor { .. }
         | PortableInvocationTargetV1::DataComponent { .. } => Ok(()),

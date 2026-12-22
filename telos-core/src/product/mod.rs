@@ -241,7 +241,7 @@ pub(crate) fn finish_tuple_with_component_types(
     finish_tuple_with_exact_type(vm, positionals, labeled, Some(exact))
 }
 
-fn finish_tuple_with_exact_type(
+pub(crate) fn finish_tuple_with_exact_type(
     vm: &mut VM,
     mut positionals: Vec<Value>,
     labeled: Vec<(Symbol, Value)>,

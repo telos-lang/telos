@@ -6557,6 +6557,16 @@ pub fn export_semantic_world_v4_scoped(
     let module_execution_authority = export_module_execution_authority(snapshot, scope, module_world, runtime_requirements, projection.identity_context())?;
     let static_callable_bodies = export_static_callable_body_records(snapshot, scope, types, statics, limits)?;
     let class_instantiations = export_class_instantiations(snapshot, scope, projection.identity_context())?;
+    let mut scoped_deprecations = super::deprecation::portable_deprecation_table(&snapshot.deprecations);
+    scoped_deprecations.declarations.retain(|id, _| scope.owns_declaration(id));
+    scoped_deprecations.callables.retain(|id, _| scope.owns_callable(id));
+    scoped_deprecations.fields.retain(|id, _| scope.owns_field(id));
+    scoped_deprecations.data_components.retain(|id, _| scope.owns_declaration(&id.owner));
+    let deprecations = if scoped_deprecations.is_empty() {
+        wire::DeprecationTableWireV1::default()
+    } else {
+        wire::DeprecationTableWireV1(super::deprecation::encode_deprecation_table(&scoped_deprecations))
+    };
 
     let mut native_analyses = BTreeMap::new();
     for (callable, analysis) in snapshot.callable_analyses.iter().filter(|(id, _)| scope.owns_callable(id)) {
@@ -7005,6 +7015,7 @@ pub fn export_semantic_world_v4_scoped(
         module_execution_authority,
         static_callable_bodies,
         class_instantiations,
+        deprecations,
     };
     world.validate(limits)?;
     #[cfg(feature = "perf-observability")]

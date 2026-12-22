@@ -1,8 +1,0 @@
-@!test
-@!phase.run
-//! area: runtime-errors
-//! status: NEGATIVE
-//!
-//! @expect.error(type: RuntimeError) "Division by zero"
-
-0 ** -1

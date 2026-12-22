@@ -33,6 +33,8 @@ pub enum InstanceStratum {
 pub struct ClassObject {
     /// The class's display name (e.g. `"Number"`, `"Number.class"`).
     pub name: String,
+    /// The module that defined this class, when created within a loaded module.
+    pub defining_module: Option<telos_modules::ModuleId>,
     /// Handle to this class's metaclass (its `class`). For `Metaclass` this is a
     /// self-cycle.
     pub class: ClassId,
@@ -155,6 +157,7 @@ impl ClassObject {
     pub fn bare(name: &str) -> Self {
         Self {
             name: name.to_string(),
+            defining_module: None,
             class: ClassId::default(),
             superclass: None,
             methods: MethodsMap::new(),

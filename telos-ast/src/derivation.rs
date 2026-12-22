@@ -36,8 +36,8 @@
 use crate::ast::{
     AlgebraicDef, AlgebraicShapeSyntax, BehaviorMember, BinaryExpr, BinaryOp, CasePayloadSyntax, ClassDef, ClassMember, DerivationSyntax, Expr,
     GenericArgumentSyntax, GenericConstraintSyntax, GenericParameterSyntax, GetPropertyExpr, GetterDef, ImplDef, ImplKind, ImplMember, ImplementationKind,
-    MemberBody, MemberSideSyntax, Program, Statement, StaticSymbolRef, TraitRequirementSyntax, TypeAnnotation, TypeAnnotationExpr, Visibility,
-    WhereClauseSyntax,
+    InvocationAuthority, MemberBody, MemberSideSyntax, MethodCallExpr, MethodDef, PackItem, ParameterAnnotationSyntax, ParameterDef, Program, RestMode,
+    Statement, StaticSymbolRef, TraitRequirementSyntax, TypeAnnotation, TypeAnnotationExpr, Visibility, WhereClauseSyntax,
 };
 use crate::error::{SyntaxError, SyntaxErrorKind};
 use telos_common::range::SourceRange;
@@ -55,6 +55,7 @@ enum Derivation {
     Enum,
     Eq,
     Hash,
+    Debug,
 }
 
 impl Derivation {
@@ -64,6 +65,7 @@ impl Derivation {
             "Enum" => Some(Self::Enum),
             "Eq" => Some(Self::Eq),
             "Hash" => Some(Self::Hash),
+            "Debug" => Some(Self::Debug),
             _ => None,
         }
     }
@@ -130,7 +132,7 @@ fn expand_data(definition: &AlgebraicDef, generated: &mut Vec<ImplDef>, errors: 
                 }
                 continue;
             }
-            Derivation::Eq | Derivation::Hash => {}
+            Derivation::Eq | Derivation::Hash | Derivation::Debug => {}
         }
         if let Some(reason) = unsupported_generics(&definition.generic_parameters) {
             reject(errors, derivation, reason);
@@ -160,6 +162,25 @@ fn expand_data(definition: &AlgebraicDef, generated: &mut Vec<ImplDef>, errors: 
                         errors,
                         derivation,
                         "`Hash` derivation is implemented for product data only; write the sum's `Hash` conformance explicitly".to_string(),
+                    );
+                    continue;
+                }
+            },
+            Derivation::Debug => match &definition.shape {
+                AlgebraicShapeSyntax::Product(_) => {
+                    let names = definition
+                        .components()
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|component| component.local_name.clone())
+                        .collect::<Vec<_>>();
+                    vec![debug_format_method(&definition.name, &names, derivation.range)]
+                }
+                _ => {
+                    reject(
+                        errors,
+                        derivation,
+                        "`Debug` derivation is implemented for product data only; write the sum's `Debug` conformance explicitly".to_string(),
                     );
                     continue;
                 }
@@ -211,7 +232,7 @@ fn expand_class(definition: &ClassDef, generated: &mut Vec<ImplDef>, errors: &mu
                 );
                 continue;
             }
-            Derivation::Eq | Derivation::Hash => {}
+            Derivation::Eq | Derivation::Hash | Derivation::Debug => {}
         }
         if let Some(reason) = unsupported_generics(&definition.generic_parameters) {
             reject(errors, derivation, reason);
@@ -369,6 +390,7 @@ fn hash_getter(components: &[String], range: SourceRange) -> ImplMember {
             property: "hash".into(),
             property_range: None,
             interpolation_site: None,
+            format_spec: None,
             range,
         }));
         let scaled = binary(BinaryOp::Multiply, binary(BinaryOp::Modulo, acc, modulus(), range), int("31", range), range);
@@ -397,4 +419,128 @@ fn hash_getter(components: &[String], range: SourceRange) -> ImplMember {
         range,
         name_range: range,
     }))
+}
+
+/// Builds `debugFormat(_ formatter: DebugFormatter) -> Unit` for a product `data` type:
+/// `formatter.struct("TypeName").field("a", a).field("b", b).finish()`.
+fn debug_format_method(type_name: &str, components: &[String], range: SourceRange) -> ImplMember {
+    let mut chain = Expr::MethodCall(Box::new(MethodCallExpr {
+        object: Expr::Var {
+            value: "formatter".to_string(),
+            range,
+        },
+        method: "struct".to_string(),
+        method_range: None,
+        args: vec![PackItem::Positional {
+            expr: Expr::String {
+                value: type_name.to_string(),
+                range,
+            },
+            range,
+        }],
+        type_arguments: None,
+        invocation_authority: InvocationAuthority::Ordinary,
+        range,
+    }));
+    for component in components {
+        chain = Expr::MethodCall(Box::new(MethodCallExpr {
+            object: chain,
+            method: "field".to_string(),
+            method_range: None,
+            args: vec![
+                PackItem::Positional {
+                    expr: Expr::String {
+                        value: component.clone(),
+                        range,
+                    },
+                    range,
+                },
+                PackItem::Positional {
+                    expr: Expr::Var {
+                        value: component.clone(),
+                        range,
+                    },
+                    range,
+                },
+            ],
+            type_arguments: None,
+            invocation_authority: InvocationAuthority::Ordinary,
+            range,
+        }));
+    }
+    let finish_call = Expr::MethodCall(Box::new(MethodCallExpr {
+        object: chain,
+        method: "finish".to_string(),
+        method_range: None,
+        args: Vec::new(),
+        type_arguments: None,
+        invocation_authority: InvocationAuthority::Ordinary,
+        range,
+    }));
+    ImplMember::Behavior(BehaviorMember::Method(MethodDef {
+        name: "debugFormat".to_string(),
+        generic_parameters: Vec::new(),
+        params: vec![ParameterDef {
+            attributes: Vec::new(),
+            name: "formatter".to_string(),
+            name_range: Some(range),
+            label: None,
+            label_range: None,
+            rest_mode: RestMode::None,
+            annotation: Some(ParameterAnnotationSyntax::Type(reference("DebugFormatter", range))),
+            range,
+        }],
+        visibility: Visibility::Public,
+        visibility_range: None,
+        implementation: ImplementationKind::Telos,
+        implementation_range: None,
+        is_const: false,
+        const_range: None,
+        is_primitive: false,
+        is_final: false,
+        final_range: None,
+        is_intrinsic: false,
+        intrinsic_range: None,
+        return_annotation: Some(reference("Unit", range)),
+        where_clause: None,
+        body: MemberBody::Expression(finish_call),
+        side: MemberSideSyntax::Instance,
+        class_side_range: None,
+        attributes: Vec::new(),
+        range,
+        name_range: range,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn derives_debug_for_product_data_with_component_constraints() {
+        let parsed = crate::parse("data Point(x: Int, y: Int) deriving Debug\n", 0);
+        assert!(parsed.errors.is_empty(), "unexpected errors: {:?}", parsed.errors);
+        let program = parsed.program;
+        let impl_def = program
+            .statements
+            .iter()
+            .find_map(|stmt| match stmt {
+                Statement::Impl(def) => Some(def),
+                _ => None,
+            })
+            .expect("generated Debug impl");
+        assert!(matches!(
+            &impl_def.kind,
+            ImplKind::Conformance { trait_refs, .. }
+                if trait_refs.len() == 1
+        ));
+        assert_eq!(impl_def.members.len(), 1);
+        match &impl_def.members[0] {
+            ImplMember::Behavior(BehaviorMember::Method(m)) => {
+                assert_eq!(m.name, "debugFormat");
+                assert_eq!(m.params.len(), 1);
+            }
+            other => panic!("expected debugFormat method, got {other:?}"),
+        }
+    }
 }

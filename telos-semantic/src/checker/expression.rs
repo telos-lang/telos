@@ -4236,14 +4236,47 @@ fn synthesize_map_literal(ctx: &mut CheckingContext<'_>, map: &telos_ast::ast::M
             }
             MapLiteralEntry::Expansion { expr, .. } => {
                 let typed = analyze_expression(ctx, expr, &ExpectedType::None);
-                let key = map_form
+                let map_key = map_form
                     .map(|form| crate::checker::composition::project_applied_argument(ctx.store, &typed.knowledge, form, 0))
                     .unwrap_or(TypeKnowledge::Unknown(UnknownReason::SuppressedByInvalidCause));
-                let value = map_form
+                let map_value = map_form
                     .map(|form| crate::checker::composition::project_applied_argument(ctx.store, &typed.knowledge, form, 1))
                     .unwrap_or(TypeKnowledge::Unknown(UnknownReason::SuppressedByInvalidCause));
-                key_knowledge.push(key);
-                value_knowledge.push(value);
+                if matches!(map_key, TypeKnowledge::Known(_)) || matches!(map_value, TypeKnowledge::Known(_)) {
+                    key_knowledge.push(map_key);
+                    value_knowledge.push(map_value);
+                } else if let Ok(projection) = crate::checker::composition::project_record_shape(ctx.store, &typed.knowledge) {
+                    let symbol_knowledge = ctx
+                        .core_type(&symbol_decl)
+                        .map(|ty| TypeKnowledge::established(ty, EvidenceOrigin::Syntax))
+                        .unwrap_or(TypeKnowledge::Unknown(UnknownReason::SuppressedByInvalidCause));
+                    let any_knowledge = TypeKnowledge::established(ctx.store.any(), EvidenceOrigin::Syntax);
+                    if projection.fields.is_empty() && projection.tail == RecordRowTail::Closed {
+                        if map.entries.len() == 1 {
+                            key_knowledge.push(symbol_knowledge);
+                            value_knowledge.push(any_knowledge);
+                        }
+                    } else {
+                        let all_symbol_keys = projection
+                            .fields
+                            .iter()
+                            .all(|(k, _)| matches!(k, crate::field_key::FieldKey::Symbol(_)));
+                        if all_symbol_keys {
+                            key_knowledge.push(symbol_knowledge);
+                        } else {
+                            key_knowledge.push(TypeKnowledge::established(ctx.store.field_key_type_from_core(), EvidenceOrigin::Syntax));
+                        }
+                        for (_, field_knowledge) in projection.fields {
+                            value_knowledge.push(field_knowledge);
+                        }
+                        if projection.tail != RecordRowTail::Closed {
+                            value_knowledge.push(any_knowledge);
+                        }
+                    }
+                } else {
+                    key_knowledge.push(map_key);
+                    value_knowledge.push(map_value);
+                }
                 operands.push(typed);
             }
         }
@@ -5960,7 +5993,14 @@ fn synthesize_constructor_super_call(
     expected: &ExpectedType,
 ) -> Option<TypedExpression> {
     let is_primary_initializer_selection = call.method == "call" && call.method_range.is_none();
-    if !is_primary_initializer_selection
+    let is_named_parent_initializer = !is_primary_initializer_selection
+        && matches!(&call.object, Expr::SuperVar { .. })
+        && ctx.constructor_parent_owner.as_ref().is_some_and(|parent| {
+            ctx.constructor_initializations.is_some_and(|products| {
+                products.iter().any(|(factory, _)| factory.owner == *parent && matches!(&factory.selector.base, telos_common::selector::SelectorBase::Named(n) if n.as_ref() == call.method))
+            })
+        });
+    if !(is_primary_initializer_selection || is_named_parent_initializer)
         || !matches!(&call.object, Expr::SuperVar { .. })
         || ctx.current_constructor_owner.is_none()
         || !ctx.constructor_super_required
@@ -6004,7 +6044,7 @@ fn synthesize_constructor_super_call(
             return Some(TypedExpression::unknown(UnknownReason::UncheckedExpression));
         }
     };
-    let Ok(selector) = telos_common::selector::Selector::method("call", slots) else {
+    let Ok(selector) = telos_common::selector::Selector::method(&call.method, slots) else {
         ctx.emit_diagnostic(SemanticDiagnostic::error_in(
             ctx.current_module.clone(),
             DiagnosticCode::ConstructorSuperInvalid,
@@ -6303,6 +6343,7 @@ fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, 
                 property: call.method.clone().into(),
                 property_range: call.method_range,
                 interpolation_site: None,
+                format_spec: None,
                 range: SourceRange {
                     start: call.range.start,
                     end: call.method_range.map_or(call.range.end, |range| range.end),
@@ -6736,6 +6777,9 @@ fn synthesize_data_type_factory_call(
 
     match ctx.resolve_dispatch_target_with_specialization(class_object_type, Some(class_form), DispatchSide::Class, &selector, lookup) {
         ResolvedDispatchResult::Found(resolved) => {
+            if ctx.current_callable.as_ref().is_some_and(|current| current == &resolved.callable) {
+                return None;
+            }
             let target = specialize_class_side_target(ctx, CallableApplicationTarget::from_dispatch(resolved), Some(class_form));
             Some(apply_resolved_callable(ctx, &target, &premise, arguments, expected, range).into())
         }
@@ -7527,6 +7571,365 @@ fn resolve_local_module_rest_extension(
     Ok(selected)
 }
 
+fn try_resolve_prelude_family_call(
+    ctx: &mut CheckingContext<'_>,
+    call: &UnqualifiedCallExpr,
+    expected: &ExpectedType,
+) -> Option<TypedExpression> {
+    let provider = crate::prelude::PreludeFamilyMap::shared_canonical_universe()
+        .get(&call.name)
+        .cloned()?;
+    let arguments = application_arguments(&call.args);
+    let provider_decl = crate::identity::module_behavior_declaration(provider.clone());
+    let registry = crate::console_intrinsic::ConsoleIntrinsicRegistry::shared_canonical_universe();
+
+    // Candidate 1: exact static call shape (e.g. `print(_)`, `dbg(_,label)`, `pprint(_,options)`).
+    let mut candidate_callable: Option<crate::identity::CallableId> = None;
+    if let StaticCallShape::Exact(slots) = static_call_shape(&arguments)
+        && let Ok(selector) = Selector::method(&call.name, slots)
+    {
+        let exact = crate::identity::CallableId::new(provider_decl.clone(), selector, DispatchSide::Instance);
+        if registry.get(&exact).is_some() && ctx.resolve_callable_signature(&exact).is_some() {
+            candidate_callable = Some(exact);
+        }
+    }
+
+    // Candidate 2: the family's unique rest/`**options` selector.
+    if candidate_callable.is_none() {
+        let fallback_slots: Option<Vec<SelectorSlot>> = match call.name.as_str() {
+            "print" | "eprint" => Some(vec![]),
+            "pprint" | "epprint" if !arguments.is_empty() => Some(vec![SelectorSlot::Positional]),
+            "dbg" if arguments.len() >= 2 => Some(vec![SelectorSlot::Positional, SelectorSlot::Positional]),
+            _ => None,
+        };
+        if let Some(slots) = fallback_slots
+            && let Ok(selector) = Selector::method(&call.name, slots)
+        {
+            let rest = crate::identity::CallableId::new(provider_decl, selector, DispatchSide::Instance);
+            if registry.get(&rest).is_some() && ctx.resolve_callable_signature(&rest).is_some() {
+                candidate_callable = Some(rest);
+            }
+        }
+    }
+
+    let callable = candidate_callable?;
+    let intrinsic_id = registry.get(&callable)?;
+    let sig = ctx.resolve_callable_signature(&callable)?;
+    let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
+
+    // Emit `lint.dbg_in_release` when `dbg(...)` is retained in Release/Unchecked builds.
+    if matches!(
+        intrinsic_id,
+        crate::console_intrinsic::ConsoleIntrinsicId::DbgOne
+            | crate::console_intrinsic::ConsoleIntrinsicId::DbgLabeled
+            | crate::console_intrinsic::ConsoleIntrinsicId::DbgMany
+    ) && matches!(
+        ctx.execution_mode,
+        crate::attribute_analysis::AttributeExecutionMode::Release
+            | crate::attribute_analysis::AttributeExecutionMode::Unchecked
+    ) {
+        ctx.diagnostics.push(crate::console_intrinsic::dbg_in_release_warning(
+            ctx.current_module.clone(),
+            call.range,
+        ));
+    }
+
+    // Validate static labeled `**options` keys, duplicates, and compile-time integer bounds.
+    let allowed = intrinsic_id.allowed_options();
+    if !allowed.is_empty() {
+        let mut seen_labels = std::collections::BTreeSet::<&str>::new();
+        for item in &call.args {
+            if let telos_ast::ast::PackItem::Labeled {
+                label: telos_ast::ast::PackLabel::Static { text, range },
+                value,
+                ..
+            } = item
+            {
+                if !allowed.contains(&text.as_str()) {
+                    let mut msg = format!("unknown option `{text}` for `{}`", call.name);
+                    if let Some(suggestion) = intrinsic_id.suggest_option(text) {
+                        msg.push_str(&format!("; did you mean `{suggestion}`?"));
+                    }
+                    ctx.diagnostics.push(crate::diagnostic::SemanticDiagnostic::error_in(
+                        ctx.current_module.clone(),
+                        crate::diagnostic::DiagnosticCode::InvalidIntrinsicOptionValue,
+                        msg,
+                        *range,
+                    ));
+                } else if !seen_labels.insert(text.as_str()) {
+                    ctx.diagnostics.push(crate::diagnostic::SemanticDiagnostic::error_in(
+                        ctx.current_module.clone(),
+                        crate::diagnostic::DiagnosticCode::InvalidIntrinsicOptionValue,
+                        format!("duplicate option `{text}` for `{}`", call.name),
+                        *range,
+                    ));
+                } else if let Some(min_bound) = console_option_min_bound(text.as_str())
+                    && let Some(val) = eval_static_option_int(value)
+                    && val < min_bound
+                {
+                    ctx.diagnostics.push(crate::diagnostic::SemanticDiagnostic::error_in(
+                        ctx.current_module.clone(),
+                        crate::diagnostic::DiagnosticCode::InvalidIntrinsicOptionValue,
+                        format!("option `{text}` for `{}` must be >= {min_bound} (got {val})", call.name),
+                        value.range(),
+                    ));
+                }
+            }
+        }
+    }
+
+    let target = CallableApplicationTarget::exact(callable, projected);
+    let premise = module_call_premise(ctx, &provider);
+    let result = apply_resolved_callable(ctx, &target, &premise, &arguments, expected, call.range);
+
+    // Per-argument Display/Debug witness checking for positional arguments.
+    let required_trait = if intrinsic_id.uses_display() { "Display" } else { "Debug" };
+    for item in &call.args {
+        let telos_ast::ast::PackItem::Positional { expr, .. } = item else {
+            continue;
+        };
+        let Some(arg_knowledge) = ctx
+            .expressions
+            .iter()
+            .rev()
+            .find(|(_, analysis)| analysis.range == expr.range())
+            .map(|(_, analysis)| analysis.knowledge.clone())
+        else {
+            continue;
+        };
+        if arg_knowledge.is_dynamic() {
+            continue;
+        }
+        let Some(arg_ty) = arg_knowledge.ty() else {
+            continue;
+        };
+        if let Some(false) = console_type_conforms_to_format_trait(ctx, arg_ty, required_trait) {
+            let type_name = ctx.store.format_type(arg_ty);
+            if let Some(diag) = crate::console_intrinsic::check_console_arg_witness(
+                intrinsic_id,
+                &type_name,
+                false,
+                false,
+                ctx.current_module.clone(),
+                expr.range(),
+            ) {
+                ctx.diagnostics.push(diag);
+            }
+        }
+    }
+
+    Some(result.into())
+}
+
+fn console_option_min_bound(option: &str) -> Option<i128> {
+    match option {
+        "indent" | "depth" | "maxItems" | "maxStringLength" => Some(0),
+        "width" => Some(1),
+        _ => None,
+    }
+}
+
+fn eval_static_option_int(expr: &Expr) -> Option<i128> {
+    match expr {
+        Expr::Int { digits, radix, .. } => {
+            let cleaned: String = digits.chars().filter(|&c| c != '_').collect();
+            i128::from_str_radix(&cleaned, *radix).ok()
+        }
+        Expr::Unary(unary) if matches!(unary.op, telos_ast::ast::UnaryOp::Minus) => {
+            eval_static_option_int(&unary.expr)?.checked_neg()
+        }
+        Expr::Unary(unary) if matches!(unary.op, telos_ast::ast::UnaryOp::Plus) => {
+            eval_static_option_int(&unary.expr)
+        }
+        _ => None,
+    }
+}
+
+fn console_nominal_leaf_name(store: &TypeStore, ty: TypeId) -> Option<&str> {
+    match store.get(ty) {
+        TypeData::Nominal { declaration } => Some(declaration.name.as_ref()),
+        TypeData::Applied { origin, .. } => console_nominal_leaf_name(store, *origin),
+        _ => None,
+    }
+}
+
+fn console_type_conforms_to_format_trait(
+    ctx: &mut CheckingContext<'_>,
+    ty: TypeId,
+    trait_name: &str,
+) -> Option<bool> {
+    let format_module = crate::core_surface::universe_module(&["text", "format"]);
+    let trait_decl = DeclarationId::new(format_module, trait_name.into());
+
+    match ctx.store.get(ty) {
+        TypeData::Nominal { .. }
+        | TypeData::Applied { .. }
+        | TypeData::ExactCase { .. }
+        | TypeData::Unit
+        | TypeData::Tuple(_)
+        | TypeData::Record(_) => {}
+        TypeData::Existential { trait_ref, .. } => {
+            if trait_ref.declaration == trait_decl {
+                return Some(true);
+            }
+        }
+        _ => return None,
+    }
+
+    let authority = ctx.hierarchy.trait_authority()?;
+    if !authority.trait_surfaces.contains(&trait_decl) {
+        return None;
+    }
+    let trait_ref = crate::traits::TraitRef {
+        declaration: trait_decl,
+        arguments: Box::new([]),
+    };
+    let mut budget = ctx.control.budget.borrow_mut();
+    let mut peak = 0u16;
+    let resolution = crate::impls::resolve_conformance_evidence_with_control(
+        authority.conformance_index,
+        authority.witness_plans,
+        authority.trait_surfaces,
+        authority.declarations,
+        ctx.store,
+        &ctx.hierarchy,
+        ty,
+        &trait_ref,
+        &mut budget,
+        &ctx.control.cancellation,
+        0,
+        &mut peak,
+        false,
+    );
+    match resolution {
+        crate::impls::ConformanceResolution::Proven(_) => Some(true),
+        crate::impls::ConformanceResolution::NotDeclared | crate::impls::ConformanceResolution::Incomplete(_) => Some(false),
+        _ => None,
+    }
+}
+
+fn validate_interpolation_format_spec(
+    ctx: &mut CheckingContext<'_>,
+    spec_str: &str,
+    recv_typed: &TypedExpression,
+    range: SourceRange,
+) {
+    use crate::console_intrinsic::{FormatSpec, FormatType};
+    let spec = match FormatSpec::parse(spec_str) {
+        Ok(parsed) => parsed,
+        Err(err) => {
+            ctx.diagnostics.push(SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                DiagnosticCode::InvalidIntrinsicOptionValue,
+                format!("invalid format specifier `{spec_str}` in string interpolation: {err}"),
+                range,
+            ));
+            return;
+        }
+    };
+    if recv_typed.knowledge.is_dynamic() {
+        return;
+    }
+    let Some(recv_ty) = recv_typed.knowledge.ty() else {
+        return;
+    };
+    let leaf = console_nominal_leaf_name(ctx.store, recv_ty);
+    let is_int = matches!(leaf, Some("Int" | "LargeInt"));
+    let is_float = matches!(leaf, Some("Float"));
+    let is_numeric = is_int || is_float;
+    let is_string = matches!(leaf, Some("String" | "Substring"));
+    let is_concrete_nominal = leaf.is_some()
+        || matches!(
+            ctx.store.get(recv_ty),
+            TypeData::Unit | TypeData::Tuple(_) | TypeData::Record(_)
+        );
+    let type_name = ctx.store.format_type(recv_ty);
+
+    let push_illegal_flag = |ctx: &mut CheckingContext<'_>, flag: &str| {
+        ctx.diagnostics.push(SemanticDiagnostic::error_in(
+            ctx.current_module.clone(),
+            DiagnosticCode::InvalidIntrinsicOptionValue,
+            format!("format flag `{flag}` is not supported for type `{type_name}` with specifier `:{spec_str}`"),
+            range,
+        ));
+    };
+
+    let (required_trait, builtin_satisfied) = match spec.fmt_type {
+        FormatType::Default => {
+            if spec.alternate {
+                push_illegal_flag(ctx, "#");
+            }
+            if spec.sign.is_some() && is_concrete_nominal && !is_numeric {
+                push_illegal_flag(ctx, "sign (+/-)");
+            }
+            if spec.zero_pad && is_concrete_nominal && !is_numeric {
+                push_illegal_flag(ctx, "0");
+            }
+            if spec.precision.is_some() && is_concrete_nominal && !is_float && !is_string {
+                push_illegal_flag(ctx, ".precision");
+            }
+            ("Display", false)
+        }
+        FormatType::Debug => {
+            if spec.sign.is_some() {
+                push_illegal_flag(ctx, "sign (+/-)");
+            }
+            if spec.zero_pad {
+                push_illegal_flag(ctx, "0");
+            }
+            if spec.precision.is_some() {
+                push_illegal_flag(ctx, ".precision");
+            }
+            ("Debug", false)
+        }
+        FormatType::LowerHex => {
+            if spec.precision.is_some() {
+                push_illegal_flag(ctx, ".precision");
+            }
+            ("LowerHex", is_int)
+        }
+        FormatType::UpperHex => {
+            if spec.precision.is_some() {
+                push_illegal_flag(ctx, ".precision");
+            }
+            ("UpperHex", is_int)
+        }
+        FormatType::Binary => {
+            if spec.precision.is_some() {
+                push_illegal_flag(ctx, ".precision");
+            }
+            ("Binary", is_int)
+        }
+        FormatType::Octal => {
+            if spec.precision.is_some() {
+                push_illegal_flag(ctx, ".precision");
+            }
+            ("Octal", is_int)
+        }
+        FormatType::LowerExp => {
+            if spec.alternate {
+                push_illegal_flag(ctx, "#");
+            }
+            ("LowerExp", is_float)
+        }
+        FormatType::UpperExp => {
+            if spec.alternate {
+                push_illegal_flag(ctx, "#");
+            }
+            ("UpperExp", is_float)
+        }
+    };
+
+    if !builtin_satisfied && let Some(false) = console_type_conforms_to_format_trait(ctx, recv_ty, required_trait) {
+        ctx.diagnostics.push(SemanticDiagnostic::error_in(
+            ctx.current_module.clone(),
+            DiagnosticCode::GenericConstraintUnsatisfied,
+            format!("type `{type_name}` does not conform to `{required_trait}` required by format specifier `:{spec_str}`"),
+            range,
+        ));
+    }
+}
+
 fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &UnqualifiedCallExpr, expected: &ExpectedType) -> TypedExpression {
     // Resolve the explicit generic list against the selected callable, not
     // against a type declaration with the same spelling.
@@ -7806,6 +8209,11 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
                 }
             }
         }
+    }
+
+    // 3b. PreludeFamilyMap (`print`, `eprint`, `dbg`, `pprint`, `epprint`).
+    if let Some(result) = try_resolve_prelude_family_call(ctx, call, expected) {
+        return result;
     }
 
     // 3. Constructor or nominal reference
@@ -9626,6 +10034,9 @@ fn project_tuple_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr, 
 
 fn synthesize_get_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr, expected: &ExpectedType) -> TypedExpression {
     let recv_typed = analyze_expression(ctx, &get.object, &ExpectedType::None);
+    if let Some(spec_str) = get.format_spec.as_deref() {
+        validate_interpolation_format_spec(ctx, spec_str, &recv_typed, get.range);
+    }
     ctx.stage_caller_surface(recv_typed.knowledge.ty());
     let Some(name) = get.property.name() else {
         return project_tuple_property(ctx, get, &recv_typed);
@@ -10356,9 +10767,7 @@ fn synthesize_index_expr(ctx: &mut CheckingContext<'_>, idx: &IndexExpr, expecte
         let arms = members
             .iter()
             .map(|&receiver| {
-                if let Some(target) =
-                    super::call::structural_list_index_get_target(ctx, receiver).or_else(|| super::call::structural_map_index_get_target(ctx, receiver))
-                {
+                if let Some(target) = super::call::structural_list_index_get_target(ctx, receiver) {
                     return UnionCallArm::Found {
                         receiver,
                         target: Box::new(target),
@@ -10369,7 +10778,15 @@ fn synthesize_index_expr(ctx: &mut CheckingContext<'_>, idx: &IndexExpr, expecte
                         receiver,
                         target: Box::new(CallableApplicationTarget::from_dispatch(resolved)),
                     },
-                    ResolvedDispatchResult::Missing { visited_owners } => UnionCallArm::Missing { receiver, visited_owners },
+                    ResolvedDispatchResult::Missing { visited_owners } => {
+                        if let Some(target) = super::call::structural_map_index_get_target(ctx, receiver) {
+                            return UnionCallArm::Found {
+                                receiver,
+                                target: Box::new(target),
+                            };
+                        }
+                        UnionCallArm::Missing { receiver, visited_owners }
+                    }
                     ResolvedDispatchResult::Ambiguous(_) => UnionCallArm::Ambiguous { receiver },
                     ResolvedDispatchResult::TraitTerminal(terminal) => UnionCallArm::TraitTerminal { receiver, terminal },
                     ResolvedDispatchResult::Dynamic => UnionCallArm::Dynamic {
@@ -10381,7 +10798,7 @@ fn synthesize_index_expr(ctx: &mut CheckingContext<'_>, idx: &IndexExpr, expecte
             .collect::<Vec<_>>();
         return apply_union_resolved_call(ctx, &premise, &arms, &arguments, expected, idx.range, &selector).into();
     }
-    if let Some(target) = super::call::structural_list_index_get_target(ctx, recv_ty).or_else(|| super::call::structural_map_index_get_target(ctx, recv_ty)) {
+    if let Some(target) = super::call::structural_list_index_get_target(ctx, recv_ty) {
         return apply_resolved_callable(ctx, &target, &premise, &arguments, expected, idx.range).into();
     }
     match ctx.resolve_dispatch_target(recv_ty, &selector, recv_typed.dispatch_lookup.clone()) {
@@ -10389,7 +10806,11 @@ fn synthesize_index_expr(ctx: &mut CheckingContext<'_>, idx: &IndexExpr, expecte
             let target = CallableApplicationTarget::from_dispatch(resolved);
             return apply_resolved_callable(ctx, &target, &premise, &arguments, expected, idx.range).into();
         }
-        ResolvedDispatchResult::Missing { .. } => {}
+        ResolvedDispatchResult::Missing { .. } => {
+            if let Some(target) = super::call::structural_map_index_get_target(ctx, recv_ty) {
+                return apply_resolved_callable(ctx, &target, &premise, &arguments, expected, idx.range).into();
+            }
+        }
         ResolvedDispatchResult::Ambiguous(_) => {
             return analyze_unresolved_application(ctx, &premise, &arguments, UnresolvedApplicationReason::DispatchAmbiguous(idx.range)).into();
         }

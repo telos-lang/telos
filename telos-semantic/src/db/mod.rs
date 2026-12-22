@@ -130,6 +130,7 @@ pub struct SemanticDb {
     transaction: Option<SemanticDbUndoJournal>,
     query_recompute_started: BTreeMap<QueryKey, Instant>,
     incremental: Option<crate::incremental::IncrementalRevision>,
+    execution_mode: crate::attribute_analysis::AttributeExecutionMode,
 }
 
 #[derive(Debug)]
@@ -201,6 +202,7 @@ impl SemanticDb {
             transaction: None,
             query_recompute_started: BTreeMap::new(),
             incremental: None,
+            execution_mode: crate::attribute_analysis::AttributeExecutionMode::Debug,
         }
     }
 
@@ -227,7 +229,16 @@ impl SemanticDb {
             transaction: None,
             query_recompute_started: BTreeMap::new(),
             incremental: None,
+            execution_mode: crate::attribute_analysis::AttributeExecutionMode::Debug,
         }
+    }
+
+    pub fn execution_mode(&self) -> crate::attribute_analysis::AttributeExecutionMode {
+        self.execution_mode
+    }
+
+    pub fn set_execution_mode(&mut self, mode: crate::attribute_analysis::AttributeExecutionMode) {
+        self.execution_mode = mode;
     }
 
     /// Supplies the immutable native binding environment at session construction.

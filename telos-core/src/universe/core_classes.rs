@@ -254,6 +254,12 @@ impl Universe {
         let type_descriptor_view_class = make_core_class(heap, "TypeDescriptorView", object_class, metaclass_class);
         let dynamic_method_class = make_core_class(heap, "DynamicMethod", object_class, metaclass_class);
         let dynamic_route_class = make_core_class(heap, "DynamicRoute", object_class, metaclass_class);
+        let debug_formatter_class = make_core_class(heap, "DebugFormatter", object_class, metaclass_class);
+        let debug_struct_class = make_core_class(heap, "DebugStruct", object_class, metaclass_class);
+        let debug_tuple_class = make_core_class(heap, "DebugTuple", object_class, metaclass_class);
+        let debug_list_class = make_core_class(heap, "DebugList", object_class, metaclass_class);
+        let debug_map_class = make_core_class(heap, "DebugMap", object_class, metaclass_class);
+        let debug_set_class = make_core_class(heap, "DebugSet", object_class, metaclass_class);
 
         let res = CoreClasses {
             any_class,
@@ -339,6 +345,12 @@ impl Universe {
             type_descriptor_view_class,
             dynamic_method_class,
             dynamic_route_class,
+            debug_formatter_class,
+            debug_struct_class,
+            debug_tuple_class,
+            debug_list_class,
+            debug_map_class,
+            debug_set_class,
         };
 
         // Apply canonical instance-side relations after allocation. The
@@ -430,6 +442,12 @@ impl Universe {
             res.type_descriptor_view_class,
             res.dynamic_method_class,
             res.dynamic_route_class,
+            res.debug_formatter_class,
+            res.debug_struct_class,
+            res.debug_tuple_class,
+            res.debug_list_class,
+            res.debug_map_class,
+            res.debug_set_class,
         ];
         for cid in native_repr_classes {
             heap.class_mut(cid).native_repr = true;
@@ -680,6 +698,12 @@ pub struct CoreClasses {
     pub module_dependency_class: ClassId,
     /// `ExportTable`.
     pub export_table_class: ClassId,
+    pub debug_formatter_class: ClassId,
+    pub debug_struct_class: ClassId,
+    pub debug_tuple_class: ClassId,
+    pub debug_list_class: ClassId,
+    pub debug_map_class: ClassId,
+    pub debug_set_class: ClassId,
     /// `Export`.
     pub export_class: ClassId,
     /// `ExportKind`.
@@ -795,6 +819,12 @@ impl CoreClasses {
             UniverseKey::ResolvedProjectDependency => self.resolved_project_dependency_class,
             UniverseKey::ModuleDependency => self.module_dependency_class,
             UniverseKey::ExportTable => self.export_table_class,
+            UniverseKey::DebugFormatter => self.debug_formatter_class,
+            UniverseKey::DebugStruct => self.debug_struct_class,
+            UniverseKey::DebugTuple => self.debug_tuple_class,
+            UniverseKey::DebugList => self.debug_list_class,
+            UniverseKey::DebugMap => self.debug_map_class,
+            UniverseKey::DebugSet => self.debug_set_class,
             UniverseKey::Export => self.export_class,
             UniverseKey::ExportKind => self.export_kind_class,
             UniverseKey::ChildModuleTable => self.child_module_table_class,
@@ -933,6 +963,12 @@ impl CoreClasses {
             type_descriptor_view_class,
             dynamic_method_class,
             dynamic_route_class,
+            debug_formatter_class,
+            debug_struct_class,
+            debug_tuple_class,
+            debug_list_class,
+            debug_map_class,
+            debug_set_class,
         } = self;
 
         for handle in [
@@ -1019,6 +1055,12 @@ impl CoreClasses {
             type_descriptor_view_class,
             dynamic_method_class,
             dynamic_route_class,
+            debug_formatter_class,
+            debug_struct_class,
+            debug_tuple_class,
+            debug_list_class,
+            debug_map_class,
+            debug_set_class,
         ] {
             push(*handle);
         }

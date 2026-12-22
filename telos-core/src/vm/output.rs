@@ -1,6 +1,6 @@
 //! Output sinks owned by each [`super::VM`].
 
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::sync::{Arc, Mutex};
 
 /// Destination for bytes emitted by Telos-visible runtime output.
@@ -11,6 +11,51 @@ pub trait RuntimeOutput: Send {
     /// Flushes buffered output when the sink has buffering semantics.
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
+    }
+
+    /// Returns whether this sink is attached to an interactive terminal.
+    fn is_tty(&self) -> bool {
+        false
+    }
+
+    /// Returns the terminal width in columns when known.
+    fn terminal_width(&self) -> Option<usize> {
+        None
+    }
+}
+
+/// Paired standard output and standard error sinks owned by a [`super::VM`].
+pub struct RuntimeIo {
+    pub stdout: Box<dyn RuntimeOutput>,
+    pub stderr: Box<dyn RuntimeOutput>,
+}
+
+impl RuntimeIo {
+    /// Pairs the default process `stdout` and `stderr` sinks.
+    pub fn stdio() -> Self {
+        Self {
+            stdout: Box::new(StdoutOutput),
+            stderr: Box::new(StderrOutput),
+        }
+    }
+
+    /// Pairs explicit `stdout` and `stderr` sinks.
+    pub fn new(stdout: Box<dyn RuntimeOutput>, stderr: Box<dyn RuntimeOutput>) -> Self {
+        Self { stdout, stderr }
+    }
+
+    /// Pairs an explicit `stdout` sink with the default `stderr` sink.
+    pub fn with_stdout(stdout: Box<dyn RuntimeOutput>) -> Self {
+        Self {
+            stdout,
+            stderr: Box::new(StderrOutput),
+        }
+    }
+}
+
+impl Default for RuntimeIo {
+    fn default() -> Self {
+        Self::stdio()
     }
 }
 
@@ -35,18 +80,106 @@ impl RuntimeOutput for StdoutOutput {
     fn flush(&mut self) -> io::Result<()> {
         io::stdout().lock().flush()
     }
+
+    fn is_tty(&self) -> bool {
+        io::stdout().is_terminal()
+    }
+
+    fn terminal_width(&self) -> Option<usize> {
+        terminal_width_for_fd(1, self.is_tty())
+    }
+}
+
+/// Shipping sink for standard error.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct StderrOutput;
+
+impl RuntimeOutput for StderrOutput {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<()> {
+        io::stderr().lock().write_all(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        io::stderr().lock().flush()
+    }
+
+    fn is_tty(&self) -> bool {
+        io::stderr().is_terminal()
+    }
+
+    fn terminal_width(&self) -> Option<usize> {
+        terminal_width_for_fd(2, self.is_tty())
+    }
+}
+
+#[cfg(unix)]
+fn terminal_width_for_fd(fd: i32, is_tty: bool) -> Option<usize> {
+    if !is_tty {
+        return None;
+    }
+    #[repr(C)]
+    struct Winsize {
+        ws_row: u16,
+        ws_col: u16,
+        ws_xpixel: u16,
+        ws_ypixel: u16,
+    }
+    // POSIX ioctl TIOCGWINSZ (macOS/BSD vs Linux).
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd"))]
+    const TIOCGWINSZ: u64 = 0x4008_7468;
+    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd")))]
+    const TIOCGWINSZ: u64 = 0x5413;
+
+    unsafe extern "C" {
+        fn ioctl(fd: i32, request: u64, ...) -> i32;
+    }
+
+    let mut ws = Winsize {
+        ws_row: 0,
+        ws_col: 0,
+        ws_xpixel: 0,
+        ws_ypixel: 0,
+    };
+    let rc = unsafe { ioctl(fd, TIOCGWINSZ, &mut ws) };
+    if rc == 0 && ws.ws_col > 0 {
+        return Some(ws.ws_col as usize);
+    }
+    std::env::var("COLUMNS")
+        .ok()
+        .and_then(|s| s.parse::<usize>().ok())
+        .filter(|&w| w > 0)
+}
+
+#[cfg(not(unix))]
+fn terminal_width_for_fd(_fd: i32, is_tty: bool) -> Option<usize> {
+    if !is_tty {
+        return None;
+    }
+    std::env::var("COLUMNS")
+        .ok()
+        .and_then(|s| s.parse::<usize>().ok())
+        .filter(|&w| w > 0)
 }
 
 /// In-memory sink for embedders and fixture-local golden assertions.
 pub struct BufferedOutput {
     bytes: Arc<Mutex<Vec<u8>>>,
+    is_tty: bool,
+    terminal_width: Option<usize>,
 }
 
 impl BufferedOutput {
-    /// Creates an empty output buffer.
+    /// Creates an empty output buffer with non-TTY defaults.
     pub fn new() -> Self {
+        Self::with_terminal(false, None)
+    }
+
+    /// Creates an empty output buffer with deterministic terminal metadata.
+    pub fn with_terminal(is_tty: bool, terminal_width: Option<usize>) -> Self {
         Self {
             bytes: Arc::new(Mutex::new(Vec::new())),
+            is_tty,
+            terminal_width,
         }
     }
 
@@ -74,6 +207,14 @@ impl RuntimeOutput for BufferedOutput {
         let mut output = self.bytes.lock().map_err(|_| io::Error::other("runtime output sink poisoned"))?;
         output.extend_from_slice(bytes);
         Ok(())
+    }
+
+    fn is_tty(&self) -> bool {
+        self.is_tty
+    }
+
+    fn terminal_width(&self) -> Option<usize> {
+        self.terminal_width
     }
 }
 

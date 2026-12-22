@@ -17,7 +17,7 @@ impl Deref for Symbol {
 }
 
 impl Symbol {
-    /// Renders this symbol the way `System.print` and the `toString` message
+    /// Renders this symbol the way the `toString` message
     /// present it: the interned text prefixed with `#` (U-CORE-4, BD-CORE4-2
     /// Option A). Kept in agreement with [`symbol_tostring`](crate::primitive::symbol::symbol_tostring)
     /// so the message and print paths never disagree (R-INV-4.1). For a

@@ -1010,6 +1010,10 @@ impl Backend {
                             contents.push_str("\n\n---\n\n");
                             contents.push_str(&hover::render_native_callable_details(native.documentation));
                         }
+                        if let Some(dep) = compiler.deprecations.callable(&callable) {
+                            let banner = dep.hover_banner(&selector);
+                            contents = format!("{banner}\n\n---\n\n{contents}");
+                        }
                         return Some(Hover {
                             contents: markdown_contents(contents),
                             range: Some(span),

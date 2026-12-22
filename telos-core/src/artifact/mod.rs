@@ -2,6 +2,7 @@
 
 mod canonicalize;
 pub mod capture;
+pub mod console_intrinsic;
 mod instruction;
 pub(crate) mod materialize;
 pub mod project;

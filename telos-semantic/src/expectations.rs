@@ -1739,26 +1739,36 @@ fn evaluate_diagnostic_expectation(
     }
 }
 
-/// Parses an optional `tolerance` numeric option from `@expect(...)`.
-pub fn parse_expect_tolerance(options: &[ExpectationOption]) -> Result<Option<f64>, String> {
-    let mut tol = None;
+/// A finite nonnegative tolerance for a floating-point value expectation.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ExpectTolerance {
+    Absolute(f64),
+    Relative(f64),
+}
+
+/// Parses an optional absolute `tolerance` or relative `relTolerance` option.
+/// Relative tolerance is measured against the magnitude of the expected value.
+/// A zero expectation under relative tolerance retains its exact sign bit.
+pub fn parse_expect_tolerance(options: &[ExpectationOption]) -> Result<Option<ExpectTolerance>, String> {
+    let mut tolerance = None;
     for opt in options {
-        if opt.name.as_ref() == "tolerance" {
-            let parsed: f64 = opt
-                .value
-                .trim()
-                .parse()
+        if matches!(opt.name.as_ref(), "tolerance" | "relTolerance") {
+            let parsed: f64 = opt.value.trim().parse()
                 .map_err(|_| format!("invalid tolerance `{}`", opt.value))?;
             if !parsed.is_finite() || parsed < 0.0 {
                 return Err(format!("tolerance must be finite and non-negative, got `{parsed}`"));
             }
-            if tol.is_some() {
-                return Err("duplicate `tolerance` option".to_string());
+            if tolerance.is_some() {
+                return Err("duplicate or conflicting tolerance option".to_string());
             }
-            tol = Some(parsed);
+            tolerance = Some(if opt.name.as_ref() == "tolerance" {
+                ExpectTolerance::Absolute(parsed)
+            } else {
+                ExpectTolerance::Relative(parsed)
+            });
         }
     }
-    Ok(tol)
+    Ok(tolerance)
 }
 
 /// Compares actual stdout bytes against an expected string according to spec 07:
@@ -1794,6 +1804,21 @@ pub fn matches_expected_stdout(actual: &[u8], expected: &str, exact: bool) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_absolute_and_relative_tolerances_without_conflicts() {
+        fn option(name: &str, value: &str) -> ExpectationOption {
+            ExpectationOption {
+                name: name.into(), value: value.into(),
+                name_range: SourceRange::default(), value_range: SourceRange::default(), range: SourceRange::default(),
+            }
+        }
+        assert_eq!(parse_expect_tolerance(&[option("tolerance", "1e-9")]).unwrap(), Some(ExpectTolerance::Absolute(1e-9)));
+        assert_eq!(parse_expect_tolerance(&[option("relTolerance", "3e-12")]).unwrap(), Some(ExpectTolerance::Relative(3e-12)));
+        assert!(parse_expect_tolerance(&[option("relTolerance", "-1")]).is_err());
+        assert!(parse_expect_tolerance(&[option("tolerance", "NaN")]).is_err());
+        assert!(parse_expect_tolerance(&[option("tolerance", "1"), option("relTolerance", "1")]).is_err());
+    }
 
     #[test]
     fn parses_restricted_value_patterns() {

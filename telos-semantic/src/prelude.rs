@@ -88,6 +88,17 @@ impl PreludeTypeMap {
             DeclarationId::new(duplicate_key_error_module, "RangeOverlapError".into()),
         );
 
+        let format_module = ModuleId::universe(ModulePath::from_components(vec![
+            ModuleComponent::from_identifier("text").expect("canonical Universe component"),
+            ModuleComponent::from_identifier("format").expect("canonical Universe component"),
+        ]));
+        if catalog.contains_declaration(&format_module, "Display") {
+            entries.insert("Display".into(), DeclarationId::new(format_module.clone(), "Display".into()));
+        }
+        if catalog.contains_declaration(&format_module, "Debug") {
+            entries.insert("Debug".into(), DeclarationId::new(format_module, "Debug".into()));
+        }
+
         let interval_module = ModuleId::universe(ModulePath::from_components(vec![
             ModuleComponent::from_identifier("collection").expect("canonical Universe component"),
             ModuleComponent::from_identifier("interval").expect("canonical Universe component"),
@@ -261,6 +272,14 @@ impl PreludeTypeMap {
                 "Protocol",
                 DeclarationId::new(crate::core_surface::universe_module(&["callable", "dispatch"]), "Protocol".into()),
             ),
+            (
+                "Display",
+                DeclarationId::new(crate::core_surface::universe_module(&["text", "format"]), "Display".into()),
+            ),
+            (
+                "Debug",
+                DeclarationId::new(crate::core_surface::universe_module(&["text", "format"]), "Debug".into()),
+            ),
         ];
 
         for (name, decl) in &exceptional_entries {
@@ -368,5 +387,76 @@ impl PreludeTypeMap {
 
     pub fn iter(&self) -> impl Iterator<Item = (&str, &DeclarationId)> {
         self.entries.iter().map(|(name, declaration)| (name.as_ref(), declaration))
+    }
+}
+
+static CANONICAL_UNIVERSE_PRELUDE_FAMILIES: OnceLock<Arc<PreludeFamilyMap>> = OnceLock::new();
+
+/// Canonical source-visible module function families supplied implicitly by the
+/// Telos prelude (`print`, `eprint`, `dbg`, `pprint`, `epprint`).
+///
+/// Contains only stable `ModuleId` ownership mappings — no store-local `TypeId`
+/// or workspace mutation state — so process-wide sharing is safe and prevents
+/// resolver/editor drift.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct PreludeFamilyMap {
+    /// Maps prelude family base name -> canonical owning Universe `ModuleId`.
+    entries: BTreeMap<Box<str>, ModuleId>,
+}
+
+impl PreludeFamilyMap {
+    pub const CANONICAL_CONSOLE_FAMILIES: [&'static str; 5] = [
+        "print",
+        "eprint",
+        "dbg",
+        "pprint",
+        "epprint",
+    ];
+
+    pub fn canonical_universe() -> Self {
+        let console_module = crate::core_surface::universe_module(&["io", "console"]);
+        let entries = Self::CANONICAL_CONSOLE_FAMILIES
+            .into_iter()
+            .map(|name| (Box::<str>::from(name), console_module.clone()))
+            .collect();
+        Self { entries }
+    }
+
+    /// Initializes and validates the process-stable prelude family map against
+    /// an authoritative `SemanticSnapshot`.
+    pub fn initialize_from_snapshot(snapshot: &crate::snapshot::SemanticSnapshot) {
+        let expected = Arc::new(Self::canonical_universe());
+        for (name, module) in &expected.entries {
+            let table = snapshot.module_function_tables.get(module).unwrap_or_else(|| {
+                panic!("PreludeFamilyMap: missing ModuleFunctionTable for canonical module `{module}`")
+            });
+            assert!(
+                table.family_by_base(name).is_some_and(|family| !family.callables().is_empty()),
+                "PreludeFamilyMap: mandatory prelude family `{name}` missing from `{module}`"
+            );
+        }
+        let existing = CANONICAL_UNIVERSE_PRELUDE_FAMILIES.get_or_init(|| expected.clone());
+        assert_eq!(
+            existing.entries, expected.entries,
+            "PreludeFamilyMap: incompatible initialization across snapshots"
+        );
+    }
+
+    pub fn shared_canonical_universe() -> Arc<Self> {
+        CANONICAL_UNIVERSE_PRELUDE_FAMILIES
+            .get_or_init(|| Arc::new(Self::canonical_universe()))
+            .clone()
+    }
+
+    pub fn get(&self, name: &str) -> Option<&ModuleId> {
+        self.entries.get(name)
+    }
+
+    pub fn contains_name(&self, name: &str) -> bool {
+        self.entries.contains_key(name)
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &ModuleId)> {
+        self.entries.iter().map(|(name, module)| (name.as_ref(), module))
     }
 }

@@ -176,6 +176,10 @@ impl VM {
                 "bind_behavioral_associated_target called on data component `{}#{}`",
                 component.owner.name, component.index
             ))),
+            ExecutableInvocationTarget::Intrinsic { callable, .. } => Err(RuntimeError::Message(format!(
+                "bind_behavioral_associated_target called on console intrinsic `{}`",
+                callable.selector
+            ))),
         }
     }
 }

@@ -7,26 +7,6 @@ use crate::value::Value;
 use crate::vm::VM;
 use num_traits::{Signed, ToPrimitive};
 
-/// Signature: `System.class::print(_)` — prints its arguments, then a newline,
-/// and returns the canonical `Unit` value.
-#[telos_native_macros::primitive(
-    System,
-    "print(_)",
-    params = [Any],
-    returns = "()",
-    types = "(Any) -> ()",
-    side = class
-)]
-pub fn system_class_print(vm: &mut VM, _receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
-    for arg in args {
-        let text = arg.to_display_string(vm)?;
-        vm.write_output(text.as_bytes())?;
-    }
-    vm.write_output(b"\n")?;
-    vm.flush_output()?;
-    Ok(vm.unit_value())
-}
-
 /// Signature: `System.class::call()` — always an error; `System` is not instantiable.
 #[telos_native_macros::primitive(
     System,
@@ -248,75 +228,4 @@ pub fn system_wake(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<V
 pub fn system_gc(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     vm.force_gc();
     Ok(vm.unit_value())
-}
-
-/// Signature: `System.rawWrite(_)` — raw stdout write of an already-formed `String`.
-#[telos_native_macros::primitive(
-    System,
-    "rawWrite(_)",
-    params = [String],
-    returns = "()",
-    types = "(String) -> ()",
-    side = class,
-    visibility = internal
-)]
-pub fn system_raw_write(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    let s = if let Some(id) = args[0].as_obj() {
-        if vm.heap.as_string(id).is_some() {
-            vm.heap.string(id).as_str().to_string()
-        } else {
-            return Err(RuntimeError::Type {
-                expected: "String",
-                found: args[0].type_name(),
-            }
-            .into());
-        }
-    } else {
-        return Err(RuntimeError::Type {
-            expected: "String",
-            found: args[0].type_name(),
-        }
-        .into());
-    };
-    vm.write_output(s.as_bytes())?;
-    Ok(vm.unit_value())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::error::{PhError, VmDriveError};
-    use crate::vm::{BufferedOutput, RuntimeOutput, VM};
-    use std::io;
-
-    struct FailingOutput;
-
-    impl RuntimeOutput for FailingOutput {
-        fn write(&mut self, _bytes: &[u8]) -> io::Result<()> {
-            Err(io::Error::other("synthetic output failure"))
-        }
-    }
-
-    #[test]
-    fn raw_write_and_print_share_vm_output_sink() {
-        let sink = BufferedOutput::new();
-        let handle = sink.handle();
-        let mut vm = VM::new_native_with_output(Box::new(sink));
-        let receiver = Value::obj(vm.universe.classes.system_class);
-        let raw = vm.alloc_string_value("raw".to_owned());
-
-        system_raw_write(&mut vm, &receiver, &[raw]).expect("raw write succeeds");
-        system_class_print(&mut vm, &receiver, &[Value::int(1)]).expect("print succeeds");
-
-        assert_eq!(handle.bytes(), b"raw1\n");
-    }
-
-    #[test]
-    fn output_sink_failure_returns_io_error() {
-        let mut vm = VM::new_native_with_output(Box::new(FailingOutput));
-        let receiver = Value::obj(vm.universe.classes.system_class);
-
-        let error = system_class_print(&mut vm, &receiver, &[Value::int(1)]).expect_err("output failure must be returned");
-        assert!(matches!(error, VmDriveError::Guest(PhError::Io(_))));
-    }
 }

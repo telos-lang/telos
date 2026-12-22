@@ -11,6 +11,37 @@ pub enum DiagnosticSeverity {
     Hint,
 }
 
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum LintCode {
+    /// Use of a declaration, callable, variant, or field marked `@deprecated`.
+    Deprecated,
+    /// `dbg(...)` call retained in `CompileMode::Release` or `CompileMode::Unchecked`.
+    DbgInRelease,
+}
+
+impl LintCode {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Deprecated => "lint.deprecated",
+            Self::DbgInRelease => "lint.dbg_in_release",
+        }
+    }
+
+    pub fn from_stable_code(code: &str) -> Option<Self> {
+        match code {
+            "lint.deprecated" => Some(Self::Deprecated),
+            "lint.dbg_in_release" => Some(Self::DbgInRelease),
+            _ => None,
+        }
+    }
+}
+
+impl std::fmt::Display for LintCode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum DiagnosticCode {
     BindingInitializerMismatch,
@@ -268,6 +299,16 @@ pub enum DiagnosticCode {
     SelfTypeOutsideClass,
     /// `super` is not available in this context (e.g. inside a module function).
     SuperOutsideMethod,
+    /// Invalid arguments passed to an attribute such as `@deprecated`.
+    AttributeInvalidArgs,
+    /// Duplicate attribute application where only one is permitted (e.g. `@deprecated`).
+    AttributeDuplicate,
+    /// `intrinsic fn` declared outside a canonical Universe module.
+    IntrinsicOutsideUniverse,
+    /// Invalid compile-time literal value passed to a printing intrinsic option.
+    InvalidIntrinsicOptionValue,
+    /// Lint warning emitted through the canonical diagnostic pipeline.
+    Lint(LintCode),
 }
 
 impl DiagnosticCode {
@@ -473,6 +514,11 @@ impl DiagnosticCode {
             Self::SelfOutsideMethod => "context.self_outside_method",
             Self::SelfTypeOutsideClass => "context.self_type_outside_class",
             Self::SuperOutsideMethod => "context.super_outside_method",
+            Self::AttributeInvalidArgs => "attr.invalid_args",
+            Self::AttributeDuplicate => "attr.duplicate",
+            Self::IntrinsicOutsideUniverse => "intrinsic.outside_universe",
+            Self::InvalidIntrinsicOptionValue => "intrinsic.invalid_option_value",
+            Self::Lint(lint) => lint.as_str(),
         }
     }
 
@@ -679,6 +725,12 @@ impl DiagnosticCode {
             "context.self_outside_method" => Self::SelfOutsideMethod,
             "context.self_type_outside_class" => Self::SelfTypeOutsideClass,
             "context.super_outside_method" => Self::SuperOutsideMethod,
+            "attr.invalid_args" => Self::AttributeInvalidArgs,
+            "attr.duplicate" => Self::AttributeDuplicate,
+            "intrinsic.outside_universe" => Self::IntrinsicOutsideUniverse,
+            "intrinsic.invalid_option_value" => Self::InvalidIntrinsicOptionValue,
+            "lint.deprecated" => Self::Lint(LintCode::Deprecated),
+            "lint.dbg_in_release" => Self::Lint(LintCode::DbgInRelease),
             _ => return None,
         })
     }

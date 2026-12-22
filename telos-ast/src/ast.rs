@@ -3824,6 +3824,8 @@ pub struct GetPropertyExpr {
     /// interpolation hole. This distinguishes sibling synthetic sends while
     /// keeping their diagnostic/source range equal to the whole string.
     pub interpolation_site: Option<InterpolationSiteId>,
+    /// Raw format specifier suffix (`spec` in `\(expr:spec)`) for interpolation holes.
+    pub format_spec: Option<Box<str>>,
     pub range: SourceRange,
 }
 

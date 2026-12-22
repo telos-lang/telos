@@ -83,6 +83,9 @@ pub fn execute(args: impl IntoIterator<Item = OsString>) -> u8 {
     match dispatch(command) {
         Ok(()) => 0,
         Err(error) => {
+            if error.is_broken_pipe() {
+                return 0;
+            }
             let context = ToolchainDiagnosticContext::default();
             eprint!("{}", error.render(&context, &config, detail, format));
             error.class() as u8

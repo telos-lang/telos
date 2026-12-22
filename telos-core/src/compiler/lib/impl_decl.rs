@@ -247,6 +247,39 @@ impl<'vm> Compiler<'vm> {
                 });
             }
             self.register_detached_method_metadata(&spec.callable, compiled.method_obj)?;
+            if let crate::modules::semantic_lowering::DetachedMethodSource::ConformanceWitness { impl_id, .. } = &spec.source
+                && let Some(impl_def) = self.inherent_impl_defs.get(impl_id)
+                && let telos_ast::ast::ImplKind::Conformance { trait_refs, .. } = &impl_def.kind
+                && let telos_ast::ast::TypeAnnotationExpr::Reference(target_ref) = &impl_def.target.expr
+            {
+                let target_name = target_ref.leaf_name().to_string();
+                let target_sym = self.vm.interner.intern(&target_name);
+                let target_mod = self
+                    .vm
+                    .heap
+                    .module(self.module)
+                    .slot_of(target_sym)
+                    .and_then(|slot| self.vm.heap.module(self.module).globals[slot].as_obj())
+                    .and_then(|obj| self.vm.heap.as_class(obj))
+                    .and_then(|cls| cls.defining_module.clone())
+                    .unwrap_or_else(|| self.vm.heap.module(self.module).id.clone());
+                let key = (Some(target_mod), target_name);
+                let has_trait = |name: &str| {
+                    trait_refs.iter().any(|tr| {
+                        matches!(&tr.expr, telos_ast::ast::TypeAnnotationExpr::Reference(r) if r.leaf_name() == name)
+                    })
+                };
+                if has_trait("Display")
+                    && matches!(&spec.callable.selector.base, telos_common::selector::SelectorBase::Named(name) if name == "format")
+                {
+                    self.vm.display_witness_callables.insert(key.clone(), spec.callable.clone());
+                }
+                if has_trait("Debug")
+                    && matches!(&spec.callable.selector.base, telos_common::selector::SelectorBase::Named(name) if name == "debugFormat")
+                {
+                    self.vm.debug_witness_callables.insert(key, spec.callable.clone());
+                }
+            }
         }
         Ok(())
     }

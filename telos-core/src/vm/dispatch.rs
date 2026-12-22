@@ -113,7 +113,7 @@ impl VM {
         Ok(Some(ScalarRestArgumentTypes(types.into_boxed_slice())))
     }
 
-    fn pack_builder_error(&self, kind: crate::heap::PackBuilderKind, error: crate::heap::PackBuilderError) -> RuntimeError {
+    pub(crate) fn pack_builder_error(&self, kind: crate::heap::PackBuilderKind, error: crate::heap::PackBuilderError) -> RuntimeError {
         match error {
             crate::heap::PackBuilderError::DuplicateLabel(label) => {
                 let label = self.resolve_symbol(label).to_owned();
@@ -323,15 +323,8 @@ impl VM {
 
     fn try_append_tuple_positionals(&mut self, source: Value, target: Value) -> Result<bool, RuntimeError> {
         let Some(values) = self.positional_lane(source) else {
-            // Context-free interpreter compilation has no semantic lowering
-            // product. Preserve its dynamic compatibility path, but surface
-            // the established boundary when the source cannot even expose
-            // the iteration entry point; canonical compiled programs fail
-            // closed before reaching this probe.
-            let iterator = self.interner.intern("iter");
-            if self.dispatch_world.lookup_method(&self.heap, source.class(self), iterator).is_none() {
-                return Err(RuntimeError::NonIterableStarOperand { found: source.type_name() });
-            }
+            // The caller owns iteration dispatch. A class method lookup here
+            // cannot see a blanket Iterate implementation.
             return Ok(false);
         };
         self.append_positional_values(target, values)?;
@@ -4489,7 +4482,12 @@ impl VM {
                         needs_intrinsic_context,
                         intrinsic_context,
                     })));
-                    let token = self.current_frame_token().expect("closure created inside a frame");
+                    let token = self
+                        .frames
+                        .last()
+                        .and_then(|frame| frame.home_frame_token)
+                        .or_else(|| self.current_frame_token())
+                        .expect("closure created inside a frame");
                     let type_env = self
                         .frames
                         .last()
@@ -6543,6 +6541,16 @@ impl VM {
                             self.stack.push(value);
                         }
                         crate::modules::semantic_lowering::ExecutableFamilyTarget::Behavioral { target } => {
+                            if let crate::modules::semantic_lowering::ExecutableInvocationTarget::Intrinsic { intrinsic, .. } = target {
+                                let spec = crate::vm::console_intrinsic::spec_for_dynamic_intrinsic(*intrinsic, argc);
+                                let args: Vec<Value> = self.stack.drain(callee_idx + 1..).collect();
+                                self.stack.pop();
+                                for a in args {
+                                    self.stack.push(a);
+                                }
+                                crate::vm::console_intrinsic::execute_console_intrinsic(self, &spec, argc)?;
+                                continue;
+                            }
                             let dispatch_world = self.capture_dispatch_world_for_send_site(source_range);
                             let resolved = self.bind_behavioral_associated_target_in_world(target, &dispatch_world)?;
                             self.stack[callee_idx] = resolved.receiver;
@@ -7013,6 +7021,14 @@ impl VM {
                 Bytecode::NewTuplePack => {
                     let id = self.heap.alloc(Object::PackBuilder(Box::new(crate::heap::ArgumentPackBuilderObject::new_tuple())));
                     self.stack.push(Value::obj(id));
+                }
+                Bytecode::InvokeIntrinsic { spec, arity } => {
+                    let intrinsic_spec = callable.chunk.executable_semantics.console_intrinsic(spec).clone();
+                    crate::vm::console_intrinsic::execute_console_intrinsic(self, &intrinsic_spec, usize::from(arity))?;
+                }
+                Bytecode::InvokeIntrinsicPack { spec } => {
+                    let intrinsic_spec = callable.chunk.executable_semantics.console_intrinsic(spec).clone();
+                    crate::vm::console_intrinsic::execute_console_intrinsic_pack(self, &intrinsic_spec)?;
                 }
                 Bytecode::PackPushPositional => {
                     let builder = self.pop()?;
@@ -9059,9 +9075,11 @@ mod tests {
 
     #[test]
     fn failing_completion_observer_becomes_unhandled_scheduler_work() {
-        let output = BufferedOutput::new();
-        let handle = output.handle();
-        let mut vm = VM::new_with_output(Box::new(output));
+        let stdout = BufferedOutput::new();
+        let stdout_handle = stdout.handle();
+        let stderr = BufferedOutput::new();
+        let stderr_handle = stderr.handle();
+        let mut vm = VM::new_with_io(Box::new(stdout), Box::new(stderr));
         let module = vm.create_module("main", "completion_observer_failure");
         let action = vm.compile_closure_as(module, "42\n", UnitKind::File).expect("action closure should compile");
         let observer = vm
@@ -9077,8 +9095,12 @@ mod tests {
         vm.push_frame(frame).expect("root frame should push");
         vm.run().expect("observer failure must stay isolated");
 
+        assert!(
+            stdout_handle.bytes().is_empty(),
+            "unhandled scheduler failure must not write to stdout"
+        );
         assert_eq!(
-            String::from_utf8(handle.bytes()).expect("runtime output should be UTF-8"),
+            String::from_utf8(stderr_handle.bytes()).expect("runtime stderr should be UTF-8"),
             "Unhandled scheduled Fiber failure:\nobserver boom\n"
         );
     }

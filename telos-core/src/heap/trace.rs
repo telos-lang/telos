@@ -541,6 +541,16 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                 push(*child);
             }
         }
+        Object::DebugFormatter(fmt) => {
+            if let Ok(state) = fmt.state.try_borrow() {
+                for &ancestor in &state.ancestors {
+                    push(ancestor);
+                }
+            }
+        }
+        Object::DebugBuilder(builder) => {
+            push(builder.formatter);
+        }
         Object::ModuleIdentity(_) => {}
         Object::PackageIdentity(_) => {}
         Object::ProjectIdentity(_) => {}

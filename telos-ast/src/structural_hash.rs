@@ -1965,7 +1965,7 @@ impl StructuralHash for PropertyKey {
     }
 }
 
-structure!(GetPropertyExpr { object, property, interpolation_site ; property_range, range });
+structure!(GetPropertyExpr { object, property, interpolation_site, format_spec ; property_range, range });
 impl StructuralHash for InterpolationSiteId {
     fn hash_structure(&self, state: &mut impl Hasher) {
         "InterpolationSiteId".hash_structure(state);

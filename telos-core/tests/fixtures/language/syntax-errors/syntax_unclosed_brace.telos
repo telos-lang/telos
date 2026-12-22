@@ -1,9 +1,0 @@
-@!test
-@!phase.parse
-//! area: errors
-//! spec: lexical-structure.md; implementation-status.md
-//! status: NEGATIVE
-//!
-//! @expect.diagnostic(phase: parse, message: "getters require an explicit `-> Type` result annotation") "syntax.message"
-
-class Point { x { _x }

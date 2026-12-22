@@ -9,6 +9,7 @@ pub mod buffer;
 pub mod bytes;
 pub mod char;
 pub mod class;
+pub mod debug_format;
 pub mod dense_storage;
 pub mod error;
 pub mod family;

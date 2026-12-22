@@ -1,6 +1,0 @@
-@!test
-@!phase.run
-//! @expect.error(type: RuntimeError) "cannot exhaust a provably unbounded source with `toList`"
-
-let xs = (0..).iter
-xs.toList

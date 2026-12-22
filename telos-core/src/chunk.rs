@@ -615,11 +615,28 @@ pub struct ExecutableSemanticPool {
     pub exact_value_types: Vec<RuntimeTypeRecipe>,
     /// Cold executable proof rows addressed by `TryRuntimeIntrinsic` / `RuntimeIntrinsic`.
     pub runtime_intrinsic_proofs: Vec<ExecutableRuntimeIntrinsicProof>,
+    /// Compiler-owned console intrinsic specifications addressed by `InvokeIntrinsic` / `InvokeIntrinsicPack`.
+    pub console_intrinsics: Vec<crate::vm::console_intrinsic::ExecutableIntrinsicSpec>,
 }
 
 impl ExecutableSemanticPool {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn add_console_intrinsic(
+        &mut self,
+        spec: crate::vm::console_intrinsic::ExecutableIntrinsicSpec,
+        span: SourceRange,
+    ) -> Result<u16, CompilerError> {
+        let index = u16::try_from(self.console_intrinsics.len())
+            .map_err(|_| CompilerError::ExecutableSemanticPoolOverflow { kind: "ConsoleIntrinsic", span })?;
+        self.console_intrinsics.push(spec);
+        Ok(index)
+    }
+
+    pub fn console_intrinsic(&self, index: u16) -> &crate::vm::console_intrinsic::ExecutableIntrinsicSpec {
+        &self.console_intrinsics[index as usize]
     }
 
     pub fn add_enum_spec(&mut self, spec: Arc<EnumLoweringSpec>, span: SourceRange) -> Result<u16, CompilerError> {

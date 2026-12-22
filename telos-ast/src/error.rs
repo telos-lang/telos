@@ -222,6 +222,10 @@ pub enum SyntaxErrorKind {
     #[error("String interpolation requires an expression")]
     EmptyInterpolation,
 
+    /// String interpolation contains an invalid format specifier.
+    #[error("invalid format specifier '{spec}' in string interpolation")]
+    InvalidFormatSpec { spec: String },
+
     /// A unescaped physical newline occurred inside a double-quoted string.
     #[error("Raw newline is not allowed in a string literal")]
     RawNewlineInString,
@@ -365,6 +369,7 @@ impl SyntaxErrorKind {
             Self::InvalidStringEscape => "string.invalid_escape",
             Self::UnterminatedInterpolation => "string.interpolation.unterminated",
             Self::EmptyInterpolation => "string.interpolation.empty",
+            Self::InvalidFormatSpec { .. } => "syntax.invalid_format_spec",
             Self::RawNewlineInString => "string.raw_newline",
             Self::UnterminatedMultilineString => "string.multiline.unterminated",
             Self::InvalidMultilineStringOpening => "string.multiline.opening_newline",

@@ -966,6 +966,27 @@ impl Heap {
         }
     }
 
+    pub fn debug_formatter(&self, id: ObjRef) -> &crate::heap::debug_format::DebugFormatterObject {
+        match self.get(id) {
+            Object::DebugFormatter(fmt) => fmt,
+            _ => panic!("ObjRef {id:?} is not a DebugFormatterObject"),
+        }
+    }
+
+    pub fn debug_builder(&self, id: ObjRef) -> &crate::heap::debug_format::DebugBuilderObject {
+        match self.get(id) {
+            Object::DebugBuilder(b) => b,
+            _ => panic!("ObjRef {id:?} is not a DebugBuilderObject"),
+        }
+    }
+
+    pub fn debug_builder_mut(&mut self, id: ObjRef) -> &mut crate::heap::debug_format::DebugBuilderObject {
+        match self.get_mut(id) {
+            Object::DebugBuilder(b) => b,
+            _ => panic!("ObjRef {id:?} is not a DebugBuilderObject"),
+        }
+    }
+
     pub fn export_table(&self, id: ObjRef) -> &crate::heap::reflection::ExportTableObject {
         match self.get(id) {
             Object::ExportTable(t) => t,

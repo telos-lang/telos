@@ -11,7 +11,7 @@ use crate::value::{OptionCase, Value};
 use crate::vm::VM;
 use std::collections::BTreeMap;
 use telos_common::range::SourceRange;
-use telos_semantic::expectations::{ExpectValuePattern, FloatPattern};
+use telos_semantic::expectations::{ExpectTolerance, ExpectValuePattern, FloatPattern};
 
 const MAX_MATCH_DEPTH: usize = 64;
 
@@ -30,7 +30,7 @@ pub struct SiteCounters {
 pub enum RuntimeExpectationOracle {
     Value {
         pattern: ExpectValuePattern,
-        tolerance: Option<f64>,
+        tolerance: Option<ExpectTolerance>,
     },
     TypeRuntime {
         expected: RuntimeTypeRef,
@@ -213,7 +213,7 @@ pub fn match_value_in_place(
     vm: &VM,
     value: Value,
     pattern: &ExpectValuePattern,
-    tolerance: Option<f64>,
+    tolerance: Option<ExpectTolerance>,
     depth: usize,
 ) -> Result<(), String> {
     if depth >= MAX_MATCH_DEPTH {
@@ -282,14 +282,22 @@ pub fn match_value_in_place(
                 }
                 FloatPattern::Exact(expected) => {
                     if let Some(tol) = tolerance {
-                        if !tol.is_finite() || tol < 0.0 {
-                            return Err(format!("invalid tolerance `{tol}`"));
+                        let (amount, budget) = match tol {
+                            ExpectTolerance::Absolute(amount) => (amount, amount),
+                            ExpectTolerance::Relative(amount) => (amount, amount * expected.abs()),
+                        };
+                        if !amount.is_finite() || amount < 0.0 {
+                            return Err(format!("invalid tolerance `{amount}`"));
                         }
-                        if actual.is_finite() && expected.is_finite() && (actual - expected).abs() <= tol {
+                        let matches = match tol {
+                            ExpectTolerance::Relative(_) if *expected == 0.0 => actual.to_bits() == expected.to_bits(),
+                            _ => actual.is_finite() && expected.is_finite() && budget.is_finite() && (actual - expected).abs() <= budget,
+                        };
+                        if matches {
                             Ok(())
                         } else {
                             Err(format!(
-                                "expected Float({expected}) within tolerance {tol}, got Float({actual})"
+                                "expected Float({expected}) within tolerance {tol:?}, got Float({actual})"
                             ))
                         }
                     } else if actual.to_bits() == expected.to_bits() {

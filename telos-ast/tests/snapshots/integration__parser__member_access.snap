@@ -30,6 +30,7 @@ Program {
                         },
                     ),
                     interpolation_site: None,
+                    format_spec: None,
                     range: CopyRange {
                         start: 0,
                         end: 3,

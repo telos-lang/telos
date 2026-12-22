@@ -220,6 +220,7 @@ mod tests {
             property: "iter".into(),
             property_range: None,
             interpolation_site: None,
+            format_spec: None,
             range: EmptySourceRange,
         }))
     }
@@ -250,6 +251,7 @@ mod tests {
             property: "iter".into(),
             property_range: None,
             interpolation_site: None,
+            format_spec: None,
             range: EmptySourceRange,
         }))
     }

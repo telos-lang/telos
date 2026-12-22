@@ -447,7 +447,51 @@ pub(crate) fn specialize_callable_ref_environment(
                             ))
                             .into());
                         }
-                        specialize_trait_owner_bindings(snapshot, &mut adapter.store, recv_id, &target_decl_id, &mut type_id_bindings, context_label)?;
+                        if let Err(primary_err) = specialize_trait_owner_bindings(
+                            snapshot,
+                            &mut adapter.store,
+                            recv_id,
+                            &target_decl_id,
+                            &mut type_id_bindings,
+                            context_label,
+                        ) {
+                            let mut resolved_in_loaded_snapshot = false;
+                            for alt_snapshot in vm.typing_registry.semantic_snapshots() {
+                                let mut alt_adapter = RuntimeTypes::from_snapshot_for_specialization(
+                                    &vm.runtime_typing_context,
+                                    &vm.typing_registry,
+                                    Some(alt_snapshot.as_ref()),
+                                );
+                                let Some(alt_target_decl_id) = alt_adapter.declaration(&owner_decl_ref) else {
+                                    continue;
+                                };
+                                if !alt_snapshot.trait_surfaces.contains(&alt_target_decl_id) {
+                                    continue;
+                                }
+                                let Some(alt_recv_id) = alt_adapter.ty(recv_ty) else {
+                                    continue;
+                                };
+                                let mut alt_bindings = HashMap::new();
+                                if specialize_trait_owner_bindings(
+                                    alt_snapshot.as_ref(),
+                                    &mut alt_adapter.store,
+                                    alt_recv_id,
+                                    &alt_target_decl_id,
+                                    &mut alt_bindings,
+                                    context_label,
+                                )
+                                .is_ok()
+                                {
+                                    if alt_bindings.is_empty() {
+                                        resolved_in_loaded_snapshot = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            if !resolved_in_loaded_snapshot {
+                                return Err(primary_err);
+                            }
+                        }
                     }
                 } else {
                     let effective_recv_id = if matches!(adapter.store.get(recv_id), TypeData::Callable { .. }) {
@@ -545,11 +589,15 @@ pub(crate) fn specialize_callable_ref_environment(
                                     TypeData::Nominal { declaration } | TypeData::ClassObject { declaration }
                                         if adapter.store.nominal_origin_declaration(ctx.source_target_head) == Some(declaration)
                                 );
+                            let effective_domain_head = match adapter.store.get(ctx.source_target_head) {
+                                TypeData::ExactCase { enum_type, .. } => *enum_type,
+                                _ => ctx.source_target_head,
+                            };
                             let mut matched = HashMap::new();
                             if !is_bare_class_receiver
                                 && !match_inherent_impl_owner_head(
                                     &mut adapter.store,
-                                    ctx.source_target_head,
+                                    effective_domain_head,
                                     specialized_form_for_impl,
                                     source_impl,
                                     &mut matched,
@@ -1357,6 +1405,10 @@ fn resolve_runtime_conformance_environment_impl(
         let self_ty_id = type_env.self_type.and_then(|ty_ref| adapter.ty(ty_ref));
 
         let mut proven_conformances: BTreeMap<GenericConformanceKey, GenericConformanceEvidence> = BTreeMap::new();
+        let mut alt_proven_conformances: BTreeMap<
+            GenericConformanceKey,
+            (std::sync::Arc<telos_semantic::SemanticSnapshot>, GenericConformanceEvidence),
+        > = BTreeMap::new();
         let mut fallback_slots: BTreeMap<GenericConformanceKey, bool> = BTreeMap::new();
         let decl_to_class = build_decl_to_class(&mut adapter);
 
@@ -1453,7 +1505,49 @@ fn resolve_runtime_conformance_environment_impl(
                     // the presence of unrelated evidence: there is no slot to
                     // authenticate. Checked zero-slot obligations were handled
                     // above; the dynamic lane must establish the proof.
-                    if is_polymorphic && has_runtime_slots && (has_projected || !caller_slots.is_empty() || !receiver_slots.is_empty()) {
+                    let proven_in_loaded_snapshot = if subst_args.is_empty()
+                        && let TypeTerm::Canonical(sub_ty) = subst_subject
+                        && let TypeData::Nominal { declaration: sub_decl } = adapter.store.get(sub_ty)
+                    {
+                        let sub_decl = sub_decl.clone();
+                        vm.typing_registry.semantic_snapshots().find_map(|alt_snapshot| {
+                            if !alt_snapshot.trait_surfaces.contains(&spec_trait.declaration) {
+                                return None;
+                            }
+                            let mut alt_store = alt_snapshot.store.as_ref().clone();
+                            let alt_recv = alt_store.nominal(sub_decl.clone());
+                            let alt_constraint = GenericConstraint::Conforms {
+                                subject: TypeTerm::Canonical(alt_recv),
+                                trait_ref: TraitRef::new(spec_trait.declaration.clone(), Vec::new()),
+                            };
+                            let mut alt_ctx = ConformanceProofContext::new(
+                                None,
+                                Some(&alt_snapshot.conformance_index),
+                                Some(&alt_snapshot.conformance_witness_plans),
+                                Some(&alt_snapshot.trait_surfaces),
+                                Some(&alt_snapshot.declarations),
+                                Some(alt_snapshot.hierarchy.as_ref()),
+                                Some(&mut alt_store),
+                            )
+                            .with_derived_rules(Some(&alt_snapshot.derived_conformance_rules));
+                            match prove_constraint(&alt_constraint, &TypeSubstitution::new(), &mut alt_ctx) {
+                                GenericObligationProof::Conformance(GenericConformanceProof::Proven(alt_proof)) => {
+                                    Some((std::sync::Arc::clone(alt_snapshot), alt_proof))
+                                }
+                                _ => None,
+                            }
+                        })
+                    } else {
+                        None
+                    };
+                    if let Some((alt_snap, alt_proof)) = proven_in_loaded_snapshot {
+                        if has_runtime_slots {
+                            alt_proven_conformances.insert(key, (alt_snap, alt_proof));
+                        }
+                    } else if is_polymorphic
+                        && has_runtime_slots
+                        && (has_projected || !caller_slots.is_empty() || !receiver_slots.is_empty())
+                    {
                         fallback_slots.insert(key, true);
                     } else {
                         let rendered_subject = match subst_subject {
@@ -1557,6 +1651,23 @@ fn resolve_runtime_conformance_environment_impl(
                     &snapshot,
                     &mut overlay,
                     evidence,
+                    slot_key,
+                    caller_slots,
+                    receiver_slots,
+                    true,
+                    context_label,
+                )?);
+            } else if let Some((alt_snap, alt_evidence)) = alt_proven_conformances.get(&slot_key.conformance) {
+                let alt_adapter = RuntimeTypes::from_snapshot_for_specialization(
+                    &vm.runtime_typing_context,
+                    &vm.typing_registry,
+                    Some(alt_snap.as_ref()),
+                );
+                nodes[idx] = Some(build_slot_node(
+                    &alt_adapter,
+                    alt_snap,
+                    &mut overlay,
+                    alt_evidence,
                     slot_key,
                     caller_slots,
                     receiver_slots,
@@ -1760,11 +1871,71 @@ fn resolve_runtime_conformance_environment_impl(
                     }
                 }
                 _ => {
-                    return Err(RuntimeError::Message(format!(
-                        "{context_label}: receiver does not satisfy trait `{}` for default method",
-                        trait_decl.name
-                    ))
-                    .into());
+                    let mut resolved_alt = false;
+                    if trait_ref.arguments.is_empty()
+                        && let TypeData::Nominal { declaration: sub_decl } = adapter.store.get(recv_id)
+                    {
+                        let sub_decl = sub_decl.clone();
+                        for alt_snapshot in vm.typing_registry.semantic_snapshots() {
+                            if !alt_snapshot.trait_surfaces.contains(&trait_decl) {
+                                continue;
+                            }
+                            let mut alt_adapter = RuntimeTypes::from_snapshot_for_specialization(
+                                &vm.runtime_typing_context,
+                                &vm.typing_registry,
+                                Some(alt_snapshot.as_ref()),
+                            );
+                            let alt_recv_id = alt_adapter.store.nominal(sub_decl.clone());
+                            let alt_trait_ref = TraitRef::new(trait_decl.clone(), Vec::new());
+                            let alt_constraint = GenericConstraint::Conforms {
+                                subject: TypeTerm::Canonical(alt_recv_id),
+                                trait_ref: alt_trait_ref.clone(),
+                            };
+                            let mut alt_proof_ctx = ConformanceProofContext::new(
+                                None,
+                                Some(&alt_snapshot.conformance_index),
+                                Some(&alt_snapshot.conformance_witness_plans),
+                                Some(&alt_snapshot.trait_surfaces),
+                                Some(&alt_snapshot.declarations),
+                                Some(alt_snapshot.hierarchy.as_ref()),
+                                Some(&mut alt_adapter.store),
+                            )
+                            .with_derived_rules(Some(&alt_snapshot.derived_conformance_rules));
+                            if let GenericObligationProof::Conformance(GenericConformanceProof::Proven(alt_trait_proof)) =
+                                prove_constraint(&alt_constraint, &TypeSubstitution::new(), &mut alt_proof_ctx)
+                            {
+                                let alt_conf_key = GenericConformanceKey::new(TypeTerm::Canonical(alt_recv_id), alt_trait_ref);
+                                for (offset, (requirement, _)) in surface.iter().enumerate() {
+                                    let index = evidence_prefix + offset;
+                                    if let Some(projected) = projected_slots.get(index).and_then(|slot| slot.clone()) {
+                                        nodes[index] = Some(SlotNode::Ready(projected));
+                                        continue;
+                                    }
+                                    let alt_slot_key = GenericEvidenceSlotKey::new(alt_conf_key.clone(), requirement.clone());
+                                    nodes[index] = Some(build_slot_node(
+                                        &alt_adapter,
+                                        alt_snapshot,
+                                        &mut overlay,
+                                        &alt_trait_proof,
+                                        &alt_slot_key,
+                                        caller_slots,
+                                        receiver_slots,
+                                        false,
+                                        context_label,
+                                    )?);
+                                }
+                                resolved_alt = true;
+                                break;
+                            }
+                        }
+                    }
+                    if !resolved_alt {
+                        return Err(RuntimeError::Message(format!(
+                            "{context_label}: receiver does not satisfy trait `{}` for default method",
+                            trait_decl.name
+                        ))
+                        .into());
+                    }
                 }
             }
         }

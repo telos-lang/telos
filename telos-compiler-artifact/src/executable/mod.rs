@@ -120,6 +120,8 @@ pub const EXECUTABLE_SCHEMA_V46: u32 = 46;
 pub const EXECUTABLE_SCHEMA_V47: u32 = 47;
 /// Foreign-provider checked pack calls through canonical linked module reads (ABI 21).
 pub const EXECUTABLE_SCHEMA_V48: u32 = 48;
+/// Serialized console-intrinsic specification pool (`TCIN\x01`, ABI 21).
+pub const EXECUTABLE_SCHEMA_V49: u32 = 49;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.

@@ -32,6 +32,7 @@ pub mod proxy;
 pub(crate) mod rest_window;
 #[cfg(feature = "runtime-counters")]
 pub mod runtime_counters;
+pub mod console_intrinsic;
 pub(crate) mod runtime_intrinsic;
 pub(crate) mod selector;
 pub(crate) mod send;
@@ -40,7 +41,7 @@ pub(crate) use send::FamilyInvocationKind;
 pub mod walk;
 
 use crate::heap::Object;
-pub use output::{BufferedOutput, HostEventSink, OutputHandle, RuntimeOutput, StdoutOutput};
+pub use output::{BufferedOutput, HostEventSink, OutputHandle, RuntimeIo, RuntimeOutput, StderrOutput, StdoutOutput};
 
 use crate::error::{PhResult, RuntimeError};
 use crate::frame::{CallFrame, FrameToken};
@@ -398,6 +399,12 @@ pub struct VM {
     /// conditional inherent members. Keyed by canonical callable identity and
     /// rooted by the VM for the lifetime of the executable program.
     pub(crate) detached_method_objects: HashMap<CallableId, ObjRef>,
+    /// Fast lookup from `(defining_module, class_name)` to a `Display::format(_)`
+    /// conformance witness callable identity rooted in `detached_method_objects`.
+    pub(crate) display_witness_callables: HashMap<(Option<telos_modules::ModuleId>, String), CallableId>,
+    /// Fast lookup from `(defining_module, class_name)` to a `Debug::debugFormat(_)`
+    /// conformance witness callable identity rooted in `detached_method_objects`.
+    pub(crate) debug_witness_callables: HashMap<(Option<telos_modules::ModuleId>, String), CallableId>,
     /// VM-owned overlay arena used for instantiated runtime type products.
     pub runtime_typing_context: crate::typing::TypingContextData,
     /// Direct runtime roots for Universe and entry modules.
@@ -452,8 +459,8 @@ pub struct VM {
     /// Rust-only timezone database snapshot and named-zone cache. This adapter
     /// stores no guest handles and is classified as non-root by GC.
     pub(crate) timezone_adapter: crate::timezone::TimeZoneAdapter,
-    /// Fixture/embedding-local destination for Telos-visible output.
-    pub(crate) output: Box<dyn RuntimeOutput>,
+    /// Fixture/embedding-local destination for Telos-visible stdout/stderr.
+    pub(crate) io: RuntimeIo,
     /// Host-provided string variables readable through `System.hostVariable(_)`.
     /// Embedders such as Archon set these before running; guest code can only read.
     pub(crate) host_variables: std::collections::BTreeMap<String, String>,
@@ -753,8 +760,8 @@ impl VM {
             output.push_str(&self.render_unhandled_scheduler_error(failure.error));
             output.push('\n');
         }
-        self.write_output(output.as_bytes())?;
-        self.flush_output()
+        self.write_stderr(output.as_bytes())?;
+        self.flush_stderr()
     }
 
     /// Consumes and reports all currently pending detached scheduler failures.
@@ -1098,12 +1105,22 @@ impl VM {
         Ok(())
     }
 
-    /// Replaces this VM's output sink and returns the previous one.
+    /// Replaces this VM's stdout sink and returns the previous one.
     ///
     /// Embedders use this to capture or route the output of a VM that was
     /// materialized from an artifact, which always starts on standard output.
     pub fn set_output(&mut self, output: Box<dyn RuntimeOutput>) -> Box<dyn RuntimeOutput> {
-        std::mem::replace(&mut self.output, output)
+        std::mem::replace(&mut self.io.stdout, output)
+    }
+
+    /// Replaces this VM's stderr sink and returns the previous one.
+    pub fn set_stderr(&mut self, stderr: Box<dyn RuntimeOutput>) -> Box<dyn RuntimeOutput> {
+        std::mem::replace(&mut self.io.stderr, stderr)
+    }
+
+    /// Replaces this VM's paired stdout/stderr sinks and returns the previous pair.
+    pub fn set_io(&mut self, io: RuntimeIo) -> RuntimeIo {
+        std::mem::replace(&mut self.io, io)
     }
 
     /// Replaces the host-provided variables guest code can read with
@@ -1118,14 +1135,24 @@ impl VM {
         self.host_event_sink = Some(sink);
     }
 
-    /// Writes Telos-visible output through this VM's sink.
+    /// Writes Telos-visible stdout through this VM's sink.
     pub(crate) fn write_output(&mut self, bytes: &[u8]) -> crate::error::PhResult<()> {
-        self.output.write(bytes).map_err(crate::error::PhError::from)
+        self.io.stdout.write(bytes).map_err(crate::error::PhError::from)
     }
 
-    /// Flushes this VM's output sink.
+    /// Flushes this VM's stdout sink.
     pub(crate) fn flush_output(&mut self) -> crate::error::PhResult<()> {
-        self.output.flush().map_err(crate::error::PhError::from)
+        self.io.stdout.flush().map_err(crate::error::PhError::from)
+    }
+
+    /// Writes Telos-visible stderr through this VM's sink.
+    pub(crate) fn write_stderr(&mut self, bytes: &[u8]) -> crate::error::PhResult<()> {
+        self.io.stderr.write(bytes).map_err(crate::error::PhError::from)
+    }
+
+    /// Flushes this VM's stderr sink.
+    pub(crate) fn flush_stderr(&mut self) -> crate::error::PhResult<()> {
+        self.io.stderr.flush().map_err(crate::error::PhError::from)
     }
 }
 
@@ -1160,9 +1187,11 @@ mod scheduler_tests {
 
     #[test]
     fn unhandled_scheduler_failure_survives_gc_until_reported() {
-        let output = BufferedOutput::new();
-        let handle = output.handle();
-        let mut vm = VM::new_with_output(Box::new(output));
+        let stdout = BufferedOutput::new();
+        let stdout_handle = stdout.handle();
+        let stderr = BufferedOutput::new();
+        let stderr_handle = stderr.handle();
+        let mut vm = VM::new_with_io(Box::new(stdout), Box::new(stderr));
         let entry = vm.heap.alloc_string("failure-entry".to_string());
         let fiber = vm.heap.alloc(Object::Fiber(Box::new(FiberObject::new_entry(entry))));
         let error = vm.alloc_string_value("gc-safe failure".to_string());
@@ -1175,10 +1204,48 @@ mod scheduler_tests {
             "failure Fiber must remain rooted before reporting"
         );
         assert_eq!(vm.report_unhandled_scheduler_failures().expect("report should flush"), 1);
+        assert!(
+            stdout_handle.bytes().is_empty(),
+            "unhandled scheduler failure must not write to stdout"
+        );
         assert_eq!(
-            String::from_utf8(handle.bytes()).expect("runtime output should be UTF-8"),
+            String::from_utf8(stderr_handle.bytes()).expect("runtime stderr should be UTF-8"),
             "Unhandled scheduled Fiber failure:\ngc-safe failure\n"
         );
         assert_eq!(vm.report_unhandled_scheduler_failures().expect("second report should flush"), 0);
+    }
+
+    #[test]
+    fn runtime_io_captures_stdout_and_stderr_independently() {
+        let stdout = BufferedOutput::new();
+        let stdout_handle = stdout.handle();
+        let stderr = BufferedOutput::new();
+        let stderr_handle = stderr.handle();
+        let mut vm = VM::new_kernel_with_io(Box::new(stdout), Box::new(stderr));
+
+        vm.write_output(b"out").expect("stdout write");
+        vm.write_stderr(b"err").expect("stderr write");
+        vm.flush_output().expect("stdout flush");
+        vm.flush_stderr().expect("stderr flush");
+
+        assert_eq!(stdout_handle.bytes(), b"out");
+        assert_eq!(stderr_handle.bytes(), b"err");
+    }
+
+    #[test]
+    fn buffered_output_reports_deterministic_terminal_metadata() {
+        use crate::vm::RuntimeOutput;
+
+        let tty = BufferedOutput::with_terminal(true, Some(40));
+        assert!(tty.is_tty());
+        assert_eq!(tty.terminal_width(), Some(40));
+
+        let non_tty = BufferedOutput::with_terminal(false, None);
+        assert!(!non_tty.is_tty());
+        assert_eq!(non_tty.terminal_width(), None);
+
+        let default = BufferedOutput::new();
+        assert!(!default.is_tty());
+        assert_eq!(default.terminal_width(), None);
     }
 }

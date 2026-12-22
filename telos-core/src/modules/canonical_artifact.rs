@@ -2835,7 +2835,7 @@ mod stable_tuple_g5_rebuilt_prefix_artifact {
         std::fs::write(project.join("src/.telos"), "expose .main\n").unwrap();
         std::fs::write(
             project.join("src/main.telos"),
-            "class Probe { Self.read(_ t: (Int, ready: Bool)) -> Bool { t.ready } }\nSystem.print(Probe.read((7, ready: true)))\n",
+            "class Probe { Self.read(_ t: (Int, ready: Bool)) -> Bool { t.ready } }\nprint(Probe.read((7, ready: true)))\n",
         )
         .unwrap();
         let consumer = build_full_package_telosc(&project, &baseline, &[], &limits).expect("build consumer against unchanged canonical prefix");

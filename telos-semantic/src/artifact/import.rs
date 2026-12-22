@@ -9049,6 +9049,12 @@ fn validate_and_import_semantic_world_inner_scoped(
         allocations,
     )?;
     let class_instantiation = import_class_instantiations(&world.class_instantiations, allocations)?;
+    let imported_deprecations = if world.deprecations.0.is_empty() {
+        crate::deprecation::DeprecationTable::default()
+    } else {
+        crate::artifact::deprecation::decode_deprecation_table(&world.deprecations.0)
+            .map_err(|err| ArtifactError::Validation(ValidationError::ReferentialIntegrity(err)))?
+    };
     #[cfg(feature = "allocation-diagnostics")]
     record_callable_import_allocation_diagnostic_stage(58, allocations, &mut callable_table_previous_observed, &mut callable_table_previous_ledger);
     record_import_allocation_diagnostic_stage(6, allocations);
@@ -10200,6 +10206,7 @@ fn validate_and_import_semantic_world_inner_scoped(
         attribute_analyses: Arc::new(BTreeMap::new()),
         privileged_attributes: allocations.arc(imported_attributes.privileged).map_err(allocation_error)?,
         attribute_publications: allocations.arc(imported_attributes.publications).map_err(allocation_error)?,
+        deprecations: allocations.arc(imported_deprecations).map_err(allocation_error)?,
         testing_registrations,
         attribute_input_fingerprints: allocations.arc(imported_attributes.input_fingerprints).map_err(allocation_error)?,
         attribute_argument_packs: allocations.arc(imported_attributes.argument_packs).map_err(allocation_error)?,
@@ -12893,6 +12900,7 @@ mod tests {
             },
             static_callable_bodies: vec![],
             class_instantiations: telos_compiler_artifact::semantic::world::ClassInstantiationRowsV1::Available(vec![]),
+        deprecations: Default::default(),
         }
     }
 

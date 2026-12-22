@@ -6806,7 +6806,37 @@ pub const SEMANTIC_WORLD_SCHEMA_V74: u32 = 74;
 pub const SEMANTIC_WORLD_SCHEMA_V75: u32 = 75;
 /// Lexical header witnesses in for loops and positional expansions.
 pub const SEMANTIC_WORLD_SCHEMA_V76: u32 = 76;
-pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V76;
+/// Portable `@deprecated` metadata table (`TDEP\x01`).
+pub const SEMANTIC_WORLD_SCHEMA_V77: u32 = 77;
+pub const SEMANTIC_WORLD_SCHEMA_CURRENT: u32 = SEMANTIC_WORLD_SCHEMA_V77;
+
+/// Opaque versioned wire envelope for `DeprecationTable` (`TDEP\x01`).
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct DeprecationTableWireV1(pub Vec<u8>);
+
+impl Wire for DeprecationTableWireV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        if out.legacy_pre_v77_world {
+            if !self.0.is_empty() {
+                return Err(invalid("deprecation table requires semantic world schema V77"));
+            }
+            return Ok(());
+        }
+        out.write_bytes_with_len(&self.0);
+        Ok(())
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        if input.semantic_world_schema.is_some_and(|schema| schema < SEMANTIC_WORLD_SCHEMA_V77) {
+            return Ok(Self::default());
+        }
+        let max_len = usize::try_from(input.limits.max_decoded_section_bytes).unwrap_or(usize::MAX);
+        let bytes = input.reader.read_bytes_with_len(max_len)?;
+        let mut owned = input.allocations.vector::<u8>(bytes.len())?;
+        owned.extend_from_slice(bytes);
+        Ok(Self(owned))
+    }
+}
 
 /// The container directory and section decoder must accept the same versions.
 /// Field-level feature gates use their introduction version, not an exhaustive
@@ -6892,6 +6922,7 @@ record!(SemanticWorldV4 {
     module_execution_authority: ModuleExecutionAuthorityV1,
     static_callable_bodies: Vec<StaticCallableBodyRecordV1>,
     class_instantiations: ClassInstantiationRowsV1,
+    deprecations: DeprecationTableWireV1,
 });
 
 impl<'a> From<&'a SemanticWorldV4> for SemanticWorldValidationView<'a> {
@@ -6972,6 +7003,7 @@ impl SemanticWorldV4 {
         out.legacy_pre_v74_world = true;
         out.legacy_pre_v75_world = true;
         out.legacy_pre_v76_world = true;
+        out.legacy_pre_v77_world = true;
         out.write_u32(SEMANTIC_WORLD_SCHEMA_V17);
         self.type_graph.write(&mut out)?;
         self.structural_contracts.write_legacy_pre_v21(&mut out)?;
@@ -7020,6 +7052,7 @@ impl SemanticWorldV4 {
         out.legacy_pre_v74_world = schema < SEMANTIC_WORLD_SCHEMA_V74;
         out.legacy_pre_v75_world = schema < SEMANTIC_WORLD_SCHEMA_V75;
         out.legacy_pre_v76_world = schema < SEMANTIC_WORLD_SCHEMA_V76;
+        out.legacy_pre_v77_world = schema < SEMANTIC_WORLD_SCHEMA_V77;
         out.write_u32(schema);
         self.write(&mut out)?;
         Ok(out.into_vec())
@@ -7042,6 +7075,7 @@ impl SemanticWorldV4 {
         out.legacy_pre_v74_world = true;
         out.legacy_pre_v75_world = true;
         out.legacy_pre_v76_world = true;
+        out.legacy_pre_v77_world = true;
         out.write_u32(SEMANTIC_WORLD_SCHEMA_V60);
         self.write(&mut out)?;
         Ok(out.into_vec())
@@ -7294,6 +7328,9 @@ impl SemanticWorldV4 {
         view.upstream_structural_invocation_authority = upstream_structural;
         view.validate_inner(limits, &mut allocations)?;
         self.validate_class_instantiations(limits)?;
+        if !self.deprecations.0.is_empty() && !self.deprecations.0.starts_with(b"TDEP\x01") {
+            return Err(invalid("invalid deprecation table magic or version"));
+        }
         transaction.commit_child(allocations).map_err(allocation_error)
     }
 

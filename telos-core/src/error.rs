@@ -420,7 +420,11 @@ impl<T> From<IoError> for PhResult<T> {
 
 impl From<io::Error> for PhError {
     fn from(err: io::Error) -> Self {
-        PhError::Io(IoError::Message(err.to_string()))
+        if err.kind() == io::ErrorKind::BrokenPipe {
+            PhError::Io(IoError::BrokenPipe(err.to_string()))
+        } else {
+            PhError::Io(IoError::Message(err.to_string()))
+        }
     }
 }
 
@@ -428,6 +432,14 @@ impl From<io::Error> for PhError {
 pub enum IoError {
     #[error("{0}")]
     Message(String),
+    #[error("{0}")]
+    BrokenPipe(String),
+}
+
+impl IoError {
+    pub fn is_broken_pipe(&self) -> bool {
+        matches!(self, Self::BrokenPipe(_))
+    }
 }
 
 /// A traceback frame record captured at the raise/throw site, GC-immune by using Symbol.

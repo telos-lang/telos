@@ -395,7 +395,7 @@ mod tests {
             "const result: Int = 17\n",
             second,
             include_str!("../../tests/fixtures/language/random/random_foundation.telos"),
-            include_str!("../../tests/fixtures/language/random-syntax/random_syntax.telos"),
+            include_str!("../../tests/fixtures/language/random/random_syntax.telos"),
             first,
         ] {
             let program = session.compile_fixture(path, source).unwrap();
@@ -515,7 +515,7 @@ mod tests {
         }
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("fixture.telos");
-        let source = "System.print(\"linked\")\n";
+        let source = "System.gc()\n";
         let mut session = ProgramCompilationSession::standalone().unwrap();
         let first = session.compile_fixture(&path, source).unwrap();
         let system = telos_modules::LinkedReadSpec::Binding(telos_modules::SymbolId {

@@ -2543,6 +2543,7 @@ impl SemanticWorkspaceSession {
         if cancel.is_cancelled() {
             return Err(QueryOutcome::Cancelled);
         }
+        self.db.set_execution_mode(input.attribute_execution_mode);
 
         #[cfg(feature = "perf-observability")]
         let perf_inputs = telos_observability::PerfContext::current_thread().span(telos_observability::PerfPhase::SemanticUpdateInputs);
@@ -15725,6 +15726,54 @@ impl SemanticWorkspaceSession {
             Arc::new(crate::documentation::DocumentationIndex::new())
         };
         snapshot_obj = snapshot_obj.with_documentation(documentation_index);
+        let deprecations = if let Some(prev) = previous_snapshot
+            .filter(|_| changed_modules.is_empty() && removed_modules.is_empty())
+        {
+            Arc::clone(&prev.deprecations)
+        } else {
+            let mut dep_diags = BTreeMap::new();
+            let mut table = crate::deprecation::DeprecationTable::build_from_sources(
+                retained_sources.iter().map(|(m, unit)| (m, &*unit.program)),
+                &mut dep_diags,
+            );
+            if previous_snapshot_is_immutable_base
+                && let Some(prev) = self.last_snapshot.as_ref()
+            {
+                let mut merged = (*prev.deprecations).clone();
+                merged.merge_from(&table);
+                table = merged;
+            }
+            if !dep_diags.is_empty() {
+                let mut merged_diags = (*snapshot_obj.diagnostics).clone();
+                for (module, new_diags) in dep_diags {
+                    if new_diags.is_empty() {
+                        continue;
+                    }
+                    let mut combined = merged_diags.get(&module).map(|s| s.to_vec()).unwrap_or_default();
+                    combined.extend(new_diags);
+                    merged_diags.insert(module, combined.into());
+                }
+                snapshot_obj.diagnostics = Arc::new(merged_diags);
+            }
+            Arc::new(table)
+        };
+        snapshot_obj.deprecations = deprecations;
+        if !snapshot_obj.deprecations.is_empty() {
+            let mut dep_use_diags = BTreeMap::new();
+            snapshot_obj.deprecations.emit_use_site_warnings(&source_index, &mut dep_use_diags);
+            if !dep_use_diags.is_empty() {
+                let mut merged_diags = (*snapshot_obj.diagnostics).clone();
+                for (module, new_diags) in dep_use_diags {
+                    if new_diags.is_empty() {
+                        continue;
+                    }
+                    let mut combined = merged_diags.get(&module).map(|s| s.to_vec()).unwrap_or_default();
+                    combined.extend(new_diags);
+                    merged_diags.insert(module, combined.into());
+                }
+                snapshot_obj.diagnostics = Arc::new(merged_diags);
+            }
+        }
         snapshot_obj = snapshot_obj.with_source_index(Arc::new(source_index));
         snapshot_obj = snapshot_obj.with_formal_projection(Arc::new(formal_projection));
         snapshot_obj = snapshot_obj.with_data_semantics(Arc::new(data_semantics));
@@ -20887,7 +20936,7 @@ fn module_function_products_pending(module: &ModuleId, statements: &[Statement],
                 if function.behavior.body().is_executable() {
                     !is_body_complete(&callable)
                 } else {
-                    true
+                    !(callable.local.is_primary() && module.project.is_universe())
                 }
             }
             telos_common::modifier::ImplementationKind::Foreign => true,

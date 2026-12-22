@@ -34,9 +34,9 @@ fn package() -> tempfile::TempDir {
     let temp = tempfile::tempdir().unwrap();
     write(temp.path(), "Archon.toml", MANIFEST);
     write(temp.path(), "src/.telos", "expose .main\n");
-    write(temp.path(), "src/main.telos", "System.print(\"prod\")\n");
+    write(temp.path(), "src/main.telos", "print(\"prod\")\n");
     write(temp.path(), "tests/runtime/src/.telos", "expose .main\n");
-    write(temp.path(), "tests/runtime/src/main.telos", "System.print(\"test\")\n");
+    write(temp.path(), "tests/runtime/src/main.telos", "print(\"test\")\n");
     temp
 }
 

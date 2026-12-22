@@ -40,6 +40,7 @@ mod bytes;
 mod class;
 mod closure;
 pub mod data;
+pub mod debug_format;
 mod fiber;
 mod indexed_dict;
 mod instance;
@@ -81,6 +82,7 @@ pub use class::{ClassObject, InstanceStratum, is_strict_subclass, lookup_method_
 pub use closure::ClosureObject;
 pub(crate) use closure::IntrinsicContext;
 pub use data::DataObject;
+pub use debug_format::{DebugBuilderKind, DebugBuilderObject, DebugFormatterObject, DebugFormatterState};
 pub use fiber::{FiberConsumer, FiberConsumerMode, FiberObject, FiberStatus};
 pub use indexed_dict::IndexedDictObject;
 pub use instance::InstanceObject;
@@ -832,6 +834,8 @@ impl Heap {
             Some(Object::AssociatedFamily(_)) => "AssociatedFamily",
             Some(Object::Data(_)) => "Data",
             Some(Object::Existential(_)) => "Existential",
+            Some(Object::DebugFormatter(_)) => "DebugFormatter",
+            Some(Object::DebugBuilder(_)) => "DebugBuilder",
             None => "<stale>",
         }
     }

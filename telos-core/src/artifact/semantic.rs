@@ -113,6 +113,7 @@ pub(crate) fn project_semantic_pool(
         existential_packs: _,
         type_tests: _,
         runtime_test_carriers: _,
+        console_intrinsics,
         exact_value_types: _,
         runtime_intrinsic_proofs: _,
         // Runtime-only exact interception handler witnesses; not serialized by this projection.
@@ -318,6 +319,9 @@ pub(crate) fn project_semantic_pool(
     for &recipe in &source.exact_value_types {
         let portable = project.runtime_type_recipe(recipe)?;
         project.output.exact_value_types.push(portable);
+    }
+    if !console_intrinsics.is_empty() {
+        project.output.console_intrinsics = crate::artifact::console_intrinsic::encode_console_intrinsics(console_intrinsics);
     }
     let intrinsic_registry = telos_semantic::runtime_intrinsic::RuntimeIntrinsicRegistry::canonical();
     for (index, proof) in source.runtime_intrinsic_proofs.iter().enumerate() {
@@ -1971,6 +1975,10 @@ impl SemanticPoolProjector<'_> {
                     index: component.index,
                 },
             },
+            ExecutableInvocationTarget::Intrinsic { callable, intrinsic } => PortableInvocationTargetV1::Intrinsic {
+                callable: to_stable_callable(callable),
+                intrinsic: *intrinsic as u8,
+            },
         })
     }
 
@@ -2888,6 +2896,7 @@ fn empty_pool() -> PortableSemanticPoolV1 {
         variant_constructions: Vec::new(),
         runtime_intrinsics: Vec::new(),
         runtime_intrinsic_wrapper_certificates: Vec::new(),
+        console_intrinsics: Vec::new(),
         provenance: None,
     }
 }

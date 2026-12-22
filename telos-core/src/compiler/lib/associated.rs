@@ -453,7 +453,24 @@ impl<'vm> Compiler<'vm> {
             CallableReferenceLoweringSpec::MakeDataComponentThunk { component, logical_index } => {
                 self.compile_data_component_thunk(&component, logical_index, expr.range)?;
             }
-            CallableReferenceLoweringSpec::MakeAssociatedFamily { descriptor } => {
+            CallableReferenceLoweringSpec::MakeAssociatedFamily { mut descriptor } => {
+                let registry = telos_semantic::console_intrinsic::ConsoleIntrinsicRegistry::shared_canonical_universe();
+                let entries_slice = &mut std::sync::Arc::make_mut(&mut descriptor).entries;
+                for entry in entries_slice.iter_mut() {
+                    let intrinsic_replacement = if let crate::modules::semantic_lowering::ExecutableFamilyTarget::Behavioral {
+                        target: crate::modules::semantic_lowering::ExecutableInvocationTarget::Behavioral { callable, .. },
+                    } = &entry.target
+                    {
+                        registry.get(callable).map(|intrinsic| (callable.clone(), intrinsic))
+                    } else {
+                        None
+                    };
+                    if let Some((callable, intrinsic)) = intrinsic_replacement {
+                        entry.target = crate::modules::semantic_lowering::ExecutableFamilyTarget::Behavioral {
+                            target: crate::modules::semantic_lowering::ExecutableInvocationTarget::Intrinsic { callable, intrinsic },
+                        };
+                    }
+                }
                 let desc_idx = self
                     .functions
                     .last_mut()

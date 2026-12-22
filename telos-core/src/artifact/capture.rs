@@ -1592,7 +1592,12 @@ impl ExecutableImageCapture {
         self.image.bootstrap.native_runtime_roles = self.image.primordial_roles.iter().map(|role| role.role.clone()).collect();
         self.image.detached_methods.sort_by(|left, right| left.callable.cmp(&right.callable));
         // Each format extension selects the schema that carries all emitted products.
-        self.image.compatibility = if self.image.requires_executable_schema_v48() {
+        self.image.compatibility = if self.image.requires_executable_schema_v49() {
+            for site in self.image.prototypes.iter_mut().flat_map(|p| &mut p.send_sites) {
+                if let Some(at) = &mut site.tuple_at { at.literal_bits = 0; }
+            }
+            ExecutableCompatibilityV1::current_v49(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v48() {
             for site in self.image.prototypes.iter_mut().flat_map(|p| &mut p.send_sites) {
                 if let Some(at) = &mut site.tuple_at { at.literal_bits = 0; }
             }
@@ -2550,6 +2555,7 @@ fn empty_semantic_pool() -> PortableSemanticPoolV1 {
         variant_constructions: Vec::new(),
         runtime_intrinsics: Vec::new(),
         runtime_intrinsic_wrapper_certificates: Vec::new(),
+        console_intrinsics: Vec::new(),
         provenance: None,
     }
 }
@@ -2600,6 +2606,8 @@ fn object_kind(object: &Object) -> &'static str {
         Object::RecordLiteralBuilder(_) => "record literal builder",
         Object::Project(_) => "project",
         Object::ExportTable(_) => "export table",
+        Object::DebugFormatter(_) => "debug formatter",
+        Object::DebugBuilder(_) => "debug builder",
         Object::ChildModuleTable(_) => "child module table",
         Object::ModuleIdentity(_) => "module identity",
         Object::PackageIdentity(_) => "package identity",

@@ -177,12 +177,15 @@ fn compiler_type_kind_completions(db: &telos_semantic::SemanticSnapshot, module:
                 .target_documentation(&symbol.target)
                 .and_then(|doc| doc.summary.as_ref())
                 .map(|s| Documentation::String(s.to_string()));
+            let tags = is_deprecated_target(db, &symbol.target)
+                .then(|| vec![tower_lsp::lsp_types::CompletionItemTag::DEPRECATED]);
             CompletionItem {
                 label: symbol.name.to_string(),
                 kind: Some(CompletionItemKind::TYPE_PARAMETER),
                 insert_text: Some(symbol.name.to_string()),
                 insert_text_format: Some(InsertTextFormat::PLAIN_TEXT),
                 documentation,
+                tags,
                 ..CompletionItem::default()
             }
         })
@@ -200,16 +203,29 @@ fn compiler_value_completions(db: &telos_semantic::SemanticSnapshot, module: &te
                 .target_documentation(&symbol.target)
                 .and_then(|doc| doc.summary.as_ref())
                 .map(|s| Documentation::String(s.to_string()));
+            let tags = is_deprecated_target(db, &symbol.target)
+                .then(|| vec![tower_lsp::lsp_types::CompletionItemTag::DEPRECATED]);
             CompletionItem {
                 label: symbol.name.to_string(),
                 kind: Some(CompletionItemKind::VARIABLE),
                 insert_text: Some(symbol.name.to_string()),
                 insert_text_format: Some(InsertTextFormat::PLAIN_TEXT),
                 documentation,
+                tags,
                 ..CompletionItem::default()
             }
         })
         .collect()
+}
+
+fn is_deprecated_target(db: &telos_semantic::SemanticSnapshot, target: &telos_semantic::SemanticTargetId) -> bool {
+    match target {
+        telos_semantic::SemanticTargetId::Declaration(decl) => db.deprecations.declaration(decl).is_some(),
+        telos_semantic::SemanticTargetId::Callable(callable) => db.deprecations.callable(callable).is_some(),
+        telos_semantic::SemanticTargetId::Field(field) => db.deprecations.field(field).is_some(),
+        telos_semantic::SemanticTargetId::DataComponent(component) => db.deprecations.data_component(component).is_some(),
+        _ => false,
+    }
 }
 
 fn is_type_data_symbol(db: &telos_semantic::SemanticSnapshot, symbol: &telos_semantic::VisibleSymbol) -> bool {
@@ -343,6 +359,9 @@ fn compiler_class_completions(
                     .field_documentation(&field)
                     .and_then(|doc| doc.summary.as_ref())
                     .map(|s| Documentation::String(s.to_string()));
+                let tags = db.deprecations.field(&field)
+                    .is_some()
+                    .then(|| vec![tower_lsp::lsp_types::CompletionItemTag::DEPRECATED]);
                 items.push(CompletionItem {
                     label: field.name.to_string(),
                     kind: Some(CompletionItemKind::FIELD),
@@ -350,6 +369,7 @@ fn compiler_class_completions(
                     insert_text_format: Some(InsertTextFormat::PLAIN_TEXT),
                     detail: Some(member.owner.name.to_string()),
                     documentation,
+                    tags,
                     ..CompletionItem::default()
                 });
             }
@@ -366,6 +386,9 @@ fn compiler_class_completions(
                     .documentation(&telos_semantic::documentation::DocumentationOwnerId::DataComponent(component.id.clone()))
                     .and_then(|doc| doc.summary.as_ref())
                     .map(|s| Documentation::String(s.to_string()));
+                let tags = db.deprecations.data_component(&component.id)
+                    .is_some()
+                    .then(|| vec![tower_lsp::lsp_types::CompletionItemTag::DEPRECATED]);
                 items.push(CompletionItem {
                     label: label.clone(),
                     kind: Some(CompletionItemKind::FIELD),
@@ -373,6 +396,7 @@ fn compiler_class_completions(
                     insert_text_format: Some(InsertTextFormat::PLAIN_TEXT),
                     detail: Some(member.owner.name.to_string()),
                     documentation,
+                    tags,
                     ..CompletionItem::default()
                 });
             }
@@ -390,6 +414,9 @@ fn compiler_class_completions(
                     .callable_documentation(&callable)
                     .and_then(|doc| doc.summary.as_ref())
                     .map(|s| Documentation::String(s.to_string()));
+                let tags = db.deprecations.callable(&callable)
+                    .is_some()
+                    .then(|| vec![tower_lsp::lsp_types::CompletionItemTag::DEPRECATED]);
                 items.push(CompletionItem {
                     label,
                     kind: Some(kind),
@@ -397,12 +424,17 @@ fn compiler_class_completions(
                     insert_text_format: Some(insert_text_format),
                     detail: Some(member.owner.name.to_string()),
                     documentation,
+                    tags,
                     ..CompletionItem::default()
                 });
             }
         }
     }
-    items.sort_by(|left, right| left.label.cmp(&right.label));
+    items.sort_by(|left, right| {
+        let left_dep = left.tags.as_ref().is_some_and(|t| t.contains(&tower_lsp::lsp_types::CompletionItemTag::DEPRECATED));
+        let right_dep = right.tags.as_ref().is_some_and(|t| t.contains(&tower_lsp::lsp_types::CompletionItemTag::DEPRECATED));
+        left_dep.cmp(&right_dep).then_with(|| left.label.cmp(&right.label))
+    });
     items.dedup_by(|left, right| left.label == right.label);
     items
 }

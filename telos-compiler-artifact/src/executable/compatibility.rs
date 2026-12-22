@@ -566,6 +566,15 @@ impl ExecutableCompatibilityV1 {
         Self::current_for_schema(compilation_profile, native_anchors, primordial_roles, super::EXECUTABLE_SCHEMA_V48, super::PORTABLE_BYTECODE_ABI_V21)
     }
 
+    /// Schema 49 adds serialized console-intrinsic specification pools (`TCIN\x01`).
+    pub fn current_v49(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(compilation_profile, native_anchors, primordial_roles, super::EXECUTABLE_SCHEMA_V49, super::PORTABLE_BYTECODE_ABI_V21)
+    }
+
     /// Schema 47 permits a checked call environment on a local module-rest pack send.
     pub fn current_v47(
         compilation_profile: CompilationProfileV1,

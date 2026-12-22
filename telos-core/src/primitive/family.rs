@@ -189,6 +189,7 @@ fn associated_entry_selector(vm: &VM, entry: &crate::modules::semantic_lowering:
                 .declaration(&component.owner)
                 .and_then(|decl| decl.components.iter().find(|c| c.id.index == component.index))
                 .and_then(|c| Selector::getter(c.local_name.as_ref()).ok()),
+            crate::modules::semantic_lowering::ExecutableInvocationTarget::Intrinsic { callable, .. } => Some(callable.selector.clone()),
         },
         crate::modules::semantic_lowering::ExecutableFamilyTarget::DataConstructor { constructor, .. } => {
             let slots: Vec<SelectorSlot> = entry.operation.slots.to_vec();
@@ -259,6 +260,11 @@ pub fn associated_family_owner(vm: &mut VM, receiver: &Value, _args: &[Value]) -
             crate::modules::semantic_lowering::ExecutableInvocationTarget::VariantConstructor { variant } => Some(variant.owner.clone()),
             crate::modules::semantic_lowering::ExecutableInvocationTarget::DataConstructor { constructor, .. } => Some(constructor.owner.clone()),
             crate::modules::semantic_lowering::ExecutableInvocationTarget::DataComponent { component, .. } => Some(component.owner.clone()),
+            crate::modules::semantic_lowering::ExecutableInvocationTarget::Intrinsic { callable, .. } => match &callable.owner {
+                telos_semantic::identity::CallableOwnerId::Declaration(decl) => Some(decl.clone()),
+                telos_semantic::identity::CallableOwnerId::Variant(variant) => Some(variant.owner.clone()),
+                telos_semantic::identity::CallableOwnerId::Conformance(_) => None,
+            },
         },
     });
     let Some(owner_decl) = owner_decl else {

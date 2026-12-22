@@ -24,6 +24,7 @@ pub struct AuthenticatedModuleTestPolicy {
     pub registration: RequestedRegistration,
     pub compile_mode: CompileMode,
     pub phase: RequestedPhase,
+    pub group: Option<Box<str>>,
     pub retain_contract_metadata: Option<bool>,
 }
 
@@ -95,6 +96,7 @@ pub fn authenticate_module_test_policy(
         registration: req.registration,
         compile_mode,
         phase,
+        group: req.group.clone(),
         retain_contract_metadata: req.retain_contract_metadata,
     })
 }
@@ -104,6 +106,28 @@ mod tests {
     use super::*;
     use std::sync::Arc;
     use telos_modules::ModulePath;
+
+    #[test]
+    fn authenticates_group_and_rejects_invalid_headers() {
+        let module = ModuleId::resolved(telos_modules::ResolvedProjectId::ephemeral(1), ModulePath::root());
+        let source = SourceId(Box::from("test.telos"));
+        let rev = SourceRevision(1);
+        let text: Arc<str> = Arc::from("@!test\n@!phase.run\n@!group(\"arithmetic.operators.special_values\")\n1\n");
+        let recovered = RecoveredModuleTestPolicyRequest::recover(module.clone(), source.clone(), rev, Arc::clone(&text)).unwrap();
+        let auth = authenticate_module_test_policy(&recovered, &module, &source, rev, &text, true).unwrap();
+        assert_eq!(auth.group.as_deref(), Some("arithmetic.operators.special_values"));
+        assert_eq!(authenticate_module_test_policy(&recovered, &module, &source, rev, &text, false),
+            Err(PolicyAuthorityError::MissingFrameworkAuthority));
+        let without_test: Arc<str> = Arc::from("@!group(\"math\")\n1\n");
+        assert!(RecoveredModuleTestPolicyRequest::recover(module.clone(), source.clone(), rev, without_test).is_err());
+        for declaration in [
+            r#"@!group("")"#, r#"@!group("Arithmetic")"#, r#"@!group("math.")"#,
+            r#"@!group("math..gamma")"#, "@!group(42)", r#"@!group("math")\n@!group("math")"#,
+        ] {
+            let text: Arc<str> = Arc::from(format!("@!test\n@!phase.run\n{}\n1\n", declaration.replace("\\n", "\n")));
+            assert!(RecoveredModuleTestPolicyRequest::recover(module.clone(), source.clone(), rev, text).is_err(), "{declaration}");
+        }
+    }
 
     #[test]
     fn authenticates_module_test_and_phase_check_and_rejects_stale_or_unadmitted() {

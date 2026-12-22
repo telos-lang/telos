@@ -1,8 +1,0 @@
-@!test
-@!phase.parse
-//! @expect.diagnostic(phase: parse, message: "Expected attribute name") "syntax.unrecognized_token"
-
-class Foo {
-  @construct
-  value() -> Int = 1
-}

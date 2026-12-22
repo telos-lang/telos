@@ -1611,6 +1611,7 @@ fn build_data_eq(fields: &[FieldDef], range: SourceRange) -> Expr {
             property: base_name.into(),
             property_range: None,
             interpolation_site: None,
+            format_spec: None,
             range,
         }));
         let eq = Expr::Binary(Box::new(BinaryExpr {
@@ -1658,6 +1659,7 @@ fn build_data_hash(fields: &[FieldDef], range: SourceRange) -> Expr {
             property: "hash".into(),
             property_range: None,
             interpolation_site: None,
+            format_spec: None,
             range,
         }));
         acc = Some(match acc {
@@ -1726,6 +1728,7 @@ fn build_data_to_string(class_name: &str, fields: &[FieldDef], range: SourceRang
             property: telos_ast::ast::PropertyKey::Named("toString".to_string()),
             property_range: None,
             interpolation_site: None,
+            format_spec: None,
             range,
         }));
         acc = Expr::Binary(Box::new(BinaryExpr {
@@ -2315,7 +2318,7 @@ pub fn expand_class_attributes(
                 },
                 AttrKind::User(_) | AttrKind::UserMember { .. } => {}
             }
-        } else if attr.name == "__synthetic" || ctx.runtime_attributes.contains(&attr.range) {
+        } else if attr.name == "__synthetic" || attr.name == "deprecated" || ctx.runtime_attributes.contains(&attr.range) {
             // M-ATTR-ROOT: an unrecognized name that resolves to a user
             // `Attribute` subclass is retained silently — its runtime
             // instantiate+attach codegen is emitted separately by
@@ -2446,7 +2449,7 @@ pub fn expand_class_attributes(
                     )));
                 }
                 expander.expand(ctx, member, &attr.args)?;
-            } else if attr.name == "__synthetic" || ctx.runtime_attributes.contains(&attr.range) {
+            } else if attr.name == "__synthetic" || attr.name == "deprecated" || ctx.runtime_attributes.contains(&attr.range) {
                 // Retained silently — see the class-level branch above.
             } else {
                 return Err(CompilerError::Message(format!("attr.unknown: unknown attribute `@{}`", attr.name)));

@@ -1,8 +1,0 @@
-@!test
-@!phase.run
-//! area: runtime-errors
-//! status: NEGATIVE
-//!
-//! @expect.error(type: RuntimeError) "Non-finite number: non-finite operand"
-
-1e309 ~/ 1

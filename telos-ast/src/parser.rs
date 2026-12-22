@@ -10140,12 +10140,29 @@ impl<'source> Parser<'source> {
                     let interpolation_site = InterpolationSiteId(
                         std::num::NonZeroU64::new(self.next_interpolation_site_id).expect("interpolated-string syntax site identity is nonzero"),
                     );
-                    let inner = self.parse_interp_expr(&source, range)?;
+                    let (expr_source, spec_part) = split_interpolation_format_spec(&source);
+                    let expr_len = expr_source.len();
+                    let expr_range = range.start..(range.start + expr_len);
+                    if let Some((spec, spec_offset)) = spec_part {
+                        if !is_valid_interpolation_format_spec(spec) {
+                            let start = self.offset + range.start + spec_offset;
+                            return Err(SyntaxError {
+                                kind: SyntaxErrorKind::InvalidFormatSpec { spec: spec.to_string() },
+                                range: start..(start + spec.len()),
+                            });
+                        }
+                    }
+                    let inner = self.parse_interp_expr(expr_source, expr_range)?;
+                    let format_method = match spec_part.map(|(s, _)| s) {
+                        Some("?") | Some("#?") => "toDebug",
+                        _ => "toString",
+                    };
                     Expr::GetProperty(Box::new(GetPropertyExpr {
                         object: inner,
-                        property: "toString".to_string().into(),
+                        property: format_method.to_string().into(),
                         property_range: None,
                         interpolation_site: Some(interpolation_site),
+                        format_spec: spec_part.map(|(s, _)| s.to_string().into_boxed_str()),
                         range: outer_range,
                     }))
                 }
@@ -10709,6 +10726,7 @@ impl<'source> Parser<'source> {
                         property,
                         property_range: Some((digit_start..self.prev_end).into()),
                         interpolation_site: None,
+                        format_spec: None,
                         range: (start..self.prev_end).into(),
                     }));
                     trailing_target = TrailingTarget::None;
@@ -10764,6 +10782,7 @@ impl<'source> Parser<'source> {
                         property: property.into(),
                         property_range,
                         interpolation_site: None,
+                        format_spec: None,
                         range,
                     }));
                 }
@@ -11108,6 +11127,7 @@ impl<'source> Parser<'source> {
                             property: name.into(),
                             property_range: Some(name_range),
                             interpolation_site: None,
+                            format_spec: None,
                             range,
                         }));
                     }
@@ -11894,6 +11914,7 @@ impl<'source> Parser<'source> {
                 property: property.into(),
                 property_range: None,
                 interpolation_site: None,
+                format_spec: None,
                 range,
             }))
         };
@@ -12493,6 +12514,7 @@ impl<'source> Parser<'source> {
                         property: "class".to_string().into(),
                         property_range: None,
                         interpolation_site: None,
+                        format_spec: None,
                         range,
                     })))
                 } else {
@@ -15171,4 +15193,159 @@ native data NativeEnum {
             res.errors
         );
     }
+
+    #[test]
+    fn interpolation_format_spec_splitting_and_validation() {
+        assert_eq!(split_interpolation_format_spec(r#"User(id: 1, name: "Ada")"#), (r#"User(id: 1, name: "Ada")"#, None));
+        assert_eq!(split_interpolation_format_spec("{a: 1}"), ("{a: 1}", None));
+        assert_eq!(split_interpolation_format_spec("Option::None"), ("Option::None", None));
+        assert_eq!(split_interpolation_format_spec("ColorMode::Auto:?"), ("ColorMode::Auto", Some(("?", 16))));
+        assert_eq!(split_interpolation_format_spec("pi:.2"), ("pi", Some((".2", 3))));
+        assert_eq!(split_interpolation_format_spec("id:#06x"), ("id", Some(("#06x", 3))));
+
+        for valid in ["?", "#?", ".2", "#06x", "X", "b", "o", "e", "E", ">10", "<10", "^4", "0>4", "+05", "-.3e", ""] {
+            assert!(is_valid_interpolation_format_spec(valid), "expected valid spec: {valid:?}");
+        }
+        for invalid in ["z", "#.2", "#e", "010x!", "a b"] {
+            assert!(!is_valid_interpolation_format_spec(invalid), "expected invalid spec: {invalid:?}");
+        }
+    }
+}
+
+/// Splits an interpolation hole body `expr[:format_spec]` at the first single
+/// `:` at delimiter depth 0, ignoring `::` path separators, strings, and chars.
+fn split_interpolation_format_spec(source: &str) -> (&str, Option<(&str, usize)>) {
+    let bytes = source.as_bytes();
+    let mut i = 0usize;
+    let mut paren = 0usize;
+    let mut bracket = 0usize;
+    let mut brace = 0usize;
+    let mut in_string = false;
+    let mut in_char = false;
+
+    while i < bytes.len() {
+        let b = bytes[i];
+        if in_string {
+            if b == b'\\' {
+                i += 2;
+                continue;
+            }
+            if b == b'"' {
+                in_string = false;
+            }
+            i += 1;
+            continue;
+        }
+        if in_char {
+            if b == b'\\' {
+                i += 2;
+                continue;
+            }
+            if b == b'\'' {
+                in_char = false;
+            }
+            i += 1;
+            continue;
+        }
+        match b {
+            b'"' => in_string = true,
+            b'\'' => in_char = true,
+            b'(' => paren += 1,
+            b')' => paren = paren.saturating_sub(1),
+            b'[' => bracket += 1,
+            b']' => bracket = bracket.saturating_sub(1),
+            b'{' => brace += 1,
+            b'}' => brace = brace.saturating_sub(1),
+            b':' if paren == 0 && bracket == 0 && brace == 0 => {
+                if bytes.get(i + 1) == Some(&b':') {
+                    i += 2;
+                    continue;
+                }
+                return (&source[..i], Some((&source[i + 1..], i + 1)));
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    (source, None)
+}
+
+/// Validates `[[fill]align][sign][#][0][width][.precision][type]` syntax.
+fn is_valid_interpolation_format_spec(spec: &str) -> bool {
+    if spec.is_empty() {
+        return true;
+    }
+    if spec.chars().any(char::is_whitespace) {
+        return false;
+    }
+    let chars: Vec<char> = spec.chars().collect();
+    let mut i = 0usize;
+
+    // Optional [fill]align
+    if i + 1 < chars.len() && matches!(chars[i + 1], '<' | '^' | '>') {
+        if matches!(chars[i], ')' | '\n' | '\r') {
+            return false;
+        }
+        i += 2;
+    } else if i < chars.len() && matches!(chars[i], '<' | '^' | '>') {
+        i += 1;
+    }
+
+    // Optional sign
+    if i < chars.len() && matches!(chars[i], '+' | '-') {
+        i += 1;
+    }
+
+    // Optional alternate '#'
+    let mut alt = false;
+    if i < chars.len() && chars[i] == '#' {
+        alt = true;
+        i += 1;
+    }
+
+    // Optional zero-pad '0'
+    if i < chars.len() && chars[i] == '0' {
+        i += 1;
+    }
+
+    // Optional width ([1-9][0-9]*)
+    if i < chars.len() && ('1'..='9').contains(&chars[i]) {
+        i += 1;
+        while i < chars.len() && chars[i].is_ascii_digit() {
+            i += 1;
+        }
+    }
+
+    // Optional .precision (.[0-9]+)
+    if i < chars.len() && chars[i] == '.' {
+        i += 1;
+        let start = i;
+        while i < chars.len() && chars[i].is_ascii_digit() {
+            i += 1;
+        }
+        if i == start {
+            return false;
+        }
+    }
+
+    // Optional fmt_type
+    let mut fmt_type = None;
+    if i < chars.len() {
+        let ch = chars[i];
+        if !matches!(ch, '?' | 'x' | 'X' | 'b' | 'o' | 'e' | 'E') {
+            return false;
+        }
+        fmt_type = Some(ch);
+        i += 1;
+    }
+
+    if i != chars.len() {
+        return false;
+    }
+
+    // '#' is only legal with '?', 'x', 'X', 'b', 'o'.
+    if alt && !matches!(fmt_type, Some('?' | 'x' | 'X' | 'b' | 'o')) {
+        return false;
+    }
+    true
 }

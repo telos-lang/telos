@@ -326,6 +326,7 @@ fn analyze_callable_body_with_attribute_context(
     }
     if let Some(db) = observation_db {
         ctx.attach_observation_db(db);
+        ctx.execution_mode = db.execution_mode();
     }
     ctx.trait_surface = trait_surface;
     if let Some(surface) = trait_surface {
@@ -472,7 +473,9 @@ fn analyze_callable_body_with_attribute_context(
                 Some(Statement::Expr {
                     expr: telos_ast::ast::Expr::MethodCall(call),
                     ..
-                }) => matches!(&call.object, telos_ast::ast::Expr::SuperVar { .. }) && call.method == "call" && call.method_range.is_none(),
+                }) => matches!(&call.object, telos_ast::ast::Expr::SuperVar { .. })
+                    && ((call.method == "call" && call.method_range.is_none())
+                        || products.iter().any(|(factory, _)| factory.owner == parent && matches!(&factory.selector.base, telos_common::selector::SelectorBase::Named(n) if n.as_ref() == call.method))),
                 _ => false,
             };
             ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::HierarchyEdge(owner.clone()));

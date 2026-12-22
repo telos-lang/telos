@@ -579,6 +579,8 @@ instructions! {
         operands: u8 => Count
     },
     168 => NewTuplePack => Fallthrough {  },
+    169 => InvokeIntrinsic => Fallthrough { spec: u16 => Count, arity: u8 => Arity },
+    170 => InvokeIntrinsicPack => Fallthrough { spec: u16 => Count },
 }
 
 const _: () = {
@@ -605,7 +607,7 @@ mod tests {
     #[test]
     fn every_portable_opcode_variant_round_trips_and_matches_the_manifest() {
         let variants = PortableInstructionV1::test_variants();
-        assert_eq!(variants.len(), 168);
+        assert_eq!(variants.len(), 170);
         assert_eq!(OPCODE_MANIFEST_V1.len(), variants.len());
 
         let mut seen_tags = BTreeSet::new();

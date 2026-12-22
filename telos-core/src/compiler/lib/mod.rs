@@ -697,7 +697,8 @@ impl<'vm> Compiler<'vm> {
             if self.functions.last().unwrap().is_constructor {
                 self.emit(Bytecode::GetLocal(0), EmptySourceRange);
             } else if !leaves_value && !tail_binding {
-                self.emit(Bytecode::Nil, EmptySourceRange);
+                let unit_idx = self.add_constant(Value::unit(), EmptySourceRange)?;
+                self.emit(Bytecode::Constant(unit_idx), EmptySourceRange);
             }
             self.emit(Bytecode::Return, EmptySourceRange);
         }

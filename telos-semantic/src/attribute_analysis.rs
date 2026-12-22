@@ -151,6 +151,7 @@ pub fn runtime_attribute_construction(attribute: &Attribute) -> Expr {
                     property: member.name.clone().into(),
                     property_range: Some(member.range),
                     interpolation_site: None,
+                    format_spec: None,
                     range,
                 }))
             };
@@ -402,6 +403,9 @@ pub(crate) fn collect_supported_attribute_argument_sites_with_inherent(
                       context: AttributeAnalysisContext,
                       callable_context: Option<CallableId>,
                       member: Option<AttributedMember>| {
+        if crate::deprecation::is_deprecated_attribute(attribute) {
+            return;
+        }
         let occurrence_key = (owner.clone(), attribute.name.clone().into_boxed_str(), context);
         let occurrence = occurrences.entry(occurrence_key).or_default();
         let runtime_construction = attribute.kind.is_user() && attribute.name != "__synthetic";

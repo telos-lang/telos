@@ -735,6 +735,7 @@ fn current_world(world: SemanticWorldV3) -> SemanticWorldV4 {
         associated_surfaces: world.associated_surfaces,
         static_callable_bodies: vec![],
         class_instantiations: telos_compiler_artifact::semantic::world::ClassInstantiationRowsV1::Available(vec![]),
+        deprecations: Default::default(),
         module_execution_authority: ModuleExecutionAuthorityV1 {
             import_phase_products: Vec::new(),
             runtime_requirements: Vec::new(),

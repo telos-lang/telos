@@ -31,7 +31,9 @@ pub mod core_surface;
 pub mod data_semantics;
 pub mod db;
 pub mod declaration_type;
+pub mod console_intrinsic;
 pub mod declarations;
+pub mod deprecation;
 pub mod derived_conformance;
 pub mod diagnostic;
 pub mod diagnostic_presentation;
@@ -132,8 +134,9 @@ pub use declaration_type::{DeclaredTypeBasis, DeclaredTypeFact, DeclaredTypeStat
 pub use declarations::{
     DeclarationTypeInfo, DeclarationTypeTable, GenericSupertypeTemplate, TypeDeclarationShell, bootstrap_universe_declarations, lower_kind_spec,
 };
+pub use deprecation::{DeprecationInfo, DeprecationTable, deprecation_warning};
 pub use diagnostic::{
-    DiagnosticCode, DiagnosticFix, DiagnosticGuidance, DiagnosticLabel, DiagnosticSeverity, ExplanationRef, SemanticDiagnostic, SemanticSourceSpan,
+    DiagnosticCode, DiagnosticFix, DiagnosticGuidance, DiagnosticLabel, DiagnosticSeverity, ExplanationRef, LintCode, SemanticDiagnostic, SemanticSourceSpan,
 };
 pub use diagnostic_presentation::{
     DiagnosticDetail, DiagnosticPresenter, PresentedDiagnostic, PresentedLabel, PresentedLabelRole, PresentedLine, PresentedTraceNode,
@@ -176,7 +179,8 @@ pub use module_functions::{
     ModuleBehaviorCollection, ModuleBehaviorRoute, ModuleBehaviorSurface, ModuleBehaviorTarget, ModuleFunctionCollection, ModuleFunctionDecl,
     ModuleFunctionFamily, ModuleFunctionTable, callable_id_for_function, selector_for_function,
 };
-pub use prelude::PreludeTypeMap;
+pub use console_intrinsic::{ArgFormatPlan, ConsoleIntrinsicId, ConsoleIntrinsicRegistry, FormatAlign, FormatSign, FormatSpec, FormatType};
+pub use prelude::{PreludeFamilyMap, PreludeTypeMap};
 pub use presentation::{
     AdvisoryPresenter, CallablePresentation, FieldPresentation, FormalContractRelation, FormalFactRef, FormalFactSite, FormalFactStatus, FormalPresentation,
     FormalSemanticProjection, FormalSiteId, FormalTypeSite, ParameterPresentation, SemanticPresentationIndex, SemanticSiteView, TypePresenter,

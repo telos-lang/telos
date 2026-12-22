@@ -250,6 +250,10 @@ pub enum Object {
     AssociatedFamily(Box<super::associated::AssociatedFamilyObject>),
     /// A VM-private carrier for an existential value.
     Existential(Box<ExistentialCarrierObject>),
+    /// Native VM-backed `DebugFormatter`.
+    DebugFormatter(Box<super::debug_format::DebugFormatterObject>),
+    /// Native VM-backed structured debug builder (`DebugStruct`/`Tuple`/`List`/`Map`/`Set`).
+    DebugBuilder(Box<super::debug_format::DebugBuilderObject>),
 }
 
 const _: () = assert!(std::mem::size_of::<TupleObject>() == 32);

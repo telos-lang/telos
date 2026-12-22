@@ -608,7 +608,7 @@ fn multiple_statements_semicolon_separated() {
     // Companion to `multiple_statements`: the corpus also exercises
     // semicolon-separated statements on one line
     // (`tests/lang/lexical/lexical_multi_statement_semicolon.telos`).
-    insta::assert_snapshot!(parse("System.print(1); System.print(2)"));
+    insta::assert_snapshot!(parse("writer.write(1); writer.write(2)"));
 }
 
 #[test]
@@ -932,7 +932,7 @@ fn error_unexpected_token() {
 
 #[test]
 fn bare_brace_block_is_a_lexical_block_expression() {
-    let program = parse_source("{ System.print(\"hi\") }", 0).expect("bare braced block should parse");
+    let program = parse_source("{ writer.write(\"hi\") }", 0).expect("bare braced block should parse");
     let Statement::Expr {
         expr: Expr::LexicalBlock(block),
         ..
@@ -967,7 +967,7 @@ fn postfix_call_preserves_unqualified_call() {
 
 #[test]
 fn for_loop_over_list() {
-    insta::assert_snapshot!(parse("for x in xs { System.print(x) }"));
+    insta::assert_snapshot!(parse("for x in xs { writer.write(x) }"));
 }
 
 #[test]

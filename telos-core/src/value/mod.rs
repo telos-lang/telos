@@ -11,6 +11,7 @@
 mod boolean;
 mod nil;
 mod option;
+pub mod pretty;
 mod render;
 mod repr;
 
@@ -191,6 +192,14 @@ impl Value {
                 Object::LargeInt(_) => vm.universe.classes.int_class,
                 Object::Project(_) => vm.universe.classes.project_class,
                 Object::ExportTable(_) => vm.universe.classes.export_table_class,
+                Object::DebugFormatter(_) => vm.universe.classes.debug_formatter_class,
+                Object::DebugBuilder(b) => match b.kind {
+                    crate::heap::DebugBuilderKind::Struct => vm.universe.classes.debug_struct_class,
+                    crate::heap::DebugBuilderKind::Tuple => vm.universe.classes.debug_tuple_class,
+                    crate::heap::DebugBuilderKind::List => vm.universe.classes.debug_list_class,
+                    crate::heap::DebugBuilderKind::Map => vm.universe.classes.debug_map_class,
+                    crate::heap::DebugBuilderKind::Set => vm.universe.classes.debug_set_class,
+                },
                 Object::ChildModuleTable(_) => vm.universe.classes.child_module_table_class,
                 Object::ModuleIdentity(_) => vm.universe.classes.module_identity_class,
                 Object::PackageIdentity(_) => vm.universe.classes.package_identity_class,
@@ -291,6 +300,8 @@ impl Value {
                 | Object::BoundMethodFamily(_)
                 | Object::Project(_)
                 | Object::ExportTable(_)
+                | Object::DebugFormatter(_)
+                | Object::DebugBuilder(_)
                 | Object::ChildModuleTable(_)
                 | Object::ModuleIdentity(_)
                 | Object::PackageIdentity(_)

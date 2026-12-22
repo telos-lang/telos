@@ -120,6 +120,42 @@ impl CliError {
         self.class
     }
 
+    /// Returns `true` if this error represents a broken-pipe I/O termination.
+    pub fn is_broken_pipe(&self) -> bool {
+        use std::error::Error as _;
+        if let Some(cause) = self.cause.as_deref() {
+            match cause {
+                DiagnosticCause::Artifact(TeloscArtifactError::Io(e)) => {
+                    return e.kind() == std::io::ErrorKind::BrokenPipe;
+                }
+                DiagnosticCause::Artifact(TeloscArtifactError::ProgramExecution(PhError::Io(e))) => {
+                    return e.is_broken_pipe();
+                }
+                DiagnosticCause::Plan(plan_err) => {
+                    if plan_error_is_broken_pipe(plan_err) {
+                        return true;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut cur: Option<&(dyn std::error::Error + 'static)> = self.source();
+        while let Some(err) = cur {
+            if let Some(io_err) = err.downcast_ref::<std::io::Error>() {
+                if io_err.kind() == std::io::ErrorKind::BrokenPipe {
+                    return true;
+                }
+            }
+            if let Some(ph_err) = err.downcast_ref::<PhError>() {
+                if matches!(ph_err, PhError::Io(e) if e.is_broken_pipe()) {
+                    return true;
+                }
+            }
+            cur = err.source();
+        }
+        false
+    }
+
     /// Renders this failure once at the CLI boundary.
     pub fn render(&self, context: &ToolchainDiagnosticContext<'_>, config: &RenderConfig, detail: DiagnosticDetail, format: DiagnosticFormat) -> String {
         match self.cause.as_deref() {
@@ -212,6 +248,24 @@ fn telosc_exit_class(error: &TeloscArtifactError) -> ExitClass {
         | TeloscArtifactError::Staging(_)
         | TeloscArtifactError::BudgetExceeded { .. } => ExitClass::Artifact,
         _ => ExitClass::Internal,
+    }
+}
+
+fn plan_error_is_broken_pipe(error: &PlanExecutionError) -> bool {
+    use telos_core::incremental::BuildError;
+    match error {
+        PlanExecutionError::Build(err) => telosc_error_is_broken_pipe(err),
+        PlanExecutionError::Incremental(BuildError::Compilation(err)) => telosc_error_is_broken_pipe(err),
+        PlanExecutionError::Incremental(BuildError::Io(e)) => e.kind() == std::io::ErrorKind::BrokenPipe,
+        _ => false,
+    }
+}
+
+fn telosc_error_is_broken_pipe(error: &TeloscArtifactError) -> bool {
+    match error {
+        TeloscArtifactError::Io(e) => e.kind() == std::io::ErrorKind::BrokenPipe,
+        TeloscArtifactError::ProgramExecution(PhError::Io(e)) => e.is_broken_pipe(),
+        _ => false,
     }
 }
 

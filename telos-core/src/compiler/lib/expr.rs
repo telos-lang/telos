@@ -106,6 +106,375 @@ impl<'vm> Compiler<'vm> {
             if *rest_mode != ExecutableRestMode::None && callable.is_module_function())
     }
 
+    fn is_text_writer_write_call(&self, range: SourceRange) -> bool {
+        use crate::modules::semantic_lowering::ExecutableInvocationTarget;
+        let Some(lowering) = self.lowering() else {
+            return false;
+        };
+        let is_text_writer_owner = |owner: &telos_semantic::identity::DeclarationId| {
+            matches!(owner.name.as_ref(), "TextWriter" | "StringBuilder")
+        };
+        lowering.resolved_invocations.iter().any(|(site, spec)| {
+            site.range == range
+                && matches!(
+                    &spec.target,
+                    ExecutableInvocationTarget::Behavioral { lookup_owner, callable, .. }
+                        if callable.selector.to_string() == "write(_)" && is_text_writer_owner(lookup_owner)
+                )
+        }) || lowering.trait_invocations.iter().any(|(site, spec)| {
+            site.range == range
+                && spec.selection.callable.as_ref().is_some_and(|callable| {
+                    callable.selector.to_string() == "write(_)"
+                        && matches!(
+                            &callable.owner,
+                            telos_semantic::identity::CallableOwnerId::Declaration(decl) if is_text_writer_owner(decl)
+                        )
+                })
+        }) || lowering.existential_requirement_invocations.iter().any(|(site, spec)| {
+            site.range == range
+                && spec.requirement.selector.to_string() == "write(_)"
+                && is_text_writer_owner(&spec.requirement.owner)
+        })
+    }
+
+    fn try_compile_console_intrinsic(
+        &mut self,
+        spec: &ResolvedInvocationSpec,
+        args: &[PackItem],
+        range: SourceRange,
+    ) -> Result<bool, CompilerError> {
+        use crate::modules::semantic_lowering::ExecutableInvocationTarget;
+        use crate::vm::console_intrinsic::{
+            ArgFormatDispatch, DebugSiteMetadata, ExecutableColorMode, ExecutableIntrinsicSpec,
+            ExecutablePrettyConfig, IoStreamTarget,
+        };
+        use telos_semantic::console_intrinsic::{ConsoleIntrinsicId, ConsoleIntrinsicRegistry};
+
+        let ExecutableInvocationTarget::Behavioral { callable, .. } = &spec.target else {
+            return Ok(false);
+        };
+        let Some(intrinsic_id) = ConsoleIntrinsicRegistry::shared_canonical_universe().get(callable) else {
+            return Ok(false);
+        };
+
+        // If any argument uses `*spread`/`**record`, lower through pack builder + InvokeIntrinsicPack.
+        let has_expand = args.iter().any(|a| matches!(a, PackItem::Expand { .. }));
+        let has_dynamic_label = args.iter().any(|a| {
+            matches!(
+                a,
+                PackItem::Labeled {
+                    label: PackLabel::Computed { .. },
+                    ..
+                }
+            )
+        });
+
+        let mut positionals: Vec<&Expr> = Vec::new();
+        let mut separator: Option<Box<str>> = None;
+        let mut terminator: Option<Box<str>> = None;
+        let mut force_flush: Option<bool> = None;
+        let mut label_expr: Option<&Expr> = None;
+        let mut pretty_config = ExecutablePrettyConfig::default();
+        let mut needs_pack = has_expand || has_dynamic_label;
+
+        for item in args {
+            match item {
+                PackItem::Positional { expr, .. } => positionals.push(expr),
+                PackItem::Labeled {
+                    label: PackLabel::Static { text, .. },
+                    value,
+                    ..
+                } => match (intrinsic_id, text.as_str()) {
+                    (ConsoleIntrinsicId::DbgLabeled, "label") => label_expr = Some(value),
+                    (_, "separator") => {
+                        if let Expr::String { value: s, .. } = value {
+                            separator = Some(s.clone().into_boxed_str());
+                        } else {
+                            needs_pack = true;
+                        }
+                    }
+                    (_, "terminator") => {
+                        if let Expr::String { value: s, .. } = value {
+                            terminator = Some(s.clone().into_boxed_str());
+                        } else {
+                            needs_pack = true;
+                        }
+                    }
+                    (_, "flush") => {
+                        if let Expr::Boolean { value: b, .. } = value {
+                            force_flush = Some(*b);
+                        } else {
+                            needs_pack = true;
+                        }
+                    }
+                    (_, "indent") => {
+                        if let Expr::Int { digits, .. } = value
+                            && let Ok(n) = digits.parse::<u32>()
+                        {
+                            pretty_config.indent = n;
+                        } else {
+                            needs_pack = true;
+                        }
+                    }
+                    (_, "width") => {
+                        if let Expr::Int { digits, .. } = value
+                            && let Ok(n) = digits.parse::<u32>()
+                        {
+                            pretty_config.width = Some(n);
+                        } else {
+                            needs_pack = true;
+                        }
+                    }
+                    (_, "depth") => {
+                        if let Expr::Int { digits, .. } = value
+                            && let Ok(n) = digits.parse::<u32>()
+                        {
+                            pretty_config.depth = Some(n);
+                        } else {
+                            needs_pack = true;
+                        }
+                    }
+                    (_, "compact") => {
+                        if let Expr::Boolean { value: b, .. } = value {
+                            pretty_config.compact = *b;
+                        } else {
+                            needs_pack = true;
+                        }
+                    }
+                    (_, "expand") => {
+                        if let Expr::Boolean { value: b, .. } = value {
+                            pretty_config.expand = *b;
+                        } else {
+                            needs_pack = true;
+                        }
+                    }
+                    (_, "sortKeys") => {
+                        if let Expr::Boolean { value: b, .. } = value {
+                            pretty_config.sort_keys = *b;
+                        } else {
+                            needs_pack = true;
+                        }
+                    }
+                    (_, "maxItems") => {
+                        if let Expr::Int { digits, .. } = value
+                            && let Ok(n) = digits.parse::<u32>()
+                        {
+                            pretty_config.max_items = Some(n);
+                        } else {
+                            needs_pack = true;
+                        }
+                    }
+                    (_, "maxStringLength") => {
+                        if let Expr::Int { digits, .. } = value
+                            && let Ok(n) = digits.parse::<u32>()
+                        {
+                            pretty_config.max_string_length = Some(n);
+                        } else {
+                            needs_pack = true;
+                        }
+                    }
+                    (_, "color") => {
+                        // Conservative: route dynamic/enum color expressions through pack or default Auto.
+                        pretty_config.color = ExecutableColorMode::Auto;
+                        needs_pack = true;
+                    }
+                    _ => needs_pack = true,
+                },
+                PackItem::Labeled { .. } | PackItem::Expand { .. } => {
+                    needs_pack = true;
+                }
+            }
+        }
+
+        // Zero-allocation sink fusion for `print("...\(x)")` and `eprint("...\(x)")`.
+        let fused_interp = if !needs_pack
+            && positionals.len() == 1
+            && label_expr.is_none()
+            && matches!(
+                intrinsic_id,
+                ConsoleIntrinsicId::PrintOne
+                    | ConsoleIntrinsicId::PrintOptions
+                    | ConsoleIntrinsicId::EprintOne
+                    | ConsoleIntrinsicId::EprintOptions
+            )
+        {
+            extract_interpolation_template(positionals[0])
+        } else {
+            None
+        };
+
+        let (intrinsic_spec, eval_exprs): (ExecutableIntrinsicSpec, Vec<&Expr>) = if let Some(template) = fused_interp {
+            let stream = if matches!(intrinsic_id, ConsoleIntrinsicId::EprintOne | ConsoleIntrinsicId::EprintOptions) {
+                IoStreamTarget::Stderr
+            } else {
+                IoStreamTarget::Stdout
+            };
+            let is_stderr = matches!(stream, IoStreamTarget::Stderr);
+            let holes = template
+                .is_debug
+                .into_iter()
+                .zip(template.format_specs)
+                .map(|(is_dbg, spec)| {
+                    let plan = if is_dbg {
+                        ArgFormatDispatch::DynamicDebugFallback
+                    } else {
+                        ArgFormatDispatch::DynamicDisplayFallback
+                    };
+                    (plan, spec)
+                })
+                .collect();
+            (
+                ExecutableIntrinsicSpec::PrintFused {
+                    stream,
+                    literals: template.literals.into_boxed_slice(),
+                    holes,
+                    terminator: terminator.unwrap_or_else(|| "\n".into()),
+                    force_flush: force_flush.unwrap_or(is_stderr),
+                    discard_result: false,
+                },
+                template.holes,
+            )
+        } else {
+            let spec = match intrinsic_id {
+                ConsoleIntrinsicId::PrintOne | ConsoleIntrinsicId::PrintOptions => {
+                    ExecutableIntrinsicSpec::Print {
+                        stream: IoStreamTarget::Stdout,
+                        separator,
+                        terminator,
+                        force_flush,
+                        discard_result: false,
+                        arg_plans: positionals
+                            .iter()
+                            .map(|_| ArgFormatDispatch::DynamicDisplayFallback)
+                            .collect(),
+                    }
+                }
+                ConsoleIntrinsicId::EprintOne | ConsoleIntrinsicId::EprintOptions => {
+                    ExecutableIntrinsicSpec::Print {
+                        stream: IoStreamTarget::Stderr,
+                        separator,
+                        terminator,
+                        force_flush: force_flush.or(Some(true)),
+                        discard_result: false,
+                        arg_plans: positionals
+                            .iter()
+                            .map(|_| ArgFormatDispatch::DynamicDisplayFallback)
+                            .collect(),
+                    }
+                }
+                ConsoleIntrinsicId::FormatOptions => ExecutableIntrinsicSpec::Print {
+                    stream: IoStreamTarget::ReturnString,
+                    separator,
+                    terminator: terminator.or_else(|| Some("".into())),
+                    force_flush: Some(false),
+                    discard_result: false,
+                    arg_plans: positionals
+                        .iter()
+                        .map(|_| ArgFormatDispatch::DynamicDisplayFallback)
+                        .collect(),
+                },
+                ConsoleIntrinsicId::DbgOne | ConsoleIntrinsicId::DbgLabeled | ConsoleIntrinsicId::DbgMany => {
+                    let source = self.source_text();
+                    let (line, col) = crate::diagnostics::line_col(&source, range.start);
+                    let expr_sources = positionals
+                        .iter()
+                        .map(|expr| {
+                            let r = expr.range();
+                            if r.start <= r.end
+                                && r.end <= source.len()
+                                && source.is_char_boundary(r.start)
+                                && source.is_char_boundary(r.end)
+                            {
+                                source[r.start..r.end].trim().to_string().into_boxed_str()
+                            } else {
+                                "<expr>".into()
+                            }
+                        })
+                        .collect();
+                    let site = DebugSiteMetadata {
+                        file: self.vm.heap.module(self.module).id.to_string().into_boxed_str(),
+                        line: line as u32,
+                        column: col as u32,
+                        expr_sources,
+                    };
+                    ExecutableIntrinsicSpec::Dbg {
+                        site,
+                        has_label: intrinsic_id == ConsoleIntrinsicId::DbgLabeled || label_expr.is_some(),
+                        arg_plans: positionals
+                            .iter()
+                            .map(|_| ArgFormatDispatch::DynamicDebugFallback)
+                            .collect(),
+                    }
+                }
+                ConsoleIntrinsicId::PprintOptions
+                | ConsoleIntrinsicId::PprintConfig
+                | ConsoleIntrinsicId::PprintConfigToWriter => ExecutableIntrinsicSpec::Pretty {
+                    stream: IoStreamTarget::Stdout,
+                    base_config: pretty_config,
+                    arg_plan: ArgFormatDispatch::DynamicDebugFallback,
+                    discard_result: false,
+                },
+                ConsoleIntrinsicId::EpprintOptions | ConsoleIntrinsicId::EpprintConfig => {
+                    ExecutableIntrinsicSpec::Pretty {
+                        stream: IoStreamTarget::Stderr,
+                        base_config: pretty_config,
+                        arg_plan: ArgFormatDispatch::DynamicDebugFallback,
+                        discard_result: false,
+                    }
+                }
+                ConsoleIntrinsicId::PformatOptions | ConsoleIntrinsicId::PformatConfig => {
+                    pretty_config.color = ExecutableColorMode::Never;
+                    ExecutableIntrinsicSpec::Pretty {
+                        stream: IoStreamTarget::ReturnString,
+                        base_config: pretty_config,
+                        arg_plan: ArgFormatDispatch::DynamicDebugFallback,
+                        discard_result: false,
+                    }
+                }
+            };
+            (spec, positionals)
+        };
+
+        let spec_index = self
+            .functions
+            .last_mut()
+            .expect("active compiler function")
+            .chunk
+            .executable_semantics
+            .add_console_intrinsic(intrinsic_spec, range)?;
+
+        if needs_pack {
+            let builder_slot = self.reserve_pack_scratch("$console_pack_builder", range)?;
+            self.emit(Bytecode::NewArgumentPack, range);
+            self.emit(Bytecode::SetLocal(builder_slot), range);
+            self.emit(Bytecode::Pop, range);
+            self.compile_pack_items_with_mode(builder_slot, args.to_vec(), false)?;
+            self.emit(Bytecode::GetLocal(builder_slot), range);
+            self.emit(Bytecode::InvokeIntrinsicPack { spec: spec_index }, range);
+            self.release_pack_scratch_from(builder_slot, 1, range);
+            return Ok(true);
+        }
+
+        let mut arity = 0usize;
+        for expr in eval_exprs {
+            self.compile_expr_want_inner(expr.clone(), true)?;
+            arity += 1;
+        }
+        if let Some(label) = label_expr {
+            self.compile_expr_want_inner(label.clone(), true)?;
+            arity += 1;
+        }
+        let arity_u8 = u8::try_from(arity).map_err(|_| CompilerError::Message("console intrinsic arity exceeds 255".into()))?;
+        self.emit(
+            Bytecode::InvokeIntrinsic {
+                spec: spec_index,
+                arity: arity_u8,
+            },
+            range,
+        );
+        Ok(true)
+    }
+
     fn compile_resolved_module_pack_send(
         &mut self,
         spec: ResolvedInvocationSpec,
@@ -345,9 +714,17 @@ impl<'vm> Compiler<'vm> {
         if let Some(spec) = &spec {
             self.emit_for_iteration_requirement(&spec.iterator, range)?;
         } else {
-            // Tuple and Unit take the VM fast path above; unknown and dynamic
-            // sources retain the runtime iteration compatibility boundary.
-            self.emit_getter_send("iter", range)?;
+            // Context-free compilation has no selected Iterate witness. Probe
+            // the dynamic getter here so a miss retains the spread error.
+            let iterator = self.vm.interner.intern("iter");
+            let selector = self.add_constant(Value::symbol(iterator), range)?;
+            self.emit(Bytecode::TryInvokeExact { arity: 0, selector, missing_offset: 0 }, range);
+            let missing = self.chunk_len() - 1;
+            let found = self.emit_forward_jump(Bytecode::Jump, range);
+            self.patch_forward_jump(missing);
+            self.emit(Bytecode::GetLocal(source_slot), range);
+            self.emit(Bytecode::RaiseNonIterableStarOperand, range);
+            self.patch_forward_jump(found);
         }
         self.emit(Bytecode::SetLocal(iterator_slot), range);
         self.emit(Bytecode::Pop, range);
@@ -1115,6 +1492,59 @@ impl<'vm> Compiler<'vm> {
             self.emit(Bytecode::RuntimeTypeOp(crate::bytecode::RuntimeTypeOperation::Equal), range);
             return Ok(());
         }
+        // Standalone string interpolation lowers directly to `InvokeIntrinsic(FormatInterpolated)`
+        // so formatting uses a stack-local buffer and preserves per-hole `FormatSpec`s.
+        if matches!(binary_expr.op, BinaryOp::Add) {
+            let as_expr = Expr::Binary(Box::new(binary_expr));
+            if let Some(template) = extract_interpolation_template(&as_expr) {
+                let holes = template
+                    .is_debug
+                    .into_iter()
+                    .zip(template.format_specs)
+                    .map(|(is_dbg, spec)| {
+                        let plan = if is_dbg {
+                            crate::vm::console_intrinsic::ArgFormatDispatch::DynamicDebugFallback
+                        } else {
+                            crate::vm::console_intrinsic::ArgFormatDispatch::DynamicDisplayFallback
+                        };
+                        (plan, spec)
+                    })
+                    .collect();
+                let hole_exprs: Vec<Expr> = template.holes.into_iter().cloned().collect();
+                let spec = crate::vm::console_intrinsic::ExecutableIntrinsicSpec::FormatInterpolated {
+                    literals: template.literals.into_boxed_slice(),
+                    holes,
+                };
+                let spec_index = self
+                    .functions
+                    .last_mut()
+                    .expect("active compiler function")
+                    .chunk
+                    .executable_semantics
+                    .add_console_intrinsic(spec, range)?;
+                let arity = hole_exprs.len();
+                for expr in hole_exprs {
+                    self.compile_expr_want_inner(expr, true)?;
+                }
+                self.emit(
+                    Bytecode::InvokeIntrinsic {
+                        spec: spec_index,
+                        arity: arity as u8,
+                    },
+                    range,
+                );
+                return Ok(());
+            }
+            let Expr::Binary(boxed) = as_expr else {
+                unreachable!()
+            };
+            let binary_expr = *boxed;
+            return self.compile_binary_expr_fallback(binary_expr, range);
+        }
+        self.compile_binary_expr_fallback(binary_expr, range)
+    }
+
+    fn compile_binary_expr_fallback(&mut self, binary_expr: telos_ast::ast::BinaryExpr, range: SourceRange) -> Result<(), CompilerError> {
         match binary_expr.op.clone() {
             BinaryOp::And => {
                 // The left operand is a branch condition (control-flow
@@ -1391,6 +1821,9 @@ impl<'vm> Compiler<'vm> {
                             return Err(CompilerError::Message("Record intrinsic requires record-construction syntax".into()));
                         }
                         None => {}
+                    }
+                    if self.try_compile_console_intrinsic(&spec, &call.args, call.range)? {
+                        return Ok(());
                     }
                     if Self::needs_dynamic_pack(&call.args) && Self::is_resolved_module_rest(&spec) {
                         return self.compile_resolved_module_pack_send(spec, call.args, call.range);
@@ -1829,6 +2262,7 @@ impl<'vm> Compiler<'vm> {
                             property: method_call.method.into(),
                             property_range: Some(method_range),
                             interpolation_site: None,
+                            format_spec: None,
                             range: receiver_range,
                         }));
                         let factory_call = telos_ast::ast::MethodCallExpr {
@@ -1842,6 +2276,52 @@ impl<'vm> Compiler<'vm> {
                         };
                         return self.compile_expr_want(Expr::MethodCall(Box::new(factory_call)), want_value);
                     }
+                }
+                if method_call.method == "write"
+                    && !Self::needs_dynamic_pack(&method_call.args)
+                    && method_call.args.len() == 1
+                    && self.is_text_writer_write_call(method_call.range)
+                    && let PackItem::Positional { expr, .. } = &method_call.args[0]
+                    && let Some(template) = extract_interpolation_template(expr)
+                {
+                    let holes = template
+                        .is_debug
+                        .into_iter()
+                        .zip(template.format_specs)
+                        .map(|(is_dbg, spec)| {
+                            let plan = if is_dbg {
+                                crate::vm::console_intrinsic::ArgFormatDispatch::DynamicDebugFallback
+                            } else {
+                                crate::vm::console_intrinsic::ArgFormatDispatch::DynamicDisplayFallback
+                            };
+                            (plan, spec)
+                        })
+                        .collect();
+                    let hole_exprs: Vec<Expr> = template.holes.into_iter().cloned().collect();
+                    let spec = crate::vm::console_intrinsic::ExecutableIntrinsicSpec::WriteFused {
+                        literals: template.literals.into_boxed_slice(),
+                        holes,
+                    };
+                    let spec_index = self
+                        .functions
+                        .last_mut()
+                        .expect("active compiler function")
+                        .chunk
+                        .executable_semantics
+                        .add_console_intrinsic(spec, method_call.range)?;
+                    self.compile_expr(method_call.object)?;
+                    let arity = 1 + hole_exprs.len();
+                    for hole_expr in hole_exprs {
+                        self.compile_expr_want_inner(hole_expr, true)?;
+                    }
+                    self.emit(
+                        Bytecode::InvokeIntrinsic {
+                            spec: spec_index,
+                            arity: arity as u8,
+                        },
+                        method_call.range,
+                    );
+                    return Ok(());
                 }
                 if matches!(method_call.method.as_str(), "call" | "new")
                     && let Expr::Var { value, .. } = &method_call.object
@@ -2216,7 +2696,11 @@ impl<'vm> Compiler<'vm> {
                 self.compile_invocation_receiver(get_prop.object, is_class_side)?;
                 let selector_sym = self.vm.interner.intern(name);
                 let selector_idx = self.add_constant(Value::symbol(selector_sym), get_prop.range)?;
-                if !self.emit_proven_invoke_at_site(0, selector_idx, get_prop.range, interpolation_site)? {
+                if self.emit_existential_requirement_at_site_for_selector(0, get_prop.range, interpolation_site, Some(name))?
+                    || self.emit_trait_requirement_at_site_for_selector(0, get_prop.range, interpolation_site, Some(name))?
+                    || self.emit_trait_invoke_at_site_for_selector(0, get_prop.range, interpolation_site, Some(name))?
+                {
+                } else if !self.emit_proven_invoke_at_site(0, selector_idx, get_prop.range, interpolation_site)? {
                     let site = interpolation_site.map_or_else(
                         || crate::modules::semantic_lowering::CallEnvironmentSite::source_range(get_prop.range),
                         crate::modules::semantic_lowering::CallEnvironmentSite::interpolation,
@@ -2237,7 +2721,13 @@ impl<'vm> Compiler<'vm> {
                 let selector = make_signature(&set_prop.property, SignatureKind::Setter);
                 let selector_sym = self.vm.interner.intern(&selector);
                 let selector_idx = self.add_constant(Value::symbol(selector_sym), set_prop.range)?;
-                self.emit_invoke(1, selector_idx, set_prop.range, InvocationAuthority::Ordinary)?;
+                if self.emit_existential_requirement_if_present(1, set_prop.range)?
+                    || self.emit_trait_requirement_if_present(1, set_prop.range)?
+                    || self.emit_trait_invoke_if_present(1, set_prop.range)?
+                {
+                } else {
+                    self.emit_invoke(1, selector_idx, set_prop.range, InvocationAuthority::Ordinary)?;
+                }
             }
             Expr::Index(ix) => {
                 let ix = *ix;
@@ -2275,7 +2765,13 @@ impl<'vm> Compiler<'vm> {
                 let selector = encode_selector("", &labels, SignatureKind::SubscriptGet(argc));
                 let sym = self.vm.interner.intern(&selector);
                 let idx = self.add_constant(Value::symbol(sym), ix.range)?;
-                self.emit_invoke(argc, idx, ix.range, InvocationAuthority::Ordinary)?;
+                if self.emit_existential_requirement_if_present(argc, ix.range)?
+                    || self.emit_trait_requirement_if_present(argc, ix.range)?
+                    || self.emit_trait_invoke_if_present(argc, ix.range)?
+                {
+                } else {
+                    self.emit_invoke(argc, idx, ix.range, InvocationAuthority::Ordinary)?;
+                }
             }
             Expr::SetIndex(six) => {
                 let six = *six;
@@ -2349,7 +2845,13 @@ impl<'vm> Compiler<'vm> {
                 let selector = encode_selector("", &labels, SignatureKind::SubscriptSet(index_argc));
                 let sym = self.vm.interner.intern(&selector);
                 let idx = self.add_constant(Value::symbol(sym), six.range)?;
-                self.emit_invoke(invoke_argc, idx, six.range, InvocationAuthority::Ordinary)?;
+                if self.emit_existential_requirement_if_present(invoke_argc, six.range)?
+                    || self.emit_trait_requirement_if_present(invoke_argc, six.range)?
+                    || self.emit_trait_invoke_if_present(invoke_argc, six.range)?
+                {
+                } else {
+                    self.emit_invoke(invoke_argc, idx, six.range, InvocationAuthority::Ordinary)?;
+                }
 
                 // 7. Pop setter result
                 self.emit(Bytecode::Pop, six.range);
@@ -3152,9 +3654,16 @@ impl<'vm> Compiler<'vm> {
                     BareNameResolution::Unresolved => self.emit_global_reference(name_sym, range)?,
                     BareNameResolution::ImplicitSelf => {
                         self.emit_self(range);
-                        let selector_idx = self.add_constant(Value::symbol(name_sym), range)?;
-                        self.emit(Bytecode::Invoke(0, selector_idx), range);
-                        self.attach_send_site_at_range(range)?;
+                        let name_str = self.vm.interner.lookup(name_sym).to_string();
+                        if self.emit_existential_requirement_at_site_for_selector(0, range, None, Some(name_str.as_str()))?
+                            || self.emit_trait_requirement_at_site_for_selector(0, range, None, Some(name_str.as_str()))?
+                            || self.emit_trait_invoke_at_site_for_selector(0, range, None, Some(name_str.as_str()))?
+                        {
+                        } else {
+                            let selector_idx = self.add_constant(Value::symbol(name_sym), range)?;
+                            self.emit(Bytecode::Invoke(0, selector_idx), range);
+                            self.attach_send_site_at_range(range)?;
+                        }
                     }
                 }
             }
@@ -3773,12 +4282,17 @@ impl<'vm> Compiler<'vm> {
 
     /// Looks up a canonically projected runtime-intrinsic lowering spec for the
     /// bilateral binary operator site at `range` (`opt.bytecode.scratch-free-hot-lowering`).
-    fn runtime_intrinsic_for_bilateral(&self, range: SourceRange) -> Option<crate::modules::semantic_lowering::RuntimeIntrinsicLoweringSpec> {
-        let (_, spec) = self.lowering()?.runtime_intrinsics.iter().find(|(key, _)| {
+    fn runtime_intrinsic_for_bilateral(
+        &self,
+        range: SourceRange,
+        direct_selector: &str,
+    ) -> Option<crate::modules::semantic_lowering::RuntimeIntrinsicLoweringSpec> {
+        let (_, spec) = self.lowering()?.runtime_intrinsics.iter().find(|(key, spec)| {
             key.site.range == range
                 && key.site.interpolation_site.is_none()
                 && key.site.kind == crate::modules::semantic_lowering::LoweringSiteKind::ResolvedInvoke
                 && key.orientation == Some(crate::modules::semantic_lowering::BilateralOrientation::Direct)
+                && spec.callable.selector.encode() == direct_selector
         })?;
         let spec = spec.clone();
         let proof = crate::chunk::ExecutableRuntimeIntrinsicProof {
@@ -3996,7 +4510,8 @@ impl<'vm> Compiler<'vm> {
         // scratch local reservations on the hot path, emit `TryRuntimeIntrinsic`
         // (or unconditional `RuntimeIntrinsic` if `Guaranteed`), and defer the
         // generic bilateral fallback to a cold stub after `Return`.
-        if let Some(rif_spec) = self.runtime_intrinsic_for_bilateral(range) {
+        let direct_selector_for_rif = encode_selector(direct_name, &[None], SignatureKind::Method(1));
+        if let Some(rif_spec) = self.runtime_intrinsic_for_bilateral(range, &direct_selector_for_rif) {
             self.compile_expr(left)?;
             self.compile_expr(right)?;
             let active_local_depth = u16::try_from(self.functions.last().expect("active compiler function").num_locals)
@@ -6456,5 +6971,124 @@ let out3 = divmod(-5, 2)
         let out3_sym = vm.interner.find("out3").expect("out3");
         let out3_slot = vm.heap.module(mod_obj).slot_of(out3_sym).expect("slot3");
         assert_eq!(vm.heap.module(mod_obj).globals[out3_slot].as_int(), Some(-29));
+    }
+}
+
+struct ExtractedInterpolation<'a> {
+    literals: Vec<Box<str>>,
+    holes: Vec<&'a Expr>,
+    is_debug: Vec<bool>,
+    format_specs: Vec<telos_semantic::console_intrinsic::FormatSpec>,
+}
+
+/// Flattens a parser-desugared string interpolation chain
+/// (`"lit" + hole.toString + "lit" ...`) into literal segments, hole
+/// expressions, and parsed [`FormatSpec`]s so `print`/`eprint`/`TextWriter#write`
+/// and standalone interpolations can fuse directly into `InvokeIntrinsic` with
+/// zero intermediate `Object::Str` allocations.
+fn extract_interpolation_template(expr: &Expr) -> Option<ExtractedInterpolation<'_>> {
+    let mut literals: Vec<Box<str>> = Vec::new();
+    let mut holes: Vec<&Expr> = Vec::new();
+    let mut is_debug: Vec<bool> = Vec::new();
+    let mut format_specs: Vec<telos_semantic::console_intrinsic::FormatSpec> = Vec::new();
+    let mut pending = String::new();
+
+    fn walk<'a>(
+        node: &'a Expr,
+        literals: &mut Vec<Box<str>>,
+        holes: &mut Vec<&'a Expr>,
+        is_debug: &mut Vec<bool>,
+        format_specs: &mut Vec<telos_semantic::console_intrinsic::FormatSpec>,
+        pending: &mut String,
+    ) -> bool {
+        match node {
+            Expr::String { value, .. } => {
+                pending.push_str(value);
+                true
+            }
+            Expr::GetProperty(get) if get.interpolation_site.is_some() => {
+                literals.push(std::mem::take(pending).into_boxed_str());
+                holes.push(&get.object);
+                let is_dbg = get.property == "toDebug";
+                let mut spec = get
+                    .format_spec
+                    .as_deref()
+                    .and_then(|raw| telos_semantic::console_intrinsic::FormatSpec::parse(raw).ok())
+                    .unwrap_or_default();
+                if is_dbg && spec.fmt_type == telos_semantic::console_intrinsic::FormatType::Default {
+                    spec.fmt_type = telos_semantic::console_intrinsic::FormatType::Debug;
+                }
+                is_debug.push(is_dbg);
+                format_specs.push(spec);
+                true
+            }
+            Expr::Binary(bin) if matches!(bin.op, BinaryOp::Add) => {
+                walk(&bin.left, literals, holes, is_debug, format_specs, pending)
+                    && walk(&bin.right, literals, holes, is_debug, format_specs, pending)
+            }
+            _ => false,
+        }
+    }
+
+    if !walk(expr, &mut literals, &mut holes, &mut is_debug, &mut format_specs, &mut pending) || holes.is_empty() {
+        return None;
+    }
+    literals.push(pending.into_boxed_str());
+    Some(ExtractedInterpolation {
+        literals,
+        holes,
+        is_debug,
+        format_specs,
+    })
+}
+
+#[cfg(test)]
+mod console_fusion_tests {
+    use super::*;
+
+    #[test]
+    fn extracts_display_and_debug_interpolation_template() {
+        let parsed = telos_ast::parse("\"count=\\(x) dbg=\\(y:?)\"", 0);
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        let expr = match &parsed.program.statements[0] {
+            telos_ast::ast::Statement::Expr { expr, .. } => expr,
+            other => panic!("expected expr, got {other:?}"),
+        };
+        let template = extract_interpolation_template(expr).expect("template");
+        assert_eq!(template.literals.len(), 3);
+        assert_eq!(template.literals[0].as_ref(), "count=");
+        assert_eq!(template.literals[1].as_ref(), " dbg=");
+        assert_eq!(template.literals[2].as_ref(), "");
+        assert_eq!(template.holes.len(), 2);
+        assert_eq!(template.is_debug, vec![false, true]);
+        assert_eq!(template.format_specs[0], telos_semantic::console_intrinsic::FormatSpec::default());
+        assert_eq!(template.format_specs[1].fmt_type, telos_semantic::console_intrinsic::FormatType::Debug);
+    }
+
+    #[test]
+    fn extracts_format_spec_in_interpolation_template() {
+        let parsed = telos_ast::parse("\"hex=\\(n:#06x)\"", 0);
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        let expr = match &parsed.program.statements[0] {
+            telos_ast::ast::Statement::Expr { expr, .. } => expr,
+            other => panic!("expected expr, got {other:?}"),
+        };
+        let template = extract_interpolation_template(expr).expect("template");
+        assert_eq!(template.format_specs.len(), 1);
+        assert!(template.format_specs[0].alternate);
+        assert!(template.format_specs[0].zero_pad);
+        assert_eq!(template.format_specs[0].width, Some(6));
+        assert_eq!(template.format_specs[0].fmt_type, telos_semantic::console_intrinsic::FormatType::LowerHex);
+    }
+
+    #[test]
+    fn does_not_fuse_plain_string_concat() {
+        let parsed = telos_ast::parse("\"a\" + \"b\"", 0);
+        assert!(parsed.errors.is_empty());
+        let expr = match &parsed.program.statements[0] {
+            telos_ast::ast::Statement::Expr { expr, .. } => expr,
+            other => panic!("expected expr, got {other:?}"),
+        };
+        assert!(extract_interpolation_template(expr).is_none());
     }
 }

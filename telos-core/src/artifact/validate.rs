@@ -628,7 +628,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
         EXECUTABLE_SCHEMA_V23, EXECUTABLE_SCHEMA_V24, EXECUTABLE_SCHEMA_V25, EXECUTABLE_SCHEMA_V26, EXECUTABLE_SCHEMA_V27, EXECUTABLE_SCHEMA_V28,
         EXECUTABLE_SCHEMA_V29, EXECUTABLE_SCHEMA_V30, EXECUTABLE_SCHEMA_V31, EXECUTABLE_SCHEMA_V32, EXECUTABLE_SCHEMA_V33, EXECUTABLE_SCHEMA_V34,
         EXECUTABLE_SCHEMA_V35, EXECUTABLE_SCHEMA_V36, EXECUTABLE_SCHEMA_V37, EXECUTABLE_SCHEMA_V38, EXECUTABLE_SCHEMA_V39, EXECUTABLE_SCHEMA_V40,
-        EXECUTABLE_SCHEMA_V41, EXECUTABLE_SCHEMA_V42, EXECUTABLE_SCHEMA_V43, EXECUTABLE_SCHEMA_V44, EXECUTABLE_SCHEMA_V45, EXECUTABLE_SCHEMA_V46, EXECUTABLE_SCHEMA_V47, EXECUTABLE_SCHEMA_V48,
+        EXECUTABLE_SCHEMA_V41, EXECUTABLE_SCHEMA_V42, EXECUTABLE_SCHEMA_V43, EXECUTABLE_SCHEMA_V44, EXECUTABLE_SCHEMA_V45, EXECUTABLE_SCHEMA_V46, EXECUTABLE_SCHEMA_V47, EXECUTABLE_SCHEMA_V48, EXECUTABLE_SCHEMA_V49,
     };
     if !matches!(
         image.compatibility.executable_schema,
@@ -676,10 +676,12 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
             | EXECUTABLE_SCHEMA_V46
             | EXECUTABLE_SCHEMA_V47
             | EXECUTABLE_SCHEMA_V48
+            | EXECUTABLE_SCHEMA_V49
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
-    if (image.requires_executable_schema_v48() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V48)
+    if (image.requires_executable_schema_v49() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V49)
+        || (image.requires_executable_schema_v48() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V48)
         || (image.requires_executable_schema_v47() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V47)
         || (image.requires_executable_schema_v46() && image.compatibility.executable_schema < EXECUTABLE_SCHEMA_V46)
         || (image.requires_executable_schema_v44()
@@ -5644,6 +5646,14 @@ fn instruction_stack_transfer(
         }
         I::MatchInvariantFailure {} => Ok(linear(0, 0)),
         I::NewArgumentPack {} | I::NewTuplePack {} => Ok(linear(0, 1)),
+        I::InvokeIntrinsic { arity, .. } => {
+            require_stack_values(state, prototype, instruction_index, usize::from(arity))?;
+            Ok(linear(usize::from(arity), 1))
+        }
+        I::InvokeIntrinsicPack { .. } => {
+            require_stack_values(state, prototype, instruction_index, 1)?;
+            Ok(linear(1, 1))
+        }
         I::PackPushPositional {} => {
             require_stack_values(state, prototype, instruction_index, 2)?;
             Ok(linear(2, 0))
@@ -8150,6 +8160,89 @@ fn validate_semantic_pools(image: &ExecutableImageV1, context: &ExecutableValida
             validate_runtime_type_recipe(pool_index, "exact value type", row, pool, recipe)?;
         }
         validate_runtime_intrinsic_sites(image, context, pool_index, pool)?;
+        let decoded_console_intrinsics = if pool.console_intrinsics.is_empty() {
+            Vec::new()
+        } else {
+            crate::artifact::console_intrinsic::decode_console_intrinsics(&pool.console_intrinsics).map_err(|detail| {
+                ExecutableValidationError::InvalidSemanticProduct {
+                    pool: pool_index,
+                    family: "console intrinsics",
+                    row: 0,
+                    detail,
+                }
+            })?
+        };
+        for (spec_index, spec) in decoded_console_intrinsics.iter().enumerate() {
+            use crate::vm::console_intrinsic::ExecutableIntrinsicSpec as S;
+            let bad = match spec {
+                S::PrintFused { literals, holes, .. }
+                | S::FormatInterpolated { literals, holes }
+                | S::WriteFused { literals, holes }
+                    if literals.len() != holes.len() + 1 =>
+                {
+                    Some(format!("literal count {} != hole count {} + 1", literals.len(), holes.len()))
+                }
+                S::Dbg { has_label: true, arg_plans, .. } if arg_plans.len() != 1 => {
+                    Some(format!("labeled dbg expects 1 value plan, found {}", arg_plans.len()))
+                }
+                _ => None,
+            };
+            if let Some(detail) = bad {
+                return Err(ExecutableValidationError::InvalidSemanticProduct {
+                    pool: pool_index,
+                    family: "console intrinsics",
+                    row: spec_index,
+                    detail,
+                });
+            }
+        }
+        for (proto_index, proto) in image.prototypes.iter().enumerate() {
+            if proto.semantics.0 as usize != pool_index {
+                continue;
+            }
+            for (ip, op) in proto.code.iter().enumerate() {
+                match op {
+                    PortableInstructionV1::InvokeIntrinsic { spec, arity } => {
+                        let Some(entry) = decoded_console_intrinsics.get(*spec as usize) else {
+                            return Err(ExecutableValidationError::InvalidInstruction {
+                                prototype: proto_index,
+                                instruction: ip,
+                                operand: "spec",
+                                detail: format!("console intrinsic spec {spec} exceeds pool length {}", decoded_console_intrinsics.len()),
+                            });
+                        };
+                        use crate::vm::console_intrinsic::ExecutableIntrinsicSpec as S;
+                        let arity_ok = match entry {
+                            S::Print { arg_plans, .. } => *arity as usize == arg_plans.len(),
+                            S::PrintFused { holes, .. } | S::FormatInterpolated { holes, .. } => *arity as usize == holes.len(),
+                            S::WriteFused { holes, .. } => *arity as usize == 1 + holes.len(),
+                            S::Dbg { has_label: true, .. } => *arity == 2,
+                            S::Dbg { has_label: false, arg_plans, .. } => *arity >= 1 && *arity as usize == arg_plans.len(),
+                            S::Pretty { .. } => *arity == 1,
+                        };
+                        if !arity_ok {
+                            return Err(ExecutableValidationError::InvalidInstruction {
+                                prototype: proto_index,
+                                instruction: ip,
+                                operand: "arity",
+                                detail: format!("console intrinsic spec {spec} arity {arity} does not match encoded plan"),
+                            });
+                        }
+                    }
+                    PortableInstructionV1::InvokeIntrinsicPack { spec } => {
+                        if (*spec as usize) >= decoded_console_intrinsics.len() {
+                            return Err(ExecutableValidationError::InvalidInstruction {
+                                prototype: proto_index,
+                                instruction: ip,
+                                operand: "spec",
+                                detail: format!("console intrinsic pack spec {spec} exceeds pool length {}", decoded_console_intrinsics.len()),
+                            });
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
 
         for (row, environment) in pool.call_environments.iter().enumerate() {
             // Method-level environments of generic trait requirements name the
@@ -8661,6 +8754,17 @@ fn validate_invocation_target(
             validate_data_construction_reference(pool_index, family, row, pool, context, constructor, *construction)
         }
         PortableInvocationTargetV1::DataComponent { component } => validate_data_component_reference(pool_index, family, row, context, component),
+        PortableInvocationTargetV1::Intrinsic { callable, intrinsic } => {
+            if (*intrinsic as usize) >= telos_semantic::console_intrinsic::ConsoleIntrinsicId::ALL.len() {
+                return Err(ExecutableValidationError::InvalidSemanticProduct {
+                    pool: pool_index,
+                    family,
+                    row,
+                    detail: format!("invalid console intrinsic tag {intrinsic}"),
+                });
+            }
+            require_semantic_callable(context, pool_index, family, row, callable)
+        }
     }
 }
 
@@ -11153,6 +11257,7 @@ mod tests {
             variant_constructions: Vec::new(),
             runtime_intrinsics: Vec::new(),
             runtime_intrinsic_wrapper_certificates: Vec::new(),
+            console_intrinsics: Vec::new(),
             provenance: None,
         }];
 
@@ -11213,6 +11318,7 @@ mod tests {
             variant_constructions: Vec::new(),
             runtime_intrinsics: Vec::new(),
             runtime_intrinsic_wrapper_certificates: Vec::new(),
+            console_intrinsics: Vec::new(),
             provenance: None,
         }];
 
@@ -13162,6 +13268,7 @@ class Compare {
             variant_constructions: Vec::new(),
             runtime_intrinsics: Vec::new(),
             runtime_intrinsic_wrapper_certificates: Vec::new(),
+            console_intrinsics: Vec::new(),
             provenance: None,
         }
     }

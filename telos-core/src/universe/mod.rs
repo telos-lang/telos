@@ -47,47 +47,6 @@ pub struct Universe {
     /// (`whileTrue(_)`), mirroring [`Universe::bool_sacred_pristine`] for the
     /// kernel `Block` class.
     pub block_sacred_pristine: bool,
-    /// Override-epoch flag for `Number`'s `toString` getter.
-    ///
-    /// `true` once bootstrap (`core.telos`) has finished loading, `false` if any
-    /// `.telos` or native (re)install of `toString` lands directly on the
-    /// kernel `Number` class afterward — mirroring
-    /// [`Universe::bool_sacred_pristine`]'s pattern
-    /// ([ADR-0018](../../../docs/adr/accepted/0018-sacred-selector-inliner-and-override-guard.md))
-    /// but guarding [`crate::value::Value::to_display_string`]'s leaf fast
-    /// path instead of the inliner.
-    ///
-    /// Unlike the `Bool`/`Block` sacred flags, this one must **not** start
-    /// `true` in [`Universe::new`]: `core.telos` legitimately (re)installs
-    /// `toString` on some leaf classes during bootstrap (e.g. `String`'s
-    /// `toString => self`), which would immediately (and correctly) flip a
-    /// flag seeded `true`. Instead it starts `false` and is snapshotted to
-    /// `true` once by [`crate::vm::VM::new`] right after `core.telos` finishes
-    /// running, so only a *post-bootstrap* (user-code) reinstall ever clears
-    /// it again. Getting this backwards either kills the fast path forever
-    /// (seeded `false`, never snapshotted) or reintroduces CB-6 (seeded
-    /// `true`, so a legitimate bootstrap install of a container's
-    /// `toString` never widens past the leaf types this flag was meant to
-    /// cover — see [`crate::value::Value::to_display_string`]'s doc for why containers
-    /// must never use this fast path at all).
-    pub number_tostring_pristine: bool,
-    /// Override-epoch flag for `Int`'s `toString` getter.
-    pub int_tostring_pristine: bool,
-    /// Override-epoch flag for `Float`'s `toString` getter.
-    pub float_tostring_pristine: bool,
-    /// Override-epoch flag for `Symbol`'s `toString` getter.
-    ///
-    /// Same rules as [`Universe::number_tostring_pristine`], watching the
-    /// kernel `Symbol` class instead.
-    pub symbol_tostring_pristine: bool,
-    /// Override-epoch flag for `String`'s `toString` getter.
-    ///
-    /// Same rules as [`Universe::number_tostring_pristine`], watching the
-    /// kernel `String` class instead. `core.telos` itself installs `String`'s
-    /// `toString => self` during bootstrap — exactly the transient,
-    /// bootstrap-only flip this flag's `false`-then-snapshot ordering exists
-    /// to absorb.
-    pub str_tostring_pristine: bool,
 }
 
 impl Universe {
@@ -100,23 +59,13 @@ impl Universe {
     /// [`CoreClasses::each_handle`]: a new handle-bearing field must fail to
     /// compile rather than silently go unrooted (forge finding F6).
     ///
-    /// `bool_sacred_pristine`/`block_sacred_pristine`/`number_tostring_pristine`/
-    /// `int_tostring_pristine`/`float_tostring_pristine`/
-    /// `symbol_tostring_pristine`/`str_tostring_pristine` are `bool`
-    /// override-epoch flags
-    /// ([ADR-0018](../../../docs/adr/accepted/0018-sacred-selector-inliner-and-override-guard.md)),
-    /// not handles.
+    /// The sacred-selector override flags are booleans, not handles.
     pub fn each_handle(&self, push: &mut impl FnMut(ObjRef)) {
         let Universe {
             classes,
             typing_classes,
             bool_sacred_pristine: _,
             block_sacred_pristine: _,
-            number_tostring_pristine: _,
-            int_tostring_pristine: _,
-            float_tostring_pristine: _,
-            symbol_tostring_pristine: _,
-            str_tostring_pristine: _,
         } = self;
         classes.each_handle(push);
         typing_classes.each_handle(push);
@@ -130,17 +79,6 @@ impl Universe {
             classes,
             bool_sacred_pristine: true,
             block_sacred_pristine: true,
-            // Seeded `false`, not `true` — see
-            // [`Universe::number_tostring_pristine`]'s doc: `core.telos` itself
-            // installs some of these during bootstrap, so a flag seeded
-            // `true` here would be flipped by a *legitimate* install before
-            // bootstrap even finishes. [`VM::new`](crate::vm::VM::new)
-            // snapshots all three to `true` once bootstrap completes.
-            number_tostring_pristine: false,
-            int_tostring_pristine: false,
-            float_tostring_pristine: false,
-            symbol_tostring_pristine: false,
-            str_tostring_pristine: false,
         }
     }
 
@@ -153,17 +91,6 @@ impl Universe {
     /// [`Universe::block_sacred_pristine`]
     /// ([ADR-0018](../../../docs/adr/accepted/0018-sacred-selector-inliner-and-override-guard.md)).
     pub const BLOCK_SACRED_SELECTORS: &'static [&'static str] = &["whileTrue(_)"];
-
-    /// The `toString` getter selector watched by
-    /// [`Universe::number_tostring_pristine`]/
-    /// [`Universe::int_tostring_pristine`]/
-    /// [`Universe::float_tostring_pristine`]/
-    /// [`Universe::symbol_tostring_pristine`]/
-    /// [`Universe::str_tostring_pristine`] on their respective kernel
-    /// classes. A getter encodes to its bare name
-    /// ([`crate::method::encode_selector`]'s `SignatureKind::Getter` arm),
-    /// so this is `"toString"`, not `"toString()"`.
-    pub const LEAF_TOSTRING_SELECTORS: &'static [&'static str] = &["toString"];
 
     /// Flags a (re)definition of `selector` directly on `class_id`, flipping
     /// the relevant override-epoch flag if it is a sacred selector on the
@@ -195,45 +122,6 @@ impl Universe {
         if is_function_call_selector && (class_id == self.classes.function_class || class_id == self.classes.closure_class) {
             self.block_sacred_pristine = false;
         }
-        if (class_id == self.classes.number_class || class_id == self.classes.int_class) && Self::LEAF_TOSTRING_SELECTORS.contains(&name) {
-            self.int_tostring_pristine = false;
-        }
-        if (class_id == self.classes.number_class || class_id == self.classes.float_class) && Self::LEAF_TOSTRING_SELECTORS.contains(&name) {
-            self.float_tostring_pristine = false;
-        }
-        if class_id == self.classes.number_class && Self::LEAF_TOSTRING_SELECTORS.contains(&name) {
-            self.number_tostring_pristine = false;
-        }
-        if class_id == self.classes.symbol_class && Self::LEAF_TOSTRING_SELECTORS.contains(&name) {
-            self.symbol_tostring_pristine = false;
-        }
-        if class_id == self.classes.string_class && Self::LEAF_TOSTRING_SELECTORS.contains(&name) {
-            self.str_tostring_pristine = false;
-        }
-    }
-
-    /// Snapshots the leaf `toString` override-epoch flags
-    /// ([`Universe::number_tostring_pristine`]/
-    /// [`Universe::int_tostring_pristine`]/
-    /// [`Universe::float_tostring_pristine`]/
-    /// [`Universe::symbol_tostring_pristine`]/
-    /// [`Universe::str_tostring_pristine`]) to `true`.
-    ///
-    /// Called exactly once, by [`crate::vm::VM::new`] immediately after
-    /// `core.telos` finishes running. Bootstrap's own `.telos` reopens (e.g.
-    /// `String`'s `toString => self`) may have already flipped one or more
-    /// of these flags `false` via [`Universe::note_method_installed`] — that
-    /// is expected and this call unconditionally clears it back to `true`,
-    /// since bootstrap-time installs are the *baseline*, not an override.
-    /// Only a (re)install of `toString` on `Number`/`Symbol`/`String` that
-    /// happens after this call — i.e. from user code — is meant to clear a
-    /// flag again.
-    pub fn mark_leaf_tostring_pristine(&mut self) {
-        self.number_tostring_pristine = true;
-        self.int_tostring_pristine = true;
-        self.float_tostring_pristine = true;
-        self.symbol_tostring_pristine = true;
-        self.str_tostring_pristine = true;
     }
 }
 
@@ -406,16 +294,8 @@ mod tests {
     }
 
     #[test]
-    fn kernel_number_leaf_tostring_override_flips_the_fast_path() {
-        // Was strings/print_number_reopen_agrees.telos. `Value::to_display_string`
-        // is the single function both `System.print` (a container's per-element
-        // render) and `\(…)` interpolation route through (see its own doc) —
-        // testing it directly covers both surfaces at once.
+    fn kernel_number_tostring_override_is_dispatched() {
         let mut vm = VM::new();
-        assert!(
-            vm.universe.number_tostring_pristine,
-            "post-bootstrap baseline must start pristine (VM::new calls mark_leaf_tostring_pristine last)"
-        );
         assert_eq!(Value::int(1).to_display_string(&mut vm).unwrap(), "1");
 
         let number_class = vm.universe.classes.number_class;
@@ -430,14 +310,10 @@ mod tests {
         ))));
         install_kernel_method(&mut vm, number_class, selector, method);
 
-        assert!(
-            !vm.universe.number_tostring_pristine,
-            "installing toString on Number must flip the leaf fast-path flag"
-        );
         assert_eq!(
             Value::int(1).to_display_string(&mut vm).unwrap(),
             "N",
-            "to_display_string must fall back to the real toString send"
+            "display conversion must send toString"
         );
     }
 

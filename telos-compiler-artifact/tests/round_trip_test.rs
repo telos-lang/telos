@@ -226,6 +226,7 @@ fn sample_semantic_world() -> SemanticWorldV4 {
         associated_surfaces: vec![],
         static_callable_bodies: vec![],
         class_instantiations: telos_compiler_artifact::semantic::world::ClassInstantiationRowsV1::Available(vec![]),
+        deprecations: Default::default(),
         module_execution_authority: ModuleExecutionAuthorityV1 {
             import_phase_products: vec![
                 ModuleImportPhaseProductV1 {

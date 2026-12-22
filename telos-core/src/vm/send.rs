@@ -3935,6 +3935,19 @@ impl VM {
                 Ok(CallOutcome::Returned(value))
             }
             crate::modules::semantic_lowering::ExecutableFamilyTarget::Behavioral { target } => {
+                if let crate::modules::semantic_lowering::ExecutableInvocationTarget::Intrinsic { intrinsic, .. } = &target {
+                    let arity = view.physical_arity();
+                    let spec = crate::vm::console_intrinsic::spec_for_dynamic_intrinsic(*intrinsic, arity);
+                    let args: Vec<Value> = self.stack.drain(receiver_idx + 1..).collect();
+                    self.stack.pop();
+                    for a in args {
+                        self.stack.push(a);
+                    }
+                    crate::vm::console_intrinsic::execute_console_intrinsic(self, &spec, arity)?;
+                    let val = self.stack.pop().unwrap_or_else(|| self.unit_value());
+                    self.stack.push(val);
+                    return Ok(CallOutcome::Returned(val));
+                }
                 let resolved = self.bind_behavioral_associated_target_in_world(&target, capture)?;
                 let selector = match &target {
                     crate::modules::semantic_lowering::ExecutableInvocationTarget::Behavioral { callable, .. } => {
@@ -3942,7 +3955,8 @@ impl VM {
                     }
                     crate::modules::semantic_lowering::ExecutableInvocationTarget::VariantConstructor { .. }
                     | crate::modules::semantic_lowering::ExecutableInvocationTarget::DataConstructor { .. }
-                    | crate::modules::semantic_lowering::ExecutableInvocationTarget::DataComponent { .. } => unreachable!(),
+                    | crate::modules::semantic_lowering::ExecutableInvocationTarget::DataComponent { .. }
+                    | crate::modules::semantic_lowering::ExecutableInvocationTarget::Intrinsic { .. } => unreachable!(),
                 };
                 self.stack[receiver_idx] = resolved.receiver;
                 self.dispatch_world_binding_with_selector_as(

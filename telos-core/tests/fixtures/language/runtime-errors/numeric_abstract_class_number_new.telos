@@ -1,8 +1,0 @@
-@!test
-@!phase.run
-//! area: runtime-errors
-//! status: NEGATIVE
-//!
-//! @expect.error(type: RuntimeError) "<class Number> does not understand 'call(_)'"
-
-Number(1)

@@ -1286,8 +1286,8 @@ fn greater(_ comparison: Comparison) -> Bool {
         Comparison::Greater(left, right) => left > right
     }
 }
-System.print(greater(Comparison::Greater(Price(3), Price(1))))
-System.print(greater(Comparison::Greater(Rank(3), Rank(1))))
+print(greater(Comparison::Greater(Price(3), Price(1))))
+print(greater(Comparison::Greater(Rank(3), Rank(1))))
 data Operand<X> { Literal(_ value: X) }
 fn evaluate<X>(_ operand: Operand<X>) -> X {
     match operand { Operand::Literal(value) => value }
@@ -1300,8 +1300,8 @@ fn greaterNested(_ comparison: NestedComparison) -> Bool {
         NestedComparison::Greater(left, right) => evaluate(left) > evaluate(right)
     }
 }
-System.print(greaterNested(NestedComparison::Greater(Operand::Literal(Price(3)), Operand::Literal(Price(1)))))
-System.print(greaterNested(NestedComparison::Greater(Operand::Literal(Rank(3)), Operand::Literal(Rank(1)))))
+print(greaterNested(NestedComparison::Greater(Operand::Literal(Price(3)), Operand::Literal(Price(1)))))
+print(greaterNested(NestedComparison::Greater(Operand::Literal(Rank(3)), Operand::Literal(Rank(1)))))
 "#;
         use crate::modules::compile::{EntrySelection, ProgramCompiler};
         let directory = tempfile::tempdir().expect("temporary source directory");

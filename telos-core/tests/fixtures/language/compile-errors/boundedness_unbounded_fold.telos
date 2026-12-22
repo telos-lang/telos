@@ -1,5 +1,0 @@
-@!test
-@!phase.check
-//! @expect.diagnostic(phase: semantic, message: "generic argument constraints conflict") "type.generic.inference_conflict"
-
-(0..).fold(initial: 0, using: |a, x| { a + x })

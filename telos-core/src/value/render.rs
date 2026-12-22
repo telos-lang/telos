@@ -6,7 +6,7 @@ use std::fmt::{self, Debug, Display};
 use super::Value;
 
 impl Value {
-    /// Renders this value the way `System.print` and `toString` present it.
+    /// Renders this value as a native string representation.
     ///
     /// Strings render as their raw content (no quotes); numbers, booleans and the
     /// `nil` sentinel render as their literals; a symbol renders as `Symbol("…")`;
@@ -169,32 +169,11 @@ impl Value {
         "<invalid value>".to_string()
     }
 
-    /// Renders this value for display (`System.print`) by sending it a
-    /// `toString` message, unconditionally.
+    /// Renders this value by sending it the `toString` message.
     pub fn to_display_string(&self, vm: &mut VM) -> crate::error::VmDriveResult<String> {
         if self.is_existential() {
             let unwrapped = vm.unwrap_existential(*self);
             return unwrapped.to_display_string(vm);
-        }
-        if self.is_int() {
-            if vm.universe.int_tostring_pristine {
-                return Ok(self.to_string(vm));
-            }
-        } else if self.is_float() {
-            if vm.universe.float_tostring_pristine {
-                return Ok(self.to_string(vm));
-            }
-        } else if self.is_symbol() {
-            if vm.universe.symbol_tostring_pristine {
-                return Ok(self.to_string(vm));
-            }
-        } else if let Some(id) = self.as_obj() {
-            if vm.universe.str_tostring_pristine && matches!(vm.heap.get(id), Object::Str(_)) {
-                return Ok(self.to_string(vm));
-            }
-            if vm.universe.int_tostring_pristine && matches!(vm.heap.get(id), Object::LargeInt(_)) {
-                return Ok(self.to_string(vm));
-            }
         }
         let selector = vm.get_or_intern("toString");
         let rendered = vm.send_dynamic(*self, selector, &[])?;
@@ -294,6 +273,8 @@ impl Value {
                 Object::RecordLiteralBuilder(_) => "<internal Record literal builder>".to_string(),
                 Object::Project(proj) => format!("<Project {}>", proj.name),
                 Object::ExportTable(_) => "<ExportTable>".to_string(),
+                Object::DebugFormatter(_) => "<DebugFormatter>".to_string(),
+                Object::DebugBuilder(b) => format!("<Debug{:?}>", b.kind),
                 Object::ChildModuleTable(_) => "<ChildModuleTable>".to_string(),
                 Object::ModuleIdentity(id) => format!("<ModuleIdentity {}>", id.id_str),
                 Object::PackageIdentity(id) => format!("<PackageIdentity {}>", id.identity_str),

@@ -1987,6 +1987,7 @@ pub struct CheckingContext<'a> {
     pub caller_package: Option<ModuleId>,
     pub access_topology: Option<&'a telos_modules::topology::ModuleTopology>,
     pub phase: EvaluationPhase,
+    pub execution_mode: crate::attribute_analysis::AttributeExecutionMode,
     /// Checked module value facts available to this body. These facts retain
     /// canonical source `SymbolId`s even when reached through an import alias.
     module_value_bindings: Option<&'a crate::parent_map::ParentMap<ModuleId, Arc<crate::module_bindings::ModuleStaticBindingIndex>>>,
@@ -2331,6 +2332,7 @@ impl<'a> CheckingContext<'a> {
             caller_package: None,
             access_topology: None,
             phase: EvaluationPhase::Runtime,
+            execution_mode: crate::attribute_analysis::AttributeExecutionMode::Debug,
             module_binding_dependencies: BTreeMap::new(),
             seeded_module_value_origins: BTreeMap::new(),
             module_initializer_constant_ids: BTreeMap::new(),
@@ -2494,6 +2496,7 @@ impl<'a> CheckingContext<'a> {
             caller_package: None,
             access_topology: None,
             phase: EvaluationPhase::Runtime,
+            execution_mode: crate::attribute_analysis::AttributeExecutionMode::Debug,
             module_binding_dependencies: BTreeMap::new(),
             seeded_module_value_origins: BTreeMap::new(),
             module_initializer_constant_ids: BTreeMap::new(),
@@ -2637,6 +2640,7 @@ impl<'a> CheckingContext<'a> {
             caller_package: self.caller_package.clone(),
             access_topology: self.access_topology,
             phase: self.phase,
+            execution_mode: self.execution_mode,
             module_binding_dependencies: self.module_binding_dependencies.clone(),
             seeded_module_value_origins: self.seeded_module_value_origins.clone(),
             module_initializer_constant_ids: self.module_initializer_constant_ids.clone(),

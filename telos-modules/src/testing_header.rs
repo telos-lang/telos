@@ -198,6 +198,7 @@ pub struct ModuleTestPolicyRequest {
     pub forbid_warnings: Option<bool>,
     pub allow_errors: BTreeSet<String>,
     pub tags: BTreeSet<String>,
+    pub group: Option<Box<str>>,
     pub timeout_nanoseconds: Option<u64>,
     pub isolation: Option<RequestedIsolation>,
     pub skip_reason: Option<String>,
@@ -290,11 +291,20 @@ fn parse_positive_duration(arg: &ModuleHeaderArgument) -> Option<u64> {
     }
 }
 
+/// Whether a corpus namespace consists of lowercase ASCII identifier segments.
+pub fn is_valid_group_namespace(value: &str) -> bool {
+    value.split('.').all(|segment| {
+        let mut bytes = segment.bytes();
+        bytes.next().is_some_and(|b| b.is_ascii_lowercase())
+            && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    })
+}
+
 /// Returns `true` when `name` is a recognized module-test header attribute family.
 pub fn is_recognized_testing_attribute(name: &str) -> bool {
     matches!(
         name,
-        "test" | "suite" | "mode" | "phase" | "contractMetadata" | "diagnostics" | "tag" | "timeout" | "isolate" | "skip"
+        "test" | "suite" | "mode" | "phase" | "contractMetadata" | "diagnostics" | "group" | "tag" | "timeout" | "isolate" | "skip"
     )
 }
 
@@ -380,6 +390,16 @@ pub fn decode_module_test_policy_request(header: &ModuleHeaderParse) -> Result<M
                     }
                     _ => return Err(invalid(attr, "unknown diagnostic policy member")),
                 }
+            }
+            "group" => {
+                let [MetadataLiteral::String(value)] = plain_arguments(attr)? else {
+                    return Err(invalid(attr, "group requires one namespace String"));
+                };
+                if !is_valid_group_namespace(value) {
+                    return Err(invalid(attr, "invalid group namespace"));
+                }
+                set_once(&mut request.group, value.clone().into_boxed_str(), attr)?;
+                module_only_range = Some(attr.range);
             }
             "tag" => {
                 let args = plain_arguments(attr)?;

@@ -320,7 +320,7 @@ fn scaffold_init(target_dir: &Path, options: &ScaffoldOptions, name: &str, names
                 let main_ph = src_dir.join(MAIN_SOURCE_FILE);
                 // If explicit --bin or no existing sources, ensure the entry source exists.
                 if !main_ph.exists() {
-                    fs::write(&main_ph, "System.print(\"Hello, world!\")\n")?;
+                    fs::write(&main_ph, "print(\"Hello, world!\")\n")?;
                     created_files.push(format!("src/{MAIN_SOURCE_FILE}"));
                     newly_created_paths.push(main_ph);
                 }
@@ -355,11 +355,11 @@ fn scaffold_init(target_dir: &Path, options: &ScaffoldOptions, name: &str, names
                     let smoke_content = if created_lib {
                         // Fresh library: smoke test tests generated lib.VERSION
                         format!(
-                            "from {namespace}.lib import VERSION\n\nif VERSION == \"0.1.0\" {{\n  System.print(\"##archon-test\\tpass\\tsmoke\\tversion\\t\")\n}} else {{\n  System.print(\"##archon-test\\tfail\\tsmoke\\tversion\\texpected 0.1.0\")\n}}\n"
+                            "from {namespace}.lib import VERSION\n\nif VERSION == \"0.1.0\" {{\n  print(\"##archon-test\\tpass\\tsmoke\\tversion\\t\")\n}} else {{\n  print(\"##archon-test\\tfail\\tsmoke\\tversion\\texpected 0.1.0\")\n}}\n"
                         )
                     } else {
                         // Existing-source library: do not assume a nonexistent .lib.VERSION
-                        "System.print(\"##archon-test\\tpass\\tsmoke\\tpackage\\t\")\n".to_string()
+                        "print(\"##archon-test\\tpass\\tsmoke\\tpackage\\t\")\n".to_string()
                     };
                     fs::write(&smoke_ph, smoke_content)?;
                     created_files.push(format!("tests/{smoke_name}"));
@@ -436,7 +436,7 @@ fn write_scaffold_files(root: &Path, template: PackageTemplateKind, name: &str, 
             created.push(format!("src/{PACKAGE_ROOT_FILE}"));
 
             let main_ph = src_dir.join(MAIN_SOURCE_FILE);
-            fs::write(main_ph, "System.print(\"Hello, world!\")\n")?;
+            fs::write(main_ph, "print(\"Hello, world!\")\n")?;
             created.push(format!("src/{MAIN_SOURCE_FILE}"));
         }
         PackageTemplateKind::Lib => {
@@ -460,7 +460,7 @@ fn write_scaffold_files(root: &Path, template: PackageTemplateKind, name: &str, 
             fs::write(
                 smoke_ph,
                 format!(
-                    "from {namespace}.lib import VERSION\n\nif VERSION == \"0.1.0\" {{\n  System.print(\"##archon-test\\tpass\\tsmoke\\tversion\\t\")\n}} else {{\n  System.print(\"##archon-test\\tfail\\tsmoke\\tversion\\texpected 0.1.0\")\n}}\n"
+                    "from {namespace}.lib import VERSION\n\nif VERSION == \"0.1.0\" {{\n  print(\"##archon-test\\tpass\\tsmoke\\tversion\\t\")\n}} else {{\n  print(\"##archon-test\\tfail\\tsmoke\\tversion\\texpected 0.1.0\")\n}}\n"
                 ),
             )?;
             created.push(format!("tests/{smoke_name}"));

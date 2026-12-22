@@ -1,6 +1,6 @@
 ---
 source: telos-ast/tests/parser.rs
-expression: "parse(\"System.print(1); System.print(2)\")"
+expression: "parse(\"writer.write(1); writer.write(2)\")"
 ---
 Program {
     preamble: ModulePreamble {
@@ -16,13 +16,13 @@ Program {
             expr: MethodCall(
                 MethodCallExpr {
                     object: Var {
-                        value: "System",
+                        value: "writer",
                         range: CopyRange {
                             start: 0,
                             end: 6,
                         },
                     },
-                    method: "print",
+                    method: "write",
                     method_range: Some(
                         CopyRange {
                             start: 7,
@@ -62,13 +62,13 @@ Program {
             expr: MethodCall(
                 MethodCallExpr {
                     object: Var {
-                        value: "System",
+                        value: "writer",
                         range: CopyRange {
                             start: 17,
                             end: 23,
                         },
                     },
-                    method: "print",
+                    method: "write",
                     method_range: Some(
                         CopyRange {
                             start: 24,

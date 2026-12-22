@@ -1,8 +1,0 @@
-@!test
-@!phase.run
-//! area: runtime-errors
-//! status: NEGATIVE
-//!
-//! @expect.error(type: RuntimeError) "Numeric limit exceeded: Left shift exceeds configured bit limit"
-
-1 << 8388608

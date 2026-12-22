@@ -161,7 +161,27 @@ pub(crate) fn project_record_shape(store: &TypeStore, knowledge: &TypeKnowledge)
                         .collect(),
                     tail: RecordRowTail::Closed,
                 }),
-                _ => Err(TypeKnowledge::Unknown(UnknownReason::UncheckedExpression)),
+                _ => {
+                    if let Some(shape) = store.tuple_shape(source_ty) {
+                        Ok(RecordProjection {
+                            fields: shape
+                                .labeled_fixed
+                                .iter()
+                                .filter_map(|element| {
+                                    element.label.clone().map(|name| {
+                                        (
+                                            FieldKey::symbol(name),
+                                            knowledge.derive_known_type(element.ty, EvidenceOrigin::PatternDecomposition),
+                                        )
+                                    })
+                                })
+                                .collect(),
+                            tail: RecordRowTail::Closed,
+                        })
+                    } else {
+                        Err(TypeKnowledge::Unknown(UnknownReason::UncheckedExpression))
+                    }
+                }
             }
         }
         TypeKnowledge::Unknown(reason) => Err(TypeKnowledge::Unknown(reason.clone())),

@@ -2181,6 +2181,7 @@ fn build_with_session(
     image_counter!(CanonicalImageBuilds, 1);
     let freeze_ns = t_freeze.elapsed().as_nanos() as u64;
     crate::prelude::PreludeTypeMap::initialize_from_snapshot(&image.snapshot);
+    crate::prelude::PreludeFamilyMap::initialize_from_snapshot(&image.snapshot);
     Ok((image, freeze_ns))
 }
 

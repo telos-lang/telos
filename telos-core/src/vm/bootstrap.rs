@@ -18,7 +18,7 @@ use std::cell::Cell;
 #[cfg(test)]
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use super::{NativeInstallMode, RuntimeOutput, StdoutOutput, VM};
+use super::{NativeInstallMode, RuntimeIo, RuntimeOutput, StdoutOutput, VM};
 
 #[cfg(test)]
 pub(crate) static UNIVERSE_AST_COMPILATIONS: AtomicUsize = AtomicUsize::new(0);
@@ -36,7 +36,8 @@ impl VM {
         Self::new_with_native_install_mode(NativeInstallMode::DescriptorOnly)
     }
 
-    /// Creates a fully bootstrapped VM whose runtime output is sent to `output`.
+    /// Creates a fully bootstrapped VM whose stdout is sent to `output` and
+    /// stderr to the default process stderr sink.
     pub fn new_with_output(output: Box<dyn RuntimeOutput>) -> Self {
         Self::try_new_with_output(output).unwrap_or_else(|error| panic!("{error}"))
     }
@@ -46,10 +47,35 @@ impl VM {
         Self::try_new_with_native_install_mode_and_output(NativeInstallMode::DescriptorOnly, output)
     }
 
+    /// Creates a fully bootstrapped VM with explicit stdout and stderr sinks.
+    pub fn new_with_io(stdout: Box<dyn RuntimeOutput>, stderr: Box<dyn RuntimeOutput>) -> Self {
+        let mut vm = Self::new_with_output(stdout);
+        vm.set_stderr(stderr);
+        vm
+    }
+
+    /// Creates a fully bootstrapped VM with explicit stdout and stderr sinks
+    /// without panicking on bootstrap failure.
+    pub fn try_new_with_io(
+        stdout: Box<dyn RuntimeOutput>,
+        stderr: Box<dyn RuntimeOutput>,
+    ) -> Result<Self, crate::error::VmBootstrapError> {
+        let mut vm = Self::try_new_with_output(stdout)?;
+        vm.set_stderr(stderr);
+        Ok(vm)
+    }
+
     /// Creates a fresh VM execution kernel without native or source Universe
     /// bootstrap.
     pub fn new_kernel() -> Self {
         Self::new_kernel_with_output(Box::new(StdoutOutput))
+    }
+
+    /// Creates a fresh VM execution kernel with explicit stdout and stderr sinks.
+    pub fn new_kernel_with_io(stdout: Box<dyn RuntimeOutput>, stderr: Box<dyn RuntimeOutput>) -> Self {
+        let mut vm = Self::new_kernel_with_output(stdout);
+        vm.set_stderr(stderr);
+        vm
     }
 
     pub(crate) fn new_kernel_with_output(output: Box<dyn RuntimeOutput>) -> Self {
@@ -87,7 +113,7 @@ impl VM {
                 reflection_cache: crate::modules::ReflectionCache::new(),
                 start_time: Instant::now(),
                 timezone_adapter: crate::timezone::TimeZoneAdapter::new(),
-                output,
+                io: RuntimeIo::with_stdout(output),
                 host_variables: std::collections::BTreeMap::new(),
                 host_event_sink: None,
                 module_registry: crate::modules::ModuleRegistry::new(),
@@ -100,6 +126,8 @@ impl VM {
                 runtime_existential_evidence: crate::typing::conformance_environment::RuntimeExistentialEvidenceRegistry::new(),
                 storage_representations: crate::vm::attribute::RepresentationRuntimeRegistry::new(),
                 detached_method_objects: HashMap::new(),
+                display_witness_callables: HashMap::new(),
+                debug_witness_callables: HashMap::new(),
                 runtime_typing_context: crate::typing::TypingContextData::new(Box::new([])),
                 runtime_roots: None,
                 universe_bootstrap_measurement: crate::vm::UniverseBootstrapMeasurement::default(),
@@ -440,14 +468,6 @@ impl VM {
                 // Semantic roots are late-bound to the exact values exported by the
                 // universe sources. No Rust replacement is valid for these identities.
                 vm.bind_semantic_roots_from_universe_exports()?;
-
-                // Snapshot the leaf `toString` override-epoch flags now that
-                // universe reopens (e.g. `String`'s `toString => self`) have
-                // already run and legitimately flipped some of them — see
-                // `Universe::mark_leaf_tostring_pristine`'s doc for why this must
-                // happen exactly here (after bootstrap, before any user code) and
-                // not in `Universe::new`.
-                vm.universe.mark_leaf_tostring_pristine();
 
                 vm.verify_canonical_none_global()?;
 

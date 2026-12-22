@@ -159,6 +159,8 @@ impl VM {
         let module_id = self.heap.module(module).id.clone();
         let class = self.create_runtime_class_pair(name, superclass);
         let metaclass = self.heap.class(class).class;
+        self.heap.class_mut(class).defining_module = Some(module_id.clone());
+        self.heap.class_mut(metaclass).defining_module = Some(module_id.clone());
         let metaclass_name = name.to_owned() + ".class";
 
         let name_sym = self.interner.intern(name);

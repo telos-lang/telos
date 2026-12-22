@@ -105,12 +105,16 @@ pub fn semantic_diagnostic_to_lsp_diagnostic_with_sources(
     }
     let related_information = if !related.is_empty() { Some(related) } else { None };
 
+    let tags = (diag.code == telos_semantic::DiagnosticCode::Lint(telos_semantic::LintCode::Deprecated))
+        .then(|| vec![tower_lsp::lsp_types::DiagnosticTag::DEPRECATED]);
+
     Diagnostic {
         range: primary_index.range(diag.primary_range.start..diag.primary_range.end),
         severity: Some(severity),
         code: Some(tower_lsp::lsp_types::NumberOrString::String(diag.code.as_str().to_string())),
         source: Some("telos-typecheck".to_string()),
         message: diag.message.clone(),
+        tags,
         related_information,
         ..Diagnostic::default()
     }
@@ -174,12 +178,16 @@ fn presented_semantic_diagnostic_to_lsp_diagnostic_with_sources(
     }
     let related_information = (!related.is_empty()).then_some(related);
 
+    let tags = (presented.code == telos_semantic::DiagnosticCode::Lint(telos_semantic::LintCode::Deprecated))
+        .then(|| vec![tower_lsp::lsp_types::DiagnosticTag::DEPRECATED]);
+
     Diagnostic {
         range: primary_index.range(presented.primary.range.start..presented.primary.range.end),
         severity: Some(severity),
         code: Some(tower_lsp::lsp_types::NumberOrString::String(presented.code.as_str().to_string())),
         source: Some("telos-typecheck".to_string()),
         message: presented.headline.clone(),
+        tags,
         related_information,
         ..Diagnostic::default()
     }

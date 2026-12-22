@@ -390,6 +390,11 @@ impl<'a> SemanticPoolRelocator<'a> {
             .map(type_parameter)
             .collect::<PhResult<Vec<_>>>()?;
 
+        if !self.source.console_intrinsics.is_empty() {
+            output.console_intrinsics = crate::artifact::console_intrinsic::decode_console_intrinsics(&self.source.console_intrinsics)
+                .map_err(internal)?;
+        }
+
         // Artifact chunks carry only runtime trait evidence. The semantic proof
         // rows are a source-compiler projection input and are intentionally not
         // reconstructed from durable executable data.
@@ -636,6 +641,16 @@ impl<'a> SemanticPoolRelocator<'a> {
                 ExecutableInvocationTarget::DataComponent {
                     component: telos_semantic::identity::DataComponentId::new(owner, component.index),
                     logical_index: component.index,
+                }
+            }
+            portable::PortableInvocationTargetV1::Intrinsic { callable, intrinsic } => {
+                let intrinsic = telos_semantic::console_intrinsic::ConsoleIntrinsicId::ALL
+                    .get(*intrinsic as usize)
+                    .copied()
+                    .ok_or_else(|| internal(format!("invalid console intrinsic tag {intrinsic}")))?;
+                ExecutableInvocationTarget::Intrinsic {
+                    callable: from_stable_callable(callable).map_err(internal)?,
+                    intrinsic,
                 }
             }
         })

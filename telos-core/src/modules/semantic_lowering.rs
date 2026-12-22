@@ -224,6 +224,12 @@ pub enum ExecutableInvocationTarget {
         component: DataComponentId,
         logical_index: u32,
     },
+    /// First-class direct target for compiler-owned console intrinsics
+    /// (`&print`, `&eprint`, `&dbg`, `&pprint`, `&epprint`, `&format`, `&pformat`).
+    Intrinsic {
+        callable: CallableId,
+        intrinsic: telos_semantic::console_intrinsic::ConsoleIntrinsicId,
+    },
 }
 
 /// Semantic executable projection of a type-form expression. An ordinary
@@ -4272,15 +4278,22 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
                     table
                         .by_selector(&callable.selector)
                         .is_some_and(|decl| decl.callable().is_some_and(|entry| entry.same_entry(&callable)))
-                } else {
+                } else if snapshot.sources.is_empty()
+                    && snapshot.is_source_free_artifact_complete()
+                    && snapshot.callable_signatures.get(&callable).is_some()
+                {
                     // Source-free worlds don't transport the source-only
-                    // function table. During relowering require the exact
-                    // source arm to have both a signature and a retained body.
-                    snapshot.sources.is_empty()
-                        && snapshot.is_source_free_artifact_complete()
-                        && function.behavior.body().is_executable()
-                        && snapshot.callable_signatures.get(&callable).is_some()
-                        && snapshot.callable_analyses.get(&callable).is_some_and(|analysis| analysis.callable == callable)
+                    // function table. During relowering require either an
+                    // analyzed executable body or an exact canonical native
+                    // module-function registration.
+                    if function.behavior.body().is_executable() {
+                        snapshot.callable_analyses.get(&callable).is_some_and(|analysis| analysis.callable == callable)
+                    } else {
+                        function.behavior.implementation() == telos_common::modifier::ImplementationKind::Native
+                            && crate::native::module_function_primitive_for_callable(&callable).is_some()
+                    }
+                } else {
+                    false
                 };
                 if authorized {
                     detached_methods.insert(
@@ -4694,7 +4707,11 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
                         .and_then(|prefix| prefix.checked_add(raw_slot))
                         .ok_or(ProjectionError::SlotOverflow(prefix + usize::from(raw_slot)))?;
                     let call_site = CallEnvironmentSite::for_expression(expression);
-                    let call_environment_recipe = runtime_call_environment_recipes.get(&call_site).cloned();
+                    let req_selector = requirement.selector.to_string();
+                    let call_environment_recipe = runtime_call_environment_recipes
+                        .get(&call_site)
+                        .filter(|recipe| recipe.callable.selector.as_ref() == req_selector)
+                        .cloned();
                     let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::TraitRequirementInvoke);
                     trait_requirement_invocations.insert(
                         site,
@@ -4710,7 +4727,11 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
                     let requirement_slot = caller_evidence_slot_for(&generic_evidence, callable_id, &slot_key, snapshot)
                         .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(selection.requirement.clone()))?;
                     let call_site = CallEnvironmentSite::for_expression(expression);
-                    let call_environment_recipe = runtime_call_environment_recipes.get(&call_site).cloned();
+                    let req_selector = selection.requirement.selector.to_string();
+                    let call_environment_recipe = runtime_call_environment_recipes
+                        .get(&call_site)
+                        .filter(|recipe| recipe.callable.selector.as_ref() == req_selector)
+                        .cloned();
                     let site = LoweringSite::new(source_id.clone(), expression.range, LoweringSiteKind::TraitRequirementInvoke);
                     trait_requirement_invocations.insert(
                         site,
@@ -4733,7 +4754,11 @@ pub(crate) fn project_module_lowering_with_source_analyses_and_wrappers(
                         "header witness dispatch did not project an executable requirement slot",
                     ))?;
                     let call_site = CallEnvironmentSite::for_expression(expression);
-                    spec.call_environment_recipe = runtime_call_environment_recipes.get(&call_site).cloned();
+                    let req_selector = spec.requirement.selector.to_string();
+                    spec.call_environment_recipe = runtime_call_environment_recipes
+                        .get(&call_site)
+                        .filter(|recipe| recipe.callable.selector.as_ref() == req_selector)
+                        .cloned();
                     let lowering_site =
                         LoweringSite::new(source_id.clone(), expression.range, LoweringSiteKind::TraitRequirementInvoke);
                     trait_requirement_invocations.insert(lowering_site, spec);

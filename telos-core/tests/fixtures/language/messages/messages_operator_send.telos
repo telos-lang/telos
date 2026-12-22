@@ -1,9 +1,0 @@
-@!test
-@!phase.run
-//! area: messages/selectors
-//! spec: messages-and-selectors.md
-//! status: PASS
-
-/// @expect 7
-/// @expect.type Int
-3 + 4

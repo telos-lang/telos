@@ -990,7 +990,7 @@ impl<'vm> Compiler<'vm> {
                 };
                 self.emit_pattern_arity_check(value_slot, elements.len(), rest.is_some(), message, *range)?;
                 for (index, elem) in elements.iter().enumerate() {
-                    self.emit_element_read(value_slot, index, elem.range())?;
+                    self.emit_list_element_read(value_slot, index, elem.range())?;
                     self.compile_pattern_bind_top_of_stack(elem, mutable, as_global)?;
                 }
                 if let Some(rest_pattern) = rest {
@@ -1074,6 +1074,14 @@ impl<'vm> Compiler<'vm> {
     /// Emits `GetLocal(value_slot).at(index)`, leaving the element's value on
     /// top of the operand stack — the shared positional read every pattern
     /// element compiles through (ADR-0020's `at(_)`, ADR-0046 §1).
+    fn emit_list_element_read(&mut self, value_slot: u16, index: usize, range: SourceRange) -> Result<(), CompilerError> {
+        self.emit(Bytecode::GetLocal(value_slot), range);
+        let idx_const = self.add_constant(Value::int(index as i64), range)?;
+        self.emit(Bytecode::Constant(idx_const), range);
+        self.emit_operator_send("at", 1, range)?;
+        Ok(())
+    }
+
     fn emit_element_read(&mut self, value_slot: u16, index: usize, range: SourceRange) -> Result<(), CompilerError> {
         self.emit(Bytecode::GetLocal(value_slot), range);
         let idx_const = self.add_constant(Value::int(index as i64), range)?;

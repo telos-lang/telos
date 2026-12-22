@@ -253,6 +253,7 @@ fn sample_payload() -> CompilerArtifactPayload {
         associated_surfaces: vec![],
         static_callable_bodies: vec![],
         class_instantiations: ClassInstantiationRowsV1::Available(vec![]),
+        deprecations: Default::default(),
         module_execution_authority: ModuleExecutionAuthorityV1 {
             import_phase_products: vec![ModuleImportPhaseProductV1 {
                 module: root_module_ref(),
@@ -337,6 +338,7 @@ fn empty_semantic_pool() -> PortableSemanticPoolV1 {
         variant_constructions: Vec::new(),
         runtime_intrinsics: Vec::new(),
         runtime_intrinsic_wrapper_certificates: Vec::new(),
+        console_intrinsics: Vec::new(),
         provenance: None,
     }
 }

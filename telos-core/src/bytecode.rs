@@ -173,6 +173,8 @@ pub const BYTECODE_NAMES: [&str; Bytecode::VARIANTS] = [
     "ReflectTupleLookup",
     "ObserveSite",
     "NewTuplePack",
+    "InvokeIntrinsic",
+    "InvokeIntrinsicPack",
 ];
 
 /// Compiler-owned runtime operation on reified type-form denotations.
@@ -783,6 +785,18 @@ pub enum Bytecode {
     BuildList(u16),
     NewArgumentPack,
     NewTuplePack,
+    /// Executes a compiler-owned console runtime intrinsic directly on the top
+    /// `arity` operand stack slots. `spec` indexes
+    /// `chunk.executable_semantics.console_intrinsics`.
+    InvokeIntrinsic {
+        spec: u16,
+        arity: u8,
+    },
+    /// Executes a compiler-owned console runtime intrinsic consuming an
+    /// `ArgumentPack` on top of the operand stack.
+    InvokeIntrinsicPack {
+        spec: u16,
+    },
     PackPushPositional,
     PackReserveStaticLabel(u16),
     PackReserveComputedLabel,
@@ -1096,7 +1110,7 @@ const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);
 impl Bytecode {
     /// Number of distinct opcodes — the length of [`BYTECODE_NAMES`] and of the
     /// histogram in `opcode_stats`.
-    pub const VARIANTS: usize = 169;
+    pub const VARIANTS: usize = 171;
 
     /// This opcode's dense index in `0..VARIANTS`, for array-indexed bookkeeping.
     ///
@@ -1276,6 +1290,8 @@ impl Bytecode {
             Bytecode::ReflectTupleLookup => 166,
             Bytecode::ObserveSite(..) => 167,
             Bytecode::NewTuplePack => 168,
+            Bytecode::InvokeIntrinsic { .. } => 169,
+            Bytecode::InvokeIntrinsicPack { .. } => 170,
         }
     }
 
@@ -1393,6 +1409,8 @@ impl Bytecode {
             | Bytecode::BuildList(..)
             | Bytecode::NewArgumentPack
             | Bytecode::NewTuplePack
+            | Bytecode::InvokeIntrinsic { .. }
+            | Bytecode::InvokeIntrinsicPack { .. }
             | Bytecode::PackPushPositional
             | Bytecode::PackReserveStaticLabel(..)
             | Bytecode::PackReserveComputedLabel
