@@ -53,3 +53,7 @@ No whole solver clone in ordinary speculative solving; exact state rollback and 
 ## Next-wave execution linkage (2026-12-05)
 
 Residual implementation/qualification: [opt.semantic.row-streaming-diff](../open/opt.semantic.row-streaming-diff.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/compiler/semantic-compilation/README.md) · [Ticket register](../../plans/optimization/compiler/semantic-compilation/tickets/README.md)

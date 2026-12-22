@@ -4,8 +4,20 @@ ticket_code: T0081
 
 # opt.semantic.cfg-worklist-loop-fixed-point-analysis — Replace whole-loop source replay with executable CFG dirty-worklist fixed points
 
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** OPEN. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** telos-semantic/src/checker/flow/worklist.rs::solve_graph_with_transfers and graph.rs::ExecutableFlowAttachment exist; loop header solving still invokes probe_iteration.
+
+**Remaining** Connect graph transfers to production loop analysis without whole-source probe replay. Compare scanner-shaped loops, control exits and retained/cold publication, including cancellation.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
 Priority: **P0–P1**  
-State: **PARTIAL / worklist slice implemented; full transfer execution and acceptance pending**\
 Depends on: opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes, opt.semantic.work-attribution-and-budget-diagnostics  
 Coordinates: opt.semantic.probe-local-semantic-reuse, opt.semantic.flow-state-work-and-memory-accounting
 
@@ -179,3 +191,34 @@ After migration:
 - Structural counters show block-local reprocessing rather than full-source replay.
 - No new CFG source of truth is introduced.
 - Cold and retained-session semantic products remain equivalent.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/semantic/analysis-budget/README.md) · [Ticket register](../../plans/optimization/semantic/analysis-budget/tickets/README.md)
+
+## Related planning proposal
+
+[11-solve-nested-loops-by-dirty-transfer.md](../../plans/optimization/compiler/incremental/11-solve-nested-loops-by-dirty-transfer.md) is the supporting planning record. Current scope and acceptance are recorded below.
+
+
+## Compiler incremental scope and acceptance
+
+The following requirements govern the residual scope of the linked proposals. Historical plans and measurements remain in the proposal history. Recheck source symbols before implementation.
+
+### 11 · Nested loop dirty transfers
+
+Connect executable CFG transfers to production loop analysis, beginning with ordinary while loops. Key reuse by complete transfer inputs and static iteration path where applicable. Keep speculative effects private, solve dirty nested regions bottom-up, then perform one authoritative source traversal after convergence. Preserve explicit completion and terminal outcomes.
+
+**Acceptance**
+
+Compare header and edge states, narrowing/proofs, diagnostic order, identities and observations with the source-replay oracle. Cover nested break/continue, disappearing backedges, poison joins, return/throw, cancellation and exhaustion. Stable equal inner inputs must avoid depth-multiplied source callbacks.
+
+[Planning record](../../plans/optimization/compiler/incremental/11-solve-nested-loops-by-dirty-transfer.md) · [Original proposal](../../logs/planning/optimization/compiler/incremental/proposal-history/11-solve-nested-loops-by-dirty-transfer.md)
+
+Source entry points to recheck
+
+- [telos-semantic/src/checker/flow/worklist.rs](../../../../telos-semantic/src/checker/flow/worklist.rs)
+- [telos-semantic/src/checker/flow/graph.rs](../../../../telos-semantic/src/checker/flow/graph.rs)
+- [telos-semantic/src/checker/loop_analysis.rs](../../../../telos-semantic/src/checker/loop_analysis.rs)
+- [telos-semantic/src/checker/expression.rs](../../../../telos-semantic/src/checker/expression.rs)
+- [telos-semantic/src/checker/statement.rs](../../../../telos-semantic/src/checker/statement.rs)

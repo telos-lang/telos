@@ -5,7 +5,7 @@ ticket_code: T0071
 # opt.call.bound-exact-call-fast-path — Cache live exact Family resolution without changing capability semantics
 
 Priority: **P1**  
-State: **OPEN — Ecom representation trace required first**  
+State: **OPEN**
 Primary workload: pricing.  
 Depends on: opt.runtime.ecom-attribution and opt.call.predecoded-call-sites.  
 Canonical owner: opt.runtime.dispatch-route-and-family-execution / callable-Family runtime semantics.
@@ -271,3 +271,17 @@ new behavior observed            -> yes
 - Do not freeze a live Family target.
 - Do not optimize pattern Family by pretending it is exact.
 - Do not store an escaping Family shape as a borrowed chunk reference.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **OPEN**. Exact Family acquisition retains selector/access/origin and live dispatch-world behavior. BoundMethod uses a captured binding. Inspect the live exact-family hot path before proposing cache changes; preserve pattern-family and live replacement behavior.
+
+Source anchors: `telos-core/src/vm/send.rs::acquire_exact_family_authority, activate_acquired_exact_family, activate_bound_method`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/runtime/execution/README.md) · [Ticket register](../../plans/optimization/runtime/execution/tickets/README.md)
+
+## Planning links
+
+- [optimization/runtime/execution/checkpoints/implementation-sequence.md](../../plans/optimization/runtime/execution/checkpoints/implementation-sequence.md)

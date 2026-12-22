@@ -380,3 +380,7 @@ opt.call.selected-call-intrinsic-lowering is complete when one shared selected-c
 3. a structural raw call;
 
 without selector inference, while preserving exact cold fallback/activation semantics for ineligible or missed sites.
+
+## Planning links
+
+- [optimization/runtime/intrinsics/MILESTONES.md](../../plans/optimization/runtime/intrinsics/MILESTONES.md)

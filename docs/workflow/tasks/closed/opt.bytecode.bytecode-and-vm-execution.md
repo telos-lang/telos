@@ -574,3 +574,7 @@ opt.bytecode.bytecode-and-vm-execution is complete when a hand-constructed/probe
 5. execute without selector/method/native activation;
 6. preserve the 8-byte `Bytecode` invariant;
 7. expose a compact resolved runtime executor rather than inspecting cold semantic proof on every hit.
+
+## Planning links
+
+- [optimization/runtime/intrinsics/MILESTONES.md](../../plans/optimization/runtime/intrinsics/MILESTONES.md)

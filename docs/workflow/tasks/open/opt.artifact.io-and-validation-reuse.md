@@ -4,17 +4,17 @@ ticket_code: T0050
 
 # opt.artifact.io-and-validation-reuse — Eliminate duplicate artifact byte copies, decoding and admission
 
-Priority: P0–P1 | State: OPEN / PARTIAL — [opt.artifact.borrowed-artifact-admission-receipt](../closed/opt.artifact.borrowed-artifact-admission-receipt.md) and opt.compile.freshness-order-and-projection–016 close specific reuse/copy slices; broader artifact I/O and admission work remains | Evidence: linked focused ticket results; release qualification remains open | Dependencies: opt.artifact.installation-and-runtime-projection runtime projection, opt.compile.package-build-scheduling-and-incrementality receipt/scheduling, opt.runtime.typing-authority authority. Ownership: ARTF001/ARTF002/PERF007.
+Priority: P0–P1 | State: OPEN | Evidence: linked focused ticket results; release qualification remains open | Dependencies: opt.artifact.installation-and-runtime-projection runtime projection, opt.compile.package-build-scheduling-and-incrementality receipt/scheduling, opt.runtime.typing-authority authority. Ownership: ARTF001/ARTF002/PERF007.
 
 Audit: 2026-12-02, feat/const-data, HEAD b57dc17db6347a6f4e38e36ee6316f52ebc7a471 plus concurrent dirty source (106 status entries at start). Source review only; no new timing or test result. Names/line ranges refer to inspected checkout. Coordinate existing implementation programs; do not duplicate their completed work.
 
-## Exact findings
+## Historical findings at the 2026-12-02 baseline
 
 - telos-core/src/modules/package_executable.rs::load_package_telosc_from_bytes (~1115): dependencies: &[Vec<u8>] then dependencies.to_vec() deep-clones every dependency blob, bytes.to_vec() clones target. admit_package_set (~593) decodes all blobs and builds admitted composition; after return target StagedTeloscCompilerWire::decode runs again with fresh total budget and TeloscContainerView::parse again solely to identify target/capabilities. Source-confirmed duplicated byte ownership and target decoding; size proportional to artifact set, not guest workload.
 - load_package_telosc (~1099) reads all dependencies and target into Vec first; no borrowed/mapped shared input boundary. execute.rs::build_package_artifact_incremental (~165) clones graph.dependency_artifacts, validates cached prior via load_package_telosc_from_bytes (~241), compile closure can load prior again (~171), reassembled result (~189) and freshly built (~210) load again. Some represent intentional independent trust boundaries; count exact calls per disposition before removing. freeze_full_package rebuild sections via payload.to_vec (~378,403).
 - incremental/engine.rs reads/hashes object/projection; Archon freeze rereads output. Existing validation and allocation-budget hardening PERF007 must remain. opt.artifact.installation-and-runtime-projection owns retained decoded/runtime representation, this ticket owns byte movement/validation duplication.
 
-## Solution
+## Original solution and remaining acceptance
 
 Change admission input boundary to borrowed immutable slices or Arc<[u8]> shared backing, e.g. admit_package_set(blobs: &[&[u8]], ...) with cheap vector of references; keep lifetimes safe and existing order/target index. If decoded products need ownership beyond call, use shared backing + checked section ranges; never hold pointers into mutable file maps. Path API reads once per artifact, pass references. For target identity/capabilities, return validated target receipt from admit_package_set: exact publishing index/owner, authenticated header capabilities/digest, admitted project ID. Use already decoded target metadata before consuming staged wires; no second decode or unbudgeted parsing. Preserve distinction between header-declared and authenticated capabilities.
 
@@ -78,3 +78,73 @@ Existing lifecycle and acceptance gates remain unchanged; these are retrospectiv
 ## 2026-12-08 — ACQ-022
 
 [Structural result](../../logs/opt/2026-12-08-artifact-elide-duplicate-binding-denotation-import.md): remove repeated binding denotation reconstruction; focused allocation and malformed-binding tests pass. Import-family attribution and isolated release benefit remain open.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **OPEN**. Admission accepts borrowed slices, returns target identity/capabilities with the admitted set and can retain dependency projects for prior reuse. The path API still reads file bytes. Do not reimplement the old deep-clone fix. Audit repeated admission at callers and retained projection costs under current policy.
+
+Source anchors: `telos-core/src/modules/package_executable.rs::admit_package_set_with_target, load_package_telosc_from_slices_impl, load_package_telosc_from_bytes`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.
+
+## Related planning proposal
+
+[14-validate-semantic-wire-once.md](../../plans/optimization/compiler/incremental/14-validate-semantic-wire-once.md) is the supporting planning record. Current scope and acceptance are recorded below.
+
+## Related planning proposal
+
+[17-read-validated-universe-tables-in-place.md](../../plans/optimization/compiler/incremental/17-read-validated-universe-tables-in-place.md) is the supporting planning record. [Current scope and acceptance](opt.artifact.installation-and-runtime-projection.md) belong to T0041.
+
+
+## Compiler incremental scope and acceptance
+
+The following requirements govern the residual scope of the linked proposals. Historical plans and measurements remain in the proposal history. Recheck source symbols before implementation.
+
+### 05 · Authenticated transport reuse
+
+T0175 reuses borrowed sections within one admission. Cross-admission reuse requires independent lineage and exact artifact bytes, ordered prefix, publisher, limits and relocation authority. Count remaining metadata/test-entry decoding before extending reuse.
+
+**Acceptance**
+
+Compare first errors, hostile inputs, retries and allocation budgets with independent admission. Reject changed or untrusted authority and preserve transactional publication. Measure net decode/copy savings and release cost before retaining a wider cache.
+
+[Planning record](../../plans/optimization/compiler/incremental/05-decode-each-dependency-once-per-command.md) · [Original proposal](../../logs/planning/optimization/compiler/incremental/proposal-history/05-decode-each-dependency-once-per-command.md)
+
+Source entry points to recheck
+
+- [telos-core/src/toolchain/execute.rs](../../../../telos-core/src/toolchain/execute.rs)
+- [telos-core/src/modules/package_executable.rs](../../../../telos-core/src/modules/package_executable.rs)
+- [telos-core/src/modules/telosc_compiler_wire.rs](../../../../telos-core/src/modules/telosc_compiler_wire.rs)
+- [archon/src/build.rs](../../../../archon/src/build.rs)
+
+### 14 · Semantic wire validation reuse
+
+Index the short-lived validation view without granting new authority. Carry only a fully validated immutable wire into a scoped replay path; preserve logical allocation charges and callback order. Start with the zero-scope case and use explicit replay coordinates for expanded cases. Fall back to full validation when equivalence is uncertain.
+
+**Acceptance**
+
+Compare full and indexed paths for forged signatures, missing members, wrong rest/variant shapes, carrier origin, duplicate phases, two ordered defects and tight budgets. Keep indexing if useful independently; defer replay if its cost or trust requirements erase the benefit.
+
+[Planning record](../../plans/optimization/compiler/incremental/14-validate-semantic-wire-once.md) · [Original proposal](../../logs/planning/optimization/compiler/incremental/proposal-history/14-validate-semantic-wire-once.md)
+
+Source entry points to recheck
+
+- [telos-compiler-artifact/src/semantic/world.rs](../../../../telos-compiler-artifact/src/semantic/world.rs)
+- [telos-core/src/modules/canonical_artifact.rs](../../../../telos-core/src/modules/canonical_artifact.rs)
+- [telos-core/src/modules/telosc_compiler_wire.rs](../../../../telos-core/src/modules/telosc_compiler_wire.rs)
+- [telos-semantic/src/artifact/import.rs](../../../../telos-semantic/src/artifact/import.rs)
+
+### 21 · Runtime intrinsic receipt qualification
+
+T0171 covers the exact canonical registry projection and its focused evidence. Requalify the independent receipt when source or catalog identity changes; retain full canonical fallback and fail-closed mismatch handling. Wider source-denied and release gates belong to artifact validation.
+
+**Acceptance**
+
+Compare exact catalog, producer and capability identities with the canonical baseline, including stale and hostile receipts. Record release evidence separately. No new registry implementation is required while the recorded scoped contract remains valid.
+
+[Planning record](../../plans/optimization/compiler/incremental/21-requalify-the-intrinsic-registry-receipt.md) · [Original proposal](../../logs/planning/optimization/compiler/incremental/proposal-history/21-requalify-the-intrinsic-registry-receipt.md)
+
+Source entry points to recheck
+
+- [telos-semantic/src/runtime_intrinsic.rs](../../../../telos-semantic/src/runtime_intrinsic.rs)
+- [telos-core/src/modules/semantic_lowering.rs](../../../../telos-core/src/modules/semantic_lowering.rs)
+- [telos-core/src/artifact/validate.rs](../../../../telos-core/src/artifact/validate.rs)
+- [telos-core/src/modules/package_executable.rs](../../../../telos-core/src/modules/package_executable.rs)

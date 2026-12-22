@@ -5,7 +5,7 @@ ticket_code: T0106
 # opt.compile.package-dag-locality — Limit package worker dependencies and coordinate worker memory
 
 Priority: **P1 workspace**  
-State: **OPEN — dependency closure and worker-memory limits remain**\
+State: **OPEN**
 Dependencies: 001, 016 (optional shared backing)  
 Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
 
@@ -13,7 +13,7 @@ Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior so
 
 - [opt.compile.package-dag-bounded-parallel-scheduler](../closed/opt.compile.package-dag-bounded-parallel-scheduler.md)
 - [opt.compile.package-build-scheduling-and-incrementality](opt.compile.package-build-scheduling-and-incrementality.md)
-- [opt.semantic.parallelism-prerequisites](opt.semantic.parallelism-prerequisites.md)
+- [opt.semantic.parallelism-prerequisites](../planned/opt.semantic.parallelism-prerequisites.md)
 
 [Program](../../plans/optimization/compiler/coordination/README.md) · [Verification](../../plans/optimization/compiler/coordination/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
@@ -48,3 +48,35 @@ Inspect [scheduler.rs](../../../../archon/src/scheduler.rs) and [build.rs](../..
 5. Coordinate worker permits with opt.compile.remaining-hotspots-and-deferrals and measured memory pressure; separate max concurrent workers from estimated memory permit; single large task allowed with exclusive permit to avoid deadlock. Start with conservative admission, report estimate vs measured peak.
 
 Synthetic wide graph should measure injected receipt count as sum of required closures rather than sum of all completed nodes. Diamond should show actual overlap of independent tasks with bounded jobs, not merely completion counts. Repeat failure/cancellation with randomized completion order, verify no partial result masquerades as success, same artifacts and diagnostics for jobs=1/2/4.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **OPEN**. Sequential and parallel workers inject the production closure for each node; bounded jobs and dependency readiness exist. Evaluate closure size and a separate memory permit before changing receipt selection.
+
+Source anchors: `archon/src/scheduler.rs::library_prerequisites, WorkspaceBuildExecutor::compile_libraries`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.
+
+## Related planning proposal
+
+[12-parallelize-standalone-check-dependencies.md](../../plans/optimization/compiler/incremental/12-parallelize-standalone-check-dependencies.md) is the supporting planning record. Current scope and acceptance are recorded below.
+
+
+## Compiler incremental scope and acceptance
+
+The following requirements govern the residual scope of the linked proposals. Historical plans and measurements remain in the proposal history. Recheck source symbols before implementation.
+
+### 12 · Standalone dependency scheduling
+
+T0056 covers bounded standalone DAG scheduling and canonical error order. Retain worker-local production dependency closures and coordinate memory limits; do not conflate package scheduling with compiler-internal body parallelism.
+
+**Acceptance**
+
+Compare serial and bounded runs for shared dependencies, failure ordering and worker closure. Measure ready-queue utilization, duplicated work and peak memory. Wider qualification remains open until resource bounds hold.
+
+[Planning record](../../plans/optimization/compiler/incremental/12-parallelize-standalone-check-dependencies.md) · [Original proposal](../../logs/planning/optimization/compiler/incremental/proposal-history/12-parallelize-standalone-check-dependencies.md)
+
+Source entry points to recheck
+
+- [archon/src/build.rs](../../../../archon/src/build.rs)
+- [archon/src/scheduler.rs](../../../../archon/src/scheduler.rs)
+- [archon/tests/vertical.rs](../../../../archon/tests/vertical.rs)
+- [archon/tests/workspace.rs](../../../../archon/tests/workspace.rs)

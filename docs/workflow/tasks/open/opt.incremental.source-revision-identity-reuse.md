@@ -4,7 +4,7 @@ ticket_code: T0154
 
 # opt.incremental.source-revision-identity-reuse — Eliminate repeated source-tree hashing in incremental evidence export
 
-Priority: P0 cold check | State: OPEN / focused debug verified / broader regression and release certification remain | Parent: opt.compile.qualification-baseline; distinct from process-local QueryId storage and package scheduling.
+Priority: P0 cold check | State: OPEN | Parent: opt.compile.qualification-baseline; distinct from process-local QueryId storage and package scheduling.
 
 ## Evidence
 
@@ -34,3 +34,19 @@ Graph capture 24,211.12 -> 127.46 ms debug; cold command 58,386.03 -> 34,559.13 
 - [ACQ-014 — Reuse exact source-revision fingerprints during incremental graph capture](../closed/opt.compile.archon.capture-local-source-revision-identity.md) · [result](../../logs/opt/2026-12-08-incremental-graph-source-revision-reuse.md) — MEASURED_VERIFIED — focused debug; release qualification open.
 
 Existing lifecycle and acceptance gates remain unchanged; these are retrospective scoped records, not new global tasks.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **OPEN**. Capture-local reuse is implemented and focused debug evidence records the source-scan reduction. The receipt is verified at capture end and discarded on source changes. Broader regression/release qualification remains.
+
+Source anchors: `telos-semantic/src/metadata/stable_identity.rs::SourceRevisionReceipt`; `telos-semantic/src/incremental/format.rs::source_revision_receipt_preserves_graph_bytes_and_invalidates_between_captures`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.
+
+## Related plan and evidence
+
+[Archon critical-path analysis](../../plans/optimization/compiler/archon/analysis/ecom-check-critical-path.md). ACQ-014 records the focused capture-local implementation. T0154 retains the broader mutation/authority and release qualification gates.
+
+[ACQ-014 result](../closed/opt.compile.archon.capture-local-source-revision-identity.md) · [Focused evidence](../../logs/opt/2026-12-08-incremental-graph-source-revision-reuse.md)
+
+## Related planning proposal
+
+[06-limit-structural-diffs-to-mutated-modules.md](../../plans/optimization/compiler/incremental/06-limit-structural-diffs-to-mutated-modules.md) is the supporting planning record. [Current scope and acceptance](opt.semantic.retained-session-delta-floor.md) belong to T0113.

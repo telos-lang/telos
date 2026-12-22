@@ -4,8 +4,20 @@ ticket_code: T0144
 
 # opt.runtime.interpreter-tiering-and-jit-readiness — Define interpreter tiering and JIT prerequisites
 
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** PLANNED. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** telos-core/src/vm/runtime_intrinsic.rs::intrinsic_batching_allowed provides guarded interpreter batching.
+
+**Remaining** Profile post-Tier-1 dispatch and call activation, callable hotness and guard stability. Estimate amortization before any native-tier experiment.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
 Priority: P2 / deferred
-State: PLANNED / DEFERRED — no native-tier implementation until Tier-1 metadata and guards stabilize and interpreter overhead remains material
 Plan: [runtime-opt](../../plans/optimization/runtime/execution/README.md)
 
 ## Purpose
@@ -30,3 +42,7 @@ If the gate passes, begin with a two-function baseline Cranelift spike. Do not b
 Use the established guard, invalidation, and fallback vocabulary. A future native deoptimization design must account for logical bytecode position, operand stack, locals, runtime type and conformance environments, exception and control state, and fiber/frame identity.
 
 Do not invent new invalidation semantics as part of this readiness review.
+
+## Planning links
+
+- [optimization/runtime/execution/checkpoints/implementation-sequence.md](../../plans/optimization/runtime/execution/checkpoints/implementation-sequence.md)

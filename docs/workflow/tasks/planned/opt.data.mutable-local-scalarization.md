@@ -4,7 +4,19 @@ ticket_code: T0145
 
 # opt.data.mutable-local-scalarization — Keep reassigned transparent-product locals in leaf form
 
-State: **PLANNED / NOT AUTHORIZED**  
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** PLANNED. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** compiler/lib/product_opt.rs::decide_product_optimization rejects reassigned bindings.
+
+**Remaining** Exercise loop-carried reassignments, overlapping leaf updates and whole-value escape. Compare canonical binding replacement and exact observable values before enabling leaf updates.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
 Rank: **9 of 26**  
 Priority: **P0–P1**  
 Estimated effort: **M–L**  
@@ -238,3 +250,7 @@ Required differential fixtures:
 ## Finish gate
 
 Close only when the production planner can safely virtualize eligible reassigned transparent-product locals and the canonical Ecom accumulator demonstrates loop-carried leaf execution without product materialization.
+
+## Planning links
+
+- [optimization/data/evaluation/checkpoints/README.md](../../plans/optimization/data/evaluation/checkpoints/README.md)

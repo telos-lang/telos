@@ -28,9 +28,9 @@ impl Quantity {
   }
 }
 
-System.print(Quantity.of(-1).isNone)
-System.print(Quantity.of(0).isNone)
-System.print(Quantity.of(1).isSome)
+print(Quantity.of(-1).isNone)
+print(Quantity.of(0).isNone)
+print(Quantity.of(1).isSome)
 ```
 
 ## Demonstration

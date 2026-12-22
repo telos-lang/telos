@@ -4,7 +4,19 @@ ticket_code: T0033
 
 # opt.data.typed-collection-layout — Specialize homogeneous collection layout for exact transparent Data
 
-State: **PLANNED / NOT AUTHORIZED**  
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** PLANNED. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** telos-core/src/product/storage.rs implements per-product storage; it supplies no homogeneous collection layout.
+
+**Remaining** Measure homogeneous collection workloads and representation costs. Verify mutation, mixed elements, GC tracing and source-free fallback for unsupported element types.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
 Rank: **26 of 26**  
 Priority: **P3**  
 Estimated effort: **XL**  

@@ -131,3 +131,9 @@ Report key preparation plus lookup plus dependency replay versus recomputation; 
 - [ ] For canonical variable slice, distinct inference contexts receive equivalent but correctly relocated constraints; unsupported forms fall back.
 
 Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../plans/optimization/semantic/execution/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-semantic/src/types/relation.rs::ScopedRelationCache admits definitive outcomes; checker/context.rs holds the scoped cache and replays exact observations. The relation cache hit-path slice has recorded structural evidence.
+
+Cross-context sharing still requires collision-resolved immutable authority, bounded retention and dependency replay. No release gain follows from hit-path source changes alone. No tests or builds were run for this review.

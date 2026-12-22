@@ -1,5 +1,8 @@
 # Faster inferred types after an edit
 
+**Implementation ownership** [LSPX002](../../../../../implementation/LSPX002-lsp-performance/PROGRAM.md) owns language-server performance. Related compiler and qualification work stays with [opt.semantic.retained-session-delta-floor](../../../../tasks/open/opt.semantic.retained-session-delta-floor.md), [opt.semantic.package-correctness-blockers](../../../../tasks/open/opt.semantic.package-correctness-blockers.md).
+
+
 Implementation roadmap · 13 December 2026 · `perf/compiler-optimization`
 
 A programmer changes `let hintValue = a + 1` to `let hintValue = a < 1` inside a method whose declared result stays the same. The editor should show `: Bool` at the binding while the buffer is unsaved. If the change moves the binding, the label must move with it. If the user types again before analysis finishes, the newest valid result wins.

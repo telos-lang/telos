@@ -1,5 +1,8 @@
 # Execution checkpoints
 
+> [T0235 — Track reusable Universe iteration capabilities](../../../../tasks/planned/universe.iteration-capabilities.md) owns the tracked scope and lifecycle. This document retains the local design and execution sequence.
+
+
 Local IDs, not canonical lifecycle IDs.
 
 | ID | Deliverable / exit gate |

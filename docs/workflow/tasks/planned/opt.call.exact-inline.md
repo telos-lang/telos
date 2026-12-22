@@ -523,3 +523,13 @@ A benchmark win without semantic/provenance parity is not acceptance.
 Requires `opt.proof.optimization-facts` authority projection and `opt.call.statically-selected-direct-invoke`.
 
 The first implementation is complete when a bounded class of small, stable exact Telos bodies is inlined with correct receiver/parameter/return semantics, explicit provenance, no source/semantic re-resolution, and a canonical selected-activation control path.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-core/src/compiler/inliner.rs and compiler/lib/expr.rs::compile_inline_literal_block_call implement restricted existing inline paths. They do not establish general small-body inlining.
+
+General exact-body authority, substitution, evaluation order and guarded fallback remain planned. Preserve source-free identity and resource limits before enabling the new lane. No tests or builds were run for this review.
+
+## Planning links
+
+- [optimization/data/evaluation/checkpoints/README.md](../../plans/optimization/data/evaluation/checkpoints/README.md)

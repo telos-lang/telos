@@ -31,8 +31,8 @@ fn describe(_ event: AccountEvent) -> String {
   }
 }
 
-System.print(describe(Credited(8)))
-System.print(describe(Closed("finished")))
+print(describe(Credited(8)))
+print(describe(Closed("finished")))
 ```
 
 ## Demonstration

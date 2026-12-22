@@ -31,8 +31,8 @@ fn describe(_ outcome: PaymentOutcome) -> String {
   }
 }
 
-System.print(describe(Approved("txn-7")))
-System.print(describe(Declined("limit")))
+print(describe(Approved("txn-7")))
+print(describe(Declined("limit")))
 ```
 
 ## Demonstration

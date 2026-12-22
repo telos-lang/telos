@@ -32,7 +32,7 @@ impl<C: Currency> Amount<C> {
 }
 
 let total = Amount<Currency::USD>(120).plus(Amount<Currency::USD>(30))
-System.print(total.minorUnits)
+print(total.minorUnits)
 ```
 
 ## Demonstration

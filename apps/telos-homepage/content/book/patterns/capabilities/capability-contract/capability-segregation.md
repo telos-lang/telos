@@ -36,7 +36,7 @@ fn report<T>(_ source: T) -> Int where T |= Readable {
   source.read
 }
 
-System.print(report(Snapshot(42)))
+print(report(Snapshot(42)))
 ```
 
 ## Demonstration

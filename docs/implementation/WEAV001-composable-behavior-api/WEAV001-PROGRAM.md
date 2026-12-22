@@ -32,3 +32,7 @@ namespace while the original `packages/weave` remains available.
 The first direct result-transformation slice is in progress and unverified.
 See [program status](WEAV001-STATUS.md) and the
 [C1 checkpoint](C1-direct-transformations/WEAV001.C1-CHECKPOINT.md).
+
+## Workflow ticket
+
+[Weave composable API migration](../../workflow/tasks/open/weave.composable-api-migration.md) tracks the package delivery scope and links the local task ledger. WEAV001 retains the implementation checkpoint lifecycle.

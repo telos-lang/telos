@@ -31,7 +31,7 @@ fn describe(currency: String, audited: Bool) -> String {
 }
 
 let args = Pack(currency: "EUR", audited: false)
-System.print(describe(**args))
+print(describe(**args))
 ```
 
 ## Demonstration

@@ -62,31 +62,9 @@ The remaining acceptance item is the ticket's release-mode performance gate: loc
 
 ---
 
-## 3. Required runtime input-plan enum
+## 3. Runtime input-plan shape
 
-Extend the resolved runtime site with:
-
-```rust
-pub enum RuntimeIntrinsicInputPlan {
-    Stack,
-
-    UnaryLocal(u16),
-
-    BinaryLocalLocal(u16, u16),
-    BinaryLocalConst(u16, u16),
-    BinaryConstLocal(u16, u16),
-}
-```
-
-The baseline materialized plan remains:
-
-```text
-Stack
-```
-
-Quickening may replace it only after proving the surrounding portable bytecode pattern is safe.
-
----
+The live `RuntimeIntrinsicInputPlan` retains `Stack` for the shared resolved proof. The separate per-instruction `IntrinsicProducerPlan` carries `UnaryLocal`, `BinaryLocalLocal`, `BinaryLocalConst` or `BinaryConstLocal`. This separation permits two sites with the same proof to use different producer coordinates.
 
 ## 4. No portable opcode explosion
 
@@ -348,7 +326,7 @@ Do not assume `GetLocal` is semantically trivial without inspecting the live VM 
 
 ## 16. Resolved-site ownership
 
-The quickened input plan belongs in `ResolvedRuntimeIntrinsic` or a parallel runtime execution-plan table.
+The quickened producer plan lives in a parallel per-instruction runtime execution-plan table. The shared `ResolvedRuntimeIntrinsic` does not own producer coordinates.
 
 Do not modify cold proof metadata.
 
@@ -384,8 +362,8 @@ The intrinsic handler consults its resolved input plan.
 Conceptually:
 
 ```rust
-match resolved.input_plan {
-    Stack => ...,
+match producer_plan {
+    None => ...,
     BinaryLocalLocal(a, b) => ...,
     ...
 }
@@ -490,3 +468,13 @@ opt.bytecode.runtime-input-quickening does not:
 ## 25. Exit criteria
 
 opt.bytecode.runtime-input-quickening is complete when validated local/local and local/constant producer sequences execute through resolved input plans with fewer interpreter dispatches, preserve exact miss stack state, require no new portable opcodes, remain optional/runtime-local, use opt.bytecode.cfg-transform-safety's complete independent-entry barrier, and skip main-loop service boundaries only under the shared opt.runtime.safepoint-polling-fast-path legality contract.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-core/src/vm/runtime_intrinsic.rs::RuntimeIntrinsicInputPlan and materialize_intrinsic_transform_plans keep producer plans separate from the proof pool. input_quickening_input_quickening_records_physical_execution_and_policy_denial asserts two dispatch iterations saved.
+
+The source and recorded focused evidence cover runtime-local shapes and policy denial. The matched release performance gate in section 23 remains open. The live per-site producer plan is separate from the shared resolved proof. No tests or builds were run for this review.
+
+## Planning links
+
+- [optimization/runtime/intrinsics/MILESTONES.md](../../plans/optimization/runtime/intrinsics/MILESTONES.md)

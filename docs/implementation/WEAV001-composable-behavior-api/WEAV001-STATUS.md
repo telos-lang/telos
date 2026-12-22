@@ -27,3 +27,7 @@ Continue the direct-transform slice in
 [`WEAV001.C1.P1`](C1-direct-transformations/WEAV001.C1.P1-direct-result-transformations.md).
 Acquire focused source and runtime evidence only after verification is
 authorized. Keep the original `packages/weave` unchanged.
+
+## Workflow ticket
+
+[Weave composable API migration](../../workflow/tasks/open/weave.composable-api-migration.md) tracks the package delivery scope and links the local task ledger. WEAV001 retains the implementation checkpoint lifecycle.

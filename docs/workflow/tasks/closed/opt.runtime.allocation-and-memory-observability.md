@@ -155,3 +155,11 @@ Every P0/P1 SCO ticket has a direct structural counter/proxy, no duplicate SBUD 
 ## Next-wave execution linkage (2026-12-05)
 
 Residual implementation/qualification: [opt.compile.qualification-baseline](../open/opt.compile.qualification-baseline.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/compiler/semantic-compilation/README.md) · [Ticket register](../../plans/optimization/compiler/semantic-compilation/tickets/README.md)
+
+## Planning links
+
+- [optimization/program/typing/TASKS.md](../../plans/optimization/program/typing/TASKS.md)

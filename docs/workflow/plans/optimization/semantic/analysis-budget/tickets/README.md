@@ -1,5 +1,7 @@
 # SBUD ticket register
 
+Lifecycle follows the linked canonical ticket. Verification and result labels apply only to the scope recorded there.
+
 Status: source-verified planning decomposition.  
 Verification snapshot: `feat/const-data@d505ef4f44935d0c05d6db693bd9029f4f41431a`.
 

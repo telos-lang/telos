@@ -1,5 +1,8 @@
 # CLI application platform
 
+> [T0236 — Complete CLI application platform integration](../../../tasks/open/tooling.cli-application-platform.md) owns the tracked scope and lifecycle. This document retains the local design and execution sequence.
+
+
 Status: repository-grounded architecture and implementation workspace for making packages/cli the standard command-line application library for Telos programs and completing the runtime, telos, Archon, derivation, registration, artifact, and tooling integrations required for a production-quality CLI platform.
 
 Branch: feat/const-data  

@@ -25,9 +25,9 @@ values.append(2)
 values.append(3)
 
 let cursor = values.iter.map(|value| { value * 2 }).filter(|value| { value > 2 })
-System.print(cursor.next.unwrap)
-System.print(cursor.next.unwrap)
-System.print(cursor.next.isNone)
+print(cursor.next.unwrap)
+print(cursor.next.unwrap)
+print(cursor.next.isNone)
 ```
 
 ## Demonstration

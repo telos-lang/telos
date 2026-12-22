@@ -1,5 +1,7 @@
 # Runtime optimization ticket register
 
+Lifecycle follows the linked canonical ticket. Verification and result labels apply only to the scope recorded there.
+
 ## Current dependency graph
 
 ```text

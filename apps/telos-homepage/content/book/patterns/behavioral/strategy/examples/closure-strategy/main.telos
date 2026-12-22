@@ -4,4 +4,4 @@ fn quote(_ total: Int, using policy: (Int) -> Int) -> Int {
 
 let reduction = 20
 let net = quote(100, using: |amount| { amount - reduction })
-System.print(net)
+print(net)

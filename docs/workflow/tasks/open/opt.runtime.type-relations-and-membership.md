@@ -8,7 +8,7 @@ Priority: P1 (P0 for paths shown hot by profiling) | State: OPEN | Classificatio
 
 Audit revision: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` + dirty worktree, 2026-12-02. Source locations refer to that inspection; line numbers may drift. No fresh executable measurements in this audit.
 
-## Problem and grouped findings
+## Historical problem and grouped findings
 
 The persistent hierarchy improvement currently covers one specialization path, not all runtime type operations.
 
@@ -68,7 +68,7 @@ Structural and callable matching should consult actual captured or live dispatch
 5. Scale unrelated world 100/1k/10k and relevant type graph separately. Assert zero warm hierarchy rebuild/parameter scan, bounded cache entries and new canonical nodes. Track actual participating relation pairs, normalization edges, target certification calls and descriptor materialization. Only compare equal semantic workload, not shortcut away guest assertions.
 
 
-## 2026-12-03 architecture verification
+## Historical 2026-12-03 architecture verification
 
 **Verdict: CONFIRMED.**
 
@@ -79,3 +79,17 @@ This is source-confirmed whole-world work for a local query. It is not yet a mea
 Acceptance should include a world-size-independence experiment: fixed local relation input with increasing unrelated declarations, with hierarchy-build, adapter-construction and participating-relation counters.
 
 See `../audits/2026-12-03-architecture-verification/runtime-architecture.md`.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **OPEN**. A reusable metadata hierarchy and prefix-aware subtype path exist, with source tests for live edges and publications. General relation callers still require a census of authority and hierarchy construction.
+
+Source anchors: `telos-core/src/typing/relation.rs::build_hierarchy, RuntimeMetadataHierarchy, subtype_with_hierarchy_prefix`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/program/README.md) · [Ticket register](../../plans/optimization/program/tickets/README.md)
+
+## Planning links
+
+- [optimization/program/typing/TASKS.md](../../plans/optimization/program/typing/TASKS.md)

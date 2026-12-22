@@ -34,7 +34,7 @@ while count <= original.onHand {
   if not (original === recovered) { failures = failures + 1 }
   count = count + 1
 }
-System.print(failures)
+print(failures)
 ```
 
 ## Demonstration

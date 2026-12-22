@@ -184,6 +184,12 @@ Verified inventory: **15 entries** (12 under `audit/concurrency/`, 3 under `audi
 
 ## 6. Workstream M4 — Special Values & Math Reference Migration
 
+**Deferred by user decision.** The special-function reference matrix imports
+`numerics.special`, which requires package context. The standalone corpus
+compiler currently admits only `universe` imports. Retain the TSV, generator,
+and package-backed Rust reference test until package-backed corpus execution
+can preserve authenticated expectations. The remaining M4 work is in scope.
+
 Verified sources:
 - `telos-core/tests/fixtures/math_special_reference.tsv` (220 `mpmath 1.4.1` binary64 reference rows: `special.Gamma.{log,p,q,logP,logQ,inverseP}`, `special.Beta.{log,inverse}`, etc., with `3e-12` tolerance)
 - `telos-core/tests/reference/generate_math_special.py`

@@ -1,5 +1,8 @@
 # Status
 
+> [T0236 — Complete CLI application platform integration](../../../tasks/open/tooling.cli-application-platform.md) owns the tracked scope and lifecycle. This document retains the local design and execution sequence.
+
+
 ## Revalidation baseline
 
 Repository: telos-lang/telos  

@@ -4,7 +4,7 @@ ticket_code: T0043
 
 # opt.runtime.observability-and-performance-qualification — Establish attributable performance baselines and regression gates
 
-Priority: P0 for instrumentation; final qualification last | State: OPEN / PARTIAL — matched Ecom runtime baselines and counters exist; compilation, resource, and package qualification remain | Classification: measurement gap | Workstreams: T00, T60 | Depends on: none for instrumentation; final gate depends on opt.runtime.typing-authority–009.
+Priority: P0 for instrumentation; final qualification last | State: OPEN | Classification: measurement gap | Workstreams: T00, T60 | Depends on: none for instrumentation; final gate depends on opt.runtime.typing-authority–009.
 
 Audit revision: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` + dirty worktree, 2026-12-02. Source locations refer to that inspection; line numbers may drift. No fresh executable measurements in this audit.
 
@@ -92,3 +92,15 @@ The [next-wave program](../../plans/optimization/compiler/coordination/README.md
 ## Follow-up implementation detail (2026-12-05)
 
 Green verdict vs actual provider-free settlement vs value service must be separate; no-op stats cannot be default unmeasured. See [opt.compile.qualification-baseline](opt.compile.qualification-baseline.md), [opt.compile.final-qualification](opt.compile.final-qualification.md). Revalidated at `2c6cce5e0994daae51f56980eff5a280ebaa32bf`; this is source/planning reconciliation, not new measured evidence.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **OPEN**. Runtime counters and scoped compile attribution are present. Final qualification still requires matched compilation, resource and package measurements with explicit timer boundaries.
+
+Source anchors: `telos-core/src/vm/runtime_counters.rs::dump_summary`; `telos-semantic/src/metadata/stable_identity.rs::SourceRevisionReceipt`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.
+
+## Planning links
+
+- [optimization/data/evaluation/checkpoints/README.md](../../plans/optimization/data/evaluation/checkpoints/README.md)
+- [optimization/ide/inference/verification.md](../../plans/optimization/ide/inference/verification.md)
+- [optimization/program/typing/TASKS.md](../../plans/optimization/program/typing/TASKS.md)

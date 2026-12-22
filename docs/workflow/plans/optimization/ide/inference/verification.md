@@ -1,5 +1,8 @@
 # Verify the next edit-latency change
 
+**Implementation ownership** [LSPX002](../../../../../implementation/LSPX002-lsp-performance/PROGRAM.md) owns language-server performance. Related compiler and qualification work stays with [opt.runtime.observability-and-performance-qualification](../../../../tasks/open/opt.runtime.observability-and-performance-qualification.md).
+
+
 [Roadmap](README.md) · Reproduction guide for future implementation
 
 Use this guide for a new candidate. The commands below are prospective. The previous record (unavailable in this checkout, `../../../../logs/opt/results/ide-inference-2026-12-13/05-implementation-and-verification.md`) documents completed testing. Keep each new run in a fresh directory outside the archived evidence.

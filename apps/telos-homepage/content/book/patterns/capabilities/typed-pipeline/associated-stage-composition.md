@@ -97,8 +97,8 @@ let pipeline = Pipeline<ValidateAmount, DiscountStep>(
   DiscountStep(),
 )
 
-System.print(describe(pipeline.run(Money(2000))))
-System.print(describe(pipeline.run(Money(-1))))
+print(describe(pipeline.run(Money(2000))))
+print(describe(pipeline.run(Money(-1))))
 ```
 
 ## Breakdown

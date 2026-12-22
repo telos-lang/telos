@@ -50,9 +50,9 @@ fn compute(_ value: Int) -> Int {
 }
 
 let actual = compute(20)
-System.print(expected)
-System.print(actual)
-System.print(expected == actual)
+print(expected)
+print(actual)
+print(expected == actual)
 ```
 
 Expected output (not observed):

@@ -339,3 +339,7 @@ opt.bytecode.cfg-transform-safety is complete when:
 3. adding/forgetting a branch form is caught by tests;
 4. post-emission transforms have a conservative independent-entry barrier;
 5. opt.bytecode.runtime-input-quickening/opt.bytecode.predicate-branch-fusion can rely on the substrate without risking hidden control-flow entry into skipped instructions.
+
+## Planning links
+
+- [optimization/runtime/intrinsics/MILESTONES.md](../../plans/optimization/runtime/intrinsics/MILESTONES.md)

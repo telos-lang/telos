@@ -1,5 +1,8 @@
 # Telosdoc WIP staging area
 
+> [T0237 — Qualify and promote TelosDoc source documentation](../../../../tasks/open/docs.telosdoc-source-promotion.md) owns the tracked scope and lifecycle. This document retains the local design and execution sequence.
+
+
 This directory contains the active documentation work. Nothing here is production Universe source.
 
 ## Rules

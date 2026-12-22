@@ -5,7 +5,7 @@ ticket_code: T0108
 # opt.semantic.row-streaming-diff — Avoid unnecessary row shape temporary allocations
 
 Priority: **P1/P2 row-heavy**  
-State: **OPEN — row-shape allocation work remains unmeasured and unimplemented**\
+State: **OPEN — sorted merge exists; temporary allocation reduction remains unqualified**\
 Dependencies: 001, 011 resource contract  
 Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
 
@@ -40,3 +40,9 @@ All changes preserve normative language semantics, exact evidence and resource t
 [unify_shape_with_control](../../../../telos-semantic/src/types/row_solver.rs) already merges sorted normalized rows; avoid promising a new asymptotic improvement where one exists. Measure common equation copies, unmatched fields actually allocated, normalized row copies and temporary peak bytes. First eliminate redundant cloning of normalized views when lifetimes allow. For common-key pairs, pass borrowed/indexed field references or compact type IDs to equation collector; if solving mutates the same row solver, don't hold invalid borrows or change solve order. A two-pass count/allocate may be worse than push; benchmark before adopting.
 
 Do not solve common equations early if a later mismatch currently determines diagnostic precedence or if caller expects equations to be applied transactionally after successful shape validation. Keep tail-extension construction only for actual unmatched sides; preserve deterministic key ordering and Symbol vs String identity. Journal rollback must restore substitutions/lacks/normalization cache after failure. Charge visited fields/tail traversal per opt.semantic.remaining-budget-coverage, not number of allocations. Differential cases: equal closed, mostly overlapping, open-left/open-right/both-open, conflicting common types, lacks/occurs failures and late budget/cancellation. Count temporary allocated bytes vs old implementation; small rows must not regress materially.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-semantic/src/types/row_solver.rs::unify_shape_with_control normalizes both terms, merges sorted fields and clones equations and unmatched fields. The row solver already journals changes.
+
+Reduce measured temporary copies only with transaction and diagnostic order preserved. Streamed solving must not alter rollback, budget or Symbol/String key identity. No tests or builds were run for this review.

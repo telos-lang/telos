@@ -14,8 +14,8 @@ Wave A bounded slices were authorized and implemented with per-slice structural 
 | 6 | A4 | [opt.semantic.substitution-deps](../../../../tasks/open/opt.semantic.substitution-deps.md) | Closed/disjoint slice only (`FreeTypeDeps` summary cache in `TypeStore`, pure `apply_with_arena_memo` fast exit) | **IMPLEMENTED / FOCUSED_TESTED** ([log](../../../../logs/opt/2026-12-07-semantic-substitution-closed-disjoint-deps.md)) |
 | 1 | B1 | [opt.semantic.cfg-worklist-loop-fixed-point-analysis](../../../../tasks/open/opt.semantic.cfg-worklist-loop-fixed-point-analysis.md) | Production transfer execution + acceptance residual | **OPEN / PARTIAL** |
 | 3 | B2 | [opt.semantic.candidate-transaction](../../../../tasks/planned/opt.semantic.candidate-transaction.md) | Full | PLANNED |
-| 4 | B3 | [opt.semantic.candidate-pruning](../../../../tasks/planned/opt.semantic.candidate-pruning.md) | Full | PLANNED |
-| 8 | C1 | [opt.compile.pre-provider-reuse](../../../../tasks/planned/opt.compile.pre-provider-reuse.md) | Full | PLANNED |
+| 4 | B3 | [opt.semantic.candidate-pruning](../../../../tasks/open/opt.semantic.candidate-pruning.md) | Authenticated inherited discovery filter exists. Broader application filtering remains | **OPEN / PARTIAL** |
+| 8 | C1 | [opt.compile.pre-provider-reuse](../../../../tasks/open/opt.compile.pre-provider-reuse.md) | Diagnostic acquisition exists; general provider-free serving remains gated | **OPEN / PARTIAL** |
 | 9 | C2 | [opt.semantic.retained-session-delta-floor](../../../../tasks/open/opt.semantic.retained-session-delta-floor.md) | Retained-session copy/scan floor census + measured correction | **OPEN / MEASURE-FIRST** |
 | 10 | Gate | [opt.compile.lazy-semantic-import](../../../../tasks/planned/opt.compile.lazy-semantic-import.md) | Investigation gate | PLANNED |
 

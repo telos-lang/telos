@@ -1,5 +1,8 @@
 # Patch-grade implementation ledger
 
+> [T0230 — Complete typed dispatch and reflection migration](../../../../tasks/open/lang.dispatch-and-reflection.md) owns the tracked scope and lifecycle. This document retains the local design and execution sequence.
+
+
 Use this as the implementation-agent checklist alongside architecture/universe.md. Proposed file splits are planning recommendations; preserve actual module organization if cohesive. Each row is an atomic vertical task with explicit boundary; record source changes, test IDs and receipts in its checkpoint. The public API register and rule census are separate review aids.
 
 | Work ID | Patch boundary | Concrete changes | Focused verification |

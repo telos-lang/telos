@@ -400,3 +400,12 @@ ACQ-001 is complete when:
 5. artifact-producing paths continue to construct and persist every required compiler-image product;
 6. detailed perf reports show zero eliminated-product spans on the root check path;
 7. matched observer-off release qualification records the actual wall-time effect.
+
+## Related planning proposal
+
+[04-check-dependencies-without-executable-freeze.md](../../plans/optimization/compiler/incremental/04-check-dependencies-without-executable-freeze.md) is the supporting planning record. [Current scope and acceptance](../open/opt.compile.package-build-scheduling-and-incrementality.md) belong to T0049.
+
+
+## Residual scope
+
+- Proposal 04 follow-up and qualification are owned by [T0049](../open/opt.compile.package-build-scheduling-and-incrementality.md). The closed scope above remains unchanged.

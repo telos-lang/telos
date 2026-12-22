@@ -5,7 +5,7 @@ ticket_code: T0090
 # opt.compile.qualification-baseline — Establish post-landing release baseline and attribution
 
 Priority: **P0 foundation**  
-State: **OPEN — partial attribution captured; compilation qualification remains**\
+State: **OPEN**
 Dependencies: —  
 Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
 
@@ -69,3 +69,13 @@ Use revision-local settlement accounting, not a count of calls to try_mark_green
 1. Counter dictionary and instrumentation PR; small exact-count fixture.
 2. Matched benchmark manifest + raw measurements using the [protocol](../../plans/optimization/compiler/coordination/verification/benchmark-protocol.md).
 3. Ranked phase attribution and per-task baseline references; do not block structurally justified fixes on all workloads finishing.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **OPEN**. Capture-local source revision attribution and runtime counters exist. Compilation qualification still needs matched workload manifests, phase boundaries and resource evidence. Use the counter definitions already published in this ticket.
+
+Source anchors: `telos-semantic/src/metadata/stable_identity.rs::SourceRevisionReceipt`; `telos-core/src/vm/runtime_counters.rs::RuntimeIntrinsicCounters`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.
+
+## Planning links
+
+- [optimization/program/typing/TASKS.md](../../plans/optimization/program/typing/TASKS.md)

@@ -4,7 +4,19 @@ ticket_code: T0020
 
 # opt.proof.optimization-facts — Project semantic authority into optimizer-consumable facts
 
-State: **PLANNED / NOT AUTHORIZED**  
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** PLANNED. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** compiler/lib/product_opt.rs::VirtualShapePlan and ActiveVirtualProduct already carry local shape information; they do not establish a portable optimization-fact contract.
+
+**Remaining** Identify semantic owners for product and call projections, their identity and invalidation rules. Exercise unknown and stale facts and portable round trips without serializing VM handles.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
 Rank: **5 of 26**  
 Priority: **P0**  
 Estimated effort: **M–L**  
@@ -449,3 +461,7 @@ If a hot selected call now performs a BTreeMap/hash lookup solely to fetch optim
 Start after `opt.data.materialization-attribution` identifies the first materialization boundaries and confirms the highest-value fact consumers.
 
 The ticket closes when `opt.call.statically-selected-direct-invoke` and at least one product-optimizer path consume projected authority without re-deriving semantics, and source-free artifacts preserve the required stable recipes without VM-local state.
+
+## Planning links
+
+- [optimization/data/evaluation/checkpoints/README.md](../../plans/optimization/data/evaluation/checkpoints/README.md)

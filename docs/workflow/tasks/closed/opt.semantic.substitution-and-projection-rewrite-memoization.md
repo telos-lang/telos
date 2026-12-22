@@ -158,3 +158,7 @@ A large tree with a nonempty but irrelevant substitution must become approximate
 ## Next-wave execution linkage (2026-12-05)
 
 Residual implementation/qualification: [opt.semantic.probe-local-exact-reuse](opt.semantic.probe-local-exact-reuse.md), [opt.compile.remaining-hotspots-and-deferrals](../open/opt.compile.remaining-hotspots-and-deferrals.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/compiler/semantic-compilation/README.md) · [Ticket register](../../plans/optimization/compiler/semantic-compilation/tickets/README.md)

@@ -32,8 +32,8 @@ let order = OrderId(42)
 let customer = CustomerId(42)
 let receipt = receiptFor(order)
 
-System.print("order: \(receipt.order.value)")
-System.print("customer: \(customer.value)")
+print("order: \(receipt.order.value)")
+print("customer: \(customer.value)")
 ```
 
 ## Breakdown

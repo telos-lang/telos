@@ -4,7 +4,7 @@ ticket_code: T0152
 
 # opt.data.virtual-capture — Capture transparent product leaves without materializing the product
 
-State: **PLANNED / NOT AUTHORIZED**  
+State: **PLANNED**
 Rank: **24 of 26**  
 Priority: **P2**  
 Estimated effort: **L–XL**  
@@ -130,3 +130,9 @@ Defer until rank-13 re-profile shows captured transparent products are a materia
 - identity-bearing object scalar replacement;
 - callable-capability virtualization;
 - typed scalar local lanes.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **PLANNED**. CapturedBinding is rejected by the planner. A virtual capture ABI remains proposed and must preserve escaping and mutable upvalue semantics.
+
+Source anchors: `telos-core/src/compiler/lib/product_opt.rs::MaterializationReason, emit_virtual_projection`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.

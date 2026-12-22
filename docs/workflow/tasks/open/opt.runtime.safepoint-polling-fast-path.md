@@ -4,8 +4,20 @@ ticket_code: T0074
 
 # opt.runtime.safepoint-polling-fast-path — Make idle safepoints cheap without weakening GC or execution control
 
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** OPEN. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** telos-core/src/vm/api.rs::check_execution_control and vm/runtime_intrinsic.rs::intrinsic_batching_allowed retain exact service boundaries.
+
+**Remaining** Measure quiet reactor wake latency and throughput with idle, worker and pollable sources. Preserve exact step/deadline and GC-stress behavior and race coverage.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
 Priority: **P1 after opt.runtime.ecom-attribution reprofile**  
-State: **IMPLEMENTED CORE + SHARED BATCHING CONTRACT — structural/correctness gates pass; latency/performance acceptance remains open**
 Canonical owners: opt.runtime.interpreter-safepoints-and-execution-control execution control, reactor concurrency program, opt.heap.guest-allocation-and-collection/MEMM001 for heap accounting.
 
 ## Problem
@@ -297,3 +309,14 @@ OS polls -> cadence/event proportional, not opcode proportional
 - Do not make cancellation/deadline approximate in the first implementation.
 - Do not remove allocation refresh until opt.heap.guest-allocation-and-collection accounting is correct.
 - Do not add a background polling thread merely to avoid zero-timeout polls; that changes the concurrency architecture substantially.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/data/evaluation/README.md) · [Ticket register](../../plans/optimization/data/evaluation/tickets/README.md)
+
+[Plan](../../plans/optimization/runtime/execution/README.md) · [Ticket register](../../plans/optimization/runtime/execution/tickets/README.md)
+
+## Planning links
+
+- [optimization/runtime/execution/checkpoints/implementation-sequence.md](../../plans/optimization/runtime/execution/checkpoints/implementation-sequence.md)
+- [optimization/runtime/intrinsics/MILESTONES.md](../../plans/optimization/runtime/intrinsics/MILESTONES.md)

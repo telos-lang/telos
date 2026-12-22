@@ -233,7 +233,7 @@ telos-core/tests/core/collections/outgoing_packs_completion.rs
 telos-core/tests/core/language/corpus.rs
 telos-core/tests/fixtures/language/MANIFEST.md
 
-telos-core/tests/fixtures/language/collections/ranges/range_cursor_protocol_direct.telos
+telos-core/tests/fixtures/language/collections/ranges/collections_ranges_cases.telos
 telos-core/tests/fixtures/language/collections/map_wren_cursor_roundtrip.telos
 telos-core/tests/fixtures/language/sequence/sequence_takeview_repeatable.telos
 telos-core/tests/fixtures/language/iterator/iterator_direct_map_still_eager.telos
@@ -2442,7 +2442,7 @@ Close `P5-AUD-007`: make current acceptance tests test the current architecture 
 **Modify at minimum:**
 
 ```text
-telos-core/tests/fixtures/language/collections/ranges/range_cursor_protocol_direct.telos
+telos-core/tests/fixtures/language/collections/ranges/collections_ranges_cases.telos
 telos-core/tests/fixtures/language/collections/map_wren_cursor_roundtrip.telos
 telos-core/tests/fixtures/language/sequence/sequence_takeview_repeatable.telos
 telos-core/tests/fixtures/language/MANIFEST.md

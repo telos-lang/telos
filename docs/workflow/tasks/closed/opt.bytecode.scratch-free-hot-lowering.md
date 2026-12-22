@@ -562,3 +562,8 @@ opt.bytecode.scratch-free-hot-lowering is complete when the first source-level `
 5. preserves local/upvalue/dispatch-world semantics;
 6. rejoins the exact hot continuation with identical stack shape;
 7. passes source and source-free artifact execution.
+
+## Planning links
+
+- [optimization/data/evaluation/checkpoints/README.md](../../plans/optimization/data/evaluation/checkpoints/README.md)
+- [optimization/runtime/intrinsics/MILESTONES.md](../../plans/optimization/runtime/intrinsics/MILESTONES.md)

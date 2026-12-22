@@ -1,9 +1,5 @@
 # 04 · Check-only product selection
 
-ACQ-001 verifies omission of discarded compiler-image products from check-only capture. [Scoped evidence](../../../../tasks/closed/opt.compile.archon.check-only-incremental-graph-elision.md).
+Supporting planning record for [T0049 · Check-only dependency products](../../../../tasks/open/opt.compile.package-build-scheduling-and-incrementality.md). The ticket owns current scope, implementation requirements and acceptance.
 
-## Remaining work
-
-Broader dependency-freeze elimination still requires package output and receipt parity.
-
-The [historical proposal](../../../../logs/planning/optimization/compiler/incremental/proposal-history/04-check-dependencies-without-executable-freeze.md) preserves the original measurements, implementation steps and acceptance details. The [acceptance audit](ACCEPTANCE-AUDIT.md) tracks this scope with the other compiler proposals.
+The [original proposal](../../../../logs/planning/optimization/compiler/incremental/proposal-history/04-check-dependencies-without-executable-freeze.md) preserves the investigation, design and measurements at its planning baseline. The [acceptance audit](ACCEPTANCE-AUDIT.md) records the scoped implementation disposition.

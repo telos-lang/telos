@@ -286,3 +286,11 @@ The representation should normally reduce code-side memory, not merely move runt
 - Do not persist redundant selector-shape data unless materialization-time reconstruction proves materially expensive.
 - Do not add a second lane model beside `InvocationLayout`; prepared shape is an executable representation of the same contract.
 - If a proposed design increases `Bytecode` size, reject it unless a separate measured reason justifies the ABI cost.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/runtime/execution/README.md) · [Ticket register](../../plans/optimization/runtime/execution/tickets/README.md)
+
+## Planning links
+
+- [optimization/runtime/execution/checkpoints/implementation-sequence.md](../../plans/optimization/runtime/execution/checkpoints/implementation-sequence.md)

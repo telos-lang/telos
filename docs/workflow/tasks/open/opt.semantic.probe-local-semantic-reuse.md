@@ -160,3 +160,13 @@ On scanner, report work saved by category independently of opt.semantic.cfg-work
 - Flow-sensitive changes invalidate exact affected entries.
 - Cache cannot turn exhausted/blocked work into proof.
 - Per-callable memo memory is bounded and measured.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-semantic/src/checker/context.rs holds a scoped relation cache and query_generic_conformance_proof_cached; types/substitution.rs has per-rewrite memoization. The existing exact reuse slice records dependency replay.
+
+Broader call/inference, coverage and transfer reuse need exact flow/authority keys and changing-input tests. Measure saved scanner work without caching whole expressions. No tests or builds were run for this review.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/semantic/analysis-budget/README.md) · [Ticket register](../../plans/optimization/semantic/analysis-budget/tickets/README.md)

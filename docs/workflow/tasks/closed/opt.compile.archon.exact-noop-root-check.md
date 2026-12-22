@@ -5,7 +5,7 @@ legacy_id: ACQ-002
 
 # opt.compile.archon.exact-noop-root-check — Exact no-op root check via validated semantic freshness
 
-State: **OPEN**
+State: **CLOSED — Phase A complete; Phase B no-go**
 
 Status: **PHASE A IMPLEMENTED — MEASURED_VERIFIED; PHASE B DEFERRED** (see [opt log](../../logs/opt/2026-12-07-archon-check-exact-noop-freshness.md))
 
@@ -204,3 +204,20 @@ Phase B is a separate completion gate and may remain deferred with an explicit n
 ## 2026-12-08 controlled Ecom state matrix
 
 Preserved release, detailed single observations: C2 3.764 s; W0 check after check 3.786 s (one capture, 362 callable body recomputations, no root current generation); W1 build 11.812 s then check 2.704 s (zero capture/semantic/graph); E1 edited body 3.756 s then restored 2.959 s (miss then hit); H1 corrupted object 3.884 s then restored 2.722 s (miss then hit). All commands passed. See ../../plans/optimization/compiler/archon/analysis/ecom-check-critical-path.md and ../../logs/planning/optimization/compiler/archon/evidence/ecom-state-matrix-20261208-021434/. Phase A behavior reconfirmed; Phase B remains open and gated on compiler-only publication/admission cost and complete authority. Do not publish a success-only cache or substitute full build for check.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **CLOSED** for the Phase A scope. The live `IncrementalBuilder::probe_semantic_freshness` shares the semantic-prior classifier, and `check_package_with_state` independently admits the prior artifact before accepting a hit. All three Archon check entry points use it. The live `semantic_freshness_probe_respects_producer_families_and_admission` test covers producer families, source edits/reversion, dependency mismatch, admission rejection and corrupt objects. The recorded Phase A release and state-matrix evidence above remains scoped to its original revision. This review inspected source and existing evidence without running tests.
+
+**Phase B no-go.** Check-only invocations do not publish trusted root state. Compiler-only projection cost and independent cache authority have not met the stated gates. Keep check-to-check as a real semantic check until a separately namespaced, independently admitted semantic artifact has measured publication cost, a defined capability policy, and hostile-cache and changed-authority coverage.
+
+Source anchors: `archon/src`; `docs/workflow/plans/optimization/compiler/archon/analysis/exact-noop-root-check-authority.md`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.
+
+## Related planning proposal
+
+[01-retain-exact-check-generations.md](../../plans/optimization/compiler/incremental/01-retain-exact-check-generations.md) is the supporting planning record. [Current scope and acceptance](../planned/opt.compile.retained-check-worker.md) belong to T0238.
+
+
+## Residual scope
+
+- Proposal 01 follow-up and qualification are owned by [T0238](../planned/opt.compile.retained-check-worker.md). The closed scope above remains unchanged.

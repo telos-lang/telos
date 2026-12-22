@@ -1,5 +1,8 @@
 # Stable Tuples — implementation program
 
+> [T0233 — Complete stable Tuple and Range qualification](../../../../tasks/open/lang.stable-tuples-qualification.md) owns the tracked scope and lifecycle. This document retains the local design and execution sequence.
+
+
 **2026-12-19 candidate review.** The [entry report](../qualification/2026-12-19-b-entry/incident.md)
 records ten passing source-denied Tuple and Range witnesses. The user approved
 the candidate Tuple cutover. Classifier and membership tests now exercise

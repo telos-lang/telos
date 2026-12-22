@@ -15,5 +15,5 @@ fn read<T: Type>(_ field: Field<T>, from row: Row) -> T {
 let row = Row(7, "Ada")
 let id: Int = read(Field<Int>::Id, from: row)
 let name: String = read(Field<String>::Name, from: row)
-System.print(id)
-System.print(name)
+print(id)
+print(name)

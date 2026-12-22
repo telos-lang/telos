@@ -507,3 +507,7 @@ exact bilateral orientation
 ```
 
 with zero selector inference in compiler/VM code.
+
+## Planning links
+
+- [optimization/runtime/intrinsics/MILESTONES.md](../../plans/optimization/runtime/intrinsics/MILESTONES.md)

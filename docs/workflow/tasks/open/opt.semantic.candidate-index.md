@@ -4,7 +4,21 @@ ticket_code: T0136
 
 # opt.semantic.candidate-index — Index conformance and trait selector lookup with complete candidate authority
 
-State: **OPEN / PARTIAL — conformance and selector indexing is structurally verified; full candidate authority, persistent empty/negative-bucket invalidation, and release qualification remain.** See [structural slice record](../../logs/opt/2026-12-07-semantic-candidate-index-and-selector-buckets.md).
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** OPEN. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** telos-semantic/src/impls.rs::ConformanceIndex shares a parent overlay; trait_dispatch.rs::resolve_trait_candidates uses discovery indexes.
+
+**Remaining** Compare indexed and reference candidate sets for exact, generic, inherited and empty buckets. Test additions/removals and persistence invalidation with unrelated populations held independently variable.
+
+**Recorded evidence** [Historical focused record](../../logs/opt/2026-12-07-semantic-candidate-index-and-selector-buckets.md) covers the scoped implementation. Its results were not rerun during this review.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
 Priority rank: **7 of 10** (architectural importance; execution order in plan)  
 Priority: **P0**  
 Estimated effort: **L**  
@@ -125,3 +139,7 @@ Measure exact and target-only lookups independently at fixed applicable candidat
 - [ ] opt.semantic.open-world-candidate-buckets remains canonical persistence authority; do not mark family portable until complete positive/negative observations pass.
 
 Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../plans/optimization/semantic/execution/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.
+
+## Planning links
+
+- [optimization/program/typing/TASKS.md](../../plans/optimization/program/typing/TASKS.md)

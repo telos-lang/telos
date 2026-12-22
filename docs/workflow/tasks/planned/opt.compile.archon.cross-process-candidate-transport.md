@@ -24,3 +24,13 @@ Produce a checked-body candidate in one Archon process and consume it in a later
 - Source attachments, product fingerprints, and the exact dependency frontier match the receiving inputs.
 
 This ticket establishes transport behavior only. Release timing and positive net savings belong to ACQ-043.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-semantic/src/db/query.rs::DetachedCallableBodyCandidate is process-local; the shadow qualifier seeds producer authority. Closed ACQ-039 covers the query boundary in-process.
+
+A separate process transport and ordinary receiving-query proof remain gated on ACQ-040 and ACQ-042. Shadow probes do not satisfy transport acceptance. No tests or builds were run for this review.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/compiler/archon/README.md) · [Ticket register](../../plans/optimization/compiler/archon/tickets/README.md)

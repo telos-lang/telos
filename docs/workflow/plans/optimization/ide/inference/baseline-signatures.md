@@ -1,5 +1,8 @@
 # Avoid rebuilding identical baseline signatures
 
+**Implementation ownership** [LSPX002](../../../../../implementation/LSPX002-lsp-performance/PROGRAM.md) owns language-server performance. Related compiler and qualification work stays with [opt.compile.archon.borrow-current-callable-signatures](../../../../tasks/closed/opt.compile.archon.borrow-current-callable-signatures.md), [opt.semantic.retained-session-delta-floor](../../../../tasks/open/opt.semantic.retained-session-delta-floor.md).
+
+
 [Roadmap](README.md) · First implementation priority · Proposed experiment
 
 The first patch saved writes to the semantic database. The next question is how much work the compiler does before it knows those writes are unnecessary. A local expression such as `a < 1` may need a comparison signature. It should be possible to explain why the session also visits any unrelated built-in callable.

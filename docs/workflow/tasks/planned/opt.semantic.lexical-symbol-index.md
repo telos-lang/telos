@@ -4,14 +4,26 @@ ticket_code: T0110
 
 # opt.semantic.lexical-symbol-index — Index active lexical locals and upvalue descriptors
 
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** PLANNED. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** telos-core/src/compiler/lib/scope.rs::resolve_local_in reverse-scans active locals; resolve_upvalue_in and resolve_captured_mutable repeat searches.
+
+**Remaining** Measure active slots and reference depth first. If indexing is justified, maintain symbol-to-slot stacks on declaration and scope exit and compare shadowing, captures and emitted bytecode.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
 Priority: **P2 measure first**  
-State: **OPEN — lexical symbol indexing remains unimplemented**\
 Dependencies: 001  
 Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
 
 ## Existing ownership / references
 
-- [opt.bytecode.lowering-and-executable-footprint](opt.bytecode.lowering-and-executable-footprint.md)
+- [opt.bytecode.lowering-and-executable-footprint](../open/opt.bytecode.lowering-and-executable-footprint.md)
 
 [Program](../../plans/optimization/compiler/coordination/README.md) · [Verification](../../plans/optimization/compiler/coordination/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 

@@ -33,8 +33,8 @@ fn interpret<R: Type>(_ command: Command<R>) -> R {
 
 let count: Int = interpret(Command<Int>::Count)
 let label: String = interpret(Command<String>::Label("ready"))
-System.print(count)
-System.print(label)
+print(count)
+print(label)
 ```
 
 ## Demonstration

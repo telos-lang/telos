@@ -46,3 +46,17 @@ The required value-dependent predicate checks remain runtime work. The repeated 
 Preserve the ticket's existing capture requirement: a prepared route plan is valid only if it freezes the predicates and diagnostic products whose consistency it certifies. Do not move validation earlier while still reading mutable arm payloads later.
 
 See `../audits/2026-12-03-architecture-verification/runtime-architecture.md`.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-core/src/vm/dispatch.rs::select_route_plan and invoke_trait_selected implement route selection and selected activation. Existing route-plan prevalidation has a closed owner.
+
+Measure remaining Family witness/environment composition and repeated preparation separately; preserve live world and admission checks. No tests or builds were run for this review.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/program/README.md) · [Ticket register](../../plans/optimization/program/tickets/README.md)
+
+## Planning links
+
+- [optimization/program/typing/TASKS.md](../../plans/optimization/program/typing/TASKS.md)

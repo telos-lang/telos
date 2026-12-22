@@ -1,3 +1,5 @@
+> Supporting historical investigation. Current requirements and acceptance belong to the [canonical tickets](ACCEPTANCE-AUDIT.md).
+
 # Compiler optimization discovery · plans 21–28
 
 2026-12-12 · `feat/const-data` · planning and debug measurement only

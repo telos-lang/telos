@@ -125,3 +125,9 @@ Hold referenced subset fixed, increase unreferenced exports geometrically, and r
 - [ ] If profile shows mandatory admission dominates or existing reader already achieves locality, defer with evidence rather than add format complexity.
 
 Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../plans/optimization/semantic/execution/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-core/src/modules/package_executable.rs::CheckClosure::admit and resume already validate and resume package state. This does not establish demand-driven semantic materialization.
+
+Profile loader stages before choosing a bounded product family. Preserve mandatory validation and negative authority on demand. No tests or builds were run for this review.

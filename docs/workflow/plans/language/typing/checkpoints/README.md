@@ -1,5 +1,8 @@
 # Checkpoints
 
+> [T0232 — Qualify type operations and reflection across source and artifacts](../../../../tasks/open/lang.type-operations-and-reflection.md) owns the tracked scope and lifecycle. This document retains the local design and execution sequence.
+
+
 The sequence is dependency-driven. Later checkpoints may be investigated in parallel, but they cannot be declared complete while an earlier representation/authority prerequisite remains broken.
 
 | ID | Checkpoint | Primary gate |

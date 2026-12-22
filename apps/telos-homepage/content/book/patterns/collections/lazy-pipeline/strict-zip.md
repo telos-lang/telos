@@ -35,11 +35,11 @@ right.append("B")
 let cursor = left.iter.zip(right.iter)
 let first = cursor.next.unwrap
 let second = cursor.next.unwrap
-System.print(first[0])
-System.print(first[1])
-System.print(second[0])
-System.print(second[1])
-System.print(cursor.next.isNone)
+print(first[0])
+print(first[1])
+print(second[0])
+print(second[1])
+print(cursor.next.isNone)
 ```
 
 ## Demonstration

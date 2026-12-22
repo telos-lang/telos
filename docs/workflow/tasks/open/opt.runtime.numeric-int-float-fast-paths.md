@@ -5,7 +5,7 @@ ticket_code: T0003
 # opt.runtime.numeric-int-float-fast-paths — Numeric Int/Float intrinsic kernels and rollout
 
 Priority: **P0**  
-State: **IMPLEMENTED / ACCEPTANCE-OPEN — immediate-Int (A–C, G) and Float binary/comparison/unary lanes (D–E) are implemented and source-free tested; formal M6 performance acceptance remains open**  
+State: **OPEN**
 Relationship: generalized implementation of runtime-opt opt.runtime.numeric-operator-specialization.  
 Depends on: opt.proof.runtime-intrinsic-identity-and-proof, opt.bytecode.bytecode-and-vm-execution.  
 Source-level forcing integration depends on: opt.artifact.artifact-validation-and-parity and opt.bytecode.scratch-free-hot-lowering.  
@@ -464,3 +464,13 @@ opt.runtime.numeric-int-float-fast-paths is complete when:
 5. all zero-allocation lanes are verified;
 6. overflow promotion allocates only the semantic result;
 7. no numeric operation duplicates canonical semantics in VM dispatch code.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **OPEN**. Int and Float kernel lanes and source-free tests are recorded above. M6 performance qualification remains open; preserve complete-domain fallback and overflow promotion semantics.
+
+Source anchors: `telos-core/src/vm/runtime_intrinsic.rs::int_mul_fast_hit_executes_without_allocation_and_matches_exact_product, int_mul_overflow_promotes_directly_without_fallback_and_enforces_bit_limit`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.
+
+## Planning links
+
+- [optimization/runtime/intrinsics/MILESTONES.md](../../plans/optimization/runtime/intrinsics/MILESTONES.md)

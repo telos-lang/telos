@@ -45,3 +45,12 @@ Raw evidence: [2026-12-08-context-executable-authority-debug](../../logs/plannin
 - [ ] Remaining gates: Full semantic product parity, altered source attachment coverage, hostile artifact cases and matched release. ACQ-013 separately owns native availability receipt reuse.
 
 No blanket full-suite or current release certification is inferred from these results. Maintain canonical semantics, independent admission, exact resource terminals and deterministic publication. No new code change or measurement was performed for this retrospective ticket.
+
+## Related planning proposal
+
+[03-share-native-dispatch-in-impl-and-trait-passes.md](../../plans/optimization/compiler/incremental/03-share-native-dispatch-in-impl-and-trait-passes.md) is the supporting planning record. [Current scope and acceptance](../open/opt.compile.incremental-query-locality.md) belong to T0038.
+
+
+## Residual scope
+
+- Proposal 03 follow-up and qualification are owned by [T0038](../open/opt.compile.incremental-query-locality.md). The closed scope above remains unchanged.

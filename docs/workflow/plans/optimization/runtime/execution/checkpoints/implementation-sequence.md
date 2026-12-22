@@ -4,7 +4,7 @@ This sequence selects bounded patches. It does not supersede canonical PERF/LANG
 
 ## Checkpoint 0 — attribution
 
-Ticket: opt.runtime.ecom-attribution.
+Ticket: [opt.runtime.ecom-attribution](../../../../../tasks/open/opt.runtime.ecom-attribution.md).
 
 Deliver:
 
@@ -17,7 +17,7 @@ Exit: dominant pricing and fiscal mechanisms are explainable.
 
 ## Checkpoint 1A — sparse invoke-site storage
 
-Ticket: opt.call.predecoded-call-sites (slice A).
+Ticket: [opt.call.predecoded-call-sites](../../../../../tasks/closed/opt.call.predecoded-call-sites.md) (slice A).
 
 Implement:
 
@@ -35,7 +35,7 @@ Exit:
 
 ## Checkpoint 1B — prepared invocation shape
 
-Ticket: opt.call.predecoded-call-sites (slice B)/C.
+Ticket: [opt.call.predecoded-call-sites](../../../../../tasks/closed/opt.call.predecoded-call-sites.md) (slice B)/C.
 
 Implement:
 
@@ -51,7 +51,7 @@ Do **not** add redundant portable shape fields unless later evidence requires th
 
 ## Checkpoint 2 — first numeric runtime intrinsic
 
-Ticket: opt.runtime.numeric-operator-specialization.
+Ticket: [opt.runtime.numeric-operator-specialization](../../../../../tasks/open/opt.runtime.numeric-operator-specialization.md).
 
 Select one high-count operator whose semantic plan gives one exact `CandidateBinding::Exact` candidate.
 
@@ -72,7 +72,7 @@ Exit:
 
 ## Checkpoint 3 — Ecom exact callable
 
-Ticket: opt.call.bound-exact-call-fast-path.
+Ticket: [opt.call.bound-exact-call-fast-path](../../../../../tasks/open/opt.call.bound-exact-call-fast-path.md).
 
 First trace `&policy.apply(_)`.
 
@@ -88,7 +88,7 @@ If it is already a BoundMethod, do not implement the Family cache for Ecom; re-r
 
 ## Checkpoint 4 — Data projection
 
-Ticket: opt.data.component-field-access-specialization (slice A).
+Ticket: [opt.data.component-field-access-specialization](../../../../../tasks/open/opt.data.component-field-access-specialization.md) (slice A).
 
 Refactor materialized Data component resolution to classify/lookup/map once.
 
@@ -98,7 +98,7 @@ Only authorize opt.data.component-field-access-specialization (slice B) prepared
 
 ## Checkpoint 5 — selected callable pool
 
-Ticket: opt.call.statically-selected-direct-invoke.
+Ticket: [opt.call.statically-selected-direct-invoke](../../../../../tasks/open/opt.call.statically-selected-direct-invoke.md).
 
 Start with `ExecutableTraitSelectionTarget::Callable`.
 
@@ -120,7 +120,7 @@ Re-rank:
 
 ## Checkpoint 7A — reactor ingress
 
-Ticket: opt.runtime.safepoint-polling-fast-path.
+Ticket: [opt.runtime.safepoint-polling-fast-path](../../../../../tasks/open/opt.runtime.safepoint-polling-fast-path.md).
 
 First patch:
 
@@ -133,7 +133,7 @@ Only later remove allocation-limit scans after opt.heap.guest-allocation-and-col
 
 ## Checkpoint 7B — CallFrame source copy
 
-Ticket: opt.bytecode.interpreter-frame-registerization Stage A.
+Ticket: [opt.bytecode.interpreter-frame-registerization](../../../../../tasks/open/opt.bytecode.interpreter-frame-registerization.md) Stage A.
 
 Read only closure/IP/stack offset/generation instead of copying whole frame.
 
@@ -143,7 +143,7 @@ Do not localize IP unless evidence remains after opt.runtime.safepoint-polling-f
 
 ## Checkpoint 7C — DispatchKey substrate
 
-Ticket: opt.runtime.dispatch-key-inline-cache-guard.
+Ticket: [opt.runtime.dispatch-key-inline-cache-guard](../../../../../tasks/open/opt.runtime.dispatch-key-inline-cache-guard.md).
 
 Before IC changes:
 
@@ -157,7 +157,7 @@ Then switch sparse invoke-site IC to key guard with UNKNOWN fallback.
 
 ## Checkpoint 8 — residual allocation
 
-Ticket: opt.heap.ecom-allocation-gc-pressure.
+Ticket: [opt.heap.ecom-allocation-gc-pressure](../../../../../tasks/open/opt.heap.ecom-allocation-gc-pressure.md).
 
 Measure guest Data and Rust host temporaries.
 
@@ -167,7 +167,7 @@ Coordinate opt.heap.guest-allocation-and-collection before collector redesign.
 
 ## Checkpoint 9 — residual compact Data
 
-Ticket: opt.data.compact-immutable-values.
+Ticket: [opt.data.compact-immutable-values](../../../../../tasks/open/opt.data.compact-immutable-values.md).
 
 Only if materialized one-field Data still dominates:
 
@@ -180,7 +180,7 @@ If evidence does not support it, close/defer.
 
 ## Checkpoint 10 — native tier review
 
-Ticket: opt.runtime.interpreter-tiering-and-jit-readiness.
+Ticket: [opt.runtime.interpreter-tiering-and-jit-readiness](../../../../../tasks/planned/opt.runtime.interpreter-tiering-and-jit-readiness.md).
 
 Only after Tier-1 metadata and guards stabilize and interpreter overhead remains material.
 

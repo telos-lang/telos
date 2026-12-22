@@ -43,3 +43,13 @@ opt.compile.final-qualification is a qualification checkpoint, not a requirement
 Use [benchmark protocol](../../plans/optimization/compiler/coordination/verification/benchmark-protocol.md) and [test matrix](../../plans/optimization/compiler/coordination/verification/README.md). Run per-crate tests and focused fixtures before integrated suites; isolate any tests that rewrite artifacts/universe.telosc, use a disposable checkout/build output and never restore shared user work by reset. Include history-independent clean vs incremental bytes and diagnostics on every edit in seeded differential sequences. Record reproducible command, exact revision/toolchain/Universe digests, job count, cache status, exit codes and output hashes; failed runs not excluded from narrative. Report all-node and eligible-node denominators for graph green, actual value served, providers executed, cold vs warm semantic provider wall/CPU times, full wall time and peak/retained memory. Note overhead from validation and relocation so improvements aren't merely shifted across stages.
 
 Acceptance table per workload: baseline, candidate, absolute delta, relative delta, variability, structural counters, parity result, evidence path, blockers. No competitor claims or estimated speedup without matched evidence. Update canonical ARTF003 status via approved checkpoint path and original ticket evidence logs only for verified claims. If canonical thresholds unmet, document the precise remaining bottleneck and disposition rather than lowering gates.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-core/src/modules/compile.rs::ModuleLoweringCache and telos-semantic/src/incremental/green.rs::IncrementalRevision supply distinct reuse layers. Neither establishes integrated release speedup.
+
+Keep the gate open until matched clean/edit runs, byte parity and resource measurements cover the integrated configuration. No tests or builds were run for this review.
+
+## Planning links
+
+- [optimization/program/typing/TASKS.md](../../plans/optimization/program/typing/TASKS.md)

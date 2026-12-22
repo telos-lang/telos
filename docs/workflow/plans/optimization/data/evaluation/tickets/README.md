@@ -1,6 +1,8 @@
 # Evaluate Data optimization ticket register
 
-This register coordinates **26 ranked work items**. The 21 plan-owned additions are **PLANNED / NOT AUTHORIZED**; existing canonical owners retain their current lifecycle state.
+Lifecycle follows the linked canonical ticket. Verification and result labels apply only to the scope recorded there.
+
+This register coordinates **26 ranked work items**. Each row links to its canonical ticket and records that ticket's current lifecycle state.
 
 ## Dependency spine
 

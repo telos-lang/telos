@@ -37,7 +37,7 @@ fn summarize(_ id: Int, _ amount: Int, currency: String, audited: Bool) -> Strin
 }
 
 let arguments = Pack(7, 300, currency: "USD", audited: true)
-System.print(summarize(***arguments))
+print(summarize(***arguments))
 ```
 
 ## Demonstration

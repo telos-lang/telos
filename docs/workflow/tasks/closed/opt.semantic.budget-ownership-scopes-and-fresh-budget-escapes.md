@@ -148,3 +148,11 @@ must report activity/impurity.
 - Relation/SCC local counters retain reset semantics.
 - No authoritative transitive semantic operation creates fresh hard authority.
 - Root/service exceptions are documented and grep-auditable.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/semantic/analysis-budget/README.md) · [Ticket register](../../plans/optimization/semantic/analysis-budget/tickets/README.md)
+
+## Planning links
+
+- [optimization/program/typing/TASKS.md](../../plans/optimization/program/typing/TASKS.md)

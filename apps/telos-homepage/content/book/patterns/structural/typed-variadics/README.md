@@ -44,7 +44,7 @@ fn reportRow<*Ts>(*cells: *Ts) -> ReportRow<*Ts> {
 }
 
 let row: ReportRow<Int, String, Bool> = reportRow(7, "USD", true)
-System.print(row.cells.size)
+print(row.cells.size)
 ```
 
 Expected behavior:

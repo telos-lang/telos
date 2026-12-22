@@ -4,15 +4,27 @@ ticket_code: T0102
 
 # opt.compile.scheduler-delta-journal — Remove transactional whole QueryScheduler snapshots
 
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** PLANNED. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** telos-semantic/src/db/mod.rs::scheduler_mut clones the scheduler on first transactional access. Its callers found under telos-semantic/src are transaction tests.
+
+**Remaining** Census transactional scheduler callers outside tests. If activated, compare enqueue/pop/clear rollback to a snapshot oracle and count copied entries for one mutation in a large queue.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
 Priority: **P1 retained session, conditional on production activation**  
-State: **OPEN — activation-gated; production caller census is still required**\
 Dependencies: 001A; production caller census  
 Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
 
 ## Existing ownership / references
 
-- [opt.semantic.semantic-db-transaction-delta-journal](opt.semantic.semantic-db-transaction-delta-journal.md)
-- [opt.compile.incremental-query-locality](opt.compile.incremental-query-locality.md)
+- [opt.semantic.semantic-db-transaction-delta-journal](../open/opt.semantic.semantic-db-transaction-delta-journal.md)
+- [opt.compile.incremental-query-locality](../open/opt.compile.incremental-query-locality.md)
 
 [Program](../../plans/optimization/compiler/coordination/README.md) · [Verification](../../plans/optimization/compiler/coordination/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 

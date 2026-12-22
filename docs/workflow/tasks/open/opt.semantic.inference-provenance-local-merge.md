@@ -5,7 +5,7 @@ ticket_code: T0132
 # opt.semantic.inference-provenance-local-merge — Make inference alias merges local to the merged variables' bound provenance
 
 Priority: **P0/P1**  
-State: **STRUCTURALLY IMPLEMENTED / release qualification and focused evidence pending**  
+State: **OPEN**
 Parent: [opt.compile.inference-and-proof-work](opt.compile.inference-and-proof-work.md)  
 Primary source: `telos-semantic/src/checker/inference.rs`  
 Coordinates with opt.semantic.inference-worklist-solver and opt.semantic.dense-inference-variable-storage.
@@ -16,31 +16,15 @@ Baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. Current VarSlot owns bound_
 
 ## Verified source behavior
 
-During variable-variable unification, after choosing `rep2` as survivor, current code:
+In `InferenceSession::unify_terms` variable unification, the losing `VarSlot` yields its bounds, origins, roles, constraint indices and watchers. The surviving slot merges the local maps and deduplicates roles and watchers. The origin map uses `entry(...).or_insert(...)`. Review the resulting origin choice and diagnostics for the existing deterministic ordering contract.
 
-1. moves value substitution/support/proof;
-2. appends lower/upper bounds;
-3. executes:
-   ```rust
-   let origins = std::mem::take(&mut self.bound_origins);
-   for ((variable, ty), origin) in origins { ... }
-   ```
-4. does the same for `bound_roles`;
-5. merges `variable_constraint_indices`.
-
-Only entries owned by `rep1` need a representative change, but the implementation rebuilds every bound provenance entry in the session.
-
-## Problem
-
-With A alias merges and P total provenance entries, worst-case provenance maintenance can approach O(A × P), even if each merge involves only a small local bucket.
-
-This becomes especially expensive in generic-heavy inference where many variables carry bounds/origins.
+The older global-map rebuild described in the original proposal has been removed. Remaining work concerns focused parity and scaling evidence for the local merge.
 
 ## Goal
 
 Make representative union cost proportional to provenance on the two merged classes.
 
-## Recommended ownership
+## Historical ownership proposal
 
 Preferred with opt.semantic.dense-inference-variable-storage:
 
@@ -120,3 +104,13 @@ in one explicit representative-union helper.
 ## Closure
 
 Variable union must no longer `mem::take` and rebuild all bound origins/roles. Work becomes proportional to the merged representatives' local state.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **OPEN**. VarSlot owns provenance maps and union takes only the losing representative’s local maps. The original global-map rebuild finding is historical. Verify watcher deduplication, diagnostic parity and scaling before qualification.
+
+Source anchors: `telos-semantic/src/checker/inference.rs::unify_terms, bound_origins, bound_roles`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/compiler/semantic-compilation/README.md) · [Ticket register](../../plans/optimization/compiler/semantic-compilation/tickets/README.md)

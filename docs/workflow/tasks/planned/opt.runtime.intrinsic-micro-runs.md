@@ -5,7 +5,7 @@ ticket_code: T0014
 # opt.runtime.intrinsic-micro-runs — Runtime intrinsic micro-runs
 
 Priority: **P2–P3 / deferred**  
-State: **PLANNED / DEFERRED — DO NOT START before opt.runtime.safepoint-polling-fast-path and opt.bytecode.runtime-input-quickening/opt.bytecode.predicate-branch-fusion acceptance**  
+State: **PLANNED**
 Depends on: stable scalar RIF; opt.bytecode.runtime-input-quickening input quickening; opt.bytecode.predicate-branch-fusion branch fusion; opt.runtime.safepoint-polling-fast-path execution-control/safepoint fast path.
 
 ## 1. Objective
@@ -388,3 +388,14 @@ opt.runtime.intrinsic-micro-runs does not implement:
 ## 22. Exit criteria
 
 opt.runtime.intrinsic-micro-runs is complete only if short validated nonallocating/nonreentrant intrinsic regions can execute under one interpreter dispatch when shared execution-control state permits, with exact bailout/error/debug semantics and a measured runtime benefit that justifies the added execution layer.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **PLANNED**. Existing quickening/fusion overlays do not establish general micro-runs. Defer until execution-control and fusion acceptance are complete; preserve bounded safepoint service and portable bytecode.
+
+Source anchors: `telos-core/src/vm/runtime_intrinsic.rs::RuntimeIntrinsicExecutionLaneContract`; `telos-core/src/chunk.rs`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.
+
+## Planning links
+
+- [optimization/runtime/intrinsics/IMPLEMENTATION-SEQUENCE.md](../../plans/optimization/runtime/intrinsics/IMPLEMENTATION-SEQUENCE.md)
+- [optimization/runtime/intrinsics/MILESTONES.md](../../plans/optimization/runtime/intrinsics/MILESTONES.md)

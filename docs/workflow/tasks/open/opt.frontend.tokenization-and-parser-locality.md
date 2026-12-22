@@ -4,7 +4,20 @@ ticket_code: T0048
 
 # opt.frontend.tokenization-and-parser-locality — Reduce native and guest frontend token allocation and repeated lookahead
 
-Priority: P1 | State: OPEN / PARTIAL — discarded native-token cloning is closed under [opt.frontend.parser-cursor-consume-without-token-clone](../closed/opt.frontend.parser-cursor-consume-without-token-clone.md); broader frontend locality remains | Evidence: remaining token/AST scans and relative compiler cost unmeasured | Dependencies: opt.compile.incremental-query-locality module product locality; opt.data.collections-text-and-iterator-allocation text. Ownership: telos-ast and packages/telos-parser.
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** OPEN. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** telos-ast/src/parser.rs::bump and eat advance without cloning; lexer.rs::next still retains significant-token information.
+
+**Remaining** Count remaining lookahead and token/AST scans separately from cursor advancement. Compare parser output and diagnostics on nested ambiguous forms and measure large/small inputs.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
+Priority: P1 | Evidence: remaining token/AST scans and relative compiler cost unmeasured | Dependencies: opt.compile.incremental-query-locality module product locality; opt.data.collections-text-and-iterator-allocation text. Ownership: telos-ast and packages/telos-parser.
 
 Audit: 2026-12-02, feat/const-data, HEAD b57dc17db6347a6f4e38e36ee6316f52ebc7a471 plus concurrent dirty source (106 status entries at start). Source review only; no new timing or test result. Names/line ranges refer to inspected checkout. Coordinate existing implementation programs; do not duplicate their completed work.
 
@@ -45,3 +58,7 @@ See `../audits/2026-12-03-architecture-verification/compiler-architecture.md`.
 ## Next-wave execution linkage (2026-12-05)
 
 Residual implementation/qualification: [opt.frontend.parser-consumption](../closed/opt.frontend.parser-consumption.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/program/README.md) · [Ticket register](../../plans/optimization/program/tickets/README.md)

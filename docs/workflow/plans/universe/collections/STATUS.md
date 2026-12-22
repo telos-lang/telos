@@ -1,5 +1,8 @@
 # Status
 
+> [T0234 — Track source-first Universe collection migration](../../../tasks/open/universe.collection-modernization.md) owns the tracked scope and lifecycle. This document retains the local design and execution sequence.
+
+
 Last planning pass: 2026-11-30.
 
 ## Current state

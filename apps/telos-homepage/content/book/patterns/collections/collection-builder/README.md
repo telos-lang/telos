@@ -49,8 +49,8 @@ Source: [main.telos](examples/persistent-update/main.telos); see [Persistent Upd
 ```telos
 let original = Map<String, Int>().setting(1, for: "x")
 let revised = original.setting(2, for: "x")
-System.print(original.get("x").unwrap)
-System.print(revised.get("x").unwrap)
+print(original.get("x").unwrap)
+print(revised.get("x").unwrap)
 ```
 
 Expected output (not observed):

@@ -1,27 +1,29 @@
 # Focused ticket register
 
+Lifecycle follows the linked canonical ticket. Verification and result labels apply only to the scope recorded there.
+
 These are implementation slices for algorithmic locality, allocation, incremental publication and lowering. Resource-budget correctness/attribution is coordinated with the sibling [semantic-analysis-budget-optimization](../../../semantic/analysis-budget/README.md) workspace.
 
-| Ticket | Priority | Scope | Parent / sibling |
-|---|---:|---|---|
-| [opt.semantic.inference-worklist-solver](../../../../../tasks/closed/opt.semantic.inference-worklist-solver.md) | P0 | dirty-constraint inference | opt.compile.inference-and-proof-work; opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes/003/006 |
-| [opt.semantic.dense-inference-variable-storage](../../../../../tasks/closed/opt.semantic.dense-inference-variable-storage.md) | P0 | dense variable state | opt.compile.inference-and-proof-work |
-| [opt.semantic.relation-context-memoization](../../../../../tasks/closed/opt.semantic.relation-context-memoization.md) | P0 | definitive relation memo | opt.compile.inference-and-proof-work; opt.semantic.inference-relation-projection-proof-work |
-| [opt.semantic.borrowed-relation-views-and-scratch-elision](../../../../../tasks/closed/opt.semantic.borrowed-relation-views-and-scratch-elision.md) | P0 | relation clone/scratch removal | opt.compile.inference-and-proof-work |
-| [opt.semantic.row-solver-transaction-journal](../../../../../tasks/closed/opt.semantic.row-solver-transaction-journal.md) | P0 | row rollback journal | opt.compile.inference-and-proof-work; preserve opt.semantic.preserve-resource-outcomes-and-budget-provenance |
-| [opt.semantic.row-normalization-and-lacks-index](../../../../../tasks/closed/opt.semantic.row-normalization-and-lacks-index.md) | P0/P1 | row normalization/lacks | opt.compile.inference-and-proof-work |
-| [opt.semantic.substitution-and-projection-rewrite-memoization](../../../../../tasks/closed/opt.semantic.substitution-and-projection-rewrite-memoization.md) | P1 | relevance-aware rewriting | opt.compile.inference-and-proof-work; opt.semantic.inference-relation-projection-proof-work |
-| [opt.semantic.type-store-borrowed-interning](../../../../../tasks/closed/opt.semantic.type-store-borrowed-interning.md) | P1 | interner hit path | opt.compile.incremental-query-locality/006 |
-| [opt.semantic.type-parameter-history-index](../../../../../tasks/closed/opt.semantic.type-parameter-history-index.md) | P1 | historical binder index | opt.compile.incremental-query-locality/006 |
-| [opt.semantic.persistent-snapshot-roots](../../../../../tasks/closed/opt.semantic.persistent-snapshot-roots.md) | P0/P1 | snapshot root locality | opt.compile.incremental-query-locality |
-| [opt.semantic.incremental-lowering-query-graph](../../../../../tasks/closed/opt.semantic.incremental-lowering-query-graph.md) | P1 | module lowering reuse | opt.compile.package-build-scheduling-and-incrementality/024 |
-| [opt.semantic.cross-process-body-proof-persistence](../../../../../tasks/open/opt.semantic.cross-process-body-proof-persistence.md) | P1/P2 | OpenWorld persistence | opt.compile.incremental-query-locality/024 |
-| [opt.semantic.compact-query-id-dependency-graph](../../../../../tasks/open/opt.semantic.compact-query-id-dependency-graph.md) | P2 | compact query graph | opt.compile.incremental-query-locality |
-| [opt.runtime.allocation-and-memory-observability](../../../../../tasks/closed/opt.runtime.allocation-and-memory-observability.md) | P0-0 | structural/allocation counters | opt.runtime.observability-and-performance-qualification; coordinate opt.semantic.work-attribution-and-budget-diagnostics |
-| [opt.semantic.parallelism-prerequisites](../../../../../tasks/open/opt.semantic.parallelism-prerequisites.md) | P2 | compiler-internal parallelism | coordinate opt.compile.package-build-scheduling-and-incrementality/023 |
-| [opt.semantic.semantic-db-transaction-delta-journal](../../../../../tasks/open/opt.semantic.semantic-db-transaction-delta-journal.md) | P1 | transaction membership delta undo | opt.compile.incremental-query-locality |
-| [opt.semantic.inference-provenance-local-merge](../../../../../tasks/open/opt.semantic.inference-provenance-local-merge.md) | P0/P1 | local provenance merge | opt.compile.inference-and-proof-work |
-| [opt.semantic.row-streaming-diff](../../../../../tasks/open/opt.semantic.row-streaming-diff.md) | P1 | row shape temporary reduction | opt.compile.inference-and-proof-work |
+| Ticket | Priority | Scope | Parent / sibling | Lifecycle |
+|---|---:|---|---|---|
+| [opt.semantic.inference-worklist-solver](../../../../../tasks/closed/opt.semantic.inference-worklist-solver.md) | P0 | dirty-constraint inference | opt.compile.inference-and-proof-work; opt.semantic.budget-ownership-scopes-and-fresh-budget-escapes/003/006 | CLOSED |
+| [opt.semantic.dense-inference-variable-storage](../../../../../tasks/closed/opt.semantic.dense-inference-variable-storage.md) | P0 | dense variable state | opt.compile.inference-and-proof-work | CLOSED |
+| [opt.semantic.relation-context-memoization](../../../../../tasks/closed/opt.semantic.relation-context-memoization.md) | P0 | definitive relation memo | opt.compile.inference-and-proof-work; opt.semantic.inference-relation-projection-proof-work | CLOSED |
+| [opt.semantic.borrowed-relation-views-and-scratch-elision](../../../../../tasks/closed/opt.semantic.borrowed-relation-views-and-scratch-elision.md) | P0 | relation clone/scratch removal | opt.compile.inference-and-proof-work | CLOSED |
+| [opt.semantic.row-solver-transaction-journal](../../../../../tasks/closed/opt.semantic.row-solver-transaction-journal.md) | P0 | row rollback journal | opt.compile.inference-and-proof-work; preserve opt.semantic.preserve-resource-outcomes-and-budget-provenance | CLOSED |
+| [opt.semantic.row-normalization-and-lacks-index](../../../../../tasks/closed/opt.semantic.row-normalization-and-lacks-index.md) | P0/P1 | row normalization/lacks | opt.compile.inference-and-proof-work | CLOSED |
+| [opt.semantic.substitution-and-projection-rewrite-memoization](../../../../../tasks/closed/opt.semantic.substitution-and-projection-rewrite-memoization.md) | P1 | relevance-aware rewriting | opt.compile.inference-and-proof-work; opt.semantic.inference-relation-projection-proof-work | CLOSED |
+| [opt.semantic.type-store-borrowed-interning](../../../../../tasks/closed/opt.semantic.type-store-borrowed-interning.md) | P1 | interner hit path | opt.compile.incremental-query-locality/006 | CLOSED |
+| [opt.semantic.type-parameter-history-index](../../../../../tasks/closed/opt.semantic.type-parameter-history-index.md) | P1 | historical binder index | opt.compile.incremental-query-locality/006 | CLOSED |
+| [opt.semantic.persistent-snapshot-roots](../../../../../tasks/closed/opt.semantic.persistent-snapshot-roots.md) | P0/P1 | snapshot root locality | opt.compile.incremental-query-locality | CLOSED |
+| [opt.semantic.incremental-lowering-query-graph](../../../../../tasks/closed/opt.semantic.incremental-lowering-query-graph.md) | P1 | module lowering reuse | opt.compile.package-build-scheduling-and-incrementality/024 | CLOSED |
+| [opt.semantic.cross-process-body-proof-persistence](../../../../../tasks/open/opt.semantic.cross-process-body-proof-persistence.md) | P1/P2 | OpenWorld persistence | opt.compile.incremental-query-locality/024 | OPEN |
+| [opt.semantic.compact-query-id-dependency-graph](../../../../../tasks/open/opt.semantic.compact-query-id-dependency-graph.md) | P2 | compact query graph | opt.compile.incremental-query-locality | OPEN |
+| [opt.runtime.allocation-and-memory-observability](../../../../../tasks/closed/opt.runtime.allocation-and-memory-observability.md) | P0-0 | structural/allocation counters | opt.runtime.observability-and-performance-qualification; coordinate opt.semantic.work-attribution-and-budget-diagnostics | CLOSED |
+| [opt.semantic.parallelism-prerequisites](../../../../../tasks/planned/opt.semantic.parallelism-prerequisites.md) | P2 | compiler-internal parallelism | coordinate opt.compile.package-build-scheduling-and-incrementality/023 | PLANNED |
+| [opt.semantic.semantic-db-transaction-delta-journal](../../../../../tasks/open/opt.semantic.semantic-db-transaction-delta-journal.md) | P1 | transaction membership delta undo | opt.compile.incremental-query-locality | OPEN |
+| [opt.semantic.inference-provenance-local-merge](../../../../../tasks/open/opt.semantic.inference-provenance-local-merge.md) | P0/P1 | local provenance merge | opt.compile.inference-and-proof-work | OPEN |
+| [opt.semantic.row-streaming-diff](../../../../../tasks/open/opt.semantic.row-streaming-diff.md) | P1 | row shape temporary reduction | opt.compile.inference-and-proof-work | OPEN |
 
 ## Dependency graph
 

@@ -96,3 +96,7 @@ Treat as optional after cache wins are measured.
 ## Closure
 
 Repeated unchanged normalization should avoid full recursive traversal/copy, and lacks lookup should depend on one variable's own constraints rather than total solver lacks state.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/compiler/semantic-compilation/README.md) · [Ticket register](../../plans/optimization/compiler/semantic-compilation/tickets/README.md)

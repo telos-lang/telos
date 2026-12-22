@@ -5,7 +5,7 @@ ticket_code: T0114
 # opt.semantic.live-universe-revisions — Implement revisioned live Universe source authority (ARTF003 S10)
 
 Priority: **P0 correctness / P1 retained Universe**  
-State: **OPEN — revisioned live Universe authority remains unimplemented**\
+State: **OPEN**
 Dependencies: 001; 003 summary contract; coordinate 005/006  
 Review baseline: `2c6cce5e0994daae51f56980eff5a280ebaa32bf` (2026-12-05).
 
@@ -38,3 +38,13 @@ At review HEAD, telos-modules/src/builtin.rs has GLOBAL_LIVE_TREE: LazyLock<Arc<
 LIVE-01 same process sees two edits; LIVE-02 edit/revert same source fingerprint and semantic output; LIVE-03 two explicit roots and environment-selected roots isolate; LIVE-04 added/removed/changed import updates topology and negative lookup; LIVE-05 body-only edit leaves linked topology unchanged while changed body rechecks. Concurrent edit during snapshot read cannot publish mixed revision. Held prior snapshot and admitted artifact remain unchanged. Compare retained/cold bytes/diagnostics and measure discovery, parsing and link work. Record producer/source digests. Canonical ARTF003 S10 gate remains authoritative.
 
 Record source revision, changes, regression evidence, timing and remaining gaps in STATUS and existing owner ticket. No claim of measured improvement from source inspection.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **OPEN**. Live discovery and parsed/interface caches retain global state. SourceRevisionReceipt covers capture-local fingerprint reuse and does not provide a revisioned Universe source snapshot. Preserve immutable embedded/admitted paths.
+
+Source anchors: `telos-modules/src/builtin.rs::GLOBAL_LIVE_TREE`; `telos-modules/src/builtin_interface.rs::BUILTIN_PARSED_CACHE, BUILTIN_INTERFACE_CACHE`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.
+
+## Planning links
+
+- [optimization/ide/inference/universe-publication.md](../../plans/optimization/ide/inference/universe-publication.md)

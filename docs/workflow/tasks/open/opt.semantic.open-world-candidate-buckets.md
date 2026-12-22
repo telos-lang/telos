@@ -5,7 +5,7 @@ ticket_code: T0093
 # opt.semantic.open-world-candidate-buckets — Partition open-world candidate authority (ARTF003 S8)
 
 Priority: **P0 incremental correctness**  
-State: **OPEN — S8 open-world candidate authority remains unimplemented**\
+State: **OPEN — S8 candidate authority is partially implemented**\
 Dependencies: 002  
 Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
 
@@ -28,7 +28,7 @@ Revalidate named symbols at implementation HEAD. Source-confirmed complexity is 
 
 ## Implementation sequence
 
-Inventory positive, negative and fallback searches: visible names/aliases, inherent/conditional/derived conformances, trait dispatch, generic heads, projections, wildcard or blanket candidates. Define query-owned buckets by stable trait/target head and module/name plus visibility/authority; a concrete lookup must depend on all applicable generic/wildcard/fallback buckets, including empty ones. Publish deterministic candidate-set fingerprints (not selected winner alone); record bucket reads before selection and retire/republish changed buckets when authority changes. Use existing TraitDispatchBucket where sufficient. Keep conservative fallback for searches not yet partitionable. No global negative cache.
+Inventory positive, negative and fallback searches: visible names/aliases, inherent/conditional/derived conformances, trait dispatch, generic heads, projections, wildcard or blanket candidates. Extend the existing trait-dispatch buckets only where their authority is incomplete. For remaining name/import searches, define query-owned buckets by stable module/name plus visibility/authority; a concrete lookup must depend on all applicable generic/wildcard/fallback buckets, including empty ones. Publish deterministic candidate-set fingerprints (not selected winner alone); record bucket reads before selection and retire/republish changed buckets when authority changes. Use existing TraitDispatchBucket where sufficient. Keep conservative fallback for searches not yet partitionable. No global negative cache.
 
 ## Invariants and acceptance
 
@@ -38,7 +38,7 @@ All changes preserve normative language semantics, exact evidence and resource t
 
 ## Candidate completeness contract
 
-Existing `QueryKey::TraitDispatchBucket` is in [db/key.rs](../../../../telos-semantic/src/db/key.rs). Audit candidate discovery at [impls.rs](../../../../telos-semantic/src/impls.rs), [traits.rs](../../../../telos-semantic/src/traits.rs), [generic_evidence.rs](../../../../telos-semantic/src/generic_evidence.rs) and [checker context](../../../../telos-semantic/src/checker/context.rs). Proposed bucket names are not assertions that these variants already exist.
+Existing `QueryKey::TraitDispatchBucket` is in [db/key.rs](../../../../telos-semantic/src/db/key.rs). Audit candidate discovery at [impls.rs](../../../../telos-semantic/src/impls.rs), [traits.rs](../../../../telos-semantic/src/traits.rs), [generic_evidence.rs](../../../../telos-semantic/src/generic_evidence.rs) and [checker context](../../../../telos-semantic/src/checker/context.rs). The existing trait-dispatch bucket is the starting point. Verify separate authority for the other lookup families before introducing new keys.
 
 For each resolver build a table of lookup input, enumeration universe, candidate filter/order, negative result path, observed keys, producer and mutation sites. For a conformance request on trait T and concrete head H, record all buckets that can contribute: exact (T,H), generic/blanket (T,*), inherited/derived routes if consulted, applicable visibility and dependency authority; for an unresolved head use conservative family completeness. Name lookup must include ordered scope/import shadowing, explicit absent buckets and fallback modules. Fingerprint ordered candidate identity plus selection-relevant product dependencies; generic guard changes may invalidate even when identity list is unchanged. Do not hash only the winning witness. Do not treat an empty bucket as missing query: publish an explicit empty product.
 
@@ -72,3 +72,9 @@ Patch order: instrument existing reads → introduce producer and reverse update
 
 
 [ACQ-032](../../plans/optimization/compiler/archon/analysis/contextual-rejected-witness-plan-authority.md): existing exact witness plan observed even when rejected by completeness/constraints; baseline cold parity passes, candidate exact dependency and 24/24 incremental. Missing/provisional/retired plans and other read families still unverified. No persistence promotion or coarse authority removal.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-semantic/src/trait_dispatch.rs::TraitDispatchBucketKey and bucket_fingerprint implement partitioned candidate authority; db/key.rs::TraitDispatchBucket and db/query.rs record bucket dependencies. Guarded selector observation is documented in the existing ticket.
+
+Candidate buckets are partially implemented. Audit unresolved and fallback heads, negative name/import lookups and guard changes before claiming open-world completeness. No tests or builds were run for this review.

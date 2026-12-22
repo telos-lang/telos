@@ -41,3 +41,13 @@ Persistent hash: inspect map literal repeated persistent updates vs existing bui
 Keep public iterator `Option`/tuple product materialization out of the "obviously redundant" category until a nonescaping internal path is demonstrated. The first safe implementation slice is borrowed string operands plus removal of the read-only join list copy, with GC/reentry borrows ending before VM allocation.
 
 See `../audits/2026-12-03-architecture-verification/performance-attribution.md`.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-core/src/heap/mod.rs contains product and collection allocation paths; vm/runtime_counters.rs::StringPrimitiveCounters and ProductCounters expose scoped observations. Existing borrowed string work has its own closed owner.
+
+Profile remaining collection construction, hash traversal and iterator allocation by operation. Preserve rooted values across reentry; no blanket removal of argument buffers. No tests or builds were run for this review.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/program/README.md) · [Ticket register](../../plans/optimization/program/tickets/README.md)

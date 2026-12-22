@@ -4,7 +4,7 @@ ticket_code: T0147
 
 # opt.data.cfg-product-joins — Keep transparent products virtual across control-flow joins
 
-State: **PLANNED / NOT AUTHORIZED**  
+State: **PLANNED**
 Rank: **12 of 26**  
 Priority: **P1**  
 Estimated effort: **L**  
@@ -186,3 +186,13 @@ product_join.peak_live_leaves
 ## Finish gate
 
 Close when a reusable leaf-level join can keep eligible transparent products virtual through ordinary branch/match merges and rank-13 inline result joining can use the same representation rather than a one-off mechanism.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **PLANNED**. Existing virtual products and materialization do not establish general CFG product joins. Keep this proposal gated on representation and control-flow proof, including incoming bridges and alias liveness.
+
+Source anchors: `telos-core/src/compiler/lib/product_opt.rs::ActiveVirtualProduct, emit_virtual_materialization`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.
+
+## Planning links
+
+- [optimization/data/evaluation/checkpoints/README.md](../../plans/optimization/data/evaluation/checkpoints/README.md)

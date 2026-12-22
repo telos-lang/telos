@@ -392,3 +392,13 @@ opt.runtime.protocol-kernel-specialization is complete for a protocol family onl
 5. structural counters show activation removal;
 6. whole-workload profiling shows the protocol dispatch was worth specializing;
 7. user-defined/dynamic witness cases remain unchanged.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-core/src/vm/runtime_intrinsic.rs implements runtime intrinsic plans and guarded input acquisition. Existing scalar kernels are not proof of general iterator or hash/equality protocol specialization.
+
+Specify exact protocol authority and mutation/state behavior; qualify iterator, range and keyed-collection lanes separately. No tests or builds were run for this review.
+
+## Planning links
+
+- [optimization/runtime/intrinsics/MILESTONES.md](../../plans/optimization/runtime/intrinsics/MILESTONES.md)

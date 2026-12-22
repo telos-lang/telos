@@ -5,7 +5,7 @@ ticket_code: T0012
 # opt.bytecode.predicate-branch-fusion — Predicate + branch fusion
 
 Priority: **P1**  
-State: **IMPLEMENTED / STRUCTURALLY VERIFIED — host-bool fusion and source-free parity pass; release performance gate remains open**  
+State: **OPEN**
 Depends on: opt.bytecode.bytecode-and-vm-execution, opt.runtime.numeric-int-float-fast-paths comparison kernels, opt.call.selected-call-intrinsic-lowering selected-call lowering, **opt.bytecode.cfg-transform-safety complete CFG/branch-transform safety**, and the **opt.runtime.safepoint-polling-fast-path execution-control batching contract**.  
 May compose with: opt.bytecode.runtime-input-quickening input quickening.  
 Should begin only after unfused comparison intrinsics are accepted.
@@ -526,3 +526,13 @@ opt.bytecode.predicate-branch-fusion does not:
 ## 26. Exit criteria
 
 opt.bytecode.predicate-branch-fusion is complete when canonical intrinsic predicates immediately consumed by conditional branches can execute compare/predicate + branch without Telos Bool materialization or an extra branch-opcode dispatch, while preserving miss, NaN, source/debug, opt.bytecode.cfg-transform-safety CFG/independent-entry safety, and the shared opt.runtime.safepoint-polling-fast-path execution-control service contract.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **OPEN**. Runtime-only host-bool fusion and structural/source-free evidence are recorded in the implementation checkpoint. The remaining exit gate is matched release timing for comparison, induction, Float and Ecom workloads.
+
+Source anchors: `telos-core/src/vm/runtime_intrinsic.rs::predicate_branch_fusion_host_bool_kernels_cover_fusible_catalog_and_large_int_slow_lane, predicate_branch_fusion_branch_only_and_composed_plans_record_physical_fusion`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.
+
+## Planning links
+
+- [optimization/runtime/intrinsics/MILESTONES.md](../../plans/optimization/runtime/intrinsics/MILESTONES.md)

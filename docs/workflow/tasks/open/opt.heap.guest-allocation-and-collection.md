@@ -41,3 +41,13 @@ The estimator is more complete than the original ticket implied: Buffer and Boun
 The architectural issue therefore remains continuous mutation accounting plus byte-sensitive pressure, not merely a better `estimated_object_bytes` switch.
 
 See `../audits/2026-12-03-architecture-verification/memory-and-resource-ownership.md`.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-core/src/heap/mod.rs::estimated_object_bytes, refresh_live_estimated_bytes, insert and collect provide partial estimates and full refresh. Mutable payload growth is not generally continuously accounted.
+
+Retain existing estimator coverage and audit capacity changes and shared backing. Byte-sensitive pressure and hard limits require mutation accounting and safe safepoint service. No tests or builds were run for this review.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/program/README.md) · [Ticket register](../../plans/optimization/program/tickets/README.md)

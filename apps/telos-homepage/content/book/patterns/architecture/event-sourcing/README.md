@@ -40,7 +40,7 @@ fn apply(_ balance: Int, event: AccountEvent) -> Int {
 let opened = 0
 let credited = apply(opened, event: Credited(8))
 let finalBalance = apply(credited, event: Debited(3))
-System.print(finalBalance)
+print(finalBalance)
 ```
 
 Expected behavior:

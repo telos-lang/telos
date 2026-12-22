@@ -1,5 +1,8 @@
 # Status
 
+> [T0230 — Complete typed dispatch and reflection migration](../../../tasks/open/lang.dispatch-and-reflection.md) owns the tracked scope and lifecycle. This document retains the local design and execution sequence.
+
+
 Planning drafted from live source inspection, 2026-11-30. Implementation underway; no complete checkpoint certified. Pack reification and fixed Message G now implemented; see [Pack/Message receipt](../../../logs/planning/language/dispatch/journal/2026-11-30-pack-message-g.md). Root observational reflection, descriptive method tables, and initial explicit exact acquisition landed locally; see [root reflection receipt](../../../logs/planning/language/dispatch/journal/2026-11-30-root-reflection.md) and [descriptive reflection/acquisition receipt](../../../logs/planning/language/dispatch/journal/2026-11-30-descriptive-reflection-acquisition.md).
 
 Shared instantiated physical argument admission now implemented for descriptive reflection, checked rest sends and exact DynamicMethod activation; generic multi-arm checked selection partially integrated. See [arm contract receipt](../../../logs/planning/language/dispatch/journal/2026-11-30-instantiated-arm-contract.md).

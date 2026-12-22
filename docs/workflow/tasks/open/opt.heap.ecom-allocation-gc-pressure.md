@@ -5,7 +5,7 @@ ticket_code: T0077
 # opt.heap.ecom-allocation-gc-pressure — Attribute residual allocation pressure and remove the cheapest proven sources first
 
 Priority: **P1–P2 / evidence-driven**  
-State: **OPEN — small-arity ConstructData and inline ProductStorage slices landed; allocation and GC attribution remains incomplete**\
+State: **OPEN**
 Primary workload: pricing; fiscal is the control.  
 Depends on: opt.runtime.ecom-attribution; coordinate completed LANG005 optimizer and opt.heap.guest-allocation-and-collection/MEMM001.
 
@@ -218,3 +218,17 @@ eligible residual DataObject allocations -> 0
 - Do not call logical estimated bytes RSS.
 - Do not rewrite the collector inside this ticket.
 - Do not add per-allocation source spans or heavy profiler metadata to production hot paths.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **OPEN**. Small-arity construction and inline storage are recorded as landed. Separate allocation counts, collector time and physical memory before proposing collector changes.
+
+Source anchors: `telos-core/src/vm/data.rs::construct_data_value_from_slice`; `telos-core/src/product/storage.rs::ProductStorage`; `telos-core/src/vm/gc.rs::service_gc_safepoint`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/runtime/execution/README.md) · [Ticket register](../../plans/optimization/runtime/execution/tickets/README.md)
+
+## Planning links
+
+- [optimization/runtime/execution/checkpoints/implementation-sequence.md](../../plans/optimization/runtime/execution/checkpoints/implementation-sequence.md)

@@ -636,3 +636,8 @@ opt.artifact.artifact-validation-and-parity is complete when:
 5. source and artifact execution have identical hit/miss/error behavior;
 6. native mapping changes invalidate stale artifacts;
 7. implementation uses the actual next schema/ABI/tags from landing-time HEAD rather than stale plan numbers.
+
+## Planning links
+
+- [optimization/program/typing/TASKS.md](../../plans/optimization/program/typing/TASKS.md)
+- [optimization/runtime/intrinsics/MILESTONES.md](../../plans/optimization/runtime/intrinsics/MILESTONES.md)

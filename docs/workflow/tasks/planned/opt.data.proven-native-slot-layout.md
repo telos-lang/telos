@@ -4,7 +4,7 @@ ticket_code: T0148
 
 # opt.data.proven-native-slot-layout — Use proof-authorized native product slots without narrowing Telos semantics
 
-State: **PLANNED / NOT AUTHORIZED**  
+State: **PLANNED**
 Rank: **15 of 26**  
 Priority: **P1–P2**  
 Estimated effort: **L**  
@@ -205,3 +205,9 @@ Required:
 ## Finish gate
 
 Close only when proof-authorized native lanes are representation-independent, source-free safe, and show a measured or structurally decisive reduction in residual product storage/allocation.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **PLANNED**. Physical storage supports narrow lanes, while ordinary Int projection remains Value. Proof-authorized Int64 layout selection is a separate proposed optimization; preserve LargeInt semantics and GC masks.
+
+Source anchors: `telos-core/src/modules/semantic_lowering.rs::project_slot_repr_type`; `telos-core/src/product/storage.rs::ProductStorage`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.

@@ -4,7 +4,21 @@ ticket_code: T0141
 
 # opt.semantic.inference-edge-worklist — Schedule subtype edges from variable-local changes
 
-State: **OPEN / PARTIAL — affected-edge scheduling is structurally verified; lifecycle integration and release qualification remain.** See [structural slice record](../../logs/opt/2026-12-07-semantic-inference-edge-worklist.md).
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** OPEN. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** telos-semantic/src/checker/inference.rs::enqueue_outgoing_edges, enqueue_incoming_edges and propagate_subtype_edges implement directional scheduling.
+
+**Remaining** Check directional scheduling across representative merges, forks and rollback against the reference solver. Measure disconnected graph visits and release scaling with terminal parity.
+
+**Recorded evidence** [Historical focused record](../../logs/opt/2026-12-07-semantic-inference-edge-worklist.md) covers the scoped implementation. Its results were not rerun during this review.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
 Priority rank: **2 of 10** (architectural importance; execution order in plan)  
 Priority: **P0**  
 Estimated effort: **M**  
@@ -138,3 +152,7 @@ Scale independent components geometrically, keep the mutated component fixed, re
 - [ ] Matched release Numbers/Weave/Universe and synthetic scaling evidence with no material regression on small graphs.
 
 Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../plans/optimization/semantic/execution/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.
+
+## Planning links
+
+- [optimization/program/typing/TASKS.md](../../plans/optimization/program/typing/TASKS.md)

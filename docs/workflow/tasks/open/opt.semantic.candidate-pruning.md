@@ -4,7 +4,7 @@ ticket_code: T0137
 
 # opt.semantic.candidate-pruning — Filter candidates by definitive cheap contradictions before solving
 
-State: **PLANNED / NOT AUTHORIZED**  
+State: **OPEN / PARTIAL**
 Priority rank: **4 of 10** (architectural importance; execution order in plan)  
 Priority: **P1**  
 Estimated effort: **M–L**  
@@ -22,7 +22,7 @@ This ticket is a coordinated execution slice, not a replacement specification or
 
 ## Current source state
 
-Contextual variant resolution probes multiple candidates and checks diagnostics/status to reject only established contradictions. Trait candidate discovery can lead to expensive head matching and proof search. A census is needed to identify already-present structural filters and avoid duplicate mechanisms.
+Contextual variant resolution probes multiple candidates and checks diagnostics/status to reject only established contradictions. Trait candidate discovery can lead to expensive head matching and proof search. Inherited-conformance discovery already skips eligible leaf traits whose recorded surfaces have no supertraits and whose argument counts match. It observes the surface when a dependency recorder is present. Audit the remaining application paths before adding filters.
 
 Source anchors (verify at implementation HEAD):
 
@@ -120,3 +120,9 @@ Benchmark with many definitely incompatible candidates and fixed viable set; req
 - [ ] Release measurements on confirmed candidate-heavy workloads; defer additional heuristics if benefit is not material.
 
 Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../plans/optimization/semantic/execution/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **OPEN / PARTIAL**. Production inherited-conformance discovery skips authenticated leaf traits that cannot supply the requested supertrait before directional matching. It retains unresolved candidates and records surface reads where requested. Broader application and contextual-variant filtering remain unimplemented. Reuse the canonical matcher and preserve terminal outcomes.
+
+The source evidence comes from `telos-semantic/src/impls.rs::query_target_filtered_controlled`, `resolve_conformance_evidence_with_control` and the focused test `inherited_discovery_prunes_only_authenticated_leaf_contracts`. This review inspected source only. Earlier test and timing results retain their recorded scope.

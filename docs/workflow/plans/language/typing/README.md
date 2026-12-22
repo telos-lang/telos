@@ -1,5 +1,8 @@
 # Type-system stabilization
 
+> [T0232 — Qualify type operations and reflection across source and artifacts](../../../tasks/open/lang.type-operations-and-reflection.md) owns the tracked scope and lifecycle. This document retains the local design and execution sequence.
+
+
 Status: repository-grounded planning workspace; not a second normative specification or implementation lifecycle.
 
 Worktree: `/Users/altunhasanli/telos-lang/.worktrees/const-data`  

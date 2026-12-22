@@ -1,5 +1,8 @@
 # Stable Tuples — planning and implementation workspace
 
+> [T0233 — Complete stable Tuple and Range qualification](../../../tasks/open/lang.stable-tuples-qualification.md) owns the tracked scope and lifecycle. This document retains the local design and execution sequence.
+
+
 **Status:** consolidated draft specification family; production qualification and language-wide ratification remain open.
 
 ## Start here

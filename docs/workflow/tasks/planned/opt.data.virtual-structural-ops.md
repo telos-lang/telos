@@ -113,3 +113,9 @@ Use `opt.data.materialization-attribution` after rank 13 to establish whether th
 - universal structural hash optimization;
 - changing language equality semantics;
 - reflection caching unrelated to virtual products.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-core/src/compiler/lib/product_opt.rs::emit_virtual_projection and emit_virtual_materialization handle existing virtual products. General representation-independent equality/hash observation is a separate planned consumer.
+
+Require exact type and operation authority, mixed-representation behavior and materialization fallback before adding structural operations. No tests or builds were run for this review.

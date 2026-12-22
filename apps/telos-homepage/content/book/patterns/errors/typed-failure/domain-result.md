@@ -39,8 +39,8 @@ fn describe(_ result: Result<Int, WithdrawalFailure>) -> String {
     }
   }
 }
-System.print(describe(withdraw(10, amount: 3)))
-System.print(describe(withdraw(10, amount: 11)))
+print(describe(withdraw(10, amount: 3)))
+print(describe(withdraw(10, amount: 11)))
 ```
 
 ## Demonstration

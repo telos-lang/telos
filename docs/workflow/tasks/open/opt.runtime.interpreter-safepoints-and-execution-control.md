@@ -42,3 +42,13 @@ The dispatch loop still calls `check_execution_control` and `service_gc_safepoin
 This is source-confirmed polling/scanning work. Throughput and event-latency impact remain unmeasured. Preserve exact instruction-budget charging and legal GC safepoints; optimize accounting and ingress wakeup/cadence rather than weakening those semantics.
 
 See `../audits/2026-12-03-architecture-verification/runtime-architecture.md` and `../audits/2026-12-03-architecture-verification/performance-attribution.md`.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-core/src/vm/dispatch.rs::run_until_inner calls check_execution_control and service_gc_safepoint before each logical dispatch. runtime_intrinsic.rs::intrinsic_batching_allowed gates short physical batches.
+
+Existing batching does not by itself establish a general polling fast path. Qualify bounded cancellation, GC and reactor service and canonical frame state before changing cadence. No tests or builds were run for this review.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/program/README.md) · [Ticket register](../../plans/optimization/program/tickets/README.md)

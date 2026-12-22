@@ -1,5 +1,8 @@
 # Status
 
+> [T0235 — Track reusable Universe iteration capabilities](../../../tasks/planned/universe.iteration-capabilities.md) owns the tracked scope and lifecycle. This document retains the local design and execution sequence.
+
+
 SOURCE_DRAFTED / PARSER_VALIDATED / SEMANTIC_BLOCKED.
 
 Revised shared-base and module-function design recorded in architecture/interfaces.md.

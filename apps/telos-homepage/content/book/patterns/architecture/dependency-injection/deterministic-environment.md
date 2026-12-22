@@ -24,7 +24,7 @@ fn deadline(_ ttl: Int, now: () -> Int) -> Int {
 }
 
 let fixed = || { 100 }
-System.print(deadline(30, now: fixed))
+print(deadline(30, now: fixed))
 ```
 
 ## Demonstration

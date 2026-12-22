@@ -40,8 +40,8 @@ fn describe(_ candidate: Any) -> String {
   "not an identifier"
 }
 
-System.print(describe(Identifier(7)))
-System.print(describe("other"))
+print(describe(Identifier(7)))
+print(describe("other"))
 ```
 
 Expected behavior:

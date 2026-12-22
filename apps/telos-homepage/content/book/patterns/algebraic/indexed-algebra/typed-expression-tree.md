@@ -35,8 +35,8 @@ fn eval<T: Type>(_ expression: Expression<T>) -> T {
 
 let answer: Int = eval(Add(Integer(3), Integer(4)))
 let flag: Bool = eval(Boolean(true))
-System.print(answer)
-System.print(flag)
+print(answer)
+print(flag)
 ```
 
 ## Demonstration

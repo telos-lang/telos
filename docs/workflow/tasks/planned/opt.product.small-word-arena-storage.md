@@ -4,7 +4,19 @@ ticket_code: T0149
 
 # opt.product.small-word-arena-storage — Keep small multiword materialized products inside the existing Object slot
 
-State: **PLANNED / NOT AUTHORIZED**  
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** PLANNED. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** telos-core/src/product/storage.rs::ProductStorage::new inlines at most two words; heap/object.rs asserts Object size <= 48.
+
+**Remaining** Measure Object and candidate carrier sizes plus real word-length distribution. Reject any arm that widens the arena slot; verify GC, equality and source-free parity.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
 Rank: **16 of 26**  
 Priority: **P1–P2**  
 Estimated effort: **M–L**  

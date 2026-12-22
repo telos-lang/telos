@@ -31,3 +31,13 @@ Exercise limits separately and in combination, repeat identical inserts, fail mi
 ## Non-goals
 
 No moving metadata GC, ID recycling or claim that logical arena bytes equal RSS.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-core/src/typing/conformance_environment.rs interns shared Arc payloads for environment and existential evidence; typing/environment.rs and overlay.rs retain ID-indexed entries. Existing hits avoid new entries.
+
+A uniform reservation/byte-cap policy across these arenas and atomic overlay publication remains open. Account shared payloads once and preserve stable IDs on failure. No tests or builds were run for this review.
+
+## Planning links
+
+- [optimization/program/typing/TASKS.md](../../plans/optimization/program/typing/TASKS.md)

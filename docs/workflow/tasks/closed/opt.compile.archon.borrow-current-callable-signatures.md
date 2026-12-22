@@ -49,3 +49,7 @@ Raw evidence: [2026-12-07-acq-004-debug](../../logs/planning/optimization/compil
 - [ ] Remaining gates: Complete Q3 full edited-source/terminal parity, feature-off and broader package tests as applicable. The deferred ACQ-005 formal dependency replay consolidation is not implemented; do not label it complete.
 
 No blanket full-suite or current release certification is inferred from these results. Maintain canonical semantics, independent admission, exact resource terminals and deterministic publication. No new code change or measurement was performed for this retrospective ticket.
+
+## Planning links
+
+- [optimization/ide/inference/baseline-signatures.md](../../plans/optimization/ide/inference/baseline-signatures.md)

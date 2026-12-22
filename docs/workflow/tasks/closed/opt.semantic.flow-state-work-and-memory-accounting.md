@@ -133,3 +133,7 @@ Collect both semantic charged work and flow structural work.
 ## Next-wave execution linkage (2026-12-05)
 
 Residual implementation/qualification: [opt.semantic.cfg-dirty-worklist](opt.semantic.cfg-dirty-worklist.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/semantic/analysis-budget/README.md) · [Ticket register](../../plans/optimization/semantic/analysis-budget/tickets/README.md)

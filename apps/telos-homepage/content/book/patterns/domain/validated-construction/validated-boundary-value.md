@@ -31,12 +31,12 @@ impl PositiveAmount {
 fn charge(_ amount: PositiveAmount) -> Int = amount.value
 
 match PositiveAmount.of(12) {
-  Some(amount) => System.print(charge(amount))
-  None => System.print("invalid")
+  Some(amount) => print(charge(amount))
+  None => print("invalid")
 }
 match PositiveAmount.of(0) {
-  Some(amount) => System.print(charge(amount))
-  None => System.print("invalid")
+  Some(amount) => print(charge(amount))
+  None => print("invalid")
 }
 ```
 

@@ -1,9 +1,5 @@
 # 05 · Authenticated package transport reuse
 
-ACQ-021 verifies reuse of borrowed transport sections within one admission, including hostile and retry cases. [Scoped evidence](../../../../tasks/closed/opt.compile.archon.reuse-authenticated-package-transport.md).
+Supporting planning record for [T0050 · Authenticated transport reuse](../../../../tasks/open/opt.artifact.io-and-validation-reuse.md). The ticket owns current scope, implementation requirements and acceptance.
 
-## Remaining work
-
-Cross-admission reuse requires independent lineage proof and release qualification.
-
-The [historical proposal](../../../../logs/planning/optimization/compiler/incremental/proposal-history/05-decode-each-dependency-once-per-command.md) preserves the original measurements, implementation steps and acceptance details. The [acceptance audit](ACCEPTANCE-AUDIT.md) tracks this scope with the other compiler proposals.
+The [original proposal](../../../../logs/planning/optimization/compiler/incremental/proposal-history/05-decode-each-dependency-once-per-command.md) preserves the investigation, design and measurements at its planning baseline. The [acceptance audit](ACCEPTANCE-AUDIT.md) records the scoped implementation disposition.

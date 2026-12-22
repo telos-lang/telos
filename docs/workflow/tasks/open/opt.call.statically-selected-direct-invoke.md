@@ -253,3 +253,20 @@ Do not claim Ecom improvement from a mechanism the benchmark does not execute.
 - Do not create a direct-call target whose portable identity is a VM handle.
 - Do not merge DataComponent into callable activation.
 - If the chosen target still performs ordinary hierarchy lookup on every call, the ticket is not complete.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-core/src/chunk.rs::ExecutableSemanticPool, ExecutableTraitInvocationSpec and AssociatedTargetCache already carry selected authority. vm/dispatch.rs::invoke_trait_selected is a selected activation seam.
+
+Audit remaining per-call resolution and cache ownership before consolidating targets. Establish one pool/cache contract and preserve world invalidation and checked-call behavior. No tests or builds were run for this review.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/data/evaluation/README.md) · [Ticket register](../../plans/optimization/data/evaluation/tickets/README.md)
+
+[Plan](../../plans/optimization/runtime/execution/README.md) · [Ticket register](../../plans/optimization/runtime/execution/tickets/README.md)
+
+## Planning links
+
+- [optimization/data/evaluation/checkpoints/README.md](../../plans/optimization/data/evaluation/checkpoints/README.md)
+- [optimization/runtime/execution/checkpoints/implementation-sequence.md](../../plans/optimization/runtime/execution/checkpoints/implementation-sequence.md)

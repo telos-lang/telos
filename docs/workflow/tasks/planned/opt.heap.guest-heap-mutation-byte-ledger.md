@@ -4,7 +4,20 @@ ticket_code: T0062
 
 # opt.heap.guest-heap-mutation-byte-ledger — Account for retained guest bytes on mutation
 
-Priority: P0–P1 | State: OPEN | Parent: [opt.heap.guest-allocation-and-collection](opt.heap.guest-allocation-and-collection.md)
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** PLANNED. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** telos-core/src/heap/mod.rs::refresh_live_estimated_bytes scans objects; vm/api.rs::check_execution_control still refreshes every 256 steps.
+
+**Remaining** Inventory capacity-changing mutations and compare deltas to full recomputation after growth, shrink, failure and GC. Remove periodic scans only after the ledger remains exact under shared storage.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
+Priority: P0–P1 | Parent: [opt.heap.guest-allocation-and-collection](../open/opt.heap.guest-allocation-and-collection.md)
 
 Dependencies: opt.runtime.observability-and-performance-qualification for counters; removes an accounting prerequisite for opt.runtime.interpreter-safepoints-and-execution-control.
 

@@ -82,3 +82,13 @@ See `../audits/2026-12-03-architecture-verification/compiler-architecture.md`.
 ## 2026-12-05 — residual execution linkage
 
 The [next-wave program](../../plans/optimization/compiler/coordination/README.md) owns the concrete residual execution slices: [opt.semantic.finite-grant-certification](opt.semantic.finite-grant-certification.md), [opt.compile.remaining-hotspots-and-deferrals](opt.compile.remaining-hotspots-and-deferrals.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-semantic/src/static_eval/machine.rs::StaticApplicationMemoKey, StaticCallKey and replay_memo_cost implement existing metered memoization. take_application_memo and with_application_memo expose transfer helpers.
+
+Verify actual cross-root callers and compatible value-store/authority lifetimes before extending reuse. Separate replayed semantic cost from physical execution and release timing. No tests or builds were run for this review.
+
+## Planning links
+
+- [optimization/program/typing/TASKS.md](../../plans/optimization/program/typing/TASKS.md)

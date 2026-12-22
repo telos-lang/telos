@@ -4,8 +4,20 @@ ticket_code: T0013
 
 # opt.runtime.complete-domain-largeint-lanes — Complete-domain Int execution and LargeInt slow lanes
 
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** OPEN. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** telos-core/src/vm/runtime_intrinsic.rs::execute_complete_int_lane handles complete-domain execution; modules/semantic_lowering.rs selects CompleteSemanticDomain.
+
+**Remaining** Retain selected Int add/sub/mul and comparison correctness and source-free evidence. Measure immediate and mixed/LargeInt release lanes separately, including overflow and normalization.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
 Priority: **P1–P2**  
-State: **IMPLEMENTED FOR SELECTED FAMILY — complete-domain `Int`/`LargeInt` add/sub/mul and comparisons pass correctness and source-free tests; release performance acceptance remains open**  
 Depends on: accepted opt.runtime.numeric-int-float-fast-paths immediate Int family; opt.bytecode.bytecode-and-vm-execution executor substrate; opt.artifact.artifact-validation-and-parity artifact coverage model.  
 Should begin when profiling shows LargeInt/mixed representation misses materially re-enter generic dispatch.
 
@@ -454,3 +466,7 @@ opt.runtime.complete-domain-largeint-lanes does not:
 ## 25. Exit criteria
 
 opt.runtime.complete-domain-largeint-lanes is complete for an Int operation when all legal admitted small/large representation combinations execute inside intrinsic authority, LargeInt operands are borrowed rather than redispatched/cloned for convenience, comparisons allocate zero, arithmetic preserves canonical normalization/resource limits, and the common immediate lane does not materially regress.
+
+## Planning links
+
+- [optimization/runtime/intrinsics/MILESTONES.md](../../plans/optimization/runtime/intrinsics/MILESTONES.md)

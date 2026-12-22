@@ -1,5 +1,8 @@
 # Measure the delay a programmer actually sees in VS Code
 
+**Implementation ownership** [LSPX002](../../../../../implementation/LSPX002-lsp-performance/PROGRAM.md) owns language-server performance. This page supplies the local experiment and acceptance steps.
+
+
 [Roadmap](README.md) · Begin with an unmodified release server
 
 The existing experiment answers how quickly a client can receive a correct hint when it asks immediately after refresh. A real editor decides when to send changes, whether to request a range and when to paint the response. A fast provider can coexist with a visibly late hint. Keep the server benchmark as a control and measure the editor independently.

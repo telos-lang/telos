@@ -29,12 +29,22 @@ At native call boundary, measure actual arities and copies. Use small inline own
 
 ## 2026-12-03 architecture verification
 
-**Verdict: PARTIALLY CONFIRMED.**
+**Historical verdict: PARTIALLY CONFIRMED.**
 
-Heap-backed integer extraction still clones `BigInt`: `expect_int_big`, `try_int_big` and `number::extract_int` return owned values and call `.clone()` on large integers. Read-only comparisons, hashes, sign/bit queries and arithmetic operators that can accept borrowed operands therefore have a concrete copy-elimination opportunity. Immediate integer lanes and exact shared integer kernels already exist and must remain credited.
+The remaining owned extraction helpers clone `BigInt`: `expect_int_big`, `try_int_big` and `number::extract_int` return owned values and call `.clone()` on large integers. Read-only comparisons, hashes, sign/bit queries and arithmetic operators that can accept borrowed operands therefore have a concrete copy-elimination opportunity. Immediate integer lanes and exact shared integer kernels already exist and must remain credited.
 
 The `vm/send.rs` native/call paths still contain stack-slice `to_vec()` copies, but this audit does not classify those as redundant: native callbacks can reenter and mutate the VM stack, so an owned rooted argument buffer may be required. Optimize that boundary only with an explicit reentry/rooting-safe representation.
 
 Profile BigInt limb-copy bytes and native operand shapes before promoting this ticket. Preserve exact integer/float comparison, hashing, bit limits and overflow/division policies.
 
 See `../audits/2026-12-03-architecture-verification/performance-attribution.md`.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-core/src/primitive/number.rs::BorrowedInt and borrowed_int_arithmetic cover exact integer comparison and arithmetic; primitive/int.rs retains owned conversion helpers. vm/send.rs may require owned arguments across reentry.
+
+Credit the landed borrowed kernel. Measure remaining native/value paths before changing them; preserve numeric hash/equality and root safety. No tests or builds were run for this review.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/program/README.md) · [Ticket register](../../plans/optimization/program/tickets/README.md)

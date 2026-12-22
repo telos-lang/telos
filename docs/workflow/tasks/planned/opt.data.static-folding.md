@@ -46,3 +46,9 @@ Audit completeness first; ticket may shrink if coverage already exists.
 ## Planning discipline
 
 Before implementation, record current HEAD and re-read the relevant canonical source/semantic owners. If repository state has implemented, invalidated, or materially changed an assumption, amend the ticket before writing code. Retain an optimization only with correctness evidence plus measured or independently justified value.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-core/src/modules/semantic_lowering.rs::project_static_constants and static_data_argument_mapping project existing static values and component identity. This is distinct from folding arbitrary proven calls in the compiler.
+
+Define eligibility and source-free fallback for construction, calls and projections before implementation; preserve static resource and identity semantics. No tests or builds were run for this review.

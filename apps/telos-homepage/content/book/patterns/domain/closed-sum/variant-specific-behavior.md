@@ -34,7 +34,7 @@ impl Expression {
 }
 
 let expression: Expression = Negated(Literal(8))
-System.print(expression.eval)
+print(expression.eval)
 ```
 
 ## Demonstration

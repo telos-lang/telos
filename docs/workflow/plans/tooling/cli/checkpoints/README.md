@@ -1,5 +1,8 @@
 # Checkpoints
 
+> [T0236 — Complete CLI application platform integration](../../../../tasks/open/tooling.cli-application-platform.md) owns the tracked scope and lifecycle. This document retains the local design and execution sequence.
+
+
 | Checkpoint | Scope | Exit condition |
 |---|---|---|
 | C0 | package integrity | Archon check and test execute successfully; manifest/API mismatches resolved; no semantic budget failure |

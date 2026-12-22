@@ -4,7 +4,20 @@ ticket_code: T0036
 
 # opt.runtime.metadata-memory-and-resource-lifetime — Establish bounded runtime metadata ownership and lifetime
 
-Priority: P0 | State: OPEN, partially mitigated | Classification: source-confirmed ownership and resource-policy gaps, unmeasured retention risk | Workstreams: T30, T50.3 | Depends on: opt.runtime.typing-authority for authority/handle contract; coordinate opt.call.preparation-and-conformance-reuse and opt.runtime.type-relations-and-membership.
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** OPEN. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** telos-core/src/typing/environment.rs::RuntimeTypeEnvironmentRegistry and conformance_environment.rs registries allocate IDs with checked conversion followed by expect; overlay.rs exposes bytes_used.
+
+**Remaining** Account for retained canonical registry and overlay growth, including checked allocation failure. Measure retained bytes after repeated specializations; establish a lifetime policy before reclaiming IDs.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
+Priority: P0 | Classification: source-confirmed ownership and resource-policy gaps, unmeasured retention risk | Workstreams: T30, T50.3 | Depends on: opt.runtime.typing-authority for authority/handle contract; coordinate opt.call.preparation-and-conformance-reuse and opt.runtime.type-relations-and-membership.
 
 Audit revision: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` + dirty worktree, 2026-12-02. Source locations refer to that inspection; line numbers may drift. No fresh executable measurements in this audit.
 
@@ -98,3 +111,11 @@ The retained-cardinality problem remains. `RuntimeTypeEnvironmentRegistry`, `Run
 Treat this as a resource-governance/correctness issue first. Establish accounting, checked reservation and typed exhaustion before considering reclamation. A retained-memory growth experiment is still required before assigning performance magnitude.
 
 See `../audits/2026-12-03-architecture-verification/memory-and-resource-ownership.md`.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/program/README.md) · [Ticket register](../../plans/optimization/program/tickets/README.md)
+
+## Planning links
+
+- [optimization/program/typing/TASKS.md](../../plans/optimization/program/typing/TASKS.md)

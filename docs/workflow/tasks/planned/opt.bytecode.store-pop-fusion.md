@@ -4,7 +4,19 @@ ticket_code: T0018
 
 # opt.bytecode.store-pop-fusion — Fuse mechanically paired SetLocal and Pop bytecodes
 
-State: **PLANNED / NOT AUTHORIZED**  
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** PLANNED. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** bytecode.rs::Bytecode contains SetLocal and Pop; the portable instruction manifest has no SetLocalPop entry.
+
+**Remaining** Record dynamic SetLocal/Pop pair frequency. If justified, verify stack and local error ordering, portable opcode round trips, jump targets and exact dispatch counts.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
 Rank: **2 of 26**  
 Priority: **P0**  
 Estimated effort: **S–M**  
@@ -291,3 +303,7 @@ If post-rank-1 execution shows the pair is no longer common enough to justify an
 May start immediately.
 
 The ticket closes when the fused opcode has exact semantics, artifact/validator parity, compiler adoption at proven mechanical sites, and measured reduction in executed pair dispatches.
+
+## Planning links
+
+- [optimization/data/evaluation/checkpoints/README.md](../../plans/optimization/data/evaluation/checkpoints/README.md)

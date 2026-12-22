@@ -1,7 +1,7 @@
 # Archon check — exact no-op root check via validated semantic freshness (Phase A)
 
 Date: 2026-12-07  
-Subplan/task: [ACQ-002](../../tasks/open/opt.compile.archon.exact-noop-root-check.md)<br>
+Subplan/task: [ACQ-002](../../tasks/closed/opt.compile.archon.exact-noop-root-check.md)<br>
 Status: MEASURED_VERIFIED (Phase A only; Phase B intentionally deferred)  
 Source: `feat/const-data` at `72e22ce169a5d7aa43a2ab25141b6c4ec0a97746`  
 Release binary: `/Users/altunhasanli/telos-perf-targets/archon-perf-observability-7c6897a4d76f/release/archon.acq-72e22ce169a5` (`c858d65147fc88f9e8cc11f50f559fe4fcbbe3d600f760744e7e4d3c7746ce3d`)

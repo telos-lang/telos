@@ -1,5 +1,8 @@
 # Universe collections implementation program
 
+> [T0234 — Track source-first Universe collection migration](../../../tasks/open/universe.collection-modernization.md) owns the tracked scope and lifecycle. This document retains the local design and execution sequence.
+
+
 Status: **planning / architecture**, not implementation.
 
 Prepared initially against `feat/const-data` at `2a52ffec1c2d569e4a735f4a3c895e47ae472137` on 2026-11-30. The worktree was already materially dirty with unrelated work. Re-run `scripts/capture-current-state.sh` before implementation because the branch is active.

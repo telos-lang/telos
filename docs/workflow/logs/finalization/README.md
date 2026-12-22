@@ -1,5 +1,11 @@
 # Consolidation baseline and planning migration
 
+## Semantic failure triage
+
+The [semantic failure ledger](semantic-failure-triage.md) records the 161
+failures from the handoff log, their source locations and proposed next steps.
+It is a source review; the ledger does not certify a new test run.
+
 The starting revision was `dbaf71907a66540d6aaca9a1c695d8b2295f051c` on `candidate/foundational-consolidation-20261216`. The existing working changes include the conversion to TelosDoc. The figures below describe that working tree. They are inventory counts, independent of test outcomes.
 
 ## Test inputs

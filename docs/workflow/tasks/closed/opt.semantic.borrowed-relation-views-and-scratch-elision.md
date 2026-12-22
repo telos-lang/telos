@@ -103,3 +103,7 @@ Any unavoidable visited/temporary structures should live in `RelationContext` an
 ## Next-wave execution linkage (2026-12-05)
 
 Residual implementation/qualification: [opt.semantic.definitive-relation-scope](opt.semantic.definitive-relation-scope.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/compiler/semantic-compilation/README.md) · [Ticket register](../../plans/optimization/compiler/semantic-compilation/tickets/README.md)

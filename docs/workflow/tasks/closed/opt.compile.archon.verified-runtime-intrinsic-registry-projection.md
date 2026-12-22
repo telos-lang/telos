@@ -44,3 +44,12 @@ Raw evidence: [historical-generation-reuse-20261208-062527](../../logs/planning/
 - [ ] Remaining gates: Manual source/catalog stamp and typed ordinal maintenance; generate compiler-owned receipt; semantic producer drift, embedded runtime under source denial, hostile/round-trip/full and release gates. Source-denied live fallback not solved.
 
 No blanket full-suite or current release certification is inferred from these results. Maintain canonical semantics, independent admission, exact resource terminals and deterministic publication. No new code change or measurement was performed for this retrospective ticket.
+
+## Related planning proposal
+
+[21-requalify-the-intrinsic-registry-receipt.md](../../plans/optimization/compiler/incremental/21-requalify-the-intrinsic-registry-receipt.md) is the supporting planning record. [Current scope and acceptance](../open/opt.artifact.io-and-validation-reuse.md) belong to T0050.
+
+
+## Residual scope
+
+- Proposal 21 follow-up and qualification are owned by [T0050](../open/opt.artifact.io-and-validation-reuse.md). The closed scope above remains unchanged.

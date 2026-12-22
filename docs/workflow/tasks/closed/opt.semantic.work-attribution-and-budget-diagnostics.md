@@ -170,3 +170,11 @@ Until this evidence exists, do not claim one subalgorithm is the dominant cost.
 ## Next-wave execution linkage (2026-12-05)
 
 Residual implementation/qualification: [opt.compile.qualification-baseline](../open/opt.compile.qualification-baseline.md). Preserve existing verified foundations and original authority/resource contracts. This linkage is planning only, not new production implementation or performance evidence.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/semantic/analysis-budget/README.md) · [Ticket register](../../plans/optimization/semantic/analysis-budget/tickets/README.md)
+
+## Planning links
+
+- [optimization/program/typing/TASKS.md](../../plans/optimization/program/typing/TASKS.md)

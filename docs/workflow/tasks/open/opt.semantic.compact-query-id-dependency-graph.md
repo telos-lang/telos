@@ -5,7 +5,7 @@ ticket_code: T0128
 # opt.semantic.compact-query-id-dependency-graph — Compact SemanticDb hot graph storage behind process-local QueryId
 
 Priority: **P2 / measure first**  
-State: **OPEN / representation cost not yet proven dominant**  
+State: **OPEN**
 Parent: [opt.compile.incremental-query-locality](opt.compile.incremental-query-locality.md)  
 Primary sources: `telos-semantic/src/db/key.rs`, `db/mod.rs`, `db/dependency.rs`, `db/scheduler.rs`  
 Prerequisite: opt.runtime.allocation-and-memory-observability evidence.
@@ -118,3 +118,34 @@ Only implement broadly if measured DB representation cost justifies complexity. 
 ## 2026-12-05 — residual execution linkage
 
 The [next-wave program](../../plans/optimization/compiler/coordination/README.md) owns the concrete residual execution slices: [opt.compile.remaining-hotspots-and-deferrals](opt.compile.remaining-hotspots-and-deferrals.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **OPEN**. QueryKey-based storage and deterministic ordering remain the source contract. Measure key and edge storage before introducing compact process-local IDs; portable identity stays stable.
+
+Source anchors: `telos-semantic/src/db/scheduler.rs::QueryScheduler`; `telos-semantic/src/db/mod.rs::SemanticDbUndoJournal`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.
+
+## Related planning proposal
+
+[15-share-relocated-query-keys-and-prefixes.md](../../plans/optimization/compiler/incremental/15-share-relocated-query-keys-and-prefixes.md) is the supporting planning record. Current scope and acceptance are recorded below.
+
+
+## Compiler incremental scope and acceptance
+
+The following requirements govern the residual scope of the linked proposals. Historical plans and measurements remain in the proposal history. Recheck source symbols before implementation.
+
+### 15 · Relocated query keys and prefixes
+
+Share only immutable compatible fingerprint tables and empty-set bases. Keep cumulative prefix vectors outside the package loop and resolve portable query keys once. Preserve logical allocation charges, query order and first failure. Consider a loaded-only key arena only if endpoint copying dominates; keep public and serialized identity unchanged.
+
+**Acceptance**
+
+Compare owned-copy and borrowed paths for overlap, collapsed relocated names, duplicate rows, cycles, stale external observations, nested selectors and low budgets. Require zero Universe fingerprint copying on compatible admissions and identical encoded bytes.
+
+[Planning record](../../plans/optimization/compiler/incremental/15-share-relocated-query-keys-and-prefixes.md) · [Original proposal](../../logs/planning/optimization/compiler/incremental/proposal-history/15-share-relocated-query-keys-and-prefixes.md)
+
+Source entry points to recheck
+
+- [telos-semantic/src/canonical_image.rs](../../../../telos-semantic/src/canonical_image.rs)
+- [telos-semantic/src/artifact/query.rs](../../../../telos-semantic/src/artifact/query.rs)
+- [telos-core/src/modules/telosc_compiler_wire.rs](../../../../telos-core/src/modules/telosc_compiler_wire.rs)

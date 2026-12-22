@@ -165,3 +165,7 @@ rg 'check_assignability\(' telos-semantic/src
 - Flow reconciliation uses parent control.
 - Parent cancellation/budget propagates through relation consumers.
 - Structured relation terminals remain visible to opt.semantic.preserve-resource-outcomes-and-budget-provenance/query status.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/semantic/analysis-budget/README.md) · [Ticket register](../../plans/optimization/semantic/analysis-budget/tickets/README.md)

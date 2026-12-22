@@ -1,5 +1,8 @@
 # Checkpoint index
 
+> [T0234 — Track source-first Universe collection migration](../../../../tasks/open/universe.collection-modernization.md) owns the tracked scope and lifecycle. This document retains the local design and execution sequence.
+
+
 Checkpoints are semantic/evidence boundaries. Implementers may decompose each into small edits, but verification should prove the checkpoint as a coherent unit.
 
 | Checkpoint | Objective | Depends on |

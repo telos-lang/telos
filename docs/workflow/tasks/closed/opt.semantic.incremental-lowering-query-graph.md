@@ -144,3 +144,7 @@ A body-local change must not invoke module lowering for unrelated runtime module
 ## Follow-up implementation detail (2026-12-05)
 
 Preserve existing ModuleLoweringCache; S13 decision requires actual lowering counters and parity, not a second cache. See [opt.artifact.executable-cache-decision](../open/opt.artifact.executable-cache-decision.md). Revalidated at `2c6cce5e0994daae51f56980eff5a280ebaa32bf`; this is source/planning reconciliation, not new measured evidence.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/compiler/semantic-compilation/README.md) · [Ticket register](../../plans/optimization/compiler/semantic-compilation/tickets/README.md)

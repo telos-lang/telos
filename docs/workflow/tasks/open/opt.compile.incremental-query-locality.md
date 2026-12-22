@@ -4,7 +4,20 @@ ticket_code: T0038
 
 # opt.compile.incremental-query-locality — Make semantic compilation and replay dependency-local
 
-Priority: P0–P1 | State: OPEN; profile first | Classification: historical scaling failures + source-backed replay complexity; current dominant cost unmeasured | Workstream: T40.1–T40.3, T40.7 | Depends on: opt.runtime.observability-and-performance-qualification instrumentation; coordinate opt.compile.inference-and-proof-work and opt.semantic.package-correctness-blockers.
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** OPEN. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** telos-semantic/src/incremental/green.rs::try_mark_green distinguishes value availability; db/query.rs::try_acquire_callable_body_candidate validates candidates.
+
+**Remaining** Compare provider entries, evidence-only green and served values on no-op, edit and revert. Include corrupt/missing values and source-denied execution in the qualification matrix.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
+Priority: P0–P1 | Classification: historical scaling failures + source-backed replay complexity; current dominant cost unmeasured | Workstream: T40.1–T40.3, T40.7 | Depends on: opt.runtime.observability-and-performance-qualification instrumentation; coordinate opt.compile.inference-and-proof-work and opt.semantic.package-correctness-blockers.
 
 Audit revision: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` + dirty worktree, 2026-12-02. Source locations refer to that inspection; line numbers may drift. No fresh executable measurements in this audit.
 
@@ -91,7 +104,7 @@ See `../audits/2026-12-03-architecture-verification/compiler-architecture.md`.
 
 ## 2026-12-05 — residual execution linkage
 
-The [next-wave program](../../plans/optimization/compiler/coordination/README.md) owns the concrete residual execution slices: [opt.compile.pre-provider-query-gates](opt.compile.pre-provider-query-gates.md), [opt.compile.source-syntax-summaries](opt.compile.source-syntax-summaries.md), [opt.semantic.open-world-candidate-buckets](opt.semantic.open-world-candidate-buckets.md), [opt.semantic.callable-body-evidence](opt.semantic.callable-body-evidence.md), [opt.semantic.body-value-reuse](opt.semantic.body-value-reuse.md), [opt.compile.scheduler-delta-journal](opt.compile.scheduler-delta-journal.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
+The [next-wave program](../../plans/optimization/compiler/coordination/README.md) owns the concrete residual execution slices: [opt.compile.pre-provider-query-gates](opt.compile.pre-provider-query-gates.md), [opt.compile.source-syntax-summaries](opt.compile.source-syntax-summaries.md), [opt.semantic.open-world-candidate-buckets](opt.semantic.open-world-candidate-buckets.md), [opt.semantic.callable-body-evidence](opt.semantic.callable-body-evidence.md), [opt.semantic.body-value-reuse](opt.semantic.body-value-reuse.md), [opt.compile.scheduler-delta-journal](../planned/opt.compile.scheduler-delta-journal.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
 
 ## Follow-up implementation detail (2026-12-05)
 
@@ -104,3 +117,28 @@ Separate retained-session root costs from process-local scheduler activation. S1
 - [ACQ-013 — Reuse native-owner availability under exact resolver scope](../closed/opt.compile.archon.native-owner-availability-receipts.md) · [result](../../logs/opt/2026-12-08-semantic-native-owner-availability-receipts.md) — MEASURED_VERIFIED — focused debug; release qualification open.
 
 Existing lifecycle and acceptance gates remain unchanged; these are retrospective scoped records, not new global tasks.
+
+## Planning links
+
+- [optimization/ide/inference/body-invalidation.md](../../plans/optimization/ide/inference/body-invalidation.md)
+- [optimization/program/typing/TASKS.md](../../plans/optimization/program/typing/TASKS.md)
+
+
+## Compiler incremental scope and acceptance
+
+The following requirements govern the residual scope of the linked proposals. Historical plans and measurements remain in the proposal history. Recheck source symbols before implementation.
+
+### 03 · Native dispatch sharing beyond the scoped phase
+
+T0163 already covers native-only signature dispatch within one phase. Inventory remaining impl/trait pass setup and share only under the exact resolver/dispatch authority; retain the original fallback for evolving or non-native dispatch.
+
+**Acceptance**
+
+Recheck repeated setup and later-attempt time after scoped reuse. Compare selected dispatch, diagnostics and budget behavior against the unshared path. Keep wider sharing deferred if authority or measurable repeated work is absent; release qualification remains a separate gate.
+
+[Planning record](../../plans/optimization/compiler/incremental/03-share-native-dispatch-in-impl-and-trait-passes.md) · [Original proposal](../../logs/planning/optimization/compiler/incremental/proposal-history/03-share-native-dispatch-in-impl-and-trait-passes.md)
+
+Source entry points to recheck
+
+- [telos-semantic/src/checker/context.rs](../../../../telos-semantic/src/checker/context.rs)
+- [telos-semantic/src/session.rs](../../../../telos-semantic/src/session.rs)

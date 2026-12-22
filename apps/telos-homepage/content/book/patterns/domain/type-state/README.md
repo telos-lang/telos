@@ -41,7 +41,7 @@ fn approve(_ order: Order<Pending>) -> Order<Approved> = Order<Approved>(order.i
 fn settle(_ order: Order<Approved>) -> Int = order.id
 
 let order = begin(7)
-System.print(settle(approve(order)))
+print(settle(approve(order)))
 ```
 
 Expected behavior:

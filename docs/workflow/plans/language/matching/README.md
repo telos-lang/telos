@@ -1,5 +1,8 @@
 # Matching completion
 
+> [T0231 — Complete pattern matching across semantic and executable paths](../../../tasks/open/lang.pattern-matching-closure.md) owns the tracked scope and lifecycle. This document retains the local design and execution sequence.
+
+
 Status: repository-grounded planning workspace; not a second normative specification or implementation lifecycle.
 
 Worktree: `/Users/altunhasanli/telos-lang/.worktrees/const-data`  

@@ -4,7 +4,20 @@ ticket_code: T0041
 
 # opt.artifact.installation-and-runtime-projection — Project executable metadata and avoid repeated installation work
 
-Priority: P1 | State: OPEN, profile first | Classification: source-confirmed broad retention and class-map cloning; magnitude unmeasured | Workstreams: T10, T50.4–T50.5 | Depends on: opt.runtime.typing-authority authority contract, opt.runtime.metadata-memory-and-resource-lifetime ownership; coordinate opt.semantic.package-correctness-blockers publication correctness.
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** OPEN. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** typing/registry.rs::ArtifactReceiverAuthority routes nominal owners; vm/dispatch_world.rs::with_recaptured_class still clones the class map.
+
+**Remaining** Inventory snapshot_for_pool and semantic_snapshots consumers by table and owner; compare retained backing after source-denied installation. Count recaptures and copied rows separately from decode, validation and initialization.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
+Priority: P1 | Classification: source-confirmed broad retention and class-map cloning; magnitude unmeasured | Workstreams: T10, T50.4–T50.5 | Depends on: opt.runtime.typing-authority authority contract, opt.runtime.metadata-memory-and-resource-lifetime ownership; coordinate opt.semantic.package-correctness-blockers publication correctness.
 
 Audit revision: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` + dirty worktree, 2026-12-02. Source locations refer to that inspection; line numbers may drift. No fresh executable measurements in this audit.
 
@@ -86,3 +99,53 @@ The dispatch-world cost is directly source-confirmed. `DispatchWorld::with_recap
 Measure recapture count and copied entries before changing capture semantics. Prefer batched publication during coherent installation if intermediate worlds are unobservable; use persistent mapping only if live per-class publication requires it. Runtime semantic projection should build on the admitted owner-routed authority rather than prematurely dropping snapshots now used for correctness.
 
 See `../audits/2026-12-03-architecture-verification/runtime-architecture.md`.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/program/README.md) · [Ticket register](../../plans/optimization/program/tickets/README.md)
+
+## Planning links
+
+- [optimization/program/typing/TASKS.md](../../plans/optimization/program/typing/TASKS.md)
+
+## Related planning proposal
+
+[16-separate-compiler-and-executable-admission.md](../../plans/optimization/compiler/incremental/16-separate-compiler-and-executable-admission.md) is the supporting planning record. Current scope and acceptance are recorded below.
+
+
+## Compiler incremental scope and acceptance
+
+The following requirements govern the residual scope of the linked proposals. Historical plans and measurements remain in the proposal history. Recheck source symbols before implementation.
+
+### 16 · Compiler versus executable admission
+
+Compute conservative operation demand and identify the first executable-authority consumer. Introduce capability views without changing full loading; split the empty-package compiler-only path only when demand is proven. Keep full validation for run/test and framework/wrapper consumers. An installed compiler companion requires a separate measured selection decision.
+
+**Acceptance**
+
+Compare leaf checks, compiler-only dependencies, full priors, malformed/stale companions and simultaneous errors against the full oracle. Preserve first failure and compiler products. Defer the companion if the cohort is small or other validation work removes the cost.
+
+[Planning record](../../plans/optimization/compiler/incremental/16-separate-compiler-and-executable-admission.md) · [Original proposal](../../logs/planning/optimization/compiler/incremental/proposal-history/16-separate-compiler-and-executable-admission.md)
+
+Source entry points to recheck
+
+- [archon/src/toolchain.rs](../../../../archon/src/toolchain.rs)
+- [telos-core/src/modules/canonical_artifact.rs](../../../../telos-core/src/modules/canonical_artifact.rs)
+- [telos-core/src/modules/package_executable.rs](../../../../telos-core/src/modules/package_executable.rs)
+
+### 17 · Validated Universe table access
+
+Measure demand before changing representation. Prove one immutable derived row family with a validated byte directory, eager complete validation and borrowed lookup. Share decode/validation traversal only where identity allocation remains unchanged. Any new installed format requires a separate measured decision.
+
+**Acceptance**
+
+Compare eager and borrowed paths under reverse enumeration, random lookup, concurrent readers, cancellation, generation replacement, tight budgets and corruption in unused rows. Require identical rejection and identity allocation; measure full command time, first use, RSS and faults. Reject shifted cost without net benefit.
+
+[Planning record](../../plans/optimization/compiler/incremental/17-read-validated-universe-tables-in-place.md) · [Original proposal](../../logs/planning/optimization/compiler/incremental/proposal-history/17-read-validated-universe-tables-in-place.md)
+
+Source entry points to recheck
+
+- [telos-core/src/modules/canonical_artifact.rs](../../../../telos-core/src/modules/canonical_artifact.rs)
+- [telos-compiler-artifact/src/semantic/world.rs](../../../../telos-compiler-artifact/src/semantic/world.rs)
+- [telos-semantic/src/artifact/import.rs](../../../../telos-semantic/src/artifact/import.rs)
+- [telos-semantic/src/canonical_image.rs](../../../../telos-semantic/src/canonical_image.rs)

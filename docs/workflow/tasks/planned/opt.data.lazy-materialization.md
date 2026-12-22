@@ -4,7 +4,19 @@ ticket_code: T0025
 
 # opt.data.lazy-materialization — Sink and cache transparent-product materialization at the first real boundary
 
-State: **PLANNED / NOT AUTHORIZED**  
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** PLANNED. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** compiler/lib/product_opt.rs::emit_virtual_materialization reconstructs products for whole-value uses.
+
+**Remaining** Measure repeated whole-value uses first. Verify delayed materialization and reuse across branches and loops with identity, GC and dominance checks.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
 Rank: **11 of 26**  
 Priority: **P1**  
 Estimated effort: **M–L**  
@@ -510,3 +522,7 @@ For a loop-reuse slice, repeated materialization count should fall from O(iterat
 Start only if `opt.data.materialization-attribution` shows whole-value policy is materially blocking useful virtualization, or `opt.data.inlined-call-scalarization` needs the mechanism for inline regions.
 
 The first closure point is straight-line delayed/cached materialization with exact type/GC parity. Branch/loop sophistication should be added only when telemetry proves it pays.
+
+## Planning links
+
+- [optimization/data/evaluation/checkpoints/README.md](../../plans/optimization/data/evaluation/checkpoints/README.md)

@@ -8,11 +8,11 @@ fn replace(_ row: Row, expected: Int, value: String) -> Option<Row> {
 let row = Row(2, "old")
 match replace(row, expected: 2, value: "new") {
   Some(updated) => {
-    System.print(updated.revision)
+    print(updated.revision)
     match replace(updated, expected: 2, value: "stale") {
-      None => System.print("conflict")
-      Some(_) => System.print("unexpected")
+      None => print("conflict")
+      Some(_) => print("unexpected")
     }
   }
-  None => System.print("unexpected")
+  None => print("unexpected")
 }

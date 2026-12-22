@@ -4,8 +4,20 @@ ticket_code: T0075
 
 # opt.data.compact-immutable-values — Attribute residual product materialization; compact one-field Data only if still justified
 
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** OPEN. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** telos-core/src/product/storage.rs::ProductStorage::new uses two inline words and a heap buffer above that limit. compiler/lib/product_opt.rs handles virtual materialization.
+
+**Remaining** Attribute Money, DiscountPolicy and Rate by construction and materialization reason. Compare residual word lengths and allocation counts before deciding on compact one-field Data.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
 Priority: **P1 attribution / P2 residual representation**  
-State: **OPEN — LANG005 scalar replacement is enabled; inline ProductStorage words landed, while compact one-field Data remains evidence-gated**\
 Primary workload: pricing.  
 Depends on: opt.runtime.ecom-attribution/opt.heap.ecom-allocation-gc-pressure evidence.  
 Canonical owners: LANG005 product optimizer; PERF004 only for any residual Value representation.
@@ -279,3 +291,13 @@ existing heap path             -> unchanged
 - If residual Money does not fit i32 often enough, do not widen/truncate identities speculatively.
 - Do not use `meta` bits reserved by current Some specialization/opt.runtime.dispatch-key-inline-cache-guard planning.
 - Do not special-case Money.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/data/evaluation/README.md) · [Ticket register](../../plans/optimization/data/evaluation/tickets/README.md)
+
+[Plan](../../plans/optimization/runtime/execution/README.md) · [Ticket register](../../plans/optimization/runtime/execution/tickets/README.md)
+
+## Planning links
+
+- [optimization/runtime/execution/checkpoints/implementation-sequence.md](../../plans/optimization/runtime/execution/checkpoints/implementation-sequence.md)

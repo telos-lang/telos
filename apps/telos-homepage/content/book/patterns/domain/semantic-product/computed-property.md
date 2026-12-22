@@ -26,7 +26,7 @@ impl PurchaseTerms {
 }
 
 let terms = PurchaseTerms(4, 250)
-System.print(terms.total)
+print(terms.total)
 ```
 
 ## Demonstration

@@ -21,3 +21,12 @@ Priority: P1 fixed floor | Owner: [T0050](../open/opt.artifact.io-and-validation
 ## Regression verification
 
 Seven actual focused tests passed (three staging transaction and four integration cases). Includes source-free borrowed-slice mutation/retry/limit coverage, same-path mutation and stricter allocation policy, diamond/reorder/missing/duplicate and foreign artifact rejection. Initial incorrect unit filter and integration path failure retained; corrected stale module path without disabling any tests. Feature-off and release gates remain open. Cold sample contaminated by cancelled duplicate run; exclude from timing claims. See [analysis](../../plans/optimization/compiler/archon/analysis/artifact-admission-import-attribution.md).
+
+## Related planning proposal
+
+[05-decode-each-dependency-once-per-command.md](../../plans/optimization/compiler/incremental/05-decode-each-dependency-once-per-command.md) is the supporting planning record. [Current scope and acceptance](../open/opt.artifact.io-and-validation-reuse.md) belong to T0050.
+
+
+## Residual scope
+
+- Proposal 05 follow-up and qualification are owned by [T0050](../open/opt.artifact.io-and-validation-reuse.md). The closed scope above remains unchanged.

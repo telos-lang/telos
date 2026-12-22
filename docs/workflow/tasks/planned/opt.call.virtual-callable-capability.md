@@ -4,7 +4,7 @@ ticket_code: T0023
 
 # opt.call.virtual-callable-capability — Virtualize non-escaping callable capabilities without freezing live semantics
 
-State: **PLANNED / NOT AUTHORIZED**  
+State: **PLANNED**
 Rank: **8 of 26**  
 Priority: **P0–P1**  
 Estimated effort: **L**  
@@ -492,3 +492,13 @@ For pricing:
 Representation tracing is mandatory before implementation.
 
 The first implementation closes when an exact, invoke-only, non-escaping live Family can remain virtual from acquisition through repeated invocation, with zero Family allocation and exact live publication/evidence/access semantics.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **PLANNED**. Existing exact Family and BoundMethod paths preserve distinct live and captured semantics. The virtual callable capability proposal remains unimplemented; establish the Ecom trace and escape/identity contract before authorization.
+
+Source anchors: `telos-core/src/vm/send.rs::acquire_exact_family_authority, activate_bound_method`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.
+
+## Planning links
+
+- [optimization/data/evaluation/checkpoints/README.md](../../plans/optimization/data/evaluation/checkpoints/README.md)

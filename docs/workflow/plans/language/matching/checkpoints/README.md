@@ -1,5 +1,8 @@
 # Matching completion checkpoints
 
+> [T0231 — Complete pattern matching across semantic and executable paths](../../../../tasks/open/lang.pattern-matching-closure.md) owns the tracked scope and lifecycle. This document retains the local design and execution sequence.
+
+
 The detailed checkpoint files are authoritative for implementation sequencing inside this planning workspace.
 
 ## Dependency graph

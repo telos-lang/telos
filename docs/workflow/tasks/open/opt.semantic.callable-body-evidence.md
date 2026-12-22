@@ -95,3 +95,9 @@ Add a regression where a previously absent candidate becomes available, a stale 
 ## 2026-12-08 — ACQ-037 B/C portable frontier/currentness and enum authority
 
 [ACQ-037 B](../../plans/optimization/compiler/archon/analysis/portable-observed-callable-dependency-frontier.md) now transports the exact selected CallableBody observation frontier through typed stable keys: 15/15 families, 219/219 Ecom observations, no lost/added/changed rows, fail-closed duplicate/conflict/incomplete/unsupported handling. Receiving currentness reuses SemanticDb live-publication validation and distinguishes current empty authority from missing/noncurrent authority. [ACQ-037 C](../../plans/optimization/compiler/archon/analysis/portable-enum-declaration-fingerprints.md) repairs EnumDeclaration arena-local fingerprints and audited completeness omissions. No cross-process cache or body installation yet; T0094 remains open.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-semantic/src/db/query.rs::DetachedCallableBodyCandidate and try_acquire_callable_body_candidate capture and validate typed observations; ACQ-039 records provider-boundary fallback. trait_dispatch.rs supplies bucket fingerprints.
+
+Cross-process evidence remains separate from process-local acquisition. Complete receiving authority and portability before claiming persistent CallableBody reuse. No tests or builds were run for this review.

@@ -4,7 +4,19 @@ ticket_code: T0028
 
 # opt.call.higher-order-callable-specialization — Propagate first-class callback targets and specialize proven block calls
 
-State: **OPEN — first same-package target-flow and literal-block specialization slices implemented in worktree**  
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** OPEN. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** telos-semantic/src/advisory/shape.rs::ValueShape::BlockSite and workspace.rs::higher_order_call expose bounded callback targets. compiler/lib/expr.rs::compile_inline_literal_block_call handles literal blocks.
+
+**Remaining** Verify escaped captures, unions exceeding the target bound, recursive callbacks and dynamic fallback. Measure adapter and dispatch removal for proven literal and passed block targets separately.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
 Priority: **P0**  
 Estimated effort: **L–XL**  
 Expected benefit: **Very high for higher-order code and lazy collection pipelines**
@@ -630,3 +642,7 @@ Key implementation evidence:
 - `06-prototypes/higher-order-specialization/`.
 
 The research workspace is supporting evidence. This ticket is the canonical workflow owner for the implementation.
+
+## Related research and prerequisites
+
+[Higher-order research roadmap](../../../../research/optimization/higher-order-fusion-and-specialization/ROADMAP.md) · [Research status](../../../../research/optimization/higher-order-fusion-and-specialization/STATUS.md). T0028 remains the canonical implementation owner. See [data evaluation plan](../../plans/optimization/data/evaluation/README.md) for the related exact-inline and virtual-callable prerequisites. No dedicated workflow plan currently owns the HOF scope.

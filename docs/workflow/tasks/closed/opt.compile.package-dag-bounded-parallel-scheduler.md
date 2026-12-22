@@ -35,3 +35,12 @@ Use chain, diamond, independent branches, shared dependency and failure cases; c
 ## Non-goals
 
 No semantic incremental reconstruction or speculative scheduling of unready dependencies.
+
+## Related planning proposal
+
+[12-parallelize-standalone-check-dependencies.md](../../plans/optimization/compiler/incremental/12-parallelize-standalone-check-dependencies.md) is the supporting planning record. [Current scope and acceptance](../open/opt.compile.package-dag-locality.md) belong to T0106.
+
+
+## Residual scope
+
+- Proposal 12 follow-up and qualification are owned by [T0106](../open/opt.compile.package-dag-locality.md). The closed scope above remains unchanged.

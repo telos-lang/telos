@@ -30,7 +30,7 @@ fn describe(_ id: Int, _ name: String) -> String {
 }
 
 let args = Pack(7, "Ada")
-System.print(describe(*args))
+print(describe(*args))
 ```
 
 ## Demonstration

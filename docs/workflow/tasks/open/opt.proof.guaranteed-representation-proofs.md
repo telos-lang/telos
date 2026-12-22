@@ -5,7 +5,7 @@ ticket_code: T0016
 # opt.proof.guaranteed-representation-proofs — Guaranteed physical representation proofs
 
 Priority: **P1–P2**  
-State: **PARTIALLY IMPLEMENTED — `CanonicalDomain` admission implemented; checked-entry zero-guard is DISABLED in production callers (`&[]` entry-domain evidence) pending portable entry-domain certificate (`portable entry-domain certificate follow-up`). Invariant: entry guards require independent entry-slot domain evidence, never a site-local flow proof.**  
+State: **OPEN**
 Depends on: accepted guarded RIF substrate; opt.artifact.artifact-validation-and-parity guaranteed-proof admission shape; opt.call.selected-call-intrinsic-lowering for ordinary selected calls.  
 Optional optimization: guarded RIF remains semantically complete without this ticket.
 
@@ -451,3 +451,14 @@ opt.proof.guaranteed-representation-proofs is complete when:
 3. at least one exact canonical domain uses `RuntimeIntrinsic` with zero release-mode representation guard;
 4. forged Int `CanonicalDomain -> ImmediateInt` artifacts are rejected;
 5. future dataflow/range guarantees remain explicitly deferred until they have their own formal evidence model.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **OPEN**. CanonicalDomain validation exists and rejects variable-representation Int guarantees. Entry guards require independent entry-slot evidence. Empty evidence at production callers leaves checked-entry optimization disabled.
+
+Source anchors: `telos-core/src/vm/runtime_intrinsic.rs::materialize_runtime_intrinsic_entry_guards`; `telos-core/src/artifact/validate.rs`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.
+
+## Planning links
+
+- [optimization/runtime/intrinsics/IMPLEMENTATION-SEQUENCE.md](../../plans/optimization/runtime/intrinsics/IMPLEMENTATION-SEQUENCE.md)
+- [optimization/runtime/intrinsics/MILESTONES.md](../../plans/optimization/runtime/intrinsics/MILESTONES.md)

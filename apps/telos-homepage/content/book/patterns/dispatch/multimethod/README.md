@@ -50,7 +50,7 @@ impl Engine {
 
 let product: Product = Physical
 let channel: Channel = Online
-System.print(Engine().route(product, channel: channel))
+print(Engine().route(product, channel: channel))
 ```
 
 Expected behavior:

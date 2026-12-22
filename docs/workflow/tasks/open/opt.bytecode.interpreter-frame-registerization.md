@@ -207,3 +207,17 @@ synchronizations                            -> proportional to observation/trans
 - Do not implement unsafe raw pointers into `Vec<CallFrame>`.
 - Do not hoist IP under the existing closure-only guard.
 - Do not combine this ticket with computed-goto/threaded dispatch.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-core/src/vm/dispatch.rs::run_until_inner still reads `let frame = *self.frames.last().unwrap()` after the service calls. Only the callable is hoisted under closure identity.
+
+Stage A can narrow the read while retaining canonical IP. Stage B requires activation identity and observation-boundary evidence; optimized machine-copy cost remains unmeasured. No tests or builds were run for this review.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/runtime/execution/README.md) · [Ticket register](../../plans/optimization/runtime/execution/tickets/README.md)
+
+## Planning links
+
+- [optimization/runtime/execution/checkpoints/implementation-sequence.md](../../plans/optimization/runtime/execution/checkpoints/implementation-sequence.md)

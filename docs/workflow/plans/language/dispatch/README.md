@@ -1,5 +1,8 @@
 # Callable, dispatch and reflection completion
 
+> [T0230 — Complete typed dispatch and reflection migration](../../../tasks/open/lang.dispatch-and-reflection.md) owns the tracked scope and lifecycle. This document retains the local design and execution sequence.
+
+
 Status: planning workspace; not a second normative specification or implementation lifecycle.
 Worktree: /Users/altunhasanli/telos-lang/.worktrees/const-data; branch feat/const-data.
 Baseline is recorded in evidence/baseline.txt. The checkout is shared and dirty.

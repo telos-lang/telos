@@ -1,5 +1,8 @@
 # Decide when a current type hint can safely reach the editor
 
+**Implementation ownership** [LSPX002](../../../../../implementation/LSPX002-lsp-performance/PROGRAM.md) owns language-server performance. This page supplies the local experiment and acceptance steps.
+
+
 [Roadmap](README.md) · Conditional design investigation
 
 The measured response after refresh takes about 0.2–0.3 ms at the median. The open question is how long a correct fact waits between inference and refresh. A value seen midway through a solver pass may still change during convergence. Establish when a result becomes safe to present before changing the publication contract.

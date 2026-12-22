@@ -50,3 +50,9 @@ Test changed declaration signature with unchanged body, superclass edit, constru
 ## 2026-12-08 — typed prior acquisition and dependency classification
 
 [ACQ-023/024 analysis](../../plans/optimization/compiler/archon/analysis/selected-importer-and-prior-acquisition.md): typed exact/changed-source acquisition and CheckOnly seed experiment implemented. Ecom edited root reduces body recomputes 362 -> 329 but total debug wall regresses 13.13%; changed-source route remains opt-in, not default. Dependency module-world equality is not semantic authority; exact reuse gate preserved. Existing S8/S9/S12 completion/qualification criteria remain open.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-semantic/src/incremental/green.rs::IncrementalRevision::try_mark_green separates green validation from provider execution. db/query.rs::query_bootstrap_callable_signature_with_baseline_fingerprint is an existing pre-provider seam.
+
+Inventory actual producers for shells, signatures, fields and definitions; require counters at producer boundaries and cold/warm parity for body and authority edits. No tests or builds were run for this review.

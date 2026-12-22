@@ -38,7 +38,7 @@ ProductStorage
 The repository separately enforces:
 
 ```rust
-assert_eq!(std::mem::size_of::<Object>(), 48);
+const _: () = assert!(std::mem::size_of::<Object>() <= 48);
 ```
 
 The first task is therefore a measured layout proof, not an assumption about Rust enum layout.
@@ -157,3 +157,9 @@ If inlining either payload expands `Object` above 48 bytes, reject that conversi
 - `opt.product.small-word-arena-storage` explores a stronger specialized representation for larger small products.
 - `opt.data.compact-immutable-values` is a distinct immediate-Value representation.
 - `opt.data.materialization-attribution` determines how much residual materialization remains after compiler elimination.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-core/src/heap/object.rs::Object has inline Tuple and boxed Record/Data. Its compile-time size bound is at most 48 bytes. heap/mod.rs::alloc_data and alloc_record construct the boxes.
+
+The planned conversion must preserve the whole-arena bound. Measure actual layout and allocation removal independently for each variant; no conversion has been established. No tests or builds were run for this review.

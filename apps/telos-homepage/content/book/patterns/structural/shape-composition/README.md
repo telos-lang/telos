@@ -55,8 +55,8 @@ let invoice = Invoice {
   dueAt: 30,
   total: 1000
 }
-System.print(invoice.customer)
-System.print(invoice.total)
+print(invoice.customer)
+print(invoice.total)
 ```
 
 Expected behavior:

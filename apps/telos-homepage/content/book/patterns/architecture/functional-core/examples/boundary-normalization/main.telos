@@ -11,10 +11,10 @@ impl Line {
 }
 
 match Line.normalize(RawLine(4, 250)) {
-  Some(line) => System.print(line.subtotal)
-  None => System.print("invalid")
+  Some(line) => print(line.subtotal)
+  None => print("invalid")
 }
 match Line.normalize(RawLine(0, 250)) {
-  Some(line) => System.print(line.subtotal)
-  None => System.print("invalid")
+  Some(line) => print(line.subtotal)
+  None => print("invalid")
 }

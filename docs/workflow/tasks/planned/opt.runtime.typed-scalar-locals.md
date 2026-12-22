@@ -143,3 +143,9 @@ A JIT/tiered execution project may become a better owner if that infrastructure 
 - stable FFI ABI;
 - arbitrary native-register allocation;
 - JIT code generation itself.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-core/src/compiler/lib/product_opt.rs::ActiveVirtualProduct uses virtual product planning with ordinary VM locals. heap/object.rs and value.rs retain universal Value boundaries.
+
+Typed physical local lanes remain planned. Require numeric proof, frame/root-map design and conversion measurements before activation. No tests or builds were run for this review.

@@ -400,3 +400,7 @@ opt.runtime.source-wrapper-intrinsics does not implement:
 ## 22. Exit criteria
 
 opt.runtime.source-wrapper-intrinsics is complete when one canonical source wrapper is replaced end-to-end by an existing runtime intrinsic under a durable certificate, including source-free admission, and any behavior-relevant body change reliably removes/rejects that authority.
+
+## Planning links
+
+- [optimization/runtime/intrinsics/MILESTONES.md](../../plans/optimization/runtime/intrinsics/MILESTONES.md)

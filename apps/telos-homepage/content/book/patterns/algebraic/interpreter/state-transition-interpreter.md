@@ -33,8 +33,8 @@ fn apply(_ command: Command, on account: Account) -> Account {
 }
 let old = Account(10)
 let updated = apply(Deposit(5), on: old)
-System.print(old.balance)
-System.print(updated.balance)
+print(old.balance)
+print(updated.balance)
 ```
 
 ## Demonstration

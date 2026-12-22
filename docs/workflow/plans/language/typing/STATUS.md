@@ -1,5 +1,8 @@
 # Status
 
+> [T0232 — Qualify type operations and reflection across source and artifacts](../../../tasks/open/lang.type-operations-and-reflection.md) owns the tracked scope and lifecycle. This document retains the local design and execution sequence.
+
+
 ## Phase
 
 **Planning complete enough to begin C0 implementation.**

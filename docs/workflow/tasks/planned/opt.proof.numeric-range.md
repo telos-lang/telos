@@ -49,3 +49,9 @@ Promote after the rank-13 re-profile if either arithmetic guard cost **or residu
 ## Planning discipline
 
 Before implementation, record current HEAD and re-read the relevant canonical source/semantic owners. If repository state has implemented, invalidated, or materially changed an assumption, amend the ticket before writing code. Retain an optimization only with correctness evidence plus measured or independently justified value.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-core/src/primitive/number.rs::BorrowedInt distinguishes immediate and heap-backed exact integers. product_opt.rs plans virtual shapes, but an Int semantic type alone supplies no bounded physical proof.
+
+A shared conservative range/representation lattice remains planned. Gate storage narrowing and guard removal on physical proof, including overflow and joins. No tests or builds were run for this review.

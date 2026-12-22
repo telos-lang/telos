@@ -121,3 +121,7 @@ Dense slots can allocate empty Vec headers for every variable. Measure typical b
 - `find_var` uses dense parent state;
 - result/diagnostic behavior unchanged;
 - memory per variable measured and non-regressing relative to removed maps.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/compiler/semantic-compilation/README.md) · [Ticket register](../../plans/optimization/compiler/semantic-compilation/tickets/README.md)

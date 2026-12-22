@@ -1,5 +1,8 @@
 # Telosdoc documentation system
 
+> [T0237 — Qualify and promote TelosDoc source documentation](../../../tasks/open/docs.telosdoc-source-promotion.md) owns the tracked scope and lifecycle. This document retains the local design and execution sequence.
+
+
 Planning workspace — const-data / feat/const-data / d7cde8d1c38ff21f7ed3c1f38cc1f541e5dc5dd8 (dirty checkout).
 
 ## Mission

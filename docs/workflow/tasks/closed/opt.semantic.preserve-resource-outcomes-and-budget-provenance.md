@@ -196,3 +196,7 @@ Zero budget and cancellation each retain their own terminal class.
 - Exact terminal cause is available to opt.semantic.work-attribution-and-budget-diagnostics attribution.
 - Completed semantic product fingerprints remain independent of incidental usage counts.
 - Last-known-good/fail-closed publication behavior remains intact.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/semantic/analysis-budget/README.md) · [Ticket register](../../plans/optimization/semantic/analysis-budget/tickets/README.md)

@@ -123,3 +123,13 @@ This ticket does not close merely because SCO code lands. It closes when all rel
 ## 2026-12-05 — residual execution linkage
 
 The [next-wave program](../../plans/optimization/compiler/coordination/README.md) owns the concrete residual execution slices: [opt.semantic.definitive-relation-scope](../closed/opt.semantic.definitive-relation-scope.md), [opt.semantic.remaining-budget-coverage](opt.semantic.remaining-budget-coverage.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-semantic/src/checker/inference.rs::solve_with_control and types/relation.rs::ScopedRelationCache are existing resource-aware owners. types/substitution.rs distinguishes metered traversal from summary fast paths.
+
+Verify the integration contract across inference, relation, projection and proof terminal outcomes; preserve the root budget and local limits when adding reuse. No tests or builds were run for this review.
+
+## Planning links
+
+- [optimization/program/typing/TASKS.md](../../plans/optimization/program/typing/TASKS.md)

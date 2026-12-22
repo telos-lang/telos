@@ -53,11 +53,11 @@ values.append(9)
 
 let first = values.iter
 let second = values.iter
-System.print(first.next.unwrap)
-System.print(first.next.unwrap)
-System.print(second.next.unwrap)
-System.print(first.next.isNone)
-System.print(first.next.isNone)
+print(first.next.unwrap)
+print(first.next.unwrap)
+print(second.next.unwrap)
+print(first.next.isNone)
+print(first.next.isNone)
 ```
 
 Expected output (not observed):

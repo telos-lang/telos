@@ -40,8 +40,8 @@ let product = EntityId<ProductKey>(7)
 let warehouse = EntityId<WarehouseKey>(7)
 let location = locate(product, at: warehouse)
 
-System.print("product: \(location.product.value)")
-System.print("warehouse: \(location.warehouse.value)")
+print("product: \(location.product.value)")
+print("warehouse: \(location.warehouse.value)")
 ```
 
 ## Breakdown

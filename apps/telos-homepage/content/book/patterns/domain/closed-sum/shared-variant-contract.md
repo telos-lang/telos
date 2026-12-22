@@ -28,8 +28,8 @@ data Event {
 
 fn timestamp(_ event: Event) -> Int = event.occurredAt
 
-System.print(timestamp(Opened(42, 10)))
-System.print(timestamp(Closed("done", 20)))
+print(timestamp(Opened(42, 10)))
+print(timestamp(Closed("done", 20)))
 ```
 
 ## Demonstration

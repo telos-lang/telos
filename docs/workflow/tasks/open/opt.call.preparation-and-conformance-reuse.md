@@ -4,7 +4,7 @@ ticket_code: T0035
 
 # opt.call.preparation-and-conformance-reuse — Consolidate generic call preparation and witness reuse
 
-Priority: P0 | State: OPEN, partially mitigated | Classification: source-confirmed repeated work; focused improvements verified | Workstream: T20 | Depends on: opt.runtime.typing-authority for authority-dependent caching; coordinate opt.runtime.metadata-memory-and-resource-lifetime.
+Priority: P0 | State: OPEN | Classification: source-confirmed repeated work; focused improvements verified | Workstream: T20 | Depends on: opt.runtime.typing-authority for authority-dependent caching; coordinate opt.runtime.metadata-memory-and-resource-lifetime.
 
 Audit revision: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` + dirty worktree, 2026-12-02. Source locations refer to that inspection; line numbers may drift. No fresh executable measurements in this audit.
 
@@ -114,3 +114,17 @@ The remaining source-confirmed work is narrower. Any Template recipe causes ever
 Do not add a generic successful-result cache. First measure how often complete Template and constrained lanes execute, then define a completeness key that includes parent/`Self`, semantic authority, evidence dependencies and captured dispatch state.
 
 See `../audits/2026-12-03-architecture-verification/runtime-architecture.md` and `../audits/2026-12-03-architecture-verification/performance-attribution.md`.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **OPEN**. Empty bindings and bounded all-Closed recipe reuse already exist. Template recipes still instantiate against the parent and constrained conformance has separate materialization. Restrict further work to measured repeated complete products with exact authority keys.
+
+Source anchors: `telos-core/src/vm/dispatch.rs::materialize_type_bindings_against, materialize_conformance_environment_against_in_world`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/program/README.md) · [Ticket register](../../plans/optimization/program/tickets/README.md)
+
+## Planning links
+
+- [optimization/program/typing/TASKS.md](../../plans/optimization/program/typing/TASKS.md)

@@ -28,8 +28,8 @@ let address = Address {
   postalCode: "34000",
   street: "Main Street"
 }
-System.print(address.street)
-System.print(address.postalCode)
+print(address.street)
+print(address.postalCode)
 ```
 
 ## Demonstration

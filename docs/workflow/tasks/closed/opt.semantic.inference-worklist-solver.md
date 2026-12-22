@@ -107,3 +107,7 @@ Independent, chain, diamond, late insertion, alias merge, bounds, row/projection
 ## Closure
 
 Unrelated constraint count no longer determines re-evaluation after a local mutation; semantic/resource outcomes remain identical and no budget threshold is raised.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/compiler/semantic-compilation/README.md) · [Ticket register](../../plans/optimization/compiler/semantic-compilation/tickets/README.md)

@@ -5,14 +5,14 @@ ticket_code: T0131
 # opt.semantic.semantic-db-transaction-delta-journal — Remove whole scheduler/dirty-set snapshots from SemanticDb transaction setup
 
 Priority: **P1**  
-State: **PARTIAL / scheduler snapshot remains**  
+State: **OPEN**
 Parent: [opt.compile.incremental-query-locality](opt.compile.incremental-query-locality.md)  
 Primary source: `telos-semantic/src/db/mod.rs`, `db/scheduler.rs`  
 Prerequisite: opt.runtime.allocation-and-memory-observability.
 
-## Current source reconciliation — 2026-12-05
+## Historical baseline and source reconciliation — 2026-12-05
 
-Baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. Current journal uses dirty membership deltas and mem::take revision sets. scheduler_mut still clones the queue on first mutation. Implement only residual scheduler delta journal. Residual execution/qualification: [opt.compile.scheduler-delta-journal](opt.compile.scheduler-delta-journal.md). The original source findings below describe the historical baseline, not a claim that all original defects still exist. No new runtime measurement is asserted.
+Baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. Current journal uses dirty membership deltas and mem::take revision sets. scheduler_mut still clones the queue on first mutation. Implement only residual scheduler delta journal. Residual execution/qualification: [opt.compile.scheduler-delta-journal](../planned/opt.compile.scheduler-delta-journal.md). The original source findings below describe the historical baseline, not a claim that all original defects still exist. No new runtime measurement is asserted.
 
 ## Verified source behavior
 
@@ -24,7 +24,7 @@ Baseline `ac98856b7b1c165fda97ef09ab5ff5b4956957be`. Current journal uses dirty 
 - callable body source;
 - last-known-good products.
 
-At transaction start, however, `SemanticDbUndoJournal::new` performs:
+At the historical baseline, `SemanticDbUndoJournal::new` performed:
 
 ```rust
 let scheduler = db.scheduler.clone();
@@ -34,11 +34,11 @@ dirty_current: db.dirty_current.clone(),
 scheduler,
 ```
 
-Rollback restores those whole snapshots.
+The historical implementation restored those whole snapshots. Current rollback restores dirty memberships from `dirty_current_undo` and restores the optional scheduler snapshot if it was taken.
 
-The perf framework already records `SemanticDbSchedulerSnapshotEntries`, confirming scheduler snapshot volume is observable.
+The current implementation instead records dirty membership on first touch and takes the scheduler snapshot lazily in `SemanticDb::scheduler_mut`. The perf framework already records `SemanticDbSchedulerSnapshotEntries`, confirming scheduler snapshot volume is observable.
 
-## Problem
+## Historical problem
 
 A tiny semantic edit pays transaction setup proportional to the number of currently scheduled and dirty keys, even if the update changes only a few memberships.
 
@@ -138,3 +138,38 @@ Normal transaction start must not clone scheduler or dirty_current. Work should 
 ## Follow-up implementation detail (2026-12-05)
 
 Scheduler clone is conditional on production use; session.rs has no scheduler_mut invocation in the inspected snapshot. Audit actual retained roots independently. See [opt.semantic.retained-session-delta-floor](opt.semantic.retained-session-delta-floor.md). Revalidated at `2c6cce5e0994daae51f56980eff5a280ebaa32bf`; this is source/planning reconciliation, not new measured evidence.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **OPEN**. Dirty membership uses first-touch undo; scheduler_mut still lazily clones the queue. The production caller census determines whether a scheduler delta change has measurable value. Avoid repeating the dirty-set conversion.
+
+Source anchors: `telos-semantic/src/db/mod.rs::SemanticDbUndoJournal, clear_dirty_current, scheduler_mut`; `telos-semantic/src/db/scheduler.rs::QueryScheduler`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/compiler/semantic-compilation/README.md) · [Ticket register](../../plans/optimization/compiler/semantic-compilation/tickets/README.md)
+
+## Related planning proposal
+
+[20-publish-observations-once-and-journal-edge-deltas.md](../../plans/optimization/compiler/incremental/20-publish-observations-once-and-journal-edge-deltas.md) is the supporting planning record. Current scope and acceptance are recorded below.
+
+
+## Compiler incremental scope and acceptance
+
+The following requirements govern the residual scope of the linked proposals. Historical plans and measurements remain in the proposal history. Recheck source symbols before implementation.
+
+### 20 · Observation publication and reverse-edge journals
+
+Carry one ordered observation batch through validation and normalized installation without changing live publication authority. Attribute every post-checker stage. Journal reverse membership deltas only if measured fan-in costs justify it; preserve absent versus empty entries, removal before recompute, self edges and rollback.
+
+**Acceptance**
+
+Compare publication, first error, cancellation and commit/rollback with the existing path. At fan-in 1/64/1,024/16,384 edit one consumer and require no copies of untouched dependents; change the producer and verify complete invalidation. Ship batch handling first and remeasure before edge journaling.
+
+[Planning record](../../plans/optimization/compiler/incremental/20-publish-observations-once-and-journal-edge-deltas.md) · [Original proposal](../../logs/planning/optimization/compiler/incremental/proposal-history/20-publish-observations-once-and-journal-edge-deltas.md)
+
+Source entry points to recheck
+
+- [telos-semantic/src/db/dependency.rs](../../../../telos-semantic/src/db/dependency.rs)
+- [telos-semantic/src/db/mod.rs](../../../../telos-semantic/src/db/mod.rs)
+- [telos-semantic/src/db/query.rs](../../../../telos-semantic/src/db/query.rs)

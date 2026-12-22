@@ -4,7 +4,20 @@ ticket_code: T0042
 
 # opt.semantic.package-correctness-blockers — Restore semantic and portable package correctness before performance qualification
 
-Priority: P0 | State: OPEN, qualification blocker | Classification: observed correctness failures; not an optimization claim | Workstreams: T40/T50/T60 | Depends on: none for compiler fixes; opt.runtime.typing-authority owns inherited reflection authority; coordinate stabilization and artifact implementation owners.
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** OPEN. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** telos-core/src/modules/semantic_lowering.rs and telos-core/src/typing/runtime_conformance.rs remain relevant to source-denied execution. The recorded focused gates distinguish nominal receiver and static getter fixes.
+
+**Remaining** Recheck the source-denied open-proof resolver and static descriptor value cases individually. Record current first failures and distinguish historical focused passes from fresh package qualification.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
+Priority: P0 | Classification: observed correctness failures; not an optimization claim | Workstreams: T40/T50/T60 | Depends on: none for compiler fixes; opt.runtime.typing-authority owns inherited reflection authority; coordinate stabilization and artifact implementation owners.
 
 Audit revision: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` + dirty worktree, 2026-12-02. Source locations refer to that inspection; line numbers may drift. No fresh executable measurements in this audit.
 
@@ -96,3 +109,13 @@ These failures survived the current nominal receiver/getter changes and should b
 The last qualified Ecom run failed on the fiscal static getter before the latest focused getter runtime pass. Full Ecom has not been rerun after that correction, so its current first failure is unknown. Record the next Ecom run only after the two focused source-denied blockers are understood or when it is needed to discover an independent package blocker; do not use failed debug timings for optimization ranking.
 
 No new focused optimization ticket is created for the open-proof or descriptor failures yet because this audit has reproduced symptoms but has not established independent architectural root causes. Keep them under opt.semantic.package-correctness-blockers until diagnosis identifies the owning semantic/import/export invariant.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/program/README.md) · [Ticket register](../../plans/optimization/program/tickets/README.md)
+
+## Planning links
+
+- [optimization/ide/inference/README.md](../../plans/optimization/ide/inference/README.md)
+- [optimization/ide/inference/universe-publication.md](../../plans/optimization/ide/inference/universe-publication.md)
+- [optimization/program/typing/TASKS.md](../../plans/optimization/program/typing/TASKS.md)

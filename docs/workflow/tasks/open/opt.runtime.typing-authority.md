@@ -4,7 +4,20 @@ ticket_code: T0034
 
 # opt.runtime.typing-authority — Unify runtime typing and hierarchy authority
 
-Priority: P0 | State: OPEN, partially mitigated | Classification: reproduced correctness defect + source-confirmed architectural cost | Workstreams: T10, T50.5 | Depends on: none; prerequisite for opt.call.preparation-and-conformance-reuse, opt.runtime.type-relations-and-membership, opt.artifact.installation-and-runtime-projection.
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** OPEN. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** telos-core/src/typing/registry.rs::ArtifactReceiverAuthority routes nominal owners; runtime_conformance.rs::reduce_associated_projection_runtime and check_runtime_conformance_constraint still fall back to semantic_snapshots().next().
+
+**Remaining** Route associated projection and conformance checks through the owning admitted authority. Exercise source-denied inherited generic and trait proofs across multiple pools, including conflicting unrelated owners.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
+Priority: P0 | Classification: reproduced correctness defect + source-confirmed architectural cost | Workstreams: T10, T50.5 | Depends on: none; prerequisite for opt.call.preparation-and-conformance-reuse, opt.runtime.type-relations-and-membership, opt.artifact.installation-and-runtime-projection.
 
 Audit revision: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` + dirty worktree, 2026-12-02. Source locations refer to that inspection; line numbers may drift. No fresh executable measurements in this audit.
 
@@ -100,3 +113,11 @@ A fresh qualified rerun of `inherited_generic_reflection_runs_across_source_deni
 The broader ticket remains active. `reduce_associated_projection_runtime` and `check_runtime_conformance_constraint` still use `semantic_snapshots().next()` directly. The receiver path also retains a recency-selected anchor adapter, and its source explicitly states that the nominal prefix authority does not yet compose trait proof authority. Do not replace `ArtifactReceiverAuthority` with a competing runtime universe; extend or generalize the admitted-prefix authority only where the remaining proof/query consumers require it.
 
 See `../audits/2026-12-03-architecture-verification/runtime-architecture.md`.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/program/README.md) · [Ticket register](../../plans/optimization/program/tickets/README.md)
+
+## Planning links
+
+- [optimization/program/typing/TASKS.md](../../plans/optimization/program/typing/TASKS.md)

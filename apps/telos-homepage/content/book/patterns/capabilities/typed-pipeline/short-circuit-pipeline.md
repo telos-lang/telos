@@ -37,12 +37,12 @@ fn compose(_ raw: Int) -> Option<Int> {
   }
 }
 match compose(6) {
-  Some(value) => System.print(value)
-  None => System.print("invalid")
+  Some(value) => print(value)
+  None => print("invalid")
 }
 match compose(-1) {
-  Some(value) => System.print(value)
-  None => System.print("invalid")
+  Some(value) => print(value)
+  None => print("invalid")
 }
 ```
 

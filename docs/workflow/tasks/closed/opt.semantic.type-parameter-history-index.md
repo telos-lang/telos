@@ -100,3 +100,7 @@ Current code can update source information on selected local history entries. Pr
 ## Closure
 
 Normal historical re-selection performs no linear `0..parameter_count()` scan, while all current resume/binder identity tests remain unchanged.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/compiler/semantic-compilation/README.md) · [Ticket register](../../plans/optimization/compiler/semantic-compilation/tickets/README.md)

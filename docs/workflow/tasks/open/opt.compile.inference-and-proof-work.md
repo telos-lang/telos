@@ -4,7 +4,7 @@ ticket_code: T0039
 
 # opt.compile.inference-and-proof-work — Reduce redundant generic inference, substitution and proof work
 
-Priority: P1 (promote based on measured compile hot paths) | State: OPEN, investigation required | Classification: algorithmic risk/source review anchors; no current matched hot-path profile | Workstream: T40.4–T40.6 | Depends on: opt.runtime.observability-and-performance-qualification attribution; coordinate opt.compile.incremental-query-locality and opt.compile.static-evaluation-reuse-and-cost.
+Priority: P1 (promote based on measured compile hot paths) | State: OPEN | Classification: algorithmic risk/source review anchors; no current matched hot-path profile | Workstream: T40.4–T40.6 | Depends on: opt.runtime.observability-and-performance-qualification attribution; coordinate opt.compile.incremental-query-locality and opt.compile.static-evaluation-reuse-and-cost.
 
 Audit revision: `b57dc17db6347a6f4e38e36ee6316f52ebc7a471` + dirty worktree, 2026-12-02. Source locations refer to that inspection; line numbers may drift. No fresh executable measurements in this audit.
 
@@ -88,3 +88,13 @@ See `../audits/2026-12-03-architecture-verification/compiler-architecture.md`.
 ## 2026-12-05 — residual execution linkage
 
 The [next-wave program](../../plans/optimization/compiler/coordination/README.md) owns the concrete residual execution slices: [opt.semantic.definitive-relation-scope](../closed/opt.semantic.definitive-relation-scope.md), [opt.semantic.historical-binder-index](../closed/opt.semantic.historical-binder-index.md), [opt.semantic.row-streaming-diff](opt.semantic.row-streaming-diff.md), [opt.compile.remaining-hotspots-and-deferrals](opt.compile.remaining-hotspots-and-deferrals.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **OPEN**. Worklist and local provenance mechanisms exist. Investigate remaining repeated relation/projection/proof work using matched counters; keep proof terminals and exact dependencies intact.
+
+Source anchors: `telos-semantic/src/checker/inference.rs::unify_terms, edge_worklist_quiescence_oracle_and_differential_parity`; `telos-semantic/src/db/query.rs::refresh_generic_conformance_root`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.
+
+## Planning links
+
+- [optimization/program/typing/TASKS.md](../../plans/optimization/program/typing/TASKS.md)

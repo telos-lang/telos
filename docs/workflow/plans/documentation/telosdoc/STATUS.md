@@ -1,5 +1,8 @@
 ## Current boundary
 
+> [T0237 — Qualify and promote TelosDoc source documentation](../../../tasks/open/docs.telosdoc-source-promotion.md) owns the tracked scope and lifecycle. This document retains the local design and execution sequence.
+
+
 The [December 21 checkpoint](../../../integration/checkpoints/2026-12-21-consolidation-closure.md)
 records the TelosDoc parser and expectation engine changes. The first-wave
 source documentation has separate promotion prerequisites. Reconcile the

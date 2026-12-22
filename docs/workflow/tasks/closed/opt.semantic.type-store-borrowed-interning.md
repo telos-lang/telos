@@ -112,3 +112,11 @@ A frozen artifact-backed store must remain cheap:
 ## Closure
 
 The common structural interner hit path must no longer deep-clone the complete TypeData merely to construct a lookup key, and any auxiliary index memory must be measured against saved allocation/copy work.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/compiler/semantic-compilation/README.md) · [Ticket register](../../plans/optimization/compiler/semantic-compilation/tickets/README.md)
+
+## Planning links
+
+- [optimization/program/typing/TASKS.md](../../plans/optimization/program/typing/TASKS.md)

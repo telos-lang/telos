@@ -5,7 +5,7 @@ ticket_code: T0092
 # opt.compile.source-syntax-summaries — Introduce portable declaration/source summaries (ARTF003 S7)
 
 Priority: **P0 incremental**  
-State: **OPEN — portable S7 source summaries remain unimplemented**\
+State: **OPEN**
 Dependencies: 002A shared gate interface; feeds 002B  
 Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
 
@@ -56,3 +56,9 @@ Build summaries in changed parse/link modules, compare previous by stable key, e
 - [ACQ-007 — Resolve declaration contract source identities once](../closed/opt.compile.archon.single-source-callable-identity-resolution.md) · [result](../../logs/opt/2026-12-08-semantic-single-source-callable-identity-resolution.md) — STRUCTURAL_VERIFIED — focused; isolated timing benefit unproven.
 
 Existing lifecycle and acceptance gates remain unchanged; these are retrospective scoped records, not new global tasks.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **OPEN**. Body-free signature hashing is present, with source anchors where provenance requires them. The functions still hash AST syntax; their comments identify S7 summaries as future work. ACQ-007 is a separate source-identity improvement.
+
+Source anchors: `telos-semantic/src/db/fingerprint.rs::signature_direct_input_fingerprint, function_signature_direct_input_fingerprint`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.

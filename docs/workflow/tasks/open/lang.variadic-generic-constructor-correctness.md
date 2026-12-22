@@ -5,7 +5,7 @@ ticket_code: T0155
 # lang.variadic-generic-constructor-correctness — Repair variadic generic construction, inference, and downstream compiler parity
 
 Priority: **P0 correctness**  
-State: **OPEN / GENERIC-APPLICATION + INTRINSIC-STRUCTURAL CORRECTNESS REPAIRED; STATIC ROW ITERATION + DIAGNOSTIC FOLLOW-UP REMAIN**  
+State: **OPEN**
 Baseline: `c444b3e7670cf6b76e9f4fe9971f90b818411355` (`feat/const-data`, 2026-12-09)
 
 ## Objective
@@ -304,3 +304,13 @@ The following are confirmed semantic failures rather than silent constraint loss
 ## Non-goals
 
 Do not add shorthand such as `R<name: String>` or `Tuple<name: String>` in this ticket. Existing explicit `**` / `***` syntax remains the language surface.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **OPEN**. The static RecordFields loop is explicitly rejected before lowering. Constructor and method application repairs are recorded above. Static iteration lowering and runtime coverage remain; inspect generic diagnostic deduplication separately.
+
+Source anchors: `telos-semantic/src/checker/statement.rs:221`; `telos-semantic/tests/semantic/capabilities/iteration.rs::record_fields_static_iteration_fails_before_lowering_until_canonical_static_lane_exists`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.
+
+## Related plan and evidence
+
+[Related tuple construction and variadic specification](../../plans/language/tuples/impl-spec/02-construction-symbols-and-variadics.md). The tuple plan covers checked construction and variadic lanes. T0155 also owns the remaining RecordFields constructor/iteration defects; the tuple plan does not close those gates.

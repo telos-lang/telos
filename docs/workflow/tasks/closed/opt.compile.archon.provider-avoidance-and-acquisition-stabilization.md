@@ -58,3 +58,16 @@ See [ACQ-039 evidence](../../logs/planning/optimization/compiler/archon/evidence
 The selected W1 and E1 probes retained exact frontiers of 55, 95, and 69 rows, with fingerprint-only authority counts of 45, 51, and 33. Body fingerprints, source and formal attachments, expression and binding identities, frontier parity, and reconstructed publication passed for all six probes. The diagnostic shadow receiver still uses producer dependency authority. Whole-process provider totals are not evidence that those shadow-installed bodies skipped the provider; provider avoidance is proved by the actual focused query-lifecycle tests above.
 
 This ticket does not establish receiving-generation dependency reconstruction, persistent storage, cross-process transport, positive acquisition economics, release speedup, or production cache policy. Those gates are planned in ACQ-040 through ACQ-044. T0094 and T0095 remain open.
+
+## Plan ownership
+
+[Archon qualification plan](../../plans/optimization/compiler/archon/README.md) · [Ticket register](../../plans/optimization/compiler/archon/tickets/README.md)
+
+## Related planning proposal
+
+[07-schedule-bodies-by-observed-producers.md](../../plans/optimization/compiler/incremental/07-schedule-bodies-by-observed-producers.md) is the supporting planning record. [Current scope and acceptance](../open/opt.semantic.body-value-reuse.md) belong to T0095.
+
+
+## Residual scope
+
+- Proposal 07 follow-up and qualification are owned by [T0095](../open/opt.semantic.body-value-reuse.md). The closed scope above remains unchanged.

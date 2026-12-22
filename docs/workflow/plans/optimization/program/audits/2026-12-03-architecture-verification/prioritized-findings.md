@@ -98,7 +98,7 @@ The sequence below refines the parent priorities without changing their verdicts
 1. [opt.semantic.package-correctness-blockers](../../../../../tasks/open/opt.semantic.package-correctness-blockers.md): Keep source-denied correctness failures together until their root causes are known.
 2. [opt.runtime.observability-and-performance-qualification](../../../../../tasks/open/opt.runtime.observability-and-performance-qualification.md): Establish counters and qualification baselines.
 3. [opt.runtime.metadata-arena-resource-policy](../../../../../tasks/open/opt.runtime.metadata-arena-resource-policy.md): Bound runtime metadata arena growth.
-4. [opt.heap.guest-heap-mutation-byte-ledger](../../../../../tasks/open/opt.heap.guest-heap-mutation-byte-ledger.md): Account for retained guest bytes on mutation.
+4. [opt.heap.guest-heap-mutation-byte-ledger](../../../../../tasks/planned/opt.heap.guest-heap-mutation-byte-ledger.md): Account for retained guest bytes on mutation.
 5. [opt.compile.package-dag-bounded-parallel-scheduler](../../../../../tasks/closed/opt.compile.package-dag-bounded-parallel-scheduler.md): Schedule the package DAG with bounded parallelism.
 6. [opt.semantic.package-owned-incremental-reconstruction](../../../../../tasks/closed/opt.semantic.package-owned-incremental-reconstruction.md): Reconstruct package-owned incremental semantic state.
 7. [opt.artifact.borrowed-artifact-admission-receipt](../../../../../tasks/closed/opt.artifact.borrowed-artifact-admission-receipt.md): Borrow artifact bytes and reuse validated admission.
@@ -107,9 +107,9 @@ The sequence below refines the parent priorities without changing their verdicts
 10. [opt.runtime.route-plan-publication-prevalidation](../../../../../tasks/closed/opt.runtime.route-plan-publication-prevalidation.md): Prevalidate immutable route plans at publication.
 11. [opt.proof.runtime-authority-composition](../../../../../tasks/open/opt.proof.runtime-authority-composition.md): Compose admitted runtime proof authority.
 12. [opt.call.preparation-and-conformance-reuse](../../../../../tasks/open/opt.call.preparation-and-conformance-reuse.md): Measure and reuse call preparation.
-13. [opt.runtime.dispatch-world-batched-publication](../../../../../tasks/open/opt.runtime.dispatch-world-batched-publication.md): Batch dispatch-world publication.
+13. [opt.runtime.dispatch-world-batched-publication](../../../../../tasks/planned/opt.runtime.dispatch-world-batched-publication.md): Batch dispatch-world publication.
 14. [opt.data.borrowed-string-primitive-access](../../../../../tasks/closed/opt.data.borrowed-string-primitive-access.md): Borrow string and join operands.
 15. [opt.bytecode.compact-bytecode-cache-site-storage](../../../../../tasks/closed/opt.bytecode.compact-bytecode-cache-site-storage.md): Store caches only for eligible bytecode sites.
-16. [opt.semantic.lexical-symbol-index](../../../../../tasks/open/opt.semantic.lexical-symbol-index.md): Index active lexical bindings by symbol.
+16. [opt.semantic.lexical-symbol-index](../../../../../tasks/planned/opt.semantic.lexical-symbol-index.md): Index active lexical bindings by symbol.
 17. [opt.frontend.parser-cursor-consume-without-token-clone](../../../../../tasks/closed/opt.frontend.parser-cursor-consume-without-token-clone.md): Consume discarded parser tokens without cloning.
 18. [opt.runtime.borrowed-bigint-native-operands](../../../../../tasks/open/opt.runtime.borrowed-bigint-native-operands.md): Borrow heap-backed BigInt operands.

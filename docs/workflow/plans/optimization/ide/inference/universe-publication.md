@@ -1,5 +1,8 @@
 # Restore first publication in Measure and Ecom
 
+**Implementation ownership** [LSPX002](../../../../../implementation/LSPX002-lsp-performance/PROGRAM.md) owns language-server performance. Related compiler and qualification work stays with [opt.semantic.package-correctness-blockers](../../../../tasks/open/opt.semantic.package-correctness-blockers.md), [opt.semantic.live-universe-revisions](../../../../tasks/open/opt.semantic.live-universe-revisions.md).
+
+
 [Roadmap](README.md) · Correctness work that can begin while latency work proceeds
 
 A package can pass an Archon check and still fail to produce an editor snapshot. The editor discovers disk files in batches and accepts newer overlays during discovery. The order in which a marker, an importer and a virtual dependency enter the session can expose states absent from a complete package load.

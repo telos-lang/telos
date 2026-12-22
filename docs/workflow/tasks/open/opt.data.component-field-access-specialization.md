@@ -5,7 +5,7 @@ ticket_code: T0072
 # opt.data.component-field-access-specialization — Remove redundant work from existing Data component projection
 
 Priority: **P1**  
-State: **OPEN / PARTIAL — Slice A is focused-tested; Slice B remains measurement-gated**\
+State: **OPEN**
 Primary workloads: pricing and fiscal.  
 Depends on: opt.runtime.ecom-attribution.  
 Canonical owner: LANG005 Data/ProductStorage runtime.
@@ -248,3 +248,19 @@ storage/Rep read               -> 1
 - If Slice A removes the repeated work and remaining Data projection is below noise, do not build Slice B.
 - Do not add another direct Data bytecode.
 - Do not consume Value metadata for component access; that is a separate representation concern.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **OPEN**. Logical component projection and represented-slot access are present. Slice A focused evidence is recorded in the ticket; Slice B requires workload evidence before further specialization.
+
+Source anchors: `telos-core/src/compiler/lib/product_opt.rs::emit_virtual_projection`; `telos-core/src/vm/data.rs::read_data_component_or_represented`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/data/evaluation/README.md) · [Ticket register](../../plans/optimization/data/evaluation/tickets/README.md)
+
+[Plan](../../plans/optimization/runtime/execution/README.md) · [Ticket register](../../plans/optimization/runtime/execution/tickets/README.md)
+
+## Planning links
+
+- [optimization/runtime/execution/checkpoints/implementation-sequence.md](../../plans/optimization/runtime/execution/checkpoints/implementation-sequence.md)

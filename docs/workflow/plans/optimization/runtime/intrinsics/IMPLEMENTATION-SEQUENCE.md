@@ -751,7 +751,7 @@ Instruction/stack counters prove transient Bool and branch-consumer dispatch dis
 
 # Phase 18 — guaranteed representation proofs
 
-Ticket: **opt.proof.guaranteed-representation-proofs**.
+Ticket: **[opt.proof.guaranteed-representation-proofs](../../../../tasks/open/opt.proof.guaranteed-representation-proofs.md)**.
 
 ## Goal
 
@@ -883,7 +883,7 @@ Do not start earlier.
 
 # Phase 24 — intrinsic micro-runs
 
-Ticket: **opt.runtime.intrinsic-micro-runs**.
+Ticket: **[opt.runtime.intrinsic-micro-runs](../../../../tasks/planned/opt.runtime.intrinsic-micro-runs.md)**.
 
 This is an evidence-gated post-opt.bytecode.runtime-input-quickening/012, post-opt.runtime.safepoint-polling-fast-path optimization.
 

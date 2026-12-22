@@ -4,7 +4,21 @@ ticket_code: T0135
 
 # opt.compile.pre-provider-reuse — Serve admitted semantic values before executing providers
 
-State: **PLANNED / NOT AUTHORIZED**  
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** OPEN. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** telos-semantic/src/db/query.rs::try_acquire_detached_callable_body implements a diagnostic acquisition path; incremental/policy.rs keeps open-world kinds session-only.
+
+**Remaining** Separate actual provider entries from green evidence; test missing, corrupt, stale and source-denied inputs. Publish eligible denominators, served values and validation/decode costs before changing defaults.
+
+**Recorded evidence** [Historical focused record](../../logs/opt/2026-12-08-checked-body-acquisition-stabilization.md) covers the scoped implementation. Its results were not rerun during this review.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
 Priority rank: **8 of 10** (architectural importance; execution order in plan)  
 Priority: **P0**  
 Estimated effort: **XL**  
@@ -15,12 +29,12 @@ Dependencies / activation: opt.compile.qualification-baseline; opt.compile.pre-p
 
 ## Existing ownership
 
-- [opt.compile.pre-provider-query-gates](../open/opt.compile.pre-provider-query-gates.md)
-- [opt.compile.source-syntax-summaries](../open/opt.compile.source-syntax-summaries.md)
-- [opt.semantic.open-world-candidate-buckets](../open/opt.semantic.open-world-candidate-buckets.md)
-- [opt.semantic.callable-body-evidence](../open/opt.semantic.callable-body-evidence.md)
-- [opt.semantic.body-value-reuse](../open/opt.semantic.body-value-reuse.md)
-- [opt.artifact.executable-cache-decision](../open/opt.artifact.executable-cache-decision.md)
+- [opt.compile.pre-provider-query-gates](opt.compile.pre-provider-query-gates.md)
+- [opt.compile.source-syntax-summaries](opt.compile.source-syntax-summaries.md)
+- [opt.semantic.open-world-candidate-buckets](opt.semantic.open-world-candidate-buckets.md)
+- [opt.semantic.callable-body-evidence](opt.semantic.callable-body-evidence.md)
+- [opt.semantic.body-value-reuse](opt.semantic.body-value-reuse.md)
+- [opt.artifact.executable-cache-decision](opt.artifact.executable-cache-decision.md)
 
 This ticket is a coordinated execution slice, not a replacement specification or independent closure authority. Reconcile the owning ticket(s) at implementation HEAD; do not duplicate already-landed infrastructure.
 

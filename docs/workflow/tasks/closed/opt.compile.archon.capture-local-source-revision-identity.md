@@ -44,3 +44,12 @@ Raw evidence: [ecom-release-drilldown-20261208-020140](../../logs/planning/optim
 - [ ] Remaining gates: T0154 remains open: source mutation during capture/unreadable/relocation coverage, no atomic source snapshot guarantee, release A/B and broader regressions. Do not prioritize key interning at residual size.
 
 No blanket full-suite or current release certification is inferred from these results. Maintain canonical semantics, independent admission, exact resource terminals and deterministic publication. No new code change or measurement was performed for this retrospective ticket.
+
+## Related planning proposal
+
+[06-limit-structural-diffs-to-mutated-modules.md](../../plans/optimization/compiler/incremental/06-limit-structural-diffs-to-mutated-modules.md) is the supporting planning record. [Current scope and acceptance](../open/opt.semantic.retained-session-delta-floor.md) belong to T0113.
+
+
+## Residual scope
+
+- Proposal 06 follow-up and qualification are owned by [T0113](../open/opt.semantic.retained-session-delta-floor.md). The closed scope above remains unchanged.

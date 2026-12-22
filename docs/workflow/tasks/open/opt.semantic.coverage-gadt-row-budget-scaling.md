@@ -130,3 +130,13 @@ Under tiny budgets/cancellation:
 ## 2026-12-05 — residual execution linkage
 
 The [next-wave program](../../plans/optimization/compiler/coordination/README.md) owns the concrete residual execution slices: [opt.semantic.remaining-budget-coverage](opt.semantic.remaining-budget-coverage.md), [opt.semantic.row-streaming-diff](opt.semantic.row-streaming-diff.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-semantic/src/checker/coverage/usefulness.rs::PlainEnumResidual and charge_search_work already bound and specialize part of coverage; inhabitation.rs charges steps and SCC iterations. types/row_solver.rs retains transactional solving.
+
+Qualify attribution and resource terminals across wide enums, GADT and row stress cases. Keep row algorithm ownership with its dedicated tickets. No tests or builds were run for this review.
+
+## Planning links
+
+- [optimization/program/typing/TASKS.md](../../plans/optimization/program/typing/TASKS.md)

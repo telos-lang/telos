@@ -4,21 +4,15 @@ ticket_code: T0066
 
 # opt.runtime.borrowed-bigint-native-operands — Borrow heap-backed BigInt operands
 
-Priority: P2 | State: OPEN / MEASURE FIRST | Parent: [opt.runtime.numeric-native-boundaries-and-value-operations](opt.runtime.numeric-native-boundaries-and-value-operations.md)
+Priority: P2 | State: OPEN / PARTIAL / MEASURE FIRST | Parent: [opt.runtime.numeric-native-boundaries-and-value-operations](opt.runtime.numeric-native-boundaries-and-value-operations.md)
 
 Dependencies: opt.runtime.observability-and-performance-qualification for limb-copy attribution; profile before implementation.
 
-## Problem and source evidence
+## Current implementation and remaining work
 
-Numeric primitives copy heap integer limbs even for operations that only read the operand.
+`primitive/number.rs::BorrowedInt` distinguishes small and borrowed large integers. `borrowed_int_compare` and `borrowed_int_arithmetic` serve exact comparison and add/subtract/multiply, including intrinsic callers. `primitive/int.rs::expect_int_big` and `try_int_big` still clone large operands for operations such as bitwise and shift primitives.
 
-`telos-core/src/primitive/int.rs`: `expect_int_big` and `try_int_big`; `telos-core/src/primitive/number.rs`: `extract_int`. Small integers and heap operands become owned `BigInt` values.
-
-This ticket isolates a finding from the parent's PARTIALLY CONFIRMED audit verdict. See the [live-tree verification matrix](../../plans/optimization/program/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md). No independent audit verdict or performance result is assigned here.
-
-## Implementation direction
-
-Introduce lexical small/immediate and borrowed heap operand views. Start with comparison, hashing and sign/bit queries; use borrowed arithmetic only where the underlying operation supports it.
+Measure remaining limb copies by operation before expanding the borrowed lane. Start with read-only bit/sign queries and bitwise operations where borrowed APIs preserve the current semantics. Audit mixed numeric hashing and equality separately. The [architecture verification matrix](../../plans/optimization/program/audits/2026-12-03-architecture-verification/ticket-verification-matrix.md) predates the landed borrowed lanes.
 
 ## Invariants
 

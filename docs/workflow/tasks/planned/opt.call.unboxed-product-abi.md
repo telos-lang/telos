@@ -4,7 +4,19 @@ ticket_code: T0031
 
 # opt.call.unboxed-product-abi — Pass transparent product leaves across exact internal calls without boxing
 
-State: **PLANNED / NOT AUTHORIZED**  
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** PLANNED. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** compiler/lib/product_opt.rs::emit_virtual_materialization reconstructs whole products at the ordinary call boundary.
+
+**Remaining** Measure residual non-inlined exact calls after scalar replacement. Verify leaf layout, GC rooting, generic and intercepted fallback and source-free bridge parity.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
 Rank: **17 of 26**  
 Priority: **P2**  
 Estimated effort: **XL**  

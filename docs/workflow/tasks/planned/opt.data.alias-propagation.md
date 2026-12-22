@@ -4,7 +4,19 @@ ticket_code: T0024
 
 # opt.data.alias-propagation — Propagate virtual transparent products through immutable aliases
 
-State: **PLANNED / NOT AUTHORIZED**  
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** PLANNED. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** compiler/lib/product_opt.rs::ActiveVirtualProduct owns virtual slots; decide_product_optimization rejects unsupported candidate uses.
+
+**Remaining** After attribution, test direct aliases and nested subproduct aliases across scope exit and branches. Preserve root materialization decisions and avoid allocating solely for an alias copy.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
 Rank: **10 of 26**  
 Priority: **P1**  
 Estimated effort: **M–L**  
@@ -516,3 +528,7 @@ projection                                    = GetLocal leaf
 Begin after `opt.data.materialization-attribution` confirms alias boundaries matter, or as a prerequisite for `opt.data.inlined-call-scalarization`.
 
 The ticket closes when immutable direct/subproduct aliases can share one virtual product storage safely, all alias uses contribute to root materialization decisions, and no runtime materialization is introduced solely to copy a transparent value between local names.
+
+## Planning links
+
+- [optimization/data/evaluation/checkpoints/README.md](../../plans/optimization/data/evaluation/checkpoints/README.md)

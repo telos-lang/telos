@@ -130,3 +130,9 @@ Record which forms are certified rather than marking the entire type algebra opt
 - [ ] Matched release generic workloads show net benefit including summary retention/build costs.
 
 Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../plans/optimization/semantic/execution/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-semantic/src/types/store.rs::free_type_deps and types/substitution.rs::apply_with_arena_memo implement closed/disjoint skipping. Metered control deliberately uses Unknown to preserve traversal accounting. types/specialization.rs::specialize_receiver_to_owner is the owner-relative seam.
+
+Keep unsupported summaries conservative and preserve checked validation. Qualify compatible rewrite sessions and authority-qualified receiver specialization separately. No tests or builds were run for this review.

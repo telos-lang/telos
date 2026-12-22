@@ -122,3 +122,9 @@ Measure fixed mutations with inherited solver size N = 16, 128, 1024 and a reali
 - [ ] Measure actual production candidate workloads; do not claim ordinary calls benefit without caller evidence.
 
 Record commit, build profile, fixture identities, reference/optimized outputs, raw structural counters, matched release medians and dispersion, memory/allocations, failures and residual gates. See [verification protocol](../../plans/optimization/semantic/execution/VERIFICATION.md). Close only after the owning program's requirements are reconciled; otherwise retain explicit partial or deferred-with-evidence state.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-semantic/src/checker/context.rs::run_candidate_probe and checker/inference.rs::InferenceCoordinator::fork still detach coordinator state. types/row_solver.rs has a rollback journal for row transactions.
+
+A row journal is not a whole-coordinator transaction. Inventory all mutable state, bound nested rollback and preserve winner publication before replacing forks. No tests or builds were run for this review.

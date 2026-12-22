@@ -120,3 +120,11 @@ The final goal is **zero actual whole-workspace map materializations** on no-op/
 ## Follow-up implementation detail (2026-12-05)
 
 Existing persistent roots remain accepted; census residual container entry copies and scans, not root handle copies. See [opt.semantic.retained-session-delta-floor](../open/opt.semantic.retained-session-delta-floor.md), [opt.semantic.live-universe-revisions](../open/opt.semantic.live-universe-revisions.md). Revalidated at `2c6cce5e0994daae51f56980eff5a280ebaa32bf`; this is source/planning reconciliation, not new measured evidence.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/compiler/semantic-compilation/README.md) · [Ticket register](../../plans/optimization/compiler/semantic-compilation/tickets/README.md)
+
+## Planning links
+
+- [optimization/program/typing/TASKS.md](../../plans/optimization/program/typing/TASKS.md)

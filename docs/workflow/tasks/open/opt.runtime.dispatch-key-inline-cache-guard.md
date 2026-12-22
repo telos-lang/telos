@@ -5,7 +5,7 @@ ticket_code: T0076
 # opt.runtime.dispatch-key-inline-cache-guard — Add DispatchKey without stealing current Some-specialization metadata
 
 Priority: **P1–P2 / enabling**  
-State: **OPEN — existing PERF004 design requires representation correction**  
+State: **OPEN**
 Depends on: opt.runtime.ecom-attribution; preferably after opt.call.predecoded-call-sites removes larger call-site work.  
 Canonical owner: PERF004.C1 DispatchKey program.
 
@@ -308,3 +308,17 @@ For UNKNOWN receivers, correctness remains identical with the slow class path.
 - Do not truncate ClassId/ObjRef.
 - Do not require every object construction path to migrate before the IC can use keys.
 - If opt.call.predecoded-call-sites plus profiling makes class derivation negligible, re-rank before undertaking the broad publication migration.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **OPEN**. Dispatch-world capture and exact Family authority already preserve binding/access identity. The proposed key/guard must account for live replacement and captured generations. Verify actual cache behavior before changing representation.
+
+Source anchors: `telos-core/src/vm/send.rs::acquire_exact_family_authority, activate_acquired_exact_family`; `telos-core/src/vm/dispatch_world.rs`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/runtime/execution/README.md) · [Ticket register](../../plans/optimization/runtime/execution/tickets/README.md)
+
+## Planning links
+
+- [optimization/runtime/execution/checkpoints/implementation-sequence.md](../../plans/optimization/runtime/execution/checkpoints/implementation-sequence.md)

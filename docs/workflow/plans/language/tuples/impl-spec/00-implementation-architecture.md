@@ -1,5 +1,8 @@
 # Stable Tuples implementation architecture and delivery gates
 
+> [T0233 — Complete stable Tuple and Range qualification](../../../../tasks/open/lang.stable-tuples-qualification.md) owns the tracked scope and lifecycle. This document retains the local design and execution sequence.
+
+
 **Status:** proposed implementation architecture; no production implementation claimed.
 **Authority:** ../spec/00–43; ../scratch/implementation-architecture-verification.md.
 **Baseline:** feat/const-data, HEAD c444b3e7670cf6b76e9f4fe9971f90b818411355, dirty working source.

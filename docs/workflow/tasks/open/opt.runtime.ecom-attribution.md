@@ -5,7 +5,7 @@ ticket_code: T0067
 # opt.runtime.ecom-attribution — Attribute Ecom guest-runtime cost with zero-cost-off counters
 
 Priority: **P0 / first implementation**  
-State: **OPEN / PARTIAL — baseline and counters captured; callable attribution is still missing**\
+State: **OPEN**
 Primary workloads: all Ecom runtime benchmarks.  
 Canonical owners: opt.runtime.observability-and-performance-qualification, PERF003.C1 performance instrumentation, existing `opcode-histogram`.
 
@@ -280,3 +280,17 @@ opt.runtime.ecom-attribution is complete when the three Ecom benchmarks can answ
 - If a proposed counter requires allocation or dynamic dispatch in a per-opcode/per-send path, redesign it.
 - If the feature-disabled binary contains the counter machinery, the implementation fails the zero-cost-off requirement.
 - If a count cannot change an optimization decision, do not add it merely for completeness.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **OPEN**. Intrinsic attempt/hit/miss, allocation and fusion counters exist. The ticket records matched baseline evidence. Callable representation and bilateral attribution still need an end-to-end Ecom report.
+
+Source anchors: `telos-core/src/vm/runtime_counters.rs::RuntimeIntrinsicCounters`; `telos-core/src/vm/send.rs::activate_bound_method`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/runtime/execution/README.md) · [Ticket register](../../plans/optimization/runtime/execution/tickets/README.md)
+
+## Planning links
+
+- [optimization/runtime/execution/checkpoints/implementation-sequence.md](../../plans/optimization/runtime/execution/checkpoints/implementation-sequence.md)

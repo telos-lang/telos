@@ -25,10 +25,10 @@ values.append(9)
 values.append(12)
 
 let cursor = values.iter.take(2)
-System.print(cursor.next.unwrap)
-System.print(cursor.next.unwrap)
-System.print(cursor.next.isNone)
-System.print(cursor.next.isNone)
+print(cursor.next.unwrap)
+print(cursor.next.unwrap)
+print(cursor.next.isNone)
+print(cursor.next.isNone)
 ```
 
 ## Demonstration

@@ -37,3 +37,9 @@ Existing lowering reuse is not a blank slate. compile_session.rs has ModuleLower
 Publish decision record: current reuse by scenario, counters, cold/warm output parity, measured bottleneck, proposed incremental benefit, risk/memory tradeoff, and GO/NO-GO. If no benefit, close decision as DEFERRED_WITH_EVIDENCE / existing cache sufficient, not a new implemented optimization. Test removal/addition, overload/trait/attribute authority changes, producer lowering-only, container-only, stale prior, missing/corrupt cache, deterministic byte output, and unchanged modules not lowered when eligibility holds. S13 follows measured value caching (S12), not earlier speculation.
 
 Record source revision, changes, regression evidence, timing and remaining gaps in STATUS and existing owner ticket. No claim of measured improvement from source inspection.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-core/src/modules/compile.rs::ModuleLoweringCache and compile_analyzed_with_cache_and_options reuse ModuleLoweringSemantics by module and input fingerprint. The cache is retained in compile_session.rs. package_executable.rs has CheckClosure admission and resume.
+
+Qualify the full fingerprint authority, actual lowering versus reuse counters, and cold/warm parity before an S13 persistence decision. No new executable cache is justified by source inspection. No tests or builds were run for this review.

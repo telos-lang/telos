@@ -31,7 +31,7 @@ fn evaluate(_ expression: Expr) -> Int {
   }
 }
 
-System.print(evaluate(Add(Literal(3), Literal(4))))
+print(evaluate(Add(Literal(3), Literal(4))))
 ```
 
 ## Demonstration

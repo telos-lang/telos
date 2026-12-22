@@ -4,8 +4,20 @@ ticket_code: T0127
 
 # opt.semantic.cross-process-body-proof-persistence — Extend cross-process semantic persistence only with complete open-world authority
 
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** OPEN. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** telos-semantic/src/canonical_image.rs::canonical_query_persistence and incremental/policy.rs keep open-world query kinds session-only.
+
+**Remaining** Inventory every observed dependency and reject nonportable evidence before promotion. Test changed and previously empty candidate sets, producer mismatch and relocation against cold results.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
 Priority: **P1/P2**  
-State: **OPEN / design limit source-confirmed**  
 Parents: [opt.compile.incremental-query-locality](opt.compile.incremental-query-locality.md), [opt.semantic.package-owned-incremental-reconstruction](../closed/opt.semantic.package-owned-incremental-reconstruction.md)  
 Primary sources: `telos-semantic/src/canonical_image.rs`, `incremental/policy.rs`, persisted query graph/image code
 
@@ -124,3 +136,7 @@ Any mismatch or incomplete authority yields:
 ## Closure
 
 No query family changes persistence class without a written dependency-authority proof plus adversarial invalidation tests. Reuse rate is secondary to soundness.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/compiler/semantic-compilation/README.md) · [Ticket register](../../plans/optimization/compiler/semantic-compilation/tickets/README.md)

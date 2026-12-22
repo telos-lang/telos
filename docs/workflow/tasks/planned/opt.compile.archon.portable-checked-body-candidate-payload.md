@@ -26,3 +26,13 @@ Replace the process-local `Arc<CallableAnalysis>` candidate with a bounded, comp
 ## Dependencies and acceptance
 
 Depends on ACQ-039's verified query-boundary fallback. Must pass exact reconstructed-product, source-attachment, and dependency-frontier parity tests. This ticket does not define cross-process transport or production eligibility.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-semantic/src/db/query.rs::DetachedCallableBodyCandidate retains an Arc<CallableAnalysis>. artifact/export/checked_body_roundtrip.rs reconstructs selected values into a fresh TypeStore for diagnostics.
+
+The roundtrip is not a bounded portable candidate payload with complete typed frontier authority. Keep malformed and unsupported forms fail-closed; transport remains a separate gate. No tests or builds were run for this review.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/compiler/archon/README.md) · [Ticket register](../../plans/optimization/compiler/archon/tickets/README.md)

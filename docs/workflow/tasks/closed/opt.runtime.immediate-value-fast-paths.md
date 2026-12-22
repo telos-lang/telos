@@ -418,3 +418,7 @@ source-free artifact parity
 ```
 
 and no immediate-value family requires its own bytecode or artifact subsystem.
+
+## Planning links
+
+- [optimization/runtime/intrinsics/MILESTONES.md](../../plans/optimization/runtime/intrinsics/MILESTONES.md)

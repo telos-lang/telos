@@ -77,3 +77,7 @@ Cost scales with unique definitive canonical pair/mode computations within the c
 ## Follow-up implementation detail (2026-12-05)
 
 Scope completed relation cache under exact dependency recorder or replay tracked reads; equal operands alone insufficient. See [opt.semantic.definitive-relation-scope](opt.semantic.definitive-relation-scope.md). Revalidated at `2c6cce5e0994daae51f56980eff5a280ebaa32bf`; this is source/planning reconciliation, not new measured evidence.
+
+## Plan ownership
+
+[Plan](../../plans/optimization/compiler/semantic-compilation/README.md) · [Ticket register](../../plans/optimization/compiler/semantic-compilation/tickets/README.md)

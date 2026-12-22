@@ -13,7 +13,7 @@ Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior so
 
 - [opt.compile.static-evaluation-reuse-and-cost](opt.compile.static-evaluation-reuse-and-cost.md)
 - [opt.semantic.compact-query-id-dependency-graph](opt.semantic.compact-query-id-dependency-graph.md)
-- [opt.semantic.parallelism-prerequisites](opt.semantic.parallelism-prerequisites.md)
+- [opt.semantic.parallelism-prerequisites](../planned/opt.semantic.parallelism-prerequisites.md)
 
 [Program](../../plans/optimization/compiler/coordination/README.md) · [Verification](../../plans/optimization/compiler/coordination/verification/README.md) · [ARTF003 canonical program](../../../implementation/ARTF003-incremental-compilation/PROGRAM.md). Existing tickets own their original contracts; this task owns the residual execution slice, not a parallel implementation.
 
@@ -51,3 +51,9 @@ This is a profiling/decision ticket, not permission to bundle unrelated rewrites
 | Semantic parallelism | session/provider graph | actual independent CPU work after locality; worker-local state, deterministic merge, shared worker/memory permits |
 
 For attribute forwarding, audit exact selector matching including rest signatures, receiver hierarchy, generic specialization/authority and negative candidates. Index candidate discovery, not selection semantics. Any default CheckerControl in authoritative proof path is a opt.semantic.remaining-budget-coverage correctness audit, independent of profiling. For compact graph distinguish local integer IDs from stable portable identity; no serialization of process-local IDs. Parallelism cannot use shared Rc<RefCell<CheckerControl>> across workers; define explicit parent cancellation/resource allocation and deterministic failure semantics before changing concurrency. Defer speculative JIT/runtime-only changes. opt.semantic.retained-session-delta-floor covers retained-session root copy floor and opt.artifact.executable-cache-decision covers executable caching decision separately.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-semantic/src/incremental/green.rs::IncrementalRevision exposes providers_executed, green_without_provider and early_cutoff. telos-core/src/modules/compile.rs has separate lowering reuse.
+
+Promote only a measured remaining hotspot after the prerequisite locality gates. The counters do not alone establish end-to-end savings. No tests or builds were run for this review.

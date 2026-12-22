@@ -4,8 +4,20 @@ ticket_code: T0100
 
 # opt.semantic.remaining-budget-coverage — Qualify resource ownership, coverage and GADT/row search
 
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** OPEN. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** telos-semantic/src/checker/coverage/usefulness.rs uses CheckerControl and charge_search_work; db/budget.rs owns budget dimensions.
+
+**Remaining** Map each budget dimension to owner, charge, reset and terminal propagation. Exercise wide GADT/row and coverage searches under tiny limits and cancellation without changing semantic acceptance.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
 Priority: **P0 correctness / P1 scaling**  
-State: **OPEN — resource ownership and GADT/row coverage qualification remains**\
 Dependencies: 001; coordinate 008–010  
 Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
 
@@ -43,3 +55,7 @@ Read [db/budget.rs](../../../../telos-semantic/src/db/budget.rs), [types/outcome
 For coverage, count matrix rows/columns, specialization branches and inhabitation proof visits; use memo only for definitive results under exact generic evidence, row/enum world and candidate authority. Preserve guard behavior and explicit unknown vs refuted. For row operations charge merge/normalization/occurs/lacks work proportional to visited fields and tails, not merely relation entry. Use shared control in all nested proofs. Do not change user-facing semantic acceptance by lowering search precision to fit limits.
 
 Deliver patches grouped by terminal propagation, fresh-authority removal, and work charging; isolate each with tiny-limit/cancellation tests. Distinguish true exhaustion from operational error or language mismatch, retain exact BudgetReport fields. Scale fixture width/depth independently; no blanket quota increase. Record remaining intentionally unbounded standalone APIs and why they are non-authoritative.
+
+## Planning links
+
+- [optimization/program/typing/TASKS.md](../../plans/optimization/program/typing/TASKS.md)

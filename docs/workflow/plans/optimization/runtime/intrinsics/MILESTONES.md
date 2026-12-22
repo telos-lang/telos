@@ -59,7 +59,7 @@ The implementation branch records the actual next free compatibility values. No 
 
 ## M1 — Common operation vocabulary and native mapping
 
-Tickets: **opt.proof.runtime-intrinsic-identity-and-proof**
+Tickets: **[opt.proof.runtime-intrinsic-identity-and-proof](../../../../tasks/closed/opt.proof.runtime-intrinsic-identity-and-proof.md)**
 
 ### Deliver
 
@@ -83,7 +83,7 @@ No bytecode changes yet.
 
 ## M2 — Semantic authority publication
 
-Tickets: **opt.proof.runtime-intrinsic-identity-and-proof**
+Tickets: **[opt.proof.runtime-intrinsic-identity-and-proof](../../../../tasks/closed/opt.proof.runtime-intrinsic-identity-and-proof.md)**
 
 ### Deliver
 
@@ -112,7 +112,7 @@ while all hostile/ineligible semantic cases publish no RIF row.
 
 ## M3 — Canonical forcing kernel and pre-bytecode executor core
 
-Tickets: **opt.runtime.numeric-int-float-fast-paths Phase A**, partial **opt.bytecode.bytecode-and-vm-execution**
+Tickets: **[opt.runtime.numeric-int-float-fast-paths](../../../../tasks/open/opt.runtime.numeric-int-float-fast-paths.md) Phase A**, partial **[opt.bytecode.bytecode-and-vm-execution](../../../../tasks/closed/opt.bytecode.bytecode-and-vm-execution.md)**
 
 ### Deliver
 
@@ -142,7 +142,7 @@ Those surfaces land atomically at M4.
 
 ## M4 — Atomic executable bytecode + portable artifact/admission substrate
 
-Tickets: **opt.bytecode.bytecode-and-vm-execution bytecode/pool surface + opt.artifact.artifact-validation-and-parity**
+Tickets: **[opt.bytecode.bytecode-and-vm-execution](../../../../tasks/closed/opt.bytecode.bytecode-and-vm-execution.md) bytecode/pool surface + [opt.artifact.artifact-validation-and-parity](../../../../tasks/closed/opt.artifact.artifact-validation-and-parity.md)**
 
 ### Why atomic
 
@@ -190,7 +190,7 @@ with malformed authority rejected before execution.
 
 ## M5 — Scratch-free source lowering
 
-Tickets: **opt.bytecode.scratch-free-hot-lowering**
+Tickets: **[opt.bytecode.scratch-free-hot-lowering](../../../../tasks/closed/opt.bytecode.scratch-free-hot-lowering.md)**
 
 ### Deliver
 
@@ -224,7 +224,7 @@ A representation miss executes the unchanged generic bilateral semantics and rej
 
 ## M6 — NumberMul forcing acceptance
 
-Tickets: **opt.runtime.numeric-int-float-fast-paths forcing gate**
+Tickets: **[opt.runtime.numeric-int-float-fast-paths](../../../../tasks/open/opt.runtime.numeric-int-float-fast-paths.md) forcing gate**
 
 ### Required gates
 
@@ -247,7 +247,7 @@ No broad catalog expansion before this milestone.
 
 ## M7 — Immediate Int family and ordinary selected-call generalization
 
-Tickets: **opt.runtime.numeric-int-float-fast-paths**, **opt.call.selected-call-intrinsic-lowering**
+Tickets: **[opt.runtime.numeric-int-float-fast-paths](../../../../tasks/open/opt.runtime.numeric-int-float-fast-paths.md)**, **[opt.call.selected-call-intrinsic-lowering](../../../../tasks/closed/opt.call.selected-call-intrinsic-lowering.md)**
 
 ### Deliver
 
@@ -277,7 +277,7 @@ use the same semantic/executable substrate.
 
 ## M8 — Guarded Float and immediate-value expansion
 
-Tickets: **opt.runtime.numeric-int-float-fast-paths**, **opt.runtime.immediate-value-fast-paths**
+Tickets: **[opt.runtime.numeric-int-float-fast-paths](../../../../tasks/open/opt.runtime.numeric-int-float-fast-paths.md)**, **[opt.runtime.immediate-value-fast-paths](../../../../tasks/closed/opt.runtime.immediate-value-fast-paths.md)**
 
 ### Deliver
 
@@ -301,7 +301,7 @@ All ordinary immediate lanes are source-free portable, exact-callable authorized
 
 ## M9 — Post-emission CFG safety and execution-control batching prerequisite
 
-Tickets: **opt.bytecode.cfg-transform-safety** plus **opt.runtime.safepoint-polling-fast-path** execution-control contract
+Tickets: **[opt.bytecode.cfg-transform-safety](../../../../tasks/closed/opt.bytecode.cfg-transform-safety.md)** plus **[opt.runtime.safepoint-polling-fast-path](../../../../tasks/open/opt.runtime.safepoint-polling-fast-path.md)** execution-control contract
 
 ### Deliver opt.bytecode.cfg-transform-safety
 
@@ -330,7 +330,7 @@ RIF may safely begin physically eliding producer/consumer opcode dispatches with
 
 ## M10 — Producer quickening and predicate/branch fusion
 
-Tickets: **opt.bytecode.runtime-input-quickening**, **opt.bytecode.predicate-branch-fusion**
+Tickets: **[opt.bytecode.runtime-input-quickening](../../../../tasks/open/opt.bytecode.runtime-input-quickening.md)**, **[opt.bytecode.predicate-branch-fusion](../../../../tasks/open/opt.bytecode.predicate-branch-fusion.md)**
 
 Depends on: **M9**
 
@@ -356,7 +356,7 @@ Representative loops retire fewer physical VM dispatches with:
 
 ## M11 — Guaranteed representation proofs
 
-Tickets: **opt.proof.guaranteed-representation-proofs**
+Tickets: **[opt.proof.guaranteed-representation-proofs](../../../../tasks/open/opt.proof.guaranteed-representation-proofs.md)**
 
 ### Deliver
 
@@ -395,7 +395,7 @@ with zero release-mode representation eligibility checks and a durable source-fr
 
 ## M12 — Structural read intrinsics
 
-Tickets: **opt.data.structural-stdlib-fast-paths**
+Tickets: **[opt.data.structural-stdlib-fast-paths](../../../../tasks/closed/opt.data.structural-stdlib-fast-paths.md)**
 
 ### Deliver
 
@@ -418,7 +418,7 @@ Nonallocating read paths skip lookup/activation and allocate zero while preservi
 
 ## M13 — Certified source wrappers
 
-Tickets: **opt.runtime.source-wrapper-intrinsics**
+Tickets: **[opt.runtime.source-wrapper-intrinsics](../../../../tasks/closed/opt.runtime.source-wrapper-intrinsics.md)**
 
 ### Deliver
 
@@ -437,7 +437,7 @@ One public canonical wrapper eliminates both source-wrapper and delegated native
 
 ## M14 — Complete-domain Int / LargeInt lanes
 
-Tickets: **opt.runtime.complete-domain-largeint-lanes**
+Tickets: **[opt.runtime.complete-domain-largeint-lanes](../../../../tasks/open/opt.runtime.complete-domain-largeint-lanes.md)**
 
 ### Deliver
 
@@ -461,7 +461,7 @@ Covered legal Int values no longer redispatch generically on representation mism
 
 ## M15 — Protocol kernel specialization
 
-Tickets: **opt.runtime.protocol-kernel-specialization**
+Tickets: **[opt.runtime.protocol-kernel-specialization](../../../../tasks/open/opt.runtime.protocol-kernel-specialization.md)**
 
 Depends on exact conformance/witness target architecture and post-scalar profiling.
 
@@ -480,7 +480,7 @@ Per-element/per-probe protocol activation is removed under formally reconstructe
 
 ## M16 — Micro-run review, not automatic implementation
 
-Tickets: **opt.runtime.intrinsic-micro-runs**
+Tickets: **[opt.runtime.intrinsic-micro-runs](../../../../tasks/planned/opt.runtime.intrinsic-micro-runs.md)**
 
 Depends on:
 

@@ -508,3 +508,7 @@ opt.data.structural-stdlib-fast-paths is complete when the implemented structura
 5. allocate nothing for operations whose semantic result is immediate/existing;
 6. survive source-free artifact capture/admission/materialization;
 7. show measurable structural removal in real workloads.
+
+## Planning links
+
+- [optimization/runtime/intrinsics/MILESTONES.md](../../plans/optimization/runtime/intrinsics/MILESTONES.md)

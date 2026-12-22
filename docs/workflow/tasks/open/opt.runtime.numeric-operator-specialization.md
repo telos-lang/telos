@@ -4,8 +4,20 @@ ticket_code: T0069
 
 # opt.runtime.numeric-operator-specialization — First measured numeric runtime-intrinsic slice
 
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** OPEN. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** telos-core/src/vm/runtime_intrinsic.rs::resolve_runtime_intrinsic and execute_complete_int_lane share numeric authority; semantic_lowering.rs selects execution lanes.
+
+**Remaining** Measure selected numeric operations in release separately from Ecom and source-free correctness. Compare fast hits, complete-domain misses, dispatch counts and timing under identical workloads.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
 Priority: **P0–P1**  
-State: **OPEN — implementation and Ecom measurements landed; source-free artifact and isolated operator benchmark evidence remain**\
 Primary workload: `signedFiscalRoundingBatch`.  
 Depends on: opt.runtime.ecom-attribution; reusable implementation substrate is owned by [runtime-intrinsics-fast-path](../../plans/optimization/runtime/execution/README.md).<br>
 Canonical semantic owner: LANG003 bilateral operator semantics.  
@@ -372,3 +384,7 @@ If structural work disappears but timing is neutral, retain only when the shared
 - Do not add a second bilateral resolver.
 - Do not make LargeInt input support part of the first patch without evidence.
 - Do not add current-world/virtual quickening until exact-callable specialization is measured.
+
+## Planning links
+
+- [optimization/runtime/execution/checkpoints/implementation-sequence.md](../../plans/optimization/runtime/execution/checkpoints/implementation-sequence.md)

@@ -17,6 +17,6 @@ fn describe(_ quantity: Option<PositiveQuantity>) -> String {
   }
 }
 
-System.print(describe(PositiveQuantity.of(4)))
-System.print(describe(PositiveQuantity.of(0)))
-System.print(describe(PositiveQuantity.of(-1)))
+print(describe(PositiveQuantity.of(4)))
+print(describe(PositiveQuantity.of(0)))
+print(describe(PositiveQuantity.of(-1)))

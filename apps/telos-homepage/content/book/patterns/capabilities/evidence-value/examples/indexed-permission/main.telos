@@ -15,10 +15,10 @@ impl<P: Kind> Permission<P> {
 fn approve(_ permission: Permission<Kind::Approve>) -> Int = permission.principal
 
 match Permission<Kind::Approve>.issue(7, buyer: true) {
-  Some(permission) => System.print(approve(permission))
-  None => System.print("denied")
+  Some(permission) => print(approve(permission))
+  None => print("denied")
 }
 match Permission<Kind::Refund>.issue(7, buyer: true) {
-  Some(_) => System.print("unexpected")
-  None => System.print("denied")
+  Some(_) => print("unexpected")
+  None => print("denied")
 }

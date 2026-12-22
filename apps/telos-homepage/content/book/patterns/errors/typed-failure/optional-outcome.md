@@ -30,8 +30,8 @@ fn display(_ value: Option<Int>) -> String {
     None => "missing"
   }
 }
-System.print(display(lookup(7)))
-System.print(display(lookup(8)))
+print(display(lookup(7)))
+print(display(lookup(8)))
 ```
 
 ## Demonstration

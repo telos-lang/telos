@@ -41,8 +41,8 @@ impl<F, T> Rate<F, T> {
 }
 
 match Rate<USD, EUR>.of(9, over: 10) {
-  Some(rate) => System.print(rate.convert(Amount<USD>(100)).minorUnits)
-  None => System.print("invalid rate")
+  Some(rate) => print(rate.convert(Amount<USD>(100)).minorUnits)
+  None => print("invalid rate")
 }
 ```
 

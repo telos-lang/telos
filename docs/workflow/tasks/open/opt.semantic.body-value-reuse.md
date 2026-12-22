@@ -5,7 +5,7 @@ ticket_code: T0095
 # opt.semantic.body-value-reuse — Enable measured body value reuse and package resumption locality (S9B/S12)
 
 Priority: **P0 incremental; gated**  
-State: **OPEN — measured body-value reuse acceptance remains outstanding**\
+State: **OPEN**
 Dependencies: 005  
 Audit baseline: `ac98856b7b1c165fda97ef09ab5ff5b4956957be` (2026-12-05; prior source audit bdbd41e; comparison showed no relevant source changes).
 
@@ -80,3 +80,53 @@ Acceptance denominator: distinct eligible prior queries present in current workl
 ## 2026-12-08 — ACQ-037 B/C acquisition prerequisites
 
 The selected three Ecom bodies now have an exact typed portable frontier (15/15 families, 219/219 observations) and mutation-free receiving-generation currentness validation; EnumDeclaration fingerprint portability/completeness is also repaired. This removes major representation/currentness blockers but does not serve a checked body. Provider invocations are not avoided, persistent value storage is absent, and acquisition economics remain unmeasured. T0095 stays OPEN; next value-side gates are remaining source-only facts/compact authority followed by ACQ-038 in-memory pre-provider installation.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **OPEN**. ACQ-038/039 establish detached candidate validation and provider-boundary avoidance in focused tests. Real Ecom shadow installation uses producer dependency authority; independently reconstructed receiving authority and acquisition economics remain open.
+
+Source anchors: `telos-semantic/src/db/query.rs::try_acquire_callable_body_candidate, try_acquire_detached_callable_body`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.
+
+## Related planning proposal
+
+[18-reuse-the-admitted-closure-before-freeze.md](../../plans/optimization/compiler/incremental/18-reuse-the-admitted-closure-before-freeze.md) is the supporting planning record. Current scope and acceptance are recorded below.
+
+
+## Compiler incremental scope and acceptance
+
+The following requirements govern the residual scope of the linked proposals. Historical plans and measurements remain in the proposal history. Recheck source symbols before implementation.
+
+### 07 · Schedule bodies by observed producers
+
+Classify repeated attempts by changed inputs, parked reads, missing producers and required convergence. Use existing observed authority to order known acyclic producers and coalesce wakeups while known producers remain dirty. Preserve deterministic publication, error order, cancellation and logical budgets. Unknown edges and cycles retain the existing conservative path.
+
+**Acceptance**
+
+For an acyclic known-edge fixture require one expensive consumer execution after producers settle. Compare products, edges, diagnostics and terminal ordering with the original scheduler. Reprice after native dispatch reuse and report time by attempt cause; do not count semantically required retries as savings.
+
+[Planning record](../../plans/optimization/compiler/incremental/07-schedule-bodies-by-observed-producers.md) · [Original proposal](../../logs/planning/optimization/compiler/incremental/proposal-history/07-schedule-bodies-by-observed-producers.md)
+
+Source entry points to recheck
+
+- [telos-semantic/src/session.rs](../../../../telos-semantic/src/session.rs)
+- [telos-semantic/src/db/query.rs](../../../../telos-semantic/src/db/query.rs)
+
+### 18 · Retained admitted closure before freeze
+
+Retain an immutable admitted closure only under an exact compatibility key covering source and dependency bytes, producer, policy, limits and Universe. Reestablish equality from one coherent request view, sharing each mutable file read. Return explicit hit/miss dispositions and preserve output repair/publication obligations. Route compatible root edits to T0177/T0095.
+
+**Acceptance**
+
+Compare cold paths for dependency publication races, missing outputs, source-denied imports, cancellation and subsequent full build. Require zero dependency freezes, decodes and executable validations on a compatible body edit; unchanged requests also avoid root updates and providers.
+
+[Planning record](../../plans/optimization/compiler/incremental/18-reuse-the-admitted-closure-before-freeze.md) · [Original proposal](../../logs/planning/optimization/compiler/incremental/proposal-history/18-reuse-the-admitted-closure-before-freeze.md)
+
+Source entry points to recheck
+
+- [archon/src/build.rs](../../../../archon/src/build.rs)
+- [telos-core/src/toolchain/execute.rs](../../../../telos-core/src/toolchain/execute.rs)
+- [telos-core/src/modules/package_executable.rs](../../../../telos-core/src/modules/package_executable.rs)
+- [telos-core/src/incremental/engine.rs](../../../../telos-core/src/incremental/engine.rs)
+- [telos-core/src/incremental/state.rs](../../../../telos-core/src/incremental/state.rs)
+- [archon/tests/vertical.rs](../../../../archon/tests/vertical.rs)
+- [telos-core/tests/core/modules/plan_parity.rs](../../../../telos-core/tests/core/modules/plan_parity.rs)

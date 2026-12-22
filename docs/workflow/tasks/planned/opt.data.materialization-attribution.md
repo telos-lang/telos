@@ -4,7 +4,7 @@ ticket_code: T0019
 
 # opt.data.materialization-attribution — Attribute residual transparent-Data materialization by site and reason
 
-State: **PLANNED / NOT AUTHORIZED**  
+State: **PLANNED**
 Rank: **3 of 26**  
 Priority: **P0**  
 Estimated effort: **S–M**  
@@ -365,3 +365,13 @@ Include at least one product that stays virtual and allocates zero objects. The 
 This ticket precedes new Data representation work.
 
 It is complete when a hot runtime Data allocation can be traced to the exact compiler planning/materialization boundary that caused it, without inference from aggregate totals.
+
+## Live source reconciliation — 2026-12-21
+
+Lifecycle **PLANNED**. MaterializationReason describes planner rejection. The virtual materialization emitter exists, but its existence does not attribute runtime reconstruction causes. Keep the proposed cause taxonomy separate.
+
+Source anchors: `telos-core/src/compiler/lib/product_opt.rs::MaterializationReason, emit_virtual_materialization`. Source inspection only in this review. Earlier test and timing results retain their recorded scope.
+
+## Planning links
+
+- [optimization/data/evaluation/checkpoints/README.md](../../plans/optimization/data/evaluation/checkpoints/README.md)

@@ -1,5 +1,8 @@
 # Limit body checking to the edit and its actual readers
 
+**Implementation ownership** [LSPX002](../../../../../implementation/LSPX002-lsp-performance/PROGRAM.md) owns language-server performance. Related compiler and qualification work stays with [opt.semantic.retained-session-delta-floor](../../../../tasks/open/opt.semantic.retained-session-delta-floor.md), [opt.compile.incremental-query-locality](../../../../tasks/open/opt.compile.incremental-query-locality.md).
+
+
 [Roadmap](README.md) · Second implementation priority · Proposed investigation
 
 Changing a local expression can alter its hint without changing anything a caller observes. A superficially similar edit can change an inferred result or a static value that another module reads. The scheduler needs to distinguish those cases using observed inputs and products.

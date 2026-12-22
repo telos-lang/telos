@@ -709,3 +709,13 @@ One microbenchmark win is insufficient if pricing/fiscal workloads regress.
 Start after the stable exact-inline lane exists. Integrate virtual-callable, alias, mutable-local, lazy-materialization, and CFG-join capabilities incrementally.
 
 The ticket closes only when transparent product receiver/arguments/results can remain virtual through an exact inline region, the reassigned Ecom `total: Money` accumulator can remain leaf-resident through the hot loop, Ecom's targeted loops demonstrate the expected structural elimination, and the mandatory post-rank-13 profile has been captured and used to rerank the residual queue.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-core/src/compiler/lib/product_opt.rs::VirtualShapePlan and ProductPlanner implement local virtual product planning. compiler/inliner.rs covers sacred selectors only.
+
+Cross-inline-boundary virtual receiver/argument propagation depends on general exact inlining and its authority. No general scalarization across calls is established. No tests or builds were run for this review.
+
+## Planning links
+
+- [optimization/data/evaluation/checkpoints/README.md](../../plans/optimization/data/evaluation/checkpoints/README.md)

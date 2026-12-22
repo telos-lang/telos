@@ -6,5 +6,5 @@ impl Point {
 
 let origin = Point(3, 4)
 let shifted = origin.moved(2, -1)
-System.print(shifted.x)
-System.print(shifted.y)
+print(shifted.x)
+print(shifted.y)

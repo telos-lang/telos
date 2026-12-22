@@ -208,3 +208,9 @@ Evaluate at least:
 ## Finish gate
 
 Close when one interned logical-layout model can describe nested products over one flat backing store, eliminates nested guest objects on representative workloads, and preserves every representation-independent semantic surface.
+
+## Live-tree reconciliation
+
+Source inspection on 2026-12-21. telos-core/src/compiler/lib/product_opt.rs::VirtualShapePlan::subshape_for_path describes virtual nested products. heap/data.rs::DataObject and heap/record.rs::RecordObject remain materialized payload owners.
+
+Virtual shape traversal does not establish one backing store for nested materialized products. Descriptor, identity, GC and reflection design remain planned. No tests or builds were run for this review.

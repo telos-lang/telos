@@ -4,8 +4,20 @@ ticket_code: T0087
 
 # opt.semantic.scaling-regression-and-qualification — Qualify large functions, scaling, and cold/incremental resource behavior
 
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** OPEN. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** telos-semantic/src/checker/flow/worklist.rs and checker/inference.rs have scoped worklist implementations; qualification records remain under the optimization program.
+
+**Remaining** Run the scanner-shaped fixture under normal policy and compare cold/retained results, resource terminals and scaling counters. Preserve hard-authority bypass checks and record release evidence separately.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
 Priority: **P0 qualification**  
-State: OPEN; build fixtures early, close last  
 Depends on: opt.semantic.work-attribution-and-budget-diagnostics for meaningful baseline; implementation tickets as applicable  
 Coordinates: opt.runtime.observability-and-performance-qualification, SCO verification matrix
 
@@ -162,3 +174,7 @@ opt.semantic.scaling-regression-and-qualification closes only when:
 ## 2026-12-05 — residual execution linkage
 
 The [next-wave program](../../plans/optimization/compiler/coordination/README.md) owns the concrete residual execution slices: [opt.compile.qualification-baseline](opt.compile.qualification-baseline.md), [opt.compile.final-qualification](opt.compile.final-qualification.md). Reuse the existing contract and implemented foundations of this ticket; do not repeat already-landed work. Structural findings are not release qualification. Current status and ownership are recorded in the new program; historical evidence here remains scoped to its original revision.
+
+## Planning links
+
+- [optimization/program/typing/TASKS.md](../../plans/optimization/program/typing/TASKS.md)

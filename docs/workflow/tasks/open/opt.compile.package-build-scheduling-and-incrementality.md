@@ -4,7 +4,20 @@ ticket_code: T0049
 
 # opt.compile.package-build-scheduling-and-incrementality — Complete real package-level incremental builds and bounded parallel scheduling
 
-Priority: P0 for developer build latency | State: OPEN / PARTIAL — [opt.compile.package-dag-bounded-parallel-scheduler](../closed/opt.compile.package-dag-bounded-parallel-scheduler.md) and [opt.semantic.package-owned-incremental-reconstruction](../closed/opt.semantic.package-owned-incremental-reconstruction.md) are structurally closed; dependency closure, worker-memory bounds, and qualification remain | Evidence: child-ticket evidence; residual scope under opt.compile.package-dag-locality | Dependencies: opt.compile.incremental-query-locality, opt.artifact.io-and-validation-reuse, opt.runtime.observability-and-performance-qualification. Ownership: ARTF002, BUILDWORK-P0, Archon workspace.
+## Live-tree reconciliation — 2026-12-21
+
+**Lifecycle** OPEN. Source inspection only. Earlier audit and test claims below retain their original revision and scope.
+
+**Current source** telos-core/src/modules/package_image.rs::PackageSemanticSessionSeed and telos-semantic/src/session.rs support retained package state; db/query.rs has opt-in checked-body acquisition.
+
+**Remaining** Compare cold and incremental package DAG results and artifact bytes after dependency changes and reversion. Measure ready-queue scheduling, worker memory and independent dependency validation.
+
+## Prior audit and design record
+
+The following material records earlier implementation plans and verification. The live-tree reconciliation above defines the current residual scope.
+
+
+Priority: P0 for developer build latency | Evidence: child-ticket evidence; residual scope under opt.compile.package-dag-locality | Dependencies: opt.compile.incremental-query-locality, opt.artifact.io-and-validation-reuse, opt.runtime.observability-and-performance-qualification. Ownership: ARTF002, BUILDWORK-P0, Archon workspace.
 
 Audit: 2026-12-02, feat/const-data, HEAD b57dc17db6347a6f4e38e36ee6316f52ebc7a471 plus concurrent dirty source (106 status entries at start). Source review only; no new timing or test result. Names/line ranges refer to inspected checkout. Coordinate existing implementation programs; do not duplicate their completed work.
 
@@ -69,3 +82,50 @@ Existing lifecycle and acceptance gates remain unchanged; these are retrospectiv
 ## 2026-12-08 — typed prior acquisition and dependency classification
 
 [ACQ-023/024 analysis](../../plans/optimization/compiler/archon/analysis/selected-importer-and-prior-acquisition.md): typed exact/changed-source acquisition and CheckOnly seed experiment implemented. Ecom edited root reduces body recomputes 362 -> 329 but total debug wall regresses 13.13%; changed-source route remains opt-in, not default. Dependency module-world equality is not semantic authority; exact reuse gate preserved. Existing S8/S9/S12 completion/qualification criteria remain open.
+
+## Related planning proposal
+
+[13-project-and-assemble-packages-once.md](../../plans/optimization/compiler/incremental/13-project-and-assemble-packages-once.md) is the supporting planning record. Current scope and acceptance are recorded below.
+
+
+## Compiler incremental scope and acceptance
+
+The following requirements govern the residual scope of the linked proposals. Historical plans and measurements remain in the proposal history. Recheck source symbols before implementation.
+
+### 04 · Check-only dependency products
+
+T0156 removes discarded compiler-image work from check-only capture. Determine actual downstream demand before omitting executable freezes; retain package output, receipt and framework obligations where required. Preserve the full path for build, run and test.
+
+**Acceptance**
+
+Compare check-only and full paths for diagnostics, dependency order, artifacts and required receipts. Count avoided freezes and actual consumers, and measure the surviving workload. Do not eliminate a freeze needed by a later consumer.
+
+[Planning record](../../plans/optimization/compiler/incremental/04-check-dependencies-without-executable-freeze.md) · [Original proposal](../../logs/planning/optimization/compiler/incremental/proposal-history/04-check-dependencies-without-executable-freeze.md)
+
+Source entry points to recheck
+
+- [archon/src/build.rs](../../../../archon/src/build.rs)
+- [telos-core/src/toolchain/execute.rs](../../../../telos-core/src/toolchain/execute.rs)
+- [telos-core/src/modules/package_artifact.rs](../../../../telos-core/src/modules/package_artifact.rs)
+- [telos-core/src/modules/package_executable.rs](../../../../telos-core/src/modules/package_executable.rs)
+- [archon/tests/vertical.rs](../../../../archon/tests/vertical.rs)
+- [telos-core/tests/core/modules/plan_parity.rs](../../../../telos-core/tests/core/modules/plan_parity.rs)
+
+### 13 · Package projection and assembly
+
+Attribute one package node through request, projection, writer and visible result. Return one sealed compiler projection with each compiler-domain digest computed once. Reuse its section buffers for assembly only where byte parity holds; retain the authoritative final container admission. Preflight external owners only if repeated projection dominates.
+
+**Acceptance**
+
+Compare emitted bytes, framework receipts and failure order. Count projection passes, digest calculations, intermediate parses and unchanged section copies. Promote each stage independently after matched node and command timing.
+
+[Planning record](../../plans/optimization/compiler/incremental/13-project-and-assemble-packages-once.md) · [Original proposal](../../logs/planning/optimization/compiler/incremental/proposal-history/13-project-and-assemble-packages-once.md)
+
+Source entry points to recheck
+
+- [archon/src/build.rs](../../../../archon/src/build.rs)
+- [telos-core/src/toolchain/execute.rs](../../../../telos-core/src/toolchain/execute.rs)
+- [telos-core/src/incremental/engine.rs](../../../../telos-core/src/incremental/engine.rs)
+- [telos-core/src/modules/package_artifact.rs](../../../../telos-core/src/modules/package_artifact.rs)
+- [telos-core/src/modules/package_executable.rs](../../../../telos-core/src/modules/package_executable.rs)
+- [telos-compiler-artifact/src/container.rs](../../../../telos-compiler-artifact/src/container.rs)
