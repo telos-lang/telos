@@ -1,0 +1,350 @@
+//! Textual formatting protocols: `Display`, `Debug`, `DebugFormatter`,
+//! and specialized radix/scientific formatting traits.
+
+from universe.text.writer import TextWriter
+from universe.text.builder import StringBuilder
+from universe.text.substring import Substring
+from universe.collection.range import Range
+from universe.collection.bytes import Bytes
+from universe.collection.list import List
+from universe.collection.map import Map
+from universe.collection.set import Set
+from universe.traits import Hash
+from universe.option import Option
+from universe.result import Result
+
+/// Human-readable, user-facing text formatting.
+///
+/// Used by `print`, `eprint`, auxiliary `format`, and default string interpolation.
+/// User-defined `class`, `data`, and `enum` declarations do not conform to `Display`
+/// unless they provide an explicit `impl Display`.
+trait Display {
+  /// Streams this value's human-readable UTF-8 representation into `writer`.
+  format(_ writer: TextWriter) -> Unit
+
+  /// Allocates and returns this value's human-readable `String` representation.
+  ///
+  /// Conformers only need to implement `format(_)`.
+  toString -> String {
+    let builder = StringBuilder()
+    self.format(builder)
+    builder.toString
+  }
+}
+
+/// Semantic token role emitted by [`DebugFormatter`] for terminal syntax highlighting.
+///
+/// Uncolored sinks (pipes, files, `StringBuilder`, `ColorMode::Never`) ignore the token
+/// classification and emit plain UTF-8 bytes.
+data DebugToken {
+  TypeName
+  FieldName
+  String
+  Number
+  Bool
+  None
+  Keyword
+  Punctuation
+  Ellipsis
+  CycleRef
+  Plain
+}
+
+/// Structured builder for nominal named-field debug output (`Type(a: 1, b: "x")`).
+native class DebugStruct is Object {
+  /// Appends a named field whose value is formatted recursively via `Debug`.
+  native field(_ name: String, _ value: any Debug) -> DebugStruct
+
+  /// Appends a named field with a pre-formatted opaque token (e.g. `"<redacted>"`).
+  native fieldToken(_ name: String, _ text: String, _ token: DebugToken) -> DebugStruct
+
+  /// Closes the struct group. Must be called exactly once.
+  native finish() -> Unit
+
+  /// Closes the struct group with a trailing `..` omission marker.
+  native finishNonExhaustive() -> Unit
+}
+
+/// Structured builder for positional tuple-like debug output (`Some(42)` or `(1, 2)`).
+native class DebugTuple is Object {
+  /// Appends a positional field formatted recursively via `Debug`.
+  native field(_ value: any Debug) -> DebugTuple
+
+  /// Closes the tuple group. Must be called exactly once.
+  native finish() -> Unit
+}
+
+/// Structured builder for sequence debug output (`[1, 2, 3]`).
+native class DebugList is Object {
+  /// Appends one element formatted recursively via `Debug`.
+  native entry(_ value: any Debug) -> DebugList
+
+  /// Closes the list group. Must be called exactly once.
+  native finish() -> Unit
+}
+
+/// Structured builder for key-value mapping debug output (`{"a": 1, "b": 2}`).
+native class DebugMap is Object {
+  /// Appends one key-value pair formatted recursively via `Debug`.
+  native entry(_ key: any Debug, _ value: any Debug) -> DebugMap
+
+  /// Closes the map group. Must be called exactly once.
+  native finish() -> Unit
+}
+
+/// Structured builder for set debug output (`Set(1, 2, 3)`).
+native class DebugSet is Object {
+  /// Appends one element formatted recursively via `Debug`.
+  native entry(_ value: any Debug) -> DebugSet
+
+  /// Closes the set group. Must be called exactly once.
+  native finish() -> Unit
+}
+
+/// Layout-aware, cycle-safe, color-aware structured debug formatter.
+///
+/// Drives single-line `Debug` (`\(x:?)`, `toDebug`), multi-line pretty `Debug` (`\(x:#?)`),
+/// `dbg(...)`, `pprint(...)`, `epprint(...)`, and `pformat(...)`.
+native class DebugFormatter is Object {
+  /// Writes a single semantic token directly (scalars, opaque markers, literals).
+  native writeToken(_ text: String, _ token: DebugToken) -> Unit
+
+  /// Begins formatting a nominal type with named fields: `Name(a: 1, b: "x")`.
+  native struct(_ name: String) -> DebugStruct
+
+  /// Begins formatting a nominal tuple-struct or positional enum variant: `Name(1, "x")`.
+  native tuple(_ name: String) -> DebugTuple
+
+  /// Begins formatting a bracketed sequence: `[a, b, c]`.
+  native list() -> DebugList
+
+  /// Begins formatting a braced key-value mapping: `{k: v, ...}`.
+  native map() -> DebugMap
+
+  /// Begins formatting a set collection: `Set(a, b, ...)`.
+  native set() -> DebugSet
+
+  /// Returns `true` when formatting in multi-line pretty mode (`pprint`, `epprint`, `#?`).
+  native isPretty -> Bool
+
+  /// Returns the current 0-based container nesting depth.
+  native currentDepth -> Int
+
+  /// Returns the configured maximum nesting depth, or `None` if unlimited.
+  native maxDepth -> Option<Int>
+}
+
+/// Developer-facing structural representation.
+///
+/// Automatically derived for `data` and `enum` declarations. Plain `class` declarations
+/// may implement `Debug` explicitly or rely on the VM structural debug fallback.
+trait Debug {
+  /// Emits this value's structured debug representation into `formatter`.
+  debugFormat(_ formatter: DebugFormatter) -> Unit
+}
+
+/// Lowercase hexadecimal integer formatting (`\(n:x)`, `\(n:#x)`).
+trait LowerHex {
+  formatLowerHex(_ writer: TextWriter, alternate: Bool) -> Unit
+}
+
+/// Uppercase hexadecimal integer formatting (`\(n:X)`, `\(n:#X)`).
+trait UpperHex {
+  formatUpperHex(_ writer: TextWriter, alternate: Bool) -> Unit
+}
+
+/// Binary integer formatting (`\(n:b)`, `\(n:#b)`).
+trait Binary {
+  formatBinary(_ writer: TextWriter, alternate: Bool) -> Unit
+}
+
+/// Octal integer formatting (`\(n:o)`, `\(n:#o)`).
+trait Octal {
+  formatOctal(_ writer: TextWriter, alternate: Bool) -> Unit
+}
+
+/// Lowercase scientific notation formatting (`\(x:e)`, `\(x:.2e)`).
+trait LowerExp {
+  formatLowerExp(_ writer: TextWriter, precision: Option<Int>) -> Unit
+}
+
+/// Uppercase scientific notation formatting (`\(x:E)`, `\(x:.2E)`).
+trait UpperExp {
+  formatUpperExp(_ writer: TextWriter, precision: Option<Int>) -> Unit
+}
+
+impl Display for Bool {
+  format(_ writer: TextWriter) -> Unit {
+    if self {
+      writer.write("true")
+    } else {
+      writer.write("false")
+    }
+  }
+}
+
+impl Debug for Bool {
+  debugFormat(_ formatter: DebugFormatter) -> Unit {
+    if self {
+      formatter.writeToken("true", DebugToken::Bool)
+    } else {
+      formatter.writeToken("false", DebugToken::Bool)
+    }
+  }
+}
+
+impl Display for Int {
+  format(_ writer: TextWriter) -> Unit {
+    writer.write(self.toString)
+  }
+}
+
+impl Debug for Int {
+  debugFormat(_ formatter: DebugFormatter) -> Unit {
+    formatter.writeToken(self.toString, DebugToken::Number)
+  }
+}
+
+impl Display for Float {
+  format(_ writer: TextWriter) -> Unit {
+    writer.write(self.toString)
+  }
+}
+
+impl Debug for Float {
+  debugFormat(_ formatter: DebugFormatter) -> Unit {
+    formatter.writeToken(self.toString, DebugToken::Number)
+  }
+}
+
+impl Display for Char {
+  format(_ writer: TextWriter) -> Unit {
+    writer.writeChar(self)
+  }
+}
+
+impl Debug for Char {
+  debugFormat(_ formatter: DebugFormatter) -> Unit {
+    formatter.writeToken(self.toRepr, DebugToken::String)
+  }
+}
+
+impl Display for String {
+  format(_ writer: TextWriter) -> Unit {
+    writer.write(self)
+  }
+}
+
+impl Debug for String {
+  debugFormat(_ formatter: DebugFormatter) -> Unit {
+    formatter.writeToken(self.toRepr, DebugToken::String)
+  }
+}
+
+impl Debug for Symbol {
+  debugFormat(_ formatter: DebugFormatter) -> Unit {
+    formatter.writeToken(self.toRepr, DebugToken::TypeName)
+  }
+}
+
+impl Display for Substring {
+  format(_ writer: TextWriter) -> Unit {
+    writer.write(self.toString)
+  }
+}
+
+impl Debug for Substring {
+  debugFormat(_ formatter: DebugFormatter) -> Unit {
+    formatter.writeToken(self.toString.toRepr, DebugToken::String)
+  }
+}
+
+impl Display for Range {
+  format(_ writer: TextWriter) -> Unit {
+    writer.write(self.toString)
+  }
+}
+
+impl Debug for Range {
+  debugFormat(_ formatter: DebugFormatter) -> Unit {
+    formatter.writeToken(self.toString, DebugToken::Number)
+  }
+}
+
+impl Debug for Bytes {
+  debugFormat(_ formatter: DebugFormatter) -> Unit {
+    formatter.writeToken(self.toString, DebugToken::TypeName)
+  }
+}
+
+impl<T> Debug for Option<T> where T |= Debug {
+  debugFormat(_ formatter: DebugFormatter) -> Unit {
+    match self {
+      Option::Some(value) => {
+        formatter.tuple("Some").field(value).finish()
+      }
+      Option::None => {
+        formatter.writeToken("None", DebugToken::None)
+      }
+    }
+  }
+}
+
+impl<T, E> Debug for Result<T, E> where T |= Debug, E |= Debug {
+  debugFormat(_ formatter: DebugFormatter) -> Unit {
+    match self {
+      Result::Ok(value) => {
+        formatter.tuple("Ok").field(value).finish()
+      }
+      Result::Error(err) => {
+        formatter.tuple("Error").field(err).finish()
+      }
+    }
+  }
+}
+
+impl<T> Debug for List<T> where T |= Debug {
+  debugFormat(_ formatter: DebugFormatter) -> Unit {
+    let builder = formatter.list()
+    self.each |item| {
+      builder.entry(item)
+    }
+    builder.finish()
+  }
+}
+
+impl<K |= Hash, V> Debug for Map<K, V> where K |= Debug, V |= Debug {
+  debugFormat(_ formatter: DebugFormatter) -> Unit {
+    let builder = formatter.map()
+    self.each |entry| {
+      builder.entry(entry.0, entry.1)
+    }
+    builder.finish()
+  }
+}
+
+impl<T |= Hash> Debug for Set<T> where T |= Debug {
+  debugFormat(_ formatter: DebugFormatter) -> Unit {
+    let builder = formatter.set()
+    self.each |item| {
+      builder.entry(item)
+    }
+    builder.finish()
+  }
+}
+
+export Display
+export Debug
+export DebugToken
+export DebugFormatter
+export DebugStruct
+export DebugTuple
+export DebugList
+export DebugMap
+export DebugSet
+export LowerHex
+export UpperHex
+export Binary
+export Octal
+export LowerExp
+export UpperExp

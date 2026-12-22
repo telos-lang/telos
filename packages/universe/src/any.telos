@@ -11,6 +11,10 @@ export primitive abstract base class Any {
   primitive class -> Behavior
 
   /// Returns a human-readable string representation of this object.
+  @deprecated(
+    message: "Any#toString is deprecated; conform to `Display` for user-facing formatting or `Debug` for inspection.",
+    replacement: "Display::toString"
+  )
   native toString -> String
 
   /// Tests equality between this object and `other`.

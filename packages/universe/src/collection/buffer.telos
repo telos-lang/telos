@@ -3,7 +3,7 @@
 //! [`Buffer<T>`] provides pre-allocated, bounded mutable storage optimized for
 //! incremental building of collection values.
 
-from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+from universe.iteration import Iter, Iterate
 
 /// Owned bounded mutable storage used to construct collection values.
 ///
@@ -111,11 +111,11 @@ class BufferIter<T> {
   }
 }
 
-impl<T> CanonicalIter for BufferIter<T> {
+impl<T> Iter for BufferIter<T> {
   type Item = T
 }
 
-impl<T> CanonicalIterate for Buffer<T> {
+impl<T> Iterate for Buffer<T> {
   type Item = T
   type Cursor = BufferIter<T>
   iter -> BufferIter<T> = BufferIter<T>(self)

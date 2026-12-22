@@ -3,7 +3,7 @@
 //! [`Bijection<K, V>`] maintains an immutable one-to-one mapping between keys and values,
 //! providing O(1) forward and inverse lookups.
 
-from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+from universe.iteration import Iter, Iterate
 
 /// Bidirectional one-to-one mapping with invertible key-value lookup.
 ///

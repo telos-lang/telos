@@ -3,7 +3,7 @@
 //! [`MutableBag<T>`] maintains a mutable in-place multiset tracking element
 //! occurrence counts and distinct element counts.
 
-from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+from universe.iteration import Iter, Iterate
 
 export MutableBag
 
@@ -39,7 +39,7 @@ native class MutableBag<T> is Object {
 
 
   Self.from<I>(_ source: I) -> MutableBag<T>
-  where I |= CanonicalIterate, <I as CanonicalIterate>::Item == T
+  where I |= Iterate, <I as Iterate>::Item == T
   {
     let mut result = MutableBag<T>()
     let mut it = source.iter
@@ -133,11 +133,11 @@ class MutableBagIter<T> {
   }
 }
 
-impl<T> CanonicalIter for MutableBagIter<T> {
+impl<T> Iter for MutableBagIter<T> {
   type Item = T
 }
 
-impl<T> CanonicalIterate for MutableBag<T> {
+impl<T> Iterate for MutableBag<T> {
   type Item = T
   type Cursor = MutableBagIter<T>
   iter -> MutableBagIter<T> = MutableBagIter<T>(self)
@@ -180,11 +180,11 @@ class MutableBagEntriesIter<T> {
   }
 }
 
-impl<T> CanonicalIter for MutableBagEntriesIter<T> {
+impl<T> Iter for MutableBagEntriesIter<T> {
   type Item = (value: T, count: Int)
 }
 
-impl<T> CanonicalIterate for MutableBagEntriesView<T> {
+impl<T> Iterate for MutableBagEntriesView<T> {
   type Item = (value: T, count: Int)
   type Cursor = MutableBagEntriesIter<T>
   iter -> MutableBagEntriesIter<T> = MutableBagEntriesIter<T>(self)

@@ -4,7 +4,7 @@
 //! to values `V` with O(log n) point lookup and structural sharing.
 
 from universe.collection.interval import Bound, Interval
-from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+from universe.iteration import Iter, Iterate
 
 /// Internal persistent AVL tree node.
 export class RangeMapNode<K, V> {
@@ -601,11 +601,11 @@ export class RangeMapIter<K, V> {
   }
 }
 
-impl<K, V> CanonicalIter for RangeMapIter<K, V> {
+impl<K, V> Iter for RangeMapIter<K, V> {
   type Item = (interval: Interval<K>, value: V)
 }
 
-impl<K, V> CanonicalIterate for RangeMap<K, V> {
+impl<K, V> Iterate for RangeMap<K, V> {
   type Item = (interval: Interval<K>, value: V)
   type Cursor = RangeMapIter<K, V>
 }

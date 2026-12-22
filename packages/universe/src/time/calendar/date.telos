@@ -46,9 +46,9 @@ impl Date {
   /// @raises ArgumentError — When `text` is malformed or represents an invalid date.
 
   Self.parse(_ text: String) -> Date {
-    let parts = text.split("-")
+    let parts = text.split("-").toList
     if parts.size != 3 { ArgumentError("Date.parse: expected YYYY-MM-DD").raise() }
-    Date(Date.parseInteger(parts.at(0)), Month.fromNumber(Date.parseInteger(parts.at(1))), Date.parseInteger(parts.at(2)))
+    Date(Date.parseInteger(parts.at(0).toString), Month.fromNumber(Date.parseInteger(parts.at(1).toString)), Date.parseInteger(parts.at(2).toString))
   }
 
 

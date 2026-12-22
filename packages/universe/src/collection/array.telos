@@ -3,7 +3,7 @@
 //! [`Array<T>`] provides a fixed-size contiguous sequence of elements with
 //! indexed lookup, slice projections, and iteration.
 
-from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+from universe.iteration import Iter, Iterate
 from universe.diagnostic.argument import IndexError
 
 export Array
@@ -147,11 +147,11 @@ class ArrayIter<T> {
   }
 }
 
-impl<T> CanonicalIter for ArrayIter<T> {
+impl<T> Iter for ArrayIter<T> {
   type Item = T
 }
 
-impl<T> CanonicalIterate for Array<T> {
+impl<T> Iterate for Array<T> {
   type Item = T
   type Cursor = ArrayIter<T>
   iter -> ArrayIter<T> = ArrayIter(self)

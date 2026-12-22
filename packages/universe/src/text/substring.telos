@@ -3,7 +3,7 @@
 //! Defines [`Substring`] for slicing and inspecting UTF-8 strings without copying,
 //! as well as char and byte iterators over substring slices.
 
-from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+from universe.iteration import Iter, Iterate
 from universe.diagnostic.argument import ArgumentError, IndexError, SliceError
 from universe.string_index import StringIndex
 
@@ -677,11 +677,11 @@ class SubstringCharIter {
   }
 }
 
-impl CanonicalIter for SubstringCharIter {
+impl Iter for SubstringCharIter {
   type Item = Char
 }
 
-impl CanonicalIterate for SubstringChars {
+impl Iterate for SubstringChars {
   type Item = Char
   type Cursor = SubstringCharIter
 
@@ -740,11 +740,11 @@ class SubstringByteIter {
   }
 }
 
-impl CanonicalIter for SubstringByteIter {
+impl Iter for SubstringByteIter {
   type Item = Int
 }
 
-impl CanonicalIterate for SubstringBytes {
+impl Iterate for SubstringBytes {
   type Item = Int
   type Cursor = SubstringByteIter
 
@@ -863,11 +863,11 @@ class SplitIter {
   iter -> SplitIter = self
 }
 
-impl CanonicalIter for SplitIter {
+impl Iter for SplitIter {
   type Item = Substring
 }
 
-impl CanonicalIterate for Split {
+impl Iterate for Split {
   type Item = Substring
   type Cursor = SplitIter
 
@@ -976,11 +976,11 @@ class SplitWhitespaceIter {
   iter -> SplitWhitespaceIter = self
 }
 
-impl CanonicalIter for SplitWhitespaceIter {
+impl Iter for SplitWhitespaceIter {
   type Item = Substring
 }
 
-impl CanonicalIterate for SplitWhitespace {
+impl Iterate for SplitWhitespace {
   type Item = Substring
   type Cursor = SplitWhitespaceIter
 
@@ -1121,11 +1121,11 @@ class LinesIter {
   iter -> LinesIter = self
 }
 
-impl CanonicalIter for LinesIter {
+impl Iter for LinesIter {
   type Item = Substring
 }
 
-impl CanonicalIterate for Lines {
+impl Iterate for Lines {
   type Item = Substring
   type Cursor = LinesIter
 

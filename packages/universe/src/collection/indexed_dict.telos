@@ -3,7 +3,7 @@
 //! [`IndexedDict<K, V>`] provides map functionality combined with deterministic
 //! integer position-based indexing, insertion, and reordering.
 
-from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+from universe.iteration import Iter, Iterate
 from universe.diagnostic.argument import IndexError, KeyError
 
 export IndexedDict
@@ -120,7 +120,7 @@ native class IndexedDict<K, V> is Object {
 
 
   Self.from<I>(_ source: I) -> IndexedDict<K, V>
-  where I |= CanonicalIterate, <I as CanonicalIterate>::Item == (key: K, value: V)
+  where I |= Iterate, <I as Iterate>::Item == (key: K, value: V)
   {
     let mut result = IndexedDict<K, V>()
     let mut it = source.iter
@@ -192,11 +192,11 @@ class IndexedDictIter<K, V> {
   }
 }
 
-impl<K, V> CanonicalIter for IndexedDictIter<K, V> {
+impl<K, V> Iter for IndexedDictIter<K, V> {
   type Item = (key: K, value: V)
 }
 
-impl<K, V> CanonicalIterate for IndexedDict<K, V> {
+impl<K, V> Iterate for IndexedDict<K, V> {
   type Item = (key: K, value: V)
   type Cursor = IndexedDictIter<K, V>
   iter -> IndexedDictIter<K, V> = IndexedDictIter<K, V>(self)

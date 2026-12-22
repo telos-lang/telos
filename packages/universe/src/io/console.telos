@@ -1,0 +1,158 @@
+//! Console printing, pretty-printing, debugging tap, and auxiliary formatting intrinsics.
+//!
+//! Prelude families: `print`, `eprint`, `dbg`, `pprint`, `epprint`.
+//! Auxiliary exports (non-prelude): `format`, `pformat`, `PrettyOptions`, `ColorMode`.
+
+from universe.text.writer import TextWriter
+from universe.text.format import (
+  Display,
+  Debug
+)
+
+/// Controls ANSI SGR color emission for pretty-printing and `dbg`.
+export data ColorMode {
+  /// Colorize only when writing to a TTY, `NO_COLOR` is unset/empty, and `TERM != "dumb"`.
+  Auto
+  /// Always emit ANSI SGR color sequences (overrides `NO_COLOR` and non-TTY detection).
+  Always
+  /// Never emit ANSI SGR color sequences (overrides `CLICOLOR_FORCE` and TTY detection).
+  Never
+}
+
+/// Reusable configuration for `pprint`, `epprint`, and `pformat`.
+///
+/// Serves as the single schema source of truth for both `options: PrettyOptions` and
+/// compile-time-checked flat `**options` labels on `pprint`, `epprint`, and `pformat`.
+export data PrettyOptions(
+  /// Number of spaces per indentation level (must be >= 0). Default: `2`.
+  indent: Int,
+  /// Maximum line width before breaking containers (must be >= 1 when `Some`).
+  /// `Option::None` auto-detects terminal width, falling back to `80` when non-TTY.
+  width: Option<Int>,
+  /// Maximum container nesting depth (must be >= 0 when `Some`).
+  /// Deeper containers collapse to `[...]`, `{...}`, `Set(...)`, or `Type(...)`.
+  depth: Option<Int>,
+  /// Pack multiple elements per wrapped line up to `width`. Default: `false`.
+  compact: Bool,
+  /// Force multi-line layout with trailing commas even when fitting on one line.
+  /// Takes precedence over `compact` when both are `true`. Default: `false`.
+  expand: Bool,
+  /// Sort `Map` and `Record` keys lexicographically by rendered key. Default: `false`.
+  sortKeys: Bool,
+  /// Truncate sequences/maps/sets after `n` items with `... (+K more)` (must be >= 0).
+  maxItems: Option<Int>,
+  /// Truncate strings after `n` Unicode scalars with `... (+K chars)` (must be >= 0).
+  maxStringLength: Option<Int>,
+  /// ANSI syntax-highlighting policy. Default: `ColorMode::Auto`.
+  color: ColorMode,
+)
+
+impl PrettyOptions {
+  Self.default -> PrettyOptions = PrettyOptions(
+    indent: 2,
+    width: Option::None,
+    depth: Option::None,
+    compact: false,
+    expand: false,
+    sortKeys: false,
+    maxItems: Option::None,
+    maxStringLength: Option::None,
+    color: ColorMode::Auto,
+  )
+
+  Self.compact -> PrettyOptions = PrettyOptions.default.with(compact: true)
+  Self.expanded -> PrettyOptions = PrettyOptions.default.with(expand: true)
+  Self.plain -> PrettyOptions = PrettyOptions.default.with(color: ColorMode::Never)
+
+  /// Returns a copy with `indent` updated. Chainable per-field builder family
+  /// (`opts.with(indent: 4).with(color: ColorMode::Never)`), forward-compatible
+  /// with a future multi-field `with(**options: **PrettyOptions)`.
+  with(indent: Int) -> PrettyOptions =
+    PrettyOptions(indent: indent, width: self.width, depth: self.depth, compact: self.compact, expand: self.expand, sortKeys: self.sortKeys, maxItems: self.maxItems, maxStringLength: self.maxStringLength, color: self.color)
+
+  with(width: Option<Int>) -> PrettyOptions =
+    PrettyOptions(indent: self.indent, width: width, depth: self.depth, compact: self.compact, expand: self.expand, sortKeys: self.sortKeys, maxItems: self.maxItems, maxStringLength: self.maxStringLength, color: self.color)
+
+  with(depth: Option<Int>) -> PrettyOptions =
+    PrettyOptions(indent: self.indent, width: self.width, depth: depth, compact: self.compact, expand: self.expand, sortKeys: self.sortKeys, maxItems: self.maxItems, maxStringLength: self.maxStringLength, color: self.color)
+
+  with(compact: Bool) -> PrettyOptions =
+    PrettyOptions(indent: self.indent, width: self.width, depth: self.depth, compact: compact, expand: self.expand, sortKeys: self.sortKeys, maxItems: self.maxItems, maxStringLength: self.maxStringLength, color: self.color)
+
+  with(expand: Bool) -> PrettyOptions =
+    PrettyOptions(indent: self.indent, width: self.width, depth: self.depth, compact: self.compact, expand: expand, sortKeys: self.sortKeys, maxItems: self.maxItems, maxStringLength: self.maxStringLength, color: self.color)
+
+  with(sortKeys: Bool) -> PrettyOptions =
+    PrettyOptions(indent: self.indent, width: self.width, depth: self.depth, compact: self.compact, expand: self.expand, sortKeys: sortKeys, maxItems: self.maxItems, maxStringLength: self.maxStringLength, color: self.color)
+
+  with(maxItems: Option<Int>) -> PrettyOptions =
+    PrettyOptions(indent: self.indent, width: self.width, depth: self.depth, compact: self.compact, expand: self.expand, sortKeys: self.sortKeys, maxItems: maxItems, maxStringLength: self.maxStringLength, color: self.color)
+
+  with(maxStringLength: Option<Int>) -> PrettyOptions =
+    PrettyOptions(indent: self.indent, width: self.width, depth: self.depth, compact: self.compact, expand: self.expand, sortKeys: self.sortKeys, maxItems: self.maxItems, maxStringLength: maxStringLength, color: self.color)
+
+  with(color: ColorMode) -> PrettyOptions =
+    PrettyOptions(indent: self.indent, width: self.width, depth: self.depth, compact: self.compact, expand: self.expand, sortKeys: self.sortKeys, maxItems: self.maxItems, maxStringLength: self.maxStringLength, color: color)
+}
+
+// --- Prelude: `print` (stdout) ---
+
+/// Writes the `Display` representation of `value` followed by `"\n"` to standard output.
+export intrinsic fn print(_ value: Any) -> Unit
+
+/// Writes zero or more `Display` values separated by `" "` and terminated by `"\n"`,
+/// with optional validated labels: `separator: String = " "`, `terminator: String = "\n"`,
+/// `flush: Bool = false`, `to: TextWriter`.
+export intrinsic fn print(*items: Any, **options: Dynamic) -> Unit
+
+// --- Prelude: `eprint` (stderr) ---
+
+/// Writes the `Display` representation of `value` followed by `"\n"` to standard error.
+export intrinsic fn eprint(_ value: Any) -> Unit
+
+/// Writes zero or more `Display` values to standard error (auto-flushed), separated by `" "`
+/// and terminated by `"\n"`, with optional validated labels: `separator: String = " "`,
+/// `terminator: String = "\n"`, `to: TextWriter`.
+export intrinsic fn eprint(*items: Any, **options: Dynamic) -> Unit
+
+// --- Prelude: `dbg` (stderr expression tap) ---
+
+/// Evaluates `value` once, writes `[file:line:col] <expr> = <debug>` to stderr, and returns `value`.
+export intrinsic fn dbg<T>(_ value: T) -> T
+
+/// Evaluates `value` and `label` once, writes `[file:line:col] <label>: <debug>` to stderr, and returns `value`.
+export intrinsic fn dbg<T>(_ value: T, label: String) -> T
+
+/// Multi-expression tap: writes one debug line per expression to stderr and returns them as a Tuple.
+export intrinsic fn dbg<*Ts>(_ first: Any, _ second: Any, *rest: Any) -> Tuple<*Ts>
+
+// --- Prelude: `pprint` (stdout pretty-printer) ---
+
+/// Pretty-prints `value` to stdout using default or flat-labeled `PrettyOptions` keys (plus optional `to: TextWriter`).
+export intrinsic fn pprint(_ value: Any, **options: Dynamic) -> Unit
+
+/// Pretty-prints `value` to stdout using an explicit `PrettyOptions` configuration.
+export intrinsic fn pprint(_ value: Any, options: PrettyOptions) -> Unit
+
+/// Pretty-prints `value` into `to` using an explicit `PrettyOptions` configuration.
+export intrinsic fn pprint(_ value: Any, options: PrettyOptions, to: TextWriter) -> Unit
+
+// --- Prelude: `epprint` (stderr pretty-printer) ---
+
+/// Pretty-prints `value` to stderr (auto-flushed) using default or flat-labeled `PrettyOptions` keys.
+export intrinsic fn epprint(_ value: Any, **options: Dynamic) -> Unit
+
+/// Pretty-prints `value` to stderr using an explicit `PrettyOptions` configuration.
+export intrinsic fn epprint(_ value: Any, options: PrettyOptions) -> Unit
+
+// --- Auxiliary (Non-Prelude): `format` and `pformat` ---
+
+/// Formats zero or more `Display` values into a `String` (default `separator: " "`, `terminator: ""`).
+/// Optional labels: `separator: String`, `terminator: String`, `to: TextWriter`.
+export intrinsic fn format(*items: Any, **options: Dynamic) -> String
+
+/// Pretty-formats `value` into a `String` (default `color: ColorMode::Never`).
+export intrinsic fn pformat(_ value: Any, **options: Dynamic) -> String
+
+/// Pretty-formats `value` into a `String` using an explicit `PrettyOptions` configuration.
+export intrinsic fn pformat(_ value: Any, options: PrettyOptions) -> String

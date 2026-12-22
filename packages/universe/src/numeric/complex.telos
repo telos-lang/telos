@@ -4,6 +4,7 @@
 //! a scalar component type `T`.
 
 from universe.operators import Add, RAdd, Sub, RSub, Mul, RMul, Div, RDiv, Pow, Neg, Zero, One
+from universe.traits import Hash
 from .algebra import Basis, I, RealizeBasis, EmbedReal
 from .rational import Rational
 import .float_complex as fcomplex
@@ -67,15 +68,6 @@ impl ComplexDivision for Rational {
 }
 
 impl<T> Complex<T> {
-
-  /// Constructs a complex value from its real and imaginary components.
-  ///
-  /// @param real — Real component.
-  /// @param imag — Imaginary component.
-  /// @returns The complex value with those components.
-  Self.call<C>(_ real: C, _ imag: C) -> Complex<C> = Complex<C>(real, imag)
-
-
   /// Constructs a binary64 complex value from polar coordinates.
   ///
   /// @param radius — Signed distance from the origin.
@@ -379,5 +371,17 @@ impl Pow<Int> for Complex<Float> {
     return result
   }
 }
+
+impl<T> Complex<T> where T <: Number {
+  hash -> Int {
+    let r = self.real
+    let i = self.imag
+    let rh = if r is Int { r.hash } else if r is Float { r.hash } else { 0 }
+    let ih = if i is Int { i.hash } else if i is Float { i.hash } else { 0 }
+    return ((17 % 2147483647) * 31 + (rh % 2147483647)) % 2147483647 * 31 + (ih % 2147483647)
+  }
+}
+
+impl<T> Hash for Complex<T> where T |= Hash {}
 
 export Complex, ComplexDivision

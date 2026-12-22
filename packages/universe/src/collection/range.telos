@@ -3,7 +3,7 @@
 //! [`Range`] represents half-open or closed numeric sequences (`start..end`,
 //! `start..=end`, `..end`, `start..`, etc.) used in iteration and collection slicing.
 
-from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate, TakeIter
+from universe.iteration import Iter, Iterate, TakeIter
 from universe.diagnostic.argument import ArgumentError, SliceError
 
 export Range
@@ -294,11 +294,11 @@ class RangeIter {
   take(_ n: Int) -> TakeIter<Self> = TakeIter(self, n)
 }
 
-impl CanonicalIter for RangeIter {
+impl Iter for RangeIter {
   type Item = Number
 }
 
-impl CanonicalIterate for Range {
+impl Iterate for Range {
   type Item = Number
   type Cursor = RangeIter
   iter -> RangeIter = RangeIter(self)

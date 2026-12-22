@@ -3,7 +3,7 @@
 //! [`OrderedSet<T>`] maintains a set of unique elements with fast lookup
 //! and index-based positioning, moves, and replacements.
 
-from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+from universe.iteration import Iter, Iterate
 from universe.diagnostic.argument import ArgumentError, IndexError
 
 export OrderedSet
@@ -96,7 +96,7 @@ native class OrderedSet<T> is Object {
 
 
   Self.from<I>(_ source: I) -> OrderedSet<T>
-  where I |= CanonicalIterate, <I as CanonicalIterate>::Item == T
+  where I |= Iterate, <I as Iterate>::Item == T
   {
     let mut result = OrderedSet<T>()
     let mut it = source.iter
@@ -168,11 +168,11 @@ class OrderedSetIter<T> {
   }
 }
 
-impl<T> CanonicalIter for OrderedSetIter<T> {
+impl<T> Iter for OrderedSetIter<T> {
   type Item = T
 }
 
-impl<T> CanonicalIterate for OrderedSet<T> {
+impl<T> Iterate for OrderedSet<T> {
   type Item = T
   type Cursor = OrderedSetIter<T>
   iter -> OrderedSetIter<T> = OrderedSetIter<T>(self)

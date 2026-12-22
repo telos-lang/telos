@@ -20,7 +20,7 @@ class FlatMapIter<I, S> {
   next -> Option<<S as Iterate>::Item> {
     if _done { return None }
     while true {
-      if not (_currentInner === Option<Dynamic>::None) {
+      if not (_currentInner == Option<Dynamic>::None) {
         let mut innerStep = _currentInner.next
         if innerStep.isSome {
           return innerStep

@@ -12,6 +12,7 @@ expose .split
 expose .lines
 expose .writer
 expose .builder
+expose .format
 expose .cursor
 expose .line_map
 expose .errors
@@ -48,6 +49,23 @@ from .errors import (
   FloatParseError,
   BoolParseError
 )
+from .format import (
+  Display,
+  Debug,
+  DebugToken,
+  DebugFormatter,
+  DebugStruct,
+  DebugTuple,
+  DebugList,
+  DebugMap,
+  DebugSet,
+  LowerHex,
+  UpperHex,
+  Binary,
+  Octal,
+  LowerExp,
+  UpperExp
+)
 
 export (
   Substring,
@@ -71,5 +89,20 @@ export (
   Utf8Error,
   IntParseError,
   FloatParseError,
-  BoolParseError
+  BoolParseError,
+  Display,
+  Debug,
+  DebugToken,
+  DebugFormatter,
+  DebugStruct,
+  DebugTuple,
+  DebugList,
+  DebugMap,
+  DebugSet,
+  LowerHex,
+  UpperHex,
+  Binary,
+  Octal,
+  LowerExp,
+  UpperExp
 )

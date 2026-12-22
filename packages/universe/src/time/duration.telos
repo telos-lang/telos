@@ -74,20 +74,20 @@ impl Duration {
   /// @raises ArgumentError — When `text` is malformed or missing nanosecond digits.
 
   Self.parse(_ text: String) -> Duration {
-    if text.size < 5 or text.slice(0, 2) != "PT" or text.slice(text.size - 2, text.size) != "NS" {
+    if text.size < 5 or text.slice(0, 2).toString != "PT" or text.slice(text.size - 2, text.size).toString != "NS" {
       ArgumentError("Duration.parse: expected PT<nanoseconds>NS").raise()
     }
-    let body = text.slice(2, text.size - 2)
+    let body = text.slice(2, text.size - 2).toString
     let mut sign = 1
     let mut index = 0
-    if body.size > 0 and body.codePointAt(0) == 45 {
+    if body.size > 0 and body.codePointAt(0).unwrapOr(-1) == 45 {
       sign = -1
       index = 1
     }
     if index >= body.size { ArgumentError("Duration.parse: missing nanoseconds").raise() }
     let mut value = 0
     while index < body.size {
-      let cp = body.codePointAt(index)
+      let cp = body.codePointAt(index).unwrapOr(-1)
       if cp < 48 or cp > 57 { ArgumentError("Duration.parse: invalid digit").raise() }
       value = value * 10 + cp - 48
       index = index + 1

@@ -3,7 +3,7 @@
 //! [`Bag<T>`] maintains an immutable collection of elements where each element
 //! can occur multiple times, tracking positive multiplicity per distinct element.
 
-from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+from universe.iteration import Iter, Iterate
 
 /// Immutable multiset collection tracking occurrence counts.
 ///
@@ -106,7 +106,7 @@ native class Bag<T> is Value {
 
 
   Self.from<I>(_ source: I) -> Bag<T>
-  where I |= CanonicalIterate, <I as CanonicalIterate>::Item == T
+  where I |= Iterate, <I as Iterate>::Item == T
   {
     let mut result = Bag<T>()
     let mut it = source.iter

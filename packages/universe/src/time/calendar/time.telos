@@ -35,18 +35,18 @@ impl Time {
   /// @raises ArgumentError — When `text` is malformed or components are out of range.
 
   Self.parse(_ text: String) -> Time {
-    let parts = text.split(":")
+    let parts = text.split(":").toList
     if parts.size != 3 { ArgumentError("Time.parse: expected HH:MM:SS[.fraction]").raise() }
-    let secondParts = parts.at(2).split(".")
+    let secondParts = parts.at(2).toString.split(".").toList
     if secondParts.size > 2 { ArgumentError("Time.parse: invalid fraction").raise() }
     let mut nanos = 0
     if secondParts.size == 2 {
-      let fraction = secondParts.at(1)
+      let fraction = secondParts.at(1).toString
       if fraction.size == 0 or fraction.size > 9 { ArgumentError("Time.parse: fraction must contain 1-9 digits").raise() }
       let mut digits = 0
       let mut index = 0
       while index < fraction.size {
-        let cp = fraction.codePointAt(index)
+        let cp = fraction.codePointAt(index).unwrapOr(-1)
         if cp < 48 or cp > 57 { ArgumentError("Time.parse: invalid fraction").raise() }
         digits = digits * 10 + cp - 48
         index = index + 1
@@ -55,7 +55,7 @@ impl Time {
       while scale < 9 { digits = digits * 10; scale = scale + 1 }
       nanos = digits
     }
-    Time(Time.parseField(parts.at(0)), Time.parseField(parts.at(1)), Time.parseField(secondParts.at(0)), nanos)
+    Time(Time.parseField(parts.at(0).toString), Time.parseField(parts.at(1).toString), Time.parseField(secondParts.at(0).toString), nanos)
   }
 
 

@@ -3,7 +3,8 @@
 //! [`Bytes`] provides efficient manipulation, slicing, mutation, and encoding
 //! operations on contiguous byte buffers.
 
-from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+from universe.iteration import Iter, Iterate
+from universe.traits import Eq, Hash
 from universe.concurrency import Future
 from universe.diagnostic.argument import ArgumentError, IndexError
 from universe.diagnostic.error import UseAfterCloseError
@@ -256,11 +257,11 @@ class BytesIter {
   }
 }
 
-impl CanonicalIter for BytesIter {
+impl Iter for BytesIter {
   type Item = Int
 }
 
-impl CanonicalIterate for Bytes {
+impl Iterate for Bytes {
   type Item = Int
   type Cursor = BytesIter
   iter -> BytesIter = BytesIter(self)
@@ -409,11 +410,10 @@ class Path {
   }
 
   extension -> Option<String> {
-    let namePath = self.fileName
-    if namePath == Option<Dynamic>::None {
-      return Option<String>::None
+    let nb = match self.fileName {
+      Option::Some(namePath) => namePath.bytes
+      Option::None => return Option<String>::None
     }
-    let nb = namePath.bytes
     let mut idx = nb.size - 1
     while idx >= 0 and nb.at(idx) != 46 {
       idx = idx - 1
@@ -425,8 +425,8 @@ class Path {
     return extBytes.utf8
   }
 
-  components -> List<Dynamic> {
-    let mut res = List<Dynamic>()
+  components -> List<Path> {
+    let mut res = List<Path>()
     let mut i = 0
     let mut len = _bytes.size
     while i < len {
@@ -447,6 +447,8 @@ class Path {
   toString -> String = _bytes.utf8Lossy
 }
 
+impl Eq for Path {}
+impl Hash for Path {}
 
 /// Resource and in-memory byte-stream types.
 

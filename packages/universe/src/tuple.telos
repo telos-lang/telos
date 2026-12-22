@@ -3,7 +3,8 @@
 //! [`Tuple`] provides ordered heterogeneous product types carrying positional
 //! and labeled components with compile-time index and label access.
 
-from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+from universe.iteration import Iter, Iterate
+from universe.traits import Hash
 from universe.collection.range import Range
 from universe.diagnostic.argument import IndexError, KeyError
 from universe.diagnostic.iteration import ZipLengthMismatchError
@@ -167,6 +168,21 @@ impl<***Es> Tuple<***Es> {
     return not (self == other)
   }
 
+  /// Returns `true` if any element in this tuple equals `target`.
+  contains(_ target: Dynamic) -> Bool {
+    let mut i = 0
+    while i < self.size {
+      if self[i] == target {
+        return true
+      }
+      i = i + 1
+    }
+    return false
+  }
+
+  /// Alias for `contains(_)` for `Iterate` compatibility.
+  includes(_ target: Dynamic) -> Bool = self.contains(target)
+
   /// Computes an order-sensitive hash from labels and element hashes.
   hash -> Int {
     let mut acc = 17 + self.positionalSize
@@ -221,11 +237,13 @@ export class TupleIter<Source, ItemType> {
   }
 }
 
-impl<Source, ItemType> CanonicalIter for TupleIter<Source, ItemType> {
+impl<Source, ItemType> Iter for TupleIter<Source, ItemType> {
   type Item = ItemType
 }
 
-impl<***Es> CanonicalIterate for Tuple<***Es> {
+impl<***Es> Hash for Tuple<***Es> {}
+
+impl<***Es> Iterate for Tuple<***Es> {
   type Item = Tuple<***Es>::Element
   type Cursor = TupleIter<Tuple<***Es>, Tuple<***Es>::Element>
   /// Creates an iterator over this tuple's elements.
@@ -304,7 +322,7 @@ export class TupleZipView is Object {
   /// Creates a view that strictly zips the iterable lanes in `tuple`.
   ///
   /// @param tuple Tuple of iterable values to zip.
-  init Self(_ tuple: Dynamic) { super(); _tuple = tuple }
+  init Self(_ tuple: Dynamic) { _tuple = tuple }
 
   /// Creates a strict zip cursor over the stored iterable lanes.
   ///
@@ -312,11 +330,11 @@ export class TupleZipView is Object {
   iter -> TupleZipIter = TupleZipIter(_tuple)
 }
 
-impl CanonicalIter for TupleZipIter {
+impl Iter for TupleZipIter {
   type Item = Dynamic
 }
 
-impl CanonicalIterate for TupleZipView {
+impl Iterate for TupleZipView {
   type Item = Dynamic
   type Cursor = TupleZipIter
 }

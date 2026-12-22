@@ -2,7 +2,7 @@ from .iter import Iter
 from .indexed import IndexedIter
 from universe.traits import Hash
 from universe.text.builder import StringBuilder
-from universe.diagnostic.argument import ArgumentError
+from universe.diagnostic.argument import ArgumentError, DuplicateKeyError
 
 trait Iterate
   where

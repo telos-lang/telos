@@ -3,12 +3,6 @@ from universe.time.duration import Duration
 
 export native class System is Object {
 
-  /// Prints the string representation of an object to the standard output.
-  ///
-  /// @param value Value to print.
-  /// @returns `Unit` after writing the value.
-  native Self.print(_ value: Any) -> Unit
-
   /// Prevents direct instantiation of `System`.
   ///
   /// @returns No instance; the call raises an argument error.
@@ -85,12 +79,6 @@ export native class System is Object {
   /// @returns `Unit` after collection completes.
   primitive Self.gc -> Unit
 
-  /// Writes a string directly to standard output without adding a newline.
-  ///
-  /// @param value Text to write.
-  /// @returns `Unit` after writing the text.
-  internal primitive Self.rawWrite(_ value: String) -> Unit
-
   /// Returns a snapshot of retained-resource descriptions.
   ///
   /// @returns A list of resource descriptions.
@@ -101,30 +89,6 @@ export native class System is Object {
   /// @param enabled Whether strict tracking should be enabled.
   /// @returns `Unit` after updating the setting.
   internal native Self.strictResources(_ enabled: Bool) -> Unit
-
-  /// Writes the string representation of an object to the standard output without a newline.
-  ///
-  /// @param obj Object to write.
-  /// @returns The input object.
-  Self.write(_ obj: Any) -> Any {
-    writeObject(obj)
-    obj
-  }
-
-
-  /// Writes an object's string form when it is a `String`.
-  ///
-  /// @param obj Object whose string representation is written.
-  /// @returns The object passed in.
-  private Self.writeObject(_ obj: Any) -> Any {
-    let s = obj.toString
-    if String.hasInstance(s) {
-      rawWrite(s)
-    } else {
-      rawWrite("invalid toString")
-    }
-    obj
-  }
 
   /// Pumps all currently scheduled fibers to completion in the current thread.
   ///

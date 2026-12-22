@@ -12,17 +12,6 @@ export data Quaternion<T>(_ real: T, _ i: T, _ j: T, _ k: T)
 
 impl<T> Quaternion<T> {
 
-  /// Constructs a quaternion from its four components.
-  ///
-  /// @param real — Real component.
-  /// @param i — Coefficient of the `i` basis.
-  /// @param j — Coefficient of the `j` basis.
-  /// @param k — Coefficient of the `k` basis.
-  /// @returns The quaternion with those components.
-  Self.call<C>(_ real: C, _ i: C, _ j: C, _ k: C) -> Quaternion<C> {
-    Quaternion<C>(real, i, j, k)
-  }
-
   /// Returns the complex value formed by the real and `i` components.
   ///
   /// @returns The complex part in the `1`/`i` plane.

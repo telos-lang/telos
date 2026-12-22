@@ -126,7 +126,7 @@ export class Future<T> {
   }
 
   /// Internal subscription seam for callbacks.
-  internal subscribeReady(_ callback: () -> Unit) -> FutureSubscription {
+  subscribeReady(_ callback: () -> Unit) -> FutureSubscription {
     let regId = _nextRegId
     _nextRegId = _nextRegId + 1
 
@@ -162,6 +162,9 @@ export class Future<T> {
       let current = Fiber.current
       if current.isRoot {
         System.runScheduled()
+        if not isReady {
+          Error("await: the future is still pending and the scheduler is empty; nothing can settle it").raise()
+        }
       } else {
         let generation = current.preparePark()
         if isReady {

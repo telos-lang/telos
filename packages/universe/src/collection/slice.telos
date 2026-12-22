@@ -3,7 +3,7 @@
 //! [`Slice<T>`] provides a non-allocating, read-only view over a contiguous
 //! section of an underlying sequence collection.
 
-from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+from universe.iteration import Iter, Iterate
 
 /// A read-only view over a fixed range of an owning collection.
 ///
@@ -95,11 +95,11 @@ class SliceIter<T> {
   }
 }
 
-impl<T> CanonicalIter for SliceIter<T> {
+impl<T> Iter for SliceIter<T> {
   type Item = T
 }
 
-impl<T> CanonicalIterate for Slice<T> {
+impl<T> Iterate for Slice<T> {
   type Item = T
   type Cursor = SliceIter<T>
   iter -> SliceIter<T> = SliceIter<T>(self)

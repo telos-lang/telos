@@ -3,7 +3,7 @@
 //! [`Vector<T, N>`] represents an immutable sequence of elements of type `T`
 //! with a statically verified element count `N`.
 
-from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+from universe.iteration import Iter, Iterate
 from universe.diagnostic.argument import IndexError
 
 /// An immutable homogeneous sequence with an exact static dimension.
@@ -125,11 +125,11 @@ class VectorIter<T, N: Int> {
   }
 }
 
-impl<T, N: Int> CanonicalIter for VectorIter<T, N> {
+impl<T, N: Int> Iter for VectorIter<T, N> {
   type Item = T
 }
 
-impl<T, N: Int> CanonicalIterate for Vector<T, N> {
+impl<T, N: Int> Iterate for Vector<T, N> {
   type Item = T
   type Cursor = VectorIter<T, N>
   iter -> VectorIter<T, N> = VectorIter<T, N>(self)
