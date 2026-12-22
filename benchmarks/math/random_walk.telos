@@ -105,16 +105,16 @@ class Walk {
 
 // --- fair coin: P[heads] -> 1/2 -------------------------------------------
 const g0 = Rng.seed(42)
-System.print(Check.within(Walk.headRate(g0, 200000), 0.5, 0.01))              // true
+print(Check.within(Walk.headRate(g0, 200000), 0.5, 0.01))              // true
 
 // --- 1D walk is unbiased: E[S_n] -> 0 -------------------------------------
 const g1 = Rng.seed(2024)
-System.print(Check.within(Walk.meanEndpoint(g1, 40000, 100), 0, 0.5))         // true
+print(Check.within(Walk.meanEndpoint(g1, 40000, 100), 0, 0.5))         // true
 
 // --- 1D diffusion: E[S_n^2] -> n (variance grows linearly with step count) -
 const g2 = Rng.seed(99)
-System.print(Check.withinRel(Walk.meanSquare1D(g2, 40000, 100), 100, 0.05))   // true
+print(Check.withinRel(Walk.meanSquare1D(g2, 40000, 100), 100, 0.05))   // true
 
 // --- 2D diffusion: E[|R_n|^2] -> 2n ---------------------------------------
 const g3 = Rng.seed(555)
-System.print(Check.withinRel(Walk.meanSquare2D(g3, 40000, 100), 200, 0.05))   // true
+print(Check.withinRel(Walk.meanSquare2D(g3, 40000, 100), 200, 0.05))   // true

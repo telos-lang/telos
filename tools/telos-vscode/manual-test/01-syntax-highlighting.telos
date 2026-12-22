@@ -77,11 +77,11 @@ class Account is Object {
     try {
       self.withdraw(amount)
     } on InsufficientFunds e {
-      System.print(e.message)
+      print(e.message)
     } catch e {
-      System.print("unexpected error")
+      print("unexpected error")
     } ensure {
-      System.print("done")
+      print("done")
     }
   }
 

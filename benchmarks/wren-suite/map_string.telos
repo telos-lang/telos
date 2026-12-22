@@ -108,4 +108,4 @@ for (key in keys) {
   map.remove(key)
 }
 
-System.print(sum)
+print(sum)

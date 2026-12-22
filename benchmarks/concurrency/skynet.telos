@@ -49,4 +49,4 @@ class Skynet {
 }
 
 let result = Skynet.makeFiber(0, 1000000, 10).call()
-System.print("Result: \(result)")
+print("Result: \(result)")

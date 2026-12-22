@@ -14,4 +14,4 @@
 // Run: `time telos benchmarks/vm/bootstrap.telos`. Expect single-digit ms.
 // If this is over ~50ms, something is compiling exponentially — profile the
 // compiler, not the VM.
-System.print(0)
+print(0)

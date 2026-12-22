@@ -25,4 +25,4 @@ while (i < 200000) {
   acc = Empty.noop
   i = i + 1
 }
-System.print(acc)
+print(acc)

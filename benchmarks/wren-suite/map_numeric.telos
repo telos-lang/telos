@@ -19,7 +19,7 @@ while (i <= 2000000) {
   sum = sum + map[i]
   i = i + 1
 }
-System.print(sum)
+print(sum)
 
 i = 2000000
 while (i >= 1) {

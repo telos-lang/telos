@@ -15,4 +15,4 @@ while (i < 100000) {
 }
 
 fibers.at(0).call()
-System.print(sum)
+print(sum)

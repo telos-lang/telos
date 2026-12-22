@@ -82,17 +82,17 @@ const data = [4, 8, 15, 16, 23, 42]   // sum 108, n 6, mean 18
 // --- two routes to the sum agree ------------------------------------------
 let loopSum = 0
 for (x in data) { loopSum = loopSum + x }
-System.print(Stats.sum(data) == loopSum)                       // true
-System.print(Stats.mean(data) == 18)                           // true
+print(Stats.sum(data) == loopSum)                       // true
+print(Stats.mean(data) == 18)                           // true
 
 // --- two variance formulas agree, and stddev^2 == variance ----------------
-System.print(Check.approx(Stats.variance(data), Stats.varianceMoment(data)))  // true
-System.print(Stats.variance(data) >= 0)                        // true
+print(Check.approx(Stats.variance(data), Stats.varianceMoment(data)))  // true
+print(Stats.variance(data) >= 0)                        // true
 
 // --- median of an even-length sample --------------------------------------
-System.print(Stats.median(data) == (15 + 16) / 2)              // true  (== 15.5)
+print(Stats.median(data) == (15 + 16) / 2)              // true  (== 15.5)
 
 // --- shifting all data by c shifts the mean by c, variance unchanged ------
 const shifted = data.map |x| { x + 100 }
-System.print(Stats.mean(shifted) == Stats.mean(data) + 100)                    // true
-System.print(Check.approx(Stats.variance(shifted), Stats.variance(data)))      // true
+print(Stats.mean(shifted) == Stats.mean(data) + 100)                    // true
+print(Check.approx(Stats.variance(shifted), Stats.variance(data)))      // true

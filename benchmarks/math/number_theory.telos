@@ -65,23 +65,23 @@ class NT {
 }
 
 // --- modular exponentiation -----------------------------------------------
-System.print(NT.modpow(2, 10, 1000) == 24)         // true (1024 mod 1000)
-System.print(NT.modpow(7, 4, 10) == 1)             // true (2401 mod 10)
-System.print(NT.modpow(3, 0, 7) == 1)              // true
+print(NT.modpow(2, 10, 1000) == 24)         // true (1024 mod 1000)
+print(NT.modpow(7, 4, 10) == 1)             // true (2401 mod 10)
+print(NT.modpow(3, 0, 7) == 1)              // true
 
 // --- Fermat's little theorem: a^(p-1) == 1 (mod p) for prime p ------------
-System.print(NT.modpow(2, 96, 97) == 1)            // true
-System.print(NT.modpow(3, 96, 97) == 1)            // true
-System.print(NT.modpow(5, 12, 13) == 1)            // true
+print(NT.modpow(2, 96, 97) == 1)            // true
+print(NT.modpow(3, 96, 97) == 1)            // true
+print(NT.modpow(5, 12, 13) == 1)            // true
 
 // --- perfect numbers: aliquot(n) == n -------------------------------------
-System.print(NT.aliquot(6) == 6)                   // true (1+2+3)
-System.print(NT.aliquot(28) == 28)                 // true (1+2+4+7+14)
-System.print(NT.aliquot(12) == 16)                 // true (abundant, not perfect)
+print(NT.aliquot(6) == 6)                   // true (1+2+3)
+print(NT.aliquot(28) == 28)                 // true (1+2+4+7+14)
+print(NT.aliquot(12) == 16)                 // true (abundant, not perfect)
 
 // --- prime counting: pi(30) == 10 -----------------------------------------
-System.print(NT.countPrimesBelow(30) == 10)        // true
+print(NT.countPrimesBelow(30) == 10)        // true
 
 // --- Collatz step counts (known values) -----------------------------------
-System.print(NT.collatz(6) == 8)                   // true
-System.print(NT.collatz(27) == 111)               // true
+print(NT.collatz(6) == 8)                   // true
+print(NT.collatz(27) == 111)               // true

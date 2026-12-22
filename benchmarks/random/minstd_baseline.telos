@@ -16,4 +16,4 @@ while index < 1000000 {
   sum = sum + rng.next
   index = index + 1
 }
-System.print(sum > 0)
+print(sum > 0)

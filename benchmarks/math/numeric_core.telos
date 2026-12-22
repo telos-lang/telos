@@ -38,7 +38,7 @@ class Math {
   /// @param a — a non-negative Number
   /// @returns an approximation of `√a` accurate to `Check.approx` tolerance
   /// @example
-  /// System.print(Check.approx(Math.sqrt(2) * Math.sqrt(2), 2))   // true
+  /// print(Check.approx(Math.sqrt(2) * Math.sqrt(2), 2))   // true
   Self.sqrt(_ a: Number) -> Number {
     if (a == 0) { return 0 }
     let g = a
@@ -97,27 +97,27 @@ class Math {
 }
 
 // --- sqrt identity: sqrt(x)^2 == x -----------------------------------------
-System.print(Check.approx(Math.sqrt(2) * Math.sqrt(2), 2))     // true
-System.print(Check.approx(Math.sqrt(144), 12))                 // true
-System.print(Check.approx(Math.sqrt(1000000), 1000))           // true
+print(Check.approx(Math.sqrt(2) * Math.sqrt(2), 2))     // true
+print(Check.approx(Math.sqrt(144), 12))                 // true
+print(Check.approx(Math.sqrt(1000000), 1000))           // true
 
 // --- gcd/lcm identity: gcd(a,b) * lcm(a,b) == a * b ------------------------
-System.print(Math.gcd(48, 36) == 12)                           // true
-System.print(Math.gcd(48, 36) * Math.lcm(48, 36) == 48 * 36)   // true
-System.print(Math.gcd(17, 5) == 1)                             // true (coprime)
+print(Math.gcd(48, 36) == 12)                           // true
+print(Math.gcd(48, 36) * Math.lcm(48, 36) == 48 * 36)   // true
+print(Math.gcd(17, 5) == 1)                             // true (coprime)
 
 // --- factorial: recursive == iterative ------------------------------------
-System.print(Math.factRec(6) == 720)                           // true
-System.print(Math.factIter(10) == 3628800)                     // true
-System.print(Math.factRec(10) == Math.factIter(10))            // true
+print(Math.factRec(6) == 720)                           // true
+print(Math.factIter(10) == 3628800)                     // true
+print(Math.factRec(10) == Math.factIter(10))            // true
 
 // --- fast exponentiation --------------------------------------------------
-System.print(Math.ipow(2, 10) == 1024)                         // true
-System.print(Math.ipow(3, 4) == 81)                            // true
-System.print(Math.ipow(7, 0) == 1)                             // true
+print(Math.ipow(2, 10) == 1024)                         // true
+print(Math.ipow(3, 4) == 81)                            // true
+print(Math.ipow(7, 0) == 1)                             // true
 
 // --- primality ------------------------------------------------------------
-System.print(Math.isPrime(97))                                 // true
-System.print(Math.isPrime(91) == false)                        // true  (91 = 7*13)
-System.print(Math.isPrime(2))                                  // true
-System.print(Math.isPrime(1) == false)                         // true
+print(Math.isPrime(97))                                 // true
+print(Math.isPrime(91) == false)                        // true  (91 = 7*13)
+print(Math.isPrime(2))                                  // true
+print(Math.isPrime(1) == false)                         // true

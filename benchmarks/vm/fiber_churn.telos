@@ -9,4 +9,4 @@ while (i < 500000) {
   acc = acc + f.call()
   i = i + 1
 }
-System.print(acc)
+print(acc)

@@ -13,4 +13,4 @@ while index < values.size {
   sum = sum + values.at(index)
   index = index + 1
 }
-System.print(values.size == 10000 and sum == 49995000)
+print(values.size == 10000 and sum == 49995000)

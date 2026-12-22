@@ -13,4 +13,4 @@ for (x in list) {
   sum = sum + x
 }
 
-System.print(sum)
+print(sum)

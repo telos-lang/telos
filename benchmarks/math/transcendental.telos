@@ -78,16 +78,16 @@ class Fn {
 }
 
 // --- Pythagorean identity: sin^2 + cos^2 == 1 (pure, no constant) ----------
-System.print(Check.approx(Fn.sin(0.5) * Fn.sin(0.5) + Fn.cos(0.5) * Fn.cos(0.5), 1))  // true
-System.print(Check.approx(Fn.sin(1.0) * Fn.sin(1.0) + Fn.cos(1.0) * Fn.cos(1.0), 1))  // true
-System.print(Check.approx(Fn.sin(2.0) * Fn.sin(2.0) + Fn.cos(2.0) * Fn.cos(2.0), 1))  // true
+print(Check.approx(Fn.sin(0.5) * Fn.sin(0.5) + Fn.cos(0.5) * Fn.cos(0.5), 1))  // true
+print(Check.approx(Fn.sin(1.0) * Fn.sin(1.0) + Fn.cos(1.0) * Fn.cos(1.0), 1))  // true
+print(Check.approx(Fn.sin(2.0) * Fn.sin(2.0) + Fn.cos(2.0) * Fn.cos(2.0), 1))  // true
 
 // --- exponential functional equation: exp(a)*exp(b) == exp(a+b) ------------
-System.print(Check.approx(Fn.exp(0.7) * Fn.exp(1.1), Fn.exp(1.8)))   // true
-System.print(Check.approx(Fn.exp(0), 1))                             // true
-System.print(Check.approx(Fn.exp(2) * Fn.exp(0 - 2), 1))             // true (exp(x)*exp(-x)=1)
+print(Check.approx(Fn.exp(0.7) * Fn.exp(1.1), Fn.exp(1.8)))   // true
+print(Check.approx(Fn.exp(0), 1))                             // true
+print(Check.approx(Fn.exp(2) * Fn.exp(0 - 2), 1))             // true (exp(x)*exp(-x)=1)
 
 // --- pi via Machin, then cross-check with sin(pi/6) == 1/2 -----------------
-System.print(Check.approx(Fn.pi, 3.141592653589793))                // true
-System.print(Check.approx(Fn.sin(Fn.pi / 6), 0.5))                  // true
-System.print(Check.approx(Fn.cos(Fn.pi / 3), 0.5))                  // true
+print(Check.approx(Fn.pi, 3.141592653589793))                // true
+print(Check.approx(Fn.sin(Fn.pi / 6), 0.5))                  // true
+print(Check.approx(Fn.cos(Fn.pi / 3), 0.5))                  // true

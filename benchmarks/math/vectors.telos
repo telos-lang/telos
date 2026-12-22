@@ -67,19 +67,19 @@ let u = [1, 0, 0]
 let v = [0, 1, 0]      // orthogonal to u
 
 // --- dot(a,a) == norm(a)^2 ------------------------------------------------
-System.print(Check.approx(Vec.dot(a, a), Vec.norm(a) * Vec.norm(a)))   // true
-System.print(Vec.norm(a) == 5)                                         // true (3-4-5)
+print(Check.approx(Vec.dot(a, a), Vec.norm(a) * Vec.norm(a)))   // true
+print(Vec.norm(a) == 5)                                         // true (3-4-5)
 
 // --- Cauchy–Schwarz inequality --------------------------------------------
 let mut lhs = Vec.dot(a, b)
 if (lhs < 0) { lhs = 0 - lhs }
-System.print(lhs <= Vec.norm(a) * Vec.norm(b))                         // true
+print(lhs <= Vec.norm(a) * Vec.norm(b))                         // true
 
 // --- cosine of a vector with itself is 1 ----------------------------------
-System.print(Check.approx(Vec.cosine(a, a), 1))                        // true
+print(Check.approx(Vec.cosine(a, a), 1))                        // true
 
 // --- orthogonal unit vectors: cosine == 0, and Pythagoras holds -----------
-System.print(Check.approx(Vec.cosine(u, v), 0))                        // true
+print(Check.approx(Vec.cosine(u, v), 0))                        // true
 let w = Vec.add(u, v)
-System.print(Check.approx(Vec.norm(w) * Vec.norm(w),
+print(Check.approx(Vec.norm(w) * Vec.norm(w),
                           Vec.norm(u) * Vec.norm(u) + Vec.norm(v) * Vec.norm(v)))  // true

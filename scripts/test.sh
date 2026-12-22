@@ -97,7 +97,7 @@ case "$lane" in
     cargo test -p telos-semantic --test semantic semantic::dispatch "$@"
     cargo test -p telos-core --lib message_send_to_matches_direct_typed_route_selection "$@"
     cargo test -p telos-core --test core typed_dispatch "$@"
-    cargo test -p telos-core --test language-corpus typed_dispatch "$@"
+    TELOS_CORPUS_GROUP=dispatch.typed_routes cargo test -p telos-core --test language-corpus corpus::dispatch "$@"
     ;;
   dispatch-bilateral)
     preflight_universe
@@ -125,7 +125,7 @@ case "$lane" in
     cargo test -p telos-semantic --test semantic semantic::capabilities::bilateral_plans "$@"
     cargo test -p telos-core --test core language::native_decline "$@"
     TELOS_CORPUS_CASE=arithmetic_bilateral_custom cargo test -p telos-core --test language-corpus arithmetic "$@"
-    cargo test -p telos-core --test language-corpus typed_dispatch "$@"
+    TELOS_CORPUS_GROUP=dispatch.typed_routes cargo test -p telos-core --test language-corpus corpus::dispatch "$@"
     ;;
   lang)
     preflight_universe

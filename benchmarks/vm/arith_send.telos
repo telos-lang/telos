@@ -20,4 +20,4 @@ while (i < 200000) {
   acc = 1 + 2
   i = i + 1
 }
-System.print(acc)
+print(acc)

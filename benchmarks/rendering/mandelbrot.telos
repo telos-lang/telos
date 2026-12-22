@@ -12,9 +12,8 @@
 //     telos-core/src/primitive/string.rs), and Number has no `.floor` at
 //     all. Worked around with a `List` of one-char strings + `.at(idx)`,
 //     and `.floor` emulated as `(iter - (iter % 8)) / 8` (Modulo exists).
-//   - `System.write` — does not exist (only `System.print`, which always
-//     appends a newline). Rows are accumulated as a string and printed once
-//     per line instead of streamed pixel-by-pixel.
+//   - Rows are accumulated as a string and printed once per line instead
+//     of streaming pixel-by-pixel.
 //   - No `[]` postfix indexing operator anywhere in the parser (only
 //     `[a, b, c]` list *literals* — Token::LBracket is wired to
 //     parse_list_literal, never to a postfix-index production).
@@ -62,6 +61,6 @@ while (yPixel < 24) {
     xPixel = xPixel + 1
   }
 
-  System.print(row)
+  print(row)
   yPixel = yPixel + 1
 }

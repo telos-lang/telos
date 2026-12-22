@@ -45,13 +45,13 @@ class CF {
 
 // --- golden ratio: defining identity phi^2 == phi + 1 ---------------------
 let phi = CF.golden
-System.print(Check.approx(phi * phi, phi + 1))                 // true  (pure identity)
-System.print(Check.approx(phi, (1 + CF.sqrt(5)) / 2))          // true  (closed form)
+print(Check.approx(phi * phi, phi + 1))                 // true  (pure identity)
+print(Check.approx(phi, (1 + CF.sqrt(5)) / 2))          // true  (closed form)
 
 // --- sqrt(2) from its continued fraction ----------------------------------
 let r = CF.rootTwo
-System.print(Check.approx(r * r, 2))                           // true  (pure identity)
-System.print(Check.approx(r, CF.sqrt(2)))                      // true  (vs Newton)
+print(Check.approx(r * r, 2))                           // true  (pure identity)
+print(Check.approx(r, CF.sqrt(2)))                      // true  (vs Newton)
 
 // --- a reciprocal check: 1/phi == phi - 1 ---------------------------------
-System.print(Check.approx(1 / phi, phi - 1))                   // true
+print(Check.approx(1 / phi, phi - 1))                   // true

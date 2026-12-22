@@ -7,4 +7,4 @@ while index < 1000000 {
   checksum = checksum ^ rng.nextU64
   index = index + 1
 }
-System.print(checksum >= 0)
+print(checksum >= 0)

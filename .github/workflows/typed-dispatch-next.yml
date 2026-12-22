@@ -93,10 +93,12 @@ jobs:
           --config 'build.rustc-wrapper=""'
           test -p telos-core --lib message_send_to_matches_direct_typed_route_selection
       - name: Production language corpus
+        env:
+          TELOS_CORPUS_GROUP: dispatch.typed_routes
         run: >-
           cargo +nightly-2026-07-10
           --config 'build.rustc-wrapper=""'
-          test -p telos-core --test language-corpus typed_dispatch
+          test -p telos-core --test language-corpus corpus::dispatch
 
 
   mediation-authority:

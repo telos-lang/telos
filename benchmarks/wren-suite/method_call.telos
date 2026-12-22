@@ -56,7 +56,7 @@ while (i < n) {
   i = i + 1
 }
 
-System.print(toggle.value)
+print(toggle.value)
 
 val = true
 let mut ntoggle = NthToggle(val, 3)
@@ -76,4 +76,4 @@ while (i < n) {
   i = i + 1
 }
 
-System.print(ntoggle.value)
+print(ntoggle.value)

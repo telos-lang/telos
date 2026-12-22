@@ -7,4 +7,4 @@ while index < 100000 {
   sum = sum + rng.nextInt(below: 1 << 128)
   index = index + 1
 }
-System.print(sum >= 0)
+print(sum >= 0)

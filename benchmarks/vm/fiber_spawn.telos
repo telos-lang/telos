@@ -22,4 +22,4 @@ while (i < 20000) {
   acc = f.call()
   i = i + 1
 }
-System.print(acc)
+print(acc)

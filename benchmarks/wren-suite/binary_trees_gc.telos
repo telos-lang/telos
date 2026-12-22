@@ -32,7 +32,7 @@ let mut minDepth = 4
 let mut maxDepth = 12
 let mut stretchDepth = maxDepth + 1
 
-System.print("stretch tree of depth \(stretchDepth) check: " +
+print("stretch tree of depth \(stretchDepth) check: " +
     "\(Tree(0, stretchDepth).check)")
 
 let mut longLivedTree = Tree(0, maxDepth)
@@ -53,10 +53,10 @@ while (depth < stretchDepth) {
     i = i + 1
   }
 
-  System.print("\(iterations * 2) trees of depth \(depth) check: \(check)")
+  print("\(iterations * 2) trees of depth \(depth) check: \(check)")
   iterations = iterations / 4
   depth = depth + 2
 }
 
-System.print(
+print(
     "long lived tree of depth \(maxDepth) check: \(longLivedTree.check)")
