@@ -1,0 +1,25 @@
+@!test
+@!phase.run
+@!group("printing.pretty")
+
+from universe.io import (pformat..., ColorMode)
+from universe.text.builder import StringBuilder
+
+//! @expect.stdout(exact: true) """
+//! true
+//! true
+//! {"a": 1, "z": 2}
+//!
+//! """
+let entries = MutMap<String, Int>()
+entries.insert(2, for: "z")
+entries.insert(1, for: "a")
+let plain = pformat(42, color: ColorMode::Never)
+let colored = pformat(42, color: ColorMode::Always)
+let escape = match Char.fromCodePoint(27) {
+  Some(c) => "\(c)"
+  None => ""
+}
+print(plain == "42")
+print(colored == escape + "[33m42" + escape + "[0m")
+print(pformat(entries, sortKeys: true, color: ColorMode::Never))

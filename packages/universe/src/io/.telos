@@ -5,12 +5,9 @@
 
 expose .console
 
-from .console import (
-  ColorMode,
-  PrettyOptions
-)
-
 export (
   ColorMode,
   PrettyOptions
-)
+) from .console
+
+export (format..., pformat...) from .console

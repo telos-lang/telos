@@ -1,0 +1,8 @@
+@!test
+@!phase.run
+@!group("printing.negative")
+//! @expect.error "radix format specifier requires an Int"
+//! @expect.stdout(exact: true) ""
+
+fn render(_ value: Dynamic) -> String = "\(value:x)"
+print(render("no"))

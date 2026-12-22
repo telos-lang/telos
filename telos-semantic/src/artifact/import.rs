@@ -6579,9 +6579,15 @@ fn import_callable_observed_import_phases(
         .ok_or_else(|| referential("callable phase owner has no module import phase product"))?;
     let mut phases = allocations.vector(record.observed_import_phases.len()).map_err(allocation_error)?;
     for observed in &record.observed_import_phases {
-        let (site, local) = module_world
-            .source_import_binding_at(stable_module, observed.binding)?
-            .ok_or_else(|| referential("callable observed import phase references an absent source binding"))?;
+        let mut binding_keys: Vec<_> = product.bindings.keys().collect();
+        binding_keys.sort_unstable_by_key(|id| (id.site.local.0, id.local.0));
+        let (site, local) = if let Some(key) = binding_keys.get(observed.binding as usize) {
+            (key.site.local.0, key.local.0)
+        } else {
+            module_world
+                .source_import_binding_at(stable_module, observed.binding)?
+                .ok_or_else(|| referential("callable observed import phase references an absent source binding"))?
+        };
         let binding = SourceImportBindingId {
             site: ImportSiteId::new(
                 native_module.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
@@ -6659,12 +6665,22 @@ fn import_module_execution_authority(
         .vector::<(crate::identity::ModuleId, telos_modules::linker::ModuleImportPhaseProduct)>(authority.import_phase_products.len())
         .map_err(allocation_error)?;
     for product in &authority.import_phase_products {
-        if !module_world.modules.iter().any(|row| row.identity == product.module) {
-            return Err(referential("module import phase product owner is absent from the module world"));
-        }
-        let expected_count = module_world
-            .source_import_binding_count(&product.module)?
+        let module_row = module_world
+            .modules
+            .iter()
+            .find(|row| row.identity == product.module)
             .ok_or_else(|| referential("module import phase product owner is absent from the module world"))?;
+        let use_expanded_counts = !product.site_binding_counts.is_empty();
+        let expected_count = if use_expanded_counts {
+            if product.site_binding_counts.len() != module_row.imports.len() {
+                return Err(referential("module import phase site_binding_counts length disagrees with source import sites"));
+            }
+            product.expanded_binding_count()?
+        } else {
+            module_world
+                .source_import_binding_count(&product.module)?
+                .ok_or_else(|| referential("module import phase product owner is absent from the module world"))?
+        };
         if product.bindings.len() != expected_count as usize {
             return Err(referential("module import phase product does not cover the exact source-binding range"));
         }
@@ -6677,9 +6693,15 @@ fn import_module_execution_authority(
             if row.binding != expected_ordinal {
                 return Err(referential("module import phase product bindings are not a dense ascending ordinal range"));
             }
-            let (site, local) = module_world
-                .source_import_binding_at(&product.module, row.binding)?
-                .ok_or_else(|| referential("module import phase product references an absent source binding"))?;
+            let (site, local) = if use_expanded_counts {
+                product
+                    .expanded_binding_at(row.binding)?
+                    .ok_or_else(|| referential("module import phase product references an absent source binding"))?
+            } else {
+                module_world
+                    .source_import_binding_at(&product.module, row.binding)?
+                    .ok_or_else(|| referential("module import phase product references an absent source binding"))?
+            };
             let source_binding = SourceImportBindingId {
                 site: ImportSiteId::new(
                     module.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
@@ -12827,7 +12849,7 @@ mod tests {
             .map(|module| ModuleImportPhaseProductV1 {
                 module: module.identity.clone(),
                 bindings: vec![],
-                coverage: PhaseEvidenceCoverageV1::Full,
+                site_binding_counts: vec![], coverage: PhaseEvidenceCoverageV1::Full,
             })
             .collect::<Vec<_>>();
         import_phase_products.sort_unstable_by(|left, right| left.module.cmp(&right.module));

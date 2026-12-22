@@ -228,6 +228,7 @@ fn sample_payload() -> CompilerArtifactPayload {
                     path: Box::new([]),
                 },
                 bindings: vec![],
+                site_binding_counts: vec![],
                 coverage: PhaseEvidenceCoverageV1::Full,
             }],
             runtime_requirements: vec![],

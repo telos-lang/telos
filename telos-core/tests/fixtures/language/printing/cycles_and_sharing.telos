@@ -1,0 +1,19 @@
+@!test
+@!phase.run
+@!group("printing.pretty")
+
+from universe.io import (pformat..., ColorMode)
+
+//! @expect.stdout(exact: true) """
+//! [<cycle #1>]
+//! [[1, 2], [1, 2]]
+//!
+//! """
+let cycle = List<Dynamic>()
+cycle.append(cycle)
+let shared = [1, 2]
+let siblings = List<Dynamic>()
+siblings.append(shared)
+siblings.append(shared)
+print(pformat(cycle, color: ColorMode::Never))
+print(pformat(siblings, color: ColorMode::Never))

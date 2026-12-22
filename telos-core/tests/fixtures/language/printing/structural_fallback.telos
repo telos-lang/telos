@@ -1,0 +1,14 @@
+@!test
+@!phase.run
+@!group("printing.witnesses")
+
+from universe.io import pformat...
+from universe.io import ColorMode
+
+class Empty { init Self() {} }
+
+//! @expect.stdout(exact: true) """
+//! Empty()
+//!
+//! """
+print(pformat(Empty(), color: ColorMode::Never))

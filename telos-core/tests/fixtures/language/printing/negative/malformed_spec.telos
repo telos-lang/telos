@@ -1,0 +1,6 @@
+@!test
+@!phase.parse
+@!group("printing.negative")
+//! @expect.diagnostic(phase: parse) "syntax.invalid_format_spec"
+
+print("\(1:z)")

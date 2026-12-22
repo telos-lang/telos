@@ -1,0 +1,6 @@
+@!test
+@!phase.check
+@!group("printing.negative")
+//! @expect.diagnostic(phase: semantic, message: "unknown option `wdith` for `pprint`; did you mean `width`?") "intrinsic.invalid_option_value"
+
+pprint(1, wdith: 4)

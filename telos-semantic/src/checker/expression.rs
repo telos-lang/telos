@@ -7576,9 +7576,35 @@ fn try_resolve_prelude_family_call(
     call: &UnqualifiedCallExpr,
     expected: &ExpectedType,
 ) -> Option<TypedExpression> {
-    let provider = crate::prelude::PreludeFamilyMap::shared_canonical_universe()
+    let provider = match crate::prelude::PreludeFamilyMap::shared_canonical_universe()
         .get(&call.name)
-        .cloned()?;
+        .cloned()
+    {
+        Some(provider) => provider,
+        None if matches!(call.name.as_str(), "format" | "pformat") => {
+            let console_mod = crate::console_intrinsic::ConsoleIntrinsicRegistry::canonical_module();
+            let minimum_slots = if call.name == "format" {
+                vec![]
+            } else {
+                vec![SelectorSlot::Positional]
+            };
+            let Ok(minimum) = Selector::method(&call.name, minimum_slots) else {
+                return None;
+            };
+            let imported_matches = ctx
+                .resolve_imported_capability(&call.name, &minimum)
+                .is_some_and(|binding| match binding.target {
+                    telos_modules::linker::SymbolicImportTarget::Function { provider, .. } => provider == console_mod,
+                    _ => false,
+                });
+            if imported_matches {
+                console_mod
+            } else {
+                return None;
+            }
+        }
+        None => return None,
+    };
     let arguments = application_arguments(&call.args);
     let provider_decl = crate::identity::module_behavior_declaration(provider.clone());
     let registry = crate::console_intrinsic::ConsoleIntrinsicRegistry::shared_canonical_universe();
@@ -7597,8 +7623,8 @@ fn try_resolve_prelude_family_call(
     // Candidate 2: the family's unique rest/`**options` selector.
     if candidate_callable.is_none() {
         let fallback_slots: Option<Vec<SelectorSlot>> = match call.name.as_str() {
-            "print" | "eprint" => Some(vec![]),
-            "pprint" | "epprint" if !arguments.is_empty() => Some(vec![SelectorSlot::Positional]),
+            "print" | "eprint" | "format" => Some(vec![]),
+            "pprint" | "epprint" | "pformat" if !arguments.is_empty() => Some(vec![SelectorSlot::Positional]),
             "dbg" if arguments.len() >= 2 => Some(vec![SelectorSlot::Positional, SelectorSlot::Positional]),
             _ => None,
         };
@@ -7678,9 +7704,43 @@ fn try_resolve_prelude_family_call(
         }
     }
 
+    let mut projected = projected;
+    if intrinsic_id == crate::console_intrinsic::ConsoleIntrinsicId::DbgMany {
+        // Synthesize concrete Tuple<T1, T2, ...> from positional arguments instead of
+        // failing generic inference on the unlinked `<*Ts>` pack parameter.
+        projected.generics = None;
+    }
+
     let target = CallableApplicationTarget::exact(callable, projected);
     let premise = module_call_premise(ctx, &provider);
-    let result = apply_resolved_callable(ctx, &target, &premise, &arguments, expected, call.range);
+    let mut result = apply_resolved_callable(ctx, &target, &premise, &arguments, expected, call.range);
+
+    if intrinsic_id == crate::console_intrinsic::ConsoleIntrinsicId::DbgMany {
+        let mut elem_types = Vec::new();
+        let mut all_known = true;
+        for item in &call.args {
+            if let telos_ast::ast::PackItem::Positional { expr, .. } = item {
+                let maybe_ty = ctx
+                    .expressions
+                    .iter()
+                    .rev()
+                    .find(|(_, analysis)| analysis.range == expr.range())
+                    .and_then(|(_, analysis)| analysis.knowledge.ty());
+                if let Some(ty) = maybe_ty {
+                    elem_types.push(crate::types::store::TupleTypeElement::unlabeled(ty));
+                } else {
+                    all_known = false;
+                }
+            }
+        }
+        if all_known && !elem_types.is_empty() {
+            let tuple_ty = ctx.store.tuple(elem_types.into_boxed_slice());
+            result.knowledge = result
+                .knowledge
+                .derive_known_type(tuple_ty, EvidenceOrigin::ContextualDerivation)
+                .with_range(call.range);
+        }
+    }
 
     // Per-argument Display/Debug witness checking for positional arguments.
     let required_trait = if intrinsic_id.uses_display() { "Display" } else { "Debug" };
@@ -7774,6 +7834,32 @@ fn console_type_conforms_to_format_trait(
             }
         }
         _ => return None,
+    }
+
+    if trait_name == "Debug" {
+        return Some(true);
+    }
+
+    if trait_name == "Display" {
+        match ctx.store.get(ty).clone() {
+            TypeData::Applied { .. } => {
+                if matches!(console_nominal_leaf_name(ctx.store, ty), Some("Option" | "Array")) {
+                    return Some(true);
+                }
+            }
+            TypeData::ExactCase { enum_type, .. } => {
+                if console_nominal_leaf_name(ctx.store, enum_type) == Some("Option") {
+                    return Some(true);
+                }
+            }
+            TypeData::Tuple(elems) => {
+                let all_display = elems.elements.iter().all(|e| {
+                    console_type_conforms_to_format_trait(ctx, e.ty, "Display") != Some(false)
+                });
+                return Some(all_display);
+            }
+            _ => {}
+        }
     }
 
     let authority = ctx.hierarchy.trait_authority()?;
@@ -10036,6 +10122,18 @@ fn synthesize_get_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr,
     let recv_typed = analyze_expression(ctx, &get.object, &ExpectedType::None);
     if let Some(spec_str) = get.format_spec.as_deref() {
         validate_interpolation_format_spec(ctx, spec_str, &recv_typed, get.range);
+        if get.interpolation_site.is_some()
+            && get.property.name() == Some("toDebug")
+            && recv_typed.knowledge.ty().is_some_and(|ty| ctx.store.tuple_shape(ty).is_some())
+        {
+            let string_ty = ctx.store.nominal(ctx.core_ids.string.clone());
+            return TypedExpression::new(
+                recv_typed
+                    .knowledge
+                    .derive_known_type(string_ty, EvidenceOrigin::ContextualDerivation)
+                    .with_range(get.range),
+            );
+        }
     }
     ctx.stage_caller_surface(recv_typed.knowledge.ty());
     let Some(name) = get.property.name() else {

@@ -308,6 +308,7 @@ impl<T> Debug for List<T> where T |= Debug {
     let builder = formatter.list()
     self.each |item| {
       builder.entry(item)
+      ()
     }
     builder.finish()
   }
@@ -318,6 +319,7 @@ impl<K |= Hash, V> Debug for Map<K, V> where K |= Debug, V |= Debug {
     let builder = formatter.map()
     self.each |entry| {
       builder.entry(entry.0, entry.1)
+      ()
     }
     builder.finish()
   }
@@ -328,6 +330,7 @@ impl<T |= Hash> Debug for Set<T> where T |= Debug {
     let builder = formatter.set()
     self.each |item| {
       builder.entry(item)
+      ()
     }
     builder.finish()
   }

@@ -1,0 +1,24 @@
+@!test
+@!phase.run
+@!group("printing.evaluation")
+
+from universe.text.format import Display
+from universe.text.writer import TextWriter
+
+class Message { init Self() {} }
+impl Display for Message {
+  format(_ writer: TextWriter) -> Unit {
+    print("inner")
+    writer.write("message")
+  }
+}
+
+//! @expect.stdout(exact: true) """
+//! inner
+//! before message after
+//! inner
+//! [message]
+//!
+//! """
+print("before", Message(), "after")
+print("[\(Message())]")

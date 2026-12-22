@@ -1,0 +1,23 @@
+@!test
+@!phase.run
+@!group("printing.debug")
+
+//! @expect.stdout(exact: true) """
+//! 42
+//! hello
+//! 1
+//! true
+//! done
+//!
+//! """
+let mut count = 0
+let once = || {
+  count = count + 1
+  42
+}
+print(dbg(once()))
+print(dbg("hello", label: "message"))
+let (number, flag) = dbg(1, true)
+print(number)
+print(flag)
+print(if count == 1 { "done" } else { "repeated" })

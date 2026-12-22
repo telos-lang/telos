@@ -216,10 +216,47 @@ pub fn write_value_with_plan(
             buf.extend_from_slice(rendered.as_bytes());
         }
         ArgFormatDispatch::DynamicDisplayFallback => {
-            let needs_telos_dispatch = value.is_existential()
-                || value
-                    .as_obj()
-                    .is_some_and(|obj| matches!(vm.heap.get(obj), Object::Instance(_)));
+            if let Some(obj) = value.as_obj()
+                && let Object::Str(s) = vm.heap.get(obj)
+            {
+                buf.extend_from_slice(s.as_str().as_bytes());
+                return Ok(());
+            }
+            if let Some(c) = value.as_char() {
+                let mut utf8 = [0u8; 4];
+                buf.extend_from_slice(c.encode_utf8(&mut utf8).as_bytes());
+                return Ok(());
+            }
+            if let Some(n) = value.as_int() {
+                let mut tmp = itoa_buf();
+                let _ = std::fmt::Write::write_fmt(&mut tmp, format_args!("{n}"));
+                buf.extend_from_slice(tmp.as_bytes());
+                return Ok(());
+            }
+            if let Some(f) = value.as_float() {
+                let rendered = format_float_display(f);
+                buf.extend_from_slice(rendered.as_bytes());
+                return Ok(());
+            }
+            if let Some(b) = value.as_bool() {
+                buf.extend_from_slice(if b { b"true" } else { b"false" });
+                return Ok(());
+            }
+            if let Some(obj) = value.as_obj()
+                && let Object::Array(array) = vm.heap.get(obj)
+            {
+                let elems: Vec<Value> = array.elements().to_vec();
+                buf.push(b'[');
+                for (idx, elem) in elems.into_iter().enumerate() {
+                    if idx > 0 {
+                        buf.extend_from_slice(b", ");
+                    }
+                    write_value_with_plan(vm, elem, &ArgFormatDispatch::DynamicDisplayFallback, buf)?;
+                }
+                buf.push(b']');
+                return Ok(());
+            }
+            let needs_telos_dispatch = value.is_existential() || nominal_behavior_class(vm, value).is_some();
             if needs_telos_dispatch {
                 if let Some(rendered) = try_display_format(vm, value)? {
                     buf.extend_from_slice(rendered.as_bytes());
@@ -229,9 +266,7 @@ pub fn write_value_with_plan(
                     color: ExecutableColorMode::Never,
                     ..Default::default()
                 };
-                if let Some(obj) = value.as_obj()
-                    && matches!(vm.heap.get(obj), Object::Instance(_))
-                {
+                if nominal_behavior_class(vm, value).is_some() {
                     let mut ancestors = Vec::with_capacity(16);
                     if let Some(_doc) = try_debug_format_doc(vm, value, &cfg, 0, &mut ancestors)? {
                         let rendered = crate::value::pretty::format_value_pretty_with_dispatch(vm, value, &cfg, false, None)?;
@@ -239,13 +274,19 @@ pub fn write_value_with_plan(
                         return Ok(());
                     }
                 }
-                match value.to_display_string(vm) {
-                    Ok(rendered) => {
-                        buf.extend_from_slice(rendered.as_bytes());
-                        return Ok(());
+                if value.is_existential()
+                    || value
+                        .as_obj()
+                        .is_some_and(|obj| matches!(vm.heap.get(obj), Object::Instance(_)))
+                {
+                    match value.to_display_string(vm) {
+                        Ok(rendered) => {
+                            buf.extend_from_slice(rendered.as_bytes());
+                            return Ok(());
+                        }
+                        Err(crate::error::VmDriveError::Guest(err)) => return Err(err),
+                        Err(_) => {}
                     }
-                    Err(crate::error::VmDriveError::Guest(err)) => return Err(err),
-                    Err(_) => {}
                 }
             }
             let cfg = ExecutablePrettyConfig {
@@ -483,17 +524,23 @@ pub fn write_value_with_spec(
     Ok(())
 }
 
+fn nominal_behavior_class(vm: &VM, value: Value) -> Option<crate::heap::ClassId> {
+    let obj = value.as_obj()?;
+    match vm.heap.get(obj) {
+        Object::Instance(inst) => Some(inst.class),
+        Object::Data(data) => vm.data_registry.descriptor(data.descriptor).map(|d| d.behavior_class),
+        Object::AdtCase(case) => vm.adt_registry.variant_descriptor(case.variant).map(|d| d.behavior_class),
+        _ => None,
+    }
+}
+
 /// Attempts to format `value` through its `Display::format(_ writer: TextWriter)`
 /// implementation using a fresh `universe.text.builder::StringBuilder`.
 /// Returns `Ok(None)` when `value` has no `format(_)` method/witness or when
 /// `StringBuilder` is unavailable in the active VM bootstrap tier.
 fn try_display_format(vm: &mut VM, value: Value) -> PhResult<Option<String>> {
-    let target_class = match value.as_obj() {
-        Some(obj) => match vm.heap.get(obj) {
-            Object::Instance(inst) => inst.class,
-            _ => return Ok(None),
-        },
-        None => return Ok(None),
+    let Some(target_class) = nominal_behavior_class(vm, value) else {
+        return Ok(None);
     };
     let format_sel = telos_common::selector::Selector::method(
         "format",
@@ -557,12 +604,8 @@ pub(crate) fn try_debug_format_doc(
     depth: usize,
     ancestors: &mut Vec<crate::heap::ObjRef>,
 ) -> PhResult<Option<crate::value::pretty::PrettyDoc>> {
-    let target_class = match value.as_obj() {
-        Some(obj) => match vm.heap.get(obj) {
-            Object::Instance(inst) => inst.class,
-            _ => return Ok(None),
-        },
-        None => return Ok(None),
+    let Some(target_class) = nominal_behavior_class(vm, value) else {
+        return Ok(None);
     };
     let debug_sel = telos_common::selector::Selector::method(
         "debugFormat",
@@ -986,6 +1029,9 @@ pub fn execute_console_intrinsic_pack(
                     *stream = IoStreamTarget::StackWriter;
                     writer_target = Some(value);
                 }
+                "options" => {
+                    *base_config = decode_pretty_options(vm, value)?;
+                }
                 _ => {
                     return Err(crate::error::PhError::StrError("unknown pretty option"));
                 }
@@ -1008,6 +1054,81 @@ pub fn execute_console_intrinsic_pack(
         }
     }
     res
+}
+
+fn decode_option_u32(vm: &VM, value: Value, min: i64, err_type: &'static str, err_min: &'static str) -> PhResult<Option<u32>> {
+    if value.is_none() {
+        return Ok(None);
+    }
+    if let Some(obj) = value.as_obj()
+        && let Object::OptionSome(opt) = vm.heap.get(obj)
+    {
+        let n = opt.payload.as_int().ok_or(crate::error::PhError::StrError(err_type))?;
+        if n < min {
+            return Err(crate::error::PhError::StrError(err_min));
+        }
+        return Ok(Some(n as u32));
+    }
+    Err(crate::error::PhError::StrError(err_type))
+}
+
+fn decode_pretty_options(vm: &VM, value: Value) -> PhResult<ExecutablePrettyConfig> {
+    let Some(obj) = value.as_obj() else {
+        return Err(crate::error::PhError::StrError("options must be a PrettyOptions"));
+    };
+    let Object::Data(data) = vm.heap.get(obj) else {
+        return Err(crate::error::PhError::StrError("options must be a PrettyOptions"));
+    };
+    let descriptor = vm
+        .data_registry
+        .descriptor(data.descriptor)
+        .ok_or(crate::error::PhError::StrError("PrettyOptions descriptor unavailable"))?;
+    let layout = vm
+        .heap
+        .product_layouts
+        .get(descriptor.layout)
+        .ok_or(crate::error::PhError::StrError("PrettyOptions layout unavailable"))?;
+    let load = |idx: u32| -> PhResult<Value> {
+        let slot = descriptor
+            .component_slots
+            .as_ref()
+            .and_then(|slots| slots.get(idx as usize).copied())
+            .unwrap_or(idx);
+        data.storage
+            .load_component(layout, slot)
+            .map_err(|_| crate::error::PhError::StrError("PrettyOptions field load failed"))
+    };
+    let indent = load(0)?
+        .as_int()
+        .ok_or(crate::error::PhError::StrError("indent option must be an Int"))?;
+    if indent < 0 {
+        return Err(crate::error::PhError::StrError("indent must be >= 0"));
+    }
+    let width = decode_option_u32(vm, load(1)?, 1, "width option must be an Int", "width must be >= 1")?;
+    let depth = decode_option_u32(vm, load(2)?, 0, "depth option must be an Int", "depth must be >= 0")?;
+    let compact = load(3)?
+        .as_bool()
+        .ok_or(crate::error::PhError::StrError("compact option must be a Bool"))?;
+    let expand = load(4)?
+        .as_bool()
+        .ok_or(crate::error::PhError::StrError("expand option must be a Bool"))?;
+    let sort_keys = load(5)?
+        .as_bool()
+        .ok_or(crate::error::PhError::StrError("sortKeys option must be a Bool"))?;
+    let max_items = decode_option_u32(vm, load(6)?, 0, "maxItems option must be an Int", "maxItems must be >= 0")?;
+    let max_string_length = decode_option_u32(vm, load(7)?, 0, "maxStringLength option must be an Int", "maxStringLength must be >= 0")?;
+    let color = decode_color_mode(vm, load(8)?)?;
+    Ok(ExecutablePrettyConfig {
+        indent: indent as u32,
+        width,
+        depth,
+        compact,
+        expand,
+        sort_keys,
+        max_items,
+        max_string_length,
+        color,
+    })
 }
 
 fn decode_color_mode(vm: &VM, value: Value) -> PhResult<ExecutableColorMode> {

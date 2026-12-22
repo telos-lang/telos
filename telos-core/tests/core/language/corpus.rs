@@ -42,6 +42,7 @@ subject!(option, "option");
 subject!(option_combinators, "option/combinators");
 subject!(path, "path");
 subject!(patterns, "patterns");
+subject!(printing, "printing");
 subject!(random, "random");
 subject!(reflection, "reflection");
 subject!(reflection_methods, "reflection/methods");

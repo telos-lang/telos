@@ -1,0 +1,6 @@
+@!test
+@!phase.check
+@!group("printing.negative")
+//! @expect.diagnostic(phase: semantic, message: "type `String` does not conform to `LowerHex` required by format specifier `:x`") "type.generic.constraint_unsatisfied"
+
+print("\("hello":x)")

@@ -1,0 +1,19 @@
+@!test
+@!phase.run
+@!group("printing.console")
+
+//! @expect.stdout(exact: true) """
+//!
+//! hello 42 true
+//! a | b | 3!
+//! joined:end
+//! 1,2,3
+//!
+//! """
+print()
+print("hello", 42, true)
+print("a", "b", 3, separator: " | ", terminator: "!\n")
+print("joined", terminator: ":", flush: true)
+print("end")
+let items = (1, 2, 3)
+print(***items, separator: ",")

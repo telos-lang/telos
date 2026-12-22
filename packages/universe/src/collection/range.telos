@@ -6,10 +6,8 @@
 from universe.iteration import Iter, Iterate, TakeIter
 from universe.diagnostic.argument import ArgumentError, SliceError
 
-export Range
-
 /// Describes a bounded or unbounded numeric interval.
-native class Range is Value {
+export native class Range is Value {
   internal native rawLower -> Option<Number>
   internal native rawUpper -> Option<Number>
   internal native rawUpperInclusive -> Bool

@@ -1,0 +1,18 @@
+@!test
+@!phase.run
+@!group("printing.pretty")
+
+from universe.io import (pformat..., PrettyOptions, ColorMode)
+
+//! @expect.stdout(exact: true) """
+//! [1, 2, 3]
+//! [...]
+//! [1, 2, ... (+1 more)]
+//! "é🙂"... (+2 chars)
+//!
+//! """
+
+print(pformat([1, 2, 3], color: ColorMode::Never))
+print(pformat([[1, 2], [3]], depth: 0, color: ColorMode::Never))
+print(pformat([1, 2, 3], maxItems: 2, color: ColorMode::Never))
+print(pformat("é🙂ab", maxStringLength: 2, color: ColorMode::Never))

@@ -169,10 +169,20 @@ impl CompilerArtifactPayload {
                         module.identity
                     )))
                 })?;
-            let expected_binding_count = self
-                .module_world
-                .source_import_binding_count(&module.identity)?
-                .ok_or_else(|| ArtifactError::Validation(ValidationError::ReferentialIntegrity("module disappeared from module world".into())))?;
+            let expected_binding_count = if !product.site_binding_counts.is_empty() {
+                if product.site_binding_counts.len() != module.imports.len() {
+                    return Err(ValidationError::ReferentialIntegrity(format!(
+                        "module import phase site_binding_counts length disagrees with source import sites for {:?}",
+                        module.identity
+                    ))
+                    .into());
+                }
+                product.expanded_binding_count()?
+            } else {
+                self.module_world
+                    .source_import_binding_count(&module.identity)?
+                    .ok_or_else(|| ArtifactError::Validation(ValidationError::ReferentialIntegrity("module disappeared from module world".into())))?
+            };
             if u32::try_from(product.bindings.len()).ok() != Some(expected_binding_count) {
                 return Err(ValidationError::ReferentialIntegrity(format!(
                     "module import phase binding count disagrees with source import rows for {:?}",

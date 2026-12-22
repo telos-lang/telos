@@ -1,0 +1,8 @@
+@!test
+@!phase.run
+@!group("printing.negative")
+//! @expect.error "width must be >= 1"
+//! @expect.stdout(exact: true) ""
+
+fn width() -> Int = 0
+pprint(1, width: width())

@@ -1910,8 +1910,51 @@ record!(ModuleImportPhaseBindingV1 {
 record!(ModuleImportPhaseProductV1 {
     module: StableModuleRef,
     bindings: Vec<ModuleImportPhaseBindingV1>,
+    site_binding_counts: Vec<u32>,
     coverage: PhaseEvidenceCoverageV1,
 });
+
+impl ModuleImportPhaseProductV1 {
+    /// Total expanded binding count represented by `site_binding_counts`.
+    pub fn expanded_binding_count(&self) -> Result<u32, ArtifactError> {
+        self.site_binding_counts.iter().try_fold(0u32, |acc, &count| {
+            acc.checked_add(count).ok_or_else(|| invalid("expanded import binding count exceeds u32"))
+        })
+    }
+
+    /// Maps `(site, local)` to the module-relative binding ordinal using `site_binding_counts`.
+    pub fn expanded_binding_ordinal(&self, site: u32, local: u32) -> Result<Option<u32>, ArtifactError> {
+        let mut base = 0u32;
+        for (site_index, &count) in self.site_binding_counts.iter().enumerate() {
+            let site_index = u32::try_from(site_index).map_err(|_| invalid("source import site ordinal exceeds u32"))?;
+            if site_index == site {
+                return if local < count {
+                    base.checked_add(local)
+                        .map(Some)
+                        .ok_or_else(|| invalid("source import binding ordinal exceeds u32"))
+                } else {
+                    Ok(None)
+                };
+            }
+            base = base.checked_add(count).ok_or_else(|| invalid("source import binding ordinal exceeds u32"))?;
+        }
+        Ok(None)
+    }
+
+    /// Decodes a module-relative binding ordinal into `(site, local)` using `site_binding_counts`.
+    pub fn expanded_binding_at(&self, ordinal: u32) -> Result<Option<(u32, u32)>, ArtifactError> {
+        let mut base = 0u32;
+        for (site_index, &count) in self.site_binding_counts.iter().enumerate() {
+            let site_index = u32::try_from(site_index).map_err(|_| invalid("source import site ordinal exceeds u32"))?;
+            let end = base.checked_add(count).ok_or_else(|| invalid("source import binding ordinal exceeds u32"))?;
+            if ordinal >= base && ordinal < end {
+                return Ok(Some((site_index, ordinal - base)));
+            }
+            base = end;
+        }
+        Ok(None)
+    }
+}
 
 tagged!(RuntimeDependencyReasonV1 {
     0 => WholeModuleImport,

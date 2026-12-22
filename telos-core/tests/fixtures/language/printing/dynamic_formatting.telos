@@ -1,0 +1,18 @@
+@!test
+@!phase.run
+@!group("printing.witnesses")
+
+from universe.io import format...
+
+//! @expect.stdout(exact: true) """
+//! 42 true hello
+//! 42 | () | hello
+//! 002a
+//!
+//! """
+fn render(_ value: Dynamic) -> String = "\(value)"
+fn debugRender(_ value: Dynamic) -> String = "\(value:?)"
+fn hexRender(_ value: Dynamic) -> String = "\(value:04x)"
+print(render(42), render(true), render("hello"))
+print(format(42, debugRender(()), render("hello"), separator: " | "))
+print(hexRender(42))

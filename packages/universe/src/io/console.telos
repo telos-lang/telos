@@ -9,6 +9,7 @@ from universe.text.format import (
   Debug
 )
 
+
 /// Controls ANSI SGR color emission for pretty-printing and `dbg`.
 export data ColorMode {
   /// Colorize only when writing to a TTY, `NO_COLOR` is unset/empty, and `TERM != "dumb"`.
@@ -19,6 +20,7 @@ export data ColorMode {
   Never
 }
 
+
 /// Reusable configuration for `pprint`, `epprint`, and `pformat`.
 ///
 /// Serves as the single schema source of truth for both `options: PrettyOptions` and
@@ -26,23 +28,31 @@ export data ColorMode {
 export data PrettyOptions(
   /// Number of spaces per indentation level (must be >= 0). Default: `2`.
   indent: Int,
+
   /// Maximum line width before breaking containers (must be >= 1 when `Some`).
   /// `Option::None` auto-detects terminal width, falling back to `80` when non-TTY.
   width: Option<Int>,
+
   /// Maximum container nesting depth (must be >= 0 when `Some`).
   /// Deeper containers collapse to `[...]`, `{...}`, `Set(...)`, or `Type(...)`.
   depth: Option<Int>,
+
   /// Pack multiple elements per wrapped line up to `width`. Default: `false`.
   compact: Bool,
+
   /// Force multi-line layout with trailing commas even when fitting on one line.
   /// Takes precedence over `compact` when both are `true`. Default: `false`.
   expand: Bool,
+
   /// Sort `Map` and `Record` keys lexicographically by rendered key. Default: `false`.
   sortKeys: Bool,
+
   /// Truncate sequences/maps/sets after `n` items with `... (+K more)` (must be >= 0).
   maxItems: Option<Int>,
+
   /// Truncate strings after `n` Unicode scalars with `... (+K chars)` (must be >= 0).
   maxStringLength: Option<Int>,
+
   /// ANSI syntax-highlighting policy. Default: `ColorMode::Auto`.
   color: ColorMode,
 )

@@ -723,6 +723,7 @@ const GROUPS: &[&str] = &[
     "option/combinators",
     "path",
     "patterns",
+    "printing",
     "random",
     "reflection",
     "reflection/methods",

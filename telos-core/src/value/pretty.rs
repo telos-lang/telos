@@ -150,10 +150,79 @@ pub fn build_doc_with_dispatch(
         if let Some(pos) = ancestors.iter().rposition(|&a| a == obj) {
             return Ok(PrettyDoc::CycleRef(ancestors.len() - pos));
         }
-        if matches!(vm.heap.get(obj), Object::Instance(_)) {
+        if matches!(
+            vm.heap.get(obj),
+            Object::Instance(_) | Object::Data(_) | Object::AdtCase(_)
+        ) {
             if let Some(doc) = crate::vm::console_intrinsic::try_debug_format_doc(vm, value, config, depth, ancestors)? {
                 return Ok(doc);
             }
+        }
+        if let Object::List(list) = vm.heap.get(obj) {
+            let elements: Vec<Value> = list.elements().to_vec();
+            if config.max_items.is_some_and(|m| m == 0) && !elements.is_empty() {
+                return Ok(PrettyDoc::Group {
+                    open: "[",
+                    prefix: None,
+                    items: Vec::new(),
+                    close: "]",
+                    truncated_count: Some(elements.len()),
+                    non_exhaustive: false,
+                });
+            }
+            if config.depth.is_some_and(|max| depth >= max as usize) && !elements.is_empty() {
+                return Ok(PrettyDoc::Ellipsis("[...]"));
+            }
+            ancestors.push(obj);
+            let limit = config.max_items.map(|m| m as usize).unwrap_or(elements.len());
+            let take = limit.min(elements.len());
+            let mut items = Vec::with_capacity(take);
+            for &elem in &elements[..take] {
+                items.push(PrettyEntry::Value(build_doc_with_dispatch(vm, elem, config, depth + 1, ancestors)?));
+            }
+            ancestors.pop();
+            let truncated_count = (elements.len() > take).then_some(elements.len() - take);
+            return Ok(PrettyDoc::Group {
+                open: "[",
+                prefix: None,
+                items,
+                close: "]",
+                truncated_count,
+                non_exhaustive: false,
+            });
+        }
+        if let Object::Array(arr) = vm.heap.get(obj) {
+            let elements: Vec<Value> = arr.elements().to_vec();
+            if config.max_items.is_some_and(|m| m == 0) && !elements.is_empty() {
+                return Ok(PrettyDoc::Group {
+                    open: "[",
+                    prefix: None,
+                    items: Vec::new(),
+                    close: "]",
+                    truncated_count: Some(elements.len()),
+                    non_exhaustive: false,
+                });
+            }
+            if config.depth.is_some_and(|max| depth >= max as usize) && !elements.is_empty() {
+                return Ok(PrettyDoc::Ellipsis("[...]"));
+            }
+            ancestors.push(obj);
+            let limit = config.max_items.map(|m| m as usize).unwrap_or(elements.len());
+            let take = limit.min(elements.len());
+            let mut items = Vec::with_capacity(take);
+            for &elem in &elements[..take] {
+                items.push(PrettyEntry::Value(build_doc_with_dispatch(vm, elem, config, depth + 1, ancestors)?));
+            }
+            ancestors.pop();
+            let truncated_count = (elements.len() > take).then_some(elements.len() - take);
+            return Ok(PrettyDoc::Group {
+                open: "[",
+                prefix: None,
+                items,
+                close: "]",
+                truncated_count,
+                non_exhaustive: false,
+            });
         }
     }
     Ok(build_doc(vm, value, config, depth, ancestors))
@@ -468,6 +537,182 @@ pub fn build_doc(
                 non_exhaustive: false,
             }
         }
+        Object::MutMap(map) => {
+            if map.is_empty() {
+                return PrettyDoc::Group {
+                    open: "{",
+                    prefix: None,
+                    items: Vec::new(),
+                    close: "}",
+                    truncated_count: None,
+                    non_exhaustive: false,
+                };
+            }
+            if config.depth.is_some_and(|max| depth >= max as usize) {
+                return PrettyDoc::Ellipsis("{...}");
+            }
+            let entries: Vec<(Value, Value)> = map.entries().collect();
+            let total = entries.len();
+            let limit = config.max_items.map(|m| m as usize).unwrap_or(total);
+            let take = limit.min(total);
+            ancestors.push(obj);
+            let mut items: Vec<PrettyEntry> = entries
+                .into_iter()
+                .take(take)
+                .map(|(k, v)| PrettyEntry::KeyValue {
+                    key: build_doc(vm, k, config, depth + 1, ancestors),
+                    value: build_doc(vm, v, config, depth + 1, ancestors),
+                })
+                .collect();
+            ancestors.pop();
+            if config.sort_keys {
+                items.sort_by_key(|entry| match entry {
+                    PrettyEntry::KeyValue { key, .. } => {
+                        let mut rendered = String::new();
+                        render_doc(key, config, usize::MAX, 0, 0, false, &mut rendered);
+                        rendered
+                    }
+                    _ => String::new(),
+                });
+            }
+            let truncated_count = (total > take).then_some(total - take);
+            PrettyDoc::Group {
+                open: "{",
+                prefix: None,
+                items,
+                close: "}",
+                truncated_count,
+                non_exhaustive: false,
+            }
+        }
+        Object::Data(data) => {
+            let Some(descriptor) = vm.data_registry.descriptor(data.descriptor) else {
+                return PrettyDoc::Token {
+                    text: format!("<data {:?}>", data.descriptor),
+                    kind: DebugToken::TypeName,
+                };
+            };
+            let name = descriptor.semantic_owner.name.to_string();
+            let Some(layout) = vm.heap.product_layouts.get(descriptor.layout) else {
+                return PrettyDoc::Token {
+                    text: format!("<data {name}>"),
+                    kind: DebugToken::TypeName,
+                };
+            };
+            let arity = descriptor
+                .component_slots
+                .as_ref()
+                .map(|s| s.len())
+                .unwrap_or_else(|| (0u32..).take_while(|&i| layout.component(i).is_some()).count());
+            if config.depth.is_some_and(|max| depth >= max as usize) && arity > 0 {
+                return PrettyDoc::Token {
+                    text: format!("{name}(...)"),
+                    kind: DebugToken::TypeName,
+                };
+            }
+            let decl_components = vm
+                .data_registry
+                .declaration(&descriptor.semantic_owner)
+                .map(|decl| &decl.components);
+            let cls = vm.heap.class(descriptor.behavior_class);
+            let mut slot_names = vec![None::<String>; arity];
+            for (&sym, &slot) in &cls.field_slots {
+                if let Some(entry) = slot_names.get_mut(slot as usize) {
+                    *entry = Some(vm.resolve_symbol(sym).to_string());
+                }
+            }
+            ancestors.push(obj);
+            let mut items = Vec::with_capacity(arity);
+            for idx in 0..arity {
+                let slot = descriptor
+                    .component_slots
+                    .as_ref()
+                    .and_then(|slots| slots.get(idx).copied())
+                    .unwrap_or(idx as u32);
+                let Ok(v) = data.storage.load_component(layout, slot) else {
+                    continue;
+                };
+                let doc = build_doc(vm, v, config, depth + 1, ancestors);
+                let field_name = decl_components
+                    .and_then(|comps| comps.get(idx))
+                    .map(|c| c.local_name.to_string())
+                    .or_else(|| slot_names.get(slot as usize).and_then(|n| n.clone()));
+                if let Some(field_name) = field_name {
+                    items.push(PrettyEntry::KeyValue {
+                        key: PrettyDoc::Token {
+                            text: field_name,
+                            kind: DebugToken::FieldName,
+                        },
+                        value: doc,
+                    });
+                } else {
+                    items.push(PrettyEntry::Value(doc));
+                }
+            }
+            ancestors.pop();
+            PrettyDoc::Group {
+                open: "(",
+                prefix: Some((name, DebugToken::TypeName)),
+                items,
+                close: ")",
+                truncated_count: None,
+                non_exhaustive: false,
+            }
+        }
+        Object::AdtCase(case) => {
+            let Some(desc) = vm.adt_registry.variant_descriptor(case.variant) else {
+                return PrettyDoc::Token {
+                    text: "<case>".to_string(),
+                    kind: DebugToken::TypeName,
+                };
+            };
+            let name = match &desc.semantic_id.selector.base {
+                telos_common::selector::SelectorBase::Named(n) => n.to_string(),
+                telos_common::selector::SelectorBase::Subscript => "subscript".to_string(),
+            };
+            let arity = desc.payload_arity as usize;
+            if arity == 0 {
+                return PrettyDoc::Token {
+                    text: name,
+                    kind: DebugToken::TypeName,
+                };
+            }
+            let Some(layout_id) = desc.layout else {
+                return PrettyDoc::Token {
+                    text: name,
+                    kind: DebugToken::TypeName,
+                };
+            };
+            let Some(layout) = vm.heap.product_layouts.get(layout_id) else {
+                return PrettyDoc::Token {
+                    text: name,
+                    kind: DebugToken::TypeName,
+                };
+            };
+            if config.depth.is_some_and(|max| depth >= max as usize) {
+                return PrettyDoc::Token {
+                    text: format!("{name}(...)"),
+                    kind: DebugToken::TypeName,
+                };
+            }
+            ancestors.push(obj);
+            let mut items = Vec::with_capacity(arity);
+            for idx in 0..arity {
+                let Ok(v) = case.storage.load_component(layout, idx as u32) else {
+                    continue;
+                };
+                items.push(PrettyEntry::Value(build_doc(vm, v, config, depth + 1, ancestors)));
+            }
+            ancestors.pop();
+            PrettyDoc::Group {
+                open: "(",
+                prefix: Some((name, DebugToken::TypeName)),
+                items,
+                close: ")",
+                truncated_count: None,
+                non_exhaustive: false,
+            }
+        }
         _ => PrettyDoc::Token {
             text: value.to_string(vm),
             kind: DebugToken::Plain,
@@ -589,7 +834,7 @@ fn render_doc(
                 emit_token(out, close, DebugToken::Punctuation, use_color);
                 return;
             }
-            let fits_one_line = !config.expand && col + flat_width(doc) <= target_width;
+            let fits_one_line = !config.expand && (config.compact || col + flat_width(doc) <= target_width);
             if fits_one_line {
                 emit_token(out, open, DebugToken::Punctuation, use_color);
                 for (i, entry) in items.iter().enumerate() {

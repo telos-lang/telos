@@ -1,0 +1,17 @@
+@!test
+@!phase.run
+@!group("printing.debug")
+
+from universe.io import PrettyOptions
+
+//! @expect.stdout(exact: true) """
+//! true
+//! true
+//! 7
+//!
+//! """
+let printed = eprint("diagnostic", 7, separator: ":")
+let pretty = epprint(1, options: PrettyOptions.plain)
+print(printed == ())
+print(pretty == ())
+print(dbg(7, label: "retained"))

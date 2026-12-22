@@ -1,0 +1,7 @@
+@!test
+@!phase.check
+@!group("printing.negative")
+//! @expect.diagnostic(phase: semantic, message: "type `Plain` does not conform to `Display`") "type.generic.constraint_unsatisfied"
+
+class Plain { init Self() {} }
+print(Plain())

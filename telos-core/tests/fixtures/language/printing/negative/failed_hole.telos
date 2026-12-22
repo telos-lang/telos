@@ -1,0 +1,8 @@
+@!test
+@!phase.run
+@!group("printing.negative")
+//! @expect.error "Division by zero"
+//! @expect.stdout(exact: true) ""
+
+fn fail() -> Int = 1 ~/ 0
+print("never \(fail())")

@@ -1,0 +1,46 @@
+//! A console demonstration of Display, Debug, and colored pretty printing.
+
+from universe.io import (format..., pformat..., ColorMode, PrettyOptions)
+from universe.text import Display
+from universe.text.writer import TextWriter
+
+data Service(name: String, region: String, requests: Int, healthy: Bool)
+data Deployment(service: Service, version: String, replicas: Int)
+
+// Display is the short, human readable form used by print and format.
+impl Display for Service {
+  format(_ writer: TextWriter) -> Unit {
+    writer.write("\(self.name) in \(self.region)")
+  }
+}
+
+let service = Service(
+  name: "gateway",
+  region: "eu-west",
+  requests: 18420,
+  healthy: true,
+)
+let deployment = Deployment(service: service, version: "2.8.1", replicas: 3)
+
+print("=== Display and numeric formatting | stdout ===", flush: true)
+print("Service:", service)
+print(format("Requests", service.requests, separator: " | "))
+print("Release code \(255:#06x)  •  load \(3.14159:.2)")
+
+print("\n=== Single line Debug | stdout ===", flush: true)
+print("\(deployment:?)")
+
+print("\n=== Colored pretty print | stdout ===", flush: true)
+let colored = PrettyOptions.expanded.with(indent: 4).with(color: ColorMode::Always)
+pprint(deployment, options: colored)
+
+print("\n=== Colored text returned by pformat | stdout ===", flush: true)
+let coloredText = pformat(service, expand: true, color: ColorMode::Always)
+print(coloredText)
+
+print("\n=== Debug tap and colored pretty print | stderr ===", flush: true)
+let inspected = dbg(deployment, label: "deployment before release")
+epprint(inspected, options: colored)
+eprint("Release inspection complete.")
+
+print("\nThe debug tap returned version \(inspected.version).")

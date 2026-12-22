@@ -1,0 +1,20 @@
+@!test
+@!phase.run
+@!group("printing.pretty")
+
+from universe.io import pformat...
+from universe.io import ColorMode
+
+//! @expect.stdout(exact: true) """
+//! [
+//!   1,
+//!   2,
+//! ]
+//! [
+//!     1,
+//!     2,
+//! ]
+//!
+//! """
+print(pformat([1, 2], expand: true, color: ColorMode::Never))
+print(pformat([1, 2], indent: 4, compact: true, expand: true, color: ColorMode::Never))

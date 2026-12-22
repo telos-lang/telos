@@ -384,7 +384,8 @@ fn call_observation(target: &PortableInvocationTargetV1) -> Option<CallObservati
         }),
         PortableInvocationTargetV1::VariantConstructor { .. }
         | PortableInvocationTargetV1::DataConstructor { .. }
-        | PortableInvocationTargetV1::DataComponent { .. } => None,
+        | PortableInvocationTargetV1::DataComponent { .. }
+        | PortableInvocationTargetV1::Intrinsic { .. } => None,
     }
 }
 

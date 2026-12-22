@@ -1,0 +1,6 @@
+@!test
+@!phase.check
+@!group("printing.negative")
+//! @expect.diagnostic(phase: semantic, message: "option `depth` for `pprint` must be >= 0 (got -1)") "intrinsic.invalid_option_value"
+
+pprint(1, depth: -1)

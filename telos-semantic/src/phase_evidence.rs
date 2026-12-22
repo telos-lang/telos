@@ -2348,8 +2348,8 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
             }
         }
 
-        // 4. Construct final ImportPhaseSummary for each binding.
-        let mut binding_summaries = BTreeMap::new();
+        // 4. Construct final ImportPhaseSummary for each expanded import binding.
+        let mut binding_summaries: BTreeMap<SourceImportBindingId, ImportPhaseSummary> = BTreeMap::new();
         for (id, binding) in &sem_mod.imports.bindings {
             if observed_uses.get(id).is_some_and(|phase| *phase == DependencyPhase::Runtime) {
                 push_import_read_requirement(module_id, &binding.target, binding.range, source_index, &mut generated_requirements);

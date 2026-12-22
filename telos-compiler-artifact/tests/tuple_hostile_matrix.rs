@@ -258,7 +258,7 @@ fn sample_payload() -> CompilerArtifactPayload {
             import_phase_products: vec![ModuleImportPhaseProductV1 {
                 module: root_module_ref(),
                 bindings: vec![],
-                coverage: PhaseEvidenceCoverageV1::Full,
+                site_binding_counts: vec![], coverage: PhaseEvidenceCoverageV1::Full,
             }],
             runtime_requirements: vec![],
         },

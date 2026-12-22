@@ -1,0 +1,8 @@
+[package]
+name = "printing-demo"
+namespace = "printing_demo"
+version = "0.1.0"
+
+[[bin]]
+name = "printing-demo"
+entry = "printing_demo.main"

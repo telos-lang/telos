@@ -1,0 +1,6 @@
+@!test
+@!phase.check
+@!group("printing.negative")
+//! @expect.diagnostic(phase: semantic, message: "format flag `.precision` is not supported for type `Int` with specifier `:.2`") "intrinsic.invalid_option_value"
+
+print("\(12:.2)")

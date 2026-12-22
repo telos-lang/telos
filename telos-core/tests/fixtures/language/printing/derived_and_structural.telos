@@ -1,0 +1,28 @@
+@!test
+@!phase.run
+@!group("printing.witnesses")
+
+from universe.text.format import Display
+from universe.text.writer import TextWriter
+
+data Point(x: Int, y: Int)
+data Choice {
+  Empty
+  Pair(_ first: Int, _ second: String)
+}
+class Label { init Self() {} }
+impl Display for Label {
+  format(_ writer: TextWriter) -> Unit { writer.write("label") }
+}
+
+//! @expect.stdout(exact: true) """
+//! label
+//! Point(x: 1, y: 2)
+//! Choice::Empty
+//! Pair(3, "x")
+//!
+//! """
+print(Label())
+print("\(Point(x: 1, y: 2):?)")
+print("\(Choice::Empty:?)")
+print("\(Choice::Pair(3, "x"):?)")

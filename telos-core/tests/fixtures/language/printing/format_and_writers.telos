@@ -1,0 +1,19 @@
+@!test
+@!phase.run
+@!group("printing.writers")
+
+from universe.io import format...
+from universe.text.builder import StringBuilder
+
+//! @expect.stdout(exact: true) """
+//! [] [a/2/true!]
+//! left=7;right=8!
+//!
+//! """
+print("[" + format() + "] [" + format("a", 2, true, separator: "/", terminator: "!") + "]")
+let writer = StringBuilder()
+writer.write("left=")
+print(7, to: writer, terminator: ";")
+print("right=", to: writer, terminator: "")
+writer.write("\(8)!")
+print(writer.toString)

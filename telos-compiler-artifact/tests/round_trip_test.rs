@@ -235,6 +235,7 @@ fn sample_semantic_world() -> SemanticWorldV4 {
                         path: Box::new([]),
                     },
                     bindings: vec![],
+                    site_binding_counts: vec![],
                     coverage: PhaseEvidenceCoverageV1::Full,
                 },
                 ModuleImportPhaseProductV1 {
@@ -243,6 +244,7 @@ fn sample_semantic_world() -> SemanticWorldV4 {
                         path: Box::new(["core".into()]),
                     },
                     bindings: vec![],
+                    site_binding_counts: vec![],
                     coverage: PhaseEvidenceCoverageV1::Full,
                 },
             ],
@@ -268,6 +270,7 @@ fn semantic_world_project_inventory_matches_wire_bytes_and_finds_nested_foreign_
                 path: vec!["nested".into(), "owner".into()].into_boxed_slice(),
             },
             bindings: vec![],
+            site_binding_counts: vec![],
             coverage: telos_compiler_artifact::semantic::world::PhaseEvidenceCoverageV1::Full,
         });
     world

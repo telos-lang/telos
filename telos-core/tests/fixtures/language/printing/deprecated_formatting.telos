@@ -1,0 +1,11 @@
+@!test
+@!phase.run
+@!group("printing.diagnostics")
+
+//! @expect.diagnostic(phase: semantic, severity: warning) "lint.deprecated"
+//! @expect.stdout(exact: true) "7\n"
+
+@deprecated(message: "Use the new formatter.", replacement: "render")
+fn oldRender(_ value: Int) -> Int = value
+
+print(oldRender(7))

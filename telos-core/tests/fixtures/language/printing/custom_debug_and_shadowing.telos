@@ -1,0 +1,28 @@
+@!test
+@!phase.run
+@!group("printing.witnesses")
+
+from universe.text.format import (Debug, DebugFormatter, DebugToken)
+from universe.io import pformat...
+
+class Secret { init Self() {} }
+impl Debug for Secret {
+  debugFormat(_ formatter: DebugFormatter) -> Unit {
+    formatter.writeToken("<redacted>", DebugToken::Keyword)
+  }
+}
+
+//! @expect.stdout(exact: true) """
+//! <redacted>
+//! [<redacted>, <redacted>]
+//! local 3
+//!
+//! """
+let secret = Secret()
+print("\(secret:?)")
+print(pformat([secret, secret]))
+let callLocal = || {
+  let print = |n| "local " + String(n)
+  print(3)
+}
+print(callLocal())

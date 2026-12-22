@@ -1,0 +1,17 @@
+@!test
+@!phase.run
+@!group("printing.writers")
+
+from universe.io import pformat...
+from universe.io import ColorMode
+
+//! @expect.stdout(exact: true) """
+//! a/b!
+//! [1, 2, ... (+1 more)]
+//!
+//! """
+let outputOptions = (separator: "/", terminator: "!")
+print("a", "b", **outputOptions)
+print()
+let prettyOptions = (maxItems: 2, color: ColorMode::Never)
+print(pformat([1, 2, 3], **prettyOptions))

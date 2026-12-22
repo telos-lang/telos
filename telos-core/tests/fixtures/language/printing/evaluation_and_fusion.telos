@@ -1,0 +1,32 @@
+@!test
+@!phase.run
+@!group("printing.evaluation")
+
+from universe.text.builder import StringBuilder
+
+//! @expect.stdout(exact: true) """
+//! first
+//! second
+//! 1:2
+//! first
+//! second
+//! 1:2
+//! first
+//! second
+//! 1:2
+//!
+//! """
+let mut counter = 0
+let next = |name| {
+  print(name)
+  counter = counter + 1
+  counter
+}
+print("\(next("first")):\(next("second"))")
+counter = 0
+let text = "\(next("first")):\(next("second"))"
+print(text)
+counter = 0
+let writer = StringBuilder()
+writer.write("\(next("first")):\(next("second"))")
+print(writer.toString)

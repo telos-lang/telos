@@ -3,7 +3,6 @@
 @!group("values.core")
 //! ATTR-DERIVING-EXPLICIT: Eq/Hash are derived only on request, per logical
 //! component, conditional on the exact applied type's evidence.
-//!
 
 from universe.traits import Eq, Hash
 

@@ -6585,7 +6585,7 @@ pub fn export_semantic_world_v4_scoped(
                 .iter()
                 .map(|binding| (binding.binding, binding.summary.clone()))
                 .collect::<BTreeMap<_, _>>();
-            (product.module.clone(), rows)
+            (product.module.clone(), (product, rows))
         })
         .collect::<BTreeMap<_, _>>();
 
@@ -6596,16 +6596,24 @@ pub fn export_semantic_world_v4_scoped(
         };
         let mut observed_import_phases = Vec::with_capacity(analysis.observed_import_phases.len());
         let stable_module = to_stable_module_with_context(callable.module(), projection.identity_context());
+        let module_product = module_products.get(&stable_module);
         for (binding, phase) in analysis.observed_import_phases.iter() {
             if &binding.site.importer != callable.module() {
                 return Err(referential("callable observed import phase belongs to a different module"));
             }
-            let ordinal = module_world
-                .source_import_binding_ordinal(&stable_module, binding.site.local.0, binding.local.0)?
-                .ok_or_else(|| referential("callable observed import phase references an absent source binding"))?;
-            let summary = module_products
-                .get(&stable_module)
-                .and_then(|bindings| bindings.get(&ordinal))
+            let ordinal = if let Some((wire_product, _)) = module_product
+                && !wire_product.site_binding_counts.is_empty()
+            {
+                wire_product
+                    .expanded_binding_ordinal(binding.site.local.0, binding.local.0)?
+                    .ok_or_else(|| referential("callable observed import phase references an absent source binding"))?
+            } else {
+                module_world
+                    .source_import_binding_ordinal(&stable_module, binding.site.local.0, binding.local.0)?
+                    .ok_or_else(|| referential("callable observed import phase references an absent source binding"))?
+            };
+            let summary = module_product
+                .and_then(|(_, bindings)| bindings.get(&ordinal))
                 .ok_or_else(|| referential("callable observed import phase has no module phase summary"))?;
             let callable_phase = export_dependency_phase(*phase);
             if !module_phase_covers_callable_observation(summary, &callable_phase) {
@@ -7397,14 +7405,41 @@ fn export_module_execution_authority(
         if product.module != *module {
             return Err(referential("module import phase product key disagrees with its owner"));
         }
-        let mut bindings = Vec::with_capacity(product.bindings.len());
-        for (source_binding, summary) in &product.bindings {
+        let site_count = module_row.imports.len();
+        let mut site_binding_counts = vec![0u32; site_count];
+        for source_binding in product.bindings.keys() {
             if source_binding.site.importer != *module {
                 return Err(referential("module import phase binding belongs to a different importer"));
             }
-            let ordinal = module_world
-                .source_import_binding_ordinal(&module_row.identity, source_binding.site.local.0, source_binding.local.0)?
-                .ok_or_else(|| referential("module import phase product references an absent source binding"))?;
+            let site_idx = source_binding.site.local.0 as usize;
+            let Some(slot) = site_binding_counts.get_mut(site_idx) else {
+                return Err(referential("module import phase product references an absent import site"));
+            };
+            let needed = source_binding
+                .local
+                .0
+                .checked_add(1)
+                .ok_or_else(|| referential("source import binding ordinal exceeds u32"))?;
+            if needed > *slot {
+                *slot = needed;
+            }
+        }
+        let wire_product_counts = site_binding_counts.clone();
+        let mut bindings = Vec::with_capacity(product.bindings.len());
+        let mut expected_count = 0u32;
+        let mut site_bases = Vec::with_capacity(site_count);
+        for &count in &site_binding_counts {
+            site_bases.push(expected_count);
+            expected_count = expected_count
+                .checked_add(count)
+                .ok_or_else(|| referential("expanded source import binding count exceeds u32"))?;
+        }
+        for (source_binding, summary) in &product.bindings {
+            let site_idx = source_binding.site.local.0 as usize;
+            let base = site_bases[site_idx];
+            let ordinal = base
+                .checked_add(source_binding.local.0)
+                .ok_or_else(|| referential("source import binding ordinal exceeds u32"))?;
             bindings.push(wire::ModuleImportPhaseBindingV1 {
                 binding: ordinal,
                 summary: wire::ImportPhaseSummaryV1 {
@@ -7414,15 +7449,13 @@ fn export_module_execution_authority(
             });
         }
         bindings.sort_unstable_by_key(|binding| binding.binding);
-        let expected_count = module_world
-            .source_import_binding_count(&module_row.identity)?
-            .ok_or_else(|| referential("module phase owner is absent from the module world"))?;
         if bindings.len() != expected_count as usize || bindings.iter().enumerate().any(|(index, binding)| binding.binding != index as u32) {
             return Err(referential("module import phase product does not cover the exact dense source-binding range"));
         }
         import_phase_products.push(wire::ModuleImportPhaseProductV1 {
             module: module_row.identity.clone(),
             bindings,
+            site_binding_counts: wire_product_counts,
             coverage: match product.coverage {
                 telos_modules::linker::PhaseEvidenceCoverage::Complete => wire::PhaseEvidenceCoverageV1::Full,
                 telos_modules::linker::PhaseEvidenceCoverage::Incomplete => wire::PhaseEvidenceCoverageV1::Incomplete,

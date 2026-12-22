@@ -1,0 +1,6 @@
+@!test
+@!phase.check
+@!group("printing.negative")
+//! @expect.diagnostic(phase: semantic, message: "duplicate option `separator` for `print`") "intrinsic.invalid_option_value"
+
+print("a", "b", separator: "/", separator: ",")

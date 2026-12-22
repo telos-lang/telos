@@ -1,0 +1,21 @@
+@!test
+@!phase.run
+@!group("printing.pretty")
+
+from universe.io import (pformat..., PrettyOptions, ColorMode)
+from universe.text.builder import StringBuilder
+
+//! @expect.stdout(exact: true) """
+//! true
+//! true
+//! [1, 2]
+//!
+//! """
+let options = PrettyOptions.plain.with(indent: 4).with(expand: true)
+let configured = pformat([1, 2], options: options)
+let flat = pformat([1, 2], indent: 4, expand: true, color: ColorMode::Never)
+print(configured == flat)
+let writer = StringBuilder()
+pprint([1, 2], options: PrettyOptions.plain, to: writer)
+print(writer.toString == pformat([1, 2], options: PrettyOptions.plain))
+print(writer.toString)

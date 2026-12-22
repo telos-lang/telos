@@ -1,0 +1,18 @@
+@!test
+@!phase.run
+@!group("printing.witnesses")
+
+from universe.io import format..., pformat...
+from universe.io import ColorMode
+
+//! @expect.stdout(exact: true) """
+//! true -42 1.0 a raw text
+//! Some(42) None [a, b] (1, true)
+//! "a\n\"b" | Some(42) | (1, true)
+//!
+//! """
+print(format(true, -42, 1.0, 'a', "raw text"))
+print(format(Some(42), Option<Int>::None, ["a", "b"], (1, true)))
+print(pformat("a\n\"b", color: ColorMode::Never), terminator: " | ")
+print(pformat(Some(42), color: ColorMode::Never), terminator: " | ")
+print(pformat((1, true), color: ColorMode::Never))
