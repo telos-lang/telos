@@ -19,7 +19,7 @@ class C {
     f.assert_no_error_diagnostics();
     let callable_elem = f.callable("C", "test_elem", DispatchSide::Class);
     let ty_xs = f.binding(callable_elem, "local_xs").current.ty().expect("inferred local_xs");
-    let TypeData::Pack(pack) = f.analysis.snapshot.store.get(ty_xs) else {
+    let TypeData::Tuple(pack) = f.analysis.snapshot.store.get(ty_xs) else {
         panic!("local_xs must be a Pack, not an Int");
     };
     assert!(matches!(
@@ -29,7 +29,7 @@ class C {
 
     let callable_lane = f.callable("C", "test_lane", DispatchSide::Class);
     let ty_ys = f.binding(callable_lane, "local_ys").current.ty().expect("inferred local_ys");
-    assert!(matches!(f.analysis.snapshot.store.get(ty_ys), TypeData::PackFromPacks { .. }));
+    assert!(matches!(f.analysis.snapshot.store.get(ty_ys), TypeData::TupleFromPacks { .. }));
 }
 
 #[test]
@@ -314,7 +314,7 @@ class C {
 fn rest_explicit_positional_lane_infers_whole_typepack() {
     let f = Fixture::new(
         r#"
-data Holder<*P> { items: Pack<*P> }
+data Holder<*P> { items: (*P,) }
 class C {
     Self.wrap<*P>(*args: *P) -> Holder<*P> {
         Holder { items: args }
@@ -342,7 +342,7 @@ class C {
 fn rest_empty_lane_infers_empty_typepack() {
     let f = Fixture::new(
         r#"
-data Holder<*P> { items: Pack<*P> }
+data Holder<*P> { items: (*P,) }
 class C {
     Self.wrap<*P>(*args: *P) -> Holder<*P> {
         Holder { items: args }
@@ -380,7 +380,7 @@ class C {
     f.assert_no_error_diagnostics();
     let run = f.callable("C", "run", DispatchSide::Class);
     let ty = f.binding(run, "local_ys").current.ty().expect("inferred local_ys");
-    assert!(matches!(f.analysis.snapshot.store.get(ty), TypeData::PackFromPacks { .. }));
+    assert!(matches!(f.analysis.snapshot.store.get(ty), TypeData::TupleFromPacks { .. }));
 }
 
 #[test]
@@ -390,9 +390,9 @@ fn rest_pack_of_expansion_remains_proper_pack_element_contract() {
     let f = Fixture::new(
         r#"
 class C {
-    Self.consume<*P>(*packs: Pack<*P>) -> Unit {}
+    Self.consume<*P>(*packs: (*P,)) -> Unit {}
     Self.run_ok() -> Unit {
-        C.consume(Pack(1, "a"))
+        C.consume((1, "a"))
     }
     Self.run_bad() -> Unit {
         C.consume(1, "a")
@@ -409,7 +409,7 @@ fn rest_whole_pack_inference_does_not_create_typepack_subtyping() {
         r#"
 base class Animal {}
 class Dog is Animal {}
-data Box<*P> { items: Pack<*P> }
+data Box<*P> { items: (*P,) }
 class C {
     Self.wrap<*P>(*args: *P) -> Box<*P> {
         Box { items: args }
@@ -449,7 +449,7 @@ class C {
 fn rest_complete_capture_preserves_both_lanes() {
     let f = Fixture::new(
         r#"
-data Query<***C> { all: Pack<***C> }
+data Query<***C> { all: (***C,) }
 class C {
     Self.of<***C>(***all: ***C) -> Query<***C> {
         Query { all: all }
@@ -486,7 +486,7 @@ class C {
 fn rest_labeled_lane_preserves_labels_and_order() {
     let f = Fixture::new(
         r#"
-data Keyed<**K> { items: Pack<**K> }
+data Keyed<**K> { items: (**K,) }
 class C {
     Self.of<**K>(**kwargs: **K) -> Keyed<**K> {
         Keyed { items: kwargs }
@@ -516,178 +516,81 @@ class C {
 
 #[test]
 fn rest_whole_pack_declaration_inference_and_forwarding() {
-    let f = Fixture::new(
-        r#"
+    let f = Fixture::new(r#"
 class A {
-    Self.a<P>(***xs: ***P) -> P where P <: Pack<***: Any> {
-        xs
-    }
-    Self.fwd<P>(***xs: ***P) -> P where P <: Pack<***: Any> {
-        A.a(***xs)
-    }
+    Self.a<***P>(***xs: ***P) -> (***P,) { xs }
+    Self.fwd<***P>(***xs: ***P) -> (***P,) { A.a(***xs) }
     Self.run() -> Unit {
         const inferred = A.a(1, debug: true)
-        const explicit = A.a<Pack<Int>>(1)
-        const forwarded = A.fwd(1, debug: true)
+            const forwarded = A.fwd(1, debug: true)
     }
 }
-"#,
-    );
+"#);
     f.assert_no_error_diagnostics();
-
     let run = f.callable("A", "run", DispatchSide::Class);
     let inferred = f.binding(run, "inferred").current.ty().expect("inferred");
-    let TypeData::Pack(pack) = f.analysis.snapshot.store.get(inferred) else {
-        panic!("expected Pack for inferred, got {:?}", f.analysis.snapshot.store.get(inferred));
-    };
-    assert!(pack.is_closed());
-    assert_eq!(pack.elements.len(), 2);
-    assert_eq!(pack.elements[0].label, None);
-    assert_eq!(pack.elements[0].ty, f.ty("Int"));
-    assert_eq!(pack.elements[1].label.as_deref(), Some("debug"));
-    assert_eq!(pack.elements[1].ty, f.ty("Bool"));
-
-    let explicit = f.binding(run, "explicit").current.ty().expect("explicit");
-    let TypeData::Pack(exp_pack) = f.analysis.snapshot.store.get(explicit) else {
-        panic!("expected Pack for explicit");
-    };
-    assert!(exp_pack.is_closed());
-    assert_eq!(exp_pack.elements.len(), 1);
-    assert_eq!(exp_pack.elements[0].ty, f.ty("Int"));
-
-    let forwarded = f.binding(run, "forwarded").current.ty().expect("forwarded");
-    assert_eq!(forwarded, inferred);
+    let shape = f.analysis.snapshot.store.tuple_shape(inferred).expect("inferred tuple");
+    assert!(shape.is_closed());
+    assert_eq!(shape.positional_fixed.len(), 1);
+    assert_eq!(shape.positional_fixed[0].ty, f.ty("Int"));
+    assert_eq!(shape.labeled_fixed.len(), 1);
+    assert_eq!(shape.labeled_fixed[0].label.as_deref(), Some("debug"));
+    assert_eq!(shape.labeled_fixed[0].ty, f.ty("Bool"));
+    assert_eq!(f.binding(run, "forwarded").current.ty(), Some(inferred));
 }
 
 #[test]
 fn rest_whole_pack_fixed_and_open_receivers() {
-    let f = Fixture::new(
-        r#"
-class G<P> where P <: Pack<***: Any> {
-    Self.of(***xs: ***P) -> P {
-        xs
-    }
+    let f = Fixture::new(r#"
+class G<***P> {
+    Self.of(***xs: ***P) -> (***P,) { xs }
 }
 class Test {
-    Self.fixed() -> Pack<Int, String> {
-        G<Pack<Int, String>>.of(1, "a")
-    }
-    Self.top() -> Pack<***: Any> {
-        G<Pack<***: Any>>.of(1, "a", k: 3)
-    }
-    Self.empty_top() -> Pack<***: Any> {
-        G<Pack<***: Any>>.of()
-    }
-    Self.forward_top<P>(***xs: ***P) -> Pack<***: Any> where P <: Pack<***: Any> {
-        G<Pack<***: Any>>.of(***xs)
-    }
+    Self.fixed() -> (Int, String) { G<***(Int, String)>.of(1, "a") }
+    Self.top() -> (***: Any) { G<***(Int, k: String)>.of(1, k: "a") }
+    Self.empty_top() -> (***: Any) { G<***()>.of() }
+    Self.forward_top<***P>(***xs: ***P) -> (***P,) { G<***P>.of(***xs) }
 }
-"#,
-    );
+"#);
     f.assert_no_error_diagnostics();
 }
 
 #[test]
 fn rest_whole_pack_rejects_missing_or_invalid_bound_and_mismatches() {
-    // 1. Missing `where P <: Pack<***: Any>` (or wrong upper bound)
-    let f1 = Fixture::new(
-        r#"
-class Bad1 {
-    Self.a<P>(***xs: ***P) -> P { xs }
-}
-"#,
-    );
-    assert!(f1.analysis.snapshot.has_errors(), "missing Pack upper bound on whole-pack lane must fail");
-
-    // 2. Invalid `where P <: Int` bound
-    let f2 = Fixture::new(
-        r#"
-class Bad2 {
-    Self.a<P>(***xs: ***P) -> P where P <: Int { xs }
-}
-"#,
-    );
-    assert!(f2.analysis.snapshot.has_errors(), "non-Pack upper bound on whole-pack lane must fail");
-
-    // 3. Wrong fixed argument count or type on closed receiver
-    let f3 = Fixture::new(
-        r#"
-class G<P> where P <: Pack<***: Any> {
-    Self.of(***xs: ***P) -> P { xs }
-}
-class Bad3 {
-    Self.wrong_count() -> Unit {
-        G<Pack<Int, String>>.of(1)
+    let unbound = Fixture::new("class Bad { Self.a<P>(***xs: ***P) -> P { xs } }");
+    assert!(unbound.analysis.snapshot.has_errors(), "a Type binder cannot stand for a complete lane");
+    let invalid = Fixture::new("class Bad { Self.a<P: Int>(***xs: ***P) -> P { xs } }");
+    assert!(invalid.analysis.snapshot.has_errors(), "an integer classifier cannot stand for a complete lane");
+    for (case, member) in [
+        ("count", "Self.count() -> Unit { G<***(Int, String)>.of(1) }"),
+        ("type", "Self.wrongType() -> Unit { G<***(Int, String)>.of(1, 2) }"),
+        ("forward", "Self.forward(***xs: ***(Int)) -> Unit { G<***(String)>.of(***xs) }"),
+    ] {
+        let source = format!("class G<***P> {{ Self.of(***xs: ***P) -> (***P,) {{ xs }} }}\nclass Bad {{ {member} }}");
+        let mismatch = Fixture::new(&source);
+        assert!(mismatch.analysis.snapshot.has_errors(), "{case} mismatch must be rejected");
     }
-    Self.wrong_type() -> Unit {
-        G<Pack<Int, String>>.of(1, 2)
-    }
-}
-"#,
-    );
-    assert!(f3.analysis.snapshot.has_errors(), "mismatched fixed receiver arguments must fail");
-
-    // 4. Incompatible forwarded pack
-    let f4 = Fixture::new(
-        r#"
-class G<P> where P <: Pack<***: Any> {
-    Self.of(***xs: ***P) -> P { xs }
-}
-class Bad4 {
-    Self.fwd(***xs: ***Pack<Int>) -> Unit {
-        G<Pack<String>>.of(***xs)
-    }
-}
-"#,
-    );
-    assert!(f4.analysis.snapshot.has_errors(), "incompatible forwarded pack must fail");
 }
 
 #[test]
 fn rest_empty_pack_and_message_like_contracts() {
-    let f = Fixture::new(
-        r#"
-class Msg<+A, +R> where A <: Pack<***: Any> {
-    Self.of<M, T>(_ sel: String, ***args: ***M) -> Msg<M, T> where M <: Pack<***: Any> {
-        Msg<M, T>()
+    let f = Fixture::new(r#"
+class Msg<+A, +R> {
+    Self.of<***M>(_ sel: String, ***args: ***M) -> Msg<(***M,), R> {
+        Msg<(***M,), R>()
     }
 }
-type AnyMsg = Msg<Pack<***: Any>, Any>
-
 class Test {
-    Self.empty_pack(x: Pack<>) -> Pack<> {
-        const ret = x
-        ret
-    }
-    Self.empty_in_any(x: Pack<>) -> Pack<***: Any> {
-        const p: Pack<***: Any> = x
-        p
-    }
-    Self.make_empty() -> Msg<Pack<>, Any> {
-        Msg<Pack<>, Any>.of<Pack<>, Any>("ping")
-    }
-    Self.make_typed() -> Msg<Pack<Int>, Int> {
-        Msg<Pack<Int>, Int>.of<Pack<Int>, Int>("inc", 1)
-    }
-    Self.as_any(m: Msg<Pack<Int>, Int>) -> AnyMsg {
-        m
-    }
+    Self.empty_pack(x: ()) -> () { const ret = x; ret }
+    Self.empty_in_any(x: ()) -> (***: Any) { const p: (***: Any) = x; p }
+    Self.make_empty() -> Msg<(), Any> { Msg<(), Any>.of<***()>("ping") }
+    Self.make_typed() -> Msg<(Int,), Int> { Msg<(), Int>.of<***(Int)>("inc", 1) }
 }
-"#,
-    );
+"#);
     f.assert_no_error_diagnostics();
-
-    let empty_ret = f
-        .binding(f.callable("Test", "empty_pack", DispatchSide::Class), "ret")
-        .current
-        .ty()
-        .expect("empty_pack binding");
-    let TypeData::Pack(pack) = f.analysis.snapshot.store.get(empty_ret) else {
-        panic!("expected empty Pack");
-    };
-    assert!(pack.elements.is_empty() && pack.is_closed());
+    let empty = f.binding(f.callable("Test", "empty_pack", DispatchSide::Class), "ret").current.ty().expect("empty tuple");
+    assert_eq!(empty, f.analysis.snapshot.store.unit());
 }
-
 
 #[test]
 fn tuple_actual_scalar_arguments_are_distinct_from_formal_rest_contract() {

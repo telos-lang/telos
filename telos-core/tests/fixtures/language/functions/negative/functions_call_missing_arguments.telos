@@ -1,8 +1,6 @@
 @!test
 @!phase.run
-//! area: functions
-//! spec: functions.md §1-2; ADR-0006
-//! status: NEGATIVE
+@!group("functions.negative")
 //! Ported from Wren `test/core/function/call_missing_arguments.wren`: Wren
 //! pads missing call arguments with `null`. Telos's `Closure#call` is
 //! strict — too few arguments also raises `RuntimeError::Arity`, matching
@@ -10,5 +8,5 @@
 //!
 //! @expect.error(type: RuntimeError) "Method call expected 2 arguments, got 1"
 
-let f2 = |a, b| { System.print(a + b) }
+let f2 = |a, b| { print(a + b) }
 f2.call("a")

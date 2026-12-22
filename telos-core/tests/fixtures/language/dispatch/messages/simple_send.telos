@@ -1,0 +1,7 @@
+@!test
+@!phase.run
+@!group("dispatch.messages")
+
+/// @expect 3
+/// @expect.type Int
+1 + 2

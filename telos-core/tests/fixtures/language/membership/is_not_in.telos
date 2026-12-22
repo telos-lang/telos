@@ -1,9 +1,0 @@
-@!test
-@!phase.run
-
-/// @expect true
-/// @expect.type Bool
-3 is not in (String, Bool)
-/// @expect false
-/// @expect.type Bool
-3 is not in (Number, Bool)

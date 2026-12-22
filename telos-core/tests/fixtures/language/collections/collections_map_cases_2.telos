@@ -1,0 +1,206 @@
+@!test
+@!phase.run
+@!group("collections.map")
+
+fn case1() -> Unit {
+  let a = MutMap<Int, Int>()
+  a.insert(1, for: 1)
+  a.insert(2, for: 2)
+  a.insert(3, for: 3)
+  a.clear
+  /// @expect "{}"
+  String(a)
+  /// @expect "0"
+  String(a.size)
+  ()
+}
+
+fn case2() -> Unit {
+  let m = MutMap<String, Int>()
+  m.insert(1, for: "one")
+  m.insert(2, for: "two")
+  m.insert(3, for: "three")
+
+  /// @expect "true"
+  String(m.containsKey("one"))
+  /// @expect "true"
+  String(m.containsKey("two"))
+  /// @expect "true"
+  String(m.containsKey("three"))
+  /// @expect "false"
+  String(m.containsKey("four"))
+  /// @expect "false"
+  String(m.containsKey("five"))
+  ()
+}
+
+fn case3() -> Unit {
+  let m = MutMap<String, String>()
+  /// @expect "0"
+  String(m.size)
+  m.insert("value", for: "one")
+  /// @expect "1"
+  String(m.size)
+  m.insert("value", for: "two")
+  /// @expect "2"
+  String(m.size)
+  m.insert("value", for: "three")
+  /// @expect "3"
+  String(m.size)
+
+  // Overwriting an existing key does not grow size.
+  m.insert("new value", for: "two")
+  /// @expect "3"
+  String(m.size)
+  ()
+}
+
+fn case4() -> Unit {
+  let m = MutMap<String, Any>()
+  m.insert(1, for: "one")
+
+  let mut it = m.iter
+  let first = it.next
+  /// @expect "one"
+  String(first.unwrap.key)
+  /// @expect "1"
+  String(first.unwrap.value)
+
+  // Overwriting after the read does not change the already-read entry.
+  m.insert("updated", for: "one")
+  /// @expect "1"
+  String(first.unwrap.value)
+  /// @expect "updated"
+  String(m["one"])
+
+  // Full traversal to the end, then exhaustion stays exhausted.
+  let m2 = MutMap<Int, String>()
+  m2.insert("a", for: 1)
+  m2.insert("b", for: 2)
+  let mut cursor = m2.iter
+  let mut seen = 0
+  while cursor.next.isSome {
+    seen = seen + 1
+  }
+  /// @expect "2"
+  String(seen)
+  /// @expect "true"
+  String(cursor.next.isNone)
+
+  // Nothing to iterate in an empty map.
+  /// @expect "true"
+  String(MutMap<Int, Int>().iter.next.isNone)
+  ()
+}
+
+fn case5() -> Unit {
+  let m = MutMap<String, String>()
+  m.insert("empty string", for: "")
+  /// @expect "empty string"
+  String(m[""])
+  ()
+}
+
+fn case6() -> Unit {
+  /// @expect "true"
+  String(Map<Int, Int>().size == 0)
+  let m = MutMap<Int, Int>()
+  m.insert(1, for: 1)
+  /// @expect "false"
+  String(m.size == 0)
+  ()
+}
+
+fn case7() -> Unit {
+  let mInt = MutMap<Int, String>()
+  mInt.insert("zero", for: 0)
+  /// @expect "zero"
+  String(mInt.get(0).unwrap)
+  mInt.insert("new zero", for: 2 - 2)
+  /// @expect "new zero"
+  String(mInt.get(0).unwrap)
+
+  let mStr = MutMap<String, String>()
+  mStr.insert("string value", for: "null")
+  /// @expect "string value"
+  String(mStr.get("null").unwrap)
+  mStr.insert("new string value", for: "nu" + "ll")
+  /// @expect "new string value"
+  String(mStr.get("null").unwrap)
+
+  let mSym = MutMap<Symbol, String>()
+  mSym.insert("sym value", for: #alpha)
+  /// @expect "sym value"
+  String(mSym.get(#alpha).unwrap)
+  mSym.insert("new sym value", for: #alpha)
+  /// @expect "new sym value"
+  String(mSym.get(#alpha).unwrap)
+  ()
+}
+
+fn case8() -> Unit {
+  let m = Map<Int, Int>()
+  /// @expect "0"
+  String(m.size)
+  /// @expect "Map(size=0)"
+  String(m)
+  ()
+}
+
+fn case9() -> Unit {
+  let m = MutMap<String, Int>()
+  m.insert(1, for: "one")
+  m.insert(2, for: "two")
+  m.insert(3, for: "three")
+
+  /// @expect "3"
+  String(m.size)
+  /// @expect "2"
+  String(m["two"])
+  m.remove("two")
+  /// @expect "2"
+  String(m.size)
+  /// @expect "3"
+  String(m["three"])
+  m.remove("three")
+  /// @expect "1"
+  String(m.size)
+
+  // Remove an already-removed entry: no-op, returns None.
+  /// @expect "None"
+  String(m.get("two"))
+  m.remove("two")
+  /// @expect "1"
+  String(m.size)
+
+  /// @expect "1"
+  String(m["one"])
+  m.remove("one")
+  /// @expect "0"
+  String(m.size)
+  ()
+}
+
+fn case10() -> Unit {
+  let m = MutMap<Int, String>()
+  m.insert("two", for: 2)
+  m.insert("zero", for: 0)
+  m.remove(2)
+  m.insert("zero again", for: 0)
+  m.remove(0)
+
+  /// @expect "false"
+  String(m.containsKey(0))
+  ()
+}
+
+case1()
+case2()
+case3()
+case4()
+case5()
+case6()
+case7()
+case8()
+case9()
+case10()

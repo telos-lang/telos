@@ -248,7 +248,7 @@ let w = Widget(10)
 let v1 = w.value
 let v2 = w.value
 let c = w.compute(4)
-System.print("\(v1),\(v2),\(w.calls),\(c)")
+print("\(v1),\(v2),\(w.calls),\(c)")
 "#;
 
     // value: MemoCount(AddOffset(5)(10)) = 10 + 5 + 100 = 115; called once so calls == 1
@@ -329,7 +329,7 @@ let result = match Account.methods.resolve(Selector.parse("balance").unwrap, typ
   Option::None => "missing"
   _ => "missing"
 }
-System.print(result)
+print(result)
 "#;
 
     assert_four_path_equivalence(
@@ -353,7 +353,7 @@ fn hostile_attribute_artifact_matrix_rejects_before_vm_mutation() {
             (".telos", "expose .main\n"),
             (
                 "main.telos",
-                "from universe.attribute import Attribute\ndata Tag()\nimpl Attribute for Tag {}\nclass Item { @Tag() id -> Int = 1 }\nSystem.print(Item().id)\n",
+                "from universe.attribute import Attribute\ndata Tag()\nimpl Attribute for Tag {}\nclass Item { @Tag() id -> Int = 1 }\nprint(Item().id)\n",
             ),
         ],
     );
@@ -436,7 +436,7 @@ class Tagged {
   @Marker(9)
   read() -> Int = 9
 }
-System.print(Tagged().read())
+print(Tagged().read())
 "#;
 
     let build_once = |scratch: &Path| {
@@ -471,7 +471,7 @@ System.print(Tagged().read())
         &[],
         &[
             (".telos", "expose .main\n"),
-            ("main.telos", "class Plain { add(_ x: Int) -> Int = x + 1 }\nSystem.print(Plain().add(4))\n"),
+            ("main.telos", "class Plain { add(_ x: Int) -> Int = x + 1 }\nprint(Plain().add(4))\n"),
         ],
     );
     let plain_built = build_full_package_telosc(&plain_pkg, &universe, &[], &limits).expect("build plain");
@@ -520,9 +520,9 @@ impl Subject {
   calculate(_ value: Int) -> Int = value
 }
 let subject = Subject()
-System.print(subject.calculate(5))
+print(subject.calculate(5))
 let captured = &subject.calculate(_)
-System.print(captured(5))
+print(captured(5))
 "#,
             ),
         ],

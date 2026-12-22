@@ -1,0 +1,8 @@
+@!test
+@!phase.check
+@!group("arithmetic.negative")
+//! ported from wren/test/core/number/greater_than_equal_operand_not_num.wren.
+//!
+//! @expect.diagnostic(phase: semantic, message: "argument at position 1 does not match expected parameter type `other`") "type.call.argument_mismatch"
+
+1 >= false

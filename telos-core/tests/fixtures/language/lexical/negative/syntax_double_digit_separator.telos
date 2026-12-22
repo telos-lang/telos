@@ -1,0 +1,9 @@
+@!test
+@!phase.parse
+@!group("lexical.negative")
+//! D2: a doubled `__` separator is not flanked by digits, so it is rejected as
+//! a stable `numeric.literal` diagnostic rather than silently stripped.
+//!
+//! @expect.diagnostic(phase: parse, message: "numeric.literal") "syntax.numeric_literal"
+
+print(1__0)

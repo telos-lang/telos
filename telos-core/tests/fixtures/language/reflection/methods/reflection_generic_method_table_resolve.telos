@@ -1,17 +1,8 @@
 @!test
 @!phase.run
-//! area: reflection
-//! spec: docs/spec/lang/dispatch/callable-reflection.md §2
+@!group("reflection.methods")
 //! Fixed and inferred G yield instantiated observational selection descriptors.
 //!
-//! @expect.stdout """
-//! true
-//! true
-//! 1
-//! true
-//! true
-//! true
-//! """
 
 from universe.selector import Selector
 from universe.reflect.type_descriptor import TypeDescriptor
@@ -24,12 +15,18 @@ let selector = Selector.parse("f(_)").unwrap
 let intType = TypeDescriptor.reflect<Int>()
 let ints = (intType,)
 let dynamicResult = C.methods.resolveDynamic(selector, for: ints)
-System.print(dynamicResult.isSome)
+/// @expect "true"
+(dynamicResult.isSome).toString
 let resolution = dynamicResult.unwrap
-System.print(resolution.selection.method.selector.unwrap == selector)
-System.print(resolution.inferredTypeArguments.size)
-System.print(resolution.selection.signature.result == intType)
+/// @expect "true"
+(resolution.selection.method.selector.unwrap == selector).toString
+/// @expect "1"
+(resolution.inferredTypeArguments.size).toString
+/// @expect "true"
+(resolution.selection.signature.result == intType).toString
 
 let fixedResult = C.methods.resolve(selector, typeArguments: ints, for: ints)
-System.print(fixedResult.isSome)
-System.print(fixedResult.unwrap.signature.result == intType)
+/// @expect "true"
+(fixedResult.isSome).toString
+/// @expect "true"
+(fixedResult.unwrap.signature.result == intType).toString

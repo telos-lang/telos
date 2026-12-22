@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("iteration.protocols")
 
 let mut calls = 0
 let mut first = [1, 2, 3].iter.map |value| {

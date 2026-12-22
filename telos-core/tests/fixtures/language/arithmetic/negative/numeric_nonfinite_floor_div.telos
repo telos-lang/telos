@@ -1,0 +1,7 @@
+@!test
+@!phase.run
+@!group("arithmetic.negative")
+//!
+//! @expect.error(type: RuntimeError) "Non-finite number: non-finite operand"
+
+1e309 ~/ 1

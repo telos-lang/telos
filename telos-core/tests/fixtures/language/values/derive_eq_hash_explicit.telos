@@ -1,18 +1,9 @@
 @!test
 @!phase.run
-//! area: values
-//! spec: attributes/deriving.md; traits/derivation.md
-//! status: PASS
+@!group("values.core")
 //! ATTR-DERIVING-EXPLICIT: Eq/Hash are derived only on request, per logical
 //! component, conditional on the exact applied type's evidence.
 //!
-//! @expect.stdout """
-//! true
-//! true
-//! false
-//! true
-//! true
-//! """
 
 from universe.traits import Eq, Hash
 
@@ -26,8 +17,13 @@ data shape {
   Empty
 } deriving Eq
 
-System.print(needsEq(point(x: 1, y: 2)))
-System.print(needsHash(point(x: 1, y: 2)) == needsHash(point(x: 1, y: 2)))
-System.print(needsHash(point(x: 1, y: 2)) == needsHash(point(x: 2, y: 1)))
-System.print(needsHash(box(3)) == box(3).hash)
-System.print(needsEq(shape.Circle(2)))
+/// @expect "true"
+(needsEq(point(x: 1, y: 2))).toString
+/// @expect "true"
+(needsHash(point(x: 1, y: 2)) == needsHash(point(x: 1, y: 2))).toString
+/// @expect "false"
+(needsHash(point(x: 1, y: 2)) == needsHash(point(x: 2, y: 1))).toString
+/// @expect "true"
+(needsHash(box(3)) == box(3).hash).toString
+/// @expect "true"
+(needsEq(shape::Circle(2))).toString

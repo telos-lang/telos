@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("classes.implementations")
 
 base class Base {}
 impl Base { greet() -> String { "base" } }

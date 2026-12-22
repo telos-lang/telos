@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("tuples.construction")
 // Checked Tuple source crosses an invocation with fixed scalar prefixes.
 class MixedExpansionCapture {
   capture(_ head: Int, ***tail: Any) -> (***: Any) = tail

@@ -1,8 +1,6 @@
 @!test
 @!phase.run
-//! area: time
-//! spec: stdlib/time.md
-//! status: NEGATIVE
+@!group("time.negative")
 //!
 //! @expect.error(type: RuntimeError) "UtcOffset.seconds: value must be between -93599 and 93599"
 

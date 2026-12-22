@@ -1,23 +1,26 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md §2; ADR-0030
-//! status: PASS
-//! U-FUTURE Slice A adversarial: `then(_)` never mutates its receiver —
-//! registering two independent continuations on the *same* settled fulfilled
-//! future produces two independent derived futures, each seeing the base's
-//! original value, and the base itself is left unchanged after both fire.
-//!
-//! @expect.stdout """
-//! Some(6)
-//! Some(50)
-//! Some(5)
-//! """
+@!group("concurrency.futures")
+
+from universe.concurrency import Future
+
+
+let observed = List<String>()
 
 let base = Future.value(5)
 let a = base.then |v| { Future.value(v + 1) }
 let b = base.then |v| { Future.value(v * 10) }
 System.runScheduled()
-System.print(a.value)
-System.print(b.value)
-System.print(base.value)
+observed.append(String(a.value))
+observed.append(String(b.value))
+observed.append(String(base.value))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 3
+lines.size
+/// @expect "Some(6)"
+lines.at(0).toString
+/// @expect "Some(50)"
+lines.at(1).toString
+/// @expect "Some(5)"
+lines.at(2).toString

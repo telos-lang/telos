@@ -1,70 +1,81 @@
 @!test
 @!phase.run
-//! area: math
-//! status: PASS
-//!
-//! @expect.stdout """
-//! true
-//! -0.0
-//! Infinity
-//! true
-//! -Infinity
-//! -Infinity
-//! 0.0
-//! Infinity
-//! -Infinity
-//! true
-//! true
-//! -Infinity
-//! Infinity
-//! -Infinity
-//! 1.5707963267948966
-//! true
-//! 3.141592653589793
-//! 1.5707963267948966
-//! 0.0
-//! 3.141592653589793
-//! -0.0
-//! -3.141592653589793
-//! 0.0
-//! true
-//! Infinity
-//! true
-//! true
-//! true
-//! """
+@!group("math.special_values")
+//! Math functions preserve IEEE special values and signed-zero behavior.
 
 import universe.math as math
+from universe.math import (
+  sqrt(_),
+  ln(_),
+  ln1p(_),
+  log(_, base: _),
+  log2(_),
+  log10(_),
+  asin(_),
+  acos(_),
+  atan(_),
+  atan2(_, _),
+  acosh(_),
+  atanh(_)
+)
 
 let positiveInfinity = 1.0 / 0.0
 let nan = 0.0 / 0.0
 let subnormal = 5e-324
 
-System.print(math.sqrt(-1.0).isNaN)
-System.print(math.sqrt(-0.0))
-System.print(math.sqrt(positiveInfinity))
-System.print(math.ln(-1.0).isNaN)
-System.print(math.ln(0.0))
-System.print(math.ln(-0.0))
-System.print(math.ln(1.0))
-System.print(math.ln(positiveInfinity))
-System.print(math.ln1p(-1.0))
-System.print(math.ln1p(-1.5).isNaN)
-System.print(math.log(-1.0, base: 2.0).isNaN)
-System.print(math.log(0.0, base: 2.0))
-System.print(math.log2(positiveInfinity))
-System.print(math.log10(0.0))
-System.print(math.asin(1.0))
-System.print(math.asin(1.01).isNaN)
-System.print(math.acos(-1.0))
-System.print(math.atan(positiveInfinity))
-System.print(math.atan2(0.0, 0.0))
-System.print(math.atan2(0.0, -0.0))
-System.print(math.atan2(-0.0, 0.0))
-System.print(math.atan2(-0.0, -0.0))
-System.print(math.acosh(1.0))
-System.print(math.acosh(0.5).isNaN)
-System.print(math.atanh(1.0))
-System.print(math.atanh(1.1).isNaN)
-System.print(math.sqrt(subnormal).isFinite)
-System.print(nan.isNaN)
+/// @expect true
+sqrt(-1.0).isNaN
+/// @expect -0.0
+sqrt(-0.0)
+/// @expect +inf
+sqrt(positiveInfinity)
+/// @expect true
+ln(-1.0).isNaN
+/// @expect -inf
+ln(0.0)
+/// @expect -inf
+ln(-0.0)
+/// @expect 0.0
+ln(1.0)
+/// @expect +inf
+ln(positiveInfinity)
+/// @expect -inf
+ln1p(-1.0)
+/// @expect true
+ln1p(-1.5).isNaN
+/// @expect true
+log(-1.0, base: 2.0).isNaN
+/// @expect -inf
+log(0.0, base: 2.0)
+/// @expect +inf
+log2(positiveInfinity)
+/// @expect -inf
+log10(0.0)
+/// @expect 1.5707963267948966
+asin(1.0)
+/// @expect true
+asin(1.01).isNaN
+/// @expect 3.141592653589793
+acos(-1.0)
+/// @expect 1.5707963267948966
+atan(positiveInfinity)
+/// @expect 0.0
+atan2(0.0, 0.0)
+/// @expect 3.141592653589793
+atan2(0.0, -0.0)
+/// @expect -0.0
+atan2(-0.0, 0.0)
+/// @expect -3.141592653589793
+atan2(-0.0, -0.0)
+/// @expect 0.0
+acosh(1.0)
+/// @expect true
+acosh(0.5).isNaN
+/// @expect +inf
+atanh(1.0)
+/// @expect true
+atanh(1.1).isNaN
+/// @expect true
+sqrt(subnormal).isFinite
+/// @expect true
+nan.isNaN

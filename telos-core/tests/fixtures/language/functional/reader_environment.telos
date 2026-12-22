@@ -1,18 +1,7 @@
 @!test
 @!phase.run
-//! area: functional
+@!group("functional.core")
 //!
-//! @expect.stdout """
-//! 0
-//! 23
-//! 1
-//! 33
-//! 2
-//! 41
-//! 5
-//! 3
-//! constant
-//! """
 
 from universe.functional import Reader
 
@@ -25,12 +14,21 @@ let scale = Reader<Config, Int>(|config| {
 let offset = Reader<Config, Int>(|config| { config.offset })
 let pipeline = scale.flatMap(|factor| { offset.map(|shift| { factor * 10 + shift }) })
 let config = Config(2, 3)
-System.print(calls)
-System.print(pipeline.run(config))
-System.print(calls)
-System.print(pipeline.local(|c| { Config(c.scale + 1, c.offset) }).run(config))
-System.print(config.scale)
-System.print(pipeline.contramap<Int>(|n| { Config(n, 1) }).run(4))
-System.print(scale.zipWith(offset, combine: |a, b| { a + b }).run(config))
-System.print(Reader<Config, Config>.ask().run(config).offset)
-System.print(Reader<Config, String>.pure("constant").run(config))
+/// @expect "0"
+(calls).toString
+/// @expect "23"
+(pipeline.run(config)).toString
+/// @expect "1"
+(calls).toString
+/// @expect "33"
+(pipeline.local(|c| { Config(c.scale + 1, c.offset) }).run(config)).toString
+/// @expect "2"
+(config.scale).toString
+/// @expect "41"
+(pipeline.contramap<Int>(|n| { Config(n, 1) }).run(4)).toString
+/// @expect "5"
+(scale.zipWith(offset, combine: |a, b| { a + b }).run(config)).toString
+/// @expect "3"
+(Reader<Config, Config>.ask().run(config).offset).toString
+/// @expect "constant"
+(Reader<Config, String>.pure("constant").run(config)).toString

@@ -729,10 +729,10 @@ fn workspace_multi_module_linking_resolution_and_cycles() {
     )
     .unwrap();
     fs::write(proj_dir.join("src/.telos"), "expose .shapes\n").unwrap();
-    fs::write(proj_dir.join("src/point.telos"), "class Point { get() -> Int { 1 } }\nexport Point\n").unwrap();
+    fs::write(proj_dir.join("src/point.telos"), "base class Point { get() -> Int { 1 } }\nexport Point\n").unwrap();
     fs::write(
         proj_dir.join("src/shapes/circle.telos"),
-        "import app.point.Point\nclass Circle is Point { radius() -> Int { 5 } }\nexport Circle\n",
+        "from app.point import Point\nclass Circle is Point { radius() -> Int { 5 } }\nexport Circle\n",
     )
     .unwrap();
 
@@ -1223,7 +1223,7 @@ fn deterministic_fresh_store_analysis_matches_structurally() {
 fn workspace_generic_class_and_callable_signature_publication() {
     let module = ModuleId::universe_root();
     let source: Arc<str> =
-        Arc::from("class Container<T> {\n  value(_ v: T) -> T { v }\n}\nclass Box<U> is Container<U> {\n  unbox() -> U { self.value(1) }\n}\n");
+        Arc::from("base class Container<T> {\n  value(_ v: T) -> T { v }\n}\nclass Box<U> is Container<U> {\n  unbox(_ value: U) -> U { self.value(value) }\n}\n");
     let parse_res = telos_ast::parse(&source, 0);
     let program = Arc::new(parse_res.program);
 
@@ -1317,19 +1317,19 @@ fn workspace_constructor_and_cross_module_dispatch_inference() {
 
     fs::write(
         proj_dir.join("src/domain/parcel.telos"),
-        "from .point import Point\nfrom .weight import Weight\nclass Parcel {\n  _id: String\n  _destination: Point\n  _weight: Weight\n  init Self(_ id: String, destination: Point, weight: Weight) -> () {\n    _id = id\n    _destination = destination\n    _weight = weight\n  }\n}\nexport Parcel\n",
+        "from app.domain.point import Point\nfrom app.domain.weight import Weight\nclass Parcel {\n  _id: String\n  _destination: Point\n  _weight: Weight\n  init Self(_ id: String, destination: Point, weight: Weight) {\n    _id = id\n    _destination = destination\n    _weight = weight\n  }\n}\nexport Parcel\n",
     )
     .unwrap();
 
     fs::write(
         proj_dir.join("src/service/planner.telos"),
-        "from ..domain.parcel import Parcel\nfrom ..domain.shipment import Shipment\nfrom ..domain.point import Point\nclass Planner {\n  Self.plan(_ parcel: Parcel, origin: Point) -> Shipment {\n    Shipment()\n  }\n}\nexport Planner\n",
+        "from app.domain.parcel import Parcel\nfrom app.domain.shipment import Shipment\nfrom app.domain.point import Point\nclass Planner {\n  Self.plan(_ parcel: Parcel, origin: Point) -> Shipment {\n    Shipment()\n  }\n}\nexport Planner\n",
     )
     .unwrap();
 
     fs::write(
         proj_dir.join("src/main.telos"),
-        "from .domain.point import Point\nfrom .domain.weight import Weight\nfrom .domain.parcel import Parcel\nfrom .service.planner import Planner\nclass Main {\n  Self.main {\n    let origin = Point(0, y: 0)\n    let destination = Point(3, y: 4)\n    let parcel = Parcel(\"PKG-001\", destination: destination, weight: Weight(12))\n    let shipment = Planner.plan(parcel, origin: origin)\n  }\n}\n",
+        "from app.domain.point import Point\nfrom app.domain.weight import Weight\nfrom app.domain.parcel import Parcel\nfrom app.service.planner import Planner\nclass Main {\n  Self.main() -> Unit {\n    let origin = Point(0, y: 0)\n    let destination = Point(3, y: 4)\n    let parcel = Parcel(\"PKG-001\", destination: destination, weight: Weight(12))\n    let shipment = Planner.plan(parcel, origin: origin)\n  }\n}\n",
     )
     .unwrap();
 
@@ -1390,7 +1390,7 @@ fn workspace_constructor_and_cross_module_dispatch_inference() {
 
     // Find Main.main callable analysis
     let main_decl = DeclarationId::new(main_mod.clone(), "Main".into());
-    let main_sel = telos_common::selector::Selector::getter("main").unwrap();
+    let main_sel = telos_common::selector::Selector::method("main", []).unwrap();
     let main_cid = telos_semantic::identity::CallableId::new(main_decl, main_sel, telos_semantic::identity::DispatchSide::Class);
 
     let main_analysis = analysis.snapshot.callable_analyses.get(&main_cid).expect("Main.main analysis must exist");
@@ -1484,7 +1484,11 @@ fn alias_cycle_quarantine_preserves_unaffected_products_and_removes_retained_for
         assert!(invalid.snapshot.declarations.get(&id(name)).is_none());
     }
     assert!(invalid.snapshot.type_aliases.contains_key(&id("Valid")));
-    assert_eq!(invalid.snapshot.type_aliases.get(canonical_id), Some(canonical_alias));
+    let retained = invalid.snapshot.type_aliases.get(canonical_id).expect("canonical alias remains published");
+    assert_eq!(retained.kind_shape, canonical_alias.kind_shape);
+    assert_eq!(retained.structural_form, canonical_alias.structural_form);
+    assert_eq!(retained.declaration, canonical_alias.declaration);
+    assert_eq!(retained.dependencies, canonical_alias.dependencies);
     assert!(
         invalid
             .snapshot

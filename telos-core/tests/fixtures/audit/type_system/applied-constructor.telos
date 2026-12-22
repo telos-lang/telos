@@ -1,4 +1,4 @@
 class Box<T> {
   init Self() {}
 }
-System.print(Box<Int>().class)
+print(Box<Int>().class)

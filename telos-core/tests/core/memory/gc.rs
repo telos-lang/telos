@@ -441,8 +441,8 @@ fn ensure_outcome_survives_collecting_cleanup() {
           }
         })
 
-        System.print(result.size)
-        System.print(result.at(0))
+        print(result.size)
+        print(result.at(0))
         "#,
     )
     .expect("the pending ensure outcome must survive the cleanup block's collection");
@@ -482,7 +482,7 @@ fn ensure_raised_error_survives_collecting_cleanup() {
           })
         }.on(Error, |e| { e.message })
 
-        System.print(caught)
+        print(caught)
         "#,
     )
     .expect("the raised error must survive the cleanup block's collection");

@@ -1,0 +1,6 @@
+@!test
+@!phase.run
+@!group("strings")
+
+/// @expect "4"
+("a,b".split("").toList.size).toString

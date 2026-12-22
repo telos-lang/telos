@@ -1,0 +1,19 @@
+@!test
+@!phase.run
+@!group("dispatch.family")
+//! Exact Family retains labeled selector identity, so the call must use the
+//! same labeled shape. `::` owns selector-spec context; no `#` is used here.
+//!
+
+class Point {
+  mut _x
+  mut _y
+  init Self(_ x, _ y) { _x = x; _y = y }
+  move(to: Int, duration: Int) -> String {
+    return "moved to " + to.toString + " over " + duration.toString
+  }
+}
+let p = Point(0, 0)
+let f = (&Point#move(to, duration)).bind(p)
+/// @expect "moved to 5 over 2"
+(f(to: 5, duration: 2)).toString

@@ -1,0 +1,21 @@
+@!test
+@!phase.run
+@!group("classes.inheritance")
+//!
+
+base class Vec {
+  mut _x
+  init Self(_ x) { _x = x }
+  x -> Int = _x
+  +(_ other: Vec) -> Vec { return Vec(_x + other.x) }
+}
+class Vec3 is Vec {
+  +(_ other: Vec) -> Vec {
+    let r = super.+(other)
+    return Vec(r.x)
+  }
+}
+let a = Vec3(2)
+let b = Vec3(3)
+/// @expect "5"
+(a.+(b).x).toString

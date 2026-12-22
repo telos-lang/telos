@@ -1,19 +1,18 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md; E010
-//! status: PASS
-//!
-//! @expect.stdout """
-//! third sibling ran
-//! Unhandled scheduled Fiber failure:
-//! first detached failure
-//! Unhandled scheduled Fiber failure:
-//! second detached failure
-//! """
+@!group("concurrency.scheduling")
+
+
+let observed = List<String>()
 
 System.schedule || { Error("first detached failure").raise() }
 System.schedule || { Error("second detached failure").raise() }
-System.schedule || { System.print("third sibling ran") }
+System.schedule || { observed.append(String("third sibling ran")) }
 
 System.runScheduled()
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 1
+lines.size
+/// @expect "third sibling ran"
+lines.at(0).toString

@@ -1,0 +1,36 @@
+@!test
+@!phase.run
+@!group("dispatch.family")
+//! `Behavior >> pattern` uses the same structural prefix/suffix matching laws
+//! as receiver-bound Family patterns. These counts also prove zero-width gaps.
+//!
+
+from universe.reflect import MethodTable
+from universe.selector import SelectorPattern
+
+fn countMatching(_ table: MethodTable, _ pattern: SelectorPattern) -> Int {
+  let mut cursor = table.entries.iter
+  let mut count = 0
+  while let Option::Some(descriptor) = cursor.next {
+    if descriptor.selector.isSome and pattern.matches(descriptor.selector.unwrap) {
+      count = count + 1
+    }
+  }
+  count
+}
+
+class Shape {
+  pick(_ a: Any) -> Int = 1
+  pick(_ a: Any, _ b: Any) -> Int = 2
+  pick(foo: Any) -> Int = 3
+  pick(_ a: Any, foo: Any) -> Int = 4
+  pick(_ a: Any, mid: Any, foo: Any) -> Int = 5
+  pick(bar: Any) -> Int = 6
+}
+
+/// @expect "4"
+(countMatching(Shape.methods, SelectorPattern("pick(_, ...)"))).toString
+/// @expect "3"
+(countMatching(Shape.methods, SelectorPattern("pick(..., foo)"))).toString
+/// @expect "2"
+(countMatching(Shape.methods, SelectorPattern("pick(_, ..., foo)"))).toString

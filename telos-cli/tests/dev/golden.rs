@@ -32,9 +32,14 @@ fn run(path: &Path) -> Output {
 /// asserts it doesn't panic and its stdout equals `expected_stdout` exactly.
 fn assert_golden(path: &str, expected_stdout: &str) {
     let full = Path::new(env!("CARGO_MANIFEST_DIR")).join(path);
-    assert!(full.exists(), "golden fixture missing: {}", full.display());
+    assert_golden_path(&full, expected_stdout);
+}
 
-    let output = run(&full);
+fn assert_golden_path(full: &Path, expected_stdout: &str) {
+    let path = full.display();
+    assert!(full.exists(), "golden fixture missing: {path}");
+
+    let output = run(full);
     let stderr = String::from_utf8_lossy(&output.stderr);
     let stdout = String::from_utf8_lossy(&output.stdout);
 
@@ -72,17 +77,15 @@ fn fixture_blocks_escaping_counter() {
 #[test]
 fn fixture_control_flow_if_let_while_let() {
     let source = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../telos-core/tests/fixtures/language/control-flow/control_flow_if_let_while_let.telos"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../telos-core/tests/fixtures/language/control_flow/control_flow_if_let_while_let.telos"),
     )
-    .expect("read fixture source");
-    let (mut expected, exact) = telos_doc::extract_module_stdout_expectation(&source)
-        .expect("parse stdout expectation")
-        .expect("expected //! @expect.stdout in control_flow_if_let_while_let.telos");
-    if !exact && !expected.ends_with('\n') {
-        expected.push('\n');
-    }
-    assert_golden(
-        "../telos-core/tests/fixtures/language/control-flow/control_flow_if_let_while_let.telos",
-        &expected,
+    .expect("read corpus source");
+    let scratch = tempfile::tempdir().expect("temporary CLI fixture directory");
+    let path = scratch.path().join("control_flow.telos");
+    let source = source + "\nprint(observed.join(\"\\n\"))\n";
+    std::fs::write(&path, source).expect("write CLI fixture");
+    assert_golden_path(
+        &path,
+        "some: 42\nnone\npair: 10, 20\nrec: Telos v1\ncount: 0\ncount: 1\ncount: 2\npair: 0, 0\npair: 1, 10\nannotated: 0\nannotated: 1\nannotated: 2\n",
     );
 }

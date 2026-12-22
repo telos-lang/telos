@@ -1,22 +1,23 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: U-SCHED implementation-spec.md §6 (`System.runScheduled`)
-//! status: PASS
-//! `System.runScheduled` drains everything queued so far, in order, then
-//! returns — including a fiber a running scheduled fiber itself schedules
-//! mid-drain (`System.nextScheduled` is re-read every loop iteration), before
-//! control returns to `main`.
-//!
-//! @expect.stdout """
-//! outer
-//! nested
-//! after-run-scheduled
-//! """
+@!group("concurrency.scheduling")
+
+
+let observed = List<String>()
 
 System.schedule(|| {
-  System.print("outer")
-  System.schedule(|| { System.print("nested") })
+  observed.append(String("outer"))
+  System.schedule(|| { observed.append(String("nested")) })
 })
 System.runScheduled()
-System.print("after-run-scheduled")
+observed.append(String("after-run-scheduled"))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 3
+lines.size
+/// @expect "outer"
+lines.at(0).toString
+/// @expect "nested"
+lines.at(1).toString
+/// @expect "after-run-scheduled"
+lines.at(2).toString

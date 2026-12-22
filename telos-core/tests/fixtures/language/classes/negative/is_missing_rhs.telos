@@ -1,12 +1,10 @@
 @!test
 @!phase.parse
-//! area: classes
-//! spec: typing/type-tests.md §3.1
-//! status: NEGATIVE
+@!group("classes.negative")
 //! `is` requires a class-expression RHS; a bare `x is` with nothing after it
 //! is a parse error, not e.g. a partial-application or postfix reading.
 //!
 //! @expect.diagnostic(phase: parse, message: "Unexpected end of file. Expected \")\"") "syntax.unrecognized_eof"
 
 let x = 3
-System.print(x is)
+print(x is)

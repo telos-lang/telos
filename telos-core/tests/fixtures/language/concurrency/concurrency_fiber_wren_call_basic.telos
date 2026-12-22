@@ -1,23 +1,24 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md; ADR-0030
-//! status: PASS
-//! Ported from Wren `test/core/fiber/call.wren`: a `Fiber#call` with no
-//! resumed value runs the entry to its first suspension point (here, the
-//! whole body, since there is no `Fiber.yield`) before control returns to
-//! the caller.
-//!
-//! @expect.stdout """
-//! before
-//! fiber
-//! after
-//! """
+@!group("concurrency.legacy_fibers")
+
+
+let observed = List<String>()
 
 let fiber = Fiber(|| {
-  System.print("fiber")
+  observed.append(String("fiber"))
 })
 
-System.print("before")
+observed.append(String("before"))
 fiber.call()
-System.print("after")
+observed.append(String("after"))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 3
+lines.size
+/// @expect "before"
+lines.at(0).toString
+/// @expect "fiber"
+lines.at(1).toString
+/// @expect "after"
+lines.at(2).toString

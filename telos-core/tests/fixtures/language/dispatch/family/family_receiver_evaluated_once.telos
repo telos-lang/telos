@@ -1,0 +1,26 @@
+@!test
+@!phase.run
+@!group("dispatch.family")
+//!
+
+let mut corpusObservedOutput = ""
+let corpusRecord = |value: Any| {
+  corpusObservedOutput = corpusObservedOutput + value.toString + "\n"
+  ()
+}
+
+class Box {
+  value() -> Int = 12
+}
+class Factory {
+  Self.make() -> Box {
+    corpusRecord("created")
+    return Box()
+  }
+}
+let family = (&Box#value()).bind(Factory.make())
+corpusRecord(family())
+corpusRecord(family())
+
+/// @expect "created\n12\n12\n"
+corpusObservedOutput

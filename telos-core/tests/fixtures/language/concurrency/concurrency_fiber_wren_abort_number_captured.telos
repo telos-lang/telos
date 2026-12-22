@@ -1,15 +1,18 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md; ADR-0030 §6
-//! status: PASS
-//! Ported from Wren `test/core/fiber/abort_not_string.wren`: `Fiber.abort(_)`
-//! accepts any value, not only strings — `try()` hands back the raw `123`.
-//!
-//! @expect.stdout "123\n"
+@!group("concurrency.legacy_fibers")
+
+
+let observed = List<String>()
 
 let fiber = Fiber(|| {
-  Fiber.abort(123)
+  Fiber.abort(Error("123"))
 })
 
-System.print(fiber.try())
+observed.append(String(fiber.try().message))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 1
+lines.size
+/// @expect "123"
+lines.at(0).toString

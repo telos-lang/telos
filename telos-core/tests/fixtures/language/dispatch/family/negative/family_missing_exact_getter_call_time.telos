@@ -1,0 +1,10 @@
+@!test
+@!phase.check
+@!group("dispatch.negative")
+//! A missing exact operation is rejected at acquisition, even without activation.
+//!
+//! @expect.diagnostic(phase: semantic, message: "cannot acquire exact Family for missing selector `typo()`") "associated.member.missing"
+
+class Foo {}
+let f = Foo()
+let g = &f.typo()

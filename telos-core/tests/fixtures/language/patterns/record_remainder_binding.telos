@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("patterns.core")
 
 class Probe {
 
@@ -9,8 +10,8 @@ class Probe {
     let { city, **_ } = source
     name == "Ada" and rest.class == Record and rest.size == 2 and
       city == "Istanbul" and
-      rest.get(#age).match(some: |value| { value == 42 }, none: || { false }) and
-      rest.get(#city).match(some: |value| { value == "Istanbul" }, none: || { false }) and
+      (match rest.get(#age) { Some(value) => value == 42 None => false }) and
+      (match rest.get(#city) { Some(value) => value == "Istanbul" None => false }) and
       rest.get(#name).isNone
   }
 }

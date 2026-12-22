@@ -1,0 +1,11 @@
+@!test
+@!phase.check
+@!group("collections.negative")
+//! A non-Int index to `List::at(_:)` is a hard type error, never a silent
+//! coercion or panic.
+//!
+//! @expect.diagnostic(phase: semantic, message: "argument at position 1 does not match expected parameter type `i`") "type.call.argument_mismatch"
+
+let l: List<Int> = []
+l.append(1)
+print(l.at("x"))

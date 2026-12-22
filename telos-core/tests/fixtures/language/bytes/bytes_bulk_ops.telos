@@ -1,8 +1,6 @@
 @!test
 @!phase.run
-//! area: bytes
-//! spec: bytes.md §3.1, laws 3/6; PDR-0011 rulings 3/5
-//! status: PASS
+@!group("bytes.core")
 //! fill/zeroize (one memset), slice-copies-not-views, copyInto placement and
 //! memmove self-copy, concat over new + copyInto_ x2 — no aliasing anywhere.
 

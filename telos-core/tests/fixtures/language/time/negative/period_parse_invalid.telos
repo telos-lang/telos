@@ -1,7 +1,6 @@
 @!test
 @!phase.run
-//! area: time
-//! status: NEGATIVE
+@!group("time.negative")
 //!
 //! @expect.error(type: RuntimeError) "Period.parse: invalid fields"
 

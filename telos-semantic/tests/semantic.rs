@@ -1,5 +1,8 @@
 //! Canonical integration-test binary for `telos-semantic`.
 
+#[path = "project_fixture.rs"]
+pub(crate) mod project_fixture;
+
 #[path = "semantic/mod.rs"]
 mod semantic;
 

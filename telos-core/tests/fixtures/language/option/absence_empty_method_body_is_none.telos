@@ -1,0 +1,7 @@
+@!test
+@!phase.run
+@!group("option.absence")
+
+class C { m() -> Unit { } }
+/// @expect "true"
+String(C().m() == ())

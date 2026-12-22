@@ -1,0 +1,12 @@
+@!test
+@!phase.check
+@!group("strings.negative")
+//! Wren precedent: test/core/string/concatenation_wrong_arg_type.wren
+//! (Wren: "Right operand must be a string."). `String::+(_)` (`string_add`,
+//! primitive/string.rs) calls `expect_string` on both operands; a non-string
+//! right operand fails the guard with a `RuntimeError::Type`, never silently
+//! coerces.
+//!
+//! @expect.diagnostic(phase: semantic, message: "argument at position 1 does not match expected parameter type `other`") "type.call.argument_mismatch"
+
+print("a" + 123)

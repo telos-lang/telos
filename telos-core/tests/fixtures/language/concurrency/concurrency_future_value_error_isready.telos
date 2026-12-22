@@ -1,25 +1,28 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md §2; ADR-0030
-//! status: PASS
-//! U-FUTURE Slice A: `Future.value(_)`/`Future.error(_)` build already-settled
-//! futures; `isReady`/`value` read them without ever suspending (C-FUT-8).
-//! `value` is the settled value as an `Option` — `Some(v)` once `fulfilled`,
-//! `None` once `rejected` (the rejection reason is reached via `catch`/`then`,
-//! not `value`).
-//!
-//! @expect.stdout """
-//! true
-//! Some(42)
-//! true
-//! None
-//! """
+@!group("concurrency.futures")
+
+from universe.concurrency import Future
+
+
+let observed = List<String>()
 
 let ok = Future.value(42)
-System.print(ok.isReady)
-System.print(ok.value)
+observed.append(String(ok.isReady))
+observed.append(String(ok.value))
 
-let bad = Future.error(Error())
-System.print(bad.isReady)
-System.print(bad.value)
+let bad = Future<Any>.error(Error())
+observed.append(String(bad.isReady))
+observed.append(String(bad.value))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 4
+lines.size
+/// @expect "true"
+lines.at(0).toString
+/// @expect "Some(42)"
+lines.at(1).toString
+/// @expect "true"
+lines.at(2).toString
+/// @expect "None"
+lines.at(3).toString

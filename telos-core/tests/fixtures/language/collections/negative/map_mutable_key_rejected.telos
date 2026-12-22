@@ -1,12 +1,6 @@
 @!test
 @!phase.check
-//! area: collections
-//! spec: map-and-set.md §2; collection-protocol.md law 4; DEC-CT-C
-//! status: NEGATIVE
-//! A mutable collection (`List`) is not a valid `Map` key — its identity
-//! `hash` is inconsistent with structural `==`. `insert(_, for:)` must raise a
-//! catchable Error, never silently identity-key it.
-//!
+@!group("collections.negative")
 //! @expect.diagnostic(phase: semantic, message: "generic inference has insufficient value-producing evidence") "type.generic.underconstrained"
 
 let m = MutMap()

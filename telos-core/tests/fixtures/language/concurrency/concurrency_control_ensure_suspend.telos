@@ -1,15 +1,9 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: CONC002.C2.P1-R1
-//! status: PASS
-//! Proves that Block.ensure cleanup is suspension-transparent: it can yield and restores saved outcome.
-//!
-//! @expect.stdout """
-//! cleanup step 1
-//! cleanup step 2
-//! 42
-//! """
+@!group("concurrency.control")
+
+
+let observed = List<String>()
 
 let mut f = Fiber(|| {
   let mut body = || { 42 }
@@ -20,6 +14,16 @@ let mut f = Fiber(|| {
   }
 })
 
-System.print(f.call())
-System.print(f.call())
-System.print(f.call())
+observed.append(String(f.call()))
+observed.append(String(f.call()))
+observed.append(String(f.call()))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 3
+lines.size
+/// @expect "cleanup step 1"
+lines.at(0).toString
+/// @expect "cleanup step 2"
+lines.at(1).toString
+/// @expect "42"
+lines.at(2).toString

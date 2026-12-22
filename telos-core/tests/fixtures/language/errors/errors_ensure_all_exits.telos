@@ -1,40 +1,39 @@
 @!test
 @!phase.run
-//! area: errors
-//! spec: error-handling.md §4; ADR-0008 §4.1
-//! status: PASS
+@!group("errors.core")
 //! `ensure` fires on all three exit paths: (a) normal completion, (b) a
 //! non-local `return` unwinding through the protected block, (c) a caught
 //! `throw`. Observable side-effect order pins each.
 //!
-//! @expect.stdout """
-//! normal-body
-//! normal-cleanup
-//! return-cleanup
-//! early
-//! throw-cleanup
-//! caught: boom
-//! """
+
+let mut corpusObservedOutput = ""
+let corpusRecord = |value: Any| {
+  corpusObservedOutput = corpusObservedOutput + value.toString + "\n"
+  ()
+}
 
 class EErr is Error {
   init Self(_ msg) { super(msg) }
 }
 
 // (a) normal completion
-|| { System.print("normal-body") }.ensure || { System.print("normal-cleanup") }
+|| { corpusRecord("normal-body") }.ensure || { corpusRecord("normal-cleanup") }
 
 // (b) non-local return through the protected block
 class M {
   run() -> String {
-    || { return "early" }.ensure || { System.print("return-cleanup") }
+    || { return "early" }.ensure || { corpusRecord("return-cleanup") }
     return "unreached"
   }
 }
-System.print(M().run())
+corpusRecord(M().run())
 
 // (c) a caught throw (ensure runs, then the outer `on` catches)
 try {
-  || { throw EErr("boom") }.ensure || { System.print("throw-cleanup") }
+  || { throw EErr("boom") }.ensure || { corpusRecord("throw-cleanup") }
 } catch e {
-  System.print("caught: " + e.message)
+  corpusRecord("caught: " + e.message)
 }
+
+/// @expect "normal-body\nnormal-cleanup\nreturn-cleanup\nearly\nthrow-cleanup\ncaught: boom\n"
+corpusObservedOutput

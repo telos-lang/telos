@@ -1,9 +1,6 @@
 @!test
 @!phase.run
-//! area: collections
-//! spec: E.2 §6
-//! status: NEGATIVE
-//!
+@!group("collections.negative")
 //! @expect.error(type: RuntimeError) "Range iteration unsupported when lower bound is absent"
 
 (..5).toList

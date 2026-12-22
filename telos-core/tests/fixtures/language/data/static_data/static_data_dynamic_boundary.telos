@@ -1,0 +1,13 @@
+@!test
+@!phase.run
+@!group("data.static_data")
+//! Static constant payload-free boundary variant.
+
+const data Boundary {
+  Dynamic
+}
+
+const b = Boundary::Dynamic
+
+/// @expect "true"
+(b === Boundary::Dynamic).toString

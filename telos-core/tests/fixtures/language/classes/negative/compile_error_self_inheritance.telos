@@ -1,0 +1,10 @@
+@!test
+@!phase.check
+@!group("classes.negative")
+//!
+//! @expect.diagnostic(phase: semantic) "type.annotation.unresolved"
+
+class A is A {
+  init Self() { }
+}
+print(1)

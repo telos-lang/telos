@@ -1,35 +1,27 @@
 @!test
 @!phase.run
-//! area: collections
-//! spec: collection spread Part I §§2.2–2.4, 9–11
-//! status: PASS
-//! List spread consumes Unit as empty, Tuple positionals without its labeled
-//! lane, and ordinary cursor-protocol sources in lexical order.
-//!
-//! @expect.stdout """
-//! [0, 1, 2, 4]
-//! [5, 6, 7]
-//! [0, 1, 2]
-//! [8]
-//! [0, 1, 2]
-//! [[1, 2], ()]
-//! 65536
-//! """
+@!group("collections.list")
+
+let observed = List<String>()
+
 
 let mixed: List<Int> = [0, *(1, 2, name: 3), 4]
 let spreadSource: List<Int> = [5, 6]
 let fromList: List<Int> = [*spreadSource, 7]
-let fromRange: List<Int> = [*(0..3)]
+let fromRange: List<Number> = [*(0..3)]
 let fromUnit: List<Int> = [*(), 8]
-let limited: List<Int> = [*(0..).iter.take(3)]
+let limited: List<Number> = [*(0..).iter.take(3)]
 let nested: List<Int> = [1, 2]
-let gcList: List<Dynamic> = [nested, *(), System.gc]
-let large: List<Int> = [*(0..=65535)]
+let gcList: List<Any> = [nested, *(), System.gc]
+let large: List<Number> = [*(0..=65535)]
 
-System.print(mixed.toString)        // [0, 1, 2, 4]
-System.print(fromList.toString)     // [5, 6, 7]
-System.print(fromRange.toString)    // [0, 1, 2]
-System.print(fromUnit.toString)     // [8]
-System.print(limited.toString)      // [0, 1, 2]
-System.print(gcList.toString)       // [[1, 2], ()]
-System.print(large.size)            // 65536
+observed.append(String(mixed.toString))        // [0, 1, 2, 4]
+observed.append(String(fromList.toString))     // [5, 6, 7]
+observed.append(String(fromRange.toString))    // [0, 1, 2]
+observed.append(String(fromUnit.toString))     // [8]
+observed.append(String(limited.toString))      // [0, 1, 2]
+observed.append(String(gcList.toString))       // [[1, 2], ()]
+observed.append(String(large.size))            // 65536
+
+/// @expect "[0, 1, 2, 4]\n[5, 6, 7]\n[0, 1, 2]\n[8]\n[0, 1, 2]\n[[1, 2], ()]\n65536"
+observed.join("\n")

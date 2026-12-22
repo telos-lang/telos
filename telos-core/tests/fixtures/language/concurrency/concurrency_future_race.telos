@@ -1,34 +1,31 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: CONC002.C4.P2
-//! status: PASS
-//! Test 1: ready input wins immediately
-//!
-//! @expect.stdout """
-//! race ready: winner immediate
-//! race async: second resolved first
-//! race rejected: rejected winner
-//! """
+@!group("concurrency.futures")
+from universe.concurrency import CompletionSource
+
+from universe.concurrency import Future
+
+
+let observed = List<String>()
 
 let f1 = Future.value("winner immediate")
-let f2 = Future()
+let f2 = Future<String>()
 let r1 = Future.race([f1, f2])
-System.print("race ready: " + r1.await)
+observed.append(String("race ready: " + r1.await))
 
 // Test 2: first pending completion wins
-let cs1 = CompletionSource()
-let cs2 = CompletionSource()
+let cs1 = CompletionSource<String>()
+let cs2 = CompletionSource<String>()
 let r2 = Future.race([cs1.future, cs2.future])
 
 cs2.tryResolve("second resolved first")
 cs1.tryResolve("first resolved later")
 
-System.print("race async: " + r2.await)
+observed.append(String("race async: " + r2.await))
 
 // Test 3: rejection wins equally
-let cs3 = CompletionSource()
-let cs4 = CompletionSource()
+let cs3 = CompletionSource<String>()
+let cs4 = CompletionSource<String>()
 let r3 = Future.race([cs3.future, cs4.future])
 
 cs3.tryReject(Error("rejected winner"))
@@ -37,5 +34,15 @@ cs4.tryResolve("fulfilled loser")
 try {
   r3.await
 } catch e {
-  System.print("race rejected: " + e.message)
+  observed.append(String("race rejected: " + e.message))
 }
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 3
+lines.size
+/// @expect "race ready: winner immediate"
+lines.at(0).toString
+/// @expect "race async: second resolved first"
+lines.at(1).toString
+/// @expect "race rejected: rejected winner"
+lines.at(2).toString

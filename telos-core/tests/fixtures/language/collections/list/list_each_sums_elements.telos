@@ -1,0 +1,13 @@
+@!test
+@!phase.run
+@!group("collections.list")
+
+let l: List<Int> = []
+l.append(1)
+l.append(2)
+l.append(3)
+let mut sum = 0
+l.each(|v| { sum = sum + v })
+/// @expect 6
+/// @expect.type Int
+sum

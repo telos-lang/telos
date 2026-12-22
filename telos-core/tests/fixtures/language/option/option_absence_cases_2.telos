@@ -1,0 +1,71 @@
+@!test
+@!phase.run
+@!group("option.absence")
+
+fn case1() -> Unit {
+  let none: Option<Int> = None
+  /// @expect "true"
+  String(Option.hasInstance(none))
+  /// @expect "true"
+  String(none.respondsTo(Symbol("toString")))
+  /// @expect "None"
+  String(none.class.name)
+  ()
+}
+
+fn case2() -> Unit {
+  let none: Option<Int> = None
+  /// @expect "true"
+  String(Option.hasInstance(none))
+  /// @expect "false"
+  String(Bool.hasInstance(none))
+  /// @expect "true"
+  String(none.class == Option<Int>::None.class)
+  ()
+}
+
+fn case3() -> Unit {
+  let none: Option<Int> = None
+  /// @expect "None"
+  String(none)
+  ()
+}
+
+fn case4() -> Unit {
+  let observed = List<String>()
+
+  let values: List<Option<Option<Int>>> = [Option<Option<Int>>::None, Some(Option<Int>::None)]
+  values.each |value| { observed.append(String(value)) }
+  observed.append(String(Some(Option<Int>::None).isSome))
+
+  /// @expect "None\nSome(None)\ntrue"
+  observed.join("\n")
+  ()
+}
+
+fn case5() -> Unit {
+  /// @expect "None"
+  String(Option<Int>::None)
+  ()
+}
+
+fn case6() -> Unit {
+  /// @expect "Some(<class Any>)"
+  String(Object.superclass)
+  ()
+}
+
+fn case7() -> Unit {
+  let mut x: Option<Int> = None
+  /// @expect "None"
+  String(x)
+  ()
+}
+
+case1()
+case2()
+case3()
+case4()
+case5()
+case6()
+case7()

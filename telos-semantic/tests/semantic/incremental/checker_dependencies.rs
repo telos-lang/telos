@@ -279,10 +279,20 @@ fn checker_body_sources_do_not_bypass_tracked_resolver_or_declaration_helpers() 
 
     for (name, source) in [("expression.rs", expression), ("statement.rs", statement), ("flow/predicate.rs", predicate)] {
         let compact = source.split_whitespace().collect::<String>();
-        assert!(
-            !compact.contains("ctx.resolver.resolve_type_name"),
-            "{name} must route type-name reads through the tracked resolver API"
+        // ctx.resolver is itself a TrackingTypeResolver. The proof-predicate
+        // origin probe uses the inner resolver, then records the dependency
+        // through resolve_type_name_with_path after recognition.
+        let inner_probes = compact.matches("ctx.resolver.inner().resolve_type_name").count();
+        assert_eq!(
+            inner_probes,
+            usize::from(name == "expression.rs"),
+            "{name} must not add untracked type-name reads"
         );
+        if name == "expression.rs" {
+            assert!(compact.contains(
+                "letdeclaration=ctx.resolver.inner().resolve_type_name(&ctx.current_module,&reference.root,&members)?;letkind=is_proof_predicate_declaration(&declaration)?;ctx.resolve_type_name_with_path(&reference.root,&members)?;"
+            ), "the proof-predicate probe must record the recognized dependency");
+        }
         assert!(
             !compact.contains("ctx.declarations.get") && !compact.contains("ctx.declarations.generic_signature"),
             "{name} must route declaration-table reads through CheckingContext helpers"

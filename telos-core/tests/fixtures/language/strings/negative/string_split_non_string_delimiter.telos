@@ -1,11 +1,6 @@
 @!test
 @!phase.run
-//! area: strings
-//! spec: core-classes.md §String; docs/forge/units/U-STRING/plan.md §2.3
-//! status: NEGATIVE
-//! split(_) rejects a non-String delimiter with a clear ArgumentError
-//! instead of failing deep inside byteCount_/byteAt_ dispatch.
-//!
+@!group("strings.negative")
 //! @expect.error "split: delimiter must be a String"
 
-"a,b".split(5)
+"a,b".split(5).toList

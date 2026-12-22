@@ -1,5 +1,6 @@
 @!test
 @!phase.check
+@!group("patterns.negative")
 //! @expect.diagnostic(phase: semantic, message: "or-pattern alternatives must introduce the same binding names") "match.pattern.or_binding_mismatch"
 
 data Either { Left(_ value: Int) Right(_ value: String) }

@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("patterns.core")
 
 const tupleSource = (1, 2, name: "Ada", age: 42)
 const recordSource = { original: "Record" }
@@ -12,11 +13,11 @@ let mapFromRecord = Map { **recordSource }
 let mapFromMap = Map { **mapSource }
 
 let tupleRecord = recordFromTuple.size == 2 and
-  recordFromTuple.get(#name).match(some: |value| { value == "Ada" }, none: || { false }) and
-  recordFromTuple.get(#age).match(some: |value| { value == 42 }, none: || { false })
+  (match recordFromTuple.get(#name) { Some(value) => value == "Ada" None => false }) and
+  (match recordFromTuple.get(#age) { Some(value) => value == 42 None => false })
 let recordRecord = recordFromRecord.size == 2 and
-  recordFromRecord.get(#id).match(some: |value| { value == 7 }, none: || { false }) and
-  recordFromRecord.get(#original).match(some: |value| { value == "Record" }, none: || { false })
+  (match recordFromRecord.get(#id) { Some(value) => value == 7 None => false }) and
+  (match recordFromRecord.get(#original) { Some(value) => value == "Record" None => false })
 let tupleMap = mapFromTuple.size == 2
 let recordMap = mapFromRecord.size == 1
 let mapMap = mapFromMap.size == 1

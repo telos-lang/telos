@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("classes.declarations")
 
 class Legacy {
   Self.answer() -> Int = 7

@@ -1,0 +1,33 @@
+@!test
+@!phase.run
+@!group("values.core")
+
+// Adversarial: `List#toString` renders each element via that element's OWN
+// `toString`, recursively — a `List` element renders as `[..]`, so a list of
+// lists nests correctly. A `Some` wrapping a `List` composes the same way:
+// `Option#toString`'s `"Some(" + v.toString + ")"` picks up the list's own
+// bracketed rendering for its inner value.
+//
+
+let inner: List<Int> = []
+inner.append(1)
+inner.append(2)
+let outer = List<Dynamic>()
+outer.append(inner)
+outer.append(3)
+/// @expect "[[1, 2], 3]"
+(outer.toString).toString
+/// @expect "Some([1, 2])"
+(Some(inner).toString).toString
+
+// Raw display rendering and the ordinary `toString` message agree for nested
+// immediate Options, while the payload remains recursively rendered.
+//
+
+let value = Some(Some("payload"))
+/// @expect "Some(Some(payload))"
+(value).toString
+/// @expect "Some(Some(payload))"
+(value.toString).toString
+/// @expect "Some(Some(None))"
+(Some(Some(Option<Int>::None)).toString).toString

@@ -1,0 +1,6 @@
+@!test
+@!phase.check
+@!group("collections.sequence.negative")
+//! @expect.diagnostic(phase: semantic, message: "argument at position 1 does not match expected parameter type `n`") "type.call.argument_mismatch"
+
+[1, 2, 3].iter.take("invalid")

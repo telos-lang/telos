@@ -37,4 +37,4 @@ if (last != Some(#n)) { Error("last mismatch").raise() }
 if (name != #n) { Error("name mismatch").raise() }
 if (tail != ("a", name: #n)) { Error("suffix mismatch").raise() }
 if (empty != Option<Never>::None) { Error("empty mismatch").raise() }
-System.print("tuple package verified")
+print("tuple package verified")

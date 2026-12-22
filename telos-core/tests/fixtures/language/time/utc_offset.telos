@@ -1,25 +1,7 @@
 @!test
 @!phase.run
-//! area: time
-//! spec: stdlib/time.md
-//! status: PASS
+@!group("time.core")
 //!
-//! @expect.stdout """
-//! 0
-//! 1
-//! -1
-//! -93599
-//! 93599
-//! -21036
-//! 90000
-//! 93599
-//! -93599
-//! true
-//! true
-//! true
-//! true
-//! true
-//! """
 
 from universe.time import UtcOffset
 
@@ -31,17 +13,31 @@ let upper = UtcOffset.seconds(93_599)
 let historical = UtcOffset.seconds(-21_036)
 let hourOffset = UtcOffset.hours(25)
 
-System.print(zero.seconds)
-System.print(positive.seconds)
-System.print(negative.seconds)
-System.print(lower.seconds)
-System.print(upper.seconds)
-System.print(historical.seconds)
-System.print(hourOffset.seconds)
-System.print(lower.negated.seconds)
-System.print(upper.negated.seconds)
-System.print(lower.negated.negated == lower)
-System.print(lower < zero)
-System.print(zero < upper)
-System.print(historical == UtcOffset.seconds(-21_036))
-System.print(historical.hash == UtcOffset.seconds(-21_036).hash)
+/// @expect "0"
+(zero.seconds).toString
+/// @expect "1"
+(positive.seconds).toString
+/// @expect "-1"
+(negative.seconds).toString
+/// @expect "-93599"
+(lower.seconds).toString
+/// @expect "93599"
+(upper.seconds).toString
+/// @expect "-21036"
+(historical.seconds).toString
+/// @expect "90000"
+(hourOffset.seconds).toString
+/// @expect "93599"
+(lower.negated.seconds).toString
+/// @expect "-93599"
+(upper.negated.seconds).toString
+/// @expect "true"
+(lower.negated.negated == lower).toString
+/// @expect "true"
+(lower < zero).toString
+/// @expect "true"
+(zero < upper).toString
+/// @expect "true"
+(historical == UtcOffset.seconds(-21_036)).toString
+/// @expect "true"
+(historical.hash == UtcOffset.seconds(-21_036).hash).toString

@@ -1,0 +1,7 @@
+@!test
+@!phase.run
+@!group("control_flow.negative")
+//!
+//! @expect.error(type: RuntimeError) "`continue` outside of a loop: `continue` may only appear inside a `for` loop body."
+
+continue

@@ -1,9 +1,6 @@
 @!test
 @!phase.run
-//! area: collections
-//! spec: collection spread Part I §10
-//! status: NEGATIVE
-//!
+@!group("collections.negative")
 //! @expect.error(type: RuntimeError) "cannot exhaust a provably unbounded source with `expansion`"
 
 let l = [*(0..)]

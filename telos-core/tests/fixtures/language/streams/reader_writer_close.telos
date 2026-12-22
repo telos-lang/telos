@@ -1,38 +1,31 @@
 @!test
 @!phase.run
-//! @expect.stdout """
-//! Result::Ok(())
-//! Result::Ok(())
-//! UseAfterCloseError
-//! Result::Ok(())
-//! UseAfterCloseError
-//! Result::Ok(())
-//! 1
-//! true
-//! true
-//! true
-//! Result::Ok(())
-//! 1
-//! """
+@!group("streams.core")
 
 from universe.collection.bytes import BytesReader, BytesWriter, BufferedReader
 
+let mut corpusObservedOutput = ""
+let corpusRecord = |value: Any| {
+  corpusObservedOutput = corpusObservedOutput + value.toString + "\n"
+  ()
+}
+
 let mut reader = BytesReader(Bytes.fromString("abc"))
-System.print(reader.close.toString)
-System.print(reader.close.toString)
+corpusRecord(reader.close.toString)
+corpusRecord(reader.close.toString)
 try {
   reader.read(Bytes(1))
 } catch e {
-  System.print(e.class.name)
+  corpusRecord(e.class.name)
 }
 
 let mut writer = BytesWriter()
 writer.close
-System.print(writer.close.toString)
+corpusRecord(writer.close.toString)
 try {
   writer.write(Bytes.fromString("x"))
 } catch e {
-  System.print(e.class.name)
+  corpusRecord(e.class.name)
 }
 
 class CloseCountingReader {
@@ -51,15 +44,18 @@ class CloseCountingReader {
 
 let mut innerReader = CloseCountingReader()
 let mut bufferedReader = BufferedReader(innerReader)
-System.print(bufferedReader.close.toString)
-System.print(innerReader.closeCount.toString)
+corpusRecord(bufferedReader.close.toString)
+corpusRecord(innerReader.closeCount.toString)
 
 let mut resourceReader = BytesReader(Bytes.fromString("abc"))
 let mut bufferedResourceReader = BufferedReader(resourceReader)
 bufferedResourceReader.close
-System.print(resourceReader.isClosed.toString)
-System.print(bufferedResourceReader.isClosed.toString)
+corpusRecord(resourceReader.isClosed.toString)
+corpusRecord(bufferedResourceReader.isClosed.toString)
 bufferedResourceReader.close
-System.print(resourceReader.isClosed.toString)
-System.print(bufferedReader.close.toString)
-System.print(innerReader.closeCount.toString)
+corpusRecord(resourceReader.isClosed.toString)
+corpusRecord(bufferedReader.close.toString)
+corpusRecord(innerReader.closeCount.toString)
+
+/// @expect "Result::Ok(())\nResult::Ok(())\nUseAfterCloseError\nResult::Ok(())\nUseAfterCloseError\nResult::Ok(())\n1\ntrue\ntrue\ntrue\nResult::Ok(())\n1\n"
+corpusObservedOutput

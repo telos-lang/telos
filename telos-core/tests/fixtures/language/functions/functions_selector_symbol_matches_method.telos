@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("functions.module_functions")
 
 from universe.selector import Selector
 // Exact selector data agrees with the canonical dictionary key.

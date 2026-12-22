@@ -86,9 +86,9 @@ class Square { area -> Int { 4 } }
 class Rock { weight -> Int { 1 } }
 let square: Any = Square()
 let rock: Any = Rock()
-System.print(square is Measured)
-System.print(rock is Measured)
-System.print(rock is not Measured)
+print(square is Measured)
+print(rock is Measured)
+print(rock is not Measured)
 "#;
 
 #[test]
@@ -101,7 +101,7 @@ class Holder {
   init Self(instance: Int) { _value = instance }
   value -> Int = _value
 }
-System.print(Holder(instance: 41).value)
+print(Holder(instance: 41).value)
 "#,
     );
     assert_eq!(output, "41\n");
@@ -129,7 +129,7 @@ let inspect = |snapshot: Snapshot| {
     }
     _ => { count = -1 }
   }
-  System.print(count)
+  print(count)
 }
 
 inspect(Snapshot::Node([1, 2, 3]))
@@ -199,7 +199,7 @@ class Channel {
 let channel = Channel()
 let broad = &channel.transfer(...)
 let restricted = broad.restrict<IntegerTransfer>()
-System.print(restricted(42))
+print(restricted(42))
 "#,
     );
     assert_eq!(
@@ -235,7 +235,7 @@ class Channel {
 }
 let channel = Channel()
 let restricted = (&channel.transfer(...)).restrict<IntegerTransfer>()
-System.print(restricted(1))
+print(restricted(1))
 "#,
     );
     let built = build_full_package_telosc(&pkg_dir, &universe, &[], &limits)
@@ -279,7 +279,7 @@ class Channel {
 }
 let channel = Channel()
 let restricted = (&channel.transfer(...)).restrict<IntegerTransfer>()
-System.print(restricted(1))
+print(restricted(1))
 "#,
     );
     let built = build_full_package_telosc(&pkg_dir, &universe, &[], &limits)
@@ -320,7 +320,7 @@ class Channel {
 }
 let channel = Channel()
 let restricted = (&channel.transfer(...)).restrict<IntegerTransfer>()
-System.print(restricted(1))
+print(restricted(1))
 "#,
     );
     let built = build_full_package_telosc(&pkg_dir, &universe, &[], &limits)
@@ -352,8 +352,8 @@ fn generic_module_function_call_environment_runs_from_artifact() {
         "call_env_pkg",
         r#"
 fn probe<T>(_ value: Any, _ witness: T) -> Bool { value is T }
-System.print(probe(1, 0))
-System.print(probe(1, "text"))
+print(probe(1, 0))
+print(probe(1, "text"))
 "#,
     );
     let has_resolved_invoke = image
@@ -405,9 +405,9 @@ let direct = Proxy(of: Accounts(), via: Gate())
 let wrapped = Wrap.over(Accounts(), via: Gate())
 let directAny: Any = direct
 let wrappedAny: Any = wrapped
-System.print(directAny is Ledger)
-System.print(wrappedAny is Ledger)
-System.print(wrappedAny is Accounts)
+print(directAny is Ledger)
+print(wrappedAny is Ledger)
+print(wrappedAny is Accounts)
 "#,
     );
     assert_eq!(output, "true\ntrue\nfalse\n");
@@ -458,9 +458,9 @@ class Weave {
 }
 let woven = Weave.of(Accounts()).with(Gate()).build
 let wovenAny: Any = woven
-System.print(wovenAny is Ledger)
-System.print(wovenAny is Accounts)
-System.print(woven.deposit("a", amount: 3))
+print(wovenAny is Ledger)
+print(wovenAny is Accounts)
+print(woven.deposit("a", amount: 3))
 "#,
     );
     assert_eq!(output, "true\nfalse\n3\n");
@@ -480,16 +480,16 @@ data Offering {
 }
 let root = TypeDescriptor.reflect<Offering>()
 let exact = TypeDescriptor(of: Offering::Physical(7))
-System.print(exact != root)
-System.print(match exact {
+print(exact != root)
+print(match exact {
   TypeDescriptor::Variant(sum, _) => sum == root
   _ => false
 })
-System.print(match root.structural(viewedFrom: __module__) {
+print(match root.structural(viewedFrom: __module__) {
   StructuralObservation::Sum(_, _) => true
   _ => false
 })
-System.print(match exact.structural(viewedFrom: __module__) {
+print(match exact.structural(viewedFrom: __module__) {
   StructuralObservation::Product(_, _) => true
   _ => false
 })
@@ -511,10 +511,10 @@ fn forward<C: Currency>(_ amount: Amount<C>) -> Amount<C> { return amount }
 let usd = Amount<Currency::USD>(7)
 let eur = Amount<Currency::EUR>(7)
 let forwarded = forward(usd)
-System.print(usd.value)
-System.print(TypeDescriptor(of: usd) != TypeDescriptor(of: eur))
-System.print(TypeDescriptor(of: usd) == TypeDescriptor.reflect<Amount<Currency::USD>>())
-System.print(TypeDescriptor(of: forwarded) == TypeDescriptor(of: usd))
+print(usd.value)
+print(TypeDescriptor(of: usd) != TypeDescriptor(of: eur))
+print(TypeDescriptor(of: usd) == TypeDescriptor.reflect<Amount<Currency::USD>>())
+print(TypeDescriptor(of: forwarded) == TypeDescriptor(of: usd))
 "#,
     );
     assert_eq!(output, "7\ntrue\ntrue\ntrue\n");
@@ -538,22 +538,22 @@ let ok: Any = Result<Int, Error>::Ok(1)
 let err: Any = Result<Int, Error>::Error(Error("x"))
 let genOk: Any = Boxed.ok<Int>(42)
 
-System.print(opt is Option<Int>)
-System.print(opt is Option<String>)
-System.print(ok is Result<Int, Error>)
-System.print(ok is Result<String, Error>)
-System.print(err is Result<Int, Error>)
-System.print(genOk is Result<Int, Error>)
-System.print(TypeDescriptor(of: opt) == TypeDescriptor(of: Option::Some(2)))
-System.print(TypeDescriptor(of: opt) != TypeDescriptor(of: Option::Some("a")))
-System.print(TypeDescriptor(of: opt).isSubtype(of: TypeDescriptor.reflect<Option<Int>>(), viewedFrom: __module__))
+print(opt is Option<Int>)
+print(opt is Option<String>)
+print(ok is Result<Int, Error>)
+print(ok is Result<String, Error>)
+print(err is Result<Int, Error>)
+print(genOk is Result<Int, Error>)
+print(TypeDescriptor(of: opt) == TypeDescriptor(of: Option::Some(2)))
+print(TypeDescriptor(of: opt) != TypeDescriptor(of: Option::Some("a")))
+print(TypeDescriptor(of: opt).isSubtype(of: TypeDescriptor.reflect<Option<Int>>(), viewedFrom: __module__))
 match TypeDescriptor(of: opt) {
   TypeDescriptor::Variant(sum, sel) => {
-    System.print(sum == TypeDescriptor.reflect<Option<Int>>())
-    System.print("\(sel)")
+    print(sum == TypeDescriptor.reflect<Option<Int>>())
+    print("\(sel)")
   }
   _ => {
-    System.print("not-variant")
+    print("not-variant")
   }
 }
 "#,
@@ -597,11 +597,11 @@ class Accounts {
 let shapeSurface = TypeDescriptor.reflect<Shape>().surface(viewedFrom: __module__)
 let circleSurface = TypeDescriptor(of: Circle(radius: 2)).surface(viewedFrom: __module__)
 let accSurface = TypeDescriptor(of: Accounts()).surface(viewedFrom: __module__)
-System.print(shapeSurface.lookup(Selector.parse("name").unwrap).isSome)
-System.print(shapeSurface.lookup(Selector.parse("area").unwrap).isSome)
-System.print(circleSurface.lookup(Selector.parse("radius").unwrap).isSome)
-System.print(circleSurface.lookup(Selector.parse("area").unwrap).isSome)
-System.print(accSurface.resolve(Selector.parse("sum(_,_)").unwrap).isSome)
+print(shapeSurface.lookup(Selector.parse("name").unwrap).isSome)
+print(shapeSurface.lookup(Selector.parse("area").unwrap).isSome)
+print(circleSurface.lookup(Selector.parse("radius").unwrap).isSome)
+print(circleSurface.lookup(Selector.parse("area").unwrap).isSome)
+print(accSurface.resolve(Selector.parse("sum(_,_)").unwrap).isSome)
 "#,
     );
     assert_eq!(output, "true\ntrue\ntrue\ntrue\ntrue\n");
@@ -610,7 +610,7 @@ System.print(accSurface.resolve(Selector.parse("sum(_,_)").unwrap).isSome)
 #[test]
 fn declared_rest_surface_reflection_from_artifact() {
     let main = format!(
-        "from universe.selector import Selector\n{}\nSystem.print(res)\n",
+        "from universe.selector import Selector\n{}\nprint(res)\n",
         super::reflection_conformance::DECLARED_REST_REFLECTION_SOURCE
     );
     let (_, _, output) = run_from_artifact("declared_rest_reflection_pkg", &main);
@@ -703,13 +703,13 @@ let rep = Proxy<Collector>(of: t, via: Replacer())
 let xform = Proxy.transforming<Collector, ImplTarget, Same, Boxed, Mapper>(of: t, via: Mapper())
 let cont = Proxy<Container<Int>::Surface>(of: t, via: Gate())
 let surf = TypeDescriptor(of: ord).surface(viewedFrom: __module__)
-System.print(ord.exactShadow(true))
-System.print(ord.collect(7, 8))
-System.print(rep.collect(7, 8, 9))
-System.print(xform.collect(4, 5, 6).value)
-System.print(cont.collect(1, 2, 3, 4))
-System.print(surf.resolve(Selector.parse("collect(_,_)").unwrap).isSome)
-System.print(surf.resolve(Selector.parse("collect(bad:_)").unwrap).isNone)
+print(ord.exactShadow(true))
+print(ord.collect(7, 8))
+print(rep.collect(7, 8, 9))
+print(xform.collect(4, 5, 6).value)
+print(cont.collect(1, 2, 3, 4))
+print(surf.resolve(Selector.parse("collect(_,_)").unwrap).isSome)
+print(surf.resolve(Selector.parse("collect(bad:_)").unwrap).isNone)
 "#;
     let pkg_a = create_temp_package_with_deps(scratch.path(), "pkg_a", &[], src_a);
     let art_a = build_full_package_telosc(&pkg_a, &universe, &[], &limits).expect("build pkg_a").bytes;
@@ -788,10 +788,10 @@ let p0 = Proxy<ExactOnlyProto>(of: ExactTarget(), via: Gate())
 let p1 = Proxy<SourceProto>(of: ImplTarget(), via: Gate())
 let p2 = Proxy.transforming<SourceProto, ImplTarget, Same, Boxed, Mapper>(of: ImplTarget(), via: Mapper())
 let g = Probe.id<Int>(5)
-System.print(p0.exactOne(true))
-System.print(p1.openPos(1, 2))
-System.print(p2.openPos(1).value)
-System.print(g)
+print(p0.exactOne(true))
+print(p1.openPos(1, 2))
+print(p2.openPos(1).value)
+print(g)
 "#;
     let pkg_dir = create_temp_package(scratch.path(), "symbolic_tamper_pkg", main);
     let built = build_full_package_telosc(&pkg_dir, &universe, &[], &limits).expect("build tamper pkg").bytes;

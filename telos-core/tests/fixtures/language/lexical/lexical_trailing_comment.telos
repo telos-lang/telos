@@ -1,9 +1,0 @@
-@!test
-@!phase.run
-//! area: lexical/comments
-//! spec: lexical-structure.md
-//! status: PASS
-
-/// @expect 1
-/// @expect.type Int
-1 // trailing comment

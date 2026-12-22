@@ -1,0 +1,31 @@
+@!test
+@!phase.run
+@!group("dispatch.family")
+//!
+
+class Point {
+  mut _x
+  mut _y
+  init Self(_ x, _ y) { _x = x; _y = y }
+  move(to: Int, duration: Int) -> String {
+    return "labeled: to " + to.toString + " over " + duration.toString
+  }
+  move(_ a: Int, _ b: Int) -> String {
+    return "positional: " + a.toString + " " + b.toString
+  }
+}
+
+let p = Point(0, 0)
+
+let labeled = (&Point#move(to, duration)).bind(p)
+let positional = (&Point#move(_,_)).bind(p)
+/// @expect "(exact) labeled: to 5 over 2"
+("(exact) " + labeled(to: 5, duration: 2)).toString
+/// @expect "(exact) positional: 5 2"
+("(exact) " + positional(5, 2)).toString
+
+let f = (&Point#move(...)).bind(p)
+/// @expect "(pattern) labeled: to 5 over 2"
+("(pattern) " + f(to: 5, duration: 2)).toString
+/// @expect "(pattern) positional: 5 2"
+("(pattern) " + f(5, 2)).toString

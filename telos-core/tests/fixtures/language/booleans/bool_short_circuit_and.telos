@@ -1,9 +1,0 @@
-@!test
-@!phase.run
-//! area: control flow
-//! spec: control-flow.md
-//! status: PENDING
-//!
-//! @expect.stdout "false"
-
-System.print(false and (1 / 0))

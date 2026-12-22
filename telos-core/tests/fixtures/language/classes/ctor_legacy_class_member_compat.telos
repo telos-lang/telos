@@ -1,9 +1,0 @@
-@!test
-@!phase.run
-
-class Legacy {
-  Self.answer() -> Int = 8
-}
-/// @expect 8
-/// @expect.type Int
-Legacy.answer()

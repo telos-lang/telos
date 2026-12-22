@@ -1,0 +1,119 @@
+@!test
+@!phase.run
+@!group("collections.literals")
+
+
+fn case2() -> Unit {
+  let xs: List<Int> = []
+  /// @expect 0
+  /// @expect.type Int
+  xs.size
+  /// @expect true
+  /// @expect.type Bool
+  xs.get(0).isNone
+  ()
+}
+
+
+
+fn case5() -> Unit {
+  let x = 5
+  /// @expect 5
+  /// @expect.type Int
+  x
+  /// @expect 9
+  /// @expect.type Int
+  (1 + 2) * 3
+  ()
+}
+
+fn case6() -> Unit {
+  let l: List<Int> = [1, 2, 3]
+  /// @expect "3"
+  String(l.size)
+  /// @expect "1"
+  String(l.at(0))
+  /// @expect "3"
+  String(l.at(2))
+  /// @expect "[1, 2, 3]"
+  String(l.toString)
+  let empty: List<Int> = []
+  /// @expect "0"
+  String(empty.size)
+  ()
+}
+
+fn case7() -> Unit {
+  let values: List<Int> = [1, 2, 3]
+  let doubled = values.iter.map |x| { x + 1 }.toList
+  /// @expect "3"
+  String(doubled.size)
+  /// @expect "2"
+  String(doubled.at(0))
+  /// @expect "4"
+  String(doubled.at(2))
+  ()
+}
+
+fn case8() -> Unit {
+  let m = Map {a: 1, b: 2}
+  /// @expect "1"
+  String(m[#a])
+  /// @expect "2"
+  String(m[#b])
+  ()
+}
+
+fn case9() -> Unit {
+  let t = (3, 4)
+  /// @expect "2"
+  String(t.size)
+  /// @expect "Some(3)"
+  String(t.at(0))
+  /// @expect "<class Tuple>"
+  String(t.class)
+  ()
+}
+
+fn case10() -> Unit {
+  let pairs: List<(Int, Int)> = []
+  pairs.append((1, 2))
+  pairs.append((3, 4))
+  /// @expect "2"
+  String(pairs.size)
+  /// @expect "1"
+  String(pairs.at(0).0)
+  /// @expect "4"
+  String(pairs.at(1).1)
+  /// @expect "[(1, 2), (3, 4)]"
+  String(pairs)
+
+  let byGroup = MutMap<String, List<Int>>()
+  let evens: List<Int> = [2, 4]
+  byGroup.insert(evens, for: "evens")
+  let odds: List<Int> = [1, 3]
+  byGroup.insert(odds, for: "odds")
+  /// @expect "[2, 4]"
+  String(byGroup.get("evens").unwrap)
+  /// @expect "2"
+  String(byGroup.get("odds").unwrap.size)
+
+  let mixed = (1..=3, #{1, 2})
+  /// @expect "2"
+  String(mixed.size)
+  /// @expect "[1, 2, 3]"
+  String(mixed.0.toList)
+  /// @expect "2"
+  String(mixed.1.size)
+  /// @expect "true"
+  String(mixed.1.contains(2))
+  ()
+}
+
+case2()
+case5()
+case6()
+case7()
+case8()
+case9()
+case10()

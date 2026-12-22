@@ -13,7 +13,7 @@ use telos_semantic::static_value::{StaticInt, StaticSequenceFamily, StaticValueD
 
 fn module(name: &str) -> ModuleId {
     ModuleId::resolved(
-        ResolvedProjectId::from_raw(606),
+        ResolvedProjectId::from_raw(1),
         ModulePath::from_components(vec![ModuleComponent::from_identifier(name).unwrap()]),
     )
 }

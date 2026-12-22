@@ -1,7 +1,6 @@
 @!test
 @!phase.run
-//! U-CLASSCLOSE §4, decision 0065 ruling 3: a kernel class name declared by a
-//! non-core module is class.reserved_name.
+@!group("classes.negative")
 //!
 //! @expect.error(type: RuntimeError) "class.reserved_name: 'List' is a kernel class name, reserved to the core module; declare a differently-named class instead."
 

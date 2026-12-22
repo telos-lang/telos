@@ -1,8 +1,6 @@
 @!test
 @!phase.check
-//! area: time
-//! spec: stdlib/time.md
-//! status: NEGATIVE
+@!group("time.negative")
 //!
 //! @expect.diagnostic(phase: semantic, message: "unresolved name `SystemClock`") "name.unresolved"
 

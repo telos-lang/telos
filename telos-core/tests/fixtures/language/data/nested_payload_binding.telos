@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("data.adts")
 data Inner { Value(_ value: Int) }
 data Outer { Some(_ value: Inner) }
 let value = Outer::Some(Inner::Value(42))

@@ -1,0 +1,38 @@
+@!test
+@!phase.run
+@!group("iteration.loops")
+
+fn case10a() -> Unit {
+  let observed = List<String>()
+
+  let m = MutMap<String, Int>()
+  m.insert(1, for: "a")
+  m.insert(2, for: "b")
+  observed.append(String(m.size == 0)) // false
+  let m_map = m.iter.map |entry| { entry.key + entry.key }.toList
+  observed.append(String(m_map.size)) // 2
+  observed.append(String(m_map.at(0))) // "aa"
+  observed.append(String(m_map.at(1))) // "bb"
+
+  let m_filtered = m.iter.filter |entry| { entry.key == "b" }.map |entry| { entry.key }.toList
+  observed.append(String(m_filtered.size)) // 1
+  observed.append(String(m_filtered.at(0))) // "b"
+
+  let m_reduced = m.iter.map |entry| { entry.key }.toList.fold<String>(initial: "", using: |acc: String, k: String| { acc + k })
+  observed.append(String(m_reduced)) // "ab"
+
+  // Set capabilities
+  let s = #{10, 20}
+  observed.append(String(s.size == 0)) // false
+  observed.append(String(s.contains(10))) // true
+  observed.append(String(s.contains(15))) // false
+  let s_map = s.iter.map |x| { x * 10 }.toList
+  observed.append(String(s_map.at(0))) // 100
+  observed.append(String(s_map.at(1))) // 200
+
+  /// @expect "false\n2\naa\nbb\n1\nb\nab\nfalse\ntrue\nfalse\n100\n200"
+  observed.join("\n")
+  ()
+}
+
+case10a()

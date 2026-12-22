@@ -1,8 +1,6 @@
 @!test
 @!phase.run
-//! area: dispatch
-//! spec: method-lookup.md; object-model.md
-//! status: PASS
+@!group("dispatch.messages")
 
 class Calc {
   Self.double(_ n: Int) -> Int {

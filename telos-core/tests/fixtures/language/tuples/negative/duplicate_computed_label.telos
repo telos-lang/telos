@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("tuples.negative")
 fn duplicate(_ key: Symbol) -> (**: String) {
   return (name: "A", [key]: "B")
 }

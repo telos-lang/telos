@@ -142,7 +142,7 @@ class Box<T> {
         .find(|signature| {
             signature.owner == owner
                 && signature.side == DispatchSide::Class
-                && matches!(&signature.selector.base, telos_common::selector::SelectorBase::Named(name) if name == "new")
+                && matches!(&signature.selector.base, telos_common::selector::SelectorBase::Named(name) if name == "call")
         })
         .expect("constructor signature");
     let DeclaredTypeState::Known(TypeTerm::Canonical(constructor_parameter_ty)) =

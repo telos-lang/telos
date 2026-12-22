@@ -1,0 +1,9 @@
+@!test
+@!phase.parse
+@!group("lexical.negative")
+//!
+//! @expect.diagnostic(phase: parse, message: "Multiline string opening delimiter must be followed by a newline") "string.multiline.opening_newline"
+
+let bad = """hello
+world
+"""

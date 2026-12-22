@@ -694,112 +694,45 @@ fn run_positive_or_runtime_negative(
 }
 
 const GROUPS: &[&str] = &[
-    "functional",
-    "functional/pending",
-    "random",
-    "random-syntax",
-    "lexical",
     "arithmetic",
-    "booleans",
     "bindings",
-    "messages",
-    "dispatch",
-    "typed-dispatch",
-    "typed-dispatch/negative",
-    "classes",
-    "fields",
-    "classes/negative",
-    "control-flow",
-    "control-flow/while_break_continue",
-    "membership",
-    "syntax-errors",
-    "runtime-errors",
-    "absence",
-    "absence/negative",
-    "compile-errors",
-    "metaclass",
-    "reflection",
-    "blocks",
-    "functions",
-    "functions/negative",
-    "errors",
-    "system",
-    "time",
-    "time/negative",
-    "math",
-    "concurrency",
-    "concurrency/negative",
-    "option",
-    "list",
+    "booleans",
     "bytes",
-    "bytes/negative",
-    "collections",
-    "mutable-bag",
-    "indexed-dict",
-    "ordered-set",
-    "collections/negative",
-    "rest",
-    "rest/negative",
-    "inheritance",
-    "iteration",
-    "iteration/negative",
-    "sequence",
-    "iterator",
-    "iterator/negative",
-    "sequence/negative",
-    "values",
-    "family",
-    "family/negative",
-    "string",
-    "strings",
-    "strings/negative",
-    "indexing",
-    "indexing/negative",
-    "decorators",
-    "ic",
-    "streams",
-    "streams/negative",
-    "path",
-    "path/negative",
-    "static-data",
+    "classes",
     "classes/implementations",
     "classes/traits",
+    "collections",
     "collections/ranges",
-    "option/combinators",
-    "dispatch/dnu",
-    "reflection/methods",
-    "control-flow/loops",
-    "iteration/protocols",
+    "concurrency",
+    "control_flow",
+    "control_flow/loops",
     "data",
-    "data/negative",
+    "decorators",
+    "dispatch",
+    "dispatch/dnu",
+    "errors",
+    "functional",
+    "functions",
+    "indexing",
+    "iteration",
+    "iteration/protocols",
+    "lexical",
+    "math",
+    "membership",
+    "option",
+    "option/combinators",
+    "path",
     "patterns",
-    "patterns/negative",
+    "random",
+    "reflection",
+    "reflection/methods",
+    "streams",
+    "strings",
+    "system",
+    "time",
     "tuples",
-];
-
-const NEGATIVE_GROUPS: &[&str] = &[
-    "typed-dispatch/negative",
-    "classes/negative",
-    "syntax-errors",
-    "runtime-errors",
-    "absence/negative",
-    "compile-errors",
-    "functions/negative",
-    "time/negative",
-    "concurrency/negative",
-    "bytes/negative",
-    "collections/negative",
-    "rest/negative",
-    "iteration/negative",
-    "iterator/negative",
-    "sequence/negative",
-    "family/negative",
-    "strings/negative",
-    "indexing/negative",
-    "streams/negative",
-    "path/negative",
-    "data/negative",
-    "patterns/negative",
+    "typing",
+    "values",
 ];
 
 const HELPERS: &[&str] = &["classes/lib/point_holder.telos"];
@@ -841,20 +774,63 @@ fn normalize_selector(selector: &str) -> String {
     selector.to_string()
 }
 
+pub fn group_matches(prefix: &str, group: &str) -> bool {
+    group == prefix || group.strip_prefix(prefix).is_some_and(|rest| rest.starts_with('.'))
+}
+
 fn selected_cases() -> Vec<(String, PathBuf)> {
-    let cases = discover_cases();
-    let Ok(filter) = std::env::var("TELOS_CORPUS_CASE") else { return cases };
-    let selectors: Vec<_> = filter.split(',').map(str::trim).filter(|s| !s.is_empty()).map(normalize_selector).collect();
-    assert!(!selectors.is_empty(), "empty TELOS_CORPUS_CASE");
-    for selector in &selectors {
-        let matches: Vec<_> = cases.iter().filter(|(_, path)| selector_matches(selector, &case_name(path).replace('\\', "/"))).collect();
-        assert!(!matches.is_empty(), "unknown corpus selector {selector:?}");
-        if !selector.contains('/') {
-            let exact_stems = matches.iter().filter(|(_, p)| p.file_stem().and_then(|s| s.to_str()) == Some(selector.as_str())).count();
-            assert!(exact_stems <= 1, "ambiguous corpus stem {selector:?}; use a relative path");
+    static SELECTED: std::sync::OnceLock<Vec<(String, PathBuf)>> = std::sync::OnceLock::new();
+    SELECTED.get_or_init(|| {
+        let cases = discover_cases();
+        let case_selectors = std::env::var("TELOS_CORPUS_CASE").ok().map(|filter| {
+            let selectors: Vec<_> = filter.split(',').map(str::trim).filter(|s| !s.is_empty()).map(normalize_selector).collect();
+            assert!(!selectors.is_empty(), "empty TELOS_CORPUS_CASE");
+            for selector in &selectors {
+                let matches: Vec<_> = cases.iter().filter(|(_, path)| selector_matches(selector, &case_name(path).replace('\\', "/"))).collect();
+                assert!(!matches.is_empty(), "unknown corpus selector {selector:?}");
+                if !selector.contains('/') {
+                    let exact_stems = matches.iter().filter(|(_, p)| p.file_stem().and_then(|s| s.to_str()) == Some(selector.as_str())).count();
+                    assert!(exact_stems <= 1, "ambiguous corpus stem {selector:?}; use a relative path");
+                }
+            }
+            selectors
+        });
+        let group_selectors = std::env::var("TELOS_CORPUS_GROUP").ok().map(|filter| {
+            let selectors: Vec<_> = filter.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect();
+            assert!(!selectors.is_empty(), "empty TELOS_CORPUS_GROUP");
+            for selector in &selectors {
+                assert!(telos_modules::testing_header::is_valid_group_namespace(selector), "invalid corpus group selector {selector:?}");
+            }
+            selectors
+        });
+        let mut found_groups = std::collections::BTreeSet::new();
+        let selected: Vec<_> = cases.into_iter().filter(|(_, path)| {
+            let group_selected = if let Some(selectors) = &group_selectors {
+                let name = case_name(path);
+                let source = fs::read_to_string(path).expect("read corpus source");
+                let policy = authenticate_fixture_header(&name, path, &source);
+                if let Some(group) = policy.group.as_deref() {
+                    let mut matched = false;
+                    for selector in selectors {
+                        if group_matches(selector, group) {
+                            found_groups.insert(selector.clone());
+                            matched = true;
+                        }
+                    }
+                    matched
+                } else { false }
+            } else { true };
+            group_selected && case_selectors.as_ref().is_none_or(|selectors|
+                selectors.iter().any(|s| selector_matches(s, &case_name(path).replace('\\', "/"))))
+        }).collect();
+        if let Some(selectors) = group_selectors {
+            for selector in selectors {
+                assert!(found_groups.contains(&selector), "unknown corpus group selector {selector:?}");
+            }
         }
-    }
-    cases.into_iter().filter(|(_, path)| selectors.iter().any(|s| selector_matches(s, &case_name(path).replace('\\', "/")))).collect()
+        assert!(!selected.is_empty(), "corpus selectors matched no drivers");
+        selected
+    }).clone()
 }
 
 pub fn selector_matches(selector: &str, name: &str) -> bool {
@@ -881,10 +857,35 @@ fn check_cases(label: &str, pending: bool, negative: bool, expected_phase: Expec
     let group = if pending { format!("{label}/pending") } else { label.to_string() };
     let cases: Vec<_> = selected_cases().into_iter().filter(|(owner, _)| owner == &group).collect();
     if cases.is_empty() {
-        assert!(std::env::var_os("TELOS_CORPUS_CASE").is_some(), "empty corpus group {group}");
+        assert!((std::env::var_os("TELOS_CORPUS_CASE").is_some() || std::env::var_os("TELOS_CORPUS_GROUP").is_some()), "empty corpus group {group}");
         return;
     }
     execute_cases(cases, label == "tuples", negative, expected_phase, modes(label == "tuples"));
+}
+
+fn is_negative_case(name: &str) -> bool {
+    name.split('/').any(|part| part == "negative")
+}
+
+/// Runs the drivers owned by one registered subject directory.
+pub fn check_subject(label: &str) {
+    let cases: Vec<_> = selected_cases()
+        .into_iter()
+        .filter(|(owner, path)| owner == label && !case_name(path).split('/').any(|part| part == "pending"))
+        .collect();
+    if cases.is_empty() {
+        assert!(std::env::var_os("TELOS_CORPUS_CASE").is_some() || std::env::var_os("TELOS_CORPUS_GROUP").is_some(),
+            "empty corpus group {label}");
+        return;
+    }
+    let (negative, positive): (Vec<_>, Vec<_>) = cases.into_iter()
+        .partition(|(_, path)| is_negative_case(&case_name(path)));
+    if !positive.is_empty() {
+        execute_cases(positive, false, false, ExpectedFailurePhase::Any, modes(false));
+    }
+    if !negative.is_empty() {
+        execute_cases(negative, false, true, ExpectedFailurePhase::Any, modes(false));
+    }
 }
 
 fn execute_cases(
@@ -949,7 +950,7 @@ pub fn check_tuple_cases() {
 pub fn check_tuple_mixed_expansion() {
     let name = "tuples/construction/mixed_expansion.telos";
     let cases: Vec<_> = selected_cases().into_iter().filter(|(_, p)| case_name(p) == name).collect();
-    if cases.is_empty() && std::env::var_os("TELOS_CORPUS_CASE").is_some() { return; }
+    if cases.is_empty() && (std::env::var_os("TELOS_CORPUS_CASE").is_some() || std::env::var_os("TELOS_CORPUS_GROUP").is_some()) { return; }
     assert_eq!(cases.len(), 1, "missing mixed expansion regression");
     execute_cases(cases, true, false, ExpectedFailurePhase::Any, modes(true));
 }
@@ -965,7 +966,7 @@ pub fn check_single_case() {
     assert_eq!(cases.len(), 1, "unknown or duplicate corpus path {selector}");
     let group = &cases[0].0;
     let tuple = group == "tuples";
-    let negative = NEGATIVE_GROUPS.contains(&group.as_str()) || (tuple && selector.starts_with("tuples/negative/"));
+    let negative = is_negative_case(&selector);
     execute_cases(cases, tuple, negative, ExpectedFailurePhase::Any, modes(tuple));
 }
 
@@ -988,6 +989,29 @@ pub fn check_inventory() {
         let policy = authenticate_fixture_header(&name, path, &source);
         assert_eq!(policy.registration, RequestedRegistration::ModuleTest, "[{name}] module test required");
         assert_ne!(policy.phase, RequestedPhase::Auto, "[{name}] explicit phase required");
+        assert!(policy.group.is_some(), "[{name}] explicit group required");
+        if policy.group.is_some() {
+            for line in source.lines() {
+                let line = line.trim_start();
+                let Some(doc) = line.strip_prefix("//!").or_else(|| line.strip_prefix("///")) else { continue };
+                let doc = doc.trim_start();
+                assert!(!["area:", "spec:", "status:"].iter().any(|field| doc.starts_with(field)),
+                    "[{name}] forbidden header field: {line}");
+                let words = doc.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).filter(|w| !w.is_empty());
+                let internal_id = words.into_iter().any(|word| {
+                    ["CV", "H", "COLL", "LANG", "ACQ", "BIL", "SE", "ORD", "T"]
+                        .iter().any(|prefix| word.strip_prefix(prefix).is_some_and(|n|
+                            !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())))
+                });
+                let record_id = ["ADR-", "PDR-", "TDR-", "BIL-", "SE-", "ORD-", "ACQ-"]
+                    .iter().any(|prefix| doc.match_indices(prefix).any(|(index, _)| {
+                        let tail = &doc[index + prefix.len()..];
+                        tail.as_bytes().first().is_some_and(u8::is_ascii_digit)
+                    }));
+                let spec_section = doc.match_indices(".md").any(|(index, _)| doc[index + 3..].trim_start().starts_with('§'));
+                assert!(!internal_id && !record_id && !spec_section, "[{name}] internal documentation marker: {line}");
+            }
+        }
         let (diagnostics, error, stdout) = extract_raw_directives(&name, &source);
         let has_expectation = source.lines().any(|l| l.trim_start().starts_with("/// @expect"))
             || !diagnostics.is_empty() || error.is_some() || stdout.is_some();

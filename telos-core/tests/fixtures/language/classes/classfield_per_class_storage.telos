@@ -1,17 +1,16 @@
 @!test
 @!phase.run
-//! @expect.stdout """
-//! 2
-//! None
-//! """
+@!group("classes.declarations")
 
 base class Base {
   mut Self._count = 0
-  Self.bump() -> Int = _count = _count + 1
-  Self.count = _count
+  Self.bump() -> Int { _count = _count + 1; return _count }
+  Self.count -> Int = _count
 }
 class Derived is Base {}
 Base.bump()
 Base.bump()
-System.print(Base.count)
-System.print(Derived.count)
+/// @expect "2"
+(Base.count).toString
+/// @expect "None"
+(Derived.count).toString

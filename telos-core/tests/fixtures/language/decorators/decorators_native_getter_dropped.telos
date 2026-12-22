@@ -1,14 +1,17 @@
 @!test
 @!phase.run
-//! area: decorators
-//! spec: docs/spec/current/decorators/ignore.md
-//! status: PASS
+@!group("decorators.core")
 //! `@ignore` drops a `Getter` member. The observable behaviour is that the
 //! selector does not resolve.
 //!
-//! @expect.stdout "<Gizmo instance> does not understand 'shown'\n"
 
 from universe.diagnostic.error import MessageNotUnderstood
+
+let mut corpusObservedOutput = ""
+let corpusRecord = |value: Any| {
+  corpusObservedOutput = corpusObservedOutput + value.toString + "\n"
+  ()
+}
 
 class Gizmo {
   @ignore shown -> String = "SHOULD NEVER RUN"
@@ -17,5 +20,8 @@ class Gizmo {
 try {
   Gizmo().shown
 } on MessageNotUnderstood e {
-  System.print(e.message)
+  corpusRecord(e.message)
 }
+
+/// @expect "<Gizmo instance> does not understand 'shown'\n"
+corpusObservedOutput

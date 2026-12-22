@@ -1,0 +1,57 @@
+@!test
+@!phase.run
+@!group("classes.declarations")
+
+class Person {
+  mut _name
+ name -> String = _name
+  init Self(_ n) {
+    _name = n
+  }
+  name=(_ v: String) -> Unit {
+    _name = v
+  }
+}
+let p = Person("Ada")
+p.name = "Bob"
+/// @expect "Bob"
+/// @expect.type String
+p.name
+
+class Base {
+  mut Self._count = 0
+
+  init Self() {
+    Base.bump()
+  }
+
+  Self.bump() -> Unit {
+    _count = _count + 1
+  }
+
+  Self.count -> Int = _count
+}
+
+let mut b1 = Base()
+/// @expect "b1 = <Base>"
+("b1 = \(b1)").toString
+/// @expect "Base.count = 1"
+("Base.count = \(Base.count)").toString
+let mut b2 = Base()
+/// @expect "b2 = <Base>"
+("b2 = \(b2)").toString
+/// @expect "Base.count = 2"
+("Base.count = \(Base.count)").toString
+
+base class Foo {
+  test() -> Dynamic = class
+}
+
+class Bar is Foo {}
+
+let mut f = Foo()
+let mut b = Bar()
+/// @expect "Foo"
+(f.test().name).toString
+/// @expect "Bar"
+(b.test().name).toString

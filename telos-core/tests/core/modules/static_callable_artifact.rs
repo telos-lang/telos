@@ -24,7 +24,7 @@ fn build_diagnostics(error: TeloscArtifactError) -> Vec<SemanticDiagnostic> {
 }
 
 fn consumer(root: &Path, name: &str, expression: &str) -> std::path::PathBuf {
-    let source = format!("from constprovider.api import Kernel\nconst answer: Int = {expression}\nSystem.print(answer)\n");
+    let source = format!("from constprovider.api import Kernel\nconst answer: Int = {expression}\nprint(answer)\n");
     package(root, name, &["constprovider"], &[(".telos", "expose .main\n"), ("main.telos", &source)])
 }
 
@@ -275,7 +275,7 @@ export Kind, Like, Expr, SampleKind, LinearUnit, Argument
             (".telos", "expose .main\n"),
             (
                 "main.telos",
-                "from evidenceprovider.api import Expr, SampleKind, LinearUnit, Argument\nlet result = (LinearUnit<SampleKind>(SampleKind(), Expr(\"unit\")) * Argument(Expr(\"argument\"))).symbol\nSystem.print(result)\n",
+                "from evidenceprovider.api import Expr, SampleKind, LinearUnit, Argument\nlet result = (LinearUnit<SampleKind>(SampleKind(), Expr(\"unit\")) * Argument(Expr(\"argument\"))).symbol\nprint(result)\n",
             ),
         ],
     );
@@ -333,7 +333,7 @@ export Left, Right, Kernel
             (".telos", "expose .main\n"),
             (
                 "main.telos",
-                "from reflectprovider.api import Left, Right, Kernel\nconst answer: Int = Kernel.combine(Left(2), Right(3))\nSystem.print(answer)\n",
+                "from reflectprovider.api import Left, Right, Kernel\nconst answer: Int = Kernel.combine(Left(2), Right(3))\nprint(answer)\n",
             ),
         ],
     );
@@ -409,7 +409,7 @@ const answer: Int = Kernel.entry(21)
 const order: Ordering = 21 <=> 0
 if not (Kernel.entry(21) === answer) { throw Error("static and runtime Kernel.entry disagree") }
 if not (order === Ordering::Greater) { throw Error("materialized comparison and Ordering case disagree") }
-System.print(answer)
+print(answer)
 "#,
             ),
         ],
@@ -543,7 +543,7 @@ export ProductLaw, Product
 from proofprovider.api import Product
 
 const answer: Product<Int, String> = true
-System.print(answer)
+print(answer)
 "#;
     let consumer = package(
         &root,
@@ -771,7 +771,7 @@ class ForwardedFields {
     Self.identity(_ value: Forwarded<**{ a: String, z: Int }>) -> { id: Int, z: Int, a: String } { value }
 }
 export OrderedZA, OrderedAZ, FieldsZA, FieldsAZ, ForwardedFields
-System.print(42)
+print(42)
 "#,
             ),
         ],
@@ -909,10 +909,10 @@ let plainBound = &plain.major
 let plainMinor = &plain.minor
 let runtimeSum = plainBound.get() + plainMinor.value
 
-System.print(directConst)
-System.print(directGetter)
-System.print(helperConst)
-System.print(runtimeSum)
+print(directConst)
+print(directGetter)
+print(helperConst)
+print(runtimeSum)
 "#,
             ),
         ],
@@ -997,10 +997,10 @@ const item = Secret::Item(7, secret: 1000)
 const hidden = item.reveal
 const visible = item.visible
 let runtime = Secret::Item(11, secret: 42)
-System.print(hidden)
-System.print(visible)
-System.print(runtime.reveal)
-System.print(runtime.visible)
+print(hidden)
+print(visible)
+print(runtime.reveal)
+print(runtime.visible)
 "#,
             ),
         ],
@@ -1041,7 +1041,7 @@ fn currency() -> String {
     let arguments = Pack(7, currency: "USD")
     arguments.currency
 }
-System.print(currency())
+print(currency())
 "#,
             ),
         ],
@@ -1126,8 +1126,8 @@ export Account
 from accounts.main import Account
 const result = Account.read(Account(credential: 1000, id: 7, tag: 'x'))
 let runtime = Account(credential: 9000, id: 11, tag: 'x')
-System.print(result)
-System.print(Account.read(runtime))
+print(result)
+print(Account.read(runtime))
 "#,
             ),
         ],
@@ -1221,13 +1221,13 @@ const miss = Kernel.member("text")
 const negatedHit = Kernel.nonmember(41)
 const negatedMiss = Kernel.nonmember("text")
 const once = Kernel.once(41)
-System.print(first)
-System.print(second)
-System.print(hit)
-System.print(miss)
-System.print(negatedHit)
-System.print(negatedMiss)
-System.print(once)
+print(first)
+print(second)
+print(hit)
+print(miss)
+print(negatedHit)
+print(negatedMiss)
+print(once)
 "#,
             ),
         ],
@@ -1408,14 +1408,14 @@ let dogTest: TestOf<Animal> = match dogTestOpt {
     None => throw Error("Dog must admit as TestOf<Animal>")
 }
 
-System.print(CarrierOps.check<Animal>(dog, against: dogTest))
-System.print(CarrierOps.check<Animal>(cat, against: dogTest))
-System.print(CarrierOps.checkNot<Animal>(dog, against: dogTest))
-System.print(CarrierOps.checkNot<Animal>(cat, against: dogTest))
+print(CarrierOps.check<Animal>(dog, against: dogTest))
+print(CarrierOps.check<Animal>(cat, against: dogTest))
+print(CarrierOps.checkNot<Animal>(dog, against: dogTest))
+print(CarrierOps.checkNot<Animal>(cat, against: dogTest))
 
 // SubtypeOf<B>.asTest + admits + narrow preserving exact object identity (===)
-System.print(CarrierOps.admitAndAdmits<Animal>(dogSub, dog))
-System.print(CarrierOps.admitAndAdmits<Animal>(dogSub, cat))
+print(CarrierOps.admitAndAdmits<Animal>(dogSub, dog))
+print(CarrierOps.admitAndAdmits<Animal>(dogSub, cat))
 let narrowedDog = CarrierOps.admitAndNarrow<Animal>(dogSub, dog)
 let narrowedSame = match narrowedDog {
     Some(found) => found === dog
@@ -1425,13 +1425,13 @@ let narrowedCatNone = match CarrierOps.admitAndNarrow<Animal>(dogSub, cat) {
     Some(_) => false
     None => true
 }
-System.print(narrowedSame)
-System.print(narrowedCatNone)
+print(narrowedSame)
+print(narrowedCatNone)
 
 // Plain Type -> asTest -> runtime `is`
 let plainDog: Type = Dog
-System.print(CarrierOps.fromPlainType(plainDog, dog))
-System.print(CarrierOps.fromPlainType(plainDog, cat))
+print(CarrierOps.fromPlainType(plainDog, dog))
+print(CarrierOps.fromPlainType(plainDog, cat))
 
 // Meta<Animal> inherits admits, narrow, and works directly in `is`
 let metaDog: Meta<Animal> = Dog
@@ -1445,24 +1445,24 @@ let metaNarrowCatNone = match metaNarrowCat {
     Some(_) => false
     None => true
 }
-System.print(metaIsDog)
-System.print(metaAdmitsDog)
-System.print(metaNarrowSame)
-System.print(metaIsCat)
-System.print(metaAdmitsCat)
-System.print(metaNarrowCatNone)
+print(metaIsDog)
+print(metaAdmitsDog)
+print(metaNarrowSame)
+print(metaIsCat)
+print(metaAdmitsCat)
+print(metaNarrowCatNone)
 
 // Positive-only flow refinement and negated-else refinement
-System.print(CarrierOps.positiveRefine(dog, dogTest))
-System.print(CarrierOps.positiveRefine(cat, dogTest))
-System.print(CarrierOps.positiveRefine("text", dogTest))
-System.print(CarrierOps.negatedElseRefine(dog, dogTest))
-System.print(CarrierOps.negatedElseRefine(cat, dogTest))
+print(CarrierOps.positiveRefine(dog, dogTest))
+print(CarrierOps.positiveRefine(cat, dogTest))
+print(CarrierOps.positiveRefine("text", dogTest))
+print(CarrierOps.negatedElseRefine(dog, dogTest))
+print(CarrierOps.negatedElseRefine(cat, dogTest))
 
 // Exactly-once subject evaluation
 let (onceHit, onceCount) = CarrierOps.subjectEvaluatedOnce(dogTest)
-System.print(onceHit)
-System.print(onceCount)
+print(onceHit)
+print(onceCount)
 "#,
             ),
         ],
@@ -1764,27 +1764,27 @@ let animalTest = match animalSub.asTest {
     None => throw Error("Animal must admit")
 }
 
-System.print(PatternOps.matchArm(dog, dogTest))
-System.print(PatternOps.matchArm(cat, dogTest))
-System.print(PatternOps.matchArm("other", animalTest))
+print(PatternOps.matchArm(dog, dogTest))
+print(PatternOps.matchArm(cat, dogTest))
+print(PatternOps.matchArm("other", animalTest))
 
-System.print(PatternOps.selfShadow(dog, dogTest))
-System.print(PatternOps.selfShadow(cat, dogTest))
+print(PatternOps.selfShadow(dog, dogTest))
+print(PatternOps.selfShadow(cat, dogTest))
 
-System.print(PatternOps.ifLetCheck(dog, dogTest))
-System.print(PatternOps.ifLetCheck(cat, dogTest))
+print(PatternOps.ifLetCheck(dog, dogTest))
+print(PatternOps.ifLetCheck(cat, dogTest))
 
-System.print(PatternOps.whileLetCheck(dog, dog, dogTest))
-System.print(PatternOps.whileLetCheck(dog, cat, dogTest))
+print(PatternOps.whileLetCheck(dog, dog, dogTest))
+print(PatternOps.whileLetCheck(dog, cat, dogTest))
 
 let mixedTest = match MIXED_TEST_OPT {
     Some(t) => t
     None => throw Error("const MIXED_TEST_OPT must admit")
 }
-System.print(mixedTest.admits(7))
-System.print(mixedTest.admits("hi"))
-System.print(mixedTest.admits(true))
-System.print(7 is mixedTest)
+print(mixedTest.admits(7))
+print(mixedTest.admits("hi"))
+print(mixedTest.admits(true))
+print(7 is mixedTest)
 class ConsumerProbe {
     Self.accept<T>(_ value: Any) -> Bool { value is T }
     Self.reify<T>() -> SubtypeOf<Box<T>> {
@@ -1798,8 +1798,8 @@ class ConsumerProbe {
         }
     }
 }
-System.print(ConsumerProbe.matchMixed(true, mixedTest))
-System.print(match mixedTest.narrow("hi") {
+print(ConsumerProbe.matchMixed(true, mixedTest))
+print(match mixedTest.narrow("hi") {
     Some(s) => s == "hi"
     None => false
 })
@@ -1808,27 +1808,27 @@ let boxTest = match DYNAMIC_BOX_OPT {
     Some(t) => t
     None => throw Error("const DYNAMIC_BOX_OPT must admit")
 }
-System.print(Box(1) is boxTest)
-System.print(42 is boxTest)
+print(Box(1) is boxTest)
+print(42 is boxTest)
 
 let directTest = match DIRECT_BOX_OPT {
     Some(t) => t
     None => throw Error("const DIRECT_BOX_OPT must admit")
 }
-System.print(directTest.admits(Box(1)))
-System.print(directTest.admits(42))
+print(directTest.admits(Box(1)))
+print(directTest.admits(42))
 let directSub: SubtypeOf<Box<Dynamic>> = Box<Dynamic>
 let liveTest = match directSub.asTest {
     Some(t) => t
     None => throw Error("direct applied bound must admit")
 }
-System.print(Box("text") is liveTest)
-System.print(42 is liveTest)
-System.print(match liveTest.narrow(Box(2)) {
+print(Box("text") is liveTest)
+print(42 is liveTest)
+print(match liveTest.narrow(Box(2)) {
     Some(_) => true
     None => false
 })
-System.print(match liveTest.narrow(42) {
+print(match liveTest.narrow(42) {
     Some(_) => true
     None => false
 })
@@ -1838,31 +1838,31 @@ let otherConcrete: SubtypeOf<Box<String>> = Box<String>
 let fromTemplate = ConsumerProbe.reify<Int>()
 let inferred = Box<Int>
 let plain: Type = Box<String>
-System.print(match inferred.asTest {
+print(match inferred.asTest {
     Some(_) => false
     None => true
 })
-System.print(match plain.asTest {
+print(match plain.asTest {
     Some(_) => false
     None => true
 })
-System.print(match concrete.asTest {
+print(match concrete.asTest {
     Some(_) => false
     None => true
 })
-System.print(match mixed.asTest {
+print(match mixed.asTest {
     Some(_) => false
     None => true
 })
-System.print(ConsumerProbe.accept<Box<Int>>(Box<Int>(23)))
-System.print(ConsumerProbe.accept<Box<Int>>(Box<String>("other")))
-System.print(ConsumerProbe.accept<Box<Int>>(42))
-System.print(ConsumerProbe.accept<List<Int>>(List<Int>()))
-System.print(ConsumerProbe.accept<List<Int>>(List<String>()))
-System.print(Box<Int>(23).value)
-System.print(Box<Int>.marker)
-System.print(INT_TYPE.admits(5))
-System.print(INT_TYPE.admits("no"))
+print(ConsumerProbe.accept<Box<Int>>(Box<Int>(23)))
+print(ConsumerProbe.accept<Box<Int>>(Box<String>("other")))
+print(ConsumerProbe.accept<Box<Int>>(42))
+print(ConsumerProbe.accept<List<Int>>(List<Int>()))
+print(ConsumerProbe.accept<List<Int>>(List<String>()))
+print(Box<Int>(23).value)
+print(Box<Int>.marker)
+print(INT_TYPE.admits(5))
+print(INT_TYPE.admits("no"))
 "#,
             ),
         ],
@@ -2082,18 +2082,18 @@ const precise = match Kernel.precise() {
     Some(_) => true
     None => false
 }
-System.print(hit)
-System.print(miss)
-System.print(wildcard)
-System.print(precise)
+print(hit)
+print(miss)
+print(wildcard)
+print(precise)
 let runtimeTarget = Kernel.join(Int, String)
-System.print(Kernel.check(runtimeTarget, 41))
-System.print(Kernel.check(runtimeTarget, "text"))
-System.print(Kernel.check(runtimeTarget, false))
+print(Kernel.check(runtimeTarget, 41))
+print(Kernel.check(runtimeTarget, "text"))
+print(Kernel.check(runtimeTarget, false))
 let nestedTarget = Kernel.join(runtimeTarget, Int)
-System.print(Kernel.check(nestedTarget, "text"))
-System.print(Kernel.check(nestedTarget, false))
-System.print(Kernel.ordinary(3, 4))
+print(Kernel.check(nestedTarget, "text"))
+print(Kernel.check(nestedTarget, false))
+print(Kernel.ordinary(3, 4))
 "#,
             ),
         ],
@@ -2268,17 +2268,17 @@ const localTest = match local.asTest {
     Some(test) => test.admits(false)
     None => true
 }
-System.print(firstTest)
-System.print(secondTest)
-System.print(localTest)
-System.print(answer)
-System.print(mixed)
-System.print(direct)
-System.print(mixedElse)
-System.print(early)
-System.print(joined)
-System.print(joinedElse)
-System.print(nested)
+print(firstTest)
+print(secondTest)
+print(localTest)
+print(answer)
+print(mixed)
+print(direct)
+print(mixedElse)
+print(early)
+print(joined)
+print(joinedElse)
+print(nested)
 "#,
             ),
         ],
@@ -2531,24 +2531,24 @@ const dFalseOk = match dFalse.asTest {
     None => false
 }
 
-System.print(nTrue)
-System.print(nFalse)
-System.print(dTrueOk)
-System.print(dFalseOk)
-System.print(tTrue)
-System.print(tFalse)
-System.print(exHit)
-System.print(exMiss)
-System.print(pkHit)
-System.print(pkMiss)
-System.print(chHit)
-System.print(chMiss)
-System.print(tpInt)
-System.print(tpStr)
-System.print(neEarly)
-System.print(neInner)
-System.print(neOuter)
-System.print(bridged)
+print(nTrue)
+print(nFalse)
+print(dTrueOk)
+print(dFalseOk)
+print(tTrue)
+print(tFalse)
+print(exHit)
+print(exMiss)
+print(pkHit)
+print(pkMiss)
+print(chHit)
+print(chMiss)
+print(tpInt)
+print(tpStr)
+print(neEarly)
+print(neInner)
+print(neOuter)
+print(bridged)
 "#,
             ),
         ],
@@ -2723,16 +2723,16 @@ const dFalseInt = match dFalse.asTest {
     None => false
 }
 
-System.print(fwd)
-System.print(dTrueInt)
-System.print(dTrueStr)
-System.print(dFalseStr)
-System.print(dFalseInt)
-System.print(number)
-System.print(text)
-System.print(fromConst)
-System.print(memInt)
-System.print(memStr)
+print(fwd)
+print(dTrueInt)
+print(dTrueStr)
+print(dFalseStr)
+print(dFalseInt)
+print(number)
+print(text)
+print(fromConst)
+print(memInt)
+print(memStr)
 "#,
             ),
         ],
@@ -3012,25 +3012,25 @@ const met: Bool = IsEq<Meet<Dog, Animal>, Dog>
 const selected: Bool = IsEq<Select<Dog, Animal>, Animal>
 const meetCommutative: Bool = FormEqual<Meet<Dog, Cat>, Meet<Cat, Dog>>
 
-System.print(child)
-System.print(parent)
-System.print(unrelated)
-System.print(bottom)
-System.print(top)
-System.print(same)
-System.print(different)
-System.print(unionOrder)
-System.print(absorbed)
-System.print(distinct)
-System.print(formSame)
-System.print(formDifferent)
-System.print(formAbsorbed)
-System.print(joined)
-System.print(met)
-System.print(selected)
-System.print(meetCommutative)
-System.print(dogHash == dogHashAgain)
-System.print(animalHash == absorbedHash)
+print(child)
+print(parent)
+print(unrelated)
+print(bottom)
+print(top)
+print(same)
+print(different)
+print(unionOrder)
+print(absorbed)
+print(distinct)
+print(formSame)
+print(formDifferent)
+print(formAbsorbed)
+print(joined)
+print(met)
+print(selected)
+print(meetCommutative)
+print(dogHash == dogHashAgain)
+print(animalHash == absorbedHash)
 "#,
             ),
         ],
@@ -3168,27 +3168,27 @@ let cat: Type = Cat
 let animal: Type = Animal
 let ints: Type = List<Int>
 let strings: Type = List<String>
-System.print(Kernel.sub(dog, animal))
-System.print(Kernel.sub(animal, dog))
-System.print(Kernel.sub(dog, cat))
-System.print(Kernel.eq(dog, dog))
-System.print(Kernel.eq(dog, animal))
-System.print(Kernel.eq(ints, List<Int>))
-System.print(Kernel.eq(ints, strings))
-System.print(Kernel.eq(dog | cat, cat | dog))
-System.print(Kernel.eq(dog | animal, animal))
-System.print(Kernel.formEq(dog, dog))
-System.print(Kernel.formEq(dog, animal))
-System.print(Kernel.formEq(dog | animal, animal))
-System.print(Kernel.formHash(dog) == Kernel.formHash(dog))
-System.print(Kernel.formHash(dog | animal) == Kernel.formHash(animal))
+print(Kernel.sub(dog, animal))
+print(Kernel.sub(animal, dog))
+print(Kernel.sub(dog, cat))
+print(Kernel.eq(dog, dog))
+print(Kernel.eq(dog, animal))
+print(Kernel.eq(ints, List<Int>))
+print(Kernel.eq(ints, strings))
+print(Kernel.eq(dog | cat, cat | dog))
+print(Kernel.eq(dog | animal, animal))
+print(Kernel.formEq(dog, dog))
+print(Kernel.formEq(dog, animal))
+print(Kernel.formEq(dog | animal, animal))
+print(Kernel.formHash(dog) == Kernel.formHash(dog))
+print(Kernel.formHash(dog | animal) == Kernel.formHash(animal))
 let top: Type = Any
 let bottom: Type = Never
-System.print(Kernel.sub(bottom, dog))
-System.print(Kernel.sub(dog, top))
-System.print(Kernel.sub(top, dog))
-System.print(Ordinary().isSubtype(of: 7))
-System.print(Ordinary().isSubtype(of: 8))
+print(Kernel.sub(bottom, dog))
+print(Kernel.sub(dog, top))
+print(Kernel.sub(top, dog))
+print(Ordinary().isSubtype(of: 7))
+print(Ordinary().isSubtype(of: 8))
 "#,
             ),
         ],
@@ -3233,17 +3233,17 @@ from universe.type import AnyForm, Type
 let list: AnyForm = List
 let option: AnyForm = Option
 let listAgain: AnyForm = List
-System.print(list == listAgain)
-System.print(list == option)
-System.print(list.hash == listAgain.hash)
+print(list == listAgain)
+print(list == option)
+print(list.hash == listAgain.hash)
 
 base class Animal {}
 class Dog is Animal {}
 let dog: Type = Dog
 let animal: Type = Animal
 let absorbed: Type = dog | animal
-System.print(absorbed == animal)
-System.print(absorbed.hash == animal.hash)
+print(absorbed == animal)
+print(absorbed.hash == animal.hash)
 "#,
             ),
         ],
@@ -3309,15 +3309,15 @@ base class Right {}
 let dog: Type = Dog
 let animal: Type = Animal
 let absorbed: Type = dog & animal
-System.print(absorbed == dog)
-System.print(absorbed.hash == dog.hash)
+print(absorbed == dog)
+print(absorbed.hash == dog.hash)
 
 let left: Type = Left
 let right: Type = Right
 let both: Type = left & right
 let reverse: Type = right & left
-System.print(both == reverse)
-System.print(both.hash == reverse.hash)
+print(both == reverse)
+print(both.hash == reverse.hash)
 
 // Neither union absorbs the other; this preserves a genuine intersection.
 let intType: Type = Int
@@ -3332,12 +3332,12 @@ let witness = match target.asTest {
 }
 let hit: Any = 42
 let miss: Any = "text"
-System.print(hit is witness)
-System.print(miss is witness)
-System.print(hit is not witness)
-System.print(miss is not witness)
-System.print(witness.admits(hit))
-System.print(witness.admits(miss))
+print(hit is witness)
+print(miss is witness)
+print(hit is not witness)
+print(miss is not witness)
+print(witness.admits(hit))
+print(witness.admits(miss))
 "#,
             ),
         ],
@@ -3413,14 +3413,14 @@ fn run() -> Int {
   let some = &Choice<Int>::Some(_)
   let none = &Choice<Int>::None
   let result: Choice<Int> = some(42)
-  System.print(none.value === Choice<Int>::None)
-  System.print(Choice<Int>::None === Choice<Int>::None)
+  print(none.value === Choice<Int>::None)
+  print(Choice<Int>::None === Choice<Int>::None)
   match result {
     Choice::Some(value) => value
     Choice::None => 0
   }
 }
-System.print(run())
+print(run())
 "#,
             ),
         ],
@@ -3497,9 +3497,9 @@ const data Quote<C: Currency>(_ net: Amount<C>, _ tax: Amount<C>)
 const quote = Quote<Currency::USD>(Amount<Currency::USD>(100), Amount<Currency::USD>(20))
 const getter = &quote.tax
 const alias = getter
-System.print(getter.value.minorUnits)
-System.print(alias.get().minorUnits)
-System.print(alias === getter)
+print(getter.value.minorUnits)
+print(alias.get().minorUnits)
+print(alias === getter)
 "#,
             ),
         ],
@@ -3550,7 +3550,7 @@ fn immediateMatch() -> Int {
 }
 let first = exact()
 let second = Build.forwarded(Marked(7))
-System.print(immediateMatch())
+print(immediateMatch())
 "#,
             ),
         ],
@@ -3638,7 +3638,7 @@ fn greater(_ comparison: Comparison) -> Bool {
         Comparison::Greater(left, right) => left > right
     }
 }
-System.print(greater(Comparison::Greater(Price(3), Price(1))))
+print(greater(Comparison::Greater(Price(3), Price(1))))
 "#,
             ),
         ],
@@ -3694,13 +3694,13 @@ export Kernel
                 "main.telos",
                 r#"
 from stabletupleprovider.main import Row, Kernel
-System.print(Kernel.admit((1, name: #n)))
-System.print(Kernel.admit((1, "ok", name: #n, ready: true)))
-System.print(Kernel.admit((1, ready: true, name: #n)))
-System.print(Kernel.admit((1, 2, name: #n)))
-System.print(Kernel.admit((1,)))
-System.print(Kernel.admit(Kernel.keep((7, "base", name: #key))))
-System.print(Kernel.empty(()) is ())
+print(Kernel.admit((1, name: #n)))
+print(Kernel.admit((1, "ok", name: #n, ready: true)))
+print(Kernel.admit((1, ready: true, name: #n)))
+print(Kernel.admit((1, 2, name: #n)))
+print(Kernel.admit((1,)))
+print(Kernel.admit(Kernel.keep((7, "base", name: #key))))
+print(Kernel.empty(()) is ())
 "#,
             ),
         ],
@@ -3755,7 +3755,7 @@ from tuplekeyprovider.main import Key
 class Kernel {
     Self.read(_ row: { [Key]: Int }) -> Int { row.token }
 }
-System.print(Kernel.read({token: 7}))
+print(Kernel.read({token: 7}))
 "#,
             ),
         ],
@@ -3822,7 +3822,7 @@ const Key: Symbol = Outer<>
 class Kernel {
     Self.read(_ row: { [Key]: Int }) -> Int { row.token }
 }
-System.print(Kernel.read({token: 7}))
+print(Kernel.read({token: 7}))
 "#,
             ),
         ],

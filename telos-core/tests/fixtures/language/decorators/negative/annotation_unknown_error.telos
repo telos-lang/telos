@@ -1,0 +1,13 @@
+@!test
+@!phase.check
+@!group("decorators.negative")
+//! contract: an attribute name with no registered expander is a compile-time error
+//!
+//! @expect.diagnostic(phase: semantic, message: "unresolved name `bogus`") "name.unresolved"
+
+class Math {
+  @bogus(1)
+  abs(_ x: Int) -> Int {
+    return x
+  }
+}

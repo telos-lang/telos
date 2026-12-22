@@ -1,8 +1,6 @@
 @!test
 @!phase.check
-//! area: time
-//! spec: stdlib/time.md
-//! status: NEGATIVE
+@!group("time.negative")
 //!
 //! @expect.diagnostic(phase: semantic, message: "argument at position 1 does not match expected parameter type `value`") "type.call.argument_mismatch"
 

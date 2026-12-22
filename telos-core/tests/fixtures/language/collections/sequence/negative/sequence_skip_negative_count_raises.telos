@@ -1,0 +1,6 @@
+@!test
+@!phase.run
+@!group("collections.sequence.negative")
+//! @expect.error(type: RuntimeError) "skip: n must be a non-negative integer"
+
+[1, 2, 3].iter.skip(-1)

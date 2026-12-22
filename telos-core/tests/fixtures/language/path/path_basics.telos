@@ -1,110 +1,111 @@
 @!test
 @!phase.run
+@!group("path.core")
+
+from universe.collection.bytes import Path, OpenMode
 //! Path & OpenMode construction + display
 //!
-//! @expect.stdout """
-//! a/b.txt
-//! a/�.txt
-//! 255
-//! foo
-//! foo
-//! true
-//! true
-//! entry1
-//! true
-//! false
-//! a/b/c/d
-//! a/b/c/d
-//! /c/d
-//! a/b
-//! /
-//! None
-//! None
-//! b.txt
-//! None
-//! None
-//! txt
-//! None
-//! None
-//! None
-//! a,b,c
-//! true
-//! true
-//! true
-//! OpenMode.read
-//! OpenMode.append
-//! OpenMode.readWrite
-//! """
 
 let mut p1 = Path.of("a/b.txt")
-System.print(p1.toString)
+/// @expect "a/b.txt"
+(p1.toString).toString
 
 let byteValues: List<Int> = [97, 47, 255, 46, 116, 120, 116]
 let mut nonUtf8Bytes = Bytes.fromList(byteValues)
 let mut p2 = Path.ofBytes(nonUtf8Bytes)
-System.print(p2.toString)
-System.print(p2.bytes.at(2))
+/// @expect "a/�.txt"
+(p2.toString).toString
+/// @expect "255"
+(p2.bytes.at(2)).toString
 
 // Exclusive ownership
 let sourceBytes: List<Int> = [102, 111, 111]
 let mut srcBytes = Bytes.fromList(sourceBytes)
 let mut p3 = Path.ofBytes(srcBytes)
 srcBytes.set(0, 98) // mutate source Bytes to 'b'
-System.print(p3.toString) // remains "foo"
+/// @expect "foo"
+(p3.toString).toString // remains "foo"
 
 let mut outBytes = p3.bytes
 outBytes.set(0, 98) // mutate returned Bytes
-System.print(p3.toString) // remains "foo"
+/// @expect "foo"
+(p3.toString).toString // remains "foo"
 
 // Value semantics
 let mut p4 = Path.of("a/b.txt")
-System.print(p1 == p4)
-System.print(p1 != p2)
+/// @expect "true"
+(p1 == p4).toString
+/// @expect "true"
+(p1 != p2).toString
 
-let mut map: MutMap<Dynamic, Dynamic> = MutMap<Dynamic, Dynamic>()
+let mut map: MutMap<Path, String> = MutMap<Path, String>()
 map.insert("entry1", for: p1)
-System.print(map[p4])
+/// @expect "entry1"
+(map[p4]).toString
 
 // Lexical operations
-System.print(Path.of("/a/b").isAbsolute)
-System.print(Path.of("a/b").isAbsolute)
+/// @expect "true"
+(Path.of("/a/b").isAbsolute).toString
+/// @expect "false"
+(Path.of("a/b").isAbsolute).toString
 
 let mut joined1 = Path.of("a/b").join(Path.of("c/d"))
-System.print(joined1.toString)
+/// @expect "a/b/c/d"
+(joined1.toString).toString
 
 let mut joined2 = Path.of("a/b/").join(Path.of("c/d"))
-System.print(joined2.toString)
+/// @expect "a/b/c/d"
+(joined2.toString).toString
 
 let mut joinedAbs = Path.of("a/b").join(Path.of("/c/d"))
-System.print(joinedAbs.toString)
+/// @expect "/c/d"
+(joinedAbs.toString).toString
 
-System.print(Path.of("a/b/c").parent.toString)
-System.print(Path.of("/a").parent.toString)
-System.print(Path.of("a").parent) // None
-System.print(Path.of("/").parent) // None
+/// @expect "Some(a/b)"
+(Path.of("a/b/c").parent.toString).toString
+/// @expect "Some(/)"
+(Path.of("/a").parent.toString).toString
+/// @expect "None"
+(Path.of("a").parent).toString // None
+/// @expect "None"
+(Path.of("/").parent).toString // None
 
-System.print(Path.of("a/b.txt").fileName.toString)
-System.print(Path.of("/a/b/").fileName) // None
-System.print(Path.of("/").fileName) // None
+/// @expect "Some(b.txt)"
+(Path.of("a/b.txt").fileName.toString).toString
+/// @expect "None"
+(Path.of("/a/b/").fileName).toString // None
+/// @expect "None"
+(Path.of("/").fileName).toString // None
 
-System.print(Path.of("a/b.txt").extension)
-System.print(Path.of(".bashrc").extension) // None
-System.print(Path.of("a/b/").extension) // None
-System.print(Path.of("a/b").extension) // None
+/// @expect "Some(txt)"
+(Path.of("a/b.txt").extension).toString
+/// @expect "None"
+(Path.of(".bashrc").extension).toString // None
+/// @expect "None"
+(Path.of("a/b/").extension).toString // None
+/// @expect "None"
+(Path.of("a/b").extension).toString // None
 
 let mut comps = Path.of("//a///b//c/").components
 let mut compStr: List<String> = []
 comps.each |c| { compStr.append(c.toString) }
-System.print(compStr.join(","))
+/// @expect "a,b,c"
+(compStr.join(",")).toString
 
-System.print(Path.of("a/../b") != Path.of("b"))
+/// @expect "true"
+(Path.of("a/../b") != Path.of("b")).toString
 
 // OpenMode
 let mut m1 = OpenMode.read
 let mut m2 = OpenMode.read
 let mut m3 = OpenMode.write
-System.print(m1 == m2)
-System.print(m1 != m3)
-System.print(m1.toString)
-System.print(OpenMode.append.toString)
-System.print(OpenMode.readWrite.toString)
+/// @expect "true"
+(m1 == m2).toString
+/// @expect "true"
+(m1 != m3).toString
+/// @expect "OpenMode.read"
+(m1.toString).toString
+/// @expect "OpenMode.append"
+(OpenMode.append.toString).toString
+/// @expect "OpenMode.readWrite"
+(OpenMode.readWrite.toString).toString

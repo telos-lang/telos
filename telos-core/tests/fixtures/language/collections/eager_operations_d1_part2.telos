@@ -1,0 +1,159 @@
+@!test
+@!phase.run
+@!group("collections.sequence")
+
+let list_123: List<Int> = [1, 2, 3]
+// 22.4 Query identities and short circuit
+let mut any_calls = 0
+let mut any_match = list_123.any(where: |x| {
+  any_calls = any_calls + 1
+  x == 2
+})
+/// @expect "true"
+String(any_match)
+/// @expect "2"
+String(any_calls)
+
+let mut all_calls = 0
+let mut all_match = list_123.all(where: |x| {
+  all_calls = all_calls + 1
+  x == 1
+})
+/// @expect "false"
+String(all_match)
+/// @expect "2"
+String(all_calls)
+
+let mut none_calls = 0
+let mut none_match = list_123.none(where: |x| {
+  none_calls = none_calls + 1
+  x == 1
+})
+/// @expect "false"
+String(none_match)
+/// @expect "1"
+String(none_calls)
+
+let mut find_calls = 0
+let mut find_match = list_123.find(where: |x| {
+  find_calls = find_calls + 1
+  x == 2
+})
+/// @expect "2"
+String(find_match.unwrap)
+/// @expect "2"
+String(find_calls)
+
+let mut index_calls = 0
+let mut index_match = list_123.index(where: |x| {
+  index_calls = index_calls + 1
+  x == 2
+})
+/// @expect "1"
+String(index_match.unwrap)
+/// @expect "2"
+String(index_calls)
+
+let mut count_calls = 0
+let mut count_match = list_123.count(where: |x| {
+  count_calls = count_calls + 1
+  x > 1
+})
+/// @expect "2"
+String(count_match)
+/// @expect "3"
+String(count_calls)
+
+// empty identities
+/// @expect "false"
+String(List<Int>().any(where: |x: Int| { true }))
+/// @expect "true"
+String(List<Int>().all(where: |x: Int| { false }))
+/// @expect "true"
+String(List<Int>().none(where: |x: Int| { false }))
+
+// 22.5 Fold/reduce
+// fold empty returns exact initial object
+let mut initial_obj = [9, 9]
+/// @expect "true"
+String(List<Int>().fold<Any>(initial: initial_obj, using: |acc: Any, x: Int| { acc }) == initial_obj)
+// fold order with three values
+let mut fold_val = list_123.fold(initial: 100, using: |acc, x| { acc - x })
+/// @expect "94"
+String(fold_val)
+
+// reduce empty -> None
+/// @expect "None"
+String(List<Int>().reduce(using: |a: Int, b: Int| { a + b }))
+// reduce singleton -> Some(element), callback count 0
+let mut red_calls = 0
+let mut red_single = [42].reduce(using: |a, b| {
+  red_calls = red_calls + 1
+  a + b
+})
+/// @expect "42"
+String(red_single.unwrap)
+/// @expect "0"
+String(red_calls)
+
+// reduce multiple -> Some(result)
+let mut red_mult = list_123.reduce(using: |a, b| { a + b })
+/// @expect "6"
+String(red_mult.unwrap)
+
+// reduce one-element absence surface None -> Some(None)
+let noneList: List<Option<Int>> = [Option<Int>::None]
+let mut red_none = noneList.reduce(using: |a: Option<Int>, b: Option<Int>| { a })
+/// @expect "None"
+String(red_none.unwrap)
+
+// 22.6 Map migration
+let mut m = MutMap<String, String>()
+m.insert("v1", for: "k1")
+m.insert("v2", for: "k2")
+
+// Iterating a map yields its `(key:, value:)` entries; collect the keys.
+let mut map_each_res: List<String> = []
+m.each |entry| {
+  map_each_res.append(entry.key)
+}
+/// @expect "k1"
+String(map_each_res.at(0))
+/// @expect "k2"
+String(map_each_res.at(1))
+
+let mut entries_each_res: List<String> = []
+let mut entries_it = m.entries
+let mut entries_step = entries_it.next
+while entries_step.isSome {
+  entries_each_res.append(entries_step.unwrap.key + "=" + entries_step.unwrap.value)
+  entries_step = entries_it.next
+}
+/// @expect "k1=v1"
+String(entries_each_res.at(0))
+/// @expect "k2=v2"
+String(entries_each_res.at(1))
+
+// first and last on List, Tuple, Bytes
+let mut t = (10, 20, 30)
+/// @expect "1"
+String(list_123.first.unwrap)
+/// @expect "3"
+String(list_123.last.unwrap)
+/// @expect "10"
+String(t.first.unwrap)
+/// @expect "30"
+String(t.last.unwrap)
+
+let mut b = Bytes(2)
+b[0] = 65
+b[1] = 66
+/// @expect "65"
+String(b.first.unwrap)
+/// @expect "66"
+String(b.last.unwrap)
+
+/// @expect "None"
+String(List<Int>().first)
+/// @expect "None"
+String(List<Int>().last)

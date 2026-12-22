@@ -1,5 +1,6 @@
 @!test
 @!phase.parse
+@!group("collections.negative")
 //! @expect.diagnostic(phase: parse, message: "Expected one of \";\", newline") "syntax.unrecognized_token"
 
 Map { ***source }

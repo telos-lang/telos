@@ -1,35 +1,49 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: CONC002.C4.P1
-//! status: PASS
-//!
-//! @expect.stdout """
-//! true
-//! false
-//! true
-//! false
-//! false
-//! first
-//! true
-//! false
-//! false
-//! true
-//! true
-//! """
+@!group("concurrency.control")
+from universe.concurrency import CompletionSource
 
-let cs = CompletionSource()
-System.print(cs.future == cs.future)
-System.print(cs.future.isReady)
 
-System.print(cs.tryResolve("first"))
-System.print(cs.tryResolve("second"))
-System.print(cs.tryReject(Error("error")))
-System.print(cs.future.await)
+let observed = List<String>()
 
-let cs2 = CompletionSource()
-System.print(cs2.tryReject(Error("failed")))
-System.print(cs2.tryReject(Error("second")))
-System.print(cs2.tryResolve("ok"))
-System.print(cs2.future.isReady)
-System.print(cs2.future.outcome.unwrapOr(None).isErr)
+let cs = CompletionSource<Any>()
+observed.append(String(cs.future == cs.future))
+observed.append(String(cs.future.isReady))
+
+observed.append(String(cs.tryResolve("first")))
+observed.append(String(cs.tryResolve("second")))
+observed.append(String(cs.tryReject(Error("error"))))
+observed.append(String(cs.future.await))
+
+let cs2 = CompletionSource<Any>()
+observed.append(String(cs2.tryReject(Error("failed"))))
+observed.append(String(cs2.tryReject(Error("second"))))
+observed.append(String(cs2.tryResolve("ok")))
+observed.append(String(cs2.future.isReady))
+observed.append(String(cs2.future.outcome.unwrap.isErr))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 11
+lines.size
+/// @expect "true"
+lines.at(0).toString
+/// @expect "false"
+lines.at(1).toString
+/// @expect "true"
+lines.at(2).toString
+/// @expect "false"
+lines.at(3).toString
+/// @expect "false"
+lines.at(4).toString
+/// @expect "first"
+lines.at(5).toString
+/// @expect "true"
+lines.at(6).toString
+/// @expect "false"
+lines.at(7).toString
+/// @expect "false"
+lines.at(8).toString
+/// @expect "true"
+lines.at(9).toString
+/// @expect "true"
+lines.at(10).toString

@@ -1,0 +1,16 @@
+@!test
+@!phase.check
+@!group("dispatch.negative")
+//! negative: a more-specific arm may not widen its result
+//!
+//! @expect.diagnostic(phase: semantic, message: "typed arm `route(_)` (Sub) is more specific than (Arg) but its result is not a subtype of that arm's result") "route.non-monotone-result"
+
+base class Result {}
+class Narrow is Result {}
+base class Arg {}
+class Sub is Arg {}
+
+class Router {
+  route(_ x: Arg) -> Narrow = Narrow()
+  route(_ x: Sub) -> Result = Result()
+}

@@ -1,11 +1,9 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md §2; CONC002.C2.P2
-//! status: PASS
-//! System.schedule rejects a Fiber that is already in Yielded status.
-//!
-//! @expect.stdout "caught: cannot schedule a yielded fiber\n"
+@!group("concurrency.legacy_fibers")
+
+
+let observed = List<String>()
 
 let f = Fiber(|| {
   Fiber.yield("yielded")
@@ -16,5 +14,11 @@ f.call()
 try {
   System.schedule(f)
 } catch e {
-  System.print("caught: " + e.message)
+  observed.append(String("caught: " + e.message))
 }
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 1
+lines.size
+/// @expect "caught: cannot schedule a yielded fiber"
+lines.at(0).toString

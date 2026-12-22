@@ -1,17 +1,7 @@
 @!test
 @!phase.run
+@!group("functional.core")
 //!
-//! @expect.stdout """
-//! 6
-//! bad
-//! 0
-//! 5
-//! 6
-//! 3
-//! 6
-//! negative
-//! 8
-//! """
 
 from universe.functional import StateResult, StateStep, ReaderResult
 let mut later = 0
@@ -23,17 +13,26 @@ let chained = fail.flatMap(|value| {
   StateResult<Int, Int, String>.pure(value + 10)
 })
 let failed = chained.run(5)
-System.print(failed.state)
-System.print(failed.value.err.unwrap)
-System.print(later)
-System.print(chained.transactional().run(5).state)
+/// @expect "6"
+(failed.state).toString
+/// @expect "bad"
+(failed.value.err.unwrap).toString
+/// @expect "0"
+(later).toString
+/// @expect "5"
+(chained.transactional().run(5).state).toString
 let recovered = fail.orElse(|error| { StateResult<Int, Int, String>.pure(error.byteCount) }).run(5)
-System.print(recovered.state)
-System.print(recovered.value.ok.unwrap)
+/// @expect "6"
+(recovered.state).toString
+/// @expect "3"
+(recovered.value.ok.unwrap).toString
 let reader = ReaderResult<Int, Int, String>(|environment| {
   if environment < 0 { Result<Int, String>::Error("negative") } else { Result<Int, String>::Ok(environment) }
 })
 let pipeline = reader.flatMap(|value| { ReaderResult<Int, Int, String>.pure(value * 2) })
-System.print(pipeline.run(3).ok.unwrap)
-System.print(pipeline.run(-1).err.unwrap)
-System.print(pipeline.local(|n| { n + 1 }).run(3).ok.unwrap)
+/// @expect "6"
+(pipeline.run(3).ok.unwrap).toString
+/// @expect "negative"
+(pipeline.run(-1).err.unwrap).toString
+/// @expect "8"
+(pipeline.local(|n| { n + 1 }).run(3).ok.unwrap).toString

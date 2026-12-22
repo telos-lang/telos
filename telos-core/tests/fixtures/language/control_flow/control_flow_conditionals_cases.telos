@@ -1,0 +1,70 @@
+@!test
+@!phase.run
+@!group("control_flow.conditionals")
+
+fn case1() -> Unit {
+  /// @expect true
+  /// @expect.type Bool
+  true and true
+  /// @expect false
+  /// @expect.type Bool
+  true and false
+  /// @expect false
+  /// @expect.type Bool
+  false and true
+  /// @expect false
+  /// @expect.type Bool
+  false and false
+  ()
+}
+
+fn case2() -> Unit {
+  let observed = List<String>()
+
+
+  if (true) {
+    observed.append(String("yes"))
+  } else {
+    observed.append(String("no"))
+  }
+
+  /// @expect "yes"
+  observed.join("\n")
+  ()
+}
+
+
+
+fn case5() -> Unit {
+  /// @expect false
+  /// @expect.type Bool
+  not true
+  /// @expect true
+  /// @expect.type Bool
+  not false
+  ()
+}
+
+fn case6() -> Unit {
+  /// @expect true
+  /// @expect.type Bool
+  true or true
+  /// @expect true
+  /// @expect.type Bool
+  true or false
+  /// @expect true
+  /// @expect.type Bool
+  false or true
+  /// @expect false
+  /// @expect.type Bool
+  false or false
+  ()
+}
+
+
+
+
+case1()
+case2()
+case5()
+case6()

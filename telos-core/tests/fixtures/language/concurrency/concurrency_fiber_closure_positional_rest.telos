@@ -1,12 +1,15 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: callable-surface-object-model-and-parameter-foundations.md §4, §9.3
-//! status: PASS
-//! First-resume argument binding must use structured Closure shape metadata and
-//! pack positional residuals into the closure's rest List.
-//!
-//! @expect.stdout "0\n"
+@!group("concurrency.legacy_fibers")
+
+
+let observed = List<String>()
 
 let fiber = Fiber(|head, *tail| { tail.size })
-System.print(fiber.call(7))
+observed.append(String(fiber.call(with: 7)))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 1
+lines.size
+/// @expect "0"
+lines.at(0).toString

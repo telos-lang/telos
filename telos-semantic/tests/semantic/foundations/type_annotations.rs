@@ -3167,9 +3167,26 @@ fn cv12_to_cv14_knowledge_bearing_use_site_materialization() {
     assert_eq!(fixed_ev.ty(), int_form);
 }
 
+fn tuple_remainder(
+    mode: telos_ast::ast::RemainderLaneMode,
+    remainder: telos_ast::ast::AnonymousRemainderSyntax,
+) -> TypeAnnotation {
+    TypeAnnotation {
+        expr: TypeAnnotationExpr::Tuple {
+            elements: vec![telos_ast::ast::TypeTupleItem::Remainder(telos_ast::ast::TupleRemainderSyntax {
+                mode,
+                remainder,
+                range: RANGE,
+            })],
+            range: RANGE,
+        },
+        range: RANGE,
+    }
+}
+
 #[test]
-fn pack_type_remainders_form_canonical_pack_types() {
-    use telos_ast::ast::{AnonymousRemainderSyntax, ExpansionMode};
+fn tuple_remainders_form_canonical_types() {
+    use telos_ast::ast::{AnonymousRemainderSyntax, RemainderLaneMode};
     use telos_semantic::types::store::AnonymousTupleRemainder as Remainder;
 
     let mut env = setup();
@@ -3177,131 +3194,91 @@ fn pack_type_remainders_form_canonical_pack_types() {
     let string = env.declarations.form(&universe_declaration(UniverseKey::String)).unwrap();
     let bool_ty = env.declarations.form(&universe_declaration(UniverseKey::Bool)).unwrap();
 
-    let cases = [
-        (ExpansionMode::Positional, Remainder::Typed(int), Remainder::None),
-        (ExpansionMode::Labeled, Remainder::None, Remainder::Typed(string)),
-        (ExpansionMode::Complete, Remainder::Typed(bool_ty), Remainder::Typed(bool_ty)),
-    ];
-    for (mode, positional, labeled) in cases {
-        let annotation = TypeAnnotation {
-            expr: TypeAnnotationExpr::Application {
-                origin: Box::new(reference("Pack")),
-                arguments: vec![pack_remainder(
-                    mode,
-                    AnonymousRemainderSyntax::Typed {
-                        constraint: Box::new(reference(match mode {
-                            ExpansionMode::Positional => "Int",
-                            ExpansionMode::Labeled => "String",
-                            ExpansionMode::Complete => "Bool",
-                        })),
-                        range: RANGE,
-                    },
-                )],
-                range: RANGE,
-            },
+    for (mode, name, positional, labeled) in [
+        (RemainderLaneMode::Positional, "Int", Remainder::Typed(int), Remainder::None),
+        (RemainderLaneMode::Labeled, "String", Remainder::None, Remainder::Typed(string)),
+        (RemainderLaneMode::Complete, "Bool", Remainder::Typed(bool_ty), Remainder::Typed(bool_ty)),
+    ] {
+        let annotation = tuple_remainder(mode, AnonymousRemainderSyntax::Typed {
+            constraint: Box::new(reference(name)),
             range: RANGE,
-        };
+        });
         let (knowledge, diagnostics) = resolve(&mut env, &annotation);
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
-        let actual = knowledge.ty().expect("proper Pack type");
-        let expected = env.store.open_pack(Box::new([]), positional, labeled).unwrap();
-        assert_eq!(actual, expected, "unexpected Pack remainder for {mode:?}");
+        let expected = env.store.open_tuple(Box::new([]), positional, labeled);
+        assert_eq!(knowledge.ty(), Some(expected));
     }
 }
 
 #[test]
-fn pack_type_remainder_constraints_substitute_through_type_lambdas() {
-    use telos_ast::ast::{AnonymousRemainderSyntax, ExpansionMode};
+fn tuple_remainder_constraints_substitute_through_type_lambdas() {
+    use telos_ast::ast::{AnonymousRemainderSyntax, RemainderLaneMode};
     use telos_semantic::types::store::AnonymousTupleRemainder as Remainder;
 
     let mut env = setup();
-    let body = TypeAnnotation {
-        expr: TypeAnnotationExpr::Application {
-            origin: Box::new(reference("Pack")),
-            arguments: vec![pack_remainder(
-                ExpansionMode::Positional,
-                AnonymousRemainderSyntax::Typed {
-                    constraint: Box::new(reference("T")),
-                    range: RANGE,
-                },
-            )],
-            range: RANGE,
-        },
+    let body = tuple_remainder(RemainderLaneMode::Positional, AnonymousRemainderSyntax::Typed {
+        constraint: Box::new(reference("T")),
         range: RANGE,
-    };
+    });
     let lambda = typed_type_lambda(vec![("T", ClassifierSyntax::named("Type", RANGE))], body);
     let mut diagnostics = Vec::new();
     let TypeFormResolution::Ready(lambda_ty) =
         telos_semantic::types::annotation::resolve_type_form(&mut env.store, &env.declarations, &env.resolver, &env.site, &lambda, &mut diagnostics)
     else {
-        panic!("expected a Pack type lambda: {diagnostics:?}");
+        panic!("expected a tuple type lambda: {diagnostics:?}");
     };
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
     let TypeData::Lambda(lambda_id) = env.store.get(lambda_ty) else {
-        panic!("expected Pack type lambda form");
+        panic!("expected tuple type lambda form");
     };
-    let ScopedTypeData::Pack(scoped_pack) = env.store.arena().get_scoped(env.store.arena().get_lambda(*lambda_id).body) else {
-        panic!("Pack remainder must remain in the scoped Pack node until substitution");
+    let ScopedTypeData::OpenTuple(scoped_tuple) = env.store.arena().get_scoped(env.store.arena().get_lambda(*lambda_id).body) else {
+        panic!("tuple remainder must remain scoped until substitution");
     };
     assert!(matches!(
-        scoped_pack.positional_remainder,
+        scoped_tuple.positional_remainder,
         telos_semantic::types::type_lambda::ScopedPackRemainder::Typed(constraint)
             if matches!(env.store.arena().get_scoped(constraint), ScopedTypeData::Bound { depth: 0, index: 0 })
     ));
-
     let int = env.declarations.form(&universe_declaration(UniverseKey::Int)).unwrap();
-    let applied = env.store.apply_type_form(lambda_ty, &[int]).expect("substitute Pack remainder type");
-    let expected = env.store.open_pack(Box::new([]), Remainder::Typed(int), Remainder::None).unwrap();
+    let applied = env.store.apply_type_form(lambda_ty, &[int]).expect("substitute tuple remainder type");
+    let expected = env.store.open_tuple(Box::new([]), Remainder::Typed(int), Remainder::None);
     assert_eq!(applied, expected);
 }
 
 #[test]
-fn pack_type_unconstrained_remainders_are_retained_and_other_constructors_reject_them() {
-    use telos_ast::ast::{AnonymousRemainderSyntax, ExpansionMode};
+fn tuple_unconstrained_remainders_are_retained_and_other_constructors_reject_them() {
+    use telos_ast::ast::{AnonymousRemainderSyntax, ExpansionMode, RemainderLaneMode};
     use telos_semantic::types::store::AnonymousTupleRemainder as Remainder;
 
     let mut env = setup();
     for (mode, positional, labeled) in [
-        (ExpansionMode::Positional, Remainder::Unconstrained, Remainder::None),
-        (ExpansionMode::Labeled, Remainder::None, Remainder::Unconstrained),
-        (ExpansionMode::Complete, Remainder::Unconstrained, Remainder::Unconstrained),
+        (RemainderLaneMode::Positional, Remainder::Unconstrained, Remainder::None),
+        (RemainderLaneMode::Labeled, Remainder::None, Remainder::Unconstrained),
+        (RemainderLaneMode::Complete, Remainder::Unconstrained, Remainder::Unconstrained),
     ] {
-        let annotation = TypeAnnotation {
-            expr: TypeAnnotationExpr::Application {
-                origin: Box::new(reference("Pack")),
-                arguments: vec![pack_remainder(mode, AnonymousRemainderSyntax::Unconstrained(RANGE))],
-                range: RANGE,
-            },
-            range: RANGE,
-        };
+        let annotation = tuple_remainder(mode, AnonymousRemainderSyntax::Unconstrained(RANGE));
         let (knowledge, diagnostics) = resolve(&mut env, &annotation);
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
-        let expected = env.store.open_pack(Box::new([]), positional, labeled).unwrap();
+        let expected = env.store.open_tuple(Box::new([]), positional, labeled);
         assert_eq!(knowledge.ty(), Some(expected));
     }
-
     let unsupported = TypeAnnotation {
         expr: TypeAnnotationExpr::Application {
             origin: Box::new(reference("List")),
-            arguments: vec![pack_remainder(
-                ExpansionMode::Positional,
-                AnonymousRemainderSyntax::Typed {
-                    constraint: Box::new(reference("Int")),
-                    range: RANGE,
-                },
-            )],
+            arguments: vec![pack_remainder(ExpansionMode::Positional, AnonymousRemainderSyntax::Typed {
+                constraint: Box::new(reference("Int")),
+                range: RANGE,
+            })],
             range: RANGE,
         },
         range: RANGE,
     };
     let mut diagnostics = Vec::new();
-    let result =
-        telos_semantic::types::annotation::resolve_type_form(&mut env.store, &env.declarations, &env.resolver, &env.site, &unsupported, &mut diagnostics);
-    assert!(matches!(result, TypeFormResolution::Invalid(_)));
-    assert!(
-        diagnostics.iter().any(|diagnostic| diagnostic.code == DiagnosticCode::AnnotationUnsupported),
-        "{diagnostics:?}"
+    let result = telos_semantic::types::annotation::resolve_type_form(
+        &mut env.store, &env.declarations, &env.resolver, &env.site, &unsupported, &mut diagnostics,
     );
+    assert!(matches!(result, TypeFormResolution::Invalid(_)));
+    assert!(diagnostics.iter().any(|diagnostic| diagnostic.code == DiagnosticCode::AnnotationUnsupported), "{diagnostics:?}");
 }
 
 #[test]

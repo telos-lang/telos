@@ -1,5 +1,6 @@
 @!test
 @!phase.check
+@!group("tuples.negative")
 fn accepts(_ value: (name: String, **: Bool)) -> Unit {}
 //! @expect.diagnostic(phase: semantic) "type.call.argument_mismatch"
 accepts((ready: true, name: "A"))

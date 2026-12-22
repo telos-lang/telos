@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("indexing.negative")
 //! @expect.error(type: RuntimeError) "Array index out of range"
 
 let xs = [10, 20, 30]

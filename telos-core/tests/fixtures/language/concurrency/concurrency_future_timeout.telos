@@ -1,33 +1,42 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: CONC002.C4.P2
-//! status: PASS
-//! Test 1: source ready before call wins immediately
-//!
-//! @expect.stdout """
-//! ready timeout: 42
-//! resolved before timeout: 99
-//! timeout occurred: true
-//! timeout is Error: true
-//! """
+@!group("concurrency.futures")
+from universe.diagnostic.error import TimeoutError
+from universe.concurrency import CompletionSource
+
+from universe.concurrency import Future
+
+
+let observed = List<String>()
 
 let ready = Future.value(42)
 let t1 = ready.timeout(Duration.milliseconds(100))
-System.print("ready timeout: " + t1.await.toString)
+observed.append(String("ready timeout: " + t1.await.toString))
 
 // Test 2: source resolves before timeout
-let cs = CompletionSource()
+let cs = CompletionSource<Any>()
 let t2 = cs.future.timeout(Duration.milliseconds(500))
 cs.tryResolve(99)
-System.print("resolved before timeout: " + t2.await.toString)
+observed.append(String("resolved before timeout: " + t2.await.toString))
 
 // Test 3: deadline wins over pending source
-let slowCs = CompletionSource()
+let slowCs = CompletionSource<Any>()
 let t3 = slowCs.future.timeout(Duration.milliseconds(10))
 try {
   t3.await
 } catch e {
-  System.print("timeout occurred: " + TimeoutError.hasInstance(e).toString)
-  System.print("timeout is Error: " + Error.hasInstance(e).toString)
+  observed.append(String("timeout occurred: " + TimeoutError.hasInstance(e).toString))
+  observed.append(String("timeout is Error: " + Error.hasInstance(e).toString))
 }
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 4
+lines.size
+/// @expect "ready timeout: 42"
+lines.at(0).toString
+/// @expect "resolved before timeout: 99"
+lines.at(1).toString
+/// @expect "timeout occurred: true"
+lines.at(2).toString
+/// @expect "timeout is Error: true"
+lines.at(3).toString

@@ -1,0 +1,11 @@
+@!test
+@!phase.check
+@!group("bindings.negative")
+//! A destructuring pattern has nothing to unpack from an absent value, so
+//! `const (a, b)` with no `= expr` is a compile error — regardless of `const`/
+//! `let` (unlike a bare-name `let x`, which is legal and reads `None`).
+//!
+//! @expect.diagnostic(phase: semantic, message: "a destructuring let/const pattern requires an initializer to unpack") "binding.const_requires_initializer"
+
+let (a, b)
+print(a)

@@ -1,0 +1,22 @@
+@!test
+@!phase.run
+@!group("dispatch.messages")
+
+//
+
+/// @expect "Int class"
+(3.class.class).toString
+
+//
+
+/// @expect "System class"
+(System.class).toString
+
+/// @expect 7
+/// @expect.type Int
+3 + 4
+
+//
+
+/// @expect "Int"
+(3.class).toString

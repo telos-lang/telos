@@ -46,15 +46,15 @@ fn numericRelationShape(_ left: Dynamic, _ right: Dynamic) -> Symbol {
   return #other
 }
 
-System.print(isNanDynamic(1))
-System.print(isNanDynamic(#foo))
-System.print(isNanDynamic(0.0 / 0.0))
-System.print(isBoolNotDynamic(1))
-System.print(isBoolNotDynamic(false))
-System.print(isUpperDynamic(1))
-System.print(isUpperDynamic('A'))
-System.print(numericRelationShape(1, 2))
-System.print(numericRelationShape(1.5, 2))
+print(isNanDynamic(1))
+print(isNanDynamic(#foo))
+print(isNanDynamic(0.0 / 0.0))
+print(isBoolNotDynamic(1))
+print(isBoolNotDynamic(false))
+print(isUpperDynamic(1))
+print(isUpperDynamic('A'))
+print(numericRelationShape(1, 2))
+print(numericRelationShape(1.5, 2))
 "#;
     let output = run_inline_captured(source);
     assert_eq!(String::from_utf8_lossy(&output), "false\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\n#int\n#other\n");
@@ -85,15 +85,15 @@ fn numericRelationShape(_ left: Dynamic, _ right: Dynamic) -> Symbol {
   return #other
 }
 
-System.print(isNanDynamic(1))
-System.print(isNanDynamic(#foo))
-System.print(isNanDynamic(0.0 / 0.0))
-System.print(isBoolNotDynamic(1))
-System.print(isBoolNotDynamic(false))
-System.print(isUpperDynamic(1))
-System.print(isUpperDynamic('A'))
-System.print(numericRelationShape(1, 2))
-System.print(numericRelationShape(1.5, 2))
+print(isNanDynamic(1))
+print(isNanDynamic(#foo))
+print(isNanDynamic(0.0 / 0.0))
+print(isBoolNotDynamic(1))
+print(isBoolNotDynamic(false))
+print(isUpperDynamic(1))
+print(isUpperDynamic('A'))
+print(numericRelationShape(1, 2))
+print(numericRelationShape(1.5, 2))
 "#;
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("scratch directory");

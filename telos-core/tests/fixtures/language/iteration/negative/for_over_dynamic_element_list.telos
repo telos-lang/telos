@@ -1,0 +1,14 @@
+@!test
+@!phase.run
+@!group("iteration.negative")
+//! `List<Dynamic>` has no proven `Iterate`: `Dynamic` cannot bind `T` in
+//! `impl<T> Iterate for List<T>`. The checker must reject the loop instead of
+//! leaving it for lowering to fail on.
+//!
+//! @expect.error(type: RuntimeError) "missing required canonical for-iteration lowering spec"
+
+let values = List<Dynamic>()
+values.append(1)
+for value in values {
+  print(value)
+}

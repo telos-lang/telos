@@ -1,0 +1,6 @@
+@!test
+@!phase.check
+@!group("iteration.negative")
+//! @expect.diagnostic(phase: semantic, message: "argument at position 1 does not match expected parameter type `n`") "type.call.argument_mismatch"
+
+[1].iter.skip(1.5)

@@ -1,0 +1,7 @@
+@!test
+@!phase.parse
+@!group("lexical.negative")
+//!
+//! @expect.diagnostic(phase: parse, message: "getters require an explicit `-> Type` result annotation") "syntax.message"
+
+class Point { x { _x }

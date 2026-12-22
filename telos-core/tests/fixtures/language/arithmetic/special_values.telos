@@ -1,0 +1,142 @@
+@!test
+@!phase.run
+@!group("arithmetic.special_values")
+//! Float operations preserve signed zero and expose IEEE special values.
+//! Integer operations retain exact results beyond the machine integer range.
+
+let positiveInfinity = 1.0 / 0.0
+let negativeInfinity = -1.0 / 0.0
+let nan = 0.0 / 0.0
+let subnormal = 5e-324
+
+/// @expect +inf
+positiveInfinity
+
+/// @expect -inf
+negativeInfinity
+
+/// @expect NaN
+nan
+
+/// @expect true
+nan.isNaN
+
+/// @expect false
+nan.isFinite
+
+/// @expect false
+nan.isInfinite
+
+/// @expect true
+positiveInfinity.isInfinite
+
+/// @expect true
+negativeInfinity.isInfinite
+
+/// @expect false
+positiveInfinity.isFinite
+
+/// @expect true
+subnormal.isFinite
+
+/// @expect true
+subnormal.isSubnormal
+
+/// @expect 5e-324
+subnormal
+
+/// @expect -0.0
+-0.0
+
+/// @expect 0.0
+0.0
+
+/// @expect true
+(-0.0).isNegativeZero
+
+/// @expect false
+0.0.isNegativeZero
+
+/// @expect -inf
+1.0 / -0.0
+
+/// @expect +inf
+-1.0 / -0.0
+
+/// @expect NaN
+0.0 / 0.0
+
+/// @expect NaN
+positiveInfinity - positiveInfinity
+
+/// @expect -0.0
+0.0 / negativeInfinity
+
+/// @expect 9223372036854775808
+9223372036854775807 + 1
+
+/// @expect -9223372036854775809
+-9223372036854775808 - 1
+
+/// @expect 9223372036854775808
+-(-9223372036854775808)
+
+/// @expect 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+10 ** 100
+
+/// @expect true
+(10 ** 100) + 1 > 10 ** 100
+
+/// @expect false
+(10 ** 100) == (10 ** 100) + 1
+
+/// @expect(relTolerance: 3e-12) 5e-301
+1e-300 * 0.5
+
+/// @expect(relTolerance: 3e-12) 1e300
+1e299 * 10.0
+
+/// @expect(relTolerance: 3e-12) -0.0
+-0.0
+
+fn checkArithmeticDivZero() -> Unit {
+  /// @expect +inf
+  1 / 0
+  return ()
+}
+checkArithmeticDivZero()
+
+fn checkArithmeticDivZeroNegative() -> Unit {
+  /// @expect -inf
+  -1 / 0
+  return ()
+}
+checkArithmeticDivZeroNegative()
+
+fn checkArithmeticFloatDivZero() -> Unit {
+  /// @expect +inf
+  5.0 / 0.0
+  return ()
+}
+checkArithmeticFloatDivZero()
+
+fn checkArithmeticFloatPrecisionArtifact() -> Unit {
+  /// @expect 0.30000000000000004
+  /// @expect.type Float
+  0.1 + 0.2
+  return ()
+}
+checkArithmeticFloatPrecisionArtifact()
+
+fn checkNumberDivNegativeZero() -> Unit {
+  /// @expect +inf
+  3 / -0
+  /// @expect -inf
+  -3 / -0
+  /// @expect NaN
+  0 / -0
+  /// @expect NaN
+  -0 / -0
+  return ()
+}
+checkNumberDivNegativeZero()

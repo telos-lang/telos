@@ -1,0 +1,69 @@
+@!test
+@!phase.run
+@!group("dispatch.family")
+
+//
+
+class Adder {
+  move(_ a: Int, _ b: Int) -> Int { return a + b }
+}
+let f = (&Adder#move(_,_)).bind(Adder())
+/// @expect "7"
+(f(3, 4)).toString
+
+//
+
+class Router {
+  route() -> String = "zero"
+  route(_ a: Int) -> String = "one"
+  route(_ a: Int, _ b: Int) -> String = "two"
+  route(foo: Int) -> String = "foo"
+  route(_ a: Int, foo: Int) -> String = "prefix+foo"
+  route(_ a: Int, mid: Int, foo: Int) -> String = "prefix+mid+foo"
+  route(_ a: Int, _ b: Int, mid: Int, foo: Int) -> String = "prefix+two+mid+foo"
+  route(bar: Int) -> String = "bar"
+}
+
+let r = Router()
+let any = (&Router#route...).bind(r)
+let methods = (&Router#route(...)).bind(r)
+let prefix = (&Router#route(_, ...)).bind(r)
+let suffix = (&Router#route(..., foo)).bind(r)
+let sandwich = (&Router#route(_, ..., foo)).bind(r)
+
+/// @expect "zero"
+(any()).toString
+/// @expect "one"
+(any(1)).toString
+/// @expect "foo"
+(methods(foo: 1)).toString
+/// @expect "one"
+(prefix(1)).toString
+/// @expect "two"
+(prefix(1, 2)).toString
+/// @expect "prefix+foo"
+(prefix(1, foo: 2)).toString
+/// @expect "foo"
+(suffix(foo: 1)).toString
+/// @expect "prefix+foo"
+(suffix(1, foo: 2)).toString
+/// @expect "prefix+foo"
+(sandwich(1, foo: 2)).toString
+/// @expect "prefix+mid+foo"
+(sandwich(1, mid: 2, foo: 3)).toString
+/// @expect "prefix+two+mid+foo"
+(sandwich(1, 2, mid: 3, foo: 4)).toString
+
+class Box {
+  mut _value
+  init Self() { _value = 1 }
+  value -> Int = _value
+  value=(_ next: Int) -> Unit { _value = next }
+}
+
+let box = Box()
+let setter = &box.value=(_)
+setter.value = 12
+/// @expect 12
+/// @expect.type Int
+box.value

@@ -1,20 +1,7 @@
 @!test
 @!phase.run
-//! area: time
-//! spec: stdlib/time.md
-//! status: PASS
+@!group("time.core")
 //!
-//! @expect.stdout """
-//! 60
-//! 5
-//! 23
-//! 123
-//! 29
-//! 58
-//! 29
-//! true
-//! 29
-//! """
 
 from universe.time.calendar.date import Date
 from universe.time.calendar.datetime import DateTime
@@ -28,12 +15,21 @@ let datetime = DateTime(date, time)
 let yearMonth = YearMonth(2024, Month::February)
 let monthDay = MonthDay(Month::February, 29)
 
-System.print(date.dayOfYear)
-System.print(date.weekday.number)
-System.print(time.hour)
-System.print(time.nanosecond)
-System.print(datetime.date.day)
-System.print(datetime.time.second)
-System.print(yearMonth.days)
-System.print(yearMonth.isLeapYear)
-System.print(monthDay.inYear(2024).day)
+/// @expect "60"
+(date.dayOfYear).toString
+/// @expect "5"
+(date.weekday.number).toString
+/// @expect "23"
+(time.hour).toString
+/// @expect "123"
+(time.nanosecond).toString
+/// @expect "29"
+(datetime.date.day).toString
+/// @expect "58"
+(datetime.time.second).toString
+/// @expect "29"
+(yearMonth.days).toString
+/// @expect "true"
+(yearMonth.isLeapYear).toString
+/// @expect "29"
+(monthDay.inYear(2024).day).toString

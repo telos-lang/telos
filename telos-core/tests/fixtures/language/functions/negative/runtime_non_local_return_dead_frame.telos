@@ -1,0 +1,16 @@
+@!test
+@!phase.run
+@!group("functions.negative")
+//! A block that captures a `return` escapes its home method (`make` returns the
+//! block without calling it). Invoking it from a *separate* call site, after
+//! `make`'s activation is already gone, has no live home frame to unwind to —
+//! the frame-token generation compare fails and raises `DeadFrameError`
+//! (Smalltalk's `BlockCannotReturn`) rather than corrupting the stack.
+//!
+//! @expect.error(type: RuntimeError) "non-local return from a block whose home method frame is no longer alive (DeadFrameError)"
+
+class Maker {
+  make() -> () -> Int { return || { return 1 } }
+}
+let escaped = Maker().make()
+print(escaped.call())

@@ -1,0 +1,20 @@
+@!test
+@!phase.run
+@!group("membership.core")
+
+/// @expect true
+/// @expect.type Bool
+"" in "telos"
+/// @expect true
+/// @expect.type Bool
+"" in ""
+/// @expect false
+/// @expect.type Bool
+"" not in "telos"
+
+/// @expect "true"
+("te" in "telos").toString
+/// @expect "false"
+("xyz" in "telos").toString
+/// @expect "true"
+("xyz" not in "telos").toString

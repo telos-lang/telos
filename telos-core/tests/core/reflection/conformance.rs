@@ -44,8 +44,8 @@ fn bound_family_runtime_type_retains_nominal_protocol_argument_for_reflection() 
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.callable.family import Family
 
-let print: Family<_> = &System.print(...)
-let descriptor = TypeDescriptor(of: print)
+let printFamily: Family<_> = &print
+let descriptor = TypeDescriptor(of: printFamily)
 let protocol = descriptor.arguments[0]
 let res = protocol == protocol
 "#,

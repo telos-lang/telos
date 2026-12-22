@@ -129,11 +129,11 @@ fn explicit_arguments_on_non_generic_method_are_rejected() {
 /// `Pack<A, label: B>` forms a structural Pack type, and a mismatched entry is not accepted.
 #[test]
 fn labeled_pack_annotation_forms_and_rejects_duplicates() {
-    let ok = Fixture::new("class Probe {\n  Self.take(_ p: Pack<String, amount: Int>) -> Int { 1 }\n}\n");
+    let ok = Fixture::new("class Probe {\n  Self.take(_ p: (String, amount: Int)) -> Int { 1 }\n}\n");
     ok.assert_no_error_diagnostics();
-    let bad = Fixture::new("class Probe {\n  Self.take(_ p: Pack<amount: Int, amount: Int>) -> Int { 1 }\n}\n");
+    let bad = Fixture::new("class Probe {\n  Self.take(_ p: (amount: Int, amount: Int)) -> Int { 1 }\n}\n");
     assert!(
-        !bad.diagnostics(DiagnosticCode::AnnotationUnsupported).is_empty(),
+        !bad.diagnostics(DiagnosticCode::RecordDuplicateField).is_empty(),
         "duplicate labels must be diagnosed"
     );
 }

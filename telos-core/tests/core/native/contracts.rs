@@ -3,7 +3,7 @@
 use super::vm_support::native_vm;
 use telos_core::primitive::object::{object_invariant_enter, object_invariant_exit};
 use telos_core::primitive::string::{string_byte_at, string_byte_count, string_byte_slice, string_raw_byte_at};
-use telos_core::primitive::system::{system_class_print, system_gc};
+use telos_core::primitive::system::system_gc;
 use telos_core::primitive::time::{system_clock_monotonic_nanoseconds, system_wall_clock_unix_nanoseconds};
 use telos_core::value::Value;
 use telos_native_meta::{EffectSpec, NativeEffect, ParameterTupleSpec, TypeExprSpec, UniverseKey};
@@ -31,13 +31,6 @@ fn string_native_record(selector: &str) -> &'static telos_native_surface::Native
 }
 
 #[test]
-fn system_print_runtime_returns_unit() {
-    let mut vm = native_vm();
-    let result = system_class_print(&mut vm, &Value::int(0), &[Value::int(1)]).expect("System.print");
-    assert!(result.is_unit(), "System.print must return Unit, got {result:?}");
-}
-
-#[test]
 fn system_gc_runtime_returns_unit() {
     let mut vm = native_vm();
     let system = Value::obj(vm.universe.classes.system_class);
@@ -47,14 +40,13 @@ fn system_gc_runtime_returns_unit() {
 
 #[test]
 fn system_native_metadata_matches_language_contracts() {
-    let print = native_record("print(_)");
     let unit_type = &EMPTY_TUPLE_TYPE;
-    assert_eq!(print.returns(), unit_type);
-    assert_eq!(print.callable().return_type, unit_type);
-
     let gc = native_record("gc");
     assert_eq!(gc.returns(), unit_type);
     assert_eq!(gc.callable().return_type, unit_type);
+    assert!(!NATIVE_SURFACES.iter().any(|record| {
+        record.owner() == UniverseKey::System && matches!(record.selector(), "print(_)" | "write(_)" | "rawWrite(_)")
+    }));
 }
 
 #[test]

@@ -1,48 +1,63 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: CONC002.C4.P1
-//! status: PASS
-//!
-//! @expect.stdout """
-//! true
-//! false
-//! true
-//! false
-//! true
-//! false
-//! 123
-//! false
-//! true
-//! false
-//! true
-//! """
+@!group("concurrency.futures")
 
-let f = Future()
+from universe.concurrency import Future
+
+
+let observed = List<String>()
+
+let f = Future<Any>()
 let mut ran1 = false
 let mut ran2 = false
 
 let sub1 = f.subscribeReady(|| { ran1 = true })
 let sub2 = f.subscribeReady(|| { ran2 = true })
 
-System.print(sub1.isActive)
-System.print(sub1.isDetached)
+observed.append(String(sub1.isActive))
+observed.append(String(sub1.isDetached))
 
-System.print(sub1.detach())
-System.print(sub1.isActive)
-System.print(sub1.isDetached)
-System.print(sub1.detach())
+observed.append(String(sub1.detach()))
+observed.append(String(sub1.isActive))
+observed.append(String(sub1.isDetached))
+observed.append(String(sub1.detach()))
 
 f.settleValue(123)
 
 Future.async(|| { () }).await
 
-System.print(f.await)
-System.print(ran1)
-System.print(ran2)
+observed.append(String(f.await))
+observed.append(String(ran1))
+observed.append(String(ran2))
 
 let mut ran3 = false
 let sub3 = f.subscribeReady(|| { ran3 = true })
-System.print(sub3.detach())
+observed.append(String(sub3.detach()))
 Future.async(|| { () }).await
-System.print(ran3)
+observed.append(String(ran3))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 11
+lines.size
+/// @expect "true"
+lines.at(0).toString
+/// @expect "false"
+lines.at(1).toString
+/// @expect "true"
+lines.at(2).toString
+/// @expect "false"
+lines.at(3).toString
+/// @expect "true"
+lines.at(4).toString
+/// @expect "false"
+lines.at(5).toString
+/// @expect "123"
+lines.at(6).toString
+/// @expect "false"
+lines.at(7).toString
+/// @expect "true"
+lines.at(8).toString
+/// @expect "false"
+lines.at(9).toString
+/// @expect "true"
+lines.at(10).toString

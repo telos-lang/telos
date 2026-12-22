@@ -1,36 +1,32 @@
 @!test
 @!phase.run
-//! area: classes
-//! spec: typing/type-tests.md §9, §30
-//! status: PASS
+@!group("classes.declarations")
 //! Nominal membership is subclass-inclusive: a `Dog` is an `Animal`. Exact
 //! class identity (`value.class === C`) is not. The runtime test walks the
 //! class ancestry without dispatch, so it holds behind a wider static type.
 //!
-//! @expect.stdout """
-//! true
-//! false
-//! true
-//! false
-//! false
-//! true
-//! false
-//! """
 
 base class Animal {}
 class Dog is Animal {}
 
 class Probe {
-  Self.isAnimal(_ a: Object) -> Bool { a is Animal }
+  Self.isAnimal(_ a: Any) -> Bool { a is Animal }
   Self.isDog(_ a: Animal) -> Bool { a is Dog }
   Self.notDog(_ a: Animal) -> Bool { a is not Dog }
 }
 
 let d = Dog()
-System.print(Probe.isAnimal(d))
-System.print(d.class === Animal)
-System.print(Probe.isDog(d))
-System.print(Probe.notDog(d))
-System.print(Probe.isDog(Animal()))
-System.print(d.class === Dog)
-System.print(Probe.isAnimal(3))
+/// @expect "true"
+(Probe.isAnimal(d)).toString
+/// @expect "false"
+(d.class === Animal).toString
+/// @expect "true"
+(Probe.isDog(d)).toString
+/// @expect "false"
+(Probe.notDog(d)).toString
+/// @expect "false"
+(Probe.isDog(Animal())).toString
+/// @expect "true"
+(d.class === Dog).toString
+/// @expect "false"
+(Probe.isAnimal(3)).toString

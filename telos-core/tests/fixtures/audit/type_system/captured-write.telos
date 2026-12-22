@@ -6,4 +6,4 @@ class Probe {
     return x
   }
 }
-System.print(Probe.run())
+print(Probe.run())

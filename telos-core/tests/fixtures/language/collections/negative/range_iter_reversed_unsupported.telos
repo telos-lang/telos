@@ -1,9 +1,6 @@
 @!test
 @!phase.run
-//! area: collections
-//! spec: E.2 §8
-//! status: NEGATIVE
-//!
+@!group("collections.negative")
 //! @expect.error(type: RuntimeError) "Range iteration unsupported: lower bound exceeds upper (descending traversal not supported)"
 
 (5..2).toList

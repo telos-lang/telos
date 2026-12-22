@@ -301,8 +301,7 @@ fn non_iterable_star_operand_is_a_pack_specific_runtime_error() {
     let error = on_large_stack(|| {
         run_source(
             r#"
-class Receiver { collect(*values: PositionalPack<Dynamic>) -> Int { return values.size } }
-Receiver().collect(*42)
+1.collect(*42)
 "#,
         )
     })

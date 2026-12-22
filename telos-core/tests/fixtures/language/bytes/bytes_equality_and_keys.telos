@@ -1,22 +1,10 @@
 @!test
 @!phase.run
-//! area: bytes
-//! spec: bytes.md law 5, §8; collection-protocol laws 3/4; PDR-0011 rulings 4/6
-//! status: PASS
+@!group("bytes.core")
 //! Structural ==/!= (List#=='s shape), non-Bytes argument unequal not error,
 //! constant-time compare (equal / unequal / length mismatch -> false),
 //! toTuple as the value-hashable Map-key escape hatch.
 //!
-//! @expect.stdout """
-//! true
-//! false
-//! true
-//! false
-//! true
-//! false
-//! false
-//! ok
-//! """
 
 let aValues: List<Int> = [1, 2]
 let bValues: List<Int> = [1, 2]
@@ -24,14 +12,26 @@ let cValues: List<Int> = [1, 3]
 let a = Bytes.fromList(aValues)
 let b = Bytes.fromList(bValues)
 let c = Bytes.fromList(cValues)
-System.print(a == b)
-System.print(a == c)
-System.print(a != c)
-System.print(a == "nope")
-System.print(a.equalsConstantTime(b))
-System.print(a.equalsConstantTime(c))
+/// @expect "true"
+(a == b).toString
+/// @expect "false"
+(a == c).toString
+/// @expect "true"
+(a != c).toString
+/// @expect "false"
+(a == "nope").toString
+/// @expect "true"
+(a.equalsConstantTime(b)).toString
+/// @expect "false"
+(a.equalsConstantTime(c)).toString
 let longerValues: List<Int> = [1, 2, 3]
-System.print(a.equalsConstantTime(Bytes.fromList(longerValues)))
-let m: MutMap<Dynamic, Dynamic> = MutMap<Dynamic, Dynamic>()
-m.insert("ok", for: a.toTuple)
-System.print(m[b.toTuple])
+/// @expect "false"
+(a.equalsConstantTime(Bytes.fromList(longerValues))).toString
+/// @expect "true"
+(a.toTuple == b.toTuple).toString
+/// @expect "false"
+(a.toTuple == c.toTuple).toString
+let m: MutMap<String, String> = MutMap<String, String>()
+m.insert("ok", for: a.toTuple.toString)
+/// @expect "ok"
+(m[b.toTuple.toString]).toString

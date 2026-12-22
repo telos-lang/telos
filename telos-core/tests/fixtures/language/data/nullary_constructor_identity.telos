@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("data.adts")
 data State { Ready() Done() }
 let first = State::Ready()
 let second = State::Ready()

@@ -31,4 +31,4 @@ if not (timestamp is Timestamp) { ArgumentError("time_p1: Timestamp prelude miss
 if not (ImportedDuration === Duration) { ArgumentError("time_p1: Duration identity drift").raise() }
 if not (ImportedTimestamp === Timestamp) { ArgumentError("time_p1: Timestamp identity drift").raise() }
 
-System.print("time_p1 ok")
+print("time_p1 ok")

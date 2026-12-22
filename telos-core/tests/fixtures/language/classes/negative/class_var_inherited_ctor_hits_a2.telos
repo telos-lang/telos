@@ -1,0 +1,20 @@
+@!test
+@!phase.run
+@!group("classes.negative")
+//! @expect.error(type: RuntimeError) "unsupported operands for +(_): None and Int"
+
+base class Base {
+  mut Self._count = 0
+
+  init Self() {
+    class.bump()
+  }
+
+  Self.bump() -> Unit {
+    _count = _count + 1
+  }
+}
+
+class Derived is Base {}
+
+let mut d = Derived()

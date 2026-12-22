@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("membership.core")
 
 class CustomBox {
   mut _val

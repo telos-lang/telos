@@ -1,23 +1,22 @@
 @!test
 @!phase.run
-//! @expect.stdout """
-//! 6
-//! 11
-//! 0
-//! hello world
-//! """
+@!group("streams.core")
 
 from universe.collection.bytes import BytesWriter, BufferedWriter
 
 let mut writer = BytesWriter()
 let mut bw = BufferedWriter(writer)
 bw.write(Bytes.fromString("hello ")).await
-System.print(bw.pending.toString)
+/// @expect "6"
+(bw.pending.toString).toString
 bw.write(Bytes.fromString("world")).await
-System.print(bw.pending.toString)
+/// @expect "11"
+(bw.pending.toString).toString
 bw.flush.await
-System.print(bw.pending.toString)
+/// @expect "0"
+(bw.pending.toString).toString
 let mut res = writer.toBytes
-System.print(res.utf8.unwrap)
+/// @expect "hello world"
+(res.utf8.unwrap).toString
 bw.close
 writer.close

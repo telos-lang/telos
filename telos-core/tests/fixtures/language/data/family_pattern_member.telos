@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("data.adts")
 data State { Ready Ready() Done }
 let value = State::Ready()
 let result = match value { Ready* => 1 Done => 2 }

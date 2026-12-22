@@ -4,6 +4,6 @@ let makeCounter = || {
 }
 
 let counter = makeCounter.call()
-System.print(counter.call())
-System.print(counter.call())
-System.print(counter.call())
+print(counter.call())
+print(counter.call())
+print(counter.call())

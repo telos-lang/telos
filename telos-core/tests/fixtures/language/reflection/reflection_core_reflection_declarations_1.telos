@@ -1,0 +1,64 @@
+@!test
+@!phase.run
+@!group("reflection.core")
+
+// A user class that overrides neither `==` nor `hash` falls back to
+// `Object`'s default: `==` is identity (a fresh instance is never `==` to
+// another, structurally-identical-looking, fresh instance), a variable
+// bound to the SAME instance IS `==` to itself, and `hash` agrees with `==`
+// (R-INV-1.3): equal receivers (same object) hash equal.
+//
+
+class Point {
+  mut _x
+  init Self(_ x) { _x = x }
+}
+let a = Point(1)
+let b = Point(1)
+let c = a
+/// @expect "false"
+(a == b).toString
+/// @expect "true"
+(a == c).toString
+/// @expect "true"
+(a == a).toString
+/// @expect "true"
+(a.hash == c.hash).toString
+
+// Single representative pairing of `isA(_)` (type-membership probe, walks
+// the superclass chain) and `respondsTo(_:)` (exact-selector probe, no
+// chain walk semantics of its own) on the SAME instance — deep-chain and
+// arity-family variants are already exercised in metaclass/ and dispatch/,
+// not duplicated here.
+//
+
+class Widget {
+    render -> String = "drawn"
+}
+
+let w = Widget()
+
+/// @expect "true"
+(Widget.hasInstance(w)).toString
+/// @expect "true"
+(Object.hasInstance(w)).toString
+/// @expect "false"
+(String.hasInstance(w)).toString
+
+/// @expect "true"
+(w.respondsTo(#render)).toString
+/// @expect "false"
+(w.respondsTo(#nonexistent)).toString
+
+//
+
+base class Child {}
+class Grandchild is Child {}
+/// @expect "Child"
+(Grandchild.superclass.unwrap.name).toString
+/// @expect "Object"
+(Grandchild.superclass.unwrap.superclass.unwrap.name).toString
+/// @expect "Any"
+(Grandchild.superclass.unwrap.superclass.unwrap.superclass.unwrap.name).toString
+/// @expect "None"
+(Grandchild.superclass.unwrap.superclass.unwrap.superclass.unwrap.superclass).toString

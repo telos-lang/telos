@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("tuples.projection")
 // Canonical Tuple routes must resolve on all applicable alternatives.
 
 type Common = (Int, name: String) | (Bool, name: Symbol)

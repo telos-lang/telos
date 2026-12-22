@@ -1,0 +1,6 @@
+@!test
+@!phase.check
+@!group("option.negative")
+//! @expect.diagnostic(phase: semantic, message: "no associated member matching call shape `None()` on `Option`") "associated.call.shape_missing"
+
+None()

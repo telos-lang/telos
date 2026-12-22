@@ -1,15 +1,14 @@
 @!test
 @!phase.run
-//! @expect.stdout """
-//! true
-//! false
-//! true
-//! """
+@!group("membership.core")
 
-let mut s = MutSet()
+let mut s = MutSet<Int>()
 s.insert(1)
 s.insert(2)
 s.insert(3)
-System.print(2 in s)
-System.print(4 in s)
-System.print(4 not in s)
+/// @expect "true"
+(2 in s).toString
+/// @expect "false"
+(4 in s).toString
+/// @expect "true"
+(4 not in s).toString

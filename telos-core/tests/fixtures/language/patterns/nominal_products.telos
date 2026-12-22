@@ -1,0 +1,75 @@
+@!test
+@!phase.run
+@!group("patterns.nominal_products")
+//! Nominal product patterns select the applied specialization and expose
+//! public components in expressions and declarations.
+
+data Pair<T>(_ first: T, second: Int, _secret: String)
+data Account { _credential: Int, id: Int, tag: Char }
+class Reader {
+  pair(_ value: Pair<Char>) -> Int {
+    match value {
+      ('x', second: n) => n
+      (_, second: _) => 0
+    }
+  }
+  account(_ value: Account) -> Int {
+    match value {
+      {tag: 'x', id} => id
+      {tag: _, id: _} => 0
+    }
+  }
+}
+let reader = Reader()
+
+/// @expect 7
+reader.pair(Pair('x', second: 7, secret: "hidden"))
+
+/// @expect 11
+reader.account(Account(credential: 1000, id: 11, tag: 'x'))
+
+data AppliedPair<T>(_ first: T, second: Int)
+data AppliedAccount { _credential: Int, id: Int }
+class AppliedReader {
+  read(_ value: AppliedPair<Int> | AppliedPair<Char> | AppliedAccount) -> Int {
+    match value {
+      AppliedPair<Int>(first, second: n) => first + n
+      AppliedPair<Char>(_, second: n) => n
+      AppliedAccount {id} => id
+    }
+  }
+}
+let appliedReader = AppliedReader()
+
+/// @expect 7
+appliedReader.read(AppliedPair(2, second: 5))
+
+/// @expect 11
+appliedReader.read(AppliedPair('x', second: 11))
+
+/// @expect 17
+appliedReader.read(AppliedAccount(credential: 9000, id: 17))
+
+data DeclPoint(_ x: Int, _ y: Int, _ _hidden: String)
+data DeclAccount { _credential: Int, id: Int }
+class DeclarationReader {
+  read(_ point: DeclPoint, account: DeclAccount) -> Int {
+    let (x, y) = point
+    let DeclAccount {id} = account
+    let mut DeclPoint(a, b) = point
+    a = a + b
+    x + y + id + a
+  }
+}
+let DeclPoint(gx, gy) = DeclPoint(2, 5, "hidden")
+
+/// @expect 7
+gx + gy
+
+/// @expect 25
+DeclarationReader().read(DeclPoint(3, 4, "secret"), account: DeclAccount(credential: 9000, id: 11))
+
+let expressionSum = let DeclPoint(x, y) = DeclPoint(7, 8, "hidden") then x + y
+
+/// @expect 15
+expressionSum

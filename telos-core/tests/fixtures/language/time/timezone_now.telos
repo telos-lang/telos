@@ -1,17 +1,14 @@
 @!test
 @!phase.run
-//! area: time
-//! status: PASS
+@!group("time.core")
 //!
-//! @expect.stdout """
-//! true
-//! true
-//! true
-//! """
 
 from universe.time import Date, TimeZone, UtcOffset, ZonedDateTime
 
 let zone = TimeZone.fixed(UtcOffset.seconds(0))
-System.print(Date.hasInstance(Date.todayIn(zone)))
-System.print(ZonedDateTime.hasInstance(ZonedDateTime.nowIn(zone)))
-System.print(ZonedDateTime.hasInstance(ZonedDateTime.now))
+/// @expect "true"
+(Date.hasInstance(Date.todayIn(zone))).toString
+/// @expect "true"
+(ZonedDateTime.hasInstance(ZonedDateTime.nowIn(zone))).toString
+/// @expect "true"
+(ZonedDateTime.hasInstance(ZonedDateTime.now)).toString

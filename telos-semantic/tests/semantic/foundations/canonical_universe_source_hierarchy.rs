@@ -2,8 +2,8 @@
 //! ordinary subtype checks and contextual generic variant construction.
 
 use crate::semantic::support::{Fixture, applied};
-use telos_modules::{ModuleComponent, ModuleId, ModulePath};
 use telos_semantic::TypeId;
+use telos_modules::{ModuleComponent, ModuleId, ModulePath};
 use telos_semantic::diagnostic::DiagnosticSeverity;
 use telos_semantic::identity::{DeclarationId, DispatchSide};
 use telos_semantic::is_subtype;
@@ -21,11 +21,15 @@ fn nominal_name(fixture: &Fixture, ty: telos_semantic::TypeId) -> &str {
 }
 
 fn canonical_source_nominal(store: &mut telos_semantic::types::TypeStore, module: &str, name: &str) -> TypeId {
-    let path = module
-        .split('.')
-        .map(|component| ModuleComponent::from_identifier(component).expect("canonical module component"))
-        .collect::<Vec<_>>();
-    let declaration = DeclarationId::new(ModuleId::universe(ModulePath::from_components(path)), name.into());
+    let binding = telos_native_meta::universe::UNIVERSE_BINDINGS
+        .iter()
+        .find(|binding| binding.name == name);
+    let declaration = if let Some(binding) = binding {
+        telos_semantic::core_surface::universe_declaration(binding.key)
+    } else {
+        let path = module.split('.').map(|part| ModuleComponent::from_identifier(part).unwrap()).collect::<Vec<_>>();
+        DeclarationId::new(ModuleId::universe(ModulePath::from_components(path)), name.into())
+    };
     store.nominal_type(declaration)
 }
 
@@ -100,9 +104,9 @@ class Probe {
     let duplicate_type = duplicate.knowledge.ty().unwrap();
     assert_eq!(nominal_name(&fixture, duplicate_type), "DuplicateKeyError");
     let mut store = (*fixture.analysis.snapshot.store).clone();
-    let error_type = canonical_source_nominal(&mut store, "errors.error", "Error");
-    let duplicate_source_type = canonical_source_nominal(&mut store, "errors.argument", "DuplicateKeyError");
-    let index_source_type = canonical_source_nominal(&mut store, "errors.argument", "IndexError");
+    let error_type = canonical_source_nominal(&mut store, "diagnostic.error", "Error");
+    let duplicate_source_type = canonical_source_nominal(&mut store, "diagnostic.argument", "DuplicateKeyError");
+    let index_source_type = canonical_source_nominal(&mut store, "diagnostic.argument", "IndexError");
     assert_eq!(duplicate_type, duplicate_source_type);
     assert!(is_subtype(&mut store, fixture.analysis.snapshot.hierarchy.as_ref(), duplicate_type, error_type));
     assert!(is_subtype(
@@ -184,7 +188,7 @@ class Probe {
 /// succeeds instead of failing with an internal `is not Ready` error.
 #[test]
 fn superclass_declared_later_in_the_module_publishes_before_its_subclass() {
-    let f = Fixture::new("class Child is Parent {}\nclass Parent {}\n");
+    let f = Fixture::new("class Child is Parent {}\nbase class Parent {}\n");
     f.assert_no_internal_incidents();
     let child = f.ty("Child");
     let parent = f.ty("Parent");
@@ -230,9 +234,8 @@ fn b2_product_sum_placement_and_collection_elimination_subtyping() {
     let sum_data = canonical_source_nominal(&mut store, "data", "SumData");
 
     // Product data under Data <: Value
-    let tuple = canonical_source_nominal(&mut store, "collections.tuple", "Tuple");
-    let record = canonical_source_nominal(&mut store, "collections.record", "Record");
-    let pack = canonical_source_nominal(&mut store, "collections.pack", "Pack");
+    let tuple = canonical_source_nominal(&mut store, "tuple", "Tuple");
+    let record = canonical_source_nominal(&mut store, "record", "Record");
 
     assert!(is_subtype(&mut store, hier, tuple, data), "Tuple <: Data");
     assert!(is_subtype(&mut store, hier, tuple, value), "Tuple <: Value");
@@ -243,14 +246,11 @@ fn b2_product_sum_placement_and_collection_elimination_subtyping() {
     assert!(is_subtype(&mut store, hier, record, value), "Record <: Value");
     assert!(!is_subtype(&mut store, hier, record, object), "Record !<: Object");
 
-    assert!(is_subtype(&mut store, hier, pack, data), "Pack <: Data");
-    assert!(is_subtype(&mut store, hier, pack, value), "Pack <: Value");
-    assert!(!is_subtype(&mut store, hier, pack, object), "Pack !<: Object");
 
     // Sum data under SumData <: Data <: Value
     let option = canonical_source_nominal(&mut store, "option", "Option");
     let result = canonical_source_nominal(&mut store, "result", "Result");
-    let ordering = canonical_source_nominal(&mut store, "object.ordering", "Ordering");
+    let ordering = canonical_source_nominal(&mut store, "ordering", "Ordering");
 
     assert!(is_subtype(&mut store, hier, option, sum_data), "Option <: SumData");
     assert!(is_subtype(&mut store, hier, option, data), "Option <: Data");
@@ -266,10 +266,10 @@ fn b2_product_sum_placement_and_collection_elimination_subtyping() {
     assert!(!is_subtype(&mut store, hier, ordering, object), "Ordering !<: Object");
 
     // Value collections
-    let range = canonical_source_nominal(&mut store, "collections.range", "Range");
-    let vector = canonical_source_nominal(&mut store, "collections.vector", "Vector");
-    let bag = canonical_source_nominal(&mut store, "collections.bag", "Bag");
-    let bijection = canonical_source_nominal(&mut store, "collections.bijection", "Bijection");
+    let range = canonical_source_nominal(&mut store, "collection.range", "Range");
+    let vector = canonical_source_nominal(&mut store, "collection.vector", "Vector");
+    let bag = canonical_source_nominal(&mut store, "collection.bag", "Bag");
+    let bijection = canonical_source_nominal(&mut store, "collection.bijection", "Bijection");
 
     assert!(is_subtype(&mut store, hier, range, value), "Range <: Value");
     assert!(!is_subtype(&mut store, hier, range, object), "Range !<: Object");
@@ -284,19 +284,19 @@ fn b2_product_sum_placement_and_collection_elimination_subtyping() {
     assert!(!is_subtype(&mut store, hier, bijection, object), "Bijection !<: Object");
 
     // Object collections
-    let list = canonical_source_nominal(&mut store, "collections.list", "List");
-    let map = canonical_source_nominal(&mut store, "collections.map", "Map");
-    let set = canonical_source_nominal(&mut store, "collections.set", "Set");
-    let bytes = canonical_source_nominal(&mut store, "collections.bytes", "Bytes");
+    let list = canonical_source_nominal(&mut store, "collection.list", "List");
+    let map = canonical_source_nominal(&mut store, "collection.map", "Map");
+    let set = canonical_source_nominal(&mut store, "collection.set", "Set");
+    let bytes = canonical_source_nominal(&mut store, "collection.bytes", "Bytes");
 
     assert!(is_subtype(&mut store, hier, list, object), "List <: Object");
     assert!(!is_subtype(&mut store, hier, list, value), "List !<: Value");
 
-    assert!(is_subtype(&mut store, hier, map, object), "Map <: Object");
-    assert!(!is_subtype(&mut store, hier, map, value), "Map !<: Value");
+    assert!(is_subtype(&mut store, hier, map, value), "Map <: Value");
+    assert!(!is_subtype(&mut store, hier, map, object), "Map !<: Object");
 
-    assert!(is_subtype(&mut store, hier, set, object), "Set <: Object");
-    assert!(!is_subtype(&mut store, hier, set, value), "Set !<: Value");
+    assert!(is_subtype(&mut store, hier, set, value), "Set <: Value");
+    assert!(!is_subtype(&mut store, hier, set, object), "Set !<: Object");
 
     assert!(is_subtype(&mut store, hier, bytes, object), "Bytes <: Object");
     assert!(!is_subtype(&mut store, hier, bytes, value), "Bytes !<: Value");

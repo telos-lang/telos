@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("tuples.construction")
 // Unknown contributions widen only their own lane; no later entry is promoted.
 
 fn buildTuple(_ xs: (*: String), _ fields: (**: Bool), _ key: Symbol) -> (

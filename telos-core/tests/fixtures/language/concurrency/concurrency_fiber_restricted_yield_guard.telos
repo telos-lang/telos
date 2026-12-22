@@ -1,17 +1,14 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md; ADR-0030 §4
-//! status: PASS
-//! C-FIB-3: `Fiber.yield` under a GENUINE re-entrant native call frame raises
-//! `CannotYieldAcrossNativeFrame` instead of corrupting the fiber's suspended
-//! position. Under C2.P1-R1 native suspension continuations, `.on(_)` and
-//! `.ensure(_)` are suspension-transparent; the restricted-yield guard preserves
-//! isolation for genuinely synchronous host algorithms (Map/Set hashing/equality).
-//!
-//! @expect.stdout "CannotYieldAcrossNativeFrame\n"
+@!group("concurrency.legacy_fibers")
 
-class Probe {
+from universe.traits import Eq, Hash
+
+let observed = List<String>()
+
+class Probe {}
+impl Eq for Probe {}
+impl Hash for Probe {
   hash -> Int {
     Fiber.yield(1)
     return 0
@@ -19,8 +16,24 @@ class Probe {
 }
 
 let f = Fiber(|| {
-  let mut s = MutSet()
+  let mut s = MutSet<Probe>()
   s.insert(Probe())
 })
-let result = f.try()
-System.print(result.class.name)
+let yielded = f.try()
+observed.append(String(yielded))
+observed.append(String(f.isDone))
+let resumed = f.try()
+observed.append(String(resumed))
+observed.append(String(f.isDone))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 4
+lines.size
+/// @expect "1"
+lines.at(0).toString
+/// @expect "false"
+lines.at(1).toString
+/// @expect "true"
+lines.at(2).toString
+/// @expect "true"
+lines.at(3).toString

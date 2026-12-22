@@ -1,35 +1,30 @@
 @!test
 @!phase.run
-//! Boundary: an empty MutSet — size 0, `contains` false, `remove` on an absent
-//! element is a no-op. Adversarial: inserting a *value-equal* (not
-//! identical-instance) element is deduped by structural `==`/`hash`, not
-//! reference identity.
-//!
-//! @expect.stdout """
-//! 0
-//! false
-//! 0
-//! 1
-//! true
-//! 2
-//! """
+@!group("collections.set")
 
-let s = MutSet()
-System.print(s.size)
-System.print(s.contains(1))
+let s = MutSet<Int>()
+/// @expect "0"
+String(s.size)
+/// @expect "false"
+String(s.contains(1))
 s.remove(1)
-System.print(s.size)
+/// @expect "0"
+String(s.size)
 
 s.insert(1)
 s.insert(1)
 s.insert(1)
-System.print(s.size)
-System.print(s.contains(1))
+/// @expect "1"
+String(s.size)
+/// @expect "true"
+String(s.contains(1))
 
 // Value-equal strings built independently — dedup must key on structural
 // equality, not object identity.
+let s2 = MutSet<String>()
 let a = "dup"
 let b = "d" + "up"
-s.insert(a)
-s.insert(b)
-System.print(s.size)
+s2.insert(a)
+s2.insert(b)
+/// @expect "1"
+String(s2.size)

@@ -1,10 +1,7 @@
 @!test
 @!phase.run
-//! area: dispatch
-//! spec: method-lookup.md
-//! status: PASS
+@!group("dispatch.dnu")
 //!
-//! @expect.stdout "missing: frobnicate()"
 
 from universe.diagnostic.error import MessageNotUnderstood
 from universe.message import Message
@@ -19,4 +16,5 @@ class Proxy {
     throw MessageNotUnderstood(msg.selector.toString)
   }
 }
-System.print(Proxy().frobnicate())
+/// @expect "missing: frobnicate()"
+(Proxy().frobnicate()).toString

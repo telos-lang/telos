@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("indexing.core")
 
 let xs: List<Int> = [10, 20, 30]
 /// @expect 20

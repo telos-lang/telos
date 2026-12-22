@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("classes.traits")
 
 trait Named {
   name -> String

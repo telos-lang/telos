@@ -1,0 +1,57 @@
+@!test
+@!phase.run
+@!group("iteration.protocols")
+
+fn case1() -> Unit {
+  let mut calls = 0
+  let mut cursor = [1, 2, 3, 4].iter.filterMap |value| {
+    calls = calls + 1
+    if value % 2 == 0 { Option<Int>::Some(value * 10) }
+    else { Option<Int>::None }
+  }
+  /// @expect 0
+  calls
+  /// @expect 20
+  cursor.next.unwrap
+  /// @expect 2
+  calls
+  /// @expect 40
+  cursor.next.unwrap
+  /// @expect 4
+  calls
+  /// @expect true
+  cursor.next.isNone
+  /// @expect true
+  cursor.next.isNone
+  /// @expect 4
+  calls
+  ()
+}
+
+fn case2() -> Unit {
+  let observed = List<String>()
+
+
+  let xs = [7, 8]
+  let mut indexed = xs.indexed
+  let first = indexed.next.unwrap
+  let second = indexed.next.unwrap
+  observed.append(String(first[0]))
+  observed.append(String(second[0]))
+  observed.append(String(indexed.next))
+  observed.append(String(first[1]))
+  observed.append(String(second[1]))
+
+  let mut cursor = xs.iter
+  while let Option::Some(value) = cursor.next {
+    observed.append(String(value))
+  }
+
+  /// @expect "0\n1\nNone\n7\n8\n7\n8"
+  observed.join("\n")
+  ()
+}
+
+
+case1()
+case2()

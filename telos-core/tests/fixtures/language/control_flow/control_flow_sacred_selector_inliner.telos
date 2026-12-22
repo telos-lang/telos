@@ -1,0 +1,15 @@
+@!test
+@!phase.run
+@!group("control_flow.conditionals")
+
+let observed = List<String>()
+
+
+let mut i = 0
+|| { i < 3 }.whileTrue || {
+  observed.append(String(i))
+  i = i + 1
+}
+
+/// @expect "0\n1\n2"
+observed.join("\n")

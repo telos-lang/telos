@@ -1,0 +1,29 @@
+@!test
+@!phase.run
+@!group("dispatch.rest")
+//! Dynamic-pack scratch locals must preserve every already-evaluated enclosing
+//! operand: receiver, binary LHS, prior argument, and prior List element.
+//!
+
+class Adder {
+  add(_ a: Int, _ b: Int, _ c: Int) -> Int = a + b + c
+}
+
+class Pairer {
+  pair(_ left: String, _ right: Int) -> String = "\(left):\(right)"
+}
+
+let args = [1, 2, 3]
+
+/// @expect "6"
+(Adder().add(*args)).toString
+/// @expect "106"
+(100 + Adder().add(*args)).toString
+/// @expect "kept:6"
+(Pairer().pair("kept", Adder().add(*args))).toString
+
+let values = ["kept", Adder().add(*args)]
+/// @expect "kept"
+(values[0]).toString
+/// @expect "6"
+(values[1]).toString

@@ -1,37 +1,38 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md; ADR-0030 §3
-//! status: PASS
-//! C-FIB adversarial: a fiber (`outer`) creates and drives a *second*, inner
-//! fiber. `Fiber.current` inside `inner` answers `inner`, never `outer`
-//! (identity is per-currently-running-fiber, ADR-0030 §3), and `inner`'s
-//! `Fiber.yield` hands control back to *its* resumer — `outer`, since `outer`
-//! is the one that called `inner.call()` — not to `outer`'s own resumer (the
-//! top-level script). So the top level only ever observes `outer`'s single
-//! `call()` return, never sees `inner`'s intermediate yield.
-//!
-//! @expect.stdout """
-//! true
-//! true
-//! false
-//! inner-yield
-//! true
-//! outer-done
-//! """
+@!group("concurrency.legacy_fibers")
 
-let mut outer = None
-let mut inner = None
-outer = Fiber(|| {
-  System.print(Fiber.current == outer)
-  inner = Fiber(|| {
-    System.print(Fiber.current == inner)
-    System.print(Fiber.current == outer)
+
+let observed = List<String>()
+
+let mut outer: Option<Fiber> = None
+let mut inner: Option<Fiber> = None
+outer = Some(Fiber(|| {
+  observed.append(String(Fiber.current == outer.unwrap))
+  inner = Some(Fiber(|| {
+    observed.append(String(Fiber.current == inner.unwrap))
+    observed.append(String(Fiber.current == outer.unwrap))
     Fiber.yield("inner-yield")
     "inner-done"
-  })
-  System.print(inner.call())
-  System.print(Fiber.current == outer)
+  }))
+  observed.append(String(inner.unwrap.call()))
+  observed.append(String(Fiber.current == outer.unwrap))
   "outer-done"
-})
-System.print(outer.call())
+}))
+observed.append(String(outer.unwrap.call()))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 6
+lines.size
+/// @expect "true"
+lines.at(0).toString
+/// @expect "true"
+lines.at(1).toString
+/// @expect "false"
+lines.at(2).toString
+/// @expect "inner-yield"
+lines.at(3).toString
+/// @expect "true"
+lines.at(4).toString
+/// @expect "outer-done"
+lines.at(5).toString

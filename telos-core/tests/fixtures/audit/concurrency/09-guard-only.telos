@@ -1,14 +1,14 @@
 let gate = Future()
 let result = Future()
 let driver = Fiber(|| {
-  let action = Fiber(|| { gate.await; System.print("action done"); 42 })
+  let action = Fiber(|| { gate.await; print("action done"); 42 })
   let value = action.try()
   if action.isDone { if action.error.isSome { result.settleError(action.error.unwrapOr(None)) } else { result.settleValue(value) } }
 })
 System.schedule(driver)
 System.runScheduled()
-System.print(result.isReady)
-System.print(driver.isDone)
+print(result.isReady)
+print(driver.isDone)
 gate.settleValue(1)
 System.runScheduled()
-System.print(result.isReady)
+print(result.isReady)

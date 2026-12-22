@@ -1,7 +1,7 @@
 use num_bigint::BigInt;
 use telos_semantic::data_semantics::DataSemanticTable;
 use telos_semantic::enum_semantics::EnumSemanticTable;
-use telos_semantic::materialization::{DeferredStructuralKind, MaterializationCapability, MaterializationDescriptor};
+use telos_semantic::materialization::{MaterializationCapability, MaterializationDescriptor};
 use telos_semantic::static_value::{StaticValueData, StaticValueStore, StaticValueStoreError};
 use telos_semantic::types::TypeStore;
 
@@ -157,8 +157,17 @@ fn static_pack_storage_slicing_and_equality() {
     );
     assert_ne!(empty_pack_type, types.unit(), "empty Pack is not Unit");
 
-    // 9. MaterializationDescriptor for Pack is DeferredStructural(DeferredStructuralKind::Pack)
+    // 9. Internal packs materialize both lanes.
     let mat_desc = MaterializationDescriptor::from_static_value(&values, pack1).expect("materialization descriptor");
-    assert_eq!(mat_desc, MaterializationDescriptor::DeferredStructural(DeferredStructuralKind::Pack));
-    assert_eq!(mat_desc.capability(), MaterializationCapability::DeferredStructural);
+    assert_eq!(
+        mat_desc,
+        MaterializationDescriptor::Pack {
+            positionals: vec![MaterializationDescriptor::Int(telos_semantic::static_value::StaticInt::Small(1)), MaterializationDescriptor::Int(telos_semantic::static_value::StaticInt::Small(2)), MaterializationDescriptor::Int(telos_semantic::static_value::StaticInt::Small(3))].into(),
+            labeled: vec![
+                ("x".into(), MaterializationDescriptor::String("alpha".into())),
+                ("y".into(), MaterializationDescriptor::String("beta".into())),
+            ].into(),
+        }
+    );
+    assert_eq!(mat_desc.capability(), MaterializationCapability::Sequence);
 }

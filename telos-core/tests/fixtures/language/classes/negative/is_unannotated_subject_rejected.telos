@@ -1,8 +1,6 @@
 @!test
 @!phase.parse
-//! area: classes
-//! spec: typing/type-tests.md §4.1, §35.2
-//! status: NEGATIVE
+@!group("classes.negative")
 //! A type test is not an inference escape hatch: the subject needs a completed static type.
 //!
 //! @expect.diagnostic(phase: parse, message: "method parameters require explicit type annotations") "syntax.message"
@@ -10,4 +8,4 @@
 class Probe {
   Self.f(o) -> Bool { o is Int }
 }
-System.print(Probe.f(3))
+print(Probe.f(3))

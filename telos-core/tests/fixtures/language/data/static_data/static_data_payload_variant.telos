@@ -1,0 +1,23 @@
+@!test
+@!phase.run
+@!group("data.static_data")
+//! A case with static payload arguments is a static value; it materializes as an
+//! ordinary immutable instance whose fields read back unchanged.
+//!
+
+const data Shape {
+  Circle(radius: Int)
+  Rect(w: Int, h: Int)
+}
+
+const c = Shape::Circle(radius: 3)
+const r = Shape::Rect(w: 4, h: 5)
+
+/// @expect "9"
+(3 * c.radius).toString
+/// @expect "20"
+(r.w * r.h).toString
+/// @expect "true"
+(c === c).toString
+/// @expect "<Shape::Circle(radius)>"
+(c.toString).toString

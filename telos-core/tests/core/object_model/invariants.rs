@@ -151,7 +151,7 @@ fn surface_nil_is_unreachable_from_user_code() {
     // path renders source spans) so the assertion is on the result, not on
     // reporting. `nil` is an undefined identifier, so the program errors.
     let result = vm
-        .compile_closure(module, "System.print(nil)\n")
+        .compile_closure(module, "print(nil)\n")
         .map_err(|error| format!("{error:?}"))
         .and_then(|closure| vm.run_in_module(module, closure).map_err(|error| format!("{error:?}")));
     assert!(result.is_err(), "surface `nil` must not resolve to any value — it is an undefined identifier");
@@ -180,7 +180,6 @@ fn expression_result_absence_surfaces_to_none() {
     use telos_core::primitive::block::block_call;
     use telos_core::primitive::boolean::{bool_if_false, bool_if_true};
     use telos_core::primitive::class::class_superclass;
-    use telos_core::primitive::system::system_class_print;
 
     let mut vm = VM::new_native();
     let is_none = |value: Value, label: &str| {
@@ -194,10 +193,15 @@ fn expression_result_absence_surfaces_to_none() {
     is_none(bool_if_true(&mut vm, &Value::bool(false), &[unused_block]).expect("ifTrue"), "false.ifTrue");
     is_none(bool_if_false(&mut vm, &Value::bool(true), &[unused_block]).expect("ifFalse"), "true.ifFalse");
 
-    // `System.print(_)` — surface-reachable send result.
-    let print_res = system_class_print(&mut vm, &Value::int(1), &[Value::int(1)]).expect("print");
-    assert!(!print_res.is_nil(), "System.print leaked the raw sentinel");
-    assert!(print_res.is_unit(), "System.print should yield Unit");
+    // The prelude print expression must return Unit at the surface.
+    let mut print_vm = VM::new();
+    let print_module = print_vm.create_module("print", "print_returns_unit");
+    print_vm.interpret_source(print_module, "let probe = || { print(1) }\n").expect("print probe should compile");
+    let probe_symbol = print_vm.interner.intern("probe");
+    let probe = print_vm.heap.module(print_module).get(probe_symbol).expect("print probe must exist");
+    let print_res = block_call(&mut print_vm, &probe, &[]).expect("print probe should run");
+    assert!(!print_res.is_nil(), "print leaked the raw sentinel");
+    assert!(print_res.is_unit(), "print should yield Unit");
 
     // `Any.superclass` — the ratified root (class-tower.md) has no superclass.
     let any = Value::obj(vm.universe.classes.any_class);
@@ -1025,13 +1029,10 @@ fn floor_census_matches_installed_bindings() {
         (c.closure_class, false, "on(_,_)"),
         (c.closure_class, false, "ensure(_)"),
         // §2.11 System
-        (c.system_class, true, "print(_)"),
         (c.system_class, true, "call()"),
         // Native ready-queue scheduler seam (U-SCHED) — NEW_SCHED
         (c.system_class, true, "schedule(_)"),
         (c.system_class, true, "gc"),
-        // U-STRING raw I/O seam (ADR-0049 amendment)
-        (c.system_class, true, "rawWrite(_)"), // NEW (ADR-0049)
         // STDL002.C1.P1 moved `monotonicNanoseconds` to the source-owned
         // `SystemClock` class (primitive/time.rs); it has no primordial slot, so
         // this audit cannot see it. It is audited in native/contracts.rs.

@@ -1,0 +1,7 @@
+@!test
+@!phase.run
+@!group("dispatch.negative")
+//!
+//! @expect.error(type: RuntimeError) "`super` cannot be used outside a method: there is no defining class to start the lookup above."
+
+super.foo()

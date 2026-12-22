@@ -1,11 +1,6 @@
 @!test
 @!phase.run
-//! area: decorators
-//! spec: decorators-behavioral.md B-2; decorators-dispatch-observability.md D-2/D-3
-//! status: PASS
-//! contract: Tracer/OffBehavior/Backoff ship as standalone core classes ahead
-//! of the Install/Dispatch/Runtime decorator mechanism itself (ADR-0054).
-//! Backoff.fixed/.exponential wait using System.sleep(_).
+@!group("decorators.core")
 //!
 //! @expect.stdout """
 //! -> deposit [100]
@@ -33,9 +28,9 @@ Tracer.stdout.enter(TraceName(), args)
 Tracer.stdout.exit(TraceName(), 100, Elapsed())
 
 let ob = OffBehavior<Int>.fallback(Selector.parse("cachedPrice").unwrap)
-System.print(match ob { OffBehavior::Fallback(_) => "fallback" _ => "other" })
-System.print(match ob { OffBehavior::Fallback(_) => true _ => false })
+print(match ob { OffBehavior::Fallback(_) => "fallback" _ => "other" })
+print(match ob { OffBehavior::Fallback(_) => true _ => false })
 
-System.print(Backoff.none.waitBefore(1))
+print(Backoff.none.waitBefore(1))
 Backoff.fixed(Duration.milliseconds(10)).waitBefore(1)
-System.print("fixed wait completed")
+print("fixed wait completed")

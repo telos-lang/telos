@@ -1,33 +1,32 @@
 @!test
 @!phase.run
-//! area: classes
-//! spec: object-model.md; messages-and-selectors.md
-//! status: PASS
+@!group("classes.declarations")
 //! Ported from Wren `test/core/class/equality.wren`: a `Class` is itself an
 //! object and compares by identity — equal to itself, unequal to a different
 //! class, and unequal to any non-class value.
 //!
-//! @expect.stdout """
-//! true
-//! false
-//! false
-//! false
-//! false
-//! true
-//! true
-//! true
-//! """
 
-System.print(Number == Number)
-System.print(Number == Bool)
+fn asAny(_ x: Any) -> Any = x
+let n = asAny(Number)
+
+/// @expect "true"
+(Number == Number).toString
+/// @expect "false"
+(Number == Bool).toString
 
 // Not equal to other types.
-System.print(Number == 123)
-System.print(Number == true)
+/// @expect "false"
+(n == 123).toString
+/// @expect "false"
+(n == true).toString
 
-System.print(Number != Number)
-System.print(Number != Bool)
+/// @expect "false"
+(Number != Number).toString
+/// @expect "true"
+(Number != Bool).toString
 
 // Not equal to other types.
-System.print(Number != 123)
-System.print(Number != true)
+/// @expect "true"
+(n != 123).toString
+/// @expect "true"
+(n != true).toString

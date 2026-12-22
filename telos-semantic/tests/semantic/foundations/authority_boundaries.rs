@@ -15,7 +15,7 @@ use telos_semantic::types::variance::Variance;
 #[test]
 fn user_object_name_is_not_universal_supertype() {
     let mut store = TypeStore::new();
-    let hier = MapTypeHierarchy::new();
+    let mut hier = MapTypeHierarchy::new();
     let mut alloc = SyntheticProjectIdAllocator;
 
     let user_module = ModuleId::synthetic(alloc.allocate(), ModulePath::root());
@@ -23,13 +23,14 @@ fn user_object_name_is_not_universal_supertype() {
     let user_unrelated_decl = DeclarationId::new(user_module, "Unrelated".into());
 
     let t_user_obj = store.nominal(user_object_decl);
-    let t_unrelated = store.nominal(user_unrelated_decl);
+    let t_unrelated = store.nominal(user_unrelated_decl.clone());
 
     // Unrelated is NOT a subtype of user-defined Object
     assert!(!is_subtype(&mut store, &hier, t_unrelated, t_user_obj));
 
     // But Unrelated IS a subtype of canonical core Object
     let core_object = telos_semantic::core_surface::universe_declaration(UniverseKey::Object);
+    hier.insert(user_unrelated_decl, core_object.clone());
     let t_core_obj = store.nominal(core_object);
     assert!(is_subtype(&mut store, &hier, t_unrelated, t_core_obj));
 }

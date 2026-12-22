@@ -1,0 +1,22 @@
+@!test
+@!phase.run
+@!group("dispatch.typed_routes")
+//! law: runtime specialization preserves the weaker caller contract
+
+base class A {}
+class A1 is A {}
+base class B {}
+class B1 is B {}
+
+class Router {
+  route(_ x: A, _ y: B) -> Int = 0
+  route(_ x: A1, _ y: B) -> Int = 1
+  route(_ x: A, _ y: B1) -> Int = 2
+  route(_ x: A1, _ y: B1) -> Int = 3
+}
+
+let x: A = A1()
+let y: B = B1()
+/// @expect 3
+/// @expect.type Int
+Router().route(x, y)

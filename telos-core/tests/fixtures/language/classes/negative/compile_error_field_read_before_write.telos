@@ -1,0 +1,12 @@
+@!test
+@!phase.run
+@!group("classes.negative")
+//!
+//! @expect.error(type: RuntimeError) "Read-before-write: field '_name' is used before being assigned anywhere in this class."
+
+class Typo {
+  mut _naem
+  init Self(_ name) { _naem = name }
+  name -> String = _name
+}
+print(Typo("x").name)

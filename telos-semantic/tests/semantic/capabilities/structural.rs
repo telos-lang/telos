@@ -42,7 +42,7 @@ class Probe {
 fn tuple_supertype_annotation_preserves_specific_product_fact() {
     let f = Fixture::new(
         r#"
-class Choice {}
+base class Choice {}
 class Present is Choice { init Self() { super() } }
 class Probe {
   Self.run() -> Unit {
@@ -70,8 +70,8 @@ class Probe {
 fn tuple_component_refutation_preserves_actual_product_fact() {
     let f = Fixture::new(
         r#"
-class Choice {}
-class Present is Choice { init Self() {} }
+base class Choice {}
+class Present is Choice { init Self() { super() } }
 class Probe {
   Self.run() -> Unit {
     let x: (Number, Choice) = ("bad", Present())
@@ -267,8 +267,8 @@ class Probe {
 fn tuple_destructuring_with_broad_contract_keeps_specific_components() {
     let f = Fixture::new(
         r#"
-class Choice {}
-class Present is Choice { init Self() {} }
+base class Choice {}
+class Present is Choice { init Self() { super() } }
 class Probe {
   Self.run() -> Unit {
     let pair: (Number, Choice) = (1, Present())
@@ -286,42 +286,12 @@ class Probe {
     assert_eq!(f.binding(run, "y").current.origin(), Some(telos_semantic::EvidenceOrigin::PatternDecomposition));
 }
 
-fn analyze_universe_client(source: &str) -> (telos_semantic::SemanticAnalysis, telos_modules::ModuleId) {
-    let root = tempfile::tempdir().expect("workspace tempdir");
-    std::fs::write(root.path().join(".telos"), "").expect("workspace package marker");
-    let path = root.path().join("main.telos");
-    let location = telos_modules::SourceLocation {
-        source_id: telos_modules::SourceId(path.to_string_lossy().into_owned().into()),
-        display_path: path,
-    };
-    let source: std::sync::Arc<str> = std::sync::Arc::from(source);
-    let publication = telos_semantic::session::SemanticWorkspaceSession::new()
-        .apply_module_mutations([telos_modules::WorkspaceSourceBatchMutation::SetOverlay {
-            source: location.clone(),
-            text: std::sync::Arc::clone(&source),
-            revision: telos_modules::SourceRevision(1),
-            recovered_program: None,
-        }])
-        .expect("canonical Universe workspace analysis");
-    let module = publication
-        .snapshot
-        .module_for_source(&location.source_id)
-        .expect("user module identity")
-        .clone();
-    (
-        telos_semantic::SemanticAnalysis {
-            snapshot: publication.snapshot,
-        },
-        module,
-    )
-}
-
 /// LAW: explicit implementation of canonical Product is rejected as compiler-derived.
 #[test]
 fn explicit_impl_of_canonical_product_is_rejected() {
-    let (f, module) = analyze_universe_client(
+    let (f, module) = crate::semantic::support::analyze_universe_client(
         r#"
-from universe.reflection.structural import Product
+from universe.reflect.structural import Product
 
 class Foo {}
 impl Product for Foo {}
@@ -337,9 +307,9 @@ impl Product for Foo {}
 /// LAW: explicit implementation of canonical Sum is rejected as compiler-derived.
 #[test]
 fn explicit_impl_of_canonical_sum_is_rejected() {
-    let (f, module) = analyze_universe_client(
+    let (f, module) = crate::semantic::support::analyze_universe_client(
         r#"
-from universe.reflection.structural import Sum
+from universe.reflect.structural import Sum
 
 class Foo {}
 impl Sum for Foo {}
@@ -355,7 +325,7 @@ impl Sum for Foo {}
 /// LAW: explicit implementation of canonical typed-dispatch evidence is rejected.
 #[test]
 fn explicit_impl_of_canonical_call_shape_is_rejected() {
-    let (f, module) = analyze_universe_client(
+    let (f, module) = crate::semantic::support::analyze_universe_client(
         r#"
 from universe.callable.dispatch import CallShape
 
@@ -373,7 +343,7 @@ impl CallShape for Foo {}
 /// LAW: explicit implementation of canonical Call evidence is rejected.
 #[test]
 fn explicit_impl_of_canonical_call_is_rejected() {
-    let (f, module) = analyze_universe_client(
+    let (f, module) = crate::semantic::support::analyze_universe_client(
         r#"
 from universe.callable.dispatch import Call
 
@@ -392,7 +362,7 @@ impl Call<Surface> for Fake {}
 /// LAW: explicit implementation of canonical Intercepted evidence is rejected.
 #[test]
 fn explicit_impl_of_canonical_intercepted_is_rejected() {
-    let (f, module) = analyze_universe_client(
+    let (f, module) = crate::semantic::support::analyze_universe_client(
         r#"
 from universe.callable.dispatch import Intercepted
 
@@ -427,10 +397,10 @@ impl Product for Foo {}
 fn compiler_derived_structural_capabilities_conform_to_structural_matrix() {
     let f = Fixture::new(
         r#"
-import universe.reflection.structural.Product
-import universe.reflection.structural.OrderedProduct
-import universe.reflection.structural.UnorderedProduct
-import universe.reflection.structural.Sum
+import universe.reflect.structural.Product
+import universe.reflect.structural.OrderedProduct
+import universe.reflect.structural.UnorderedProduct
+import universe.reflect.structural.Sum
 
 class Probe {
   Self.run() -> Unit {
@@ -461,10 +431,15 @@ class Probe {
     let unordered_ref = telos_semantic::traits::TraitRef::new(unordered_decl, Vec::new());
     let sum_ref = telos_semantic::traits::TraitRef::new(sum_decl, Vec::new());
 
+    let structural_ids = telos_semantic::core_surface::identity::StructuralUniverseIds::new();
+    let classifier = telos_semantic::structural::StructuralClassifier::new(&f.analysis.snapshot.data_semantics, &f.analysis.snapshot.enum_semantics);
     let check_proof =
         |subject: telos_semantic::types::id::TypeId, trait_ref: &telos_semantic::traits::TraitRef, store: &mut telos_semantic::types::store::TypeStore| {
             let term = telos_semantic::types::parameter::TypeTerm::Canonical(subject);
-            telos_semantic::generic_evidence::query_generic_conformance_proof(&term, trait_ref, None, None, None, None, None, None, None, Some(store))
+            telos_semantic::generic_evidence::query_generic_conformance_proof_with_structural(
+                &term, trait_ref, None, None, None, None, None, None, None, Some(store),
+                Some(telos_semantic::generic_evidence::StructuralConformanceContext { classifier, ids: &structural_ids }),
+            )
         };
 
     // Unit: Product=Proven, OrderedProduct=Proven, UnorderedProduct=Missing, Sum=Missing

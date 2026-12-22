@@ -302,7 +302,7 @@ class Probe {
 }
 
 #[test]
-fn unknown_initializer_allows_developer_annotation_to_supply_binding_knowledge() {
+fn explicit_dynamic_initializer_preserves_the_dynamic_boundary() {
     let source_text = r#"
 class Probe {
   Self.run(_ value: Dynamic) -> Unit {
@@ -317,15 +317,13 @@ class Probe {
 
     let parameter_use = expression(run, &source, "value");
     assert!(
-        parameter_use.knowledge.is_unknown(),
-        "unannotated parameter should remain unknown evidence: {parameter_use:#?}"
+        matches!(parameter_use.knowledge, TypeKnowledge::Dynamic(_)),
+        "explicit Dynamic parameter should retain its boundary: {parameter_use:#?}"
     );
 
     let x = binding(run, "x");
     assert_eq!(x.declared_type(), Some(int_ty));
-    assert_eq!(x.current.ty(), Some(int_ty));
-    assert_eq!(x.current.status(), Some(EvidenceStatus::Assumed));
-    assert_eq!(x.current.origin(), Some(EvidenceOrigin::DeveloperAnnotation));
+    assert!(matches!(x.current, TypeKnowledge::Dynamic(_)), "{x:#?}");
     assert!(diagnostics(&analysis, DiagnosticCode::BindingInitializerMismatch).is_empty());
 }
 

@@ -117,9 +117,9 @@ fn fixture() -> Fixture {
     write(&ws, "Archon.toml", "[workspace]\nmembers = [\"packages/*\"]\n");
     write_lib(&ws, "packages/shared", "shared");
     let shared_dep = "shared = { path = \"../shared\" }\n";
-    write_bin(&ws, "packages/app_a", "app_a", shared_dep, "System.print(\"app_a\")\n");
-    write_bin(&ws, "packages/app_b", "app_b", shared_dep, "System.print(\"app_b\")\n");
-    write_bin(&ws, "packages/tools", "tools", "", "System.print(\"tools\")\n");
+    write_bin(&ws, "packages/app_a", "app_a", shared_dep, "print(\"app_a\")\n");
+    write_bin(&ws, "packages/app_b", "app_b", shared_dep, "print(\"app_b\")\n");
+    write_bin(&ws, "packages/tools", "tools", "", "print(\"tools\")\n");
 
     Fixture { _temp: temp, ws, toolchain }
 }
@@ -345,7 +345,7 @@ fn test_lane_matrix_matches_standalone_and_workspace() {
             write(
                 package,
                 "tests/runtime/src/main.telos",
-                "System.print(\"runtime case executed\")\nSystem.print(\"##archon-test\\tpass\\tlane\\tcase\\t\")\n",
+                "print(\"runtime case executed\")\nprint(\"##archon-test\\tpass\\tlane\\tcase\\t\")\n",
             );
         }
         if source {

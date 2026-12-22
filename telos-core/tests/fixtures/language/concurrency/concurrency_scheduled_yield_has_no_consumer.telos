@@ -1,26 +1,38 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md §1
-//!
-//! @expect.stdout """
-//! healthy
-//! true
-//! scheduled fiber cannot yield without a coroutine consumer
-//! element
-//! true
-//! None
-//! true
-//! """
+@!group("concurrency.scheduling")
+
+from universe.concurrency import Future
+
+
+let observed = List<String>()
 
 let result = Future.async || { Fiber.yield(Error("data")); 42 }
-System.schedule(|| { System.print("healthy") })
+System.schedule(|| { observed.append(String("healthy")) })
 System.runScheduled()
-System.print(result.isReady)
-try { result.await } catch e { System.print(e.message) }
+observed.append(String(result.isReady))
+try { result.await } catch e { observed.append(String(e.message)) }
 // A manual coroutine still delivers Error as data without failing.
-let generator = Fiber(|| { Fiber.yield(Error("element")); None })
-System.print(generator.call().message)
-System.print(generator.error.isNone)
-System.print(generator.call())
-System.print(generator.isDone)
+let generator = Fiber(|| { Fiber.yield(Error("element")); () })
+observed.append(String(generator.call().message))
+observed.append(String(generator.error.isNone))
+observed.append(String(generator.call()))
+observed.append(String(generator.isDone))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 7
+lines.size
+/// @expect "healthy"
+lines.at(0).toString
+/// @expect "true"
+lines.at(1).toString
+/// @expect "scheduled fiber cannot yield without a coroutine consumer"
+lines.at(2).toString
+/// @expect "element"
+lines.at(3).toString
+/// @expect "true"
+lines.at(4).toString
+/// @expect "()"
+lines.at(5).toString
+/// @expect "true"
+lines.at(6).toString

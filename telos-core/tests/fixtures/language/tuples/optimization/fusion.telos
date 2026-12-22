@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("tuples.optimization")
 // the inline semantic expectations. No physical expectation namespace.
 
 from universe.reflect.type_descriptor import TypeDescriptor

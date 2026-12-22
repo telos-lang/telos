@@ -1,18 +1,23 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: patch-grade plan C3/C4
-//! status: PASS
-//! A Call-mode child failure terminally fails the scheduler-owned action, and
-//! the durable observer still rejects the outer Future exactly once.
-//!
-//! @expect.stdout "caught: cascade failure\n"
+@!group("concurrency.futures")
+
+from universe.concurrency import Future
+
+
+let observed = List<String>()
 
 let inner = Fiber(|| { throw Error("cascade failure") })
-let result = Future.async || { inner.call() }
+let result = Future.async<Any>(|| { inner.call() })
 System.runScheduled()
 try {
   result.await
 } catch e {
-  System.print("caught: " + e.message)
+  observed.append(String("caught: " + e.message))
 }
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 1
+lines.size
+/// @expect "caught: cascade failure"
+lines.at(0).toString

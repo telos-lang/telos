@@ -1,6 +1,6 @@
 @!test
 @!phase.run
-//! U-CLASSCLOSE §2.2: a repeated field declaration inside one class body.
+@!group("classes.negative")
 //!
 //! @expect.error(type: RuntimeError) "class.duplicate_field: '_x' is already defined in class 'Point' (first declared at 8:5)."
 

@@ -1,4 +1,5 @@
 @!test
 @!phase.check
+@!group("tuples.negative")
 //! @expect.diagnostic(phase: semantic) "type.return.mismatch"
 fn invalid(_ xs: (*: String)) -> (Int, *: String) = (*xs, 42)

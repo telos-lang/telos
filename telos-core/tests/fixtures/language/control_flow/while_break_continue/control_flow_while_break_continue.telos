@@ -1,0 +1,21 @@
+@!test
+@!phase.run
+@!group("control_flow.loops")
+
+let observed = List<String>()
+
+
+let mut i = 0
+while (i < 6) {
+  i = i + 1
+  if (i == 2) {
+    continue
+  }
+  if (i == 5) {
+    break
+  }
+  observed.append(String(i))
+}
+
+/// @expect "1\n3\n4"
+observed.join("\n")

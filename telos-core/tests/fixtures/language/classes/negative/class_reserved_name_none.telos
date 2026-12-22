@@ -1,9 +1,6 @@
 @!test
 @!phase.run
-//! U-CLASSCLOSE §4: `None` is bound as a value global (the singleton), not a
-//! class global (`vm/bootstrap.rs`), but its ClassId still installs via
-//! `add_class!`-adjacent bootstrap wiring and is reserved the same as any
-//! other kernel primitive.
+@!group("classes.negative")
 //!
 //! @expect.error(type: RuntimeError) "class.reserved_name: 'None' is a kernel class name, reserved to the core module; declare a differently-named class instead."
 

@@ -1,0 +1,6 @@
+@!test
+@!phase.check
+@!group("option.negative")
+//! @expect.diagnostic(phase: semantic, message: "associated generic value `ExactCase<Option::None, Option<T>>` is underconstrained; specify owner type arguments or provide contextual expected type") "associated.generic.underconstrained"
+
+print(not None)

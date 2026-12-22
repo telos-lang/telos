@@ -17,8 +17,8 @@ fn fixture() -> WorkspaceAnalysisFixture {
     WorkspaceFixture::new()
         .module(
             "main",
-            "data Boxed<T> { value: T }\n\
-             data Option<T> { Some(_ value: T) -> Option<T> None -> Option<T> }\n\
+            "const data Boxed<T> { value: T }\n\
+             const data Option<T> { Some(_ value: T) -> Option<T> None -> Option<T> }\n\
              trait MarkerTrait {}\n\
              impl MarkerTrait for Int {}\n\
              type Grow<T: Type>: Type { Grow<Boxed<T>> }\n\
@@ -2126,7 +2126,7 @@ fn partially_known_pack_preserves_ordered_lanes_and_specializes() {
 #[test]
 fn checked_pack_construction_preserves_both_lanes_from_source() {
     let fixture = WorkspaceFixture::new()
-        .module("main", "type MakePack<N: Int>: Pack<***: Int> { Pack(N, 4, other: 9, named: 7) }\n")
+        .module("main", "type MakePack<N: Int>: (Int, Int, other: Int, named: Int) { (N, 4, other: 9, named: 7) }\n")
         .analyze();
     let product = fixture
         .analysis
@@ -2135,11 +2135,7 @@ fn checked_pack_construction_preserves_both_lanes_from_source() {
         .expect("MakePack definition");
     let body = product.checked_body.as_ref().expect("checked Pack body");
     assert!(body.diagnostics.is_empty(), "Pack construction must check: {:?}", body.diagnostics);
-    assert_eq!(
-        body.static_constructions.len(),
-        1,
-        "the ordinary checker must publish the Pack constructor lanes"
-    );
+    assert!(body.static_constructions.is_empty(), "tuple literals do not use a constructor call");
     let mut types = Arc::clone(&fixture.analysis.snapshot.store);
     let mut values = StaticValueStore::new();
     let mut residuals = StaticResidualStore::new();
@@ -2168,24 +2164,20 @@ fn checked_pack_construction_preserves_both_lanes_from_source() {
     let StaticEvalOutcome::Symbolic(pack) = open else {
         panic!("open source Pack must be symbolic: {open:?}");
     };
-    let telos_semantic::static_eval::StaticResidualData::Pack {
-        positionals,
-        labels,
-        labeled_values,
+    let telos_semantic::static_eval::StaticResidualData::Tuple {
+        entries,
         result_type,
     } = residuals.get(pack).unwrap()
     else {
         panic!("checked source Pack must preserve its lanes: {:?}", residuals.get(pack));
     };
     assert_eq!(types.kind_of(*result_type), KindId::TYPE);
-    assert_eq!(positionals[0], telos_semantic::static_eval::StaticEvalTerm::Residual(unknown));
-    assert!(matches!(positionals[1], telos_semantic::static_eval::StaticEvalTerm::Value(_)));
-    assert_eq!(labels.as_ref(), &[Box::<str>::from("other"), Box::<str>::from("named")]);
-    assert!(
-        labeled_values
-            .iter()
-            .all(|entry| matches!(entry, telos_semantic::static_eval::StaticEvalTerm::Value(_)))
-    );
+    use telos_semantic::static_eval::residual::StaticResidualTupleEntry as Entry;
+    use telos_semantic::static_eval::StaticEvalTerm as Term;
+    assert_eq!(entries[0], Entry::Positional(Term::Residual(unknown)));
+    assert!(matches!(entries[1], Entry::Positional(Term::Value(_))));
+    assert!(matches!(&entries[2], Entry::FixedLabel { label, value: Term::Value(_) } if label.as_ref() == "other"));
+    assert!(matches!(&entries[3], Entry::FixedLabel { label, value: Term::Value(_) } if label.as_ref() == "named"));
     assert_eq!(
         specialize_helper(
             (&fixture, body),
@@ -2230,13 +2222,13 @@ fn checked_pack_construction_preserves_both_lanes_from_source() {
     let StaticEvalOutcome::Reduced(actual) = specialized else {
         panic!("specialized Pack must reduce: {specialized:?}");
     };
-    let StaticValueData::Pack(id) = values.get(actual).unwrap() else {
+    let StaticValueData::Tuple(id) = values.get(actual).unwrap() else {
         panic!("Pack value expected");
     };
     let id = *id;
     let four = values.intern_int(4);
-    assert_eq!(values.pack_positionals(id).unwrap(), &[exact, four]);
-    let labeled = values.pack_labeled(id).unwrap();
+    assert_eq!(values.tuple_positionals(id).unwrap(), vec![exact, four]);
+    let labeled = values.tuple_labeled(id).unwrap();
     assert_eq!(labeled.len(), 2);
     assert_eq!(values.get_symbol(labeled[0].0), Some("other"));
     assert_eq!(values.get_symbol(labeled[1].0), Some("named"));
@@ -2275,7 +2267,7 @@ fn checked_pack_construction_preserves_both_lanes_from_source() {
 #[test]
 fn contextual_pack_construction_rejects_mismatched_element_types() {
     let fixture = WorkspaceFixture::new()
-        .module("main", "type WrongPack: Pack<***: String> { Pack(1, named: 2) }\n")
+        .module("main", "type WrongPack: (String, named: String) { (1, named: 2) }\n")
         .analyze();
     let body = fixture
         .analysis
@@ -2301,8 +2293,8 @@ fn source_pack_spread_uses_checked_constructor_lanes() {
     let fixture = WorkspaceFixture::new()
         .module(
             "main",
-            "type WrapPack: Pack<***: Int> { Pack(*Pack(1, 2)) }\n\
-             type CombinedPack<N: Int>: Pack<***: Int> { Pack(0, *Pack(1, 2), N, a: 3, **Pack(b: 4)) }\n",
+            "type WrapPack: (Int, Int) { (*(1, 2),) }\n\
+             type CombinedPack<N: Int>: (Int, Int, Int, Int, a: Int, b: Int) { (0, *(1, 2), N, a: 3, **(b: 4,)) }\n",
         )
         .analyze();
     let wrap = fixture
@@ -2312,11 +2304,7 @@ fn source_pack_spread_uses_checked_constructor_lanes() {
         .expect("WrapPack definition");
     let wrap_body = wrap.checked_body.as_ref().expect("checked WrapPack body");
     assert!(wrap_body.diagnostics.is_empty(), "WrapPack must check: {:?}", wrap_body.diagnostics);
-    assert_eq!(
-        wrap_body.static_constructions.len(),
-        2,
-        "both inner and outer Pack constructions must be published"
-    );
+    assert!(wrap_body.static_constructions.is_empty(), "tuple spreads do not use constructor calls");
 
     let mut types = Arc::clone(&fixture.analysis.snapshot.store);
     let mut values = StaticValueStore::new();
@@ -2331,10 +2319,10 @@ fn source_pack_spread_uses_checked_constructor_lanes() {
     let StaticEvalOutcome::Reduced(wrap_val) = cold_wrap else {
         panic!("cold WrapPack must reduce: {cold_wrap:?}");
     };
-    let StaticValueData::Pack(wrap_id) = values.get(wrap_val).unwrap() else {
+    let StaticValueData::Tuple(wrap_id) = values.get(wrap_val).unwrap() else {
         panic!("Pack value expected");
     };
-    let pos = values.pack_positionals(*wrap_id).unwrap().to_vec();
+    let pos = values.tuple_positionals(*wrap_id).unwrap().to_vec();
     assert_eq!(pos.len(), 2);
     let one = values.intern_int(1);
     let two = values.intern_int(2);
@@ -2373,20 +2361,15 @@ fn source_pack_spread_uses_checked_constructor_lanes() {
     let StaticEvalOutcome::Symbolic(pack_res) = open else {
         panic!("open CombinedPack must be symbolic: {open:?}");
     };
-    let telos_semantic::static_eval::StaticResidualData::Pack {
-        positionals,
-        labels,
-        labeled_values,
-        ..
-    } = residuals.get(pack_res).unwrap()
-    else {
-        panic!("expected Pack residual: {:?}", residuals.get(pack_res));
+    let telos_semantic::static_eval::StaticResidualData::Tuple { entries, .. } = residuals.get(pack_res).unwrap() else {
+        panic!("expected tuple residual: {:?}", residuals.get(pack_res));
     };
-    assert_eq!(positionals.len(), 4);
-    assert_eq!(positionals[3], telos_semantic::static_eval::StaticEvalTerm::Residual(unknown));
-    assert_eq!(labels.as_ref(), &[Box::<str>::from("a"), Box::<str>::from("b")]);
-    assert_eq!(labeled_values.len(), 2);
-
+    use telos_semantic::static_eval::residual::StaticResidualTupleEntry as Entry;
+    assert!(entries.iter().any(|entry| matches!(entry, Entry::Positional(telos_semantic::static_eval::StaticEvalTerm::Residual(id)) if *id == unknown)));
+    assert_eq!(entries.len(), 6, "the concrete spread contributes two elements: {entries:?}");
+    assert!(entries[..4].iter().all(|entry| matches!(entry, Entry::Positional(_))));
+    assert!(matches!(entries[3], Entry::Positional(telos_semantic::static_eval::StaticEvalTerm::Residual(id)) if id == unknown));
+    assert!(entries.iter().any(|entry| matches!(entry, Entry::FixedLabel { label, .. } if label.as_ref() == "a")));
     let ninety_nine = values.intern_int(99);
     let supplied = StaticSpecializationEnvironmentKey::normalized([(formal, StaticSpecializationArgument::Value(ninety_nine))], [], []).unwrap();
     let specialized = specialize_helper(
@@ -2419,10 +2402,10 @@ fn source_pack_spread_uses_checked_constructor_lanes() {
         panic!("cold CombinedPack must reduce: {cold_combined:?}");
     };
     assert_eq!(values.get(actual).unwrap(), values.get(cold_val).unwrap());
-    let StaticValueData::Pack(comb_id) = values.get(actual).unwrap() else {
+    let StaticValueData::Tuple(comb_id) = values.get(actual).unwrap() else {
         panic!("Pack value expected");
     };
-    let comb_pos = values.pack_positionals(*comb_id).unwrap().to_vec();
+    let comb_pos = values.tuple_positionals(*comb_id).unwrap().to_vec();
     let zero = values.intern_int(0);
     assert_eq!(comb_pos.as_slice(), &[zero, one, two, ninety_nine]);
 }
@@ -2432,8 +2415,8 @@ fn source_pack_spread_concat_and_prepend() {
     let fixture = WorkspaceFixture::new()
         .module(
             "main",
-            "type PrependCold: Pack<***: Int> { Pack(0, *Pack(1, 2)) }\n\
-             type ConcatCold: Pack<***: Int> { Pack(*Pack(1, 2), *Pack(3, 4)) }\n",
+            "type PrependCold: (Int, Int, Int) { (0, *(1, 2)) }\n\
+             type ConcatCold: (Int, Int, Int, Int) { (*(1, 2), *(3, 4)) }\n",
         )
         .analyze();
     let test_cold = fixture
@@ -2458,10 +2441,10 @@ fn source_pack_spread_concat_and_prepend() {
     let StaticEvalOutcome::Reduced(res_val) = cold else {
         panic!("cold ConcatCold must reduce: {cold:?}");
     };
-    let StaticValueData::Pack(res_id) = values.get(res_val).unwrap() else {
+    let StaticValueData::Tuple(res_id) = values.get(res_val).unwrap() else {
         panic!("Pack value expected");
     };
-    let res_pos = values.pack_positionals(*res_id).unwrap().to_vec();
+    let res_pos = values.tuple_positionals(*res_id).unwrap().to_vec();
     let one = values.intern_int(1);
     let two = values.intern_int(2);
     let three = values.intern_int(3);
@@ -2487,10 +2470,10 @@ fn source_pack_spread_concat_and_prepend() {
     let StaticEvalOutcome::Reduced(prep_val) = prepend_cold else {
         panic!("cold PrependCold must reduce: {prepend_cold:?}");
     };
-    let StaticValueData::Pack(prep_id) = values.get(prep_val).unwrap() else {
+    let StaticValueData::Tuple(prep_id) = values.get(prep_val).unwrap() else {
         panic!("Pack value expected");
     };
-    let prep_pos = values.pack_positionals(*prep_id).unwrap().to_vec();
+    let prep_pos = values.tuple_positionals(*prep_id).unwrap().to_vec();
     let zero = values.intern_int(0);
     assert_eq!(prep_pos.as_slice(), &[zero, one, two]);
 }
@@ -2500,7 +2483,7 @@ fn iterative_source_pack_count_specializes_open_value_to_cold_result() {
     let fixture = WorkspaceFixture::new()
         .module(
             "main",
-            "type CountPack<P: Pack<***: Int>>: Int { let mut count = 0\n for _ in P { count = count + 1 }\n count }\n",
+            "type CountPack<*P>: Int { let mut count = 0\n for _ in P { count = count + 1 }\n count }\n",
         )
         .analyze();
     let product = fixture
@@ -2512,8 +2495,8 @@ fn iterative_source_pack_count_specializes_open_value_to_cold_result() {
     assert!(body.diagnostics.is_empty(), "Pack counter must check: {:?}", body.diagnostics);
     assert!(
         body.static_iteration_lanes.values().any(|lane| matches!(
-            lane.item_domain,
-            telos_semantic::checker::static_iteration::StaticIterationItemDomain::Uniform(_)
+            lane.mode,
+            telos_semantic::checker::static_iteration::StaticIterationMode::TypePackTerms
         )),
         "an open Pack remainder must not publish a finite empty item domain"
     );
@@ -2523,16 +2506,14 @@ fn iterative_source_pack_count_specializes_open_value_to_cold_result() {
     );
     let mut types = Arc::clone(&fixture.analysis.snapshot.store);
     let mut values = StaticValueStore::new();
-    let one = values.intern_int(1);
-    let two = values.intern_int(2);
-    let named = values.intern_symbol_id("named");
-    let pack = values.intern_pack(vec![one, two], vec![(named, one)]).unwrap();
+    let int = fixture.analysis.snapshot.declarations.form(&CoreDeclarationIds::default().int).unwrap();
+    let pack = Arc::make_mut(&mut types).type_pack(Box::new([int, int, int])).unwrap();
     let cold = StaticEvaluator::new(
         body,
         &mut values,
         &mut QueryBudget::default(),
         &CancellationToken::new(),
-        &[StaticArgument::Value(pack)],
+        &[StaticArgument::Kinded(pack)],
     )
     .with_semantic_tables_mut(
         Arc::make_mut(&mut types),
@@ -2553,13 +2534,14 @@ fn iterative_source_pack_count_specializes_open_value_to_cold_result() {
         index: 0,
         domain: product.definition.signature.parameters[0].domain,
     };
-    let unknown = residuals.parameter(formal.clone(), &mut QueryBudget::default()).unwrap();
+    let parameter = product.definition.signature.parameters[0].type_parameter_id.expect("kinded pack parameter");
+    let open_form = Arc::make_mut(&mut types).parameter_form(parameter);
     let open = StaticEvaluator::new(
         body,
         &mut values,
         &mut QueryBudget::default(),
         &CancellationToken::new(),
-        &[StaticArgument::Residual(unknown)],
+        &[StaticArgument::Kinded(open_form)],
     )
     .with_static_definitions(fixture.analysis.snapshot.static_definitions())
     .with_semantic_tables_mut(
@@ -2576,7 +2558,7 @@ fn iterative_source_pack_count_specializes_open_value_to_cold_result() {
         residuals.get(deferred).unwrap(),
         telos_semantic::static_eval::StaticResidualData::Apply { .. }
     ));
-    let supplied = StaticSpecializationEnvironmentKey::normalized([(formal, StaticSpecializationArgument::Value(pack))], [], []).unwrap();
+    let supplied = StaticSpecializationEnvironmentKey::normalized([(formal, StaticSpecializationArgument::Kinded(pack))], [], []).unwrap();
     let specialized = specialize_helper(
         (&fixture, body),
         deferred,

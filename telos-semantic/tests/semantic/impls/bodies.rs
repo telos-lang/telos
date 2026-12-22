@@ -838,7 +838,7 @@ impl<A, B, C, **Fields> Triple<B, C, A, **Fields> where Fields: RecordFields {
   Self.inspect<U>(
     _ applied: Box<A>,
     _ tuple: (A, B),
-    _ pack: Pack<*: A>,
+    _ pack: (*: A),
     _ callback: (A, B) -> C,
     _ row: { item: A, **Fields },
     _ applied_row: Envelope<**{ value: A, **Fields }>,

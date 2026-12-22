@@ -1,0 +1,13 @@
+@!test
+@!phase.run
+@!group("collections.list")
+
+let l: List<String> = []
+l.append("One")
+l.append("Two")
+l.append("Three")
+let mut words = ""
+l.each |word| { words = words + word }
+/// @expect "OneTwoThree"
+/// @expect.type String
+words

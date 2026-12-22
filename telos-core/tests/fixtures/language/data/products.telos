@@ -1,0 +1,125 @@
+@!test
+@!phase.run
+@!group("data.products")
+from universe.traits import Hash
+//! Positional and labeled data expose their components, support methods and
+//! preserve exact identity through nested products.
+
+data PositionalPoint(_ x: Int, _ y: Int)
+let positional = PositionalPoint(10, 20)
+
+/// @expect 10
+positional.x
+
+/// @expect 20
+positional.y
+
+data LabeledPoint(x: Int, y: Int)
+let labeled = LabeledPoint(x: 10, y: 20)
+
+/// @expect 10
+labeled.x
+
+/// @expect 20
+labeled.y
+
+data Scale(_ factor: Int)
+impl Scale {
+  call(_ value: Int) -> Int = value * factor
+}
+
+/// @expect 5000
+Scale(1000)(5)
+
+data UserRecord {
+  id: Int,
+  name: String
+}
+let userOne = UserRecord { id: 42, name: "Alice" }
+let userTwo = UserRecord { name: "Bob", id: 99 }
+
+/// @expect 42
+userOne.id
+
+/// @expect 99
+userTwo.id
+
+data EqualityPoint(_ x: Int, _ y: Int)
+let pointOne = EqualityPoint(1, 2)
+let pointCopy = EqualityPoint(1, 2)
+let pointOther = EqualityPoint(1, 3)
+
+/// @expect true
+pointOne === pointCopy
+
+/// @expect false
+pointOne === pointOther
+
+data Empty()
+let emptyOne = Empty()
+let emptyTwo = Empty()
+
+/// @expect true
+emptyOne === emptyTwo
+
+data NestedPoint(_ x: Int, _ y: Int)
+data Segment(_ start: NestedPoint, _ end: NestedPoint)
+let segment = Segment(NestedPoint(0, 1), NestedPoint(10, 20))
+let segmentCopy = Segment(NestedPoint(0, 1), NestedPoint(10, 20))
+
+/// @expect 0
+segment.start.x
+
+/// @expect 1
+segment.start.y
+
+/// @expect 10
+segment.end.x
+
+/// @expect 20
+segment.end.y
+
+/// @expect true
+segment === segmentCopy
+
+data Pair { first: Int, second: Int }
+let mut counter = 0
+let next = || { counter = counter + 1; counter }
+let pair = Pair { second: next(), first: next() }
+
+/// @expect 2
+pair.first
+
+/// @expect 1
+pair.second
+
+data HashPoint(_ x: Int) deriving Hash
+data HashWrapper(_ point: HashPoint, _ f: Float)
+impl HashWrapper {
+  hash -> Int = (self.point.hash % 2147483647) * 31 + (self.f.hash % 2147483647)
+}
+let hashA = HashWrapper(HashPoint(1), 0.0)
+let hashB = HashWrapper(HashPoint(1), -0.0)
+
+/// @expect true
+hashA == hashB
+
+/// @expect true
+hashA.hash == hashB.hash
+
+data ReferencePoint(_ x: Int, _ y: Int)
+let ctor = &ReferencePoint::Construct(_, _)
+let throughReference = ctor(10, 20)
+let throughExplicit = ReferencePoint::Construct(10, 20)
+
+/// @expect true
+throughReference === ReferencePoint(10, 20)
+
+/// @expect true
+throughReference === throughExplicit
+
+/// @expect 10
+throughReference.x
+
+/// @expect 20
+throughReference.y

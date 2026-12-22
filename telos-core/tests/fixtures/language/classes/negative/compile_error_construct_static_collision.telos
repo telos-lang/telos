@@ -1,0 +1,21 @@
+@!test
+@!phase.run
+@!group("classes.negative")
+//! A `construct` and a `static` method of the same name/arity encode to one
+//! class-side selector and both install on the metaclass, so the later would
+//! silently clobber the earlier. The pair is a compile error rather than a
+//! declaration-order coin flip.
+//!
+//! @expect.error(type: RuntimeError) "class.duplicate_selector: 'call()' is already defined in class 'Foo' (first declared at 13:8)."
+
+class Foo {
+  mut _x
+  init Self() {
+    _x = 1
+  }
+  Self() -> String {
+    return "shadowed"
+  }
+  x -> Int = _x
+}
+print(Foo().x)

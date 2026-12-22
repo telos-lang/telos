@@ -1306,8 +1306,8 @@ const data Secret {
     Item(_ value: Int, _secret: Int)
 }
 impl Secret::Item(_, secret: _) {
-    reveal -> Int = _secret
-    visible -> Int = _value
+    const reveal -> Int = _secret
+    const visible -> Int = _value
 }
 const item = Secret::Item(7, secret: 1000)
 const hidden = item.reveal

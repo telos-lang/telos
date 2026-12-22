@@ -1,9 +1,0 @@
-@!test
-@!phase.run
-//! area: control flow
-//! spec: control-flow.md; values-and-absence.md
-//! status: PASS
-
-/// @expect "yes"
-/// @expect.type String
-(3 > 2).ifTrue || { "yes" }.unwrapOr("no")

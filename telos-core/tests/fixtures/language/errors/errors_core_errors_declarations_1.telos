@@ -1,0 +1,63 @@
+@!test
+@!phase.run
+@!group("errors.core")
+
+//
+
+class AttErr is Error {
+  init Self(_ msg) { super(msg) }
+}
+
+/// @expect "Result::Ok(42)"
+(|| { 21 * 2 }.attempt().toString).toString
+/// @expect "Result::Error(<AttErr>)"
+(|| { throw AttErr("x") }.attempt().toString).toString
+/// @expect "43"
+(|| { 21 * 2 }.attempt().map |n| { n + 1 }.unwrapOr(0)).toString
+/// @expect "0"
+(|| { throw AttErr("x") }.attempt().map |n| { n + 1 }.unwrapOr(0)).toString
+
+// cleanup-supersedes: a `throw` inside an `ensure` cleanup block replaces the
+// pending unwind — the cleanup's own outcome wins, not the original one.
+//
+
+class FirstErr is Error {
+  init Self(_ msg) { super(msg) }
+}
+class SecondErr is Error {
+  init Self(_ msg) { super(msg) }
+}
+
+let r = || { || { throw FirstErr("first") }.ensure || { throw SecondErr("second") } }.on(Error) |e| { e.message }
+/// @expect "second"
+(r).toString
+
+//
+
+class ParseFailure is Error {
+  init Self(_ msg) { super(msg) }
+}
+let parsed = || { throw ParseFailure("bad input") }.attempt()
+/// @expect "0"
+(parsed.map |n| { n * 2 }.unwrapOr(0)).toString
+
+//
+
+class UErr is Error {
+  init Self(_ msg) { super(msg) }
+}
+
+/// @expect "7"
+(Result<Int, UErr>::Ok(7).unwrap).toString
+let caught = || { Result<Int, UErr>::Error(UErr("nope")).unwrap }.on(Error) |e| { e.message }
+/// @expect "nope"
+(caught).toString
+
+/// @expect "Some(9)"
+(Result<Int, String>::Ok(9).ok.toString).toString
+/// @expect "None"
+(Result<Int, String>::Error("e").ok.toString).toString
+/// @expect "Result::Ok(9)"
+(Some(9).okOr("missing").toString).toString
+/// @expect "Result::Error(missing)"
+(Option<Int>::None.okOr("missing").toString).toString

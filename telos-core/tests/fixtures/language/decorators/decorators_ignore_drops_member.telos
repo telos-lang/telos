@@ -1,8 +1,6 @@
 @!test
 @!phase.run
-//! area: decorators
-//! spec: docs/spec/v0.2/decorators/ignore.md
-//! status: PASS
+@!group("decorators.core")
 //! `@ignore` drops a member wholesale: no bytecode is emitted, no method is
 //! installed, and the method table is untouched. Sends to the ignored
 //! selector must raise `doesNotUnderstand` — proving absence, not merely
@@ -10,16 +8,18 @@
 //! it ever ran, so a silent pass here is only possible if the drop actually
 //! happened. A sibling member on the same class must still compile and work.
 //!
-//! @expect.stdout """
-//! ok
-//! <Draft instance> does not understand 'halfFinished(_)'
-//! """
 
 from universe.diagnostic.error import MessageNotUnderstood
 
+let mut corpusObservedOutput = ""
+let corpusRecord = |value: Any| {
+  corpusObservedOutput = corpusObservedOutput + value.toString + "\n"
+  ()
+}
+
 class Draft {
   @ignore halfFinished(_ x: Dynamic) -> Dynamic {
-    System.print("SHOULD NEVER RUN")
+    corpusRecord("SHOULD NEVER RUN")
     x.someMethodThatDoesNotExistYet()
   }
 
@@ -27,10 +27,13 @@ class Draft {
 }
 
 let d = Draft()
-System.print(d.finished)
+corpusRecord(d.finished)
 
 try {
   d.halfFinished(1)
 } on MessageNotUnderstood e {
-  System.print(e.message)
+  corpusRecord(e.message)
 }
+
+/// @expect "ok\n<Draft instance> does not understand 'halfFinished(_)'\n"
+corpusObservedOutput

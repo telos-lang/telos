@@ -1,20 +1,20 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md; ADR-0030 §3
-//! status: PASS
-//! Ported from Wren `test/core/fiber/call_return_implicit_null.wren`: a
-//! fiber entry with no explicit `return` and no `Fiber.yield` completes on
-//! its first `call()`, delivering the last statement's value — `Unit`, since
-//! `System.print` answers `Unit` — as the call's result.
-//!
-//! @expect.stdout """
-//! fiber
-//! ()
-//! """
+@!group("concurrency.legacy_fibers")
+
+
+let observed = List<String>()
 
 let fiber = Fiber(|| {
-  System.print("fiber")
+  observed.append(String("fiber"))
 })
 
-System.print(fiber.call())
+observed.append(String(fiber.call()))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 2
+lines.size
+/// @expect "fiber"
+lines.at(0).toString
+/// @expect "()"
+lines.at(1).toString

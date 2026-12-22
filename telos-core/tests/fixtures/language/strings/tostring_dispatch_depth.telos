@@ -1,18 +1,6 @@
 @!test
 @!phase.run
-//! area: strings
-//! spec: DEFERRED CB-6 fix — `to_display_string` sends `toString`
-//!       unconditionally; `list_to_string` sends per element.
-//! status: PASS
-//! Regression guard: a user `toString` override must be honoured at any
-//! nesting depth, through any mix of `List`/`Map` containers, not just at
-//! the top level.
-//!
-//! @expect.stdout """
-//! [[<redacted>]]
-//! [MutMap{k: <redacted>}]
-//! MutMap{k: [<redacted>]}
-//! """
+@!group("strings.operations")
 
 class Secret { toString -> String = "<redacted>"
 }
@@ -21,16 +9,19 @@ let s = Secret()
 // A `List` nested inside a `List`.
 let inner: List<Secret> = [s]
 let outer: List<List<Secret>> = [inner]
-System.print(outer)
+/// @expect "[[<redacted>]]"
+outer.toString
 
 // A `Map` nested inside a `List`.
-let m = MutMap()
+let m = MutMap<String, Secret>()
 m.insert(s, for: "k")
-let maps: List<Dynamic> = [m]
-System.print(maps)
+let maps: List<MutMap<String, Secret>> = [m]
+/// @expect "[MutMap{k: <redacted>}]"
+maps.toString
 
 // A `List` nested inside a `Map`.
-let m2 = MutMap()
+let m2 = MutMap<String, List<Secret>>()
 let nested: List<Secret> = [s]
 m2.insert(nested, for: "k")
-System.print(m2)
+/// @expect "MutMap{k: [<redacted>]}"
+m2.toString

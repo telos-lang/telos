@@ -1,0 +1,66 @@
+@!test
+@!phase.run
+@!group("errors.core")
+
+class Point {
+  mut _x
+  mut _y
+
+  sum -> Int = _x + _y
+} deriving Init
+
+/// @expect 7
+/// @expect.type Int
+Point(x: 3, y: 4).sum
+
+//
+
+@data
+class Money {
+  mut _cents
+  mut _currency
+}
+
+let a = Money(cents: 500, currency: "USD")
+let b = Money(cents: 500, currency: "USD")
+let c = Money(cents: 100, currency: "USD")
+
+/// @expect "Money(500, USD)"
+(a.toString).toString
+/// @expect "true"
+(a == b).toString
+/// @expect "false"
+(a == c).toString
+/// @expect "true"
+(a.hash == b.hash).toString
+
+let d = a.with(cents: 700, currency: Option<String>::None)
+/// @expect "Money(700, USD)"
+(d.toString).toString
+/// @expect "Money(500, USD)"
+(a.toString).toString
+
+//
+
+@data
+class Basket {
+  mut _items
+  mut _owner
+}
+
+let items: List<String> = []
+items.append("apple")
+
+let source = Basket(items: items, owner: "alice")
+let copy = source.with(items: Option<List<String>>::None, owner: "bob")
+
+copy.items.append("banana")
+
+/// @expect "[apple, banana]"
+(source.items).toString
+/// @expect "[apple, banana]"
+(copy.items).toString
+/// @expect "alice"
+(source.owner).toString
+/// @expect "bob"
+(copy.owner).toString

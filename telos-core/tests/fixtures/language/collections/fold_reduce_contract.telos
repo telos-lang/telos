@@ -1,36 +1,30 @@
 @!test
 @!phase.run
-//! area: collections
-//! spec: D.1 §14-15
-//! status: PASS
-//!
-//! @expect.stdout """
-//! 7
-//! 0
-//! 4
-//! true
-//! 42
-//! 0
-//! 6
-//! true
-//! """
+@!group("collections.literals")
+
+let observed = List<String>()
+let empty: List<Int> = []
 
 let mut fold_calls = 0
-System.print([].fold(initial: 7, using: |acc, x| {
+observed.append(String(empty.fold<Int>(initial: 7, using: |acc: Int, x: Int| {
   fold_calls = fold_calls + 1
   acc + x
-}))
-System.print(fold_calls)
-System.print([1, 2, 3].fold(initial: 10, using: |acc, x| { acc - x }))
+})))
+observed.append(String(fold_calls))
+observed.append(String([1, 2, 3].fold<Int>(initial: 10, using: |acc: Int, x: Int| { acc - x })))
 
-System.print([].reduce(using: |a, b| { a + b }).isNone)
+observed.append(String(empty.reduce(using: |a: Int, b: Int| { a + b }).isNone))
 
 let mut reduce_calls = 0
-let singleton = [42].reduce(using: |a, b| {
+let singleton = [42].reduce(using: |a: Int, b: Int| {
   reduce_calls = reduce_calls + 1
   a + b
 })
-System.print(singleton.unwrapOr(-1))
-System.print(reduce_calls)
-System.print([1, 2, 3].reduce(using: |a, b| { a + b }).unwrapOr(-1))
-System.print([None].reduce(using: |a, b| { a }).isSome)
+observed.append(String(singleton.unwrapOr(-1)))
+observed.append(String(reduce_calls))
+observed.append(String([1, 2, 3].reduce(using: |a: Int, b: Int| { a + b }).unwrapOr(-1)))
+let noneList: List<Option<Int>> = [Option<Int>::None]
+observed.append(String(noneList.reduce(using: |a, b| { a }).isSome))
+
+/// @expect "7\n0\n4\ntrue\n42\n0\n6\ntrue"
+observed.join("\n")

@@ -1,65 +1,41 @@
 @!test
 @!phase.run
-//! area: strings
-//! spec: ADR-0022 §"Stringification target" (as amended 2026-07-15);
-//!       ADR-0015 (Object default toString); DEFERRED CB-1
-//! status: PASS
-//! **Regression guard for DEFERRED CB-1.** `"\(x)"` must send `toString`, so a
-//! user's override is honoured and interpolation agrees with `System.print` and
-//! with an explicit `.toString` send — all three, for the same object.
-//!
-//! Before the fix the desugar wrapped each interpolation as `String.new(expr)`,
-//! which renders through the native `Value::to_string` and falls to
-//! `Value::to_debug` for anything it has no bespoke renderer for. So a plain
-//! instance printed `<redacted>` via System.print but `<Secret instance>` via
-//! `"\(p)"` — the override silently bypassed at by far the most common
-//! stringify site.
-//!
-//! Why this matters beyond tidiness (CB-1's security note): ADR-0015's default
-//! `toString` is redaction-safe — a `SecretKey` renders as `<SecretKey>`, not its
-//! contents — and that property did not survive interpolation. The leak was
-//! bounded only because `to_debug` happens to print no field contents today;
-//! enriching it (an ordinary debug convenience someone will want) would have
-//! turned every interpolation site into a field-disclosure bug.
-//!
-//! @expect.stdout """
-//! <redacted>
-//! <redacted>
-//! <redacted>
-//! Secret
-//! 1 s true [1, 2] MutMap{a: 1} (1, 2) 1..=5
-//! Some(<redacted>)
-//! MutMap{k: <redacted>}
-//! [<redacted>]
-//! """
+@!group("strings.interpolation")
 
 class Secret { toString -> String = "<redacted>"
 }
 let p = Secret()
 
 // The three paths must agree.
-System.print(p)
-System.print("\(p)")
-System.print(p.toString)
+/// @expect "<redacted>"
+p.toString
+/// @expect "<redacted>"
+String("\(p)")
+/// @expect "<redacted>"
+String(p.toString)
 
 // A class object is the other case `to_string` got wrong (it fell to to_debug's
 // `<class Secret>` while print sent toString).
-System.print("\(Secret)")
+/// @expect "Secret"
+String("\(Secret)")
 
 // Values the native path DID render correctly must not regress. Each of these
 // reaches a real `toString`: Number/Symbol/List native, String `{ self }`, Bool /
 // Map / Set / Tuple / Range derived in core.telos.
-let m = MutMap()
+let m = MutMap<String, Int>()
 m.insert(1, for: "a")
-System.print("\(1) \("s") \(true) \([1, 2]) \(m) \((1, 2)) \(1..=5)")
+/// @expect "1 s true Array([1, 2]) MutMap{a: 1} (1, 2) 1..=5"
+String("\(1) \("s") \(true) \([1, 2]) \(m) \((1, 2)) \(1..=5)")
 
 // Nested: the payload renders via its own toString, not to_debug — because
 // `Option#toString` and the new `Map#toString` are BOTH derived in core.telos, so
 // they recurse by sending `toString`.
-System.print("\(Some(p))")
-let m2 = MutMap()
+/// @expect "Some(<redacted>)"
+String("\(Some(p))")
+let m2 = MutMap<String, Secret>()
 m2.insert(p, for: "k")
-System.print("\(m2)")
+/// @expect "MutMap{k: <redacted>}"
+String("\(m2)")
 
 // **DEFERRED CB-6, fixed.** `List#toString` (`list_to_string`) is a NATIVE
 // primitive; it used to recurse through `Value::to_string`, which never sends
@@ -67,4 +43,5 @@ System.print("\(m2)")
 // value nested in a `Map` (a `.telos` toString, which does send) rendered
 // correctly. `list_to_string` now sends `toString` per element
 // (`Value::to_display_string`), so both agree.
-System.print("\([p])")
+/// @expect "Array([<redacted>])"
+String("\([p])")

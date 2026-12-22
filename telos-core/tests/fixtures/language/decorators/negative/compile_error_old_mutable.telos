@@ -1,0 +1,13 @@
+@!test
+@!phase.run
+@!group("decorators.negative")
+//! contract: old() operand must not be the whole receiver (aliases the mutable object)
+//!
+//! @expect.error(type: RuntimeError) "contract.old_on_mutable: old() operand must not be the whole receiver (aliases the live, mutable object)"
+
+class Math {
+  @ensures(old(self) == self)
+  abs(_ x: Int) -> Int {
+    return x
+  }
+}

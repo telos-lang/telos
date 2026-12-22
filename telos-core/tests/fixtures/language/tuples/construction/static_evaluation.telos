@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("tuples.construction")
 // Const observations must come from the static evaluator, not runtime folding.
 
 /// @expect.type (Int, String, name: Symbol)

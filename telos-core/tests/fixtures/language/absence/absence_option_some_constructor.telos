@@ -1,9 +1,0 @@
-@!test
-@!phase.run
-//! area: absence
-//! spec: values-and-absence.md; ADR-0007
-//! status: PASS
-//!
-//! @expect.stdout "Some(42)"
-
-System.print(Some(42))

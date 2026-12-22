@@ -1,0 +1,13 @@
+@!test
+@!phase.check
+@!group("dispatch.negative")
+//! A suffix-constrained pattern must keep the fixed trailing label.
+//!
+//! @expect.diagnostic(phase: semantic) "type.call.shape_mismatch"
+
+class Router {
+  route(foo: Int) -> Int = foo
+  route(bar: Int) -> Int = bar
+}
+let family = (&Router#route(..., foo)).bind(Router())
+print(family(bar: 1))

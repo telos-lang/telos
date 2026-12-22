@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use telos_common::modifier::ImplementationKind;
 use telos_common::selector::{Selector, SelectorBase, SelectorSlot};
-use telos_modules::identity::{ModuleId, ModulePath, ResolvedProjectId};
+use telos_modules::identity::{ModuleId, ModulePath};
 use telos_native_meta::{EffectSpec, NativeLifecycleSpec, RaisesSpec, ReturnFlowSpec};
 use telos_semantic::analyze_single_module;
 use telos_semantic::associated::build_associated_surface;
@@ -21,7 +21,7 @@ use telos_semantic::types::relation::{MapTypeHierarchy, is_subtype};
 use telos_semantic::types::store::TypeStore;
 
 fn test_module() -> ModuleId {
-    ModuleId::resolved(ResolvedProjectId::from_raw(42), ModulePath::root())
+    ModuleId::synthetic(telos_modules::SyntheticProjectIdAllocator.allocate(), ModulePath::root())
 }
 
 fn helper_signature(owner: DeclarationId, selector: Selector, return_type: DeclaredTypeFact) -> CallableSemanticSignature {

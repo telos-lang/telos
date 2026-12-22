@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("tuples.construction")
 // Static constant demand and lexical shadowing preserve key identity.
 // Not yet production-qualified. The expectation runner is not implemented.
 // Static constant resolution must be independent of cache state.

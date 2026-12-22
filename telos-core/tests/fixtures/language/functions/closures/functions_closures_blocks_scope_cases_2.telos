@@ -1,0 +1,39 @@
+@!test
+@!phase.run
+@!group("functions.closures")
+
+// Calling a 2-arg block with only 1 argument raises a RuntimeError::Arity
+// before the block body ever runs — "before" prints, "after" never does.
+
+let add = |a, b| { a + b }
+/// @expect "before"
+/// @expect.type String
+"before"
+try {
+  add.call(3)
+} catch e {
+}
+
+// A block that RETURNS another block: the inner block captures `base` from
+// the outer block's own frame, two capture-levels removed from `main`. The
+// inner closure keeps working correctly after the outer block's frame is
+// gone (chained open->closed upvalue promotion), and is reusable.
+//
+
+let makeAdder = |base| {
+  |n| n + base
+}
+let addTen = makeAdder.call(10)
+/// @expect "15"
+(addTen.call(5)).toString
+/// @expect "42"
+(addTen.call(32)).toString
+
+let mut count = 0
+let increment = || { count = count + 1 }
+
+increment.call()
+increment.call()
+/// @expect 2
+/// @expect.type Int
+count

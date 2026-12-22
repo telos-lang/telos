@@ -1,9 +1,6 @@
 @!test
 @!phase.parse
-//! U-CLASSCLOSE §2.1/§3, decision 0065 ruling 2: classes are closed. A second
-//! `class Point` in the same module is `class.already_defined`, not a reopen
-//! — the diagnostic carries both spans (this unit's option A: no
-//! compile-error renderer exists, so both locations go in the message text).
+@!group("classes.negative")
 //!
 //! @expect.diagnostic(phase: parse, message: "getters require an explicit `-> Type` result annotation") "syntax.message"
 

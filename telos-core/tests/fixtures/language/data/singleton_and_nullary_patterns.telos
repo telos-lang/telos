@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("data.adts")
 data State { Ready Ready() }
 let singleton = State::Ready
 let nullary = State::Ready()

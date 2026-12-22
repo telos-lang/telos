@@ -1,34 +1,45 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md §2
-//!
-//! @expect.stdout """
-//! false
-//! None
-//! nested
-//! Future callback cannot adopt its own result
-//! ()
-//! data
-//! """
+@!group("concurrency.futures")
 
-let inner = Future()
+from universe.concurrency import Future
+
+
+let observed = List<String>()
+
+let inner = Future<Any>()
 let result = Future.value(1).then |v| { inner }
 System.runScheduled()
-System.print(result.isReady)
-inner.settleValue(None)
+observed.append(String(result.isReady))
+inner.settleValue(())
 System.runScheduled()
-System.print(result.await)
-let rejected = Future()
+observed.append(String(result.await))
+let rejected = Future<Any>()
 let failed = Future.value(1).then |v| { rejected }
 System.runScheduled()
 rejected.settleError(Error("nested"))
 System.runScheduled()
-try { failed.await } catch e { System.print(e.message) }
-let mut cycle = Future()
+try { failed.await } catch e { observed.append(String(e.message)) }
+let mut cycle = Future<Any>()
 cycle = Future.value(1).then |v| { cycle }
 System.runScheduled()
-try { cycle.await } catch e { System.print(e.message) }
+try { cycle.await } catch e { observed.append(String(e.message)) }
 // Unit and Error are ordinary successful callback results.
-System.print(Future.value(1).map |v| { () }.await)
-System.print(Future.error(Error("source")).catch |e| { Error("data") }.await.message)
+observed.append(String(Future.value(1).map |v| { () }.await))
+observed.append(String(Future<Any>.error(Error("source")).catch |e| { Error("data") }.await.message))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 6
+lines.size
+/// @expect "false"
+lines.at(0).toString
+/// @expect "()"
+lines.at(1).toString
+/// @expect "nested"
+lines.at(2).toString
+/// @expect "Future callback cannot adopt its own result"
+lines.at(3).toString
+/// @expect "()"
+lines.at(4).toString
+/// @expect "data"
+lines.at(5).toString

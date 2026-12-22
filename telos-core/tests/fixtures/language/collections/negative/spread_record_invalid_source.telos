@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("collections.negative")
 //! @expect.error(type: RuntimeError) "** expansion requires Tuple, Unit, Record, or Map; got int"
 
 { **1 }

@@ -1,0 +1,10 @@
+@!test
+@!phase.run
+@!group("dispatch.negative")
+//! A `send` of an unknown selector re-enters `doesNotUnderstand(_:)` exactly
+//! ONCE and surfaces `MessageNotUnderstood` — it must not loop. (If it looped,
+//! this case would hang rather than exit with the diagnostic.)
+//!
+//! @expect.error(type: RuntimeError) "3 does not understand 'bogus'"
+
+print(3.send(Symbol("bogus"), ***()))

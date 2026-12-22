@@ -1,33 +1,37 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md; ADR-0030 §3
-//! status: PASS
-//! Ported from Wren `test/core/fiber/yield.wren`: three no-argument
-//! `Fiber.yield()` suspension points interleave with the caller's own prints
-//! across three `call()` resumes — a bare `yield()` still hands control back
-//! even though no value is threaded.
-//!
-//! @expect.stdout """
-//! fiber 1
-//! main 1
-//! fiber 2
-//! main 2
-//! fiber 3
-//! main 3
-//! """
+@!group("concurrency.legacy_fibers")
+
+
+let observed = List<String>()
 
 let fiber = Fiber(|| {
-  System.print("fiber 1")
+  observed.append(String("fiber 1"))
   Fiber.yield()
-  System.print("fiber 2")
+  observed.append(String("fiber 2"))
   Fiber.yield()
-  System.print("fiber 3")
+  observed.append(String("fiber 3"))
 })
 
 fiber.call()
-System.print("main 1")
+observed.append(String("main 1"))
 fiber.call()
-System.print("main 2")
+observed.append(String("main 2"))
 fiber.call()
-System.print("main 3")
+observed.append(String("main 3"))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 6
+lines.size
+/// @expect "fiber 1"
+lines.at(0).toString
+/// @expect "main 1"
+lines.at(1).toString
+/// @expect "fiber 2"
+lines.at(2).toString
+/// @expect "main 2"
+lines.at(3).toString
+/// @expect "fiber 3"
+lines.at(4).toString
+/// @expect "main 3"
+lines.at(5).toString

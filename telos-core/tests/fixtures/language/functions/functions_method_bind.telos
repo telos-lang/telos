@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("functions.module_functions")
 //! Bind an unbound live capability explicitly, not a reflected descriptor.
 
 class Greeter {

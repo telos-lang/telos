@@ -1,14 +1,14 @@
 @!test
 @!phase.run
-//! area: errors
-//! spec: contract-annotations.md, ADR-0052 unwind-safety regression
-//! status: PASS
+@!group("errors.core")
 //! contract: a thrown error inside an @invariant-checked call must not leave the guard permanently inflated
 //!
-//! @expect.stdout """
-//! caught: insufficient funds
-//! 6
-//! """
+
+let mut corpusObservedOutput = ""
+let corpusRecord = |value: Any| {
+  corpusObservedOutput = corpusObservedOutput + value.toString + "\n"
+  ()
+}
 
 class Vault {
   mut _balance
@@ -33,10 +33,13 @@ let v = Vault(10)
 try {
   v.withdraw(999)
 } catch e {
-  System.print("caught: " + e.message)
+  corpusRecord("caught: " + e.message)
 }
 
 // Guard must not be stuck "checking" after the unwind — a normal call afterwards
 // must still run its invariant check.
 v.withdraw(4)
-System.print(v.balance)
+corpusRecord(v.balance)
+
+/// @expect "caught: insufficient funds\n6\n"
+corpusObservedOutput

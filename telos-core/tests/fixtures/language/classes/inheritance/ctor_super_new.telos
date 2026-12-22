@@ -1,0 +1,19 @@
+@!test
+@!phase.run
+@!group("classes.inheritance")
+
+base class Base {
+  mut _base
+  init Self(_ value) { _base = value }
+  base -> Int = _base
+}
+class Derived is Base {
+  mut _derived
+  init Self(_ value) { super(value); _derived = value + 1 }
+  derived -> Int = _derived
+}
+let mut d = Derived(2)
+/// @expect "2"
+(d.base).toString
+/// @expect "3"
+(d.derived).toString

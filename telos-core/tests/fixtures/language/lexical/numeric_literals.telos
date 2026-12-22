@@ -1,0 +1,11 @@
+@!test
+@!phase.run
+@!group("lexical.core")
+
+/// @expect 1000000
+/// @expect.type Int
+1_000_000
+
+/// @expect 1000.5005
+/// @expect.type Float
+1_000.500_5

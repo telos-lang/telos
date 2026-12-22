@@ -610,15 +610,15 @@ fn formal_projection_preserves_causal_invalidity_and_binding_contracts() {
 }
 
 #[test]
-fn binding_attachment_incident_does_not_hide_expression_attachment() {
+fn local_binding_and_expression_attachments_are_published() {
     let module = module_id();
     let source = "class CellNum { init Self(_ raw: Int) { let copy = raw\ncopy } }\nlet value = CellNum(1)\n";
     let mut session = SemanticWorkspaceSession::new();
     let update = session.update(input(module.clone(), source, 1)).expect("semantic test update should succeed");
 
     assert!(
-        !update.snapshot.source_index().incidents().is_empty(),
-        "fixture should retain binding attachment incident"
+        update.snapshot.source_index().incidents().is_empty(),
+        "valid local binding must attach without incidents"
     );
     let attachments = &update.snapshot.source_index().module(&module).expect("source module").attachments;
     assert!(!attachments.is_empty(), "formal callable attachment should still publish");

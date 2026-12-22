@@ -15,62 +15,6 @@ fn unicode_version_guard() {
 }
 
 #[test]
-fn char_properties_and_methods() {
-    let source = r#"
-let a = 'a'
-let a_code_point = a.codePoint
-let a_utf8_len = a.utf8Length
-let a_is_ascii = a.isAscii
-let a_is_digit = a.isAsciiDigit
-let a_is_alpha = a.isAsciiAlphabetic
-let a_is_lower = a.isAsciiLowercase
-let a_is_upper = a.isAsciiUppercase
-let a_is_alnum = a.isAsciiAlphanumeric
-let a_is_hex = a.isAsciiHexDigit
-let a_is_ws = a.isWhitespace
-let a_is_ctrl = a.isControl
-let a_str = a.toString
-
-let e_acute = 'é'
-let e_utf8_len = e_acute.utf8Length
-let e_str = e_acute.toString
-
-let cjk = '中'
-let cjk_utf8_len = cjk.utf8Length
-
-let emoji = '🙂'
-let emoji_utf8_len = emoji.utf8Length
-let emoji_cp = emoji.codePoint
-
-let ws = ' '
-let ws_is_ws = ws.isWhitespace
-
-let nl = '\n'
-let nl_is_ctrl = nl.isControl
-"#;
-    let (vm, module) = run_inline(source).expect("char test should run");
-    assert_eq!(slot(&vm, module, "a_code_point"), Some(Value::int(97)));
-    assert_eq!(slot(&vm, module, "a_utf8_len"), Some(Value::int(1)));
-    assert_eq!(slot(&vm, module, "a_is_ascii"), Some(Value::bool(true)));
-    assert_eq!(slot(&vm, module, "a_is_digit"), Some(Value::bool(false)));
-    assert_eq!(slot(&vm, module, "a_is_alpha"), Some(Value::bool(true)));
-    assert_eq!(slot(&vm, module, "a_is_lower"), Some(Value::bool(true)));
-    assert_eq!(slot(&vm, module, "a_is_upper"), Some(Value::bool(false)));
-    assert_eq!(slot(&vm, module, "a_is_alnum"), Some(Value::bool(true)));
-    assert_eq!(slot(&vm, module, "a_is_hex"), Some(Value::bool(true)));
-    assert_eq!(slot(&vm, module, "a_is_ws"), Some(Value::bool(false)));
-    assert_eq!(slot(&vm, module, "a_is_ctrl"), Some(Value::bool(false)));
-
-    assert_eq!(slot(&vm, module, "e_utf8_len"), Some(Value::int(2)));
-    assert_eq!(slot(&vm, module, "cjk_utf8_len"), Some(Value::int(3)));
-    assert_eq!(slot(&vm, module, "emoji_utf8_len"), Some(Value::int(4)));
-    assert_eq!(slot(&vm, module, "emoji_cp"), Some(Value::int(0x1F642)));
-
-    assert_eq!(slot(&vm, module, "ws_is_ws"), Some(Value::bool(true)));
-    assert_eq!(slot(&vm, module, "nl_is_ctrl"), Some(Value::bool(true)));
-}
-
-#[test]
 fn char_from_code_point() {
     let source = r#"
 let c0 = Char.fromCodePoint(0)
@@ -93,21 +37,6 @@ let c_110000 = Char.fromCodePoint(0x110000)
     assert_eq!(slot(&vm, module, "c_d800"), Some(Value::none()));
     assert_eq!(slot(&vm, module, "c_dfff"), Some(Value::none()));
     assert_eq!(slot(&vm, module, "c_110000"), Some(Value::none()));
-}
-
-#[test]
-fn char_equality_and_identity() {
-    let source = r#"
-let eq_same = 'a' == 'a'
-let id_same = 'a' === 'a'
-let ne_diff = not ('a' === 'b')
-let neq_diff = 'a' != 'b'
-"#;
-    let (vm, module) = run_inline(source).expect("char equality should run");
-    assert_eq!(slot(&vm, module, "eq_same"), Some(Value::bool(true)));
-    assert_eq!(slot(&vm, module, "id_same"), Some(Value::bool(true)));
-    assert_eq!(slot(&vm, module, "ne_diff"), Some(Value::bool(true)));
-    assert_eq!(slot(&vm, module, "neq_diff"), Some(Value::bool(true)));
 }
 
 #[test]

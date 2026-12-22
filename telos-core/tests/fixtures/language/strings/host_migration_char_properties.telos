@@ -1,0 +1,71 @@
+@!test
+@!phase.run
+@!group("strings.characters")
+//! Character properties and exact equality follow Unicode scalar values.
+
+fn char_properties_and_methods() -> Unit {
+  let a = 'a'
+  /// @expect 97
+  let a_code_point = a.codePoint
+  /// @expect 1
+  let a_utf8_len = a.utf8Length
+  /// @expect true
+  let a_is_ascii = a.isAscii
+  /// @expect false
+  let a_is_digit = a.isAsciiDigit
+  /// @expect true
+  let a_is_alpha = a.isAsciiAlphabetic
+  /// @expect true
+  let a_is_lower = a.isAsciiLowercase
+  /// @expect false
+  let a_is_upper = a.isAsciiUppercase
+  /// @expect true
+  let a_is_alnum = a.isAsciiAlphanumeric
+  /// @expect true
+  let a_is_hex = a.isAsciiHexDigit
+  /// @expect false
+  let a_is_ws = a.isWhitespace
+  /// @expect false
+  let a_is_ctrl = a.isControl
+  let a_str = a.toString
+
+  let e_acute = 'é'
+  /// @expect 2
+  let e_utf8_len = e_acute.utf8Length
+  let e_str = e_acute.toString
+
+  let cjk = '中'
+  /// @expect 3
+  let cjk_utf8_len = cjk.utf8Length
+
+  let emoji = '🙂'
+  /// @expect 4
+  let emoji_utf8_len = emoji.utf8Length
+  /// @expect 128578
+  let emoji_cp = emoji.codePoint
+
+  let ws = ' '
+  /// @expect true
+  let ws_is_ws = ws.isWhitespace
+
+  let nl = '\n'
+  /// @expect true
+  let nl_is_ctrl = nl.isControl
+  ()
+}
+
+char_properties_and_methods()
+
+fn char_equality_and_identity() -> Unit {
+  /// @expect true
+  let eq_same = 'a' == 'a'
+  /// @expect true
+  let id_same = 'a' === 'a'
+  /// @expect true
+  let ne_diff = not ('a' === 'b')
+  /// @expect true
+  let neq_diff = 'a' != 'b'
+  ()
+}
+
+char_equality_and_identity()

@@ -1,67 +1,21 @@
 @!test
 @!phase.run
-//! area: collections
-//! spec: eager operations
-//! status: PASS
-//!
-//! @expect.stdout """
-//! --- fold ---
-//! 10
-//! 20
-//! --- group(by:) ---
-//! 0
-//! 2
-//! [2, 4, 6]
-//! [1, 3, 5]
-//! 6
-//! --- partition(where:) ---
-//! 0
-//! 0
-//! true
-//! [1, 2, 3]
-//! []
-//! []
-//! [1, 2, 3]
-//! [2, 4]
-//! [1, 3]
-//! --- toList ---
-//! true
-//! 3
-//! 4
-//! --- toSet ---
-//! 4
-//! true
-//! true
-//! true
-//! true
-//! false
-//! --- toMap ---
-//! true
-//! 2
-//! 1
-//! 2
-//! true
-//! true
-//! a
-//! Duplicate key: a
-//! true
-//! true
-//! --- toMap(merging:) ---
-//! {a: 11, b: 22, c: 3}
-//! 11
-//! 22
-//! 3
-//! """
+@!group("collections.literals")
 
-System.print("--- fold ---")
+/// @expect "--- fold ---"
+String("--- fold ---")
 let list1 = [1, 2, 3, 4]
-System.print(list1.fold(initial: 0, using: |acc, x| { acc + x }))
-System.print(list1.fold(initial: 10, using: |acc, x| { acc + x }))
+/// @expect "10"
+String(list1.fold(initial: 0, using: |acc, x| { acc + x }))
+/// @expect "20"
+String(list1.fold(initial: 10, using: |acc, x| { acc + x }))
 
-System.print("--- group(by:) ---")
+/// @expect "--- group(by:) ---"
+String("--- group(by:) ---")
 // empty
-let emptyList = []
-System.print(emptyList.group(by: |x| { x }).size)
+let emptyList: List<Int> = []
+/// @expect "0"
+String(emptyList.group(by: |x| { x }).size)
 
 // non-empty, repeat keys, encounter order
 let list2 = [1, 2, 3, 4, 5, 6]
@@ -70,88 +24,129 @@ let groupMap = list2.group(by: |x| {
   countGroup = countGroup + 1
   x % 2
 })
-System.print(groupMap.size)
-System.print(groupMap[0])
-System.print(groupMap[1])
-System.print(countGroup)
+/// @expect "2"
+String(groupMap.size)
+/// @expect "[2, 4, 6]"
+String(groupMap[0])
+/// @expect "[1, 3, 5]"
+String(groupMap[1])
+/// @expect "6"
+String(countGroup)
 
-System.print("--- partition(where:) ---")
+/// @expect "--- partition(where:) ---"
+String("--- partition(where:) ---")
 // empty
 let pEmpty = emptyList.partition(where: |x| { true })
-System.print(pEmpty.at(0).size)
-System.print(pEmpty.at(1).size)
-System.print(pEmpty.at(0) == pEmpty.at(1))
+/// @expect "0"
+String(pEmpty.0.size)
+/// @expect "0"
+String(pEmpty.1.size)
+/// @expect "true"
+String(pEmpty.0 == pEmpty.1)
 
 // all true
 let pAllTrue = [1, 2, 3].partition(where: |x| { true })
-System.print(pAllTrue.at(0))
-System.print(pAllTrue.at(1))
+/// @expect "[1, 2, 3]"
+String(pAllTrue.0)
+/// @expect "[]"
+String(pAllTrue.1)
 
 // all false
 let pAllFalse = [1, 2, 3].partition(where: |x| { false })
-System.print(pAllFalse.at(0))
-System.print(pAllFalse.at(1))
+/// @expect "[]"
+String(pAllFalse.0)
+/// @expect "[1, 2, 3]"
+String(pAllFalse.1)
 
 // mixed
 let pMixed = [1, 2, 3, 4].partition(where: |x| { x % 2 == 0 })
-System.print(pMixed.at(0))
-System.print(pMixed.at(1))
+/// @expect "[2, 4]"
+String(pMixed.0)
+/// @expect "[1, 3]"
+String(pMixed.1)
 
-System.print("--- toList ---")
+/// @expect "--- toList ---"
+String("--- toList ---")
 let origList = [1, 2, 3]
 let copiedList = origList.toList
-System.print(copiedList == origList)
+/// @expect "[1, 2, 3]"
+String(copiedList)
 copiedList.append(4)
-System.print(origList.size)
-System.print(copiedList.size)
+/// @expect "3"
+String(origList.size)
+/// @expect "4"
+String(copiedList.size)
 
-System.print("--- toSet ---")
+/// @expect "--- toSet ---"
+String("--- toSet ---")
 let listWithDupes = [1, 2, 2, 3, 1, 4]
 let setVal = listWithDupes.toSet
-System.print(setVal.size)
-System.print(setVal.includes(1))
-System.print(setVal.includes(2))
-System.print(setVal.includes(3))
-System.print(setVal.includes(4))
-System.print(setVal.includes(5))
+/// @expect "4"
+String(setVal.size)
+/// @expect "true"
+String(setVal.includes(1))
+/// @expect "true"
+String(setVal.includes(2))
+/// @expect "true"
+String(setVal.includes(3))
+/// @expect "true"
+String(setVal.includes(4))
+/// @expect "false"
+String(setVal.includes(5))
 
-System.print("--- toMap ---")
-let entries = [Entry("a", 1), Entry("b", 2)]
+/// @expect "--- toMap ---"
+String("--- toMap ---")
+let entries = [(key: "a", value: 1), (key: "b", value: 2)]
 let mapResult = entries.toMap
-System.print(mapResult.isOk)
+/// @expect "true"
+String(mapResult.isOk)
 let m1 = mapResult.unwrap
-System.print(m1.size)
-System.print(m1["a"])
-System.print(m1["b"])
+/// @expect "2"
+String(m1.size)
+/// @expect "1"
+String(m1.get("a").unwrap)
+/// @expect "2"
+String(m1.get("b").unwrap)
 
 let entriesWithDupes = [
-  Entry("a", 1),
-  Entry("b", 2),
-  Entry("a", 3),
-  Entry("b", 4)
+  (key: "a", value: 1),
+  (key: "b", value: 2),
+  (key: "a", value: 3),
+  (key: "b", value: 4)
 ]
 let badResult = entriesWithDupes.toMap
-System.print(badResult.isErr)
+/// @expect "true"
+String(badResult.isErr)
 let err = badResult.unwrapErr
-System.print(err.class == DuplicateKeyError)
-System.print(err.key)
-System.print(err.message)
+/// @expect "true"
+String(err.class == DuplicateKeyError)
+/// @expect "a"
+String(err.key)
+/// @expect "Duplicate key: a"
+String(err.message)
 
-let entriesWithNone = [Entry("a", None)]
+let entriesWithNone = [(key: "a", value: Option<Int>::None)]
 let noneMapRes = entriesWithNone.toMap
-System.print(noneMapRes.isOk)
-System.print(noneMapRes.unwrap["a"] == None)
+/// @expect "true"
+String(noneMapRes.isOk)
+/// @expect "true"
+String(noneMapRes.unwrap.get("a").unwrap.isNone)
 
-System.print("--- toMap(merging:) ---")
+/// @expect "--- toMap(merging:) ---"
+String("--- toMap(merging:) ---")
 let entriesForMerge = [
-  Entry("a", 1),
-  Entry("b", 2),
-  Entry("a", 10),
-  Entry("c", 3),
-  Entry("b", 20)
+  (key: "a", value: 1),
+  (key: "b", value: 2),
+  (key: "a", value: 10),
+  (key: "c", value: 3),
+  (key: "b", value: 20)
 ]
 let mergedMap = entriesForMerge.toMap(merging: |v1, v2| { v1 + v2 })
-System.print(mergedMap)
-System.print(mergedMap["a"])
-System.print(mergedMap["b"])
-System.print(mergedMap["c"])
+/// @expect "Map(size=3)"
+String(mergedMap)
+/// @expect "11"
+String(mergedMap.get("a").unwrap)
+/// @expect "22"
+String(mergedMap.get("b").unwrap)
+/// @expect "3"
+String(mergedMap.get("c").unwrap)

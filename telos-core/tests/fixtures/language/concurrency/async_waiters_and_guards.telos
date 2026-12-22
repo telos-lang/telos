@@ -1,0 +1,131 @@
+@!test
+@!phase.run
+@!group("concurrency.async")
+
+from universe.concurrency import Future
+
+fn audit03() -> Unit {
+  let observed = List<String>()
+  let a = Future<Any>()
+  let b = Future<Any>()
+  let c = Future<Any>()
+  let result = Future.async || {
+    observed.append(String(a.await))
+    observed.append(String(b.await))
+    observed.append(String(c.await))
+    observed.append(String("terminal reached"))
+    "FINAL"
+  }
+  System.runScheduled()
+  observed.append(String(result.isReady))
+  observed.append(String(result.value))
+  a.settleValue("A")
+  System.runScheduled()
+  b.settleValue("B")
+  System.runScheduled()
+  c.settleValue("C")
+  System.runScheduled()
+  observed.append(String(result.value))
+  let pending = Future<Any>()
+  let failed = Future.async<Any>(|| { pending.await; Error("late failure").raise() })
+  System.runScheduled()
+  pending.settleValue(1)
+  System.runScheduled()
+  observed.append(String(failed.value))
+  let lines = observed.join("\n").split("\n").toList
+  /// @expect 8
+  lines.size
+  /// @expect "true"
+  lines.at(0).toString
+  /// @expect "Some(None)"
+  lines.at(1).toString
+  /// @expect "A"
+  lines.at(2).toString
+  /// @expect "B"
+  lines.at(3).toString
+  /// @expect "C"
+  lines.at(4).toString
+  /// @expect "terminal reached"
+  lines.at(5).toString
+  /// @expect "Some(None)"
+  lines.at(6).toString
+  /// @expect "Some(None)"
+  lines.at(7).toString
+  ()
+}
+
+fn audit04() -> Unit {
+  let observed = List<String>()
+  let future = Future<Any>()
+  let f = Fiber(|| {
+    Fiber.yield(1)
+    let x = future.await
+    Fiber.yield(x)
+    "terminal"
+  })
+  observed.append(String(f.call()))
+  try {
+    f.call()
+  } catch e {
+    observed.append(String(e.message))
+  }
+  observed.append(String(f.isDone))
+  let ordinary = Future<Any>()
+  let waiter = Fiber(|| { observed.append(String(ordinary.await)); "waiter terminal" })
+  System.schedule(waiter)
+  System.runScheduled()
+  observed.append(String(waiter.isDone))
+  ordinary.settleValue("wake")
+  System.runScheduled()
+  observed.append(String(waiter.isDone))
+  let lines = observed.join("\n").split("\n").toList
+  /// @expect 6
+  lines.size
+  /// @expect "1"
+  lines.at(0).toString
+  /// @expect "await: the future is still pending and the scheduler is empty; nothing can settle it"
+  lines.at(1).toString
+  /// @expect "true"
+  lines.at(2).toString
+  /// @expect "false"
+  lines.at(3).toString
+  /// @expect "wake"
+  lines.at(4).toString
+  /// @expect "true"
+  lines.at(5).toString
+  ()
+}
+
+fn audit09() -> Unit {
+  let observed = List<String>()
+  let gate = Future<Any>()
+  let result = Future<Any>()
+  let driver = Fiber(|| {
+    let action = Fiber(|| { gate.await; observed.append(String("action done")); 42 })
+    let value = action.try()
+    if action.isDone { if action.error.isSome { result.settleError(action.error.unwrapOr(Error("missing fiber error"))) } else { result.settleValue(value) } }
+  })
+  System.schedule(driver)
+  System.runScheduled()
+  observed.append(String(result.isReady))
+  observed.append(String(driver.isDone))
+  gate.settleValue(1)
+  System.runScheduled()
+  observed.append(String(result.isReady))
+  let lines = observed.join("\n").split("\n").toList
+  /// @expect 4
+  lines.size
+  /// @expect "false"
+  lines.at(0).toString
+  /// @expect "true"
+  lines.at(1).toString
+  /// @expect "action done"
+  lines.at(2).toString
+  /// @expect "false"
+  lines.at(3).toString
+  ()
+}
+
+audit03()
+audit04()
+audit09()

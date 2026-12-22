@@ -1,0 +1,28 @@
+@!test
+@!phase.run
+@!group("collections.literals")
+
+let mut list_123 = [1, 2, 3]
+// flatMap empty inner values, multiple inner values, nested encounter order
+let mut flat_res = list_123.iter.flatMap(|x: Int| { [x, x * 10] }).toList
+/// @expect "1"
+String(flat_res.at(0))
+/// @expect "10"
+String(flat_res.at(1))
+/// @expect "2"
+String(flat_res.at(2))
+/// @expect "20"
+String(flat_res.at(3))
+/// @expect "3"
+String(flat_res.at(4))
+/// @expect "30"
+String(flat_res.at(5))
+
+let mut flat_empty = list_123.iter.flatMap(|x: Int| { List<Int>() }).toList
+/// @expect "[]"
+String(flat_empty)
+
+// stored/mapped None
+let mut map_none = [1].iter.map(|x: Int| { Option<Int>::None }).toList
+/// @expect "None"
+String(map_none.at(0))

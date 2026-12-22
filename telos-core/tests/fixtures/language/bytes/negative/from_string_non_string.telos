@@ -1,5 +1,6 @@
 @!test
 @!phase.check
+@!group("bytes.negative")
 //! @expect.diagnostic(phase: semantic, message: "argument at position 1 does not match expected parameter type `s`") "type.call.argument_mismatch"
 
 Bytes.fromString(42)

@@ -1,0 +1,28 @@
+@!test
+@!phase.run
+@!group("functions.closures")
+
+//
+
+let add = |a, b| { a + b }
+
+/// @expect "7"
+(add.call(3, 4)).toString
+
+// Two DIFFERENT closures created in the same scope over the same `let` share
+// ONE open upvalue cell — mutating through `inc` must be visible when reading
+// through `show`, proving the cell is aliased, not copied per-closure.
+
+let mut count = 0
+let inc = || { count = count + 1 }
+let show = || { count }
+
+inc.call()
+inc.call()
+/// @expect 2
+/// @expect.type Int
+show.call()
+inc.call()
+/// @expect 3
+/// @expect.type Int
+show.call()

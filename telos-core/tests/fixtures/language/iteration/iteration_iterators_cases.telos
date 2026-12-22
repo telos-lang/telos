@@ -1,0 +1,57 @@
+@!test
+@!phase.run
+@!group("iteration.iterators")
+
+
+fn case2() -> Unit {
+  let nums: List<Int> = [1, 2, 3, 4]
+  let first = nums.iter.map |x| { x * 2 }.filter |x| { x > 4 }.toList
+  let second = nums.iter.filter |x| { x > 2 }.map |x| { x * 2 }.toList
+  /// @expect "6"
+  String(first.at(0))
+  /// @expect "8"
+  String(first.at(1))
+  /// @expect "6"
+  String(second.at(0))
+  /// @expect "8"
+  String(second.at(1))
+  ()
+}
+
+
+
+fn case5() -> Unit {
+  let nums: List<Int> = [1, 2, 3, 4, 5]
+  let skipped = nums.iter.skip(3).toList
+  let skippedCursor = nums.iter.skip(3)
+  let taken = nums.iter.take(3).toList
+  let xs: List<Int> = [1, 2, 3, 1]
+  let prefix = xs.iter.takeWhile |x| { x < 3 }.toList
+  /// @expect "4"
+  String(skipped.at(0))
+  /// @expect "5"
+  String(skipped.at(1))
+  /// @expect "4"
+  String(skippedCursor.next.unwrapOr(-1))
+  /// @expect "[1, 2, 3]"
+  taken.toString
+  /// @expect "[1, 2]"
+  prefix.toString
+  ()
+}
+
+
+fn case7() -> Unit {
+  let nums: List<Int> = [1, 2, 3, 4]
+  /// @expect "3"
+  String(nums.iter.filter |x: Int| { x > 1 }.toList.size)
+  /// @expect "9"
+  String(nums.iter.filter(|x: Int| { x > 1 }).toList.fold<Int>(initial: 0, using: |acc: Int, x: Int| { acc + x }))
+  /// @expect "3"
+  String(nums.iter.filter(|x: Int| { x > 1 }).toSet.size)
+  ()
+}
+
+case2()
+case5()
+case7()

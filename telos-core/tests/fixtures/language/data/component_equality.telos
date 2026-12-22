@@ -1,0 +1,57 @@
+@!test
+@!phase.run
+@!group("data.component_equality")
+from universe.traits import Hash
+//! Data equality and hashing use the component's equality protocol while
+//! exact sameness still distinguishes independently allocated components.
+
+class CustomKey {
+  _id: Int
+  init Self(_ id: Int) { _id = id }
+  id() -> Int { _id }
+  ==(_ other: Any) -> Bool {
+    if other.class === self.class { _id === other.id() } else { false }
+  }
+  hash -> Int { _id.hash }
+}
+impl Hash for CustomKey {}
+
+data Wrapper(_ key: CustomKey, _ tag: String) deriving Hash
+let first = Wrapper(CustomKey(5), "alpha")
+let second = Wrapper(CustomKey(5), "alpha")
+let different = Wrapper(CustomKey(6), "alpha")
+
+/// @expect true
+first == second
+
+/// @expect false
+first != second
+
+/// @expect false
+first == different
+
+/// @expect false
+first === second
+
+/// @expect true
+first.hash === second.hash
+
+data User { id: Int, name: String }
+let mut order = 0
+let getId = || { order = order + 1; 42 }
+let failName = || {
+  order = order + 10
+  throw Error("fail")
+}
+let mut threw = false
+try {
+  let user = User { name: failName(), id: getId() }
+} catch error {
+  threw = true
+}
+
+/// @expect true
+threw
+
+/// @expect 10
+order

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use telos_common::range::SourceRange;
 use telos_common::selector::{Selector, SelectorSlot};
-use telos_modules::{ModuleId, ModulePath, ResolvedProjectId};
+use telos_modules::{ModuleId, ModulePath};
 use telos_native_meta::UniverseKey;
 use telos_semantic::identity::SourceOwner;
 use telos_semantic::types::TypeTerm;
@@ -279,7 +279,7 @@ class Probe {
 
 #[test]
 fn resolved_module_empty_class_publishes_its_own_primary_call_product() {
-    let module = ModuleId::resolved(ResolvedProjectId::from_raw(88), ModulePath::root());
+    let module = ModuleId::synthetic(telos_modules::SyntheticProjectIdAllocator.allocate(), ModulePath::root());
     let source: Arc<str> = Arc::from(
         r#"
 class Person {}
@@ -513,7 +513,7 @@ class Service {
 
 #[test]
 fn class_object_method_family_uses_canonical_dispatch_owner_chain() {
-    let module = ModuleId::resolved(ResolvedProjectId::from_raw(91), ModulePath::root());
+    let module = ModuleId::synthetic(telos_modules::SyntheticProjectIdAllocator.allocate(), ModulePath::root());
     let source: Arc<str> = Arc::from(
         r#"
 base class Base {
@@ -556,7 +556,7 @@ class Probe {
 }
 
 fn builtin_annotation_snapshot() -> (ModuleId, Arc<str>, Arc<telos_semantic::SemanticSnapshot>, SemanticTargetId) {
-    let module = ModuleId::resolved(ResolvedProjectId::from_raw(77), ModulePath::root());
+    let module = ModuleId::synthetic(telos_modules::SyntheticProjectIdAllocator.allocate(), ModulePath::root());
     let source: Arc<str> = Arc::from("const x: Int = 42\n");
     let parsed = telos_ast::parse(&source, 0);
     assert!(parsed.errors.is_empty(), "parse errors: {:#?}", parsed.errors);

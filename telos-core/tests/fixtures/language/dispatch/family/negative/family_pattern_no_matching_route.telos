@@ -1,0 +1,11 @@
+@!test
+@!phase.check
+@!group("dispatch.negative")
+//! Pattern construction does not probe the receiver. A call with no matching
+//! route reaches ordinary target doesNotUnderstand.
+//!
+//! @expect.diagnostic(phase: semantic, message: "Family fragment does not prove a required exact operation for this activation") "type.call.shape_mismatch"
+
+class Box {}
+let family = &Box.missing...
+print(family())

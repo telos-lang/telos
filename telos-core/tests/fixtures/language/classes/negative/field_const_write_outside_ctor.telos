@@ -1,0 +1,11 @@
+@!test
+@!phase.check
+@!group("classes.negative")
+//! A write to a `const` field outside the constructor is `field.const_write`.
+//!
+//! @expect.diagnostic(phase: semantic, message: "immutable field `_n` may only be initialized in its canonical constructor") "field.immutable_write_outside_construction"
+
+class Account {
+  _n = 0
+  clobber(_ v: Int) -> Int = _n = v
+}

@@ -1,0 +1,34 @@
+@!test
+@!phase.run
+@!group("collections.literals")
+
+let mut list_123 = [1, 2, 3]
+// 22.3 Indexed variants
+// indexed.map and each(indexed:)
+let mut map_idx = list_123.indexed.map(|pair: (Int, Int)| { pair.0.toString + ":" + pair.1.toString }).toList
+/// @expect "0:1"
+String(map_idx.at(0))
+/// @expect "1:2"
+String(map_idx.at(1))
+/// @expect "2:3"
+String(map_idx.at(2))
+
+let mut each_idx_res: List<String> = []
+list_123.each(indexed: |i: Int, x: Int| {
+  each_idx_res.append(i.toString + "-" + x.toString)
+})
+/// @expect "0-1"
+String(each_idx_res.at(0))
+/// @expect "1-2"
+String(each_idx_res.at(1))
+/// @expect "2-3"
+String(each_idx_res.at(2))
+
+// non-List iterable: Range (since Range is Iterable)
+let mut range_idx = (1..3).indexed.map(|pair: (Int, Number)| { pair.0.toString + ":" + pair.1.toString }).toList
+/// @expect "0:1"
+String(range_idx.at(0))
+/// @expect "1:2"
+String(range_idx.at(1))
+/// @expect "2"
+String(range_idx.size)

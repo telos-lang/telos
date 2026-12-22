@@ -1,39 +1,49 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: CONC002.C4.P2
-//! status: PASS
-//! Test 1: empty list resolves to empty list
-//!
-//! @expect.stdout """
-//! empty size: 0
-//! settled size: 4
-//! index 0: Ok(10)
-//! index 1: Err(rejected 1)
-//! index 2: Ok(20)
-//! index 3: Err(rejected 2)
-//! """
+@!group("concurrency.futures")
 
-let empty = Future.allSettled([])
-System.print("empty size: " + empty.await.size.toString)
+from universe.concurrency import Future
+
+
+let observed = List<String>()
+
+let emptyList: List<Future<Int>> = []
+let empty = Future.allSettled(emptyList)
+observed.append(String("empty size: " + empty.await.size.toString))
 
 // Test 2: mixed fulfilled and rejected inputs
 let ok1 = Future.value(10)
-let err1 = Future.error(Error("rejected 1"))
+let err1 = Future<Int>.error(Error("rejected 1"))
 let ok2 = Future.async(|| { 20 })
-let err2 = Future.async(|| { throw Error("rejected 2") })
+let err2 = Future.async<Int>(|| { throw Error("rejected 2") })
 
 let settled = Future.allSettled([ok1, err1, ok2, err2])
 let res = settled.await
 
-System.print("settled size: " + res.size.toString)
+observed.append(String("settled size: " + res.size.toString))
 
 let mut i = 0
 while (i < res.size) {
   let item = res.at(i)
   item.match(
-    ok: |v| { System.print("index " + i.toString + ": Ok(" + v.toString + ")") },
-    err: |e| { System.print("index " + i.toString + ": Err(" + e.message + ")") }
+    ok: |v| { observed.append(String("index " + i.toString + ": Ok(" + v.toString + ")")) },
+    err: |e| { observed.append(String("index " + i.toString + ": Err(" + e.message + ")")) }
   )
   i = i + 1
 }
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 6
+lines.size
+/// @expect "empty size: 0"
+lines.at(0).toString
+/// @expect "settled size: 4"
+lines.at(1).toString
+/// @expect "index 0: Ok(10)"
+lines.at(2).toString
+/// @expect "index 1: Err(rejected 1)"
+lines.at(3).toString
+/// @expect "index 2: Ok(20)"
+lines.at(4).toString
+/// @expect "index 3: Err(rejected 2)"
+lines.at(5).toString

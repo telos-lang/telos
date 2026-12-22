@@ -1,0 +1,61 @@
+@!test
+@!phase.run
+@!group("lexical.core")
+
+/// @expect ""
+/// @expect.type String
+""
+
+/// @expect false
+/// @expect.type Bool
+false
+
+/// @expect "hello, world"
+/// @expect.type String
+"hello, world"
+
+/// @expect "#move"
+(#move).toString
+/// @expect "true"
+(#move == #move).toString
+/// @expect "true"
+(#move == Symbol("move")).toString
+/// @expect "false"
+(#move == #size).toString
+
+/// @expect "#+"
+(#+).toString
+/// @expect "#=="
+(#==).toString
+/// @expect "true"
+(#+ == #+).toString
+
+/// @expect true
+/// @expect.type Bool
+true
+
+/// @expect 0
+/// @expect.type Int
+0
+
+// A selector symbol canonicalizes at compile time: whitespace inside the
+// parens is free (stripped), and the no-space + multi-line spellings below
+// intern to the same Symbol. A bare name symbol (`#size`) is distinct from
+// the zero-arity selector symbol it shares a spelling prefix with (`#size()`)
+// — a name symbol identifies a family, not a method.
+//
+
+let a = #move(_,to,duration)
+let b = #move(
+  _,
+  to,
+  duration
+)
+/// @expect "#move(_,to,duration)"
+(a).toString
+/// @expect "true"
+(a == b).toString
+/// @expect "#size()"
+(#size()).toString
+/// @expect "false"
+(#size() == #size).toString

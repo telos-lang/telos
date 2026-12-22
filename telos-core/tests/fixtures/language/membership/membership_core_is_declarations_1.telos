@@ -1,0 +1,35 @@
+@!test
+@!phase.run
+@!group("membership.core")
+
+base class Animal {}
+class Dog is Animal {}
+let mut d = Dog()
+/// @expect true
+/// @expect.type Bool
+d is in (Animal, Dog)
+/// @expect true
+/// @expect.type Bool
+d is! in (Dog, String)
+/// @expect false
+/// @expect.type Bool
+d is! in (Animal, String)
+
+// Pack membership is compiler-owned. A user `is` override does not change `is in`,
+// `is not in`, or `is! in`: each candidate is decided by class ancestry or exact class
+// identity, never by dispatching `is`.
+//
+
+class Drawable {}
+
+class Shape {}
+
+let s = Shape()
+/// @expect "false"
+(s is in (Drawable, String)).toString
+/// @expect "true"
+(s is not in (Drawable, String)).toString
+/// @expect "false"
+(s is! in (Drawable, String)).toString
+/// @expect "true"
+(s is! in (Shape, String)).toString

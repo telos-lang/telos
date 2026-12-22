@@ -1,17 +1,7 @@
 @!test
 @!mode.unchecked
 @!phase.run
-//! area: errors
-//! spec: contract-annotations.md
-//! status: PASS
-//! contract: under --unchecked, all three contract guards (@requires,
-//! @ensures, @invariant) are stripped (U-ANNOT-CONTRACTS plan §3.6) — every
-//! call that would violate a contract in Debug mode now runs without raising,
-//! including the invalid-argument case that --release alone still catches.
-//! (Reflectable contract metadata — MethodObject::contracts — is stripped by
-//! default under --unchecked too; that half of this file's name is verified
-//! at the Rust level in tests/contracts_metadata.rs, since no `.telos`-visible
-//! reflection surface exists yet to observe it from source.)
+@!group("errors.core")
 
 class Box {
   mut _val

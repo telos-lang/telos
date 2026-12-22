@@ -1,0 +1,9 @@
+@!test
+@!phase.run
+@!group("classes.negative")
+//! @expect.error(type: RuntimeError) "constructor.selector_collision: `deriving Init` on class `Foo` collides with a hand-written initializer of the same canonical selector"
+
+class Foo {
+  mut _value
+  init Self(value) { _value = value }
+} deriving Init

@@ -1,9 +1,7 @@
 @!test
 @!phase.run
-//! area: system
-//! spec: system.md; ADR-0007
-//! status: PASS
-//! `System.print` returns `Unit`, not its argument. The nested comparison is
+@!group("system.core")
+//! `print` returns `Unit`, not its argument. The nested comparison is
 //! therefore false while the side effect still prints the inner value.
 //!
 //! @expect.stdout """
@@ -11,4 +9,4 @@
 //! false
 //! """
 
-System.print(System.print(1) == 1)
+print(print(1) == 1)

@@ -1,0 +1,18 @@
+@!test
+@!phase.run
+@!group("dispatch.family")
+//!
+
+from universe.selector import Selector
+
+class Box {
+  value -> Int = 11
+  value() -> Int = 12
+}
+let b = Box()
+let getter = Box.frozenFamily(Selector.parse("value").unwrap).bind(b)
+let nullary = &b.value()
+/// @expect "11"
+(getter()).toString
+/// @expect "12"
+(nullary()).toString

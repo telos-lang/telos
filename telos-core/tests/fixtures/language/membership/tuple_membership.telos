@@ -1,11 +1,10 @@
 @!test
 @!phase.run
-//! @expect.stdout """
-//! true
-//! false
-//! true
-//! """
+@!group("membership.core")
 
-System.print(2 in (1, 2, 3))
-System.print(4 in (1, 2, 3))
-System.print(4 not in (1, 2, 3))
+/// @expect "true"
+(2 in (1, 2, 3)).toString
+/// @expect "false"
+(4 in (1, 2, 3)).toString
+/// @expect "true"
+(4 not in (1, 2, 3)).toString

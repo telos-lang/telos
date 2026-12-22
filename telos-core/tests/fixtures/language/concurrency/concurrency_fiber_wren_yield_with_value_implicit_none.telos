@@ -1,32 +1,34 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md; ADR-0030 §3
-//! status: PASS
-//! Ported from Wren `test/core/fiber/yield_with_value.wren`: a straight-line
-//! (no loop) fiber yields a value at each of two suspension points, then
-//! falls off the end without an explicit `return` — the third `call()`
-//! delivers the entry's implicit completion value, `Unit` (the last
-//! statement's value; see `concurrency_fiber_call_resume_value` for the same
-//! implicit-completion shape).
-//!
-//! @expect.stdout """
-//! fiber 1
-//! yield 1
-//! fiber 2
-//! yield 2
-//! fiber 3
-//! ()
-//! """
+@!group("concurrency.legacy_fibers")
+
+
+let observed = List<String>()
 
 let fiber = Fiber(|| {
-  System.print("fiber 1")
+  observed.append(String("fiber 1"))
   Fiber.yield("yield 1")
-  System.print("fiber 2")
+  observed.append(String("fiber 2"))
   Fiber.yield("yield 2")
-  System.print("fiber 3")
+  observed.append(String("fiber 3"))
 })
 
-System.print(fiber.call())
-System.print(fiber.call())
-System.print(fiber.call())
+observed.append(String(fiber.call()))
+observed.append(String(fiber.call()))
+observed.append(String(fiber.call()))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 6
+lines.size
+/// @expect "fiber 1"
+lines.at(0).toString
+/// @expect "yield 1"
+lines.at(1).toString
+/// @expect "fiber 2"
+lines.at(2).toString
+/// @expect "yield 2"
+lines.at(3).toString
+/// @expect "fiber 3"
+lines.at(4).toString
+/// @expect "()"
+lines.at(5).toString

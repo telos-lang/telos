@@ -1,14 +1,14 @@
 @!test
 @!phase.run
-//! area: errors
-//! spec: contract-annotations.md, ADR-0052 Bug-1 regression
-//! status: PASS
+@!group("errors.core")
 //! contract: A's public method calling B's public method must not suppress B's own @invariant check
 //!
-//! @expect.stdout """
-//! 7
-//! InvariantError: Invariant failed for class `B`: 347
-//! """
+
+let mut corpusObservedOutput = ""
+let corpusRecord = |value: Any| {
+  corpusObservedOutput = corpusObservedOutput + value.toString + "\n"
+  ()
+}
 
 class B {
   mut _val
@@ -40,10 +40,13 @@ let b = B(10)
 let a = A(b)
 
 a.poke(3)
-System.print(b.val)
+corpusRecord(b.val)
 
 try {
   a.poke(20)
 } catch e {
-  System.print("InvariantError: " + e.message)
+  corpusRecord("InvariantError: " + e.message)
 }
+
+/// @expect "7\nInvariantError: Invariant failed for class `B`: 328\n"
+corpusObservedOutput

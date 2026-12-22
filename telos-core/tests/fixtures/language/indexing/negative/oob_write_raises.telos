@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("indexing.negative")
 //! @expect.error(type: RuntimeError) "Expected an in-range index, got an out-of-range Number"
 
 let xs = [1]

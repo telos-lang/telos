@@ -1,0 +1,73 @@
+@!test
+@!phase.run
+@!group("classes.declarations")
+
+class Empty {
+  mut _value
+  init Self() {}
+  value -> Int = _value
+}
+let mut C = Empty
+let xs = List<Dynamic>()
+xs.append(Empty)
+/// @expect "None"
+(C().value).toString
+/// @expect "None"
+(xs[0]().value).toString
+
+class Counter {
+  mut Self._count = 1
+  Self.bump() -> Int { _count = _count + 1; return _count }
+  Self.count -> Int = _count
+  Self.count=(_ value) { _count = value }
+}
+Counter.bump()
+/// @expect "2"
+(Counter.count).toString
+Counter.count = 7
+/// @expect "7"
+(Counter.count).toString
+
+class Pair {
+  mut _first
+  mut _second
+  first -> Int = _first
+  second -> Int = _second
+} deriving Init
+let mut p = Pair(first: 1, second: 2)
+/// @expect 1
+/// @expect.type Int
+p.first
+/// @expect 2
+/// @expect.type Int
+p.second
+
+class Canonical {
+  mut _value
+  init Self(_ value) { _value = value }
+  value -> Int = _value
+}
+/// @expect 6
+/// @expect.type Int
+Canonical(6).value
+
+class Positive {
+  mut _value
+  init Self(_ value) { _value = value }
+  value -> Int = _value
+}
+/// @expect "3"
+(Positive(3).value).toString
+
+class Foo {
+  mut _value
+  init Self() { _value = 0 }
+  init Self(_ value) { _value = value }
+  value -> Int = _value
+}
+/// @expect 0
+/// @expect.type Int
+Foo().value
+/// @expect 9
+/// @expect.type Int
+Foo(9).value

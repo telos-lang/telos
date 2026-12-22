@@ -1,8 +1,6 @@
 @!test
 @!phase.run
-//! area: dispatch
-//! spec: method-lookup.md; messages-and-selectors.md; object-model.md
-//! status: PASS
+@!group("dispatch.messages")
 
 class Overload {
   m() -> Int {

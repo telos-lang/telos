@@ -1,11 +1,9 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: CONC002.C2.P1-R1 Gate C4
-//! status: PASS
-//! Proves parent call-site exception injection when child fiber fails under Call mode.
-//!
-//! @expect.stdout "parent caught: child exploded (cleaned=true)\n"
+@!group("concurrency.control")
+
+
+let observed = List<String>()
 
 let mut child = Fiber(|| {
   Fiber.abort(Error("child exploded"))
@@ -25,4 +23,10 @@ let mut parent = Fiber(|| {
   result
 })
 
-System.print(parent.call())
+observed.append(String(parent.call()))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 1
+lines.size
+/// @expect "parent caught: child exploded (cleaned=true)"
+lines.at(0).toString

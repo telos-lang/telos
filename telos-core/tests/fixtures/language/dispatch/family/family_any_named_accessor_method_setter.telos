@@ -1,0 +1,21 @@
+@!test
+@!phase.run
+@!group("dispatch.family")
+//! `&receiver.name...` is whole-family lookup: it accepts the getter, setter, nullary method, and
+//! ordinary method selector kinds sharing the same base name.
+//!
+
+from universe.callable.family import Family
+
+class Box {
+  mut _value
+  init Self() { _value = 1 }
+  value -> Int = _value
+  value() -> Int = _value + 10
+  value(_ delta: Int) -> Int = _value + delta
+  value=(_ next: Int) -> Unit { _value = next }
+}
+
+let family = &Box.value...;
+/// @expect "true"
+(Family.hasInstance(family)).toString

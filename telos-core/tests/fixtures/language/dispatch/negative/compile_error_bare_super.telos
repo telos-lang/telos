@@ -1,0 +1,11 @@
+@!test
+@!phase.run
+@!group("dispatch.negative")
+//!
+//! @expect.error(type: RuntimeError) "`super` may only be used as the receiver of a message send, e.g. `super.method(...)`."
+
+class X {
+  init Self() { }
+  m -> Dynamic = super
+}
+print(X().m)

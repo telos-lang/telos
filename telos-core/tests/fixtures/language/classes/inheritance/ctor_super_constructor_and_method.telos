@@ -1,0 +1,26 @@
+@!test
+@!phase.run
+@!group("classes.inheritance")
+//! A constructor's matching `super(...)` targets the hidden initializer, while
+//! an unrelated `super.mark` remains an ordinary instance-side super-send.
+//!
+
+base class Base {
+  mut _base
+  mut _marked
+  init Self(_ value) { _base = value }
+  mark(_ value: Int) -> Int { _marked = value + 10; return _marked }
+  base -> Int = _base
+  marked -> Int = _marked
+}
+class Derived is Base {
+  init Self(_ value) {
+    super(value)
+    super.mark(value)
+  }
+}
+let mut d = Derived(5)
+/// @expect "5"
+(d.base).toString
+/// @expect "15"
+(d.marked).toString

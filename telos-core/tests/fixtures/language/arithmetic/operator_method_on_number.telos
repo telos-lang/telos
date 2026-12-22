@@ -1,21 +1,17 @@
 @!test
 @!phase.run
-//! area: arithmetic/operators
-//! spec: values-and-absence.md; messages-and-selectors.md
-//! status: PASS
-//!
-//! @expect.stdout """
-//! -5
-//! 5
-//! -6
-//! true
-//! false
-//! false
-//! """
+@!group("arithmetic.operators")
+//! Arithmetic operators preserve numeric values and dispatch to the appropriate operand methods.
 
-System.print(5.-)
-System.print(5.+)
-System.print(5.~)
-System.print(5 in 1..=5)
-System.print(5 in 1..5)
-System.print(0 in 1..=5)
+/// @expect -5
+(5.-)
+/// @expect 5
+(5.+)
+/// @expect -6
+(5.~)
+/// @expect true
+5 in 1..=5
+/// @expect false
+5 in 1..5
+/// @expect false
+0 in 1..=5

@@ -1,0 +1,35 @@
+@!test
+@!phase.run
+@!group("data.case_equality")
+//! A case-local inequality uses the component's inequality selector even
+//! when its equality selector returns the same value.
+
+from universe.traits import Eq
+
+data EqualityCase {
+  Equal<T: Type>(_ left: T, _ right: T) -> EqualityCase
+    where T |= Eq
+}
+
+class NonComplementaryEquality {
+  init Self() {}
+  ==(_ other: Any) -> Bool { true }
+  !=(_ other: Any) -> Bool { true }
+}
+impl Eq for NonComplementaryEquality {}
+
+let left = NonComplementaryEquality()
+let right = NonComplementaryEquality()
+
+/// @expect true
+match EqualityCase::Equal(left, right) {
+  EqualityCase::Equal(a, b) => a == b
+}
+
+/// @expect true
+left != right
+
+/// @expect true
+match EqualityCase::Equal(left, right) {
+  EqualityCase::Equal(a, b) => a != b
+}

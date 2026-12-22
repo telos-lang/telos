@@ -1,0 +1,32 @@
+@!test
+@!phase.run
+@!group("dispatch.rest")
+
+// Regression: a nested dynamic-pack send must not alias or overwrite the
+// already-evaluated receiver window of the enclosing static send.
+//
+
+class Adder {
+  add(_ a: Int, _ b: Int, _ c: Int) -> Int {
+    return a + b + c
+  }
+}
+
+let args = [1, 2, 3]
+/// @expect "6"
+(Adder().add(*args)).toString
+
+// Positional rest captures a Tuple, with Unit for an empty residual lane.
+//
+
+class Summer {
+  count(*numbers: Int) -> Int {
+    return numbers.size
+  }
+  empty(*numbers: Any) -> Bool { return numbers == () }
+}
+let s = Summer()
+/// @expect "3"
+(s.count(1, 2, 3)).toString
+/// @expect "true"
+(s.empty()).toString

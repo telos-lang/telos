@@ -1,36 +1,46 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md §2; patch-grade plan C4
-//! status: PASS
-//! Future.async settles only after an action completes all of its awaits.
-//!
-//! @expect.stdout """
-//! ready-0: false
-//! async-start
-//! ready-1: false
-//! async-mid
-//! ready-2: false
-//! ready-3: true
-//! async-done
-//! """
+@!group("concurrency.futures")
 
-let first = Future()
-let second = Future()
+from universe.concurrency import Future
+
+
+let observed = List<String>()
+
+let first = Future<Any>()
+let second = Future<Any>()
 let result = Future.async || {
-  System.print("async-start")
+  observed.append(String("async-start"))
   first.await
-  System.print("async-mid")
+  observed.append(String("async-mid"))
   second.await
   "async-done"
 }
-System.print("ready-0: " + result.isReady.toString)
+observed.append(String("ready-0: " + result.isReady.toString))
 System.runScheduled()
-System.print("ready-1: " + result.isReady.toString)
+observed.append(String("ready-1: " + result.isReady.toString))
 first.settleValue(1)
 System.runScheduled()
-System.print("ready-2: " + result.isReady.toString)
+observed.append(String("ready-2: " + result.isReady.toString))
 second.settleValue(2)
 System.runScheduled()
-System.print("ready-3: " + result.isReady.toString)
-System.print(result.await)
+observed.append(String("ready-3: " + result.isReady.toString))
+observed.append(String(result.await))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 7
+lines.size
+/// @expect "ready-0: false"
+lines.at(0).toString
+/// @expect "async-start"
+lines.at(1).toString
+/// @expect "ready-1: false"
+lines.at(2).toString
+/// @expect "async-mid"
+lines.at(3).toString
+/// @expect "ready-2: false"
+lines.at(4).toString
+/// @expect "ready-3: true"
+lines.at(5).toString
+/// @expect "async-done"
+lines.at(6).toString

@@ -1,6 +1,6 @@
 @!test
 @!phase.run
-//! A1-A3 product regression: equivalent static labels intern to one Symbol.
+@!group("collections.literals")
 
 let tuple = (field: 1)
 let record = {field: 1}

@@ -35,7 +35,8 @@ class Registry {
     if name == "user" {
       User("Ada")
     } else {
-      mystery()
+      let opaque: Dynamic = name
+      opaque
     }
   }
 }

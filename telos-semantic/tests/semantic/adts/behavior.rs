@@ -34,7 +34,15 @@ impl Shape::Square {
         .get(&owner)
         .expect("enum requirement table entry");
     for requirement in requirements.iter() {
-        assert!(case.analysis.snapshot.callable_signatures.get(&requirement.signature.callable).is_none());
+        assert_eq!(
+            case.analysis.snapshot.callable_signatures.get(&requirement.signature.callable),
+            Some(&requirement.signature),
+            "root requirements publish their declaration contract"
+        );
+        assert!(
+            case.analysis.snapshot.callable_definitions.get(&requirement.signature.callable).is_none(),
+            "an abstract root requirement has no executable body"
+        );
         assert_eq!(requirement.signature.owner, owner);
         assert_eq!(requirement.signature.selector, requirement.id.selector);
     }

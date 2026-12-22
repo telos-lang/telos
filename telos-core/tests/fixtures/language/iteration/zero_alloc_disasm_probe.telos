@@ -1,6 +1,6 @@
 @!test
 @!phase.run
-//! @expect.stdout "0\n"
+@!group("iteration.loops")
 
 class Probe {
   mut _size
@@ -13,4 +13,5 @@ class Probe {
 }
 let p = Probe(size: 5)
 // An integer cursor keeps the disassembly probe independent of generic None inference.
-System.print(p.iterate(-1))
+/// @expect "0"
+String(p.iterate(-1))

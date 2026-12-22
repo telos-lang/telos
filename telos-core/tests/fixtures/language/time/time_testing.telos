@@ -1,28 +1,25 @@
 @!test
 @!phase.run
-//! area: time
-//! status: PASS
+@!group("time.core")
 //!
-//! @expect.stdout """
-//! 25
-//! 12.0
-//! 3.0
-//! false
-//! false
-//! """
 
 from universe.time import Duration, Timestamp, clock, wallClock
-from universe.time.testing.clocks import ManualClock, ManualWallClock
+from universe.time.testing import ManualClock, ManualWallClock
 
 let monotonic = ManualClock(100)
 let first = monotonic.now
 monotonic.advance(Duration.nanoseconds(25))
-System.print(monotonic.now.since(first).nanoseconds)
+/// @expect "25"
+(monotonic.now.since(first).nanoseconds).toString
 
 let wall = ManualWallClock(Timestamp.seconds(10))
 wall.advance(Duration.seconds(2))
-System.print(wall.now.seconds)
+/// @expect "12.0"
+(wall.now.seconds).toString
 wall.set(Timestamp.seconds(3))
-System.print(wall.now.seconds)
-System.print(ManualClock.hasInstance(clock))
-System.print(ManualWallClock.hasInstance(wallClock))
+/// @expect "3.0"
+(wall.now.seconds).toString
+/// @expect "false"
+(ManualClock.hasInstance(clock)).toString
+/// @expect "false"
+(ManualWallClock.hasInstance(wallClock)).toString

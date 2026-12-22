@@ -1,0 +1,9 @@
+@!test
+@!phase.run
+@!group("errors.negative")
+//! `throw` of a syntactically-detectable non-`Error` literal is a compile
+//! error — only `Error` subclasses are throwable.
+//!
+//! @expect.error(type: RuntimeError) "`throw` of a non-`Error` literal is a compile error; only `Error` subclasses are throwable."
+
+throw "oops"

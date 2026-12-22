@@ -1,0 +1,121 @@
+@!test
+@!phase.run
+@!group("option.construction")
+
+fn unwrapOrFallback<T>(_ opt: Option<T>, _ fallback: T) -> T {
+  match opt {
+    Option::Some(x) => x
+    Option::None => fallback
+  }
+}
+
+fn case1() -> Unit {
+  let x = 5
+  let result = if (x > 10) { "big" } else { if (x > 0) { "small positive" } else { "non positive" } }
+  /// @expect "small positive"
+  /// @expect.type String
+  result
+  ()
+}
+
+fn case3() -> Unit {
+  let n0: Option<Int> = None
+  let v: Option<Option<Option<Option<Int>>>> = Some(Some(Some(n0)))
+  /// @expect "None"
+  String(n0)
+  /// @expect "Some(None)"
+  String(Some(n0))
+  /// @expect "Some(Some(Some(None)))"
+  String(v)
+  let n0Outer: Option<Option<Int>> = None
+  /// @expect "false"
+  String(n0Outer == Some(n0))
+  /// @expect "false"
+  String(Some(n0) == v)
+  /// @expect "Some"
+  String(v.class.name)
+  /// @expect "true"
+  String(Option.hasInstance(v))
+  /// @expect "Some(Some(None))"
+  String(unwrapOrFallback(v, Option<Option<Option<Int>>>::None))
+  ()
+}
+
+fn case4() -> Unit {
+  /// @expect "Some(42)"
+  String(Some(42))
+  ()
+}
+
+fn case5() -> Unit {
+  /// @expect "Some(42)"
+  String(Some(42))
+  /// @expect "Some(42)"
+  String(Option::Some(42))
+  /// @expect "Some(42)"
+  String(Some(42))
+  /// @expect "true"
+  String(Some(42) == Option::Some(42))
+  /// @expect "Some"
+  String(Some(42).class.name)
+  /// @expect "true"
+  String(Option.hasInstance(Some(42)))
+  ()
+}
+
+fn case6() -> Unit {
+  let v8 = Some(Some(Some(Some(Some(Some(Some(Some(Option<Int>::None))))))))
+  /// @expect "Some(Some(Some(Some(Some(Some(Some(Some(None))))))))"
+  String(v8)
+  ()
+}
+
+fn case7() -> Unit {
+  let v7: Option<Option<Option<Option<Option<Option<Option<Option<Int>>>>>>>> = Some(Some(Some(Some(Some(Some(Some(Option<Int>::None)))))))
+  /// @expect "Some(Some(Some(Some(Some(Some(Some(None)))))))"
+  String(v7)
+  let v6 = unwrapOrFallback(v7, Option<Option<Option<Option<Option<Option<Option<Int>>>>>>>::None)
+  /// @expect "Some(Some(Some(Some(Some(Some(None))))))"
+  String(v6)
+  let v5 = unwrapOrFallback(v6, Option<Option<Option<Option<Option<Option<Int>>>>>>::None)
+  /// @expect "Some(Some(Some(Some(Some(None)))))"
+  String(v5)
+  let v4 = unwrapOrFallback(v5, Option<Option<Option<Option<Option<Int>>>>>::None)
+  /// @expect "Some(Some(Some(Some(None))))"
+  String(v4)
+  let v3 = unwrapOrFallback(v4, Option<Option<Option<Option<Int>>>>::None)
+  /// @expect "Some(Some(Some(None)))"
+  String(v3)
+  let v2 = unwrapOrFallback(v3, Option<Option<Option<Int>>>::None)
+  /// @expect "Some(Some(None))"
+  String(v2)
+  let v1 = unwrapOrFallback(v2, Option<Option<Int>>::None)
+  /// @expect "Some(None)"
+  String(v1)
+  /// @expect "None"
+  String(unwrapOrFallback(v1, Option<Int>::None))
+  ()
+}
+
+fn case8() -> Unit {
+  let nested: Option<Option<Int>> = Some(Option<Int>::None)
+  /// @expect true
+  /// @expect.type Bool
+  nested.isSome
+  /// @expect true
+  /// @expect.type Bool
+  nested.unwrap.isNone
+  let flat: Option<Int> = Some(Some(4)).flatten()
+  /// @expect 4
+  /// @expect.type Int
+  flat.unwrapOr(0)
+  ()
+}
+
+case1()
+case3()
+case4()
+case5()
+case6()
+case7()
+case8()

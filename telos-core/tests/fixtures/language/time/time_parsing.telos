@@ -1,30 +1,27 @@
 @!test
 @!phase.run
-//! area: time
-//! status: PASS
+@!group("time.core")
 //!
-//! @expect.stdout """
-//! PT2000000000NS
-//! PT-5NS
-//! P1M2D
-//! P-1M2D
-//! P-1M-2D
-//! P0M0D
-//! 2024-01-05
-//! 03:04:05
-//! 03:04:05.123000000
-//! 2024-01-05T03:04:05.123000000
-//! """
 
 from universe.time import Date, DateTime, Duration, Month, Period, Time
 
-System.print(Duration.parse("PT2000000000NS"))
-System.print(Duration.parse("PT-5NS"))
-System.print(Period.parse("P1M2D"))
-System.print(Period.parse("P-1M2D"))
-System.print(Period.parse("P-1M-2D"))
-System.print(Period.parse("P0M0D"))
-System.print(Date.parse("2024-01-05"))
-System.print(Time.parse("03:04:05"))
-System.print(Time.parse("03:04:05.123"))
-System.print(DateTime.parse("2024-01-05T03:04:05.123"))
+/// @expect "PT2000000000NS"
+(Duration.parse("PT2000000000NS")).toString
+/// @expect "PT-5NS"
+(Duration.parse("PT-5NS")).toString
+/// @expect "P1M2D"
+(Period.parse("P1M2D")).toString
+/// @expect "P-1M2D"
+(Period.parse("P-1M2D")).toString
+/// @expect "P-1M-2D"
+(Period.parse("P-1M-2D")).toString
+/// @expect "P0M0D"
+(Period.parse("P0M0D")).toString
+/// @expect "2024-01-05"
+(Date.parse("2024-01-05")).toString
+/// @expect "03:04:05"
+(Time.parse("03:04:05")).toString
+/// @expect "03:04:05.123000000"
+(Time.parse("03:04:05.123")).toString
+/// @expect "2024-01-05T03:04:05.123000000"
+(DateTime.parse("2024-01-05T03:04:05.123")).toString

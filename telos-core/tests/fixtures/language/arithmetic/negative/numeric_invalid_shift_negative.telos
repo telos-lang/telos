@@ -1,0 +1,7 @@
+@!test
+@!phase.run
+@!group("arithmetic.negative")
+//!
+//! @expect.error(type: RuntimeError) "Invalid shift count: shift count must be non-negative"
+
+1 << -1

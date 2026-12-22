@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("collections.literals")
 
 from universe.diagnostic.argument import IndexError
 

@@ -1,8 +1,6 @@
 @!test
 @!phase.run
-//! area: classes
-//! spec: control-flow.md; the checker never analyzes statements control flow cannot reach
-//! status: PASS
+@!group("classes.declarations")
 //! Statements after `return`, or after a `while true` that cannot exit normally,
 //! carry no lowering facts. They compile as dead code; reachable code is unchanged.
 

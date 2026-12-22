@@ -37,7 +37,7 @@ fn workspace_input(module: ModuleId, source: &str) -> SemanticWorkspaceInput {
         runtime_dependencies: Vec::new(),
     };
     let linked = Arc::new(LinkedProgram {
-        universe: Arc::new(telos_modules::project::ProjectUniverse::new()),
+        universe: Arc::new(crate::project_fixture::projects()),
         modules: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(module.clone(), linked_module)])),
         graphs: telos_modules::graph::ModuleGraphs::default(),
         entry: module.clone(),
@@ -77,7 +77,7 @@ fn advisory_parameter_contributions_use_canonical_parameter_identity() {
 #[test]
 fn constructor_argument_transfer_uses_public_canonical_parameter_identity() {
     let module = test_module_id();
-    let source = "class Product { init Self() { } }\nclass Vessel { init Self(_ value) { value } }\nlet result = Vessel(Product())\n";
+    let source = "class Product { init Self() { } }\nclass Vessel { init Self(_ value: Dynamic) { value } }\nclass Caller { Self.run() -> Unit { let result = Vessel(Product()) } }\n";
     let mut session = SemanticWorkspaceSession::new();
     let update = session
         .update(workspace_input(module.clone(), source))
@@ -86,7 +86,7 @@ fn constructor_argument_transfer_uses_public_canonical_parameter_identity() {
 
     let constructor = CallableId::new(
         DeclarationId::new(module.clone(), "Vessel".into()),
-        Selector::method("new", [SelectorSlot::Positional]).unwrap(),
+        Selector::method("call", [SelectorSlot::Positional]).unwrap(),
         DispatchSide::Class,
     );
     let parameter = CallableParameterId::new(constructor, 0);
@@ -94,7 +94,10 @@ fn constructor_argument_transfer_uses_public_canonical_parameter_identity() {
         .snapshot
         .advisory()
         .parameter(&parameter)
-        .expect("constructor argument fact must use the declaration-owned parameter identity");
+        .unwrap_or_else(|| panic!(
+            "constructor argument fact must use the public factory parameter identity {parameter:?}; factory summary: {:?}",
+            update.snapshot.advisory_callable(&parameter.callable)
+        ));
 
     assert_eq!(fact.shape, ValueShape::Instance(DeclarationId::new(module, "Product".into())));
 }

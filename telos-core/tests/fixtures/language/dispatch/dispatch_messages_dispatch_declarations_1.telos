@@ -1,0 +1,44 @@
+@!test
+@!phase.run
+@!group("dispatch.messages")
+
+// An operator method (`+`) defined ONLY on the parent (`Box`) is dispatched
+// correctly on a subclass (`LoudBox`) instance that neither overrides nor
+// redeclares it — the infix operator send resolves through the same
+// inherited-lookup path as any other selector. (A `super.+(other)` override
+// with an explicit fallthrough is NOT expressible here: the grammar's
+// `super.<name>` production only accepts an identifier or `class` after the
+// dot, not an operator token — see returned-report suspected gap.)
+
+base class Box {
+  mut _val
+ value -> Int = _val
+  init Self(_ v) { _val = v }
+  +(_ other: Box) -> Box { return Box(_val + other.value) }
+}
+class LoudBox is Box {
+  init Self(_ v) { super(v) }
+}
+let a = LoudBox(2)
+let b = LoudBox(3)
+let c = a + b
+/// @expect 5
+/// @expect.type Int
+c.value
+/// @expect "Box"
+/// @expect.type String
+c.class.name
+
+// `respondsTo(_:)` is a pure exact-selector probe: true for a defined
+// selector, false for an unknown one — and it NEVER triggers
+// `doesNotUnderstand(_:)` (the false branch would otherwise raise).
+
+class Widget { render -> String = "drawn"
+}
+let w = Widget()
+/// @expect true
+/// @expect.type Bool
+w.respondsTo(Symbol("render"))
+/// @expect false
+/// @expect.type Bool
+w.respondsTo(Symbol("nonexistent"))

@@ -1,0 +1,16 @@
+@!test
+@!phase.check
+@!group("dispatch.negative")
+//!
+//! @expect.diagnostic(phase: semantic, message: "override `route(_)` is incompatible with the inherited contract from `ParentRest`") "type.override.incompatible"
+
+base class ParentRest {
+  route(*items: Any) -> Int { return 100 + items.size }
+}
+
+class ChildRest is ParentRest {
+  route(_ fixed: Int, **extra: Any) -> Int { return 200 + extra.size }
+}
+
+let child = ChildRest()
+print(child.route(1, debug: 2))

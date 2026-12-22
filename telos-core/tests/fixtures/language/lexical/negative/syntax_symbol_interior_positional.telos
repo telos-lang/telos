@@ -1,0 +1,7 @@
+@!test
+@!phase.parse
+@!group("lexical.negative")
+//!
+//! @expect.diagnostic(phase: parse, message: "Invalid token") "syntax.invalid_token"
+
+const a = #move(to,_)

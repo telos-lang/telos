@@ -1,0 +1,28 @@
+@!test
+@!phase.run
+@!group("dispatch.family")
+
+//
+
+base class Animal {
+  speak() -> String { return "..." }
+}
+class Dog is Animal {
+}
+let d = Dog()
+let f = (&Dog#speak()).bind(d)
+/// @expect "..."
+(f()).toString
+
+class Box {
+  mut _value
+  init Self() { _value = 1 }
+  value -> Int = _value
+  value=(_ x: Int) -> Unit { _value = x }
+}
+let b = Box()
+let setter = &b.value=(_)
+let _ = setter.set(8)
+/// @expect 8
+/// @expect.type Int
+b.value

@@ -1,0 +1,7 @@
+@!test
+@!phase.run
+@!group("arithmetic.negative")
+//!
+//! @expect.error(type: RuntimeError) "Division by zero"
+
+0 % 0

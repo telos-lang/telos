@@ -1,9 +1,7 @@
 @!test
 @!phase.run
-//! area: system
-//! spec: system.md
-//! status: PASS
+@!group("system.output")
 //!
 //! @expect.stdout "42"
 
-System.print(42)
+print(42)

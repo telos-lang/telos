@@ -1,30 +1,26 @@
 @!test
 @!phase.run
-//! area: classes
-//! spec: typing/type-tests.md §2.2, §30
-//! status: PASS
+@!group("classes.declarations")
 //! `is` is semantic membership: `3` is an `Int`, and `Int <: Number`, so
 //! `3 is Number` holds. Exact runtime-class identity is `value.class === C`,
 //! not a second type-test operator. Explicit class-ancestry reflection is
 //! `C.hasInstance(value)`, which walks the superclass chain by identity.
 //!
-//! @expect.stdout """
-//! true
-//! false
-//! true
-//! true
-//! true
-//! false
-//! true
-//! true
-//! """
 
-System.print(3 is Number) // true
-System.print(3.class === Number) // false
-System.print(3 is Int) // true
-System.print(3.class === Int) // true
+/// @expect "true"
+(3 is Number).toString // true
+/// @expect "false"
+(3.class === Number).toString // false
+/// @expect "true"
+(3 is Int).toString // true
+/// @expect "true"
+(3.class === Int).toString // true
 
-System.print(Number.hasInstance(3)) // true
-System.print(3.class === Number) // false
-System.print(Int.hasInstance(3)) // true
-System.print(3.class === Int) // true
+/// @expect "true"
+(Number.hasInstance(3)).toString // true
+/// @expect "false"
+(3.class === Number).toString // false
+/// @expect "true"
+(Int.hasInstance(3)).toString // true
+/// @expect "true"
+(3.class === Int).toString // true

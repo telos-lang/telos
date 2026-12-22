@@ -1,0 +1,112 @@
+@!test
+@!phase.run
+@!group("booleans.core")
+
+// Bool is the concrete boolean class (True/False singleton classes were retired).
+//
+
+/// @expect "True"
+true.class.name
+/// @expect "False"
+false.class.name
+/// @expect "false"
+(true.class == false.class).toString
+/// @expect "true"
+(Bool.hasInstance(true) and Bool.hasInstance(false)).toString
+
+/// @expect true
+/// @expect.type Bool
+true == true
+/// @expect false
+/// @expect.type Bool
+true == false
+/// @expect false
+/// @expect.type Bool
+false == true
+/// @expect true
+/// @expect.type Bool
+false == false
+
+// Not equal to other types.
+/// @expect false
+/// @expect.type Bool
+true == 1
+/// @expect false
+/// @expect.type Bool
+false == 0
+/// @expect false
+/// @expect.type Bool
+true == "true"
+/// @expect false
+/// @expect.type Bool
+false == "false"
+/// @expect false
+/// @expect.type Bool
+false == ""
+
+/// @expect false
+/// @expect.type Bool
+true != true
+/// @expect true
+/// @expect.type Bool
+true != false
+/// @expect true
+/// @expect.type Bool
+false != true
+/// @expect false
+/// @expect.type Bool
+false != false
+
+// Not equal to other types.
+/// @expect true
+/// @expect.type Bool
+true != 1
+/// @expect true
+/// @expect.type Bool
+false != 0
+/// @expect true
+/// @expect.type Bool
+true != "true"
+/// @expect true
+/// @expect.type Bool
+false != "false"
+/// @expect true
+/// @expect.type Bool
+false != ""
+
+//
+
+/// @expect "true"
+(Bool.hasInstance(true)).toString
+/// @expect "false"
+(Object.hasInstance(true)).toString
+/// @expect "false"
+(Number.hasInstance(true)).toString
+/// @expect "false"
+(true.class == Bool).toString
+
+// short-circuit and proven by a side-effecting counter, not just avoided div-by-zero.
+//
+
+fn testShortCircuitAnd() -> Unit {
+  let mut count = 0
+  let bump = || {
+    count = count + 1
+    true
+  }
+  let cond: Bool = false
+  /// @expect "false"
+  (cond and bump.call()).toString
+  /// @expect "0"
+  (count).toString
+  ()
+}
+testShortCircuitAnd()
+
+// Ported from Wren `test/core/bool/to_string.wren`.
+//
+
+/// @expect "true"
+(true.toString).toString
+/// @expect "false"
+(false.toString).toString

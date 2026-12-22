@@ -1,8 +1,6 @@
 @!test
 @!phase.run
-//! area: classes
-//! spec: object-model.md; method-lookup.md
-//! status: PASS
+@!group("classes.declarations")
 
 base class Animal {
   speak() -> String {

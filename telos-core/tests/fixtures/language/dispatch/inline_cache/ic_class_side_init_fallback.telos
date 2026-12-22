@@ -1,0 +1,25 @@
+@!test
+@!phase.run
+@!group("dispatch.inline_cache")
+//! Test repeated cached method resolution
+//!
+
+class C { x -> Int = 42
+}
+
+let c1 = C()
+let c2 = C()
+let c3 = C()
+let c4 = C()
+let c5 = C()
+
+/// @expect "42"
+(c1.x).toString
+/// @expect "42"
+(c2.x).toString
+/// @expect "42"
+(c3.x).toString
+/// @expect "42"
+(c4.x).toString
+/// @expect "42"
+(c5.x).toString

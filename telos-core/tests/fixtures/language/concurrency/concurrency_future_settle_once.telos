@@ -1,24 +1,28 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md §2; ADR-0030
-//! status: PASS
-//! C-FUT-3: a `Future` settles exactly once. `Future.value(_)` already
-//! settles `self` `fulfilled`; a subsequent `settleValue`/`settleError` call
-//! (of either kind) is a no-op that leaves the first result untouched.
-//!
-//! @expect.stdout """
-//! Some(1)
-//! true
-//! None
-//! """
+@!group("concurrency.futures")
+
+from universe.concurrency import Future
+
+
+let observed = List<String>()
 
 let f = Future.value(1)
 f.settleValue(999)
 f.settleError(Error())
-System.print(f.value)
+observed.append(String(f.value))
 
-let g = Future.error(Error())
+let g = Future<Any>.error(Error())
 g.settleValue(7)
-System.print(g.isReady)
-System.print(g.value)
+observed.append(String(g.isReady))
+observed.append(String(g.value))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 3
+lines.size
+/// @expect "Some(1)"
+lines.at(0).toString
+/// @expect "true"
+lines.at(1).toString
+/// @expect "None"
+lines.at(2).toString

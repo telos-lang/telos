@@ -1,8 +1,6 @@
 @!test
 @!phase.run
-//! area: classes
-//! spec: classes.md; object-model.md
-//! status: PASS
+@!group("classes.declarations")
 
 class MathUtil {
   Self.square(_ n: Int) -> Int {

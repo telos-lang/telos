@@ -1,9 +1,6 @@
 @!test
 @!phase.run
-//! @expect.stdout """
-//! 4
-//! 7
-//! """
+@!group("classes.declarations")
 
 class Point {
   mut _x
@@ -13,6 +10,9 @@ class Point {
   y -> Int = _y
 }
 let mut C = Point
-let mut ps = [Point]
-System.print(C(4, 5).x)
-System.print(ps[0](6, 7).y)
+let ps = List<Dynamic>()
+ps.append(Point)
+/// @expect "4"
+(C(4, 5).x).toString
+/// @expect "7"
+(ps[0](6, 7).y).toString

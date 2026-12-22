@@ -1,8 +1,6 @@
 @!test
 @!phase.run
-//! area: dispatch
-//! spec: method-lookup.md; messages-and-selectors.md
-//! status: PASS
+@!group("dispatch.messages")
 //! Selector identity across an arity family: `m()`, `m(a)`, and `m(a, b)` on
 //! ONE class are three DISTINCT selectors (`m()`, `m(_)`, `m(_,_)`), each
 //! independently probeable via `respondsTo(_)`. A 3-arg `m` was never

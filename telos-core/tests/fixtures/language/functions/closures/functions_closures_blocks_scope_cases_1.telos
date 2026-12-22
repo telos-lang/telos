@@ -1,0 +1,87 @@
+@!test
+@!phase.run
+@!group("functions.closures")
+
+let numbers: List<Int> = []
+numbers.append(1)
+numbers.append(2)
+numbers.append(3)
+numbers.append(4)
+let sum = numbers.fold(initial: 0, using: |acc, n| { acc + n })
+/// @expect 10
+/// @expect.type Int
+sum
+
+//
+
+let add = |a, b| { a + b }
+
+/// @expect "2"
+(add.arity).toString
+
+// Calling a 1-arg block with 2 arguments raises a RuntimeError::Arity before
+// the block body ever runs — "before" prints, "after" never does.
+
+let square = |a| { a * a }
+/// @expect "before"
+/// @expect.type String
+"before"
+try {
+  square.call(3, 4)
+} catch e {
+}
+
+//
+
+let x = 10
+let addX = |n| n + x
+
+/// @expect "15"
+(addX.call(5)).toString
+
+//
+
+let empty = || {}
+/// @expect "()"
+(empty.call()).toString
+
+// The counter's `count` local must be promoted from an open (stack-aliasing)
+// upvalue to a closed (heap-owned) one when `makeCounter`'s frame returns, so
+// the escaped block keeps working and keeps incrementing shared state.
+//
+
+let makeCounter = || {
+  let mut count = 0
+  || { count = count + 1; count }
+}
+
+let counter = makeCounter.call()
+/// @expect "1"
+(counter.call()).toString
+/// @expect "2"
+(counter.call()).toString
+/// @expect "3"
+(counter.call()).toString
+
+//
+
+let double = |n| n * 2
+
+/// @expect "6"
+(double(3)).toString
+
+// A block mutating a captured `let` mutates the SAME stack slot the
+// enclosing scope reads — the upvalue is still open (block never escapes),
+// so the enclosing scope observes the mutation immediately after `call()`.
+
+let mut total = 10
+let addFive = || { total = total + 5 }
+
+addFive.call()
+/// @expect 15
+/// @expect.type Int
+total
+addFive.call()
+/// @expect 20
+/// @expect.type Int
+total

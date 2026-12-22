@@ -273,8 +273,8 @@ fn setup_benchmark_packages() -> (PathBuf, PathBuf) {
         minimal_dir.join("main.telos"),
         r#"let greeting = "Hello, Telos Persisted Universe!"
 let opt = Some(greeting)
-System.print(greeting)
-System.print(opt)
+print(greeting)
+print(opt)
 "#,
     )
     .expect("write minimal main.telos");

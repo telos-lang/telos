@@ -1,0 +1,8 @@
+@!test
+@!phase.run
+@!group("control_flow.negative")
+//!
+//! @expect.error(type: RuntimeError) "`break` outside of a loop: `break` may only appear inside a `for` loop body."
+
+print("unreachable")
+break

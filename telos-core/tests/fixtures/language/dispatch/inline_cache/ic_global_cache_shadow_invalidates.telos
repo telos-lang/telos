@@ -1,0 +1,49 @@
+@!test
+@!phase.run
+@!group("dispatch.inline_cache")
+//! The global-resolution cache's invalidation contract (perf-log F12,
+//! `Chunk.gcaches` guarded by `ModuleObject.globals_version`). The IC twin is
+//! `ic_add_method_invalidates.telos`; this is the same shape for GetGlobal.
+//!
+//! A callsite linked to the canonical prelude `List` must remain linked to that
+//! declaration when a nested lexical binding uses the same spelling. The
+//! second class below separately covers invalidation of a real module-global
+//! slot.
+//!
+
+let mut corpusObservedOutput = ""
+let corpusRecord = |value: Any| {
+  corpusObservedOutput = corpusObservedOutput + value.toString + "\n"
+  ()
+}
+
+class C {
+  Self.get -> Any { return List }
+}
+
+// Resolve through the core fallback, repeatedly, so any cache is warm.
+corpusRecord(C.get)
+corpusRecord(C.get)
+corpusRecord(C.get)
+
+// A lexical shadow does not rewrite the already-linked prelude reference.
+class Probe {
+  Self.run() -> Unit {
+    let mut List = 42
+    corpusRecord(C.get)
+    List = 99
+    corpusRecord(C.get)
+  }
+}
+Probe.run()
+
+let mut x = 1
+class D {
+  Self.get -> Int = x
+}
+corpusRecord(D.get)
+x = 2
+corpusRecord(D.get)
+
+/// @expect "List\nList\nList\nList\nList\n1\n2\n"
+corpusObservedOutput

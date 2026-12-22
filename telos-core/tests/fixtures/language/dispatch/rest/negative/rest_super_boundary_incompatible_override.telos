@@ -1,0 +1,16 @@
+@!test
+@!phase.check
+@!group("dispatch.negative")
+//!
+//! @expect.diagnostic(phase: semantic, message: "override `choose(_,_)` is incompatible with the inherited contract from `GrandRest`") "type.override.incompatible"
+
+base class GrandRest {
+  choose(*items: Int) -> Int { return 300 + items.size }
+}
+
+base class ParentRestBoundary is GrandRest {
+  choose(_ left: Int, _ right: Int) -> Int { return 500 }
+}
+
+let parent = ParentRestBoundary()
+print(parent.choose(1, 2))

@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("collections.negative")
 //! @expect.error(type: RuntimeError) "Map key in ** expansion must be Symbol; got int"
 
 Map { **Map { [1]: 2 } }

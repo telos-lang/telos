@@ -1,9 +1,6 @@
 @!test
 @!phase.check
-//! area: collections
-//! spec: E.3 boundedness + F.2 outgoing generic *
-//! status: NEGATIVE
-//!
+@!group("collections.negative")
 //! @expect.diagnostic(phase: semantic, message: "unresolved type `PositionalPack`") "type.annotation.unresolved"
 
 class Sink {

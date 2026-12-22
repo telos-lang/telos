@@ -1,6 +1,0 @@
-@!test
-@!phase.run
-
-/// @expect 100
-/// @expect.type Int
-(0..).iter.takeWhile |x| { x < 100 }.toList.size

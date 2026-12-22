@@ -1,5 +1,6 @@
 @!test
 @!phase.check
+@!group("collections.negative")
 //! @expect.diagnostic(phase: semantic, message: "sequence spread element is incompatible with the expected element type") "type.binding.initializer_mismatch"
 
 let values: List<Int> = [*((0..))]

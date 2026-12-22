@@ -1,0 +1,41 @@
+@!test
+@!phase.run
+@!group("classes.inheritance")
+
+//
+
+base class Animal {
+  mut _name
+  init Self(_ name) { _name = name }
+  name -> String = _name
+}
+class Dog is Animal {
+  mut _breed
+  init Self(_ name, _ breed) {
+    super(name)
+    _breed = breed
+  }
+  breed -> String = _breed
+}
+let d = Dog("Rex", "Collie")
+/// @expect "Rex"
+(d.name).toString
+/// @expect "Collie"
+(d.breed).toString
+
+//
+
+base class A {
+  init Self() { }
+  tag -> String = "A"
+}
+base class B is A {
+  init Self() { super() }
+  tag -> String = super.tag + "B"
+}
+class C is B {
+  init Self() { super() }
+  tag -> String = super.tag + "C"
+}
+/// @expect "ABC"
+(C().tag).toString

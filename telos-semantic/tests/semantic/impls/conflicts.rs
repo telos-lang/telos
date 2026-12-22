@@ -273,9 +273,11 @@ fn test_data_component_collision_rejected() {
     );
     let sel = Selector::getter("x").unwrap();
     let callable_id = CallableId::new(point_decl.clone(), sel, DispatchSide::Instance);
-    assert!(
-        !effective.definitions.contains_key(&callable_id),
-        "rejected duplicate must be absent from definitions"
+    let definition = effective.definitions.get(&callable_id).expect("generated component getter remains");
+    assert_eq!(
+        definition.body_provenance,
+        telos_semantic::impls::CallableDefinitionBodyProvenance::GeneratedDataComponentProjection { component: comp_id },
+        "the rejected implementation must not replace the component projection"
     );
 }
 

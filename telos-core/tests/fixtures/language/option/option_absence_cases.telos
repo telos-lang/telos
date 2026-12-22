@@ -1,0 +1,20 @@
+@!test
+@!phase.run
+@!group("option.absence")
+
+fn case1() -> Unit {
+  /// @expect "()"
+  String(|| { }.call())
+  ()
+}
+
+
+
+
+
+
+
+
+
+
+case1()

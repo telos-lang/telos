@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("functions.module_functions")
 
 from universe.selector import Selector
 // Root methodFor observes metadata only; live activation is acquired separately.

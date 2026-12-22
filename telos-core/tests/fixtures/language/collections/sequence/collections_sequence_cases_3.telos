@@ -1,0 +1,49 @@
+@!test
+@!phase.run
+@!group("collections.sequence")
+
+fn case1() -> Unit {
+  let mut view = [1, 2, 3, 4].iter.filter |x| { x > 2 }
+  let mut list = view.toList
+  /// @expect "List"
+  String(list.class.name)
+  /// @expect "2"
+  String(list.size)
+  /// @expect "3"
+  String(list.at(0))
+  /// @expect "4"
+  String(list.at(1))
+  ()
+}
+
+fn case2() -> Unit {
+  let mut map = Map {a: 1, b: 2, c: 3}
+  let mut view = map.iter.map |entry| { entry.key }
+  let mut result: List<Symbol> = []
+  for x in view {
+    result.append(x)
+  }
+  /// @expect "true"
+  String(result.size == 3)
+  ()
+}
+
+fn case3() -> Unit {
+  let mut source = [1, 2, 3, 4, 5]
+  let mut view = source.iter.filter |x| { x > 2 }
+  let mut result: List<Int> = []
+  for x in view {
+    result.append(x)
+  }
+  /// @expect "3"
+  String(result.at(0))
+  /// @expect "4"
+  String(result.at(1))
+  /// @expect "5"
+  String(result.at(2))
+  ()
+}
+
+case1()
+case2()
+case3()

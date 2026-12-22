@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("indexing.core")
 //! A class that defines [] but NOT at — xs[i] works, xs.at(i) doesNotUnderstand.
 
 class OnlyIndex {

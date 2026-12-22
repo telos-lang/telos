@@ -1,8 +1,6 @@
 @!test
 @!phase.run
-//! area: classes
-//! spec: callables/methods.md; callables/selectors.md
-//! status: PASS
+@!group("classes.declarations")
 //! A rest-parameter method declared in an `impl` block links its structural
 //! selector (`of()`, rest slots carry no selector slot) to the runtime selector
 //! (`of(*)`), and dispatches like the same method declared in the class body.

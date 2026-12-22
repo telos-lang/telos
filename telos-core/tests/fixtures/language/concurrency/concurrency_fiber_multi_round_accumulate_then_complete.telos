@@ -1,42 +1,40 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md; ADR-0030 §3
-//! status: PASS
-//! C-FIB adversarial: a fiber accumulates state across three separate
-//! `call(_)` resumes (not just echoing the argument back — each yielded value
-//! folds the prior delivered argument in), then completes by falling off the
-//! end of its body (no explicit `return` — a bare `return` inside a fiber's
-//! block entry is a non-local return with no live home frame and raises
-//! `DeadFrameError`, out of scope here). The completion value is delivered on
-//! the *next* `call`, same as any yield. Resuming the now-`Done` fiber from a
-//! *nested* driver fiber (so the failure is reachable via `try()` rather than
-//! escaping uncaught to the top level) raises `NotAllowed`
-//! ("cannot resume a finished fiber"), pinned via its caught class/message.
-//!
-//! @expect.stdout """
-//! 0
-//! 1
-//! 3
-//! settled:6
-//! Error
-//! cannot resume a finished fiber
-//! """
+@!group("concurrency.legacy_fibers")
+
+
+let observed = List<String>()
 
 let acc = Fiber(|| {
-  let mut total = 0
+  let mut total: Dynamic = 0
   total = total + Fiber.yield(total)
   total = total + Fiber.yield(total)
   total = total + Fiber.yield(total)
   "settled:" + total.toString
 })
-System.print(acc.call())
-System.print(acc.call(1))
-System.print(acc.call(2))
-System.print(acc.call(3))
+observed.append(String(acc.call()))
+observed.append(String(acc.call(with: 1)))
+observed.append(String(acc.call(with: 2)))
+observed.append(String(acc.call(with: 3)))
 let driver = Fiber(|| {
-  acc.call(99)
+  acc.call(with: 99)
 })
 let r = driver.try()
-System.print(r.class.name)
-System.print(r.message)
+observed.append(String(r.class.name))
+observed.append(String(r.message))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 6
+lines.size
+/// @expect "0"
+lines.at(0).toString
+/// @expect "1"
+lines.at(1).toString
+/// @expect "3"
+lines.at(2).toString
+/// @expect "settled:6"
+lines.at(3).toString
+/// @expect "Error"
+lines.at(4).toString
+/// @expect "cannot resume a finished fiber"
+lines.at(5).toString

@@ -1,9 +1,7 @@
 @!test
 @!phase.run
-//! area: system
-//! spec: system.md
-//! status: PASS
-//! Adversarial byte-level check: five sequential `System.print` calls emit
+@!group("system.output")
+//! Adversarial byte-level check: five sequential `print` calls emit
 //! EXACTLY one `\n` per call and nothing else — no accumulating blank lines,
 //! no leading/trailing padding beyond the final call's own newline.
 //!
@@ -15,8 +13,8 @@
 //! b
 //! """
 
-System.print(1)
-System.print("a")
-System.print(true)
-System.print(2)
-System.print("b")
+print(1)
+print("a")
+print(true)
+print(2)
+print("b")

@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("classes.declarations")
 
 base class Base {
   mut _value

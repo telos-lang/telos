@@ -37,13 +37,13 @@ fn trusted_native_fixed_returns_are_table_driven() {
         Case {
             source: r#"
 class Demo {
-  run() -> Unit {
-    System.print("hello")
+  run() -> Bool {
+    System.hostEmit("test", "hello")
   }
 }
 "#,
-            expression: "System.print(\"hello\")",
-            expected_type: "Unit",
+            expression: "System.hostEmit(\"test\", \"hello\")",
+            expected_type: "Bool",
         },
         Case {
             source: r#"
@@ -91,7 +91,7 @@ fn advisory_shape_cannot_replace_trusted_native_fixed_return() {
         r#"
 class Demo {
   run() -> Unit {
-    System.print("hello")
+    System.gc
   }
 }
 "#,
@@ -104,8 +104,8 @@ class Demo {
     let call = analysis
         .expressions
         .values()
-        .find(|expression| source.get(expression.range.start..expression.range.end).map(str::trim) == Some("System.print(\"hello\")"))
-        .expect("System.print call expression");
+        .find(|expression| source.get(expression.range.start..expression.range.end).map(str::trim) == Some("System.gc"))
+        .expect("System.gc expression");
 
     let advisory = AdvisoryFact::new(
         ValueShape::Instance(DeclarationId::new(ModuleId::universe_root(), "Int".into())),

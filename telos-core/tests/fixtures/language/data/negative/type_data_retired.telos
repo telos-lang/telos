@@ -1,0 +1,11 @@
+@!test
+@!phase.parse
+@!group("data.negative")
+//! contract: `type data` is retired; the declaration is reported with `data.retired-type-data` and parses as ordinary `data`
+//!
+//! @expect.diagnostic(phase: parse, message: "`type data` is retired; delete the `type ` prefix and declare ordinary `data`") "data.retired-type-data"
+
+type data Direction {
+  North
+  South
+}

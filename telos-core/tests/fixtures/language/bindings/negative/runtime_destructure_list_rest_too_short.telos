@@ -1,0 +1,9 @@
+@!test
+@!phase.run
+@!group("bindings.negative")
+//!
+//! @expect.error(type: RuntimeError) "destructuring pattern expected a List of at least 1 element(s)"
+
+let values: List<Int> = []
+let [first, *rest] = values
+print(first)

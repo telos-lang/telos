@@ -12,9 +12,9 @@ use telos_semantic::session::SemanticWorkspaceSession;
 use telos_semantic::types::row::RecordRowTail;
 use telos_semantic::types::store::TypeData;
 
-fn module(raw: u32) -> ModuleId {
+fn module() -> ModuleId {
     ModuleId::resolved(
-        ResolvedProjectId::from_raw(raw),
+        ResolvedProjectId::from_raw(1),
         ModulePath::from_components(vec![ModuleComponent::from_identifier("main").expect("valid module component")]),
     )
 }
@@ -43,7 +43,7 @@ fn row_api_source(body: &str, prefix_type: &str, binder: &str) -> String {
     format!(
         r#"
 class Api {{
-  Self.preserve<{binder}>(_ value: {{ name: {prefix_type}, **R }}) -> {{ name: {prefix_type}, **R }} {{
+  Self.preserve<{binder}>(_ value: {{ name: {prefix_type}, **R }}) -> {{ name: {prefix_type}, **R }} where R: RecordFields {{
     {body}
   }}
 }}
@@ -89,7 +89,7 @@ fn row_whitespace_only_edit_reuses_both_bodies() {
 }
 
 fn row_body_edit_preserves_signature(edited_body: &str, structural_edit: bool) {
-    let module = module(301);
+    let module = module();
     let mut session = SemanticWorkspaceSession::new();
     let source_a = row_api_source("value", "String", "**R");
     let update_a = session
@@ -203,7 +203,7 @@ fn record_tail_parameter(session: &SemanticWorkspaceSession, module: &ModuleId) 
 
 #[test]
 fn row_prefix_edit_invalidates_dependent_call() {
-    let module = module(302);
+    let module = module();
     let mut session = SemanticWorkspaceSession::new();
     let source_a = row_api_source("value", "String", "**R");
     let update_a = session
@@ -243,7 +243,7 @@ fn row_prefix_edit_invalidates_dependent_call() {
 
 #[test]
 fn explicit_default_row_classifier_preserves_semantics() {
-    let module = module(303);
+    let module = module();
     let mut session = SemanticWorkspaceSession::new();
     let source_a = row_api_source("value", "String", "**R");
     let update_a = session
@@ -271,13 +271,13 @@ fn explicit_default_row_classifier_preserves_semantics() {
         .expect("explicit default signature");
     let fp_b = callable_signature_product_fingerprint(sig_b, &update_b.snapshot.store);
 
-    assert_eq!(tail_a, tail_b, "explicit `: Type` default must preserve canonical row tail");
-    assert_eq!(fp_a, fp_b, "explicit `: Type` default must preserve canonical callable signature");
+    assert_eq!(tail_a, tail_b, "explicit `Type` member classifier must preserve canonical row tail");
+    assert_eq!(fp_a, fp_b, "explicit `Type` member classifier must preserve canonical callable signature");
 }
 
 #[test]
 fn incompatible_row_binder_edit_retires_previous_signature() {
-    let module = module(308);
+    let module = module();
     let mut session = SemanticWorkspaceSession::new();
     let source_a = row_api_source("value", "String", "**R");
     let update_a = session
@@ -322,7 +322,7 @@ fn incompatible_row_binder_edit_retires_previous_signature() {
 
 #[test]
 fn cold_and_incremental_row_semantics_match() {
-    let module = module(304);
+    let module = module();
     let source_a = row_api_source("value", "String", "**R");
     let source_c = row_api_source("value", "Int", "**R");
 
@@ -357,7 +357,7 @@ fn cold_and_incremental_row_semantics_match() {
 
 #[test]
 fn retained_snapshot_preserves_previous_open_row_denotation() {
-    let module = module(305);
+    let module = module();
     let mut session = SemanticWorkspaceSession::new();
     let source_a = row_api_source("value", "String", "**R");
     let update_a = session
@@ -392,7 +392,7 @@ fn retained_snapshot_preserves_previous_open_row_denotation() {
 
 #[test]
 fn solver_row_variables_never_appear_in_published_products() {
-    let module = module(306);
+    let module = module();
     let mut session = SemanticWorkspaceSession::new();
     let update = session
         .update(single_module_input(module.clone(), &row_api_source("value", "String", "**R"), 1))

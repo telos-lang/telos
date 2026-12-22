@@ -1,0 +1,85 @@
+@!test
+@!phase.run
+@!group("functions.module_functions")
+
+// Ported from Wren `test/core/function/arity.wren`: `Fn.new || { … }.arity`
+// becomes a block literal's own `.arity` — Telos blocks are first-class
+// values already (`{ }`), with no `Fn.new` wrapper needed.
+//
+
+/// @expect "0"
+(|| { 0 }.arity).toString
+/// @expect "1"
+(|a| { a }.arity).toString
+/// @expect "2"
+(|a, b| { a }.arity).toString
+
+// Ported from Wren `test/core/function/equality.wren`: blocks are not
+// structurally equal (each literal is a distinct closure allocation, even
+// with identical source), unequal to any other type, but equal to
+// themselves by identity — the default `Object#==` a `Closure` inherits
+// (nothing overrides it). Closures built from the same literal across
+// loop iterations are still each their own allocation, so unequal.
+// Not structurally equal.
+//
+
+/// @expect "false"
+(|| { 123 } == || { 123 }).toString
+/// @expect "true"
+(|| { 123 } != || { 123 }).toString
+
+// Not equal to other types.
+/// @expect "false"
+(|| { 123 } == 1).toString
+/// @expect "false"
+(|| { 123 } == false).toString
+/// @expect "false"
+(|| { 123 } == "fn 123").toString
+/// @expect "true"
+(|| { 123 } != 1).toString
+/// @expect "true"
+(|| { 123 } != false).toString
+/// @expect "true"
+(|| { 123 } != "fn 123").toString
+
+// Equal by identity.
+let f = || { 123 }
+/// @expect "true"
+(f == f).toString
+/// @expect "false"
+(f != f).toString
+
+// Closures for the same literal are not equal.
+let fns = List<Dynamic>()
+let mut i = 0
+while (i < 2) {
+  fns.append(|| { 123 })
+  i = i + 1
+}
+/// @expect "false"
+(fns.at(0) == fns.at(1)).toString
+
+//
+
+/// @expect "<Closure>"
+(|| {}).toString
+
+//
+
+/// @expect "Closure"
+(|| { 0 }).class.name
+/// @expect "false"
+(String.hasInstance(|| { 0 })).toString
+
+//
+
+let collect = |head, *tail| tail
+let wide = |a, b, c, d, e| e
+/// @expect "2"
+(collect.call(1, 2, 3).size).toString
+/// @expect "true"
+(collect.call(1) == ()).toString
+/// @expect "2"
+(collect.call(*(1, 2, 3)).size).toString
+/// @expect "5"
+(wide.call(1, 2, 3, 4, 5)).toString

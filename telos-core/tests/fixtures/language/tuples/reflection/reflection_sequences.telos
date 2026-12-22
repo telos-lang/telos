@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("tuples.reflection")
 // Tests semantic parity only. Does not assert actual lazy allocation/fusion.
 
 from universe.reflect.type_descriptor import TypeDescriptor

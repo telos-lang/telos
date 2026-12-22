@@ -1,0 +1,7 @@
+@!test
+@!phase.run
+@!group("arithmetic.negative")
+//!
+//! @expect.error(type: RuntimeError) "<class Number> does not understand 'call(_)'"
+
+Number(1)

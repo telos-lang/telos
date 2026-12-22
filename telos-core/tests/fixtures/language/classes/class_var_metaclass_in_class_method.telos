@@ -1,9 +1,0 @@
-@!test
-@!phase.run
-//! @expect.stdout "Foo.class\n"
-
-class Foo {
-  Self.test() -> Class = class
-}
-
-System.print(Foo.test().name)

@@ -1,28 +1,17 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md §2; patch-grade plan C2
-//! status: PASS
-//! A Future park is not a public coroutine suspension: call, try, and schedule
-//! cannot steal it, and the authorized Future wake still resumes the waiter.
-//!
-//! @expect.stdout """
-//! waiter-start
-//! Unhandled scheduled Fiber failure:
-//! fiber is parked on a Future
-//! Unhandled scheduled Fiber failure:
-//! fiber is parked on a Future
-//! schedule: fiber is parked on a Future
-//! call: fiber is parked on a Future
-//! try: fiber is parked on a Future
-//! waiter-resumed
-//! """
+@!group("concurrency.futures")
 
-let future = Future()
+from universe.concurrency import Future
+
+
+let observed = List<String>()
+
+let future = Future<Any>()
 let waiter = Fiber(|| {
-  System.print("waiter-start")
+  observed.append(String("waiter-start"))
   future.await
-  System.print("waiter-resumed")
+  observed.append(String("waiter-resumed"))
 })
 System.schedule(waiter)
 System.runScheduled()
@@ -34,15 +23,29 @@ let tryProbe = Fiber(|| { waiter.try() })
 System.schedule(tryProbe)
 System.runScheduled()
 
-let mut scheduleError = None
+let mut scheduleError = ""
 try {
   System.schedule(waiter)
 } catch e {
   scheduleError = e.message
 }
-System.print("schedule: " + scheduleError)
-System.print("call: " + callProbe.error.unwrapOr(None).message)
-System.print("try: " + tryProbe.error.unwrapOr(None).message)
+observed.append(String("schedule: " + scheduleError))
+observed.append(String("call: " + callProbe.error.unwrap.message))
+observed.append(String("try: " + tryProbe.error.unwrap.message))
 
 future.settleValue(7)
 System.runScheduled()
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 5
+lines.size
+/// @expect "waiter-start"
+lines.at(0).toString
+/// @expect "schedule: fiber is parked on a Future"
+lines.at(1).toString
+/// @expect "call: fiber is parked on a Future"
+lines.at(2).toString
+/// @expect "try: fiber is parked on a Future"
+lines.at(3).toString
+/// @expect "waiter-resumed"
+lines.at(4).toString

@@ -81,7 +81,7 @@ fn explicit_super_evidence_survives_source_free_package_loading() {
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().unwrap();
     let universe = full_universe(&limits, scratch.path());
-    let source = format!("{SYMBOLIC_SUPER_SOURCE}\nSystem.print(result)\nSystem.print(initialized)\nSystem.print(extraMark)\n");
+    let source = format!("{SYMBOLIC_SUPER_SOURCE}\nprint(result)\nprint(initialized)\nprint(extraMark)\n");
     let project = package(scratch.path(), "generic_super", &[], &[(".telos", "expose .main\n"), ("main.telos", &source)]);
     let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("build package with specialized super send");
     let container = TeloscContainerView::parse(&artifact.bytes, &limits).expect("package container");
@@ -149,7 +149,7 @@ export Marker, Box, Derived
             (".telos", "expose .main\n"),
             (
                 "main.telos",
-                "from inherited_provider.main import Derived\nSystem.print(Derived<String>(\"value\").read())\n",
+                "from inherited_provider.main import Derived\nprint(Derived<String>(\"value\").read())\n",
             ),
         ],
     );
@@ -215,7 +215,7 @@ let stringType = TypeDescriptor.reflect<String>()
 let selection = Child.effectiveMethods.resolveDynamic(selector, for: Pack(stringType)).unwrap.selection
 let acquired = Child.acquire(selection.method).unwrap
 let message = Message<Selector, Pack<String>, String>(for: selector, with: Pack("value")).unwrap
-System.print(acquired.invoke(message, on: child))
+print(acquired.invoke(message, on: child))
 "#,
             ),
         ],

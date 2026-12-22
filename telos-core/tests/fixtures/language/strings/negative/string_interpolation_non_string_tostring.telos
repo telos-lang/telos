@@ -1,0 +1,16 @@
+@!test
+@!phase.check
+@!group("strings.negative")
+//!
+//! @expect.diagnostic(phase: semantic, message: "argument at position 1 does not match expected parameter type `other`") "type.call.argument_mismatch"
+
+class BadToString {
+  init Self() {}
+
+  toString -> Int {
+    return 123
+  }
+}
+
+let mut bad = BadToString()
+print("\(bad)")

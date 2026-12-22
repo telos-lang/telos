@@ -1,0 +1,257 @@
+@!test
+@!phase.run
+@!group("dispatch.legacy_selectors")
+//! ifTrue/ifFalse still return a well-formed Option after the class split:
+//! the inherited bool_if_true primitive Some-lifts through True/False.
+//!
+
+/// @expect "true"
+(true.ifTrue || { 42 }.isSome).toString
+let f_top: Bool = false
+/// @expect "true"
+(f_top.ifTrue || { 42 }.isNone).toString
+/// @expect "42"
+(true.ifTrue || { 42 }.unwrapOr(0)).toString
+/// @expect "true"
+(false.ifFalse || { 7 }.isSome).toString
+
+// From option/option_absence_cases.telos
+fn legacyOptionabsencecasesCase10() -> Unit {
+  /// @expect "true"
+  String(true.ifTrue || { 42 }.isSome)
+  let f: Bool = false
+  /// @expect "false"
+  String(f.ifTrue || { 42 }.isSome)
+  /// @expect "true"
+  String(f.ifTrue || { 42 }.isNone)
+  /// @expect "true"
+  String(true.ifTrue || { }.isSome)
+  ()
+}
+
+legacyOptionabsencecasesCase10()
+
+// From option/option_absence_cases.telos
+fn legacyOptionabsencecasesCase9() -> Unit {
+  let observed = List<String>()
+
+
+  true.ifTrue || { observed.append(String("taken")) }
+  false.ifTrue || { observed.append(String("skip"))  }
+  true.ifFalse || { observed.append(String("skip"))  }
+  false.ifFalse || { observed.append(String("takenF")) }
+  // value position (WrapSome present) over the SAME shape of body: side
+  // effect fires once, Some still observable
+  observed.append(String(true.ifTrue || { observed.append(String("effect")); 1 }.isSome))
+
+  /// @expect "taken\ntakenF\neffect\ntrue"
+  observed.join("\n")
+  ()
+}
+
+legacyOptionabsencecasesCase9()
+
+// From option/option_absence_cases.telos
+fn legacyOptionabsencecasesCase8() -> Unit {
+  /// @expect "yes"
+  String(true.ifTrue || { "yes" }.orElse || { Some("fallback") }.match(some: |v| { v }, none: || { "unreachable" }))
+  /// @expect "fallback"
+  String(false.ifTrue || { "yes" }.orElse || { Some("fallback") }.match(some: |v| { v }, none: || { "unreachable" }))
+  ()
+}
+
+legacyOptionabsencecasesCase8()
+
+// From option/option_absence_cases.telos
+fn legacyOptionabsencecasesCase7() -> Unit {
+  /// @expect "true"
+  String(true.ifTrue || { 1 }.isSome)
+  /// @expect "false"
+  String(true.ifTrue || { 1 }.isNone)
+  let f: Bool = false
+  /// @expect "false"
+  String(f.ifTrue || { 1 }.isSome)
+  /// @expect "true"
+  String(f.ifTrue || { 1 }.isNone)
+  ()
+}
+
+legacyOptionabsencecasesCase7()
+
+// From option/option_absence_cases.telos
+fn legacyOptionabsencecasesCase6() -> Unit {
+  /// @expect "yes"
+  /// @expect.type String
+  true.ifTrue(|| { "yes" }, ifFalse: || { "no" })
+  /// @expect 2
+  /// @expect.type Int
+  true.ifTrue(|| { 1 + 1 }, ifFalse: || { 0 })
+  ()
+}
+
+legacyOptionabsencecasesCase6()
+
+// From option/option_absence_cases.telos
+fn legacyOptionabsencecasesCase5() -> Unit {
+  /// @expect "no"
+  /// @expect.type String
+  false.ifTrue(|| { "yes" }, ifFalse: || { "no" })
+  /// @expect 0
+  /// @expect.type Int
+  false.ifTrue(|| { 1 + 1 }, ifFalse: || { 0 })
+  ()
+}
+
+legacyOptionabsencecasesCase5()
+
+// From option/option_absence_cases.telos
+fn legacyOptionabsencecasesCase4() -> Unit {
+  let a = 3
+  let b = 4
+  /// @expect 14
+  /// @expect.type Int
+  (a > b).ifTrue(|| { a }, ifFalse: || { b }) + 10
+  ()
+}
+
+legacyOptionabsencecasesCase4()
+
+// From option/option_absence_cases.telos
+fn legacyOptionabsencecasesCase3() -> Unit {
+  /// @expect "None"
+  String(false.ifTrue || { 1 })
+  ()
+}
+
+legacyOptionabsencecasesCase3()
+
+// From option/option_absence_cases.telos
+fn legacyOptionabsencecasesCase2() -> Unit {
+  /// @expect "Some(None)"
+  String(true.ifTrue || { })
+  ()
+}
+
+legacyOptionabsencecasesCase2()
+
+// From option/option_matching_cases.telos
+fn legacyOptionmatchingcasesCase3() -> Unit {
+  let o = Some(42)
+  /// @expect "42"
+  String(o.match(some: |v| { v }, none: || { 0 }))
+  ()
+}
+
+legacyOptionmatchingcasesCase3()
+
+// From option/option_matching_cases.telos
+fn legacyOptionmatchingcasesCase2() -> Unit {
+  /// @expect "0"
+  String(Option<Int>::None.match(some: |v| { v }, none: || { 0 }))
+  ()
+}
+
+legacyOptionmatchingcasesCase2()
+
+// From option/option_matching_cases.telos
+fn legacyOptionmatchingcasesCase1() -> Unit {
+  /// @expect "()"
+  String(Option<Unit>::None.match(some: |v| { v }, none: || { }))
+  ()
+}
+
+legacyOptionmatchingcasesCase1()
+
+// From option/option_construction_cases.telos
+fn legacyOptionconstructioncasesCase2() -> Unit {
+  let mut n = 3
+  // 4-deep nest, the shape `String.codePointAt` has: each level's `ifFalse` arm
+  // carries the next conditional, so only the innermost taken arm produces a
+  // value.
+  let mut r = (n < 1).ifTrue(|| { "one" }, ifFalse: || {
+    (n < 2).ifTrue(|| { "two" }, ifFalse: || {
+      (n < 3).ifTrue(|| { "three" }, ifFalse: || {
+        (n < 4).ifTrue(|| { "four" }, ifFalse: || { "big" })
+      })
+    })
+  })
+  /// @expect "four"
+  /// @expect.type String
+  r
+
+  // One-armed nesting: the untaken arms surface `None`.
+  /// @expect true
+  /// @expect.type Bool
+  (n < 4).ifTrue(|| { (n < 2).ifTrue(|| { "inner" }) }).isSome
+  /// @expect true
+  /// @expect.type Bool
+  (n < 2).ifTrue(|| { (n < 4).ifTrue(|| { "inner" }) }).isNone
+  ()
+}
+
+legacyOptionconstructioncasesCase2()
+
+// From option/combinators/option_combinators_cases.telos
+fn legacyOptioncombinatorscasesCase6() -> Unit {
+  let observed = List<String>()
+
+
+  observed.append(String(Some(7).ifSome |v| { observed.append(String(v)) }.map |v| { v + 1 }.unwrapOr(0)))
+  observed.append(String(Option<Int>::None.ifSome |v| { observed.append(String(v)) }.unwrapOr(99)))
+
+  /// @expect "7\n8\n99"
+  observed.join("\n")
+  ()
+}
+
+legacyOptioncombinatorscasesCase6()
+
+// From control_flow/control_flow_conditionals_cases.telos
+
+
+// From control_flow/control_flow_conditionals_cases.telos
+
+
+// From control_flow/control_flow_conditionals_cases.telos
+fn legacyControlflowconditionalscasesCase7() -> Unit {
+  /// @expect "11"
+  String((3 > 2).ifTrue(|| { 10 }, ifFalse: || { 20 }) + 1)
+  /// @expect "21"
+  String((2 > 3).ifTrue(|| { 10 }, ifFalse: || { 20 }) + 1)
+  /// @expect "true"
+  String(true and (3 > 2))
+  /// @expect "true"
+  String(false or (3 > 2))
+  /// @expect "false"
+  String(true and (2 > 3))
+  /// @expect "false"
+  String(false or (2 > 3))
+  ()
+}
+
+legacyControlflowconditionalscasesCase7()
+
+// From control_flow/control_flow_conditionals_cases.telos
+fn legacyControlflowconditionalscasesCase4() -> Unit {
+  let observed = List<String>()
+
+
+  true.ifTrue || { observed.append(String("yes")) }.ifNone || { observed.append(String("no")) }
+  false.ifTrue || { observed.append(String("yes")) }.ifNone || { observed.append(String("no")) }
+
+  /// @expect "yes\nno"
+  observed.join("\n")
+  ()
+}
+
+legacyControlflowconditionalscasesCase4()
+
+// From control_flow/control_flow_conditionals_cases.telos
+fn legacyControlflowconditionalscasesCase3() -> Unit {
+  /// @expect "yes"
+  /// @expect.type String
+  (3 > 2).ifTrue || { "yes" }.unwrapOr("no")
+  ()
+}
+
+legacyControlflowconditionalscasesCase3()

@@ -132,11 +132,7 @@ fn positional_spread_of_non_iterable_has_structured_boundary() {
         .spawn(|| {
             let error = run_source(
                 r#"
-class Receiver {
-  target(_ value: Int) -> Int { return value }
-}
-let receiver = Receiver()
-receiver.target(*1)
+1.target(*1)
 "#,
             )
             .expect_err("non-Iterate * operand must not fall through to dNU");
@@ -183,6 +179,51 @@ let result = Receiver().collect(*(1..=3))
     .expect("canonical Iterate spread should compile");
     let mut vm = VM::new();
     vm.run_compiled(&program).expect("canonical Iterate spread should execute");
+}
+
+#[test]
+fn canonical_spreads_execute_blanket_iterate_for_packs_lists_and_arrays() {
+    let package = tempfile::tempdir().expect("temporary package");
+    std::fs::write(package.path().join(".telos"), "expose .main\n").expect("package manifest");
+    std::fs::write(
+        package.path().join("main.telos"),
+        r#"
+from universe.iteration import Iter
+
+class Counter {
+  mut _next: Int
+  init Self(_ start: Int) { _next = start }
+  next -> Option<Int> {
+    if _next <= 0 { return None }
+    let value = _next
+    _next = _next - 1
+    Some(value)
+  }
+}
+
+impl Iter for Counter { type Item = Int }
+
+class Receiver {
+  collect(*values: Dynamic) -> Int { return values.size }
+}
+
+let packed = Receiver().collect(*((0..).iter.take(3)), *Counter(2))
+let list: List<Number> = [*((0..).iter.take(3)), *Counter(2)]
+let array: Array<Number> = [*((0..).iter.take(3)), *Counter(2)]
+let listSize = list.size
+let arraySize = array.size
+"#,
+    )
+    .expect("package source");
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Package(package.path().to_path_buf()))
+    .expect("blanket Iterate spreads should compile");
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("blanket Iterate spreads should execute");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    for name in ["packed", "listSize", "arraySize"] {
+        let symbol = vm.interner.find(name).expect("result symbol");
+        assert_eq!(vm.heap.module(module).get(symbol).and_then(Value::as_int), Some(5), "{name}");
+    }
 }
 
 #[test]

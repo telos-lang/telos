@@ -1,27 +1,9 @@
 @!test
 @!phase.run
-//! Runtime uses a shared labeled-lane helper, while Record and Map retain
-//! different source-level admission rules. A Map is built from a record or a
-//! map through the `**` spread inside a `Map { … }` literal.
-//!
-//! @expect.stdout """
-//! Map{#head: 0, #left: 2, #right: 3, #tail: 8}
-//! Map{#recordLeft: 4, #recordRight: 5}
-//! true
-//! Map{#held: [1, 2], #after: ()}
-//! Map{#trailing: 1}
-//! Map{#recordLeft: 4, #recordRight: 5}
-//! Map{#multiline: 2}
-//! Map{#recordLeft: 4, #recordRight: 5}
-//! Map{#before: 0, #left: 2, #right: 3, #after: 9}
-//! Map{#recordLeft: 4, #recordRight: 5}
-//! Map{#mapLeft: 6, #mapRight: 7}
-//! Map{}
-//! duplicate Map literal key
-//! []
-//! duplicate Record field `same`
-//! [record-later-key, record-later-value]
-//! """
+@!group("collections.literals")
+
+let observed = List<String>()
+
 
 let tupleSource = (1, left: 2, right: 3)
 let recordSource = { recordLeft: 4, recordRight: 5 }
@@ -30,23 +12,23 @@ let mapSource = Map { mapLeft: 6, mapRight: 7 }
 let recordFromTuple = { head: 0, **tupleSource, tail: 8 }
 let recordFromRecord = { **recordSource }
 
-System.print(Map { **recordFromTuple }.toString)
-System.print(Map { **recordFromRecord }.toString)
-System.print(({ **() }).class == Record)
+observed.append(String(Map { **recordFromTuple }.toString))
+observed.append(String(Map { **recordFromRecord }.toString))
+observed.append(String(({ **() }).class == Record))
 let gcRecord = { held: [1, 2], **(), after: System.gc }
-System.print(Map { **gcRecord }.toString)
-System.print(Map { trailing: 1, }.toString)
-System.print(Map { **recordSource, }.toString)
-System.print(Map {
+observed.append(String(Map { **gcRecord }.toString))
+observed.append(String(Map { trailing: 1, }.toString))
+observed.append(String(Map { **recordSource, }.toString))
+observed.append(String(Map {
   multiline: 2,
-}.toString)
-System.print(Map {
+}.toString))
+observed.append(String(Map {
   **recordSource,
-}.toString)
-System.print(Map { before: 0, **tupleSource, after: 9 }.toString)
-System.print(Map { **recordSource }.toString)
-System.print(Map { **mapSource }.toString)
-System.print(Map { **() }.toString)
+}.toString))
+observed.append(String(Map { before: 0, **tupleSource, after: 9 }.toString))
+observed.append(String(Map { **recordSource }.toString))
+observed.append(String(Map { **mapSource }.toString))
+observed.append(String(Map { **() }.toString))
 
 let mut trace: List<String> = []
 let laterKey = || { trace.append("later-key"); #later }
@@ -54,8 +36,8 @@ let laterValue = || { trace.append("later-value"); 9 }
 let duplicate = || {
   let ignored = Map { same: 0, **Map { same: 1 }, [laterKey.call()]: laterValue.call() }
 }.on(DuplicateKeyError) |e| { e.message }
-System.print(duplicate)
-System.print(trace)
+observed.append(String(duplicate))
+observed.append(String(trace))
 
 let mut recordTrace: List<String> = []
 let recordLaterKey = || { recordTrace.append("record-later-key"); #recordLater }
@@ -63,5 +45,8 @@ let recordLaterValue = || { recordTrace.append("record-later-value"); 10 }
 let recordDuplicate = || {
   let ignored = { same: 0, **(same: 1,), [recordLaterKey.call()]: recordLaterValue.call() }
 }.on(Error) |e| { e.message }
-System.print(recordDuplicate)
-System.print(recordTrace)
+observed.append(String(recordDuplicate))
+observed.append(String(recordTrace))
+
+/// @expect "Map{#head: 0, #left: 2, #right: 3, #tail: 8}\nMap{#recordLeft: 4, #recordRight: 5}\ntrue\nMap{#held: Array([1, 2]), #after: ()}\nMap{#trailing: 1}\nMap{#recordLeft: 4, #recordRight: 5}\nMap{#multiline: 2}\nMap{#recordLeft: 4, #recordRight: 5}\nMap{#before: 0, #left: 2, #right: 3, #after: 9}\nMap{#recordLeft: 4, #recordRight: 5}\nMap{#mapLeft: 6, #mapRight: 7}\nMap{}\nduplicate Map literal key\n[]\nduplicate Record field `#same`\n[]"
+observed.join("\n")

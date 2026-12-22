@@ -1,12 +1,11 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: 01-core-type-lattice-and-unit.md §5; concurrency.md §2
-//!
-//! @expect.stdout """
-//! true
-//! ()
-//! """
+@!group("concurrency.control")
+
+from universe.concurrency import Future
+
+
+let observed = List<String>()
 
 class UnitResultProbe {
   Self.method(_ param: Int) -> Result<(), Error> {
@@ -18,7 +17,15 @@ class UnitResultProbe {
   }
 }
 let result: Result<Unit, Error> = UnitResultProbe.method(1)
-System.print(UnitResultProbe.same(result).isOk)
+observed.append(String(UnitResultProbe.same(result).isOk))
 let action = Future.async || { () }
 System.runScheduled()
-System.print(action.await)
+observed.append(String(action.await))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 2
+lines.size
+/// @expect "true"
+lines.at(0).toString
+/// @expect "()"
+lines.at(1).toString

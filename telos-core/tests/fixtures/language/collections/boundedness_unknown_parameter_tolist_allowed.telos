@@ -1,6 +1,0 @@
-@!test
-@!phase.run
-//! @expect.stdout "2\n"
-
-let check = |it| { it.toList }
-System.print(check.call([1, 2]).size)

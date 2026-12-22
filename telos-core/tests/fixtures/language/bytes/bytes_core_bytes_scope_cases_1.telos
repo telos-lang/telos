@@ -1,0 +1,47 @@
+@!test
+@!phase.run
+@!group("bytes.core")
+
+// Zero-filled birth, size stability, set/at roundtrip, optional get (None on miss), debug toString.
+//
+
+let b = Bytes(4)
+/// @expect "Bytes(4)"
+(b.toString).toString
+/// @expect "4"
+(b.size).toString
+/// @expect "0"
+(b.at(3)).toString
+b.set(0, 72).set(1, 105)
+/// @expect "72"
+(b.at(0)).toString
+/// @expect "105"
+(b.at(1)).toString
+/// @expect "None"
+(b.get(9)).toString
+b[2] = 33
+/// @expect "33"
+(b[2]).toString
+/// @expect "4"
+(b.size).toString
+
+// fromString/utf8 roundtrip, strict decode is total via None, lossy decode
+// is total via U+FFFD, empty-buffer decode is the empty string.
+//
+
+/// @expect "Hi"
+(Bytes.fromString("Hi").utf8.unwrap).toString
+/// @expect "héllo"
+(Bytes.fromString("héllo").utf8.unwrap).toString
+let invalidUtf8Values: List<Int> = [255, 255]
+let mixedUtf8Values: List<Int> = [72, 255]
+/// @expect "None"
+(Bytes.fromList(invalidUtf8Values).utf8).toString
+/// @expect "H�"
+(Bytes.fromList(mixedUtf8Values).utf8Lossy).toString
+/// @expect "true"
+(Bytes(0).utf8 == Option<String>::Some("")).toString
+/// @expect "2"
+(Bytes.fromString("Hi").size).toString
+/// @expect "2"
+(Bytes.fromString("é").size).toString

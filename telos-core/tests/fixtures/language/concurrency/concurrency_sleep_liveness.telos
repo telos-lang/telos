@@ -1,14 +1,18 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: stdlib/reactor.md; concurrency.md
-//! status: PASS
-//!
-//! @expect.stdout """
-//! before sleep
-//! after sleep
-//! """
+@!group("concurrency.control")
 
-System.print("before sleep")
+
+let observed = List<String>()
+
+observed.append(String("before sleep"))
 System.sleep(Duration.milliseconds(20)).await
-System.print("after sleep")
+observed.append(String("after sleep"))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 2
+lines.size
+/// @expect "before sleep"
+lines.at(0).toString
+/// @expect "after sleep"
+lines.at(1).toString

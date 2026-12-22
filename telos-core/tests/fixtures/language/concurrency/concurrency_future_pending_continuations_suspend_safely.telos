@@ -1,71 +1,59 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md §2; patch-grade plan C4
-//! status: PASS
-//! Pending then/map/catch callbacks may park, return None or Error as data,
-//! adopt a nested Future, and fail after waking.
-//!
-//! @expect.stdout """
-//! then-start
-//! map-start
-//! catch-start
-//! pending: false,false,false
-//! then-done
-//! None
-//! catch-data: data
-//! nested-pending: false
-//! nested-done
-//! callback-error: callback-failure
-//! """
+@!group("concurrency.futures")
 
-let source = Future()
-let gate = Future()
+from universe.concurrency import Future
+
+
+let observed = List<String>()
+
+let source = Future<Any>()
+let gate = Future<Any>()
 let thenFuture = source.then |value| {
-  System.print("then-start")
+  observed.append(String("then-start"))
   gate.await
   Future.value("then-done")
 }
 let mapFuture = source.map |value| {
-  System.print("map-start")
+  observed.append(String("map-start"))
   gate.await
-  None
+  Option<Any>::None
 }
-let rejected = Future()
+let rejected = Future<Any>()
 let catchFuture = rejected.catch |error| {
-  System.print("catch-start")
+  observed.append(String("catch-start"))
   gate.await
   Error("data")
 }
 source.settleValue(3)
 rejected.settleError(Error("source"))
 System.runScheduled()
-System.print("pending: " + thenFuture.isReady.toString + "," + mapFuture.isReady.toString + "," + catchFuture.isReady.toString)
+observed.append(String("pending: " + thenFuture.isReady.toString + "," + mapFuture.isReady.toString + "," + catchFuture.isReady.toString))
 gate.settleValue(1)
 System.runScheduled()
-System.print(thenFuture.await)
-System.print(mapFuture.await)
-System.print("catch-data: " + catchFuture.await.message)
+observed.append(String(thenFuture.await))
+observed.append(String(mapFuture.await))
+observed.append(String("catch-data: " + catchFuture.await.message))
 
-let nestedSource = Future()
-let nestedGate = Future()
+let nestedSource = Future<Any>()
+let nestedGate = Future<Any>()
 let nested = nestedSource.then |value| {
   nestedGate.await
   Future.value("nested-done")
 }
 nestedSource.settleValue(4)
 System.runScheduled()
-System.print("nested-pending: " + nested.isReady.toString)
+observed.append(String("nested-pending: " + nested.isReady.toString))
 nestedGate.settleValue(5)
 System.runScheduled()
-System.print(nested.await)
+observed.append(String(nested.await))
 
-let failSource = Future()
-let failGate = Future()
-let failed = failSource.then |value| {
+let failSource = Future<Any>()
+let failGate = Future<Any>()
+let failed = failSource.then<Any>(|value| {
   failGate.await
   throw Error("callback-failure")
-}
+})
 failSource.settleValue(6)
 System.runScheduled()
 failGate.settleValue(7)
@@ -73,5 +61,29 @@ System.runScheduled()
 try {
   failed.await
 } catch e {
-  System.print("callback-error: " + e.message)
+  observed.append(String("callback-error: " + e.message))
 }
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 10
+lines.size
+/// @expect "then-start"
+lines.at(0).toString
+/// @expect "map-start"
+lines.at(1).toString
+/// @expect "catch-start"
+lines.at(2).toString
+/// @expect "pending: false,false,false"
+lines.at(3).toString
+/// @expect "then-done"
+lines.at(4).toString
+/// @expect "None"
+lines.at(5).toString
+/// @expect "catch-data: data"
+lines.at(6).toString
+/// @expect "nested-pending: false"
+lines.at(7).toString
+/// @expect "nested-done"
+lines.at(8).toString
+/// @expect "callback-error: callback-failure"
+lines.at(9).toString

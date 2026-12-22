@@ -1,0 +1,86 @@
+@!test
+@!phase.run
+@!group("collections.literals")
+
+fn case1() -> Unit {
+  /// @expect 10
+  /// @expect.type Int
+  (0..10).toList.size
+  ()
+}
+
+fn case2() -> Unit {
+  /// @expect 10
+  /// @expect.type Int
+  (0..).iter.take(10).toList.size
+  ()
+}
+
+fn case3() -> Unit {
+  /// @expect 4
+  /// @expect.type Int
+  (0..).iter.take(10).filter |x| { x > 5 }.toList.size
+  ()
+}
+
+fn case4() -> Unit {
+  /// @expect 100
+  /// @expect.type Int
+  (0..).iter.takeWhile |x| { x < 100 }.toList.size
+  ()
+}
+
+fn case5() -> Unit {
+  /// @expect "true"
+  String((0..).any(where: |x: Number| { x > 5 }))
+  ()
+}
+
+fn case6() -> Unit {
+  /// @expect "Some(5)"
+  String((0..).find(where: |x: Number| { x == 5 }))
+  ()
+}
+
+fn case7() -> Unit {
+  for x in (0..) {
+    if (x == 5) { break }
+  }
+  /// @expect "finished"
+  String("finished")
+  ()
+}
+
+fn case8() -> Unit {
+  let check = |it| { it.toList }
+  /// @expect "2"
+  String(check.call([1, 2]).size)
+  ()
+}
+
+fn case9() -> Unit {
+  let two = |x, y| { x + y }
+  /// @expect "7"
+  String(two.call(3, 4))
+  let one = |x| { x }
+  /// @expect "5"
+  String(one.call(5))
+  let empty = || {}
+  /// @expect "<class Closure>"
+  String(empty.class)
+  let zero = || { 1 + 1 }
+  /// @expect "2"
+  String(zero.call())
+  ()
+}
+
+
+case1()
+case2()
+case3()
+case4()
+case5()
+case6()
+case7()
+case8()
+case9()

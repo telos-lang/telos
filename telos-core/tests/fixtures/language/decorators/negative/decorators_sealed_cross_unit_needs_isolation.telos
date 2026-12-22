@@ -1,0 +1,30 @@
+@!test
+@!phase.parse
+@!group("decorators.negative")
+//! Modules v1 retirement guard: physical imports are rejected before this
+//! historical cross-unit sealed-class probe can be reached.
+//!
+//! Historical context for the superseded probe:
+//! **This fixture pinned a gap, not a guarantee.** DEFERRED CB-3 / S-2 asked for a
+//! test of the `sealed class` restriction: a cross-unit subclass of a *user*
+//! sealed class raising `attr.sealed_violation`. That test could not be written —
+//! the scenario was unreachable, on two independent grounds:
+//!
+//!
+//! So `attr.sealed_violation` is **dead for user classes**: the protection the
+//! `sealed` modifier advertises is already supplied by module structure, and the check is
+//! reachable only for classes visible in every unit's globals at compile time —
+//! i.e. the bootstrap-sealed kernel (`Option`/`Some`/`None`), which is exactly
+//! what `class_variant_marker_retired_sealed_class.telos` exercises. Sum cases
+//! are declared with `data`; class sealing remains an inheritance boundary.
+//!
+//! The error below is therefore about SCOPE, not sealing. **If cross-module class
+//! references ever land, this fixture must change** — its expected output should
+//! become `attr.sealed_violation`. That is the point of keeping it: it fails
+//! loudly the day the assumption changes.
+//!
+//! @expect.diagnostic(phase: parse, message: "physical string imports `import \"...\"` have been retired; use logical imports like `import geometry.point`") "syntax.message"
+
+import "../imports/lib/sealed_shape" as S
+
+class Square is Shape {}

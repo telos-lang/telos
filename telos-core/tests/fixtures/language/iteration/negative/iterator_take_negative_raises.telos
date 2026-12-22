@@ -1,0 +1,6 @@
+@!test
+@!phase.run
+@!group("iteration.negative")
+//! @expect.error(type: RuntimeError) "take: n must be a non-negative integer"
+
+[1].iter.take(-1)

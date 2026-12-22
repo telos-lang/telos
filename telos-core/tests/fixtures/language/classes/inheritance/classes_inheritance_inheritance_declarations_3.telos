@@ -1,0 +1,44 @@
+@!test
+@!phase.run
+@!group("classes.inheritance")
+
+// Adversarial extension of `static_inherited`: the static member lives on the
+// GRANDPARENT (`Grand`), and the middle class (`Animal`) defines no static
+// members at all. `Dog.kingdom` must walk the parallel-metaclass superclass
+// chain transitively (Dog class -> Animal class -> Grand class), not just one
+// hop, to find it.
+//
+
+base class Grand {
+  init Self() { }
+  Self.kingdom -> String = "Animalia"
+}
+base class Animal is Grand {
+  init Self() { super() }
+}
+class Dog is Animal {
+  init Self() { super() }
+}
+/// @expect "Animalia"
+(Dog.kingdom).toString
+
+base class A {
+  mut _slot
+  init Self() { _slot = "A-slot" }
+  aValue -> String = _slot
+}
+class B is A {
+  mut _slot
+  init Self() {
+    super()
+    _slot = "B-slot"
+  }
+  bValue -> String = _slot
+}
+let b = B()
+/// @expect "A-slot"
+/// @expect.type String
+b.aValue
+/// @expect "B-slot"
+/// @expect.type String
+b.bValue

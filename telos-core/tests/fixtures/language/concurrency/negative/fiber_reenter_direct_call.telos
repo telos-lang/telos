@@ -1,13 +1,6 @@
 @!test
 @!phase.check
-//! area: concurrency
-//! spec: concurrency.md; ADR-0030 §3
-//! status: NEGATIVE
-//! Ported from Wren `test/core/fiber/call_direct_reenter.wren`: a fiber
-//! resuming itself from inside its own entry is `Running`, not `Suspended`
-//! — rejected by the same guard as calling a finished fiber, distinct
-//! message ("fiber is already running").
-//!
+@!group("concurrency.negative")
 //! @expect.diagnostic(phase: semantic, message: "associated generic value `ExactCase<Option::None, Option<T>>` is underconstrained; specify owner type arguments or provide contextual expected type") "associated.generic.underconstrained"
 
 let mut fiber = None

@@ -1,20 +1,25 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: patch-grade plan C3/C4
-//! status: PASS
-//! A parked action and its completion observer survive a forced GC before the
-//! dependency wakes the action.
-//!
-//! @expect.stdout "survived-gc\n"
+@!group("concurrency.futures")
 
-let dependency = Future()
+from universe.concurrency import Future
+
+
+let observed = List<String>()
+
+let dependency = Future<Any>()
 let result = Future.async || {
   dependency.await
   "survived-gc"
 }
 System.runScheduled()
 System.gc
-dependency.settleValue(None)
+dependency.settleValue(())
 System.runScheduled()
-System.print(result.await)
+observed.append(String(result.await))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 1
+lines.size
+/// @expect "survived-gc"
+lines.at(0).toString

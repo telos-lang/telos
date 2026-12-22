@@ -1,0 +1,9 @@
+@!test
+@!phase.run
+@!group("typing.soundness")
+
+class Box<T> {
+  init Self() {}
+}
+/// @expect true
+Box<Int>().class == Box

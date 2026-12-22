@@ -1,0 +1,35 @@
+@!test
+@!phase.run
+@!group("classes.inheritance")
+
+//
+
+base class Animal {
+  Self.greet -> String = "hi"
+}
+base class Dog is Animal {
+  Self.greet -> String = super.greet + "-dog"
+}
+class Puppy is Dog {
+  Self.greet -> String = super.greet + "-puppy"
+}
+/// @expect "hi-dog"
+(Dog.greet).toString
+/// @expect "hi-dog-puppy"
+(Puppy.greet).toString
+
+//
+
+base class A {
+  init Self() { }
+  origin -> String = "from A"
+}
+base class B is A {
+  init Self() { super() }
+}
+class C is B {
+  init Self() { super() }
+  origin -> String = super.origin + " via C"
+}
+/// @expect "from A via C"
+(C().origin).toString

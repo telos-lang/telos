@@ -1,0 +1,34 @@
+@!test
+@!phase.run
+@!group("collections.list")
+
+let outer: List<List<Int>> = []
+outer.append([1, 2])
+outer.append([3])
+/// @expect "2"
+String(outer.size)
+/// @expect "2"
+String(outer.at(0).size)
+outer.at(0).append(99)
+/// @expect "[1, 2, 99]"
+String(outer.at(0))
+/// @expect "3"
+String(outer.at(0).size)
+/// @expect "[[1, 2, 99], [3]]"
+String(outer)
+
+let empty: List<Int> = []
+/// @expect "true"
+String(empty.isEmpty)
+let mut sum = 0
+empty.each |x| { sum = sum + x }
+/// @expect "0"
+String(sum)
+/// @expect "[]"
+String(empty.iter.map |x| { x * 2 }.toList)
+/// @expect "[]"
+String(empty.iter.filter |x| { true }.toList)
+/// @expect "0"
+String(empty.fold(initial: 0, using: |acc, x| { acc + x }))
+/// @expect "false"
+String(empty.includes(1))

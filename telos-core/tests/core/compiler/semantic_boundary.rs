@@ -56,7 +56,7 @@ fn standalone_module_projects_canonical_for_iteration_lowering() {
         &source_path,
         r#"
 for value in [1, 2] {
-  System.print(value)
+  print(value)
 }
 "#,
     )

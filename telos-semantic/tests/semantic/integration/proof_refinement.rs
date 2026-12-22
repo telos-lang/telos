@@ -528,7 +528,11 @@ fn canonical_kind_laws_need_no_witness_method() {
 
 #[test]
 fn const_product_reaches_projected_canonical_statically() {
-    let source = CANONICAL_KIND_MODEL.replace("  *<R>(_ other: Q<R>)", "  const *<R>(_ other: Q<R>)");
+    // The const operator constructs Q from its arguments. Its product must
+    // have a static-eligible constructor as well.
+    let source = CANONICAL_KIND_MODEL
+        .replace("data Q<K>", "const data Q<K>")
+        .replace("  *<R>(_ other: Q<R>)", "  const *<R>(_ other: Q<R>)");
     let fixture = WorkspaceFixture::new().module("main", source.as_str()).analyze();
     assert!(
         diagnostics(&fixture).is_empty(),

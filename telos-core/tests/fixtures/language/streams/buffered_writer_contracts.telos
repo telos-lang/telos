@@ -1,22 +1,15 @@
 @!test
 @!phase.run
-//! @expect.stdout """
-//! ABCDE
-//! WriteZeroError
-//! 4
-//! write failed
-//! ab
-//! 1
-//! abc
-//! 0
-//! layered
-//! 1
-//! ConcurrentOperationError
-//! 65
-//! """
+@!group("streams.core")
 
 from universe.collection.bytes import BufferedWriter
 from universe.concurrency import Future
+
+let mut corpusObservedOutput = ""
+let corpusRecord = |value: Any| {
+  corpusObservedOutput = corpusObservedOutput + value.toString + "\n"
+  ()
+}
 
 class ScriptedWriter {
   mut _counts
@@ -163,16 +156,16 @@ let shortSink = ScriptedWriter([2, 1, 2])
 let shortBuffered = BufferedWriter(shortSink)
 shortBuffered.write(Bytes.fromString("ABCDE"))
 shortBuffered.flush.await
-System.print(shortSink.toBytes.utf8.unwrap)
+corpusRecord(shortSink.toBytes.utf8.unwrap)
 
 let zeroBuffered = BufferedWriter(ZeroWriter())
 zeroBuffered.write(Bytes.fromString("zero"))
 try {
   zeroBuffered.flush.await
 } catch e {
-  System.print(e.class.name)
+  corpusRecord(e.class.name)
 }
-System.print(zeroBuffered.pending.toString)
+corpusRecord(zeroBuffered.pending.toString)
 
 let failingSink = FailingWriter()
 let failingBuffered = BufferedWriter(failingSink)
@@ -180,21 +173,21 @@ failingBuffered.write(Bytes.fromString("abc"))
 try {
   failingBuffered.flush.await
 } catch e {
-  System.print(e.message)
+  corpusRecord(e.message)
 }
-System.print(failingSink.toBytes.utf8.unwrap)
-System.print(failingBuffered.pending.toString)
+corpusRecord(failingSink.toBytes.utf8.unwrap)
+corpusRecord(failingBuffered.pending.toString)
 failingBuffered.flush.await
-System.print(failingSink.toBytes.utf8.unwrap)
-System.print(failingBuffered.pending.toString)
+corpusRecord(failingSink.toBytes.utf8.unwrap)
+corpusRecord(failingBuffered.pending.toString)
 
 let layeredSink = FlushCountingWriter()
 let innerBuffered = BufferedWriter(layeredSink)
 let outerBuffered = BufferedWriter(innerBuffered)
 innerBuffered.write(Bytes.fromString("layered"))
 outerBuffered.flush.await
-System.print(layeredSink.toBytes.utf8.unwrap)
-System.print(layeredSink.flushes.toString)
+corpusRecord(layeredSink.toBytes.utf8.unwrap)
+corpusRecord(layeredSink.flushes.toString)
 
 let pendingSink = PendingWriter()
 let pendingBuffered = BufferedWriter(pendingSink)
@@ -203,7 +196,7 @@ let unresolved = pendingBuffered.flush
 try {
   pendingBuffered.write(Bytes.fromString("overlap"))
 } catch e {
-  System.print(e.class.name)
+  corpusRecord(e.class.name)
 }
 pendingSink.release
 unresolved.await
@@ -216,4 +209,7 @@ let snapshotWrite = snapshotBuffered.write(original)
 original.set(0, 90)
 snapshotSink.release
 snapshotWrite.await
-System.print(snapshotSink.toBytes.at(0).toString)
+corpusRecord(snapshotSink.toBytes.at(0).toString)
+
+/// @expect "ABCDE\nWriteZeroError\n4\nwrite failed\nab\n1\nabc\n0\nlayered\n1\nConcurrentOperationError\n65\n"
+corpusObservedOutput

@@ -1,0 +1,7 @@
+@!test
+@!phase.run
+@!group("system.negative")
+//!
+//! @expect.error(type: RuntimeError) "System instances cannot be created"
+
+print(System())

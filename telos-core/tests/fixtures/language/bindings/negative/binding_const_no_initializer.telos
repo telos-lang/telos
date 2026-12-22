@@ -1,0 +1,10 @@
+@!test
+@!phase.check
+@!group("bindings.negative")
+//! `const` requires an initializer at declaration — there is no uninitialized
+//! immutable binding.
+//!
+//! @expect.diagnostic(phase: semantic, message: "let binding requires an initializer") "binding.const_requires_initializer"
+
+let x
+print(x)

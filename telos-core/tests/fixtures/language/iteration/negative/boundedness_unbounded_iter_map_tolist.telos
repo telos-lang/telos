@@ -1,0 +1,6 @@
+@!test
+@!phase.run
+@!group("iteration.negative")
+//! @expect.error(type: RuntimeError) "cannot exhaust a provably unbounded source with `toList`"
+
+(0..).iter.map |x| { x * 2 }.toList

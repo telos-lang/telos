@@ -1,0 +1,85 @@
+@!test
+@!phase.run
+@!group("option.combinators")
+
+fn case1() -> Unit {
+  /// @expect 12
+  /// @expect.type Int
+  Some(5).map |v| { v + 1 }.flatMap |v| { Some(v * 2) }.filter |v| { v > 10 }.unwrapOr(-1)
+  /// @expect -1
+  /// @expect.type Int
+  Some(1).map |v| { v + 1 }.flatMap |v| { Some(v * 2) }.filter |v| { v > 10 }.unwrapOr(-1)
+  ()
+}
+
+
+fn case3() -> Unit {
+  /// @expect "4"
+  String(Some(4).filter |v| { v > 3 }.unwrapOr(-1))
+  /// @expect "-1"
+  String(Some(2).filter |v| { v > 3 }.unwrapOr(-1))
+  /// @expect "-1"
+  String(Option<Int>::None.filter |v| { v > 3 }.unwrapOr(-1))
+  ()
+}
+
+fn case4() -> Unit {
+  /// @expect "10"
+  String(Some(5).flatMap |v| { Some(v * 2) }.unwrapOr(0))
+  /// @expect "-1"
+  String(Option<Int>::None.flatMap |v| { Some(v * 2) }.unwrapOr(-1))
+  ()
+}
+
+fn case5() -> Unit {
+  let nested = Some(1).map |x| { Some(x + 1) }
+  let flat = Some(1).flatMap |x| { Some(x + 1) }
+  /// @expect "Some(Some(2))"
+  String(nested)
+  /// @expect "Some(2)"
+  String(flat)
+  ()
+}
+
+
+fn case7() -> Unit {
+  let xs: List<Int> = []
+  xs.append(10)
+  xs.append(20)
+  /// @expect "10"
+  String(xs.get(0).unwrap)
+  /// @expect "None"
+  String(xs.get(5))
+  /// @expect "-1"
+  String(xs.get(5).map |v| { v + 1 }.unwrapOr(-1))
+  /// @expect "true"
+  String(xs.get(5).isNone)
+  ()
+}
+
+fn case8() -> Unit {
+  /// @expect "6"
+  String(Some(5).map |v| { v + 1 }.unwrapOr(0))
+
+  /// @expect "0"
+  String(Option<Int>::None.map |v| { v + 1 }.unwrapOr(0))
+  ()
+}
+
+fn case9() -> Unit {
+  /// @expect "true"
+  String(Some(5).map |v| { Option<Int>::None }.isSome)
+
+  /// @expect "false"
+  String(Some(5).flatMap |v| { Option<Int>::None }.isSome)
+
+  ()
+}
+
+case1()
+case3()
+case4()
+case5()
+case7()
+case8()
+case9()

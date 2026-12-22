@@ -1,0 +1,14 @@
+@!test
+@!phase.run
+@!group("classes.fields")
+let original = { name: "Ada", age: 42 }
+let copy = { **original, active: true }
+/// @expect 3
+/// @expect.type Int
+copy.size
+/// @expect "Ada"
+/// @expect.type Bool | Int | String
+copy.get(#name).unwrap
+/// @expect true
+/// @expect.type Bool | Int | String
+copy.get(#active).unwrap

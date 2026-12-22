@@ -1,9 +1,10 @@
 @!test
 @!phase.run
-//! @expect.stdout "true\n"
+@!group("iteration.loops")
 
 class MyList {
-  map<T: Type>(_ f: (Self) -> T) -> T = f(self)
+  map<T: Type>(_ f: (MyList) -> T) -> T = f(self)
 }
 let map_ref = &MyList.map...;
-System.print(Family.hasInstance(map_ref))
+/// @expect "true"
+(map_ref.class.name == "Family").toString

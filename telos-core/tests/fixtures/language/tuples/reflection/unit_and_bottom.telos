@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("tuples.reflection")
 // A bottom remainder is closed, not an optional required Never component.
 
 /// @expect ()

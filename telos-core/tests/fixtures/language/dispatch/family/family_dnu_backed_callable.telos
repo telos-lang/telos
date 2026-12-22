@@ -1,0 +1,23 @@
+@!test
+@!phase.run
+@!group("dispatch.family")
+//! Ordinary receiver-side doesNotUnderstand remains available for ordinary sends.
+//! This case does not acquire a Family.
+//!
+
+from universe.diagnostic.error import MessageNotUnderstood
+from universe.message import Message
+from universe.selector import Selector
+
+class Proxy {
+  doesNotUnderstand<TSel <: Selector, A <: (***: Any), R>(_ msg: Message<TSel, A, R>) -> R {
+    let out = "caught " + msg.selector.toString
+    if out is R {
+      return out
+    }
+    throw MessageNotUnderstood(msg.selector.toString)
+  }
+}
+let p = Proxy()
+/// @expect "caught typo"
+(p.typo).toString

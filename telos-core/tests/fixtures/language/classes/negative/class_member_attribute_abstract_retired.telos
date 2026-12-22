@@ -1,0 +1,10 @@
+@!test
+@!phase.parse
+@!group("classes.negative")
+//!
+//! @expect.diagnostic(phase: parse, message: "Expected attribute name") "syntax.unrecognized_token"
+
+class LegacyAbstractMember {
+  @abstract
+  value -> Int = 1
+}

@@ -1,0 +1,83 @@
+@!test
+@!phase.run
+@!group("classes.declarations")
+
+class Person {
+  mut _name
+ name -> String = _name
+  init Self(_ n) {
+    _name = n
+  }
+  name=(_ value: String) -> Unit {
+    _name = value
+  }
+}
+let p = Person("Ada")
+p.name = "Bob"
+/// @expect "Bob"
+/// @expect.type String
+p.name
+
+base class Base {
+  mut Self._count: Int | Option<Int> = 0
+
+  init Self() {
+    let _ = class.bump()
+  }
+
+  Self.bump() -> Unit {
+    let cur = _count
+    if (cur is Int) {
+      _count = cur + 1
+    } else {
+      _count = 1
+    }
+  }
+
+  Self.count -> Int {
+    let cur = _count
+    if (cur is Int) { return cur }
+    return 0
+  }
+}
+
+class Derived is Base {}
+
+let mut d1 = Derived()
+/// @expect "d1 = <Derived>"
+("d1 = \(d1)").toString
+/// @expect "Base.count = 0"
+("Base.count = \(Base.count)").toString
+/// @expect "Derived.count = 1"
+("Derived.count = \(Derived.count)").toString
+
+let mut d2 = Derived()
+/// @expect "d2 = <Derived>"
+("d2 = \(d2)").toString
+/// @expect "Base.count = 0"
+("Base.count = \(Base.count)").toString
+/// @expect "Derived.count = 2"
+("Derived.count = \(Derived.count)").toString
+
+let mut b1 = Base()
+/// @expect "b1 = <Base>"
+("b1 = \(b1)").toString
+/// @expect "Base.count = 1"
+("Base.count = \(Base.count)").toString
+/// @expect "Derived.count = 2"
+("Derived.count = \(Derived.count)").toString
+
+let mut d3 = Derived()
+/// @expect "d3 = <Derived>"
+("d3 = \(d3)").toString
+/// @expect "Base.count = 1"
+("Base.count = \(Base.count)").toString
+/// @expect "Derived.count = 3"
+("Derived.count = \(Derived.count)").toString
+
+class Foo {
+  Self.test() -> Dynamic = class
+}
+
+/// @expect "Foo.class"
+(Foo.test().name).toString

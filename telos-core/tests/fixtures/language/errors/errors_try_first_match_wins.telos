@@ -1,17 +1,17 @@
 @!test
 @!phase.run
-//! area: errors
-//! spec: error-handling.md §2; ADR-0031
-//! status: PASS
+@!group("errors.core")
 //! First-listed = innermost = first-checked = first-match-wins: `on A` before
 //! `on B`, a `B` throw is checked against `A` (misses, re-propagated verbatim)
 //! then `B` (matches). Neither handler fires for an unrelated `C`, which
 //! reaches the outer `catch` (the eventual catch-all).
 //!
-//! @expect.stdout """
-//! B: b
-//! caught-all: c
-//! """
+
+let mut corpusObservedOutput = ""
+let corpusRecord = |value: Any| {
+  corpusObservedOutput = corpusObservedOutput + value.toString + "\n"
+  ()
+}
 
 class AErr is Error {
   init Self(_ msg) { super(msg) }
@@ -26,17 +26,20 @@ class CErr is Error {
 try {
   throw BErr("b")
 } on AErr e {
-  System.print("A")
+  corpusRecord("A")
 } on BErr e {
-  System.print("B: " + e.message)
+  corpusRecord("B: " + e.message)
 }
 
 try {
   throw CErr("c")
 } on AErr e {
-  System.print("A")
+  corpusRecord("A")
 } on BErr e {
-  System.print("B")
+  corpusRecord("B")
 } catch e {
-  System.print("caught-all: " + e.message)
+  corpusRecord("caught-all: " + e.message)
 }
+
+/// @expect "B: b\ncaught-all: c\n"
+corpusObservedOutput

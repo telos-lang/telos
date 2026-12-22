@@ -1,13 +1,11 @@
 @!test
 @!phase.run
-//! C-ITER-4 (the §7.1 preclusion guard, D-ITER-2): a `for` body lowers to a
-//! direct jump loop with no materialized block / `block_call` on the taken
-//! path. This fixture is disassembled by `iteration_disasm`; it also runs as an
-//! ordinary pass case.
-//!
-//! @expect.stdout """
-//! 1
-//! 2
-//! """
+@!group("iteration.loops")
 
-for x in [1, 2] { System.print(x) }
+let observed = List<String>()
+
+
+for x in [1, 2] { observed.append(String(x)) }
+
+/// @expect "1\n2"
+observed.join("\n")

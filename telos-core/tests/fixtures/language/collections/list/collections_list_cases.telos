@@ -1,0 +1,142 @@
+@!test
+@!phase.run
+@!group("collections.list")
+
+fn case1() -> Unit {
+  let l: List<Int> = []
+  /// @expect "None"
+  String(l.get(0))
+  /// @expect "true"
+  String(l.get(0).isNone)
+  ()
+}
+
+fn case2() -> Unit {
+  let l: List<Int> = []
+  l.append(10)
+  l.append(20)
+  l.append(30)
+  l.at(1, put: 99)
+  /// @expect 99
+  /// @expect.type Int
+  l.at(1)
+  /// @expect 10
+  /// @expect.type Int
+  l.at(0)
+  /// @expect 30
+  /// @expect.type Int
+  l.at(2)
+  ()
+}
+
+fn case3() -> Unit {
+  let l: List<Int> = []
+  l.append(10)
+  l.append(20)
+  l.append(30)
+  /// @expect 3
+  /// @expect.type Int
+  l.size
+  /// @expect 10
+  /// @expect.type Int
+  l.at(0)
+  /// @expect 20
+  /// @expect.type Int
+  l.at(1)
+  /// @expect 30
+  /// @expect.type Int
+  l.at(2)
+  ()
+}
+
+
+fn case5() -> Unit {
+  let l: List<Int> = []
+  l.append(1)
+  l.append(2)
+  l.append(3)
+  /// @expect "true"
+  String(l.includes(2))
+  /// @expect "false"
+  String(l.includes(9))
+  let empty: List<Int> = []
+  /// @expect "true"
+  String(empty.isEmpty)
+  /// @expect "false"
+  String(l.isEmpty)
+  ()
+}
+
+fn case6() -> Unit {
+  let l: List<Int> = []
+  l.append(1)
+  l.append(2)
+  l.append(3)
+  /// @expect "[2, 4, 6]"
+  String(l.iter.map |x| { x * 2 }.toList.toString)
+  /// @expect "[2, 3]"
+  String(l.iter.filter |x| { x > 1 }.toList.toString)
+  ()
+}
+
+fn case7() -> Unit {
+  let km = MutMap<String, Int>()
+  km.insert(1, for: "k")
+  let st = #{1, 2}
+
+  let l = List<Any>()
+  l.append((1, 2))
+  l.append(km)
+  l.append(st)
+  /// @expect "3"
+  String(l.size)
+  /// @expect "(1, 2)"
+  String(l.at(0))
+  /// @expect "{k: 1}"
+  String(l.at(1))
+  /// @expect "true"
+  String(l.at(2) == st)
+  /// @expect "2"
+  String(st.size)
+  /// @expect "true"
+  String(st.contains(1))
+
+  l.at(0, put: ())
+  /// @expect "true"
+  String(l.at(0) == ())
+  /// @expect "{k: 1}"
+  String(l.at(1))
+  /// @expect "true"
+  String(l.at(2) == st)
+  ()
+}
+
+
+fn case9() -> Unit {
+  let l: List<Int> = []
+  l.append(1)
+  l.append(2)
+  l.append(3)
+  /// @expect "6"
+  String(l.fold(initial: 0, using: |acc, x| { acc + x }))
+  ()
+}
+
+fn case10() -> Unit {
+  let l: List<Int> = []
+  l.append(1)
+  l.append(2)
+  l.append(3)
+  /// @expect "[1, 2, 3]"
+  String(l.toString)
+  ()
+}
+
+case1()
+case2()
+case3()
+case5()
+case6()
+case7()
+case9()
+case10()

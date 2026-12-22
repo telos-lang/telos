@@ -1,0 +1,9 @@
+@!test
+@!phase.check
+@!group("option.negative")
+//!
+//! @expect.diagnostic(phase: semantic, message: "no variant matching `None` in expected owner(s) Bool; check the case name, arguments and labels") "associated.member.missing"
+
+if (None) {
+  print(1)
+}

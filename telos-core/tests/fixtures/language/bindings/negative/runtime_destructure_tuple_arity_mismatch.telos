@@ -1,0 +1,8 @@
+@!test
+@!phase.run
+@!group("bindings.negative")
+//!
+//! @expect.error(type: RuntimeError) "destructuring pattern expected a 2-element Tuple"
+
+let (a, b) = (1, 2, 3)
+print(a)

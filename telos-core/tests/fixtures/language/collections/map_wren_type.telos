@@ -1,21 +1,14 @@
 @!test
 @!phase.run
-//! Adapted from wren/test/core/map/type.wren. Wren's `is` type-test operator
-//! is not yet in Telos (U-IS is planned, not landed), so membership goes
-//! through `hasInstance(_)` (landed U-CORE-1) instead; Wren's `.type` (a class
-//! getter) is Telos's `.class`. The persistent `Map` is a `Value`; the mutable
-//! `MutMap` is an `Object`.
-//!
-//! @expect.stdout """
-//! true
-//! true
-//! true
-//! false
-//! true
-//! """
+@!group("collections.map")
 
-System.print(Map.hasInstance(Map()))
-System.print(Value.hasInstance(Map()))
-System.print(Object.hasInstance(MutMap()))
-System.print(Bool.hasInstance(Map()))
-System.print(Map().class == Map)
+/// @expect "true"
+String(Map.hasInstance(Map<Int, Int>()))
+/// @expect "true"
+String(Value.hasInstance(Map<Int, Int>()))
+/// @expect "true"
+String(Object.hasInstance(MutMap<Int, Int>()))
+/// @expect "false"
+String(Bool.hasInstance(Map<Int, Int>()))
+/// @expect "true"
+String(Map<Int, Int>().class == Map)

@@ -1,0 +1,9 @@
+@!test
+@!phase.run
+@!group("booleans.negative")
+//! and/or are Bool-only selectors: a non-bool receiver does-not-understand,
+//! there is no implicit truthiness coercion.
+//!
+//! @expect.error(type: RuntimeError) "0 does not understand 'and(_)'"
+
+print(0 and 5)

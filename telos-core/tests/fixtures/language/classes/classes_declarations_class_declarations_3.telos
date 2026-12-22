@@ -1,0 +1,93 @@
+@!test
+@!phase.run
+@!group("classes.declarations")
+
+class Person {
+  mut _name
+  mut _age
+  init Self(name) { _name = name }
+  name -> String = _name
+  age -> Int = _age
+  age=(_ v: Int) -> Unit { _age = v }
+}
+let p = Person(name: "Ada")
+/// @expect None
+/// @expect.type Int
+p.age
+
+//
+
+class Counter {
+  mut Self._count = 0
+  Self.bump() -> Int { _count = _count + 1; return _count }
+  init Self() { Counter.bump() }
+  Self.count -> Int = _count
+}
+Counter()
+Counter()
+Counter()
+/// @expect "3"
+(Counter.count).toString
+
+//
+
+class Registry {
+  mut Self._last
+  Self.register(_ v: Dynamic) -> Dynamic { _last = v; return _last }
+  Self.last -> Dynamic = _last
+}
+/// @expect "None"
+(Registry.last).toString
+
+class Calc {
+  Self.pi -> Float = 3.1415
+}
+
+/// @expect 3.1415
+/// @expect.type Float
+Calc.pi
+
+//
+
+base class Foo {}
+
+base class Bar is Foo {}
+
+class Baz is Bar {}
+
+// A class with no explicit superclass inherits Object.
+/// @expect "true"
+(Foo.superclass.unwrap == Object).toString
+
+// Otherwise, it's the superclass.
+/// @expect "true"
+(Bar.superclass.unwrap == Foo).toString
+/// @expect "true"
+(Baz.superclass.unwrap == Bar).toString
+
+// Object has no supertype.
+/// @expect "Some(Any)"
+(Object.superclass).toString
+
+class Vec {
+  mut _x
+  mut _y
+  init Self(_ x, _ y) {
+    _x = x
+    _y = y
+  }
+  x -> Int = _x
+  y -> Int = _y
+  +(_ other: Vec) -> Vec {
+    return Vec(_x + other.x, _y + other.y)
+  }
+}
+let a = Vec(1, 2)
+let b = Vec(3, 4)
+let c = a + b
+/// @expect 4
+/// @expect.type Int
+c.x
+/// @expect 6
+/// @expect.type Int
+c.y

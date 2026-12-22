@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("tuples.access")
 // Test actual runtime membership through Any, not just static assignability.
 // No assumption about exact runtime variant TypeDescriptor spelling.
 

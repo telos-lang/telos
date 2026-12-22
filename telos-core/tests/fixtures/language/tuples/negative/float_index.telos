@@ -1,5 +1,6 @@
 @!test
 @!phase.check
+@!group("tuples.negative")
 let t = (1, "a")
 //! @expect.diagnostic(phase: semantic) "type.call.argument_mismatch"
 let invalid = t.at(1.0)

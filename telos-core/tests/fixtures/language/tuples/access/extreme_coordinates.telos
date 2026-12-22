@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("tuples.access")
 // Arbitrary-precision Int must not truncate into a valid slot.
 // Closed-shape expectations do not assume unbounded machine arity.
 

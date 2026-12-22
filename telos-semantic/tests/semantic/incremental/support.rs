@@ -60,7 +60,7 @@ pub(crate) fn multi_module_input(modules: Vec<(ModuleId, String)>, generation: u
     }
 
     let linked = Arc::new(LinkedProgram {
-        universe: Arc::new(telos_modules::project::ProjectUniverse::new()),
+        universe: Arc::new(crate::project_fixture::projects()),
         modules: telos_modules::authority::ModuleAuthorityMap::Source(linked_modules),
         graphs: telos_modules::graph::ModuleGraphs::default(),
         entry: sources.keys().next().cloned().expect("multi-module fixture requires one module"),

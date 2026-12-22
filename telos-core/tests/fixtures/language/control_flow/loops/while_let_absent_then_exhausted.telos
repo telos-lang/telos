@@ -1,0 +1,46 @@
+@!test
+@!phase.run
+@!group("control_flow.loops")
+
+class Cursor {
+  mut _position
+  mut _limit
+  init Self(_ limit: Int) {
+    _position = 0
+    _limit = limit
+  }
+  position -> Int = _position
+  next -> Option<Int> {
+    if _position < _limit {
+      let value = _position
+      _position = _position + 1
+      return Option::Some(value)
+    }
+    Option::None
+  }
+}
+let empty = Cursor(0)
+let mut count = 0
+while let Option::Some(value) = empty.next {
+  count = count + 1
+}
+/// @expect "0"
+String(count)
+let single = Cursor(1)
+while let Option::Some(value) = single.next {
+  count = count + 1
+}
+/// @expect "1"
+String(count)
+let many = Cursor(3)
+while let Option::Some(value) = many.next {
+  count = count + 1
+}
+/// @expect "3"
+String(many.position)
+/// @expect "4"
+String(count)
+/// @expect "1"
+String(single.position)
+/// @expect "0"
+String(empty.position)

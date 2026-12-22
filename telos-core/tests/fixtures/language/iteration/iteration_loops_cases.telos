@@ -1,0 +1,105 @@
+@!test
+@!phase.run
+@!group("iteration.loops")
+
+fn case1() -> Unit {
+  let observed = List<String>()
+
+
+  for v in [1, 2, 3, 4, 5] {
+    if (v == 2) { continue }
+    if (v == 4) { break }
+    observed.append(String(v))
+  }
+  observed.append(String("after"))
+
+  /// @expect "1\n3\nafter"
+  observed.join("\n")
+  ()
+}
+
+fn case2() -> Unit {
+  let observed = List<String>()
+
+
+  for a in [1, 2] {
+    observed.append(String(a))
+    let mut count = 0
+    while (count < 5) {
+      if (count == 2) { break }
+      observed.append(String(count))
+      count = count + 1
+    }
+    observed.append(String("outer"))
+  }
+
+  /// @expect "1\n0\n1\nouter\n2\n0\n1\nouter"
+  observed.join("\n")
+  ()
+}
+
+fn case3() -> Unit {
+  let observed = List<String>()
+
+
+  observed.append(String("before"))
+  let empty: List<Int> = []
+  for x in empty { observed.append(String("never")) }
+  observed.append(String("after"))
+
+  /// @expect "before\nafter"
+  observed.join("\n")
+  ()
+}
+
+fn case4() -> Unit {
+  let f = Fiber(|| {
+    for x in [1, 2, 3] { Fiber.yield(x) }
+  })
+  /// @expect "1"
+  String(f.call())
+  /// @expect "2"
+  String(f.call())
+  /// @expect "3"
+  String(f.call())
+  ()
+}
+
+
+fn case6() -> Unit {
+  let observed = List<String>()
+
+
+  for a in [1, 2] {
+    for b in [10, 11, 20, 30] {
+      if (b == 11) { continue }
+      if (b == 20) { break }
+      observed.append(String(a))
+      observed.append(String(b))
+    }
+    observed.append(String("outer"))
+  }
+
+  /// @expect "1\n10\nouter\n2\n10\nouter"
+  observed.join("\n")
+  ()
+}
+
+fn case7() -> Unit {
+  let observed = List<String>()
+
+
+  let values: List<Int> = [10, 20, 30]
+  for x in values { observed.append(String(x)) }
+
+  /// @expect "10\n20\n30"
+  observed.join("\n")
+  ()
+}
+
+case1()
+case2()
+case3()
+case4()
+case6()
+case7()

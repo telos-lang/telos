@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("collections.buffer_vector")
 
 let buffer = Buffer<Int>(3)
 /// @expect true

@@ -1,0 +1,197 @@
+@!test
+@!phase.run
+@!group("strings.operations")
+
+fn case1() -> Unit {
+  let observed = List<String>()
+
+
+  let s = "a€🎉"
+  observed.append(String(s.size))
+  observed.append(String(s.bytes.size))
+  observed.append(String(s.codePoints.size))
+
+  s.codePoints.each(|cp| { observed.append(String(cp)) })
+
+  /// @expect "8\n8\n3\n97\n8364\n127881"
+  observed.join("\n")
+  ()
+}
+
+fn case2() -> Unit {
+  /// @expect "ab"
+  /// @expect.type String
+  "a" + "b"
+  /// @expect true
+  /// @expect.type Bool
+  ("a" + "b") == "ab"
+  /// @expect true
+  /// @expect.type Bool
+  ("hello, " + "world") == "hello, world"
+  ()
+}
+
+fn case3() -> Unit {
+  /// @expect true
+  /// @expect.type Bool
+  "" == ""
+  /// @expect true
+  /// @expect.type Bool
+  "abcd" == "abcd"
+  /// @expect false
+  /// @expect.type Bool
+  "abcd" == "d"
+  /// @expect false
+  /// @expect.type Bool
+  "e" == "abcd"
+  /// @expect false
+  /// @expect.type Bool
+  "" == "abcd"
+
+  // Not equal to other types.
+  /// @expect false
+  /// @expect.type Bool
+  "1" == 1
+  /// @expect false
+  /// @expect.type Bool
+  "true" == true
+
+  /// @expect false
+  /// @expect.type Bool
+  "" != ""
+  /// @expect false
+  /// @expect.type Bool
+  "abcd" != "abcd"
+  /// @expect true
+  /// @expect.type Bool
+  "abcd" != "d"
+  /// @expect true
+  /// @expect.type Bool
+  "e" != "abcd"
+  /// @expect true
+  /// @expect.type Bool
+  "" != "abcd"
+
+  // Not equal to other types.
+  /// @expect true
+  /// @expect.type Bool
+  "1" != 1
+  /// @expect true
+  /// @expect.type Bool
+  "true" != true
+
+  // Non-ASCII: content equality is a Rust `String` (UTF-8) comparison, not a
+  // byte-length or ASCII-only comparison.
+  /// @expect false
+  /// @expect.type Bool
+  "vålue" == "value"
+  /// @expect true
+  /// @expect.type Bool
+  "vålue" == "vålue"
+  ()
+}
+
+fn case4() -> Unit {
+  let observed = List<String>()
+
+
+
+  let mut basic = """
+      hello
+      world
+      """
+
+  let mut interpolation = """
+      sum: \(1 + 2)
+      end
+      """
+
+  let mut escapes = """
+      \"""
+      \\(escaped)
+      """
+
+  let mut blank_lines = """
+      first
+
+      third
+      """
+
+  observed.append(String(basic == "hello\nworld"))
+  observed.append(String(interpolation == "sum: 3\nend"))
+  observed.append(String(escapes == "\"\"\"\n\\(escaped)"))
+  observed.append(String(blank_lines == "first\n\nthird"))
+  observed.append(String(basic))
+  observed.append(String(interpolation))
+
+  /// @expect "true\ntrue\ntrue\ntrue\nhello\nworld\nsum: 3\nend"
+  observed.join("\n")
+  ()
+}
+
+fn case5() -> Unit {
+  /// @expect ""
+  String(String())
+  /// @expect "true"
+  String(String() == "")
+  /// @expect "123"
+  String(String(123))
+  /// @expect "true"
+  String(String(true))
+  /// @expect "already a string"
+  String(String("already a string"))
+  ()
+}
+
+fn case6() -> Unit {
+  let parts = "a,b,,c".split(",").toList
+  /// @expect "4"
+  String(parts.size)
+  /// @expect "a"
+  String(parts.at(0))
+  /// @expect "b"
+  String(parts.at(1))
+  /// @expect ""
+  String(parts.at(2))
+  /// @expect "c"
+  String(parts.at(3))
+  /// @expect "hi"
+  String("  hi  ".trim())
+  /// @expect "ababab"
+  String("ab" * 3)
+  ()
+}
+
+fn case7() -> Unit {
+  /// @expect true
+  /// @expect.type Bool
+  "".toString == ""
+  /// @expect true
+  /// @expect.type Bool
+  "blah".toString == "blah"
+  /// @expect "blah"
+  /// @expect.type String
+  "blah".toString
+  ()
+}
+
+fn case8() -> Unit {
+  /// @expect "true"
+  String(String.hasInstance("s"))
+  /// @expect "false"
+  String(Object.hasInstance("s"))
+  /// @expect "false"
+  String(Number.hasInstance("s"))
+  /// @expect "true"
+  String("s".class == String)
+  ()
+}
+
+case1()
+case2()
+case3()
+case4()
+case5()
+case6()
+case7()
+case8()

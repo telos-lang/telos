@@ -1,0 +1,7 @@
+@!test
+@!phase.check
+@!group("lexical.negative")
+//!
+//! @expect.diagnostic(phase: semantic, message: "unresolved name `nil`") "name.unresolved"
+
+print(nil)

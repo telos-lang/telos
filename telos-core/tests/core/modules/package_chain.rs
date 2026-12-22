@@ -34,7 +34,7 @@ fn generic_reified_type_tests_survive_source_free_package_loading() {
             (".telos", "expose .main\n"),
             (
                 "main.telos",
-                "class Probe {\n  Self.accept<T>(_ value: Any) -> Bool { value is T }\n}\nSystem.print(Probe.accept<Int>(1))\nSystem.print(Probe.accept<Int>(\"miss\"))\n",
+                "class Probe {\n  Self.accept<T>(_ value: Any) -> Bool { value is T }\n}\nprint(Probe.accept<Int>(1))\nprint(Probe.accept<Int>(\"miss\"))\n",
             ),
         ],
     );
@@ -88,20 +88,20 @@ class Probe {
 }
 let ints: List<Int> = [1, 2]
 let predicate = |x: Int| { x > 0 }
-System.print(Probe.accept<List<Int>>(ints))
-System.print(Probe.accept<List<String>>(ints))
-System.print(Probe.accept<(Int, String)>((1, "ok")))
-System.print(Probe.accept<(Int, String)>((1, 2)))
-System.print(Probe.accept<{ x: Int }>({ x: 1 }))
-System.print(Probe.accept<{ x: Int }>({ x: "no" }))
-System.print(Probe.accept<((Int) -> Bool)>(predicate))
-System.print(Probe.accept<((String) -> Bool)>(predicate))
+print(Probe.accept<List<Int>>(ints))
+print(Probe.accept<List<String>>(ints))
+print(Probe.accept<(Int, String)>((1, "ok")))
+print(Probe.accept<(Int, String)>((1, 2)))
+print(Probe.accept<{ x: Int }>({ x: 1 }))
+print(Probe.accept<{ x: Int }>({ x: "no" }))
+print(Probe.accept<((Int) -> Bool)>(predicate))
+print(Probe.accept<((String) -> Bool)>(predicate))
 let absent: Option<Int> = None
-System.print(Probe.acceptNone(absent))
-System.print(Probe.acceptNone(1))
-System.print(Probe.acceptNoneOrInt(absent))
-System.print(Probe.acceptNoneOrInt(1))
-System.print(Probe.acceptNoneOrInt("miss"))
+print(Probe.acceptNone(absent))
+print(Probe.acceptNone(1))
+print(Probe.acceptNoneOrInt(absent))
+print(Probe.acceptNoneOrInt(1))
+print(Probe.acceptNoneOrInt("miss"))
 "#;
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("scratch directory");
@@ -176,8 +176,8 @@ class Capture {
   Self.direct(_ value: Base) -> String { value.formatted() }
 }
 let family = Capture.make(Sub())
-System.print(family())
-System.print(Capture.direct(Sub()))
+print(family())
+print(Capture.direct(Sub()))
 "#;
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("scratch directory");
@@ -205,7 +205,7 @@ fn nested_static_data_survives_source_free_package_loading() {
     let scratch = tempfile::tempdir().expect("scratch directory");
     let universe = full_universe(&limits, scratch.path());
     let root = scratch.path().join("packages");
-    let main_src = include_str!("../../fixtures/language/static-data/static_data_product_nested.telos")
+    let main_src = include_str!("../../fixtures/language/data/static_data/static_data_product_nested.telos")
         .lines()
         .filter(|line| !line.trim_start().starts_with("@!"))
         .collect::<Vec<_>>()
@@ -248,7 +248,7 @@ fn value_type_argument_survives_source_free_package_loading() {
         &[],
         &[
             (".telos", "expose .main\n"),
-            ("main.telos", "const corner: Vector<Int, 3> = [3, 5, 7]\nSystem.print(corner)\n"),
+            ("main.telos", "const corner: Vector<Int, 3> = [3, 5, 7]\nprint(corner)\n"),
         ],
     );
     let artifact = build_full_package_telosc(&package, &universe, &[], &limits).expect("build package with a value type argument");
@@ -289,7 +289,7 @@ fn imported_static_data_survives_source_free_package_chain() {
             (".telos", "expose .main\n"),
             (
                 "main.telos",
-                "from dataprovider.data import bounds\nSystem.print(bounds.first.x)\nSystem.print(bounds.second.y)\nSystem.print(bounds === bounds)\n",
+                "from dataprovider.data import bounds\nprint(bounds.first.x)\nprint(bounds.second.y)\nprint(bounds === bounds)\n",
             ),
         ],
     );
@@ -360,7 +360,7 @@ fn module_alias_over_artifact_module_reads_exported_value() {
             (".telos", "expose .main\n"),
             (
                 "main.telos",
-                "import aliasprovider.consts as C\n\nlet answer = C.base + 1\nSystem.print(answer)\n",
+                "import aliasprovider.consts as C\n\nlet answer = C.base + 1\nprint(answer)\n",
             ),
         ],
     );
@@ -406,7 +406,7 @@ fn value_type_argument_survives_source_free_package_chain() {
             (".telos", "expose .main\n"),
             (
                 "main.telos",
-                "from extentprovider.shapes import corner\nlet copy: Vector<Int, 3> = corner\nSystem.print(copy)\n",
+                "from extentprovider.shapes import corner\nlet copy: Vector<Int, 3> = corner\nprint(copy)\n",
             ),
         ],
     );
@@ -510,7 +510,7 @@ fn diamond_of_package_artifacts_runs_from_artifacts_in_any_dependency_order() {
                 "key.telos",
                 "class Key {\n  mut _n: Int\n\n  \n  init Self.call(_ n: Int) {\n    _n = n\n  }\n\n  value -> Int { _n }\n}\n\nexport Key\n",
             ),
-            ("main.telos", "System.print(\"keys loaded\")\n"),
+            ("main.telos", "print(\"keys loaded\")\n"),
         ],
     );
     // Inside a method a bare `Key(..)` is a send to `self`, so the side
@@ -524,7 +524,7 @@ fn diamond_of_package_artifacts_runs_from_artifacts_in_any_dependency_order() {
             &[
                 (".telos", &format!("expose .{name}\nexpose .main\n")),
                 (&format!("{name}.telos"), &source),
-                ("main.telos", "System.print(\"side loaded\")\n"),
+                ("main.telos", "print(\"side loaded\")\n"),
             ],
         )
     };
@@ -538,7 +538,7 @@ fn diamond_of_package_artifacts_runs_from_artifacts_in_any_dependency_order() {
             (".telos", "expose .main\n"),
             (
                 "main.telos",
-                "from left.left import Left\nfrom right.right import Right\n\nlet total = Left.make.value + Right.make.value\nif total != 7 {\n  throw Error(\"diamond total \\(total)\")\n}\nSystem.print(\"diamond total \\(total)\")\n",
+                "from left.left import Left\nfrom right.right import Right\n\nlet total = Left.make.value + Right.make.value\nif total != 7 {\n  throw Error(\"diamond total \\(total)\")\n}\nprint(\"diamond total \\(total)\")\n",
             ),
         ],
     );
@@ -636,7 +636,7 @@ fn borrowed_transport_rejects_mutation_and_stricter_limits() {
         &root,
         "transportprobe",
         &[],
-        &[(".telos", "expose .main\n"), ("main.telos", "System.print(1)\n")],
+        &[(".telos", "expose .main\n"), ("main.telos", "print(1)\n")],
     );
     let bytes = build_full_package_telosc(&project, &universe, &[], &limits)
         .expect("build transport probe")
@@ -736,10 +736,10 @@ fn number_mul_intrinsic_survives_source_free_package_loading() {
 
     let source = r#"
 fn multiply(_ a: Int, _ b: Int) -> Int { a * b }
-System.print(multiply(7, 9))
-System.print(multiply(4611686018427387904, 4))
-System.print(multiply(100000000000000000000, 3))
-System.print(multiply(3, 100000000000000000000))
+print(multiply(7, 9))
+print(multiply(4611686018427387904, 4))
+print(multiply(100000000000000000000, 3))
+print(multiply(3, 100000000000000000000))
 "#;
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("scratch directory");
@@ -824,14 +824,14 @@ fn m7_add_sub_intrinsics_survive_source_free_package_loading() {
     let source = r#"
 fn add(_ a: Int, _ b: Int) -> Int { a + b }
 fn subtract(_ a: Int, _ b: Int) -> Int { a - b }
-System.print(add(7, 9))
-System.print(add(9223372036854775807, 1))
-System.print(add(100000000000000000000, 3))
-System.print(add(3, 100000000000000000000))
-System.print(subtract(7, 9))
-System.print(subtract(-9223372036854775807, 2))
-System.print(subtract(100000000000000000000, 3))
-System.print(subtract(3, 100000000000000000000))
+print(add(7, 9))
+print(add(9223372036854775807, 1))
+print(add(100000000000000000000, 3))
+print(add(3, 100000000000000000000))
+print(subtract(7, 9))
+print(subtract(-9223372036854775807, 2))
+print(subtract(100000000000000000000, 3))
+print(subtract(3, 100000000000000000000))
 "#;
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("scratch directory");
@@ -923,19 +923,19 @@ fn lessEqual(_ a: Int, _ b: Int) -> Bool { a <= b }
 fn greater(_ a: Int, _ b: Int) -> Bool { a > b }
 fn greaterEqual(_ a: Int, _ b: Int) -> Bool { a >= b }
 fn compareInts(_ a: Int, _ b: Int) -> Ordering { a <=> b }
-System.print(less(-2, 7))
-System.print(less(100000000000000000000, 7))
-System.print(lessEqual(2, 2))
-System.print(lessEqual(100000000000000000000, 7))
-System.print(greater(7, -2))
-System.print(greater(7, 100000000000000000000))
-System.print(greaterEqual(2, 2))
-System.print(greaterEqual(7, 100000000000000000000))
-System.print(compareInts(-2, 7))
-System.print(compareInts(7, 7))
-System.print(compareInts(7, -2))
-System.print(compareInts(100000000000000000000, 7))
-System.print(compareInts(7, 100000000000000000000))
+print(less(-2, 7))
+print(less(100000000000000000000, 7))
+print(lessEqual(2, 2))
+print(lessEqual(100000000000000000000, 7))
+print(greater(7, -2))
+print(greater(7, 100000000000000000000))
+print(greaterEqual(2, 2))
+print(greaterEqual(7, 100000000000000000000))
+print(compareInts(-2, 7))
+print(compareInts(7, 7))
+print(compareInts(7, -2))
+print(compareInts(100000000000000000000, 7))
+print(compareInts(7, 100000000000000000000))
 "#;
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("scratch directory");
@@ -1028,8 +1028,8 @@ fn choose(_ a: Int, _ b: Int) -> Int {
   if a < b { return 1 }
   return 0
 }
-System.print(choose(2, 3))
-System.print(choose(4, 3))
+print(choose(2, 3))
+print(choose(4, 3))
 "#;
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("scratch directory");
@@ -1132,18 +1132,18 @@ fn finite(_ a: Float) -> Bool { a.isFinite }
 fn nan(_ a: Float) -> Bool { a.isNaN }
 fn infinite(_ a: Float) -> Bool { a.isInfinite }
 fn absolute(_ a: Float) -> Float { a.abs }
-System.print(add(-2.5, 4.0))
-System.print(subtract(-2.5, 4.0))
-System.print(multiply(-2.5, 4.0))
-System.print(less(-2.5, 4.0))
-System.print(lessEqual(-2.5, 4.0))
-System.print(greater(-2.5, 4.0))
-System.print(greaterEqual(-2.5, 4.0))
-System.print(compare(-2.5, 4.0))
-System.print(finite(-2.5))
-System.print(nan(-2.5))
-System.print(infinite(-2.5))
-System.print(absolute(-2.5))
+print(add(-2.5, 4.0))
+print(subtract(-2.5, 4.0))
+print(multiply(-2.5, 4.0))
+print(less(-2.5, 4.0))
+print(lessEqual(-2.5, 4.0))
+print(greater(-2.5, 4.0))
+print(greaterEqual(-2.5, 4.0))
+print(compare(-2.5, 4.0))
+print(finite(-2.5))
+print(nan(-2.5))
+print(infinite(-2.5))
+print(absolute(-2.5))
 "#;
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("scratch directory");
@@ -1299,19 +1299,19 @@ fn hexDigit(_ a: Char) -> Bool { a.isAsciiHexDigit }
 fn whitespace(_ a: Char) -> Bool { a.isWhitespace }
 fn control(_ a: Char) -> Bool { a.isControl }
 fn hashChar(_ a: Char) -> Int { a.hash }
-System.print(negate(false))
-System.print(point('é'))
-System.print(width('😀'))
-System.print(ascii('é'))
-System.print(digit('7'))
-System.print(alphabetic('z'))
-System.print(lower('z'))
-System.print(upper('Z'))
-System.print(alphanumeric('7'))
-System.print(hexDigit('F'))
-System.print(whitespace(' '))
-System.print(control('a'))
-System.print(hashChar('é'))
+print(negate(false))
+print(point('é'))
+print(width('😀'))
+print(ascii('é'))
+print(digit('7'))
+print(alphabetic('z'))
+print(lower('z'))
+print(upper('Z'))
+print(alphanumeric('7'))
+print(hexDigit('F'))
+print(whitespace(' '))
+print(control('a'))
+print(hashChar('é'))
 "#;
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().unwrap();
@@ -1405,12 +1405,12 @@ fn complete_int_comparison_survives_source_free_package_loading() {
 fn lessInt(_ a: Int, _ b: Int) -> Bool { a < b }
 fn compareInt(_ a: Int, _ b: Int) -> Ordering { a <=> b }
 fn mixed(_ a: Int, _ b: Number) -> Bool { a < b }
-System.print(lessInt(-7,3))
-System.print(lessInt(7,100000000000000000000))
-System.print(lessInt(100000000000000000000,7))
-System.print(lessInt(-100000000000000000000,100000000000000000000))
-System.print(compareInt(100000000000000000000,100000000000000000000))
-System.print(mixed(3,3.5))
+print(lessInt(-7,3))
+print(lessInt(7,100000000000000000000))
+print(lessInt(100000000000000000000,7))
+print(lessInt(-100000000000000000000,100000000000000000000))
+print(compareInt(100000000000000000000,100000000000000000000))
+print(mixed(3,3.5))
 "#;
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().unwrap();
@@ -1509,9 +1509,9 @@ class Target {
 class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
 let leaked = Opaque.pass(Target())
 let accepted: Int = leaked.pick(true)
-System.print(accepted)
+print(accepted)
 let rejected: Int = leaked.pick(false)
-System.print(rejected)
+print(rejected)
 "#;
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("scratch directory");
@@ -1580,7 +1580,7 @@ class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
 let point = Point(1, 2)
 let leaked = Opaque.pass(Target())
 let accepted: Int = leaked.pick(true)
-System.print(accepted)
+print(accepted)
 "#;
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("scratch directory");
@@ -1662,7 +1662,7 @@ class Vault {
 }
 let vault = Vault()
 let family: Dynamic = vault.acquire()
-System.print(family(2))
+print(family(2))
 "#,
             ),
         ],
@@ -1740,8 +1740,8 @@ impl<T> Box<T>
 
 let box = Box(User())
 let render: Dynamic = &box.render(_, ...)
-System.print(render("?"))
-System.print(render("?", "!", "."))
+print(render("?"))
+print(render("?", "!", "."))
 "#,
             ),
         ],
@@ -1779,9 +1779,9 @@ const alias = first
 let a: Dynamic = first
 let b: Dynamic = second
 let c: Dynamic = alias
-System.print(c.get())
-System.print(a === c)
-System.print(a === b)
+print(c.get())
+print(a === c)
+print(a === b)
 "#,
             ),
         ],
@@ -1838,10 +1838,10 @@ let user = User()
 let witness: Dynamic = &user.print
 let defaultFamily: Dynamic = &user.wrapped()
 let escapedDerived: Dynamic = Capture.make(Box(user))
-System.print(witness.isExact)
-System.print(witness.get())
-System.print(defaultFamily())
-System.print(escapedDerived.get())
+print(witness.isExact)
+print(witness.get())
+print(defaultFamily())
+print(escapedDerived.get())
 "#,
             ),
         ],
@@ -1885,7 +1885,7 @@ impl Marked for User {
 }
 let user = User()
 let f: Dynamic = &user.marker
-System.print(f.get())
+print(f.get())
 "#,
             ),
         ],
@@ -2024,11 +2024,11 @@ let moduleFamily: Dynamic = captureModuleScale()
 let traitFamily: Dynamic = captureTraitDefault(holder)
 let directTraitFamily: Dynamic = &holder.label
 
-System.print(privateFamily(7))
-System.print(moduleFamily(6))
-System.print(moduleFamily(6, factor: 4))
-System.print(traitFamily())
-System.print(directTraitFamily.get())
+print(privateFamily(7))
+print(moduleFamily(6))
+print(moduleFamily(6, factor: 4))
+print(traitFamily())
+print(directTraitFamily.get())
 "#,
             ),
         ],
@@ -2072,9 +2072,9 @@ impl Tagged for User {
 }
 let user = User()
 let family: Dynamic = &user.tag...
-System.print(family.get())
-System.print(family(32))
-System.print(family(20, 22))
+print(family.get())
+print(family(32))
+print(family(20, 22))
 "#,
             ),
         ],
@@ -2161,8 +2161,8 @@ class Capture {
 let joiner = Joiner()
 let restFamily: Dynamic = &joiner.format(...)
 let escaped: Dynamic = Capture.make(Box(User()))
-System.print(restFamily("head", "one", "two"))
-System.print(escaped.get())
+print(restFamily("head", "one", "two"))
+print(escaped.get())
 "#,
             ),
         ],
@@ -2208,7 +2208,7 @@ class Capture {
   Self.make<T>(_ value: T) -> Dynamic where T |= Tagged { &value.add(_) }
 }
 let family: Dynamic = Capture.make(User())
-System.print(family(32))
+print(family(32))
 "#,
             ),
         ],
@@ -2288,12 +2288,12 @@ let sr: Dynamic = user.selfRef
 let ex: any Tagged = user
 let ee: Dynamic = Capture.existentialExact(ex)
 let ep: Dynamic = Capture.existentialPattern(ex)
-System.print(ap.get())
-System.print(ap(32))
-System.print(cs.get())
-System.print(sr(5))
-System.print(ee.get())
-System.print(ep(12))
+print(ap.get())
+print(ap(32))
+print(cs.get())
+print(sr(5))
+print(ee.get())
+print(ep(12))
 "#,
             ),
         ],
@@ -2381,9 +2381,9 @@ let empty = Bytes.fromString("")
 let hello = Bytes.fromString("hello")
 let mut buf = Bytes.fromString("abcd")
 buf.set(0, 65)
-System.print(sizeOf(empty))
-System.print(sizeOf(hello))
-System.print(sizeOf(buf))
+print(sizeOf(empty))
+print(sizeOf(hello))
+print(sizeOf(buf))
 "#,
             ),
         ],
@@ -2470,10 +2470,10 @@ fn checkSome(_ a: Option<Int>) -> Bool { a.isSome }
 fn checkNone(_ a: Option<Int>) -> Bool { a.isNone }
 let someVal: Option<Int> = Some(7)
 let noneVal: Option<Int> = None
-System.print(checkSome(someVal))
-System.print(checkSome(noneVal))
-System.print(checkNone(someVal))
-System.print(checkNone(noneVal))
+print(checkSome(someVal))
+print(checkSome(noneVal))
+print(checkNone(someVal))
+print(checkNone(noneVal))
 "#,
             ),
         ],
@@ -2557,10 +2557,10 @@ let xs: Array<Int> = [10, 20, 30]
 let list: List<Int> = [1, 2]
 let slice = xs.slice(1..3)
 let vec: Vector<Int, 4> = <Int, 4>[1, 2, 3, 4]
-System.print(listLen(list))
-System.print(arrayLen(["a", "b", "c", "d"]))
-System.print(sliceLen(slice))
-System.print(vecLen(vec))
+print(listLen(list))
+print(arrayLen(["a", "b", "c", "d"]))
+print(sliceLen(slice))
+print(vecLen(vec))
 "#,
             ),
         ],
@@ -2647,12 +2647,12 @@ let list: List<Int> = [10, 20, 30]
 let array: Array<Int> = [40, 50, 60]
 let vec: Vector<Int, 3> = <Int, 3>[70, 80, 90]
 let slice = array.slice(1..3)
-System.print(bytes.at(1))
-System.print(list.at(2))
-System.print(array.at(0))
-System.print(vec.at(1))
-System.print(slice.at(1))
-System.print(slice[0])
+print(bytes.at(1))
+print(list.at(2))
+print(array.at(0))
+print(vec.at(1))
+print(slice.at(1))
+print(slice[0])
 "#,
             ),
         ],
@@ -2696,12 +2696,12 @@ class Probe {
 }
 let hit = Probe.read((7, "text", ready: true, extra: #tail), -1)
 let miss = Probe.read((7, ready: false), 9)
-System.print(hit is Option<Int | String | Bool | Symbol>)
-System.print(miss is Option<Int | String | Bool | Symbol>)
-System.print(hit is Option<Symbol>)
-System.print(miss is Option<Never>)
-System.print(firstOf((7, "text", ready: true, extra: #tail)) is Option<Int>)
-System.print(Probe().readFirst((7, ready: false)) is Option<Int>)
+print(hit is Option<Int | String | Bool | Symbol>)
+print(miss is Option<Int | String | Bool | Symbol>)
+print(hit is Option<Symbol>)
+print(miss is Option<Never>)
+print(firstOf((7, "text", ready: true, extra: #tail)) is Option<Int>)
+print(Probe().readFirst((7, ready: false)) is Option<Int>)
 "#,
             ),
         ],
@@ -2751,8 +2751,8 @@ let row = (42, "tail", ready: true)
 let first = staticAt<0>(row)
 let last = staticAt<-1>(row)
 let missing = staticAt<100>(row)
-System.print(first == Some(42) and last == Some(true) and missing == Option<Never>::None)
-System.print(TypeDescriptor(of: first) == TypeDescriptor(of: Option<Int>::Some(0)) and
+print(first == Some(42) and last == Some(true) and missing == Option<Never>::None)
+print(TypeDescriptor(of: first) == TypeDescriptor(of: Option<Int>::Some(0)) and
   TypeDescriptor(of: last) == TypeDescriptor(of: Option<Bool>::Some(false)) and
   TypeDescriptor(of: missing) == TypeDescriptor(of: Option<Never>::None))
 "#),
@@ -2794,8 +2794,8 @@ fn combine(_ p: (Int, String), _ l: (name: Symbol, ready: Bool)) -> (Int, String
 }
 let mixed = combine((42, "tail"), (name: #key, ready: true))
 let forwarded = replay(mixed)
-System.print(mixed == (42, "tail", name: #key, ready: true) and forwarded == mixed)
-System.print(TypeDescriptor(of: mixed) == TypeDescriptor.reflect<(Int, String, name: Symbol, ready: Bool)>() and
+print(mixed == (42, "tail", name: #key, ready: true) and forwarded == mixed)
+print(TypeDescriptor(of: mixed) == TypeDescriptor.reflect<(Int, String, name: Symbol, ready: Bool)>() and
     TypeDescriptor(of: forwarded) == TypeDescriptor.reflect<(Int, String, name: Symbol, ready: Bool)>())
 "#),
     ]);
@@ -2878,8 +2878,8 @@ fn alternateReplay<***Es>(_ value: Tuple<***Es>) -> Tuple<***Es> {
 let mixed = (42, "tail", name: #key, ready: true)
 let forwarded = replay(mixed)
 let other = alternateReplay(mixed)
-System.print(forwarded == mixed and other == mixed)
-System.print(TypeDescriptor(of: forwarded) == TypeDescriptor.reflect<(Int, String, name: Symbol, ready: Bool)>())
+print(forwarded == mixed and other == mixed)
+print(TypeDescriptor(of: forwarded) == TypeDescriptor.reflect<(Int, String, name: Symbol, ready: Bool)>())
 "#),
     ]);
     let built = build_full_package_telosc(&project, &universe, &[], &limits).expect("publish foreign checked pack sites");
@@ -2958,8 +2958,8 @@ fn positional<*Ts>(*values: *Ts) -> Tuple<*Ts> = values
 fn labeled<**Ls>(**values: **Ls) -> Tuple<**Ls> = values
 let pos = positional(1, true)
 let lab = labeled(name: #n, ready: true)
-System.print(TypeDescriptor(of: pos) == TypeDescriptor.reflect<(Int, Bool)>())
-System.print(TypeDescriptor(of: lab) == TypeDescriptor.reflect<(name: Symbol, ready: Bool)>())
+print(TypeDescriptor(of: pos) == TypeDescriptor.reflect<(Int, Bool)>())
+print(TypeDescriptor(of: lab) == TypeDescriptor.reflect<(name: Symbol, ready: Bool)>())
 class Capture {
     capture(_ head: Int, ***tail: Any) -> (***: Any) = tail
     probe(_ flag: Bool, _ spare: Bool) -> (***: Any) = self.capture(0, ready: flag, trace: true)
@@ -2967,9 +2967,9 @@ class Capture {
 let direct = Capture().capture(1, ready: true, trace: false)
 let through = Capture().probe(true, false)
 let cached = Capture().probe(false, true)
-System.print(TypeDescriptor(of: direct) == TypeDescriptor.reflect<(ready: Bool, trace: Bool)>())
-System.print(TypeDescriptor(of: through) == TypeDescriptor.reflect<(ready: Bool, trace: Bool)>())
-System.print(TypeDescriptor(of: cached) == TypeDescriptor.reflect<(ready: Bool, trace: Bool)>())
+print(TypeDescriptor(of: direct) == TypeDescriptor.reflect<(ready: Bool, trace: Bool)>())
+print(TypeDescriptor(of: through) == TypeDescriptor.reflect<(ready: Bool, trace: Bool)>())
+print(TypeDescriptor(of: cached) == TypeDescriptor.reflect<(ready: Bool, trace: Bool)>())
 "#),
     ]);
     let built = build_full_package_telosc(&project, &universe, &[], &limits).expect("publish checked scalar rest sites");
@@ -3070,7 +3070,7 @@ fn tuple_literal_parameter_site_survives_portable_package() {
 class Probe {
     Self.read(_ t: (Int, Int)) -> Option<Int> { t.at(0) }
 }
-System.print(Probe.read((7, 8)))
+print(Probe.read((7, 8)))
 "#,
             ),
         ],
@@ -3205,8 +3205,8 @@ class Probe {
 }
 let hit = Probe.read((7, "text", 42))
 let miss = Probe.miss((7, "text"))
-System.print(hit)
-System.print(miss)
+print(hit)
+print(miss)
 "#,
             ),
         ],
@@ -3527,14 +3527,14 @@ class Probe {
         value.0
     }
 }
-System.print(Probe.branch(true, ((1, 11), true), (value: 22,)))
-System.print(Probe.branch(false, ((1, 11), true), (value: 22,)))
-System.print(Probe.first((7, ready: true)))
-System.print(Probe.ready((7, ready: true)))
-System.print(Probe.chain(((5, 6), true)))
-System.print(Probe.alias((8, true), (99, false)))
-System.print(Probe.common((9, true)))
-System.print(Probe.common(("shared", false)))
+print(Probe.branch(true, ((1, 11), true), (value: 22,)))
+print(Probe.branch(false, ((1, 11), true), (value: 22,)))
+print(Probe.first((7, ready: true)))
+print(Probe.ready((7, ready: true)))
+print(Probe.chain(((5, 6), true)))
+print(Probe.alias((8, true), (99, false)))
+print(Probe.common((9, true)))
+print(Probe.common(("shared", false)))
 "#,
             ),
         ],
@@ -3670,20 +3670,20 @@ let staticZero = Probe.staticAt<0>((7, "text", ready: true))
 let staticOne = Probe.staticAt<1>((7, "text", ready: true))
 let staticLast = Probe.staticAt<-1>((7, "text", ready: true))
 let staticMissing = Probe.staticAt<100>((7, "text", ready: true))
-System.print(staticZero)
-System.print(staticOne)
-System.print(staticLast)
-System.print(staticMissing)
+print(staticZero)
+print(staticOne)
+print(staticLast)
+print(staticMissing)
 let reifiedTupleNumber = Probe.pick<Int>((7, "text"))
 let reifiedTupleBoolean = Probe.pick<Bool>((true, "text"))
 let reifiedTupleMiss = Probe.miss<Int>((7, "text"))
 let reifiedTupleLast = Probe.last<Bool>((true, "text"))
-System.print(reifiedTupleNumber is Option<Int>)
-System.print(reifiedTupleBoolean is Option<Bool>)
-System.print(reifiedTupleMiss)
-System.print(reifiedTupleLast)
-System.print(Probe.choose(true, (7, "text", 42)))
-System.print(Probe.choose(false, (7, "text", 42)))
+print(reifiedTupleNumber is Option<Int>)
+print(reifiedTupleBoolean is Option<Bool>)
+print(reifiedTupleMiss)
+print(reifiedTupleLast)
+print(Probe.choose(true, (7, "text", 42)))
+print(Probe.choose(false, (7, "text", 42)))
 "#,
             ),
         ],
@@ -3904,50 +3904,50 @@ let variadicPositional = Probe.firstOf<***(Int, String)>((7, "text"))
 let variadicLabeled = Probe.firstOf<***(tag: Bool,)>((tag: true,))
 let variadicMixedFirst = Probe.firstOf<***(Int, tag: Bool)>((7, tag: true))
 let variadicMixedLast = Probe.lastOf<***(Int, tag: Bool)>((7, tag: true))
-System.print(variadicEmptyFirst)
-System.print(variadicEmptyLast)
-System.print(variadicPositional)
-System.print(variadicLabeled)
-System.print(variadicMixedFirst)
-System.print(variadicMixedLast)
+print(variadicEmptyFirst)
+print(variadicEmptyLast)
+print(variadicPositional)
+print(variadicLabeled)
+print(variadicMixedFirst)
+print(variadicMixedLast)
 let inferredEmpty = Probe.firstOf(())
 let inferredPositional = Probe.firstOf((7, "text"))
 let inferredLabeled = Probe.lastOf((tag: true,))
 let inferredMixedFirst = Probe.firstOf((7, tag: true))
 let inferredMixedLast = Probe.lastOf((7, tag: true))
-System.print(inferredEmpty)
-System.print(inferredPositional)
-System.print(inferredLabeled)
-System.print(inferredMixedFirst)
-System.print(inferredMixedLast)
+print(inferredEmpty)
+print(inferredPositional)
+print(inferredLabeled)
+print(inferredMixedFirst)
+print(inferredMixedLast)
 let openFirst = Probe.openFirst((7, "text", ready: true))
 let openLast = Probe.openLast((7, ready: false))
-System.print(openFirst)
-System.print(openLast)
+print(openFirst)
+print(openLast)
 let variableSecondA = Probe.openSecond((7, "text", ready: true))
 let variableSecondB = Probe.openSecond((7, ready: false, extra: #tail))
 let variableLastA = Probe.openLastBoth((7, ready: false))
 let variableLastB = Probe.openLastBoth((7, "text", ready: true, extra: #tail))
-System.print(variableSecondA)
-System.print(variableSecondB)
-System.print(variableLastA)
-System.print(variableLastB)
+print(variableSecondA)
+print(variableSecondB)
+print(variableLastA)
+print(variableLastB)
 let forwardedEmpty = Probe.forward(())
 let forwardedMixed = Probe.forward((7, tag: true))
 let forwardedLast = Probe.forwardLast((7, tag: true))
-System.print(forwardedEmpty)
-System.print(forwardedMixed)
-System.print(forwardedLast)
+print(forwardedEmpty)
+print(forwardedMixed)
+print(forwardedLast)
 let concatEmpty = Probe.prefix<*()>((7,))
 let concatPrefix = Probe.prefix<*(String,)>((7, "text"))
 let concatSuffix = Probe.suffix<*(Int,)>((7, "text"))
 let concatMixed = Probe.mixed<*(String,)>((7, "text", tag: true))
 let concatHead = Probe.head<Bool, *(String,)>((false, "text"))
-System.print(concatEmpty)
-System.print(concatPrefix)
-System.print(concatSuffix)
-System.print(concatMixed)
-System.print(concatHead)
+print(concatEmpty)
+print(concatPrefix)
+print(concatSuffix)
+print(concatMixed)
+print(concatHead)
 "#,
             ),
         ],
@@ -4065,12 +4065,12 @@ let chainLabeled = forwardLast((tag: true,))
 let chainMixed = forwardLast((7, tag: true))
 let chainOpenA = openLast((7, ready: false))
 let chainOpenB = openLast((7, "text", ready: true, extra: #tail))
-System.print(chainEmpty)
-System.print(chainPositional)
-System.print(chainLabeled)
-System.print(chainMixed)
-System.print(chainOpenA)
-System.print(chainOpenB)
+print(chainEmpty)
+print(chainPositional)
+print(chainLabeled)
+print(chainMixed)
+print(chainOpenA)
+print(chainOpenB)
 "#,
             ),
         ],
@@ -4168,10 +4168,10 @@ class Probe {
 }
 
 let tuple = (7, ready: true, name: "telos")
-System.print(Probe.literal(tuple))
-System.print(Probe.constant(tuple))
-System.print(Probe.name(tuple))
-System.print(Probe.miss(tuple))
+print(Probe.literal(tuple))
+print(Probe.constant(tuple))
+print(Probe.name(tuple))
+print(Probe.miss(tuple))
 "#,
             ),
         ],
@@ -4348,16 +4348,16 @@ class Probe {
     Self.huge(_ row: (Int, String)) -> Option<Never> { row.at(1000000000000000000000000000000000000) }
     Self.negative(_ row: (Int, String)) -> Option<Never> { row.at(-1000000000000000000000000000000000000) }
 }
-System.print(Probe.pick(true, true, (7, "x", marker: 9)))
-System.print(Probe.pick(true, false, (7, "x", marker: 9)))
-System.print(Probe.pick(false, true, (7, "x", marker: 9)))
-System.print(Probe.pick(false, false, (7, "x", marker: 9)))
-System.print(Probe.project(true, true, (11, marker: 19)))
-System.print(Probe.project(true, false, (11, marker: 19)))
-System.print(Probe.project(false, true, (11, marker: 19)))
-System.print(Probe.project(false, false, (11, marker: 19)))
-System.print(Probe.huge((7, "x")))
-System.print(Probe.negative((7, "x")))
+print(Probe.pick(true, true, (7, "x", marker: 9)))
+print(Probe.pick(true, false, (7, "x", marker: 9)))
+print(Probe.pick(false, true, (7, "x", marker: 9)))
+print(Probe.pick(false, false, (7, "x", marker: 9)))
+print(Probe.project(true, true, (11, marker: 19)))
+print(Probe.project(true, false, (11, marker: 19)))
+print(Probe.project(false, true, (11, marker: 19)))
+print(Probe.project(false, false, (11, marker: 19)))
+print(Probe.huge((7, "x")))
+print(Probe.negative((7, "x")))
 "#,
             ),
         ],
@@ -4432,8 +4432,8 @@ class Probe {
         outer()
     }
 }
-System.print(Probe.read((7, "x"), (99, "other")))
-System.print(Probe.project((7, ready: true), (8, ready: false)))
+print(Probe.read((7, "x"), (99, "other")))
+print(Probe.project((7, ready: true), (8, ready: false)))
 "#,
             ),
         ],
@@ -4632,8 +4632,8 @@ fn tuple_module_initializer_without_source() {
             (
                 "main.telos",
                 r#"
-System.print((7, ready: true).at(0))
-System.print((7, ready: true).ready)
+print((7, ready: true).at(0))
+print((7, ready: true).ready)
 "#,
             ),
         ],
@@ -4718,14 +4718,14 @@ class Probe {
 }
 
 let tuple = (7, ready: true, name: "telos")
-System.print(Probe.first(tuple))
-System.print(Probe.last(tuple))
-System.print(Probe.ready(tuple))
-System.print(Probe.readyConst(tuple))
-System.print(Probe.residualUnion(tuple, 0))
-System.print(Probe.residualUnion(tuple, #name))
-System.print(Probe.residualDynamic(tuple, #ready))
-System.print(Probe.slice(tuple, 0..2))
+print(Probe.first(tuple))
+print(Probe.last(tuple))
+print(Probe.ready(tuple))
+print(Probe.readyConst(tuple))
+print(Probe.residualUnion(tuple, 0))
+print(Probe.residualUnion(tuple, #name))
+print(Probe.residualDynamic(tuple, #ready))
+print(Probe.slice(tuple, 0..2))
 
 let mut idxErr = false
 let mut keyErr = false
@@ -4733,9 +4733,9 @@ let mut sliceErr = false
 try { let _ = Probe.runtimeInt(tuple, 99) } catch e { idxErr = IndexError.hasInstance(e) }
 try { let _ = Probe.runtimeSym(tuple, #missing) } catch e { keyErr = KeyError.hasInstance(e) }
 try { let _ = Probe.slice(tuple, 0.5..1.5) } catch e { sliceErr = SliceError.hasInstance(e) }
-System.print(idxErr)
-System.print(keyErr)
-System.print(sliceErr)
+print(idxErr)
+print(keyErr)
+print(sliceErr)
 "#,
             ),
         ],
@@ -4969,43 +4969,43 @@ class Probe {
     Self.run() -> Unit {
         let tuple = (7, ready: true, name: "telos")
         let p = Probe.prefix(tuple)
-        System.print(p.0)
-        System.print(p.ready)
-        System.print(p.positionalSize == 1)
-        System.print(p.labeledSize == 1)
-        System.print(p.labelAt(0) == #ready)
-        System.print(p == (7, ready: true))
+        print(p.0)
+        print(p.ready)
+        print(p.positionalSize == 1)
+        print(p.labeledSize == 1)
+        print(p.labelAt(0) == #ready)
+        print(p == (7, ready: true))
 
         let s = Probe.suffixInc(tuple)
-        System.print(s.ready)
-        System.print(s.name)
+        print(s.ready)
+        print(s.name)
 
         let w = Probe.whole(tuple)
-        System.print(w.0)
-        System.print(w.ready)
-        System.print(w.name)
+        print(w.0)
+        print(w.ready)
+        print(w.name)
 
         let _ = Probe.empty(tuple)
-        System.print(Probe.openTail(tuple).name)
-        System.print(Probe.negTail(tuple).name)
-        System.print(Probe.negWhole(tuple).ready)
-        System.print(Probe.negMid(tuple).ready)
-        System.print(Probe.negParen(tuple).name)
-        System.print(Probe.bigWhole(tuple).name)
-        System.print(Probe.constEnd(tuple).ready)
-        System.print(Probe.constNeg(tuple).ready)
-        System.print(Probe.genericHead((7, "ok")).0)
-        System.print(Probe.runtimeSlice(tuple, 0..2).size)
-        System.print(Probe.staticParamEnd<2>(tuple).size)
-        System.print(Probe.floatExact(tuple).size)
-        System.print(OtherEnd)
+        print(Probe.openTail(tuple).name)
+        print(Probe.negTail(tuple).name)
+        print(Probe.negWhole(tuple).ready)
+        print(Probe.negMid(tuple).ready)
+        print(Probe.negParen(tuple).name)
+        print(Probe.bigWhole(tuple).name)
+        print(Probe.constEnd(tuple).ready)
+        print(Probe.constNeg(tuple).ready)
+        print(Probe.genericHead((7, "ok")).0)
+        print(Probe.runtimeSlice(tuple, 0..2).size)
+        print(Probe.staticParamEnd<2>(tuple).size)
+        print(Probe.floatExact(tuple).size)
+        print(OtherEnd)
 
         let mut err1 = false
         let mut err2 = false
         try { let _ = Probe.floatBad(tuple) } catch e { err1 = SliceError.hasInstance(e) }
         try { let _ = Probe.emptyBad(()) } catch e { err2 = SliceError.hasInstance(e) }
-        System.print(err1)
-        System.print(err2)
+        print(err1)
+        print(err2)
     }
 }
 
@@ -5525,7 +5525,7 @@ fn tuple_prefix_replay_rejects_shadowing_getter_without_source() {
 class Probe {
     Self.read(_ t: (Int, ready: Bool)) -> Bool { t.ready }
 }
-System.print(Probe.read((7, ready: true)))
+print(Probe.read((7, ready: true)))
 "#,
             ),
         ],
@@ -5965,8 +5965,8 @@ fn pick(_ opt: Option<Int>, _ idx: Int) -> String {
   let _ = pair.at(idx)
   return pair[1]
 }
-System.print(pick(Some(1), 1))
-System.print(pick(None, 1))
+print(pick(Some(1), 1))
+print(pick(None, 1))
 "#,
             ),
         ],
@@ -6079,7 +6079,7 @@ fn visit(_ rows: List<(value: Int,)>) -> Unit {
   for row in rows {
     let item: Option<Int> = Some(row.value)
     match item {
-      Some(value) => { System.print(value) }
+      Some(value) => { print(value) }
       None => {}
     }
   }

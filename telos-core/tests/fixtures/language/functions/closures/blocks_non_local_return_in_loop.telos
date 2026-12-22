@@ -1,0 +1,27 @@
+@!test
+@!phase.run
+@!group("functions.closures")
+//! `return` inside a `for` loop's body unwinds all the way to the enclosing
+//! METHOD activation, not merely out of the loop — the loop's own `break`
+//! machinery is a jump within the same function and is not what fires here;
+//! this is a full non-local return crossing the method boundary. `"after"`
+//! must never print.
+//!
+
+class Scanner {
+  firstOver(_ numbers: List<Int>, _ limit: Int) -> Int | Option<Int> {
+    for n in numbers {
+      if n > limit { (|| { return n }).call() }
+    }
+    return Option<Int>::None
+  }
+}
+let numbers: List<Int> = []
+numbers.append(1)
+numbers.append(5)
+numbers.append(9)
+numbers.append(2)
+/// @expect "5"
+(Scanner().firstOver(numbers, 4)).toString
+/// @expect "after"
+("after").toString

@@ -1,0 +1,14 @@
+@!test
+@!phase.check
+@!group("typing.soundness.negative")
+//! @expect.diagnostic(phase: semantic) "type.override.incompatible"
+
+base class Base { value() -> Int { return 1 } }
+class Child is Base {
+  init Self() {}
+  value() -> String { return "wrong" }
+}
+class Probe {
+  Self.consume(_ x: Base) -> Int { return x.value() }
+}
+Probe.consume(Child())

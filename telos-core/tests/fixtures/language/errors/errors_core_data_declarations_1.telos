@@ -1,0 +1,38 @@
+@!test
+@!phase.run
+@!group("errors.core")
+
+//
+
+data Shape {
+  Circle(radius: Int)
+  Rect(w: Int, h: Int)
+}
+
+let c = Shape::Circle(radius: 3)
+let r = Shape::Rect(w: 4, h: 5)
+
+/// @expect "9"
+(3 * c.radius).toString
+/// @expect "20"
+(r.w * r.h).toString
+/// @expect "<Shape::Circle(radius)>"
+(c.toString).toString
+/// @expect "<Shape::Rect(w,h)>"
+(r.toString).toString
+
+//
+
+data Ordering {
+  Less
+  Greater
+}
+
+/// @expect "<Ordering::Less>"
+(Ordering::Less).toString
+/// @expect "<Ordering::Greater>"
+(Ordering::Greater).toString
+/// @expect "true"
+(Ordering::Less is Ordering).toString
+/// @expect "true"
+(Ordering::Greater is Ordering).toString

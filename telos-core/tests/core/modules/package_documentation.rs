@@ -58,7 +58,7 @@ fn write_documented_package(root: &Path) -> std::path::PathBuf {
             "hidden.telos",
             "/// Not exported from its module.\nclass Hidden {\n  /// Always zero.\n  zero -> Int { 0 }\n}\n",
         ),
-        ("main.telos", "System.print(\"docs loaded\")\n"),
+        ("main.telos", "print(\"docs loaded\")\n"),
     ];
     for (name, text) in files {
         std::fs::write(directory.join("src").join(name), text).expect("write package source");

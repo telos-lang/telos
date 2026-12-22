@@ -1,15 +1,9 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md; ADR-0030
-//! status: PASS
-//! C-FIB-1: a Fiber yields successive counter values across resumes.
-//!
-//! @expect.stdout """
-//! 0
-//! 1
-//! 2
-//! """
+@!group("concurrency.legacy_fibers")
+
+
+let observed = List<String>()
 
 let counter = Fiber(|| {
   let mut n = 0
@@ -18,6 +12,16 @@ let counter = Fiber(|| {
     n = n + 1
   }
 })
-System.print(counter.call())
-System.print(counter.call())
-System.print(counter.call())
+observed.append(String(counter.call()))
+observed.append(String(counter.call()))
+observed.append(String(counter.call()))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 3
+lines.size
+/// @expect "0"
+lines.at(0).toString
+/// @expect "1"
+lines.at(1).toString
+/// @expect "2"
+lines.at(2).toString

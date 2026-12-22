@@ -1,0 +1,90 @@
+@!test
+@!phase.run
+@!group("strings.indexing")
+//! Text indices, character counts, casing, padding, and representations.
+
+from universe.string_index import StringIndex
+
+let hello = "hello"
+let byteCount = hello.byteCount
+let charCount = hello.charCount
+let isAscii = hello.isAscii
+
+let startIdx = hello.startIndex
+let endIdx = hello.endIndex
+let firstChar = hello[startIdx]
+
+let nextIdx = hello.index(after: startIdx)
+let secondChar = match nextIdx {
+  Option::Some(idx) => hello[idx]
+  _ => '?'
+}
+
+let prevIdx: Option<StringIndex> = match nextIdx {
+  Option::Some(idx) => hello.index(before: idx)
+  _ => None
+}
+
+let lower = "HELLO World".lowercase()
+let upper = "hello world".uppercase()
+let repeated = "ab".repeat(3)
+let paddedStart = "42".padStart(5, with: '0')
+let paddedEnd = "42".padEnd(5, with: '.')
+let reprStr = "hello\nworld".repr
+let reprChar = '\n'.repr
+let charLower = 'A'.simpleLowercase
+let charUpper = 'z'.simpleUppercase
+
+/// @expect 5
+byteCount
+
+/// @expect 5
+charCount
+
+/// @expect true
+isAscii
+
+/// @expect true
+Char.hasInstance(firstChar)
+
+/// @expect "h"
+firstChar.toString
+
+/// @expect true
+Char.hasInstance(secondChar)
+
+/// @expect "e"
+secondChar.toString
+
+/// @expect "hello world"
+lower
+
+/// @expect "HELLO WORLD"
+upper
+
+/// @expect "ababab"
+repeated
+
+/// @expect "00042"
+paddedStart
+
+/// @expect "42..."
+paddedEnd
+
+/// @expect "\"hello\\nworld\""
+reprStr
+
+/// @expect "'\\n'"
+reprChar
+
+/// @expect.type Char
+charLower
+
+/// @expect "a"
+charLower.toString
+
+/// @expect.type Char
+charUpper
+
+/// @expect "Z"
+charUpper.toString

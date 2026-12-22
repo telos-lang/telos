@@ -1,0 +1,6 @@
+@!test
+@!phase.check
+@!group("concurrency.scheduling")
+
+/// @expect.diagnostic(phase: semantic) "member.inaccessible"
+let _ = System.nextScheduled

@@ -1,0 +1,37 @@
+@!test
+@!phase.run
+@!group("classes.inheritance")
+
+//
+
+base class Animal {
+  init Self() { }
+  speak -> String = "generic"
+}
+class Dog is Animal {
+  init Self() { super() }
+  speak -> String = super.speak + " woof"
+}
+/// @expect "generic woof"
+(Dog().speak).toString
+
+// Classic OO "virtual call from constructor" hazard: `A`'s constructor calls
+// `self.label` while `self` is already bound to the most-derived runtime
+// instance. When constructing a `B`, that self-send resolves DYNAMICALLY to
+// `B#label`, not statically to `A#label`, even though the call originates
+// inside `A`'s own constructor body.
+
+base class A {
+  mut _tag
+  init Self() { _tag = self.label }
+  label -> String = "A"
+  report -> String = _tag
+}
+class B is A {
+  init Self() { super() }
+  label -> String = "B"
+}
+let b = B()
+/// @expect "B"
+/// @expect.type String
+b.report

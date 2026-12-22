@@ -1,12 +1,9 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md §1 (Interface table: `isDone`); U-FIBER-REFLECT
-//! status: PASS
-//! `Fiber#isDone` is `false` while the receiver is mid-generator (yielded,
-//! not finished) — only `Done`/`Failed` flip it `true`.
-//!
-//! @expect.stdout "false\n"
+@!group("concurrency.legacy_fibers")
+
+
+let observed = List<String>()
 
 let f = Fiber(|| {
   Fiber.yield(1)
@@ -14,4 +11,10 @@ let f = Fiber(|| {
 })
 
 f.call()
-System.print(f.isDone)
+observed.append(String(f.isDone))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 1
+lines.size
+/// @expect "false"
+lines.at(0).toString

@@ -1,0 +1,28 @@
+@!test
+@!phase.run
+@!group("iteration.loops")
+
+fn case9a() -> Unit {
+  let observed = List<String>()
+
+  let mut items = ["apple", "banana", "cherry"]
+  for item at i in items {
+    observed.append(String("\(i): \(item)"))
+  }
+
+  let mut nums = [1, 2, 3]
+  let mut names = ["one", "two", "three"]
+  for n in nums, name in names {
+    observed.append(String("\(n) -> \(name)"))
+  }
+
+  for n at i in nums, name at j in names {
+    observed.append(String("[\(i),\(j)]: \(n) -> \(name)"))
+  }
+
+  /// @expect "0: apple\n1: banana\n2: cherry\n1 -> one\n2 -> two\n3 -> three\n[0,0]: 1 -> one\n[1,1]: 2 -> two\n[2,2]: 3 -> three"
+  observed.join("\n")
+  ()
+}
+
+case9a()

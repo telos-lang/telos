@@ -1,6 +1,6 @@
 @!test
 @!phase.run
-//! area: functional
+@!group("functional.core")
 
 let mut calls = 0
 let fallback = || { calls = calls + 1; 8 }

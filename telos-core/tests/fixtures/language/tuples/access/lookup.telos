@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("tuples.access")
 // Abstract function bodies are exercised with distinct concrete inhabitants.
 
 let t = (42, "Telos", name: #altun, ready: true)

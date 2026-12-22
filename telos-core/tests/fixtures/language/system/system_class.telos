@@ -1,9 +1,0 @@
-@!test
-@!phase.run
-//! area: system
-//! spec: system.md; object-model.md
-//! status: PASS
-//!
-//! @expect.stdout "System class"
-
-System.print(System.class)

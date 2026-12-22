@@ -1,13 +1,10 @@
 @!test
 @!phase.run
-//! @expect.stdout """
-//! 3
-//! 2
-//! 1
-//! 0
-//! """
+@!group("iteration.protocols")
 
 from universe.iteration import Iter, Iterate
+
+let observed = List<String>()
 
 class CountdownCursor {
   mut _current
@@ -37,4 +34,7 @@ impl Iterate for Countdown {
   iter -> CountdownCursor = CountdownCursor(self.start)
 }
 
-for x in Countdown(3) { System.print(x) }
+for x in Countdown(3) { observed.append(String(x)) }
+
+/// @expect "3\n2\n1\n0"
+observed.join("\n")

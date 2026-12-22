@@ -707,7 +707,7 @@ fn test_protocol_derived_iteration_typing_no_name_matching() {
     // 2. Program with for loop over List<String>
     let source = r#"
 class IterationSubject {
-  process(items: List<String>) -> Dynamic {
+  process(items: List<String>) -> () {
     for s in items {
       const copy: String = s
     }

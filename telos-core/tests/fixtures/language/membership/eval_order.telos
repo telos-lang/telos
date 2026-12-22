@@ -1,11 +1,8 @@
 @!test
 @!phase.run
-//! @expect.stdout """
-//! LR
-//! true
-//! """
+@!group("membership.core")
 
-let mut order = List()
+let mut order = List<String>()
 let getLeft = || {
   order.append("L")
   2
@@ -16,5 +13,7 @@ let getRight = || {
   values
 }
 let mut res = getLeft.call() in getRight.call()
-System.print(order.join(""))
-System.print(res)
+/// @expect "LR"
+(order.join("")).toString
+/// @expect "true"
+(res).toString

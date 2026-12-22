@@ -1,21 +1,27 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md §2
-//!
-//! @expect.stdout """
-//! rejected at admission
-//! 9
-//! healthy
-//! """
+@!group("concurrency.scheduling")
+
+
+let observed = List<String>()
 
 let needsValue = Fiber(|value| { value })
-System.schedule(|| { System.print("healthy") })
+System.schedule(|| { observed.append(String("healthy")) })
 try {
   System.schedule(needsValue)
 } catch e {
-  System.print("rejected at admission")
+  observed.append(String("rejected at admission"))
 }
 // Failed admission leaves the Fiber new and usable by the correct caller.
-System.print(needsValue.call(9))
+observed.append(String(needsValue.call(with: 9)))
 System.runScheduled()
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 3
+lines.size
+/// @expect "rejected at admission"
+lines.at(0).toString
+/// @expect "9"
+lines.at(1).toString
+/// @expect "healthy"
+lines.at(2).toString

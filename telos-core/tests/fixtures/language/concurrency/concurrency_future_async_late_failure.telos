@@ -1,29 +1,34 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md §2; patch-grade plan C4
-//! status: PASS
-//! A late post-await failure rejects the outer Future rather than being
-//! mistaken for a nonterminal park.
-//!
-//! @expect.stdout """
-//! pending: false
-//! ready: true
-//! caught: late failure
-//! """
+@!group("concurrency.futures")
 
-let dependency = Future()
+from universe.concurrency import Future
+
+
+let observed = List<String>()
+
+let dependency = Future<Any>()
 let result = Future.async || {
   dependency.await
   throw Error("late failure")
 }
 System.runScheduled()
-System.print("pending: " + result.isReady.toString)
-dependency.settleValue(None)
+observed.append(String("pending: " + result.isReady.toString))
+dependency.settleValue(())
 System.runScheduled()
-System.print("ready: " + result.isReady.toString)
+observed.append(String("ready: " + result.isReady.toString))
 try {
   result.await
 } catch e {
-  System.print("caught: " + e.message)
+  observed.append(String("caught: " + e.message))
 }
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 3
+lines.size
+/// @expect "pending: false"
+lines.at(0).toString
+/// @expect "ready: true"
+lines.at(1).toString
+/// @expect "caught: late failure"
+lines.at(2).toString

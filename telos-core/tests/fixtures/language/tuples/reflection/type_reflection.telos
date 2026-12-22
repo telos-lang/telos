@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("tuples.reflection")
 // The Tuple descriptor variant and Tuple*Descriptor names follow the target
 // Tuple type descriptors expose their positional and labeled lanes.
 

@@ -1,12 +1,6 @@
 @!test
 @!phase.run
-//! area: errors
-//! spec: U-ANNOT-LAYOUT §3 "Rubric" (mixed declared/inferred fields hazard)
-//! status: PASS
-//! Regression guard: an ordinary class with zero declared `FieldDef`s (fields
-//! wholly inferred by first-assignment scan, the pre-U-ANNOT-LAYOUT path) and
-//! no declaration-product attribute anywhere is byte-for-byte
-//! unaffected by this unit's changes.
+@!group("errors.core")
 
 class Counter {
   mut _count

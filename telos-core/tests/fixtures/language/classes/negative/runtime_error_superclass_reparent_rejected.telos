@@ -1,0 +1,13 @@
+@!test
+@!phase.check
+@!group("classes.negative")
+//!
+//! @expect.diagnostic(phase: semantic, message: "class `A` is not declared as a base class") "class.not_base"
+
+class A {
+  init Self() { }
+}
+class B is A {
+  init Self() { }
+}
+B.superclass = Object

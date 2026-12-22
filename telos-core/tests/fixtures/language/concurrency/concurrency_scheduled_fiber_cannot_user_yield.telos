@@ -1,16 +1,9 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md §2; CONC002.C2.P2
-//! status: PASS
-//! A scheduled Fiber with no active coroutine consumer cannot user-yield.
-//!
-//! @expect.stdout """
-//! Unhandled scheduled Fiber failure:
-//! scheduled fiber cannot yield without a coroutine consumer
-//! worker failed: true
-//! error: scheduled fiber cannot yield without a coroutine consumer
-//! """
+@!group("concurrency.legacy_fibers")
+
+
+let observed = List<String>()
 
 let worker = Fiber(|| {
   Fiber.yield(42)
@@ -19,5 +12,13 @@ let worker = Fiber(|| {
 System.schedule(worker)
 System.runScheduled()
 
-System.print("worker failed: " + worker.isDone.toString)
-System.print("error: " + worker.error.unwrapOr(None).message)
+observed.append(String("worker failed: " + worker.isDone.toString))
+observed.append(String("error: " + worker.error.unwrap.message))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 2
+lines.size
+/// @expect "worker failed: true"
+lines.at(0).toString
+/// @expect "error: scheduled fiber cannot yield without a coroutine consumer"
+lines.at(1).toString

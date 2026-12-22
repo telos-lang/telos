@@ -178,7 +178,7 @@ fn parameter_contract_derives_canonical_body_pack_types() {
         contract: RestValueContract::Element(elem_fact),
     };
     let body_ty = element_contract.derive_body_type(&mut store);
-    let TypeData::Pack(pack) = store.get(body_ty.canonical_type().unwrap()) else {
+    let TypeData::Tuple(pack) = store.get(body_ty.canonical_type().unwrap()) else {
         panic!("expected Pack");
     };
     assert_eq!(pack.positional_remainder, AnonymousTupleRemainder::Typed(int_ty));
@@ -193,7 +193,7 @@ fn parameter_contract_derives_canonical_body_pack_types() {
         contract: RestValueContract::Lane(p_form),
     };
     let lane_body_ty = lane_contract.derive_body_type(&mut store);
-    let TypeData::PackFromPacks { positionals, labeled } = store.get(lane_body_ty.canonical_type().unwrap()) else {
+    let TypeData::TupleFromPacks { positionals, labeled } = store.get(lane_body_ty.canonical_type().unwrap()) else {
         panic!("expected PackFromPacks");
     };
     assert_eq!(*positionals, p_form);
@@ -208,7 +208,7 @@ fn parameter_contract_derives_canonical_body_pack_types() {
         contract: RestValueContract::Unconstrained,
     };
     let unconstrained_body_ty = unconstrained_contract.derive_body_type(&mut store);
-    let TypeData::Pack(u_pack) = store.get(unconstrained_body_ty.canonical_type().unwrap()) else {
+    let TypeData::Tuple(u_pack) = store.get(unconstrained_body_ty.canonical_type().unwrap()) else {
         panic!("expected Pack");
     };
     assert_eq!(u_pack.positional_remainder, AnonymousTupleRemainder::Unconstrained);

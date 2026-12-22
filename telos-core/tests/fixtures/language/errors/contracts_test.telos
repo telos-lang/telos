@@ -1,17 +1,14 @@
 @!test
 @!phase.run
-//! area: errors
-//! spec: contract-annotations.md
-//! status: PASS
+@!group("errors.core")
 //! contract: contracts validation under @requires, @ensures, and @invariant
 //!
-//! @expect.stdout """
-//! 10
-//! 15
-//! 12
-//! PreconditionError: Precondition failed for method `increment`: 492
-//! InvariantError: Invariant failed for class `Counter`: 394
-//! """
+
+let mut corpusObservedOutput = ""
+let corpusRecord = |value: Any| {
+  corpusObservedOutput = corpusObservedOutput + value.toString + "\n"
+  ()
+}
 
 class Counter {
   mut _val
@@ -37,24 +34,27 @@ class Counter {
 }
 
 let c = Counter(10)
-System.print(c.val)
+corpusRecord(c.val)
 
 c.increment(5)
-System.print(c.val)
+corpusRecord(c.val)
 
 c.decrement(3)
-System.print(c.val)
+corpusRecord(c.val)
 
 // Test precondition violation
 try {
   c.increment(-5)
 } catch e {
-  System.print("PreconditionError: " + e.message)
+  corpusRecord("PreconditionError: " + e.message)
 }
 
 // Test invariant violation
 try {
   c.decrement(20)
 } catch e {
-  System.print("InvariantError: " + e.message)
+  corpusRecord("InvariantError: " + e.message)
 }
+
+/// @expect "10\n15\n12\nPreconditionError: Precondition failed for method `increment`: 408\nInvariantError: Invariant failed for class `Counter`: 310\n"
+corpusObservedOutput

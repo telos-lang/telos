@@ -194,9 +194,9 @@ fn structural_universe_ids_match_canonical_universe_declarations() {
 
     assert_eq!(ids.variant.name.as_ref(), "Variant");
 
-    // All structural reflection declarations belong to universe.reflection.structural
-    assert_eq!(ids.product.module.to_string(), "universe:reflection.structural");
-    assert_eq!(ids.ordered_shape.module.to_string(), "universe:reflection.structural");
+    // All structural reflection declarations belong to universe.reflect.structural
+    assert_eq!(ids.product.module.to_string(), "universe:reflect.structural");
+    assert_eq!(ids.ordered_shape.module.to_string(), "universe:reflect.structural");
 
     // Capability distinction
     assert!(ids.is_structural_capability(&ids.product));

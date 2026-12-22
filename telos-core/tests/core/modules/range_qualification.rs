@@ -34,11 +34,11 @@ const fractional = 0.5..=2.5
 const big = 184467440737095516160000..=184467440737095516160002
 const unbounded = ..2
 const upperOpen = 1..
-System.print(Range.hasInstance(alias) and alias.first == 1 and alias.last == 1)
-System.print(fractional.first == 0.5 and fractional.last == 2.5)
-System.print(big.first == 184467440737095516160000 and big.last == 184467440737095516160002)
-System.print(unbounded.contains(-100) and not unbounded.contains(2))
-System.print(upperOpen.contains(100) and not upperOpen.contains(0))
+print(Range.hasInstance(alias) and alias.first == 1 and alias.last == 1)
+print(fractional.first == 0.5 and fractional.last == 2.5)
+print(big.first == 184467440737095516160000 and big.last == 184467440737095516160002)
+print(unbounded.contains(-100) and not unbounded.contains(2))
+print(upperOpen.contains(100) and not upperOpen.contains(0))
 "#),
     ]);
     let built = build_full_package_telosc(&project, &universe, &[], &limits).expect("publish static Range constants");
@@ -84,10 +84,10 @@ class Probe {
   Self.empty(_ row: (Int, String, Bool)) -> Unit { row[empty] }
 }
 let row = (42, "tail", true)
-System.print(Probe.pick(row) == ("tail",))
-System.print(Probe.head(row) == (42, "tail"))
-System.print(Probe.empty(row) == ())
-System.print(other.contains(1))
+print(Probe.pick(row) == ("tail",))
+print(Probe.head(row) == (42, "tail"))
+print(Probe.empty(row) == ())
+print(other.contains(1))
 "#),
     ]);
     let built = build_full_package_telosc(&project, &universe, &[], &limits).expect("publish whole constant Range key package");

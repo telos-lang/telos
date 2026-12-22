@@ -27,7 +27,7 @@ impl WorkspaceFixture {
         Self {
             modules: BTreeMap::new(),
             entry: None,
-            projects: Arc::new(ProjectUniverse::new()),
+            projects: Arc::new(crate::project_fixture::projects()),
         }
     }
 

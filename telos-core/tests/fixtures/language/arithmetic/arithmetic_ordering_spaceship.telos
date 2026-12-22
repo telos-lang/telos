@@ -1,19 +1,7 @@
 @!test
 @!phase.run
-//! area: arithmetic
-//! spec: Ordering and <=>
-//!
-//! @expect.stdout """
-//! Ordering.less
-//! Ordering.greater
-//! Ordering.equal
-//! Ordering.greater
-//! Ordering.less
-//! true
-//! true
-//! true
-//! false
-//! """
+@!group("arithmetic.operators")
+//! Arithmetic operators preserve numeric values and dispatch to the appropriate operand methods.
 
 class NumWrapper {
   mut _n: Int
@@ -53,16 +41,25 @@ let mut w1 = NumWrapper(10)
 let mut w2 = NumWrapper(20)
 let mut w3 = NumWrapper(10)
 
-System.print(w1 <=> w2)
-System.print(w2 <=> w1)
-System.print(w1 <=> w3)
+/// @expect true
+(w1 <=> w2) === Ordering::Less
+/// @expect true
+(w2 <=> w1) === Ordering::Greater
+/// @expect true
+(w1 <=> w3) === Ordering::Equal
 
 // Reflected comparison: 15 <=> w1 sends `<=>(from:)` to w1, whose result is the site's result
-System.print(15 <=> w1)
-System.print(5 <=> w1)
+/// @expect true
+(15 <=> w1) === Ordering::Greater
+/// @expect true
+(5 <=> w1) === Ordering::Less
 
 // Explicit relational surface derived from <=>
-System.print(w1 < w2)
-System.print(w1 <= w3)
-System.print(w2 > w1)
-System.print(w1 >= w2)
+/// @expect true
+w1 < w2
+/// @expect true
+w1 <= w3
+/// @expect true
+w2 > w1
+/// @expect false
+w1 >= w2

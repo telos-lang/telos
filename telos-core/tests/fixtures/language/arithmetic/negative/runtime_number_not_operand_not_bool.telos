@@ -1,0 +1,7 @@
+@!test
+@!phase.run
+@!group("arithmetic.negative")
+//!
+//! @expect.error(type: RuntimeError) "123 does not understand 'not'"
+
+print(not 123)

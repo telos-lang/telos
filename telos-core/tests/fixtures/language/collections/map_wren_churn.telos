@@ -1,21 +1,13 @@
 @!test
 @!phase.run
-//! area: collections
-//! spec: map-and-set.md §2; ADR-0039
-//! status: PASS
-//! Ported from wren/test/core/map/churn.wren — regression for tombstone-slot
-//! reuse: repeatedly insert then remove an older key so the bucket churns
-//! through insert/remove cycles without leaking live entries or deadlocking.
-//! Wren drove the 0...100 span with a `for`/range; Telos has no `for`-over-
-//! numeric-range sugar, so this uses an equivalent `while` counter.
-//!
-//! @expect.stdout "10\n"
+@!group("collections.map")
 
-let m = MutMap()
+let m = MutMap<Int, Int>()
 let mut i = 0
 while (i < 100) {
   m.insert(i, for: i)
-  (i >= 10).ifTrue || { m.remove(i - 10) }
+  if (i >= 10) { m.remove(i - 10) }
   i = i + 1
 }
-System.print(m.size)
+/// @expect "10"
+String(m.size)

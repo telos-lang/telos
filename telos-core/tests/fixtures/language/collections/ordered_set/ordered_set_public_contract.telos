@@ -1,0 +1,47 @@
+@!test
+@!phase.run
+@!group("collections.ordered_set")
+
+let mut values = OrderedSet<Int>()
+values.add(10)
+values.add(20)
+values.add(10)
+/// @expect "2"
+String(values.size)
+/// @expect "true"
+String(values.contains(20))
+/// @expect "0"
+String(values.indexOf(10).unwrapOr(-1))
+/// @expect "20"
+String(values.at(-1).unwrapOr(-1))
+
+values.insert(30, at: -1)
+/// @expect "20"
+String(values.at(2).unwrapOr(-1))
+values.move(2, to: 0)
+/// @expect "20"
+String(values.at(0).unwrapOr(-1))
+
+let replaced = values.replaceAt(1, with: 40)
+/// @expect "10"
+String(replaced.unwrapOr(-1))
+/// @expect "40"
+String(values.at(1).unwrapOr(-1))
+let removed = values.removeAt(-1)
+/// @expect "30"
+String(removed.unwrapOr(-1))
+values.remove(20)
+/// @expect "false"
+String(values.contains(20))
+
+let mut iterator = values.iter
+/// @expect "40"
+String(iterator.next.unwrapOr(-1))
+/// @expect "-1"
+String(iterator.next.unwrapOr(-1))
+/// @expect "true"
+String(iterator.next.isNone)
+
+values.clear
+/// @expect "0"
+String(values.size)

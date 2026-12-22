@@ -1,0 +1,13 @@
+@!test
+@!phase.check
+@!group("decorators.negative")
+//! contract: a declared Install/Dispatch/Runtime tier with no matching hook
+//! method implemented is attr.missing_hook (M-ATTR-ROOT)
+//!
+//! @expect.diagnostic(phase: semantic, message: "unresolved name `Method`") "name.unresolved"
+
+@On(Method, Install)
+class Memoize is Attribute {
+  mut _cache
+  init Self() { _cache = None }
+}

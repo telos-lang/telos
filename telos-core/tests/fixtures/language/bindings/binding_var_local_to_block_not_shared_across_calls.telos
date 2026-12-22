@@ -1,25 +1,27 @@
 @!test
 @!phase.run
-//! area: bindings
-//! spec: values-and-absence.md; blocks.md §5; ADR-0014
-//! status: PASS
+@!group("bindings.core")
 //! A `let` DECLARED INSIDE a block's own body (not captured from an
 //! enclosing scope) is a fresh local slot on every call — the opposite of
 //! `blocks_shared_upvalue_two_closures.telos` (an OUTER `let` shared across
 //! closures). Each `.call()` re-enters with a brand-new `localVar`, so
 //! mutating it inside the block never persists to the next call.
 //!
-//! @expect.stdout """
-//! 6
-//! 6
-//! 6
-//! """
+
+let mut corpusObservedOutput = ""
+let corpusRecord = |value: Any| {
+  corpusObservedOutput = corpusObservedOutput + value.toString + "\n"
+  ()
+}
 
 let bump = || {
   let mut localVar = 5
   localVar = localVar + 1
-  System.print(localVar)
+  corpusRecord(localVar)
 }
 bump.call()
 bump.call()
 bump.call()
+
+/// @expect "6\n6\n6\n"
+corpusObservedOutput

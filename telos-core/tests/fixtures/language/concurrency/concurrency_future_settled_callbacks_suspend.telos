@@ -1,29 +1,20 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md §2
-//! Registration does not execute user code, even for a settled receiver.
-//!
-//! @expect.stdout """
-//! 0
-//! 3
-//! false
-//! false
-//! None
-//! data
-//! late
-//! registered
-//! immediate
-//! """
+@!group("concurrency.futures")
 
-let first = Future()
-let second = Future()
+from universe.concurrency import Future
+
+
+let observed = List<String>()
+
+let first = Future<Any>()
+let second = Future<Any>()
 let mut calls = 0
 let a = Future.value(1).then |v| {
   calls = calls + 1
   first.await
   second.await
-  Future.value(None)
+  Future.value(())
 }
 let b = Future.value(2).map |v| {
   calls = calls + 1
@@ -31,25 +22,47 @@ let b = Future.value(2).map |v| {
   second.await
   Error("data")
 }
-let c = Future.error(Error("source")).catch |e| {
+let c = Future<Any>.error(Error("source")).catch |e| {
   calls = calls + 1
   first.await
   second.await
   throw Error("late")
 }
-System.print(calls)
+observed.append(String(calls))
 System.runScheduled()
-System.print(calls)
-System.print(a.isReady)
+observed.append(String(calls))
+observed.append(String(a.isReady))
 first.settleValue(())
 System.runScheduled()
-System.print(b.isReady)
+observed.append(String(b.isReady))
 second.settleValue(())
 System.runScheduled()
-System.print(a.await)
-System.print(b.await.message)
-try { c.await } catch e { System.print(e.message) }
+observed.append(String(a.await))
+observed.append(String(b.await.message))
+try { c.await } catch e { observed.append(String(e.message)) }
 let immediate = Future.value(1).map |v| { throw Error("immediate") }
-System.print("registered")
+observed.append(String("registered"))
 System.runScheduled()
-try { immediate.await } catch e { System.print(e.message) }
+try { immediate.await } catch e { observed.append(String(e.message)) }
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 9
+lines.size
+/// @expect "0"
+lines.at(0).toString
+/// @expect "3"
+lines.at(1).toString
+/// @expect "false"
+lines.at(2).toString
+/// @expect "false"
+lines.at(3).toString
+/// @expect "()"
+lines.at(4).toString
+/// @expect "data"
+lines.at(5).toString
+/// @expect "late"
+lines.at(6).toString
+/// @expect "registered"
+lines.at(7).toString
+/// @expect "immediate"
+lines.at(8).toString

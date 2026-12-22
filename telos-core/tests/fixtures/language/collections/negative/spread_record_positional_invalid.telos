@@ -1,5 +1,6 @@
 @!test
 @!phase.parse
+@!group("collections.negative")
 //! @expect.diagnostic(phase: parse, message: "Expected one of \"true\", \"false\", \"nil\", \"module\", \"self\", \"super\", identifier, string, number, \"(\", \"not\", \"-\", \"|\", \"{\"") "syntax.unrecognized_token"
 
 { *source }

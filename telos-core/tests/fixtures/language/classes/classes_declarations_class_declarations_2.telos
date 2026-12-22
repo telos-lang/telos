@@ -1,0 +1,113 @@
+@!test
+@!phase.run
+@!group("classes.declarations")
+
+class Person {
+  mut _name
+  mut _age
+  init Self(name, age) {
+    _name = name
+    _age = age
+  }
+
+  name -> String = _name
+}
+
+/// @expect "Ada"
+/// @expect.type String
+Person(name: "Ada", age: 7).name
+
+class Box {
+  mut _v
+  init Self(_ v) {
+    _v = v
+  }
+  value -> Int {
+    return _v
+  }
+}
+/// @expect 42
+/// @expect.type Int
+Box(42).value
+
+base class BaseList {}
+class Sub is BaseList {
+  mut _tag
+  init Self(_ t) { super(); _tag = t }
+  tag -> String = _tag
+}
+
+let mut s = Sub("ok")
+/// @expect "ok"
+(s.tag).toString
+
+class Point {
+  mut _x
+  mut _y
+ x -> Int = _x
+  y -> Int = _y
+  init Self(_ x, _ y) {
+    _x = x
+    _y = y
+  }
+  move(to: Int, at: Int) -> Point {
+    return Point(to, at)
+  }
+}
+let p = Point(0, 0).move(to: 3, at: 4)
+/// @expect 3
+/// @expect.type Int
+p.x
+/// @expect 4
+/// @expect.type Int
+p.y
+
+// Ported from Wren `test/core/class/name.wren`: a class's own `name`, plus
+// the built-in classes' names, and their metaclasses' names. Pinned as
+// observed: a user-defined class's metaclass renders its name with a `.`
+// (`Foo.class`, `vm.rs`'s `name + ".class"`), while a bootstrap class's
+// metaclass renders with a space (`Object class`) — the two naming schemes
+// are not unified in the current implementation.
+//
+
+class Foo {}
+
+/// @expect "Foo"
+(Foo.name).toString
+/// @expect "Foo.class"
+(Foo.class.name).toString
+
+// Make sure the built-in classes have proper names too.
+/// @expect "Object"
+(Object.name).toString
+/// @expect "Bool"
+(Bool.name).toString
+/// @expect "Class"
+(Class.name).toString
+
+// And metaclass names.
+/// @expect "Object class"
+(Object.class.name).toString
+/// @expect "Bool class"
+(Bool.class.name).toString
+
+//
+
+class Pt {
+  mut _x
+ x -> Int = _x
+  init Self(_ x) {
+    _x = x
+  }
+  ==(_ other: Any) -> Bool {
+    if other is Pt { return _x == other.x }
+    return false
+  }
+}
+let a = Pt(1)
+let b = Pt(1)
+let c = Pt(2)
+/// @expect "true"
+(a == b).toString
+/// @expect "false"
+(a == c).toString

@@ -1,5 +1,6 @@
 @!test
 @!phase.check
+@!group("data.negative")
 //! @expect.diagnostic(phase: semantic, message: "non-exhaustive match: reachable values remain uncovered") "match.non_exhaustive"
 
 data Choice { A B }

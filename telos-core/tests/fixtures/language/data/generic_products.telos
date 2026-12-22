@@ -1,0 +1,160 @@
+@!test
+@!phase.run
+@!group("data.generic_products")
+//! Generic data constructors and references retain the applied type and
+//! component values across positional and labeled construction.
+
+let tupleHole = Tuple<_>(1, "x")
+let tupleExplicit = Tuple<***(Int, String)>(1, "x")
+let recordEmpty = Record<> {}
+let recordHole = Record<_> { a: 1 }
+let recordExplicit = Record<**{ a: Int }> { a: 2 }
+let contextualTuple: Tuple<_> = (3, "y")
+let contextualRecord: Record<_> = { a: 4, b: "z" }
+
+/// @expect 1
+recordHole.a
+
+/// @expect 2
+recordExplicit.a
+
+/// @expect 4
+contextualRecord.a
+
+data Box<T>(_ value: T)
+let integer = Box(1)
+let floating = Box(1.0)
+let integerCopy = Box(1)
+
+/// @expect false
+integer == floating
+
+/// @expect true
+integer === integerCopy
+
+/// @expect true
+integer.class === floating.class
+
+data Tagged<T>(_ id: Int)
+data Person<T> {
+  name: String,
+  payload: T
+}
+let tupleDirect = Tagged<Int>(42)
+let tupleAssociated = Tagged<Int>::Construct(42)
+let recordDirect = Person<Int> { name: "Ada", payload: 42 }
+let recordAssociated = Person<Int>::Construct(name: "Ada", payload: 42)
+
+/// @expect true
+tupleDirect == tupleAssociated
+
+/// @expect true
+recordDirect == recordAssociated
+
+/// @expect 42
+recordDirect.payload
+
+let tupleCanonical = &Tagged<Int>::Construct(_)
+let tupleSugar = &Tagged<Int>(_)
+let recordCanonical = &Person<Int>::Construct(name: _, payload: _)
+let recordSugar = &Person<Int>(name: _, payload: _)
+let recordA = recordCanonical(name: "Ada", payload: 42)
+let recordB = recordSugar(name: "Ada", payload: 42)
+
+/// @expect true
+tupleCanonical(42) === tupleSugar(42)
+
+/// @expect "Ada"
+recordA.name
+
+/// @expect 42
+recordA.payload
+
+/// @expect "Ada"
+recordB.name
+
+/// @expect 42
+recordB.payload
+
+let makeInt = &Tagged<Int>::Construct(_)
+let makeString = &Tagged<String>::Construct(_)
+let taggedInt = makeInt(10)
+let taggedString = makeString(10)
+
+/// @expect false
+taggedInt == taggedString
+
+/// @expect true
+taggedInt.id === taggedString.id
+
+/// @expect 10
+taggedInt.id
+
+/// @expect 10
+taggedString.id
+
+/// @expect true
+taggedInt.class === taggedString.class
+
+data FamilyPoint(_ x: Int, _ y: Int)
+let family = &FamilyPoint::Construct...
+let familyValue = family(42, 20)
+
+/// @expect 42
+familyValue.x
+
+/// @expect 20
+familyValue.y
+
+data EmptyTag()
+let emptyTag = EmptyTag()
+
+/// @expect true
+emptyTag === EmptyTag()
+
+data CallableTag<T>(_ id: Int)
+impl<T> CallableTag<T> {
+  Self.call(_ value: Int) -> Int { value + 100 }
+}
+let inferred: CallableTag<Int> = CallableTag<Int>::Construct(42)
+let specialized = CallableTag<Int>::Construct(42)
+let associated = CallableTag<Int>::Construct(42)
+let constructorRef = &CallableTag<Int>(_)
+let associatedRef = &CallableTag<Int>::Construct(_)
+let behaviorRef = &CallableTag.call(_)
+let specializedBehaviorRef = &CallableTag<Int>.call(_)
+let factory = CallableTag<Int>
+let constructorFactory = &CallableTag<Int>(_)
+
+/// @expect 42
+inferred.id
+
+/// @expect 42
+specialized.id
+
+/// @expect 42
+associated.id
+
+/// @expect 42
+constructorRef(42).id
+
+/// @expect 42
+associatedRef(42).id
+
+/// @expect 42
+constructorFactory(42).id
+
+/// @expect 142
+CallableTag.call(42)
+
+/// @expect 142
+CallableTag<Int>.call(42)
+
+/// @expect 142
+behaviorRef(42)
+
+/// @expect 142
+specializedBehaviorRef(42)
+
+/// @expect 142
+CallableTag<Int>(42)

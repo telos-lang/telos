@@ -1,21 +1,8 @@
 @!test
 @!phase.run
-//! area: functional
+@!group("functional.core")
 //! Deferred transitions run once per stage, threading state left to right.
 //!
-//! @expect.stdout """
-//! 0
-//! 12
-//! 21
-//! 2
-//! 22
-//! 41
-//! 4
-//! 7
-//! 4
-//! 12
-//! same
-//! """
 
 from universe.functional import State, StateStep
 
@@ -25,16 +12,27 @@ let increment = State<Int, Int>(|state| {
   StateStep<Int, Int>(state: state + 1, value: state)
 })
 let pipeline = increment.flatMap(|first| { increment.map(|second| { first + second }) })
-System.print(calls)
+/// @expect "0"
+(calls).toString
 let first = pipeline.run(10)
-System.print(first.state)
-System.print(first.value)
-System.print(calls)
+/// @expect "12"
+(first.state).toString
+/// @expect "21"
+(first.value).toString
+/// @expect "2"
+(calls).toString
 let second = pipeline.run(20)
-System.print(second.state)
-System.print(second.value)
-System.print(calls)
-System.print(State<Int, Int>.get().eval(7))
-System.print(State<Int, Unit>.put(4).exec(9))
-System.print(State<Int, Unit>.modify(|n| { n + 3 }).exec(9))
-System.print(State<Int, String>.pure("same").eval(9))
+/// @expect "22"
+(second.state).toString
+/// @expect "41"
+(second.value).toString
+/// @expect "4"
+(calls).toString
+/// @expect "7"
+(State<Int, Int>.get().eval(7)).toString
+/// @expect "4"
+(State<Int, Unit>.put(4).exec(9)).toString
+/// @expect "12"
+(State<Int, Unit>.modify(|n| { n + 3 }).exec(9)).toString
+/// @expect "same"
+(State<Int, String>.pure("same").eval(9)).toString

@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("streams.core")
 
 from universe.collection.bytes import BufferedWriter, BytesWriter
 

@@ -1,0 +1,90 @@
+@!test
+@!phase.run
+@!group("collections.tuple")
+
+fn case1() -> Unit {
+  let t0 = ()
+  /// @expect "true"
+  String(t0 == ())
+
+  let t1 = (9,)
+  /// @expect "1"
+  String(t1.size)
+  /// @expect "Some(9)"
+  String(t1.at(0))
+
+  let t2a = (1, 2)
+  let t2b = (1, 2)
+  /// @expect "true"
+  String(t2a == t2b)
+  /// @expect "false"
+  String(t2a != t2b)
+
+  let t3 = (1, 2, 3)
+  /// @expect "3"
+  String(t3.size)
+  /// @expect "false"
+  String(t3 == t2a)
+  /// @expect "true"
+  String(t3 != t2a)
+  ()
+}
+
+fn case2() -> Unit {
+  let t = (1, 2)
+  /// @expect "None"
+  String(t.at(2))
+  /// @expect "true"
+  String(t.at(2).isNone)
+  /// @expect "None"
+  String(t.at(99))
+
+  let e = ()
+  /// @expect "true"
+  String(e == ())
+  ()
+}
+
+fn case3() -> Unit {
+  let a = (1, 2)
+  let b = (1, 2)
+  /// @expect "2"
+  String(a.size)
+  /// @expect "Some(1)"
+  String(a.at(0))
+  /// @expect "Some(2)"
+  String(a.at(1))
+  /// @expect "true"
+  String(a == b)
+  /// @expect "true"
+  String(a.hash == b.hash)
+  /// @expect "false"
+  String(a == [1, 2])
+  ()
+}
+
+fn case4() -> Unit {
+  let positional = (1, 2)
+  let labels = (name: "Telos")
+  let complete = (3, version: 1)
+
+  let a = (*positional)
+  let b = (**labels)
+  let c = (***complete)
+
+  /// @expect true
+  /// @expect.type Bool
+  a == positional
+  /// @expect true
+  /// @expect.type Bool
+  b == labels
+  /// @expect true
+  /// @expect.type Bool
+  c == complete
+  ()
+}
+
+case1()
+case2()
+case3()
+case4()

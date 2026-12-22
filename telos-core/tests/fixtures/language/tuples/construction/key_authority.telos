@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("tuples.construction")
 // Literal call arguments do not make runtime parameters static keys.
 // Optional optimization must not change checked expression types.
 

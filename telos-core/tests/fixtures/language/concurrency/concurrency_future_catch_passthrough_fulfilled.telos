@@ -1,20 +1,21 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md §2; ADR-0030
-//! status: PASS
-//! U-FUTURE Slice A adversarial: `catch(_)` on an already-`fulfilled`
-//! receiver is a passthrough — the handler block is never invoked (only the
-//! `rejected` path fires it), so the returned future carries the *original*
-//! value through unchanged, and the receiver itself is untouched (still
-//! `fulfilled` with its original value, readable independently afterward).
-//!
-//! @expect.stdout """
-//! Some(3)
-//! Some(3)
-//! """
+@!group("concurrency.futures")
+
+from universe.concurrency import Future
+
+
+let observed = List<String>()
 
 let f = Future.value(3)
 let caught = f.catch |e| { 999 }
-System.print(caught.value)
-System.print(f.value)
+observed.append(String(caught.value))
+observed.append(String(f.value))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 2
+lines.size
+/// @expect "Some(3)"
+lines.at(0).toString
+/// @expect "Some(3)"
+lines.at(1).toString

@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("tuples.typing")
 // Dependent projections normalize from concrete shapes or remain symbolic in generic bodies.
 
 type Open = (Int, *: String, ready: Bool)

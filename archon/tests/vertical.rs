@@ -193,7 +193,7 @@ fn standalone_app(root: &Path) -> PathBuf {
         "[package]\nname = \"solo\"\nnamespace = \"solo\"\nversion = \"0.1.0\"\n\n[[bin]]\nname = \"solo\"\nentry = \"solo.main\"\n",
     );
     write(root, "solo/src/.telos", "expose .main\n");
-    write(root, "solo/src/main.telos", "System.print(\"solo ran\")\n");
+    write(root, "solo/src/main.telos", "print(\"solo ran\")\n");
     root.join("solo/Archon.toml")
 }
 
@@ -328,7 +328,7 @@ fn app_with_path_dependency(root: &Path) -> PathBuf {
     write(
         root,
         "app/src/main.telos",
-        "from util.key import Key\n\nSystem.print(\"app \\(Key.call(3).value)\")\n",
+        "from util.key import Key\n\nprint(\"app \\(Key.call(3).value)\")\n",
     );
     root.join("app/Archon.toml")
 }
@@ -612,7 +612,7 @@ fn a_failing_case_a_crash_and_a_binary_that_reports_nothing_all_fail_the_run() {
     let silent = calc_with_tests(&scratch.path().join("silent"), "");
     std::fs::write(
         scratch.path().join("silent/calc/tests/main.telos"),
-        "from calc.math import Math\n\nSystem.print(\"forgot to run the harness\")\n",
+        "from calc.math import Math\n\nprint(\"forgot to run the harness\")\n",
     )
     .unwrap();
     assert_eq!(archon_test(&silent, &toolchain, &[]), 1, "a target that reports no cases is not a pass");
@@ -730,7 +730,7 @@ fn the_test_catalog_lists_tests_without_running_any_body() {
     // Bodies fail loudly if they ever run: a catalog read must not execute them.
     std::fs::write(
         &entry,
-        "from testkit import Harness, TestCatalog, test\n\nclass Checks {\n  @test\n  alpha() -> Unit { let _ = 1 }\n  @test\n  beta() -> Unit { let _ = 2 }\n}\n\nlet harness = Harness()\nharness.register(TestCatalog.discover(Checks).suite)\nSystem.print(\"PROGRAM-RAN\")\nharness.run\n",
+        "from testkit import Harness, TestCatalog, test\n\nclass Checks {\n  @test\n  alpha() -> Unit { let _ = 1 }\n  @test\n  beta() -> Unit { let _ = 2 }\n}\n\nlet harness = Harness()\nharness.register(TestCatalog.discover(Checks).suite)\nprint(\"PROGRAM-RAN\")\nharness.run\n",
     )
     .unwrap();
     let (code, text) = archon_output(&manifest, &toolchain, &["--catalog"]);
@@ -768,7 +768,7 @@ fn a_plan_from_the_catalog_keeps_deselected_tests_from_starting() {
     let entry = scratch.path().join("calc/tests/main.telos");
     std::fs::write(
         &entry,
-        "from testkit import Harness, TestCatalog, test\n\nclass Checks {\n  @test\n  alpha() -> Unit { System.print(\"ALPHA-RAN\") }\n  @test\n  beta() -> Unit { System.print(\"BETA-RAN\") }\n}\n\nlet harness = Harness()\nharness.register(TestCatalog.discover(Checks).suite)\nharness.run\n",
+        "from testkit import Harness, TestCatalog, test\n\nclass Checks {\n  @test\n  alpha() -> Unit { print(\"ALPHA-RAN\") }\n  @test\n  beta() -> Unit { print(\"BETA-RAN\") }\n}\n\nlet harness = Harness()\nharness.register(TestCatalog.discover(Checks).suite)\nharness.run\n",
     )
     .unwrap();
     let (_, listing) = archon_output(&manifest, &toolchain, &["--catalog"]);
@@ -807,7 +807,7 @@ fn v2_module_tests_support_skip_isolation_modes_and_stable_ids() {
     let entry = scratch.path().join("calc/tests/main.telos");
     let source = |helper_body: &str| {
         format!(
-            "from testkit import TestIsolation, isolate, skip, test\n\nfn helper() -> Int = {helper_body}\n\n@test\n@isolate(TestIsolation::InProcess)\nfn inProcPass() -> Unit {{\n  let _ = helper()\n  System.print(\"INPROC-RAN\")\n}}\n\n@test\n@isolate(TestIsolation::VirtualMachine)\nfn vmPass() -> Unit {{\n  System.print(\"VM-RAN\")\n}}\n\n@test\n@isolate(TestIsolation::Subprocess)\nfn subPass() -> Unit {{\n  System.print(\"SUB-RAN\")\n}}\n\n@test\n@skip(\"waiting on feature\")\nfn skippedCase() -> Unit {{\n  System.print(\"SKIP-RAN\")\n  throw Error(\"skipped test body must not run\")\n}}\n"
+            "from testkit import TestIsolation, isolate, skip, test\n\nfn helper() -> Int = {helper_body}\n\n@test\n@isolate(TestIsolation::InProcess)\nfn inProcPass() -> Unit {{\n  let _ = helper()\n  print(\"INPROC-RAN\")\n}}\n\n@test\n@isolate(TestIsolation::VirtualMachine)\nfn vmPass() -> Unit {{\n  print(\"VM-RAN\")\n}}\n\n@test\n@isolate(TestIsolation::Subprocess)\nfn subPass() -> Unit {{\n  print(\"SUB-RAN\")\n}}\n\n@test\n@skip(\"waiting on feature\")\nfn skippedCase() -> Unit {{\n  print(\"SKIP-RAN\")\n  throw Error(\"skipped test body must not run\")\n}}\n"
         )
     };
     std::fs::write(&entry, source("1")).unwrap();
@@ -895,7 +895,7 @@ fn v2_class_owned_tests_construct_fresh_receivers_with_policies() {
     let entry = scratch.path().join("calc/tests/main.telos");
     std::fs::write(
         &entry,
-        "from testkit import TestIsolation, isolate, skip, test\n\nclass StatefulChecks {\n  mut _count: Int\n\n  init Self() {\n    _count = 0\n  }\n\n  @test\n  @isolate(TestIsolation::InProcess)\n  first() -> Unit {\n    _count = _count + 1\n    if _count != 1 { throw Error(\"expected fresh receiver in first\") }\n    System.print(\"CLASS-FIRST-RAN\")\n  }\n\n  @test\n  @isolate(TestIsolation::InProcess)\n  second() -> Unit {\n    _count = _count + 1\n    if _count != 1 { throw Error(\"expected fresh receiver in second\") }\n    System.print(\"CLASS-SECOND-RAN\")\n  }\n\n  @test\n  @skip(\"class method skipped\")\n  skipped() -> Unit {\n    throw Error(\"skipped class test must not run\")\n  }\n}\n",
+        "from testkit import TestIsolation, isolate, skip, test\n\nclass StatefulChecks {\n  mut _count: Int\n\n  init Self() {\n    _count = 0\n  }\n\n  @test\n  @isolate(TestIsolation::InProcess)\n  first() -> Unit {\n    _count = _count + 1\n    if _count != 1 { throw Error(\"expected fresh receiver in first\") }\n    print(\"CLASS-FIRST-RAN\")\n  }\n\n  @test\n  @isolate(TestIsolation::InProcess)\n  second() -> Unit {\n    _count = _count + 1\n    if _count != 1 { throw Error(\"expected fresh receiver in second\") }\n    print(\"CLASS-SECOND-RAN\")\n  }\n\n  @test\n  @skip(\"class method skipped\")\n  skipped() -> Unit {\n    throw Error(\"skipped class test must not run\")\n  }\n}\n",
     )
     .unwrap();
 
@@ -925,12 +925,12 @@ fn v2_synthesized_unit_test_variants_preserve_internal_visibility_and_cli_select
     write(
         scratch.path(),
         "atlas/src/math.telos",
-        "from testkit import test\nfrom testkit.assertions import expectEqual(_, _)\n\nfn internalDouble(_ n: Int) -> Int = n * 2\n\nexport fn publicQuad(_ n: Int) -> Int = internalDouble(internalDouble(n))\n\n@test\nfn libUnitChecksInternalHelper() -> Unit {\n  expectEqual(internalDouble(21), 42)\n  System.print(\"LIB-UNIT-RAN\")\n}\n",
+        "from testkit import test\nfrom testkit.assertions import expectEqual(_, _)\n\nfn internalDouble(_ n: Int) -> Int = n * 2\n\nexport fn publicQuad(_ n: Int) -> Int = internalDouble(internalDouble(n))\n\n@test\nfn libUnitChecksInternalHelper() -> Unit {\n  expectEqual(internalDouble(21), 42)\n  print(\"LIB-UNIT-RAN\")\n}\n",
     );
     write(
         scratch.path(),
         "atlas/src/cli.telos",
-        "from testkit import test\nfrom testkit.assertions import expectEqual(_, _)\nfrom .math import publicQuad(_)\n\n@test\nfn binUnitChecksCli() -> Unit {\n  expectEqual(publicQuad(3), 12)\n  System.print(\"BIN-UNIT-RAN\")\n}\n",
+        "from testkit import test\nfrom testkit.assertions import expectEqual(_, _)\nfrom .math import publicQuad(_)\n\n@test\nfn binUnitChecksCli() -> Unit {\n  expectEqual(publicQuad(3), 12)\n  print(\"BIN-UNIT-RAN\")\n}\n",
     );
 
     // Default `archon test` discovers and runs both lib and bin unit-test variants without [tests] or [[test]].
@@ -971,7 +971,7 @@ fn v2_synthesized_unit_test_variants_preserve_internal_visibility_and_cli_select
     write(
         scratch.path(),
         "atlas/tests/ext.telos",
-        "from testkit import test\n\n@test\nfn integrationCheck() -> Unit {\n  System.print(\"INTEGRATION-RAN\")\n}\n",
+        "from testkit import test\n\n@test\nfn integrationCheck() -> Unit {\n  print(\"INTEGRATION-RAN\")\n}\n",
     );
     let (code, autotests_off) = archon_output(&manifest, &toolchain, &[]);
     assert_eq!(code, Some(0), "{autotests_off}");
@@ -1010,7 +1010,7 @@ from props import add(_, _)
 
 @test
 fn unitBaseline() -> Unit {
-  System.print("UNIT-BASELINE-RAN")
+  print("UNIT-BASELINE-RAN")
 }
 
 @property
@@ -1338,7 +1338,7 @@ fn unknown_explicit_id_fails_before_any_test_executes_or_mutates_state() {
     write(
         scratch.path(),
         "ws/packages/alpha/src/checks.telos",
-        "from testkit import test\nfrom testkit.assertions import expectEqual(_, _)\n\n@test\nfn alphaFails() -> Unit {\n  System.print(\"ALPHA-EXECUTED\")\n  expectEqual(1, 2)\n}\n\n@test\nfn alphaPasses() -> Unit {\n  System.print(\"ALPHA-PASS-EXECUTED\")\n}\n",
+        "from testkit import test\nfrom testkit.assertions import expectEqual(_, _)\n\n@test\nfn alphaFails() -> Unit {\n  print(\"ALPHA-EXECUTED\")\n  expectEqual(1, 2)\n}\n\n@test\nfn alphaPasses() -> Unit {\n  print(\"ALPHA-PASS-EXECUTED\")\n}\n",
     );
     write(
         scratch.path(),
@@ -1351,7 +1351,7 @@ fn unknown_explicit_id_fails_before_any_test_executes_or_mutates_state() {
     write(
         scratch.path(),
         "ws/packages/beta/src/checks.telos",
-        "from testkit import test\n\n@test\nfn betaPasses() -> Unit {\n  System.print(\"BETA-EXECUTED\")\n}\n",
+        "from testkit import test\n\n@test\nfn betaPasses() -> Unit {\n  print(\"BETA-EXECUTED\")\n}\n",
     );
     let ws_manifest = scratch.path().join("ws/Archon.toml");
 
@@ -1401,7 +1401,7 @@ fn mixed_modern_and_legacy_explicit_id_reports_no_catalog_before_execution() {
     write(
         scratch.path(),
         "ws/packages/modern/src/checks.telos",
-        "from testkit import test\n\n@test\nfn modernTest() -> Unit {\n  System.print(\"MODERN-EXECUTED\")\n}\n",
+        "from testkit import test\n\n@test\nfn modernTest() -> Unit {\n  print(\"MODERN-EXECUTED\")\n}\n",
     );
     write(
         scratch.path(),
@@ -1415,7 +1415,7 @@ fn mixed_modern_and_legacy_explicit_id_reports_no_catalog_before_execution() {
     write(
         scratch.path(),
         "ws/packages/legacy/tests/src/main.telos",
-        "from testkit.suite import Suite\nfrom testkit.harness import Harness\n\nlet suite = Suite(\"legacy\")\nsuite.case(\"smoke\", || { System.print(\"LEGACY-EXECUTED\") })\nlet harness = Harness()\nharness.register(suite)\nharness.run\n",
+        "from testkit.suite import Suite\nfrom testkit.harness import Harness\n\nlet suite = Suite(\"legacy\")\nsuite.case(\"smoke\", || { print(\"LEGACY-EXECUTED\") })\nlet harness = Harness()\nharness.register(suite)\nharness.run\n",
     );
 
     let ws_manifest = scratch.path().join("ws/Archon.toml");

@@ -1,0 +1,8 @@
+@!test
+@!phase.run
+@!group("classes.negative")
+//!
+//! @expect.error(type: RuntimeError) "cannot instantiate abstract class NotConstructible"
+
+abstract class NotConstructible {}
+NotConstructible()

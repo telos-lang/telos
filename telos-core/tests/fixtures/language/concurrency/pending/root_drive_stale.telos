@@ -1,0 +1,21 @@
+@!test
+@!phase.run
+@!group("concurrency.pending")
+//! Historical scheduler failure. Duplicate admission must leave healthy work runnable.
+
+let observed = List<String>()
+let f = Fiber(|| { observed.append(String("once")); 1 })
+System.schedule(f)
+System.schedule(f)
+System.schedule(|| { observed.append(String("healthy root-drive task")) })
+observed.append(String("main ended"))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 3
+lines.size
+/// @expect "main ended"
+lines.at(0).toString
+/// @expect "once"
+lines.at(1).toString
+/// @expect "healthy root-drive task"
+lines.at(2).toString

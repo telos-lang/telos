@@ -65,11 +65,11 @@ class ProbeEffects {{
 fn trait_generic_parameter_accepts_structural_static_pack_classifier() {
     let snapshot = analyze(
         r#"
-trait ProbeAccepts<G: PositionalPack<Type>> {}
+trait ProbeAccepts<G: TypePack> {}
 
-data ProbeCarrier<G: PositionalPack<Type>>()
+data ProbeCarrier<G: TypePack>()
 
-impl<G: PositionalPack<Type>> ProbeAccepts<G> for ProbeCarrier<G> {}
+impl<G: TypePack> ProbeAccepts<G> for ProbeCarrier<G> {}
 "#,
     );
 

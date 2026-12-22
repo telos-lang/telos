@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("tuples.construction")
 // Semantic parity fixture, not a proof of allocation elimination.
 
 fn makeView(_ value: (Int, String, name: Symbol)) -> (String, name: Symbol) {

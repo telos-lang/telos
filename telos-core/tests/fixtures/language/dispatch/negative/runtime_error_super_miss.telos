@@ -1,0 +1,14 @@
+@!test
+@!phase.check
+@!group("dispatch.negative")
+//!
+//! @expect.diagnostic(phase: semantic, message: "subclass constructor must begin with an explicit `super(...)` call") "constructor.super_required"
+
+base class A {
+  init Self() { }
+}
+class B is A {
+  init Self() { }
+  go -> Dynamic = super.missingThing()
+}
+print(B().go)

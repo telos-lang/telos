@@ -1,20 +1,12 @@
 @!test
 @!phase.run
-//! area: dispatch
-//! spec: method-lookup.md §1-2; ADR-0012
-//! status: PASS
+@!group("dispatch.dnu")
 //! A warmed call site (`s.say`) that is interleaved with a polymorphic miss on
 //! a different receiver (a Proxy routing through `doesNotUnderstand(_:)`) still
 //! dispatches correctly on subsequent hits — the dNU slow path must not corrupt
 //! ordinary dispatch (IC-non-corruption guard; dispatch is a stateless chain
 //! walk today, so this guards against a future regression).
 //!
-//! @expect.stdout """
-//! hi
-//! proxied
-//! hi
-//! hi
-//! """
 
 from universe.diagnostic.error import MessageNotUnderstood
 from universe.message import Message
@@ -33,7 +25,11 @@ class Proxy2 {
 }
 let s = Speaker()
 let p = Proxy2()
-System.print(s.say)
-System.print(p.whatever)
-System.print(s.say)
-System.print(s.say)
+/// @expect "hi"
+(s.say).toString
+/// @expect "proxied"
+(p.whatever).toString
+/// @expect "hi"
+(s.say).toString
+/// @expect "hi"
+(s.say).toString

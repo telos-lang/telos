@@ -1,12 +1,6 @@
 @!test
 @!phase.run
-//! @expect.stdout """
-//! 5
-//! hello
-//! 6
-//!  world
-//! 0
-//! """
+@!group("streams.core")
 
 from universe.collection.bytes import BytesReader
 
@@ -14,18 +8,23 @@ let mut reader = BytesReader(Bytes.fromString("hello world"))
 let mut dst = Bytes(5)
 let mut f1 = reader.read(dst)
 let mut n1 = f1.await
-System.print(n1.toString)
-System.print(dst.utf8.unwrap)
+/// @expect "5"
+(n1.toString).toString
+/// @expect "hello"
+(dst.utf8.unwrap).toString
 
 let mut dst2 = Bytes(10)
 let mut f2 = reader.read(dst2)
 let mut n2 = f2.await
-System.print(n2.toString)
-System.print(dst2.slice(0, n2).utf8.unwrap)
+/// @expect "6"
+(n2.toString).toString
+/// @expect " world"
+(dst2.slice(0, n2).utf8.unwrap).toString
 
 let mut dst3 = Bytes(5)
 let mut f3 = reader.read(dst3)
 let mut n3 = f3.await
-System.print(n3.toString)
+/// @expect "0"
+(n3.toString).toString
 
 reader.close

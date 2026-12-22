@@ -1,0 +1,125 @@
+@!test
+@!phase.run
+@!group("math.elementary")
+//! Constants and elementary functions cover trigonometric, hyperbolic and scalar operations.
+
+import universe.math as math
+from universe.math import (
+  sqrt(_),
+  cbrt(_),
+  exp(_),
+  exp2(_),
+  expm1(_),
+  ln(_),
+  ln1p(_),
+  log(_, base: _),
+  log2(_),
+  log10(_),
+  sin(_),
+  cos(_),
+  tan(_),
+  asin(_),
+  acos(_),
+  atan(_),
+  atan2(_, _),
+  sinh(_),
+  cosh(_),
+  tanh(_),
+  asinh(_),
+  acosh(_),
+  atanh(_),
+  hypot(_, _),
+  degrees(_),
+  radians(_)
+)
+from universe.math import pi, tau
+from universe.math import (
+  gcd(_, _),
+  lcm(_, _),
+  isqrt(_)
+)
+
+fn checkMathElementary() -> Unit {
+  /// @expect 1.5
+  sqrt(2.25)
+  /// @expect -2.0
+  cbrt(-8.0)
+  /// @expect 2.718281828459045
+  exp(1.0)
+  /// @expect 8.0
+  exp2(3.0)
+  /// @expect 0.2840254166877415
+  expm1(0.25)
+  /// @expect 0.6931471805599453
+  ln(2.0)
+  /// @expect 0.22314355131420976
+  ln1p(0.25)
+  /// @expect 3.0
+  log(8.0, base: 2.0)
+  /// @expect 3.0
+  log2(8.0)
+  /// @expect 2.0
+  log10(100.0)
+  /// @expect 0.24740395925452294
+  sin(0.25)
+  /// @expect 0.9689124217106447
+  cos(0.25)
+  /// @expect 0.25534192122103627
+  tan(0.25)
+  /// @expect 0.25268025514207865
+  asin(0.25)
+  /// @expect 1.318116071652818
+  acos(0.25)
+  /// @expect 0.24497866312686414
+  atan(0.25)
+  /// @expect 2.677945044588987
+  atan2(1.0, -2.0)
+  /// @expect 180.0
+  degrees(math.pi)
+  /// @expect 3.141592653589793
+  radians(180.0)
+  /// @expect 0.2526123168081683
+  sinh(0.25)
+  /// @expect 1.0314130998795732
+  cosh(0.25)
+  /// @expect 0.24491866240370913
+  tanh(0.25)
+  /// @expect 0.24746646154726346
+  asinh(0.25)
+  /// @expect 0.6931471805599453
+  acosh(1.25)
+  /// @expect 0.2554128118829953
+  atanh(0.25)
+  /// @expect 5.0
+  hypot(3.0, 4.0)
+  return ()
+}
+checkMathElementary()
+
+fn checkMathFoundation() -> Unit {
+  /// @expect 3.141592653589793
+  pi
+  /// @expect 6.283185307179586
+  tau
+  /// @expect 2.718281828459045
+  math.e
+  /// @expect 3.0
+  sqrt(9.0)
+  /// @expect 5.0
+  hypot(3.0, 4.0)
+  /// @expect 3.0
+  log(8.0, base: 2.0)
+  /// @expect 180.0
+  degrees(pi)
+  /// @expect 3.141592653589793
+  radians(180.0)
+  /// @expect 6
+  gcd(-84, 30)
+  /// @expect 42
+  lcm(-21, 6)
+  /// @expect 100
+  isqrt(10_000)
+  return ()
+}
+checkMathFoundation()
+

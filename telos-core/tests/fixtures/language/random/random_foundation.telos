@@ -1,18 +1,6 @@
 @!test
 @!phase.run
-//! @expect.stdout """
-//! 15021278609987233951
-//! false
-//! true
-//! 0
-//! true
-//! 3
-//! 4
-//! true
-//! true
-//! false
-//! random acceptance passed
-//! """
+@!group("random.foundation")
 
 from universe.random import Xoshiro256PlusPlus, UniformInt, Bernoulli
 from universe.random import Generator, Distribution, SecureRandom, EntropyError
@@ -20,18 +8,28 @@ from universe.diagnostic.argument import ArgumentError
 import universe.random as random
 
 let rng = Xoshiro256PlusPlus.seed(42)
-System.print(rng.nextU64)
-System.print(rng.nextBool)
-System.print(rng.nextFloat < 1.0)
-System.print(rng.nextInt(below: 1))
-System.print(rng.nextInt(below: 10) >= 0)
-System.print(rng.bytes(3).size)
+/// @expect "15021278609987233951"
+String(rng.nextU64)
+/// @expect "false"
+String(rng.nextBool)
+/// @expect "true"
+String(rng.nextFloat < 1.0)
+/// @expect "0"
+String(rng.nextInt(below: 1))
+/// @expect "true"
+String(rng.nextInt(below: 10) >= 0)
+/// @expect "3"
+String(rng.bytes(3).size)
 let values: List<Int> = [1, 2, 3, 4]
 rng.shuffle(values)
-System.print(values.size)
-System.print(rng.choose(values).isSome)
-System.print(UniformInt.from(1, below: 7).sample(using: rng) >= 1)
-System.print(Bernoulli(probability: 0.0).sample(using: rng))
+/// @expect "4"
+String(values.size)
+/// @expect "true"
+String(rng.choose(values).isSome)
+/// @expect "true"
+String(UniformInt.from(1, below: 7).sample(using: rng) >= 1)
+/// @expect "false"
+String(Bernoulli(probability: 0.0).sample(using: rng))
 
 class Check {
   Self.ok(_ condition: Bool) -> Unit {
@@ -209,4 +207,5 @@ Check.ok(secure.bytes(1).size == 1)
 Check.ok(secure.bytes(32).size == 32)
 Check.ok(secure.fill(Bytes(32)) === ())
 Check.argument(|| { secure.bytes(-1) })
-System.print("random acceptance passed")
+/// @expect "random acceptance passed"
+String("random acceptance passed")

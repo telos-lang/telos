@@ -1,8 +1,6 @@
 @!test
 @!phase.run
-//! area: classes
-//! spec: classes.md; selectors.md; object-model.md
-//! status: PASS
+@!group("classes.declarations")
 //! Two primary constructors are distinguished by SELECTOR, not arity hacks:
 //! `call(name:city:)` and `call(name:)` are distinct Initializer selectors.
 

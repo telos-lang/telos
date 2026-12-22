@@ -1,26 +1,8 @@
 @!test
 @!phase.run
-//! area: arithmetic
-//! spec: ===, matches, understands, ...
-//!
-//! @expect.stdout """
-//! true
-//! true
-//! false
-//! true
-//! false
-//! true
-//! true
-//! true
-//! false
-//! true
-//! true
-//! false
-//! ...
-//! true
-//! true
-//! false
-//! """
+@!group("arithmetic.operators")
+//! Arithmetic operators preserve numeric values and dispatch to the appropriate operand methods.
+//! @expect.stdout "..."
 
 from universe.ellipsis import Ellipsis
 from universe.selector import SelectorPattern
@@ -28,28 +10,45 @@ from universe.selector import SelectorPattern
 // 1. === exact sameness: String is a Value, not an allocation-identity Object.
 let mut s1 = "hello"
 let mut s2 = "hello"
-System.print(s1 === s1)
-System.print(s1 === s2)
-System.print(s1 === "different")
-System.print(1 === 1)
-System.print(1 === 1.0)
-System.print(Some(1) === Some(1))
-System.print(Option<Int>::None === Option<Int>::None)
+/// @expect true
+s1 === s1
+/// @expect true
+s1 === s2
+/// @expect false
+s1 === "different"
+/// @expect true
+1 === 1
+/// @expect false
+1 === 1.0
+/// @expect true
+Some(1) === Some(1)
+/// @expect true
+Option<Int>::None === Option<Int>::None
 
 // 2. candidate matches pattern
-System.print("abc" matches "abc")
-System.print("abc" matches "def")
-System.print(#+(_) matches SelectorPattern(#+...))
+/// @expect true
+"abc" matches "abc"
+/// @expect false
+"abc" matches "def"
+/// @expect true
+(#+(_) matches SelectorPattern(#+...))
 
 // 3. object understands selector
-System.print([1, 2] understands #size)
-System.print([1, 2] understands #nonExistentMethod)
+/// @expect true
+[1, 2] understands #size
+/// @expect false
+[1, 2] understands #nonExistentMethod
 
 // 4. ... ellipsis
-System.print(...)
-System.print(... === Ellipsis())
+print(...)
+/// @expect true
+... === ...
+/// @expect true
+... === Ellipsis()
 
 // 5. Comparison chain: 0 <= x < 10
 let mut x = 5
-System.print(0 <= x < 10)
-System.print(0 <= x < 3)
+/// @expect true
+0 <= x < 10
+/// @expect false
+0 <= x < 3

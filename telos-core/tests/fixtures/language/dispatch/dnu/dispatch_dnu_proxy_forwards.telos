@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("dispatch.dnu")
 //! A proxy, overriding `doesNotUnderstand(_)`, reflectively forwards every
 //! missed send to a wrapped target via `Message#send(to: _)` — the proxy/forwarder mechanism.
 //! Both a getter (`greet`) and a two-arg method (`add`) round-trip through the miss path.

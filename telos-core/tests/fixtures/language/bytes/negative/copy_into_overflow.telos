@@ -1,6 +1,6 @@
 @!test
 @!phase.run
-//! area: bytes  status: NEGATIVE  spec: bytes.md law 6
+@!group("bytes.negative")
 //!
 //! @expect.error(type: RuntimeError) "Bytes#copyInto: offset + size must fit the destination"
 

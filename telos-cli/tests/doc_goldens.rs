@@ -71,7 +71,7 @@ fn single_document_formats_are_pinned_for_source_and_artifact() {
     for (file, text) in [
         (".telos", "expose .counter\nexpose .main\n"),
         ("counter.telos", DOCUMENTED_COUNTER),
-        ("main.telos", "System.print(\"counting\")\n"),
+        ("main.telos", "print(\"counting\")\n"),
     ] {
         std::fs::write(source.join(file), text).unwrap();
     }

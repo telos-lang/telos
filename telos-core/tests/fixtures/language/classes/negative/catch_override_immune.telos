@@ -1,0 +1,13 @@
+@!test
+@!phase.check
+@!group("classes.negative")
+//! Catch matching is compiler-owned membership, and `Any.is(_)` is `final`
+//! so a user error class cannot override `is(_)`.
+
+class Oops is Error {
+  init Self(_ msg) { super(msg) }
+
+  /// @expect.diagnostic(phase: semantic) "final.overridden"
+  /// @expect.diagnostic(phase: semantic) "type.override.incompatible"
+  is(_ cls: Any) -> Bool { true }
+}

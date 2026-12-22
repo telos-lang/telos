@@ -1,0 +1,16 @@
+@!test
+@!phase.run
+@!group("data.static_data")
+//! A payload-free case of an ordinary `data` sum is a static value and loads as
+//! its runtime singleton.
+
+const data Direction { North  South }
+
+const d = Direction::North
+
+/// @expect true
+/// @expect.type Bool
+d === Direction::North
+/// @expect false
+/// @expect.type Bool
+d === Direction::South

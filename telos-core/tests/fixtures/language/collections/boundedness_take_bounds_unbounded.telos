@@ -1,6 +1,0 @@
-@!test
-@!phase.run
-
-/// @expect 10
-/// @expect.type Int
-(0..).iter.take(10).toList.size

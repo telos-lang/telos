@@ -1,16 +1,18 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: system.md §2 (Scheduler row); U-SCHED plan.md §6
-//! status: PASS
-//! A scheduled fiber does not run at the `System.schedule(_)` call site —
-//! only enqueued (`VM::ready_queue`) — so no side effect is observed until
-//! the next drain point (here, the implicit root-drive at program exit).
-//!
-//! @expect.stdout """
-//! main
-//! scheduled
-//! """
+@!group("concurrency.scheduling")
 
-System.schedule(|| { System.print("scheduled") })
-System.print("main")
+
+let observed = List<String>()
+
+System.schedule(|| { observed.append(String("scheduled")) })
+observed.append(String("main"))
+System.runScheduled()
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 2
+lines.size
+/// @expect "main"
+lines.at(0).toString
+/// @expect "scheduled"
+lines.at(1).toString

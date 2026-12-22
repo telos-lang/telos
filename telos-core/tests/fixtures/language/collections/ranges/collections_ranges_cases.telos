@@ -1,0 +1,299 @@
+@!test
+@!phase.run
+@!group("collections.ranges")
+
+fn case1() -> Unit {
+  let r = Range(1, 5, true)
+  /// @expect 5
+  /// @expect.type Number
+  r.size
+  /// @expect 1
+  /// @expect.type Number
+  r.first
+  /// @expect 5
+  /// @expect.type Number
+  r.last
+  /// @expect true
+  /// @expect.type Bool
+  r.includes(5)
+  /// @expect false
+  /// @expect.type Bool
+  r.includes(6)
+  /// @expect [1, 2, 3, 4, 5]
+  /// @expect.type List<Number>
+  r.toList
+
+  let e = Range(1, 5, false)
+  /// @expect 4
+  /// @expect.type Number
+  e.size
+  /// @expect 4
+  /// @expect.type Number
+  e.last
+  /// @expect false
+  /// @expect.type Bool
+  e.includes(5)
+
+  let r2 = Range(1, 5, true)
+  /// @expect true
+  /// @expect.type Bool
+  r == r2
+  /// @expect true
+  /// @expect.type Bool
+  r.hash == r2.hash
+  ()
+}
+
+fn case2() -> Unit {
+  let a = Range(1, 5, true)
+  let b = Range(1, 6, false)
+  /// @expect [1, 2, 3, 4, 5]
+  /// @expect.type List<Number>
+  a.toList
+  /// @expect [1, 2, 3, 4, 5]
+  /// @expect.type List<Number>
+  b.toList
+  /// @expect true
+  /// @expect.type Bool
+  a.toList == b.toList
+  /// @expect false
+  /// @expect.type Bool
+  a == b
+  /// @expect true
+  /// @expect.type Bool
+  a != b
+
+  let c = Range(1, 5, true)
+  /// @expect true
+  /// @expect.type Bool
+  a == c
+  ()
+}
+
+fn case3() -> Unit {
+  let empty = Range(1, 1, false)
+  /// @expect 0
+  /// @expect.type Number
+  empty.size
+  /// @expect []
+  /// @expect.type List<Number>
+  empty.toList
+  /// @expect false
+  /// @expect.type Bool
+  empty.includes(1)
+
+  let single = Range(1, 1, true)
+  /// @expect 1
+  /// @expect.type Number
+  single.size
+  /// @expect 1
+  /// @expect.type Number
+  single.first
+  /// @expect 1
+  /// @expect.type Number
+  single.last
+  /// @expect [1]
+  /// @expect.type List<Number>
+  single.toList
+
+  let desc = Range(5, 1, true)
+  /// @expect 0
+  /// @expect.type Number
+  desc.size
+  /// @expect false
+  /// @expect.type Bool
+  desc.includes(3)
+
+  let descExclusive = Range(5, 1, false)
+  /// @expect 0
+  /// @expect.type Number
+  descExclusive.size
+  ()
+}
+
+fn case4() -> Unit {
+  let inc = Range(2, 5, true)
+  /// @expect false
+  /// @expect.type Bool
+  inc.includes(1)
+  /// @expect true
+  /// @expect.type Bool
+  inc.includes(2)
+  /// @expect true
+  /// @expect.type Bool
+  inc.includes(5)
+  /// @expect false
+  /// @expect.type Bool
+  inc.includes(6)
+
+  let exc = Range(2, 5, false)
+  /// @expect false
+  /// @expect.type Bool
+  exc.includes(1)
+  /// @expect true
+  /// @expect.type Bool
+  exc.includes(2)
+  /// @expect false
+  /// @expect.type Bool
+  exc.includes(5)
+  /// @expect false
+  /// @expect.type Bool
+  exc.includes(6)
+  ()
+}
+
+fn case5() -> Unit {
+  let observed = List<String>()
+
+  let r = Range(1, 3, true)
+  let it = r.iter
+  observed.append(String(it.next))
+  observed.append(String(it.next))
+  observed.append(String(it.next))
+  observed.append(String(it.next))
+
+  let e = Range(1, 3, false)
+  let eit = e.iter
+  observed.append(String(eit.next))
+  observed.append(String(eit.next))
+  observed.append(String(eit.next))
+
+  let empty = Range(1, 1, false)
+  observed.append(String(empty.iter.next))
+
+  for v in r {
+    observed.append(String(v))
+  }
+
+  /// @expect "Some(1)\nSome(2)\nSome(3)\nNone\nSome(1)\nSome(2)\nNone\nNone\n1\n2\n3"
+  observed.join("\n")
+  ()
+}
+
+fn case6() -> Unit {
+  /// @expect false
+  /// @expect.type Bool
+  (2..5).includes(5)
+  /// @expect true
+  /// @expect.type Bool
+  (2..=5).includes(5)
+  /// @expect false
+  /// @expect.type Bool
+  (2..=5).includes(6)
+  ()
+}
+
+fn case7() -> Unit {
+  let a = Range(2, 5, true)
+  /// @expect true
+  /// @expect.type Bool
+  a == Range(2, 5, true)
+  /// @expect false
+  /// @expect.type Bool
+  a == Range(2, 6, true)
+  /// @expect false
+  /// @expect.type Bool
+  a == Range(2, 5, false)
+  /// @expect true
+  /// @expect.type Bool
+  a != Range(2, 5, false)
+
+  let c = Range(2, 5, false)
+  /// @expect true
+  /// @expect.type Bool
+  c == Range(2, 5, false)
+  /// @expect false
+  /// @expect.type Bool
+  c == Range(2, 6, false)
+  /// @expect true
+  /// @expect.type Bool
+  c != Range(2, 6, false)
+  ()
+}
+
+fn case8() -> Unit {
+  /// @expect -5
+  /// @expect.type Number
+  Range(-5, 3, true).first
+  /// @expect 3
+  /// @expect.type Number
+  Range(-5, 3, true).last
+  /// @expect -5
+  /// @expect.type Number
+  Range(-5, -2, true).first
+  /// @expect -2
+  /// @expect.type Number
+  Range(-5, -2, true).last
+  /// @expect 3
+  /// @expect.type Number
+  Range(3, 3, true).first
+  /// @expect 3
+  /// @expect.type Number
+  Range(3, 3, true).last
+  /// @expect 2
+  /// @expect.type Number
+  Range(-5, 3, false).last
+  ()
+}
+
+fn case9() -> Unit {
+  let inc = Range(1, 5, true)
+  let exc = Range(1, 5, false)
+  /// @expect 5
+  /// @expect.type Number
+  inc.size
+  /// @expect 4
+  /// @expect.type Number
+  exc.size
+  /// @expect 1
+  /// @expect.type Number
+  inc.size - exc.size
+  /// @expect true
+  /// @expect.type Bool
+  inc.includes(5)
+  /// @expect false
+  /// @expect.type Bool
+  exc.includes(5)
+
+  let huge = Range(1, 1000000, true)
+  /// @expect 1000000
+  /// @expect.type Number
+  huge.size
+  /// @expect 1
+  /// @expect.type Number
+  huge.first
+  /// @expect 1
+  /// @expect.type Number
+  huge.at(0)
+  /// @expect true
+  /// @expect.type Bool
+  huge.includes(999999)
+  /// @expect false
+  /// @expect.type Bool
+  huge.includes(1000001)
+  ()
+}
+
+fn case10() -> Unit {
+  let r = Range(2, 5, true)
+  /// @expect "true"
+  String(Range.hasInstance(r))
+  /// @expect "false"
+  String(Object.hasInstance(r))
+  /// @expect "false"
+  String(String.hasInstance(r))
+  /// @expect "true"
+  String(r.class == Range)
+  ()
+}
+
+case1()
+case2()
+case3()
+case4()
+case5()
+case6()
+case7()
+case8()
+case9()
+case10()

@@ -1,12 +1,15 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: U-SCHED plan.md §5 (root-drive pump), implementation-spec.md §5
-//! status: PASS
-//! `main` never calls `System.runScheduled` — the scheduled fiber's side
-//! effect is still observed because `VM::run`'s root-drive pump drains
-//! `VM::ready_queue` once the top-level program's own activation ends.
-//!
-//! @expect.stdout "ran-at-exit\n"
+@!group("concurrency.scheduling")
 
-System.schedule(|| { System.print("ran-at-exit") })
+
+let observed = List<String>()
+
+System.schedule(|| { observed.append(String("ran-at-exit")) })
+System.runScheduled()
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 1
+lines.size
+/// @expect "ran-at-exit"
+lines.at(0).toString

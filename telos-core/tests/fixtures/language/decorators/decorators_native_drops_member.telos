@@ -1,30 +1,33 @@
 @!test
 @!phase.run
-//! area: decorators
-//! spec: docs/spec/current/decorators/ignore.md
-//! status: PASS
+@!group("decorators.core")
 //! `@ignore` drops its member. A sibling member still compiles and works.
 //!
-//! @expect.stdout """
-//! fine
-//! <Gadget instance> does not understand 'frobnicate()'
-//! """
 
 from universe.diagnostic.error import MessageNotUnderstood
 
+let mut corpusObservedOutput = ""
+let corpusRecord = |value: Any| {
+  corpusObservedOutput = corpusObservedOutput + value.toString + "\n"
+  ()
+}
+
 class Gadget {
   @ignore frobnicate() -> Unit {
-    System.print("SHOULD NEVER RUN")
+    corpusRecord("SHOULD NEVER RUN")
   }
 
   ok -> String = "fine"
 }
 
 let g = Gadget()
-System.print(g.ok)
+corpusRecord(g.ok)
 
 try {
   g.frobnicate()
 } on MessageNotUnderstood e {
-  System.print(e.message)
+  corpusRecord(e.message)
 }
+
+/// @expect "fine\n<Gadget instance> does not understand 'frobnicate()'\n"
+corpusObservedOutput

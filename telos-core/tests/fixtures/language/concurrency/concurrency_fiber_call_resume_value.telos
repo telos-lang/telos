@@ -1,26 +1,30 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md; ADR-0030 §3
-//! status: PASS
-//! C-FIB-2: the argument passed to a resuming `call(_)` is delivered as the
-//! value `Fiber.yield(_)` returns inside the fiber. `System.print(_)` returns
-//! `Unit` after emitting its argument.
-//!
-//! @expect.stdout """
-//! ready
-//! 10
-//! ready again
-//! 20
-//! ()
-//! """
+@!group("concurrency.legacy_fibers")
+
+
+let observed = List<String>()
 
 let echo = Fiber(|| {
   let a = Fiber.yield("ready")
-  System.print(a)
+  observed.append(String(a))
   let b = Fiber.yield("ready again")
-  System.print(b)
+  observed.append(String(b))
 })
-System.print(echo.call())
-System.print(echo.call(10))
-System.print(echo.call(20))
+observed.append(String(echo.call()))
+observed.append(String(echo.call(with: 10)))
+observed.append(String(echo.call(with: 20)))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 5
+lines.size
+/// @expect "ready"
+lines.at(0).toString
+/// @expect "10"
+lines.at(1).toString
+/// @expect "ready again"
+lines.at(2).toString
+/// @expect "20"
+lines.at(3).toString
+/// @expect "()"
+lines.at(4).toString

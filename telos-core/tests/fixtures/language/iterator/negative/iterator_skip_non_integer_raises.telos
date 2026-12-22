@@ -1,9 +1,0 @@
-@!test
-@!phase.check
-//! area: iterator
-//! spec: E.1
-//! status: PASS
-//!
-//! @expect.diagnostic(phase: semantic, message: "argument at position 1 does not match expected parameter type `n`") "type.call.argument_mismatch"
-
-[1].iter.skip(1.5)

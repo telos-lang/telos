@@ -1,36 +1,33 @@
 @!test
 @!phase.run
-//! area: time
-//! status: PASS
+@!group("time.core")
 //!
-//! @expect.stdout """
-//! 2024-01-05
-//! 03:04:05
-//! 03:04:05.123000000
-//! 2024-01-05T03:04:05
-//! +01:00
-//! -05:50:36
-//! +01:00
-//! -05:50:36
-//! PT2000000000NS
-//! P1M2D
-//! 1970-01-01T00:00:00Z
-//! 1970-01-01T00:00:00+00:00[UTC]
-//! 1969-12-31T19:00:00-05:00[America/New_York]
-//! """
 
 from universe.time import Date, DateTime, Duration, Month, Period, Time, TimeZone, Timestamp, UtcOffset, ZonedDateTime
 
-System.print(Date(2024, Month::January, 5))
-System.print(Time(3, 4, 5, 0))
-System.print(Time(3, 4, 5, 123_000_000))
-System.print(DateTime(Date(2024, Month::January, 5), Time(3, 4, 5, 0)))
-System.print(UtcOffset.seconds(3_600))
-System.print(UtcOffset.seconds(-21_036))
-System.print(UtcOffset.parse("+01:00"))
-System.print(UtcOffset.parse("-05:50:36"))
-System.print(Duration.seconds(2))
-System.print(Period.months(1) + Period.days(2))
-System.print(Timestamp.seconds(0))
-System.print(ZonedDateTime.from(Timestamp.seconds(0), TimeZone.utc))
-System.print(ZonedDateTime.from(Timestamp.seconds(0), TimeZone.named("America/New_York")))
+/// @expect "2024-01-05"
+(Date(2024, Month::January, 5)).toString
+/// @expect "03:04:05"
+(Time(3, 4, 5, 0)).toString
+/// @expect "03:04:05.123000000"
+(Time(3, 4, 5, 123_000_000)).toString
+/// @expect "2024-01-05T03:04:05"
+(DateTime(Date(2024, Month::January, 5), Time(3, 4, 5, 0))).toString
+/// @expect "+01:00"
+(UtcOffset.seconds(3_600)).toString
+/// @expect "-05:50:36"
+(UtcOffset.seconds(-21_036)).toString
+/// @expect "+01:00"
+(UtcOffset.parse("+01:00")).toString
+/// @expect "-05:50:36"
+(UtcOffset.parse("-05:50:36")).toString
+/// @expect "PT2000000000NS"
+(Duration.seconds(2)).toString
+/// @expect "P1M2D"
+(Period.months(1) + Period.days(2)).toString
+/// @expect "1970-01-01T00:00:00Z"
+(Timestamp.seconds(0)).toString
+/// @expect "1970-01-01T00:00:00+00:00[UTC]"
+(ZonedDateTime.from(Timestamp.seconds(0), TimeZone.utc)).toString
+/// @expect "1969-12-31T19:00:00-05:00[America/New_York]"
+(ZonedDateTime.from(Timestamp.seconds(0), TimeZone.named("America/New_York"))).toString

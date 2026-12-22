@@ -1,0 +1,36 @@
+@!test
+@!phase.run
+@!group("dispatch.family")
+
+// A class expression can bind an exact nullary class-side Family. Exact `&`
+// selector specs are written directly, without the first-class-symbol `#`.
+
+class Point {
+  Self.square() -> String { return "Point.square" }
+}
+let f = &Point.square()
+/// @expect "Point.square"
+/// @expect.type String
+f()
+
+//
+
+class Adder {
+  sum(_ a: Int, _ b: Int) -> Int = -1
+
+  sum(*numbers: Int) -> Int {
+    let mut total = 0
+    let mut index = 0
+    while index < numbers.size {
+      total = total + numbers[index]
+      index = index + 1
+    }
+    return total
+  }
+}
+
+let family = (&Adder#sum(...)).bind(Adder())
+/// @expect "-1"
+(family(1, 2)).toString
+/// @expect "6"
+(family(1, 2, 3)).toString

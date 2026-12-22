@@ -1,10 +1,6 @@
 @!test
 @!phase.run
-//! @expect.stdout """
-//! Ada
-//! 1
-//! hot
-//! """
+@!group("decorators.core")
 
 from universe.selector import Selector
 // area: decorators
@@ -18,6 +14,12 @@ from universe.selector import Selector
 
 from universe.attribute import Attribute
 
+let mut corpusObservedOutput = ""
+let corpusRecord = |value: Any| {
+  corpusObservedOutput = corpusObservedOutput + value.toString + "\n"
+  ()
+}
+
 data Author(name: String)
 impl Attribute for Author {}
 
@@ -30,14 +32,17 @@ class Engine {
   run() -> Int { return 42 }
 }
 
-System.print(Engine.attributesOfType(Author).at(0).name)
-System.print(Engine.attributes.size)
+corpusRecord(Engine.attributesOfType(Author).at(0).name)
+corpusRecord(Engine.attributes.size)
 
 let e = Engine()
 let descriptor = e.methodFor(Selector.parse("run()").unwrap).unwrap
 let attributes = descriptor.attributes
 if attributes.size > 0 {
-  System.print(attributes.at(0).unwrap.label)
+  corpusRecord(attributes.at(0).unwrap.label)
 } else {
-  System.print("missing")
+  corpusRecord("missing")
 }
+
+/// @expect "Ada\n1\nhot\n"
+corpusObservedOutput

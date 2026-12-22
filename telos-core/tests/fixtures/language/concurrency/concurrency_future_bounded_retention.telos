@@ -1,16 +1,13 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: CONC002.C4.P1
-//! status: PASS
-//!
-//! @expect.stdout """
-//! done
-//! 0
-//! 1
-//! """
+@!group("concurrency.futures")
 
-let f = Future()
+from universe.concurrency import Future
+
+
+let observed = List<String>()
+
+let f = Future<Any>()
 let mut detachedRuns = 0
 let mut activeRuns = 0
 
@@ -25,6 +22,16 @@ let activeSub = f.subscribeReady(|| { activeRuns = activeRuns + 1 })
 
 f.settleValue("done")
 
-System.print(f.await)
-System.print(detachedRuns)
-System.print(activeRuns)
+observed.append(String(f.await))
+observed.append(String(detachedRuns))
+observed.append(String(activeRuns))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 3
+lines.size
+/// @expect "done"
+lines.at(0).toString
+/// @expect "0"
+lines.at(1).toString
+/// @expect "1"
+lines.at(2).toString

@@ -1,17 +1,21 @@
 @!test
 @!phase.run
-//! area: membership
-//! status: PASS
+@!group("membership.core")
 //! Candidate membership accepts tuples, not arbitrary iterables.
 //!
-//! @expect.stdout """
-//! 2
-//! Expected Tuple of classes, got object
-//! """
 
-System.print([1, 2].size)
-try {
-  System.print(3 is in [1, 2])
-} catch e {
-  System.print(e.message)
+let mut corpusObservedOutput = ""
+let corpusRecord = |value: Any| {
+  corpusObservedOutput = corpusObservedOutput + value.toString + "\n"
+  ()
 }
+
+corpusRecord([1, 2].size)
+try {
+  corpusRecord(3 is in [1, 2])
+} catch e {
+  corpusRecord(e.message)
+}
+
+/// @expect "2\nExpected Tuple of classes, got object\n"
+corpusObservedOutput

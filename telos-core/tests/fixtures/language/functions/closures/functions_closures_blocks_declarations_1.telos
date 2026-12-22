@@ -1,0 +1,43 @@
+@!test
+@!phase.run
+@!group("functions.closures")
+
+//
+
+class Finder {
+  findNegative(_ numbers: List<Int>) -> Int | Option<Int> {
+    numbers.each |n| {
+      if n < 0 { (|| { return n }).call() }
+    }
+    return Option<Int>::None
+  }
+}
+let numbers: List<Int> = []
+numbers.append(3)
+numbers.append(-5)
+numbers.append(8)
+/// @expect "-5"
+(Finder().findNegative(numbers)).toString
+
+// A block passed as a method argument, stashed on an instance field, and
+// RETURNED by a later method call — the caller then invokes it itself. The
+// block is never called inside the method that received it, only round-
+// tripped through the object, proving blocks are ordinary first-class values
+// across method-call boundaries.
+
+class Box {
+  mut _block
+  store(_ block: () -> Int) -> Box {
+    _block = block
+    return self
+  }
+  fetch() -> () -> Int {
+    return _block
+  }
+}
+let box = Box()
+box.store(|| { 6 * 7 })
+let retrieved = box.fetch()
+/// @expect 42
+/// @expect.type Int
+retrieved.call()

@@ -1,0 +1,8 @@
+@!test
+@!phase.parse
+@!group("classes.negative")
+//! @expect.diagnostic(phase: parse, message: "Invalid token") "syntax.invalid_token"
+
+class Foo {
+  _$new() { 1 }
+}

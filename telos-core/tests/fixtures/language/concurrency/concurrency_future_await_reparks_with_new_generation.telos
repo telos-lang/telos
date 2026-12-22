@@ -1,26 +1,20 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md §2; patch-grade plan C2
-//! status: PASS
-//! The same scheduler-owned Fiber may park on two Futures in sequence. Each
-//! await receives a new generation and the old Future cannot resume the later
-//! suspension.
-//!
-//! @expect.stdout """
-//! park-a
-//! park-b
-//! done
-//! """
+@!group("concurrency.futures")
 
-let first = Future()
-let second = Future()
+from universe.concurrency import Future
+
+
+let observed = List<String>()
+
+let first = Future<Any>()
+let second = Future<Any>()
 let worker = Fiber(|| {
-  System.print("park-a")
+  observed.append(String("park-a"))
   first.await
-  System.print("park-b")
+  observed.append(String("park-b"))
   second.await
-  System.print("done")
+  observed.append(String("done"))
 })
 System.schedule(worker)
 System.runScheduled()
@@ -28,3 +22,13 @@ first.settleValue(1)
 System.runScheduled()
 second.settleValue(2)
 System.runScheduled()
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 3
+lines.size
+/// @expect "park-a"
+lines.at(0).toString
+/// @expect "park-b"
+lines.at(1).toString
+/// @expect "done"
+lines.at(2).toString

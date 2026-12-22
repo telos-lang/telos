@@ -1,8 +1,6 @@
 @!test
 @!phase.run
-//! area: classes
-//! spec: classes.md §1; object-model.md §5; ADR-0002
-//! status: PASS
+@!group("classes.declarations")
 //! A constructor resolves through *any* receiver expression, not only a
 //! literal class name.
 //!
@@ -13,11 +11,6 @@
 //! reach the constructor; other shapes silently allocated an instance with
 //! unset fields.
 //!
-//! @expect.stdout """
-//! 1
-//! 2
-//! 3
-//! """
 
 class Counter {
   mut _n
@@ -28,12 +21,16 @@ class Counter {
 }
 
 // Literal class-name receiver.
-System.print(Counter(1).n)
+/// @expect "1"
+(Counter(1).n).toString
 
 // Variable receiver.
 let mut C = Counter
-System.print(C(2).n)
+/// @expect "2"
+(C(2).n).toString
 
 // Collection-element receiver.
-let mut classes = [Counter]
-System.print(classes[0](3).n)
+let classes = List<Dynamic>()
+classes.append(Counter)
+/// @expect "3"
+(classes[0](3).n).toString

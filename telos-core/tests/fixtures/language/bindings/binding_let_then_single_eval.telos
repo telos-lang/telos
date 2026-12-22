@@ -1,18 +1,10 @@
 @!test
 @!phase.run
-//! area: bindings
-//! spec: let P = E1 then E2 evaluates E1 once and scopes P to E2
+@!group("bindings.core")
 //!
-//! @expect.stdout """
-//! doubled: 2
-//! after: 2
-//! y: 11
-//! x: 1
-//! z: 4
-//! """
 
 class Counter {
-  @get mut _curr
+  mut _curr
   init Self() { _curr = 0 }
 
   next -> Int {
@@ -25,15 +17,20 @@ let mut counter = Counter()
 
 // 1. the initializer runs exactly once
 let doubled = let x = counter.next then x + x
-System.print("doubled: \(doubled)")
-System.print("after: \(counter.next)")
+/// @expect "doubled: 2"
+("doubled: \(doubled)").toString
+/// @expect "after: 2"
+("after: \(counter.next)").toString
 
 // 2. shadowing is visible only in the body
 let x = 1
 let y = let x = 10 then x + 1
-System.print("y: \(y)")
-System.print("x: \(x)")
+/// @expect "y: 11"
+("y: \(y)").toString
+/// @expect "x: 1"
+("x: \(x)").toString
 
 // 3. the value is the body value, usable in parentheses
 let z = (let a = 2 then a * a)
-System.print("z: \(z)")
+/// @expect "z: 4"
+("z: \(z)").toString

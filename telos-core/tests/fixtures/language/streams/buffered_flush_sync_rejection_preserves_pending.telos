@@ -1,10 +1,6 @@
 @!test
 @!phase.run
-//! @expect.stdout """
-//! not accepted
-//! 5
-//! Result::Ok(())
-//! """
+@!group("streams.core")
 
 from universe.collection.bytes import BufferedWriter
 from universe.concurrency import Future
@@ -30,6 +26,9 @@ let mut bw = BufferedWriter(writer)
 bw.write(Bytes.fromString("hello"))
 
 let failure = || { bw.flush }.on(Error) |e| { e.message }
-System.print(failure)
-System.print(bw.pending.toString)
-System.print(bw.finish.await.toString)
+/// @expect "not accepted"
+(failure).toString
+/// @expect "5"
+(bw.pending.toString).toString
+/// @expect "Result::Ok(())"
+(bw.finish.await.toString).toString

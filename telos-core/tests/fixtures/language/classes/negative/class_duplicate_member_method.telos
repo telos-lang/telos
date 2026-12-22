@@ -1,7 +1,6 @@
 @!test
 @!phase.parse
-//! U-CLASSCLOSE §2.2: a repeated method name inside one class body — no
-//! silent last-writer-wins.
+@!group("classes.negative")
 //!
 //! @expect.diagnostic(phase: parse, message: "getters require an explicit `-> Type` result annotation") "syntax.message"
 

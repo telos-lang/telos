@@ -1,29 +1,34 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: CONC002.C4.P2
-//! status: PASS
-//! Test 1: Backoff.none returns immediately
-//!
-//! @expect.stdout """
-//! none completed
-//! fixed completed
-//! exp completed
-//! """
+@!group("concurrency.control")
+from universe.concurrency import Backoff
+
+
+let observed = List<String>()
 
 let bNone = Backoff.none
 bNone.waitBefore(0)
 bNone.waitBefore(5)
-System.print("none completed")
+observed.append(String("none completed"))
 
 // Test 2: Backoff.fixed waits with delay
-let bFixed = Backoff.fixed(10)
+let bFixed = Backoff.fixed(Duration.milliseconds(10))
 bFixed.waitBefore(0)
 bFixed.waitBefore(1)
-System.print("fixed completed")
+observed.append(String("fixed completed"))
 
 // Test 3: Backoff.exponential
-let bExp = Backoff.exponential(5, 50)
+let bExp = Backoff.exponential(Duration.milliseconds(5), Duration.milliseconds(50))
 bExp.waitBefore(0)
 bExp.waitBefore(1)
-System.print("exp completed")
+observed.append(String("exp completed"))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 3
+lines.size
+/// @expect "none completed"
+lines.at(0).toString
+/// @expect "fixed completed"
+lines.at(1).toString
+/// @expect "exp completed"
+lines.at(2).toString

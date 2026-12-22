@@ -1,0 +1,27 @@
+@!test
+@!phase.run
+@!group("dispatch.inline_cache")
+
+class A { v -> String = "A"
+}
+
+class B { v -> String = "B"
+}
+
+class C { v -> String = "C"
+}
+
+class D { v -> String = "D"
+}
+
+// One call site hit with different receiver classes
+/// @expect "A"
+(A().v).toString
+/// @expect "B"
+(B().v).toString
+/// @expect "C"
+(C().v).toString
+/// @expect "D"
+(D().v).toString
+/// @expect "A"
+(A().v).toString

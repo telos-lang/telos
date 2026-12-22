@@ -1,0 +1,14 @@
+@!test
+@!phase.run
+@!group("classes.inheritance")
+
+base class Base {
+  mut _value
+  init Self.make(_ value) { _value = value }
+  value -> Int = _value
+}
+class Derived is Base {
+  init Self.make(_ value) { super.make(value) }
+}
+/// @expect "11"
+(Derived.make(11).value).toString

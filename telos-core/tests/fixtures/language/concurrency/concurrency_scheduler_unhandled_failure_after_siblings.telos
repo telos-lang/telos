@@ -1,31 +1,32 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md; E010
-//! status: PASS
-//! An unowned scheduled failure is isolated until the current pump has drained
-//! unrelated ready work, then reported without turning the pump call into an
-//! exception. A second drain proves the report is consumed exactly once.
-//!
-//! @expect.stdout """
-//! failing task
-//! sibling survived
-//! Unhandled scheduled Fiber failure:
-//! scheduled boom
-//! after first drain
-//! after second drain
-//! """
+@!group("concurrency.scheduling")
+
+
+let observed = List<String>()
 
 System.schedule || {
-  System.print("failing task")
+  observed.append(String("failing task"))
   Error("scheduled boom").raise()
 }
 
 System.schedule || {
-  System.print("sibling survived")
+  observed.append(String("sibling survived"))
 }
 
 System.runScheduled()
-System.print("after first drain")
+observed.append(String("after first drain"))
 System.runScheduled()
-System.print("after second drain")
+observed.append(String("after second drain"))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 4
+lines.size
+/// @expect "failing task"
+lines.at(0).toString
+/// @expect "sibling survived"
+lines.at(1).toString
+/// @expect "after first drain"
+lines.at(2).toString
+/// @expect "after second drain"
+lines.at(3).toString

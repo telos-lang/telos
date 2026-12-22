@@ -264,7 +264,8 @@ data RecordCollision {
         .all_diagnostics()
         .filter(|diagnostic| diagnostic.code == telos_semantic::diagnostic::DiagnosticCode::DataDuplicateComponent)
         .collect::<Vec<_>>();
-    assert_eq!(duplicate.len(), 2, "both product shapes collide on logical slot `_major`: {duplicate:#?}");
+    let backing_collisions = duplicate.iter().filter(|diagnostic| diagnostic.message.contains("share logical backing name `_major`")).count();
+    assert_eq!(backing_collisions, 2, "both product shapes collide on logical slot `_major`: {duplicate:#?}");
 }
 
 #[test]

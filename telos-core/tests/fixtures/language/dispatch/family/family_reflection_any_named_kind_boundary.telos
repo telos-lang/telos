@@ -1,0 +1,31 @@
+@!test
+@!phase.run
+@!group("dispatch.family")
+//! AnyNamed includes getter/setter/method selectors. `name(...)` is method-only.
+//!
+
+from universe.reflect import MethodTable
+from universe.selector import SelectorPattern
+
+fn countMatching(_ table: MethodTable, _ pattern: SelectorPattern) -> Int {
+  let mut cursor = table.entries.iter
+  let mut count = 0
+  while let Option::Some(descriptor) = cursor.next {
+    if descriptor.selector.isSome and pattern.matches(descriptor.selector.unwrap) {
+      count = count + 1
+    }
+  }
+  count
+}
+
+class Box {
+  value -> Int = 1
+  value() -> Int = 2
+  value(_ x: Int) -> Int = 3
+  value=(_ x: Int) -> Int { 4 }
+}
+
+/// @expect "4"
+(countMatching(Box.methods, SelectorPattern("value..."))).toString
+/// @expect "2"
+(countMatching(Box.methods, SelectorPattern("value(...)"))).toString

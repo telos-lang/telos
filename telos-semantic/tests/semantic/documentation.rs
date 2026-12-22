@@ -681,9 +681,9 @@ fn signature_projection_retains_rest_lane_contract_and_labels() {
 }
 
 #[test]
-fn signature_projection_preserves_unknown_declared_state() {
+fn signature_projection_preserves_explicit_dynamic_state() {
     use telos_compiler_artifact::presentation::{SignatureFactKnowledgeV1, SignatureRootRoleV1, SignatureTypeStateV1};
-    let source = "trait Visitor {\n  visit(_ value)\n}\n";
+    let source = "trait Visitor {\n  visit(_ value: Dynamic) -> Unit\n}\n";
     let parsed = parse(source, 0);
     assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
     let module = ModuleId::universe_root();
@@ -709,7 +709,7 @@ fn signature_projection_preserves_unknown_declared_state() {
     assert!(matches!(
         fact.knowledge,
         SignatureFactKnowledgeV1::Declared {
-            state: SignatureTypeStateV1::Unknown { .. },
+            state: SignatureTypeStateV1::Dynamic { .. },
             ..
         }
     ));

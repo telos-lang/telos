@@ -11,7 +11,7 @@ use telos_semantic::identity::DeclarationId;
 use telos_semantic::metadata::MetadataExporter;
 use telos_semantic::traits::{AssociatedTypeRequirementId, TraitRef};
 use telos_semantic::types::annotation::{
-    SimpleTypeResolver, TypeFormResolution, TypeFormationInvalid, TypeFormationSite, resolve_type_annotation, resolve_type_form,
+    SimpleTypeResolver, TypeFormResolution, TypeFormationSite, resolve_type_annotation, resolve_type_form,
 };
 use telos_semantic::types::id::KindId;
 use telos_semantic::types::outcome::{CancellationToken, QueryBudget};

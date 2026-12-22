@@ -1,0 +1,142 @@
+@!test
+@!phase.run
+@!group("collections.sequence")
+
+fn case1() -> Unit {
+  /// @expect "1, 2, 3"
+  String([1, 2, 3].join(", "))
+  /// @expect "a-b-c"
+  String(["a", "b", "c"].join("-"))
+  ()
+}
+
+fn case2() -> Unit {
+  /// @expect "123"
+  String([1, 2, 3].join)
+  /// @expect "abc"
+  String(["a", "b", "c"].join)
+  ()
+}
+
+fn case3() -> Unit {
+  /// @expect ""
+  String(List<Int>().join)
+  /// @expect ""
+  String(List<Int>().join(", "))
+  ()
+}
+
+
+fn case5() -> Unit {
+  let mut source = [1, 2, 3]
+  let mut view = source.iter.map |x| { x * 2 }
+  let mut result: List<Int> = []
+  for x in view {
+    result.append(x)
+  }
+  /// @expect "2"
+  String(result.at(0))
+  /// @expect "4"
+  String(result.at(1))
+  /// @expect "6"
+  String(result.at(2))
+  ()
+}
+
+fn case6() -> Unit {
+  let mut coll = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+  let mut view = coll.iter.filter |x| { x > 3 }
+  let mut mapped = view.map |x| { x * 2 }
+  let mut limited = mapped.take(3)
+  let mut result: List<Int> = []
+  for x in limited {
+    result.append(x)
+  }
+  /// @expect "8"
+  String(result.at(0))
+  /// @expect "10"
+  String(result.at(1))
+  /// @expect "12"
+  String(result.at(2))
+  ()
+}
+
+fn case7() -> Unit {
+  let mut source = [1, 2, 3, 4, 5]
+  let mut view = source.iter.skip(2)
+  let mut result: List<Int> = []
+  for x in view {
+    result.append(x)
+  }
+  /// @expect "3"
+  String(result.at(0))
+  /// @expect "4"
+  String(result.at(1))
+  /// @expect "5"
+  String(result.at(2))
+  ()
+}
+
+fn case8() -> Unit {
+  let mut source = [1, 2, 3, 4, 5]
+  let mut view = source.iter.take(3)
+  let mut result: List<Int> = []
+  for x in view {
+    result.append(x)
+  }
+  /// @expect "1"
+  String(result.at(0))
+  /// @expect "2"
+  String(result.at(1))
+  /// @expect "3"
+  String(result.at(2))
+  ()
+}
+
+fn case9() -> Unit {
+  let mut source = [1, 2, 3, 4, 5]
+  let mut view = source.iter.take(3)
+
+  let mut result1: List<Int> = []
+  for x in view {
+    result1.append(x)
+  }
+
+  let mut result2: List<Int> = []
+  for x in source.iter.take(3) {
+    result2.append(x)
+  }
+
+  /// @expect "true"
+  String(result1.at(0) == result2.at(0))
+  /// @expect "true"
+  String(result1.at(1) == result2.at(1))
+  /// @expect "true"
+  String(result1.at(2) == result2.at(2))
+  ()
+}
+
+fn case10() -> Unit {
+  let mut list = Range(1, 4, false).toList
+  /// @expect "List"
+  String(list.class.name)
+  /// @expect "3"
+  String(list.size)
+  /// @expect "1"
+  String(list.at(0))
+  /// @expect "2"
+  String(list.at(1))
+  /// @expect "3"
+  String(list.at(2))
+  ()
+}
+
+case1()
+case2()
+case3()
+case5()
+case6()
+case7()
+case8()
+case9()
+case10()

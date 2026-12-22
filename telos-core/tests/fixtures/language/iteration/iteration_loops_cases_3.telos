@@ -1,0 +1,31 @@
+@!test
+@!phase.run
+@!group("iteration.loops")
+
+fn run_inner(_ a: Int, _ ab: List<Int>, _ cs: List<Int>, _ observed: List<String>) -> Unit {
+  for b in ab {
+    for c in cs {
+      if (c == 2) { break }
+      observed.append(String(a))
+      observed.append(String(b))
+      observed.append(String(c))
+    }
+  }
+  ()
+}
+
+fn case8() -> Unit {
+  let observed = List<String>()
+  let ab: List<Int> = [1, 2]
+  let cs: List<Int> = [1, 2, 3]
+
+  for a in ab {
+    run_inner(a, ab, cs, observed)
+  }
+
+  /// @expect "1\n1\n1\n1\n2\n1\n2\n1\n1\n2\n2\n1"
+  observed.join("\n")
+  ()
+}
+
+case8()

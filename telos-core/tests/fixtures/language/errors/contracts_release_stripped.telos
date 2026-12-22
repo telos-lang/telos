@@ -1,20 +1,14 @@
 @!test
 @!mode.release
 @!phase.run
-//! area: errors
-//! spec: contract-annotations.md
-//! status: PASS
-//! contract: under --release, @requires stays woven but @ensures/@invariant
-//! are stripped (U-ANNOT-CONTRACTS plan §3.6) — a postcondition or invariant
-//! that would fail in Debug mode now runs without raising, while an invalid
-//! argument still raises PreconditionError.
+@!group("errors.core")
 //!
-//! @expect.stdout """
-//! 5
-//! 10
-//! -1
-//! PreconditionError: Precondition failed for method `badSet`: 634
-//! """
+
+let mut corpusObservedOutput = ""
+let corpusRecord = |value: Any| {
+  corpusObservedOutput = corpusObservedOutput + value.toString + "\n"
+  ()
+}
 
 class Box {
   mut _val
@@ -38,21 +32,24 @@ class Box {
 }
 
 let b = Box(5)
-System.print(b.val)
+corpusRecord(b.val)
 
 // @ensures(false) would always raise PostconditionError in Debug mode —
 // stripped under --release, so this succeeds instead.
 b.badSet(10)
-System.print(b.val)
+corpusRecord(b.val)
 
 // Directly violates the class @invariant — stripped under --release, so
 // this succeeds instead of raising InvariantError.
 b.breakInvariant()
-System.print(b.val)
+corpusRecord(b.val)
 
 // @requires stays woven in --release: an invalid argument still raises.
 try {
   b.badSet(-1)
 } catch e {
-  System.print("PreconditionError: " + e.message)
+  corpusRecord("PreconditionError: " + e.message)
 }
+
+/// @expect "5\n10\n-1\nPreconditionError: Precondition failed for method `badSet`: 336\n"
+corpusObservedOutput

@@ -60,7 +60,7 @@ fn natural_range_iter_and_take_stages_are_known() {
     let source = r#"
 class Caller {
   inspect -> Int {
-    System.print((0..).iter.take(10).toList.size)
+    print((0..).iter.take(10).toList.size)
     0
   }
 }
@@ -202,7 +202,7 @@ fn unbounded_take_to_list_keeps_guarded_iterable_dispatch_evidence() {
     let source = r#"
 class Caller {
   inspect -> Int {
-    System.print((0..).iter.take(10).toList.size)
+    print((0..).iter.take(10).toList.size)
     0
   }
 }

@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("tuples.construction")
 // Runtime keys enter abstract helpers; no static impossible raising key
 // can cause an unrelated source rejection.
 

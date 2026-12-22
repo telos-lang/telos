@@ -1,0 +1,78 @@
+@!test
+@!phase.run
+@!group("collections.list")
+
+fn case3() -> Unit {
+  let l: List<Int> = []
+  /// @expect "true"
+  String(List.hasInstance(l))
+  /// @expect "true"
+  String(Object.hasInstance(l))
+  /// @expect "false"
+  String(Bool.hasInstance(l))
+  ()
+}
+
+fn case4() -> Unit {
+  let a: List<String> = []
+  a.append("one")
+  a.append("two")
+  a.append("three")
+  a.append("four")
+  let it = a.iter
+  /// @expect "Some(one)"
+  String(it.next)
+  /// @expect "Some(two)"
+  String(it.next)
+  /// @expect "Some(three)"
+  String(it.next)
+  /// @expect "Some(four)"
+  String(it.next)
+  /// @expect "None"
+  String(it.next)
+
+  let empty: List<String> = []
+  /// @expect "None"
+  String(empty.iter.next)
+  ()
+}
+
+fn case5() -> Unit {
+  let a: List<Int> = []
+  a.append(1)
+  a.append(4)
+  a.append(2)
+  a.append(1)
+  a.append(5)
+
+  let max = |x: Int, y: Int| { if (x > y) { x } else { y } }
+  let sum = |x: Int, y: Int| { x + y }
+  let concat = |x: String, y: String| { x + y }
+
+  /// @expect "5"
+  String(a.fold<Int>(initial: 0, using: |acc: Int, x: Int| { max.call(acc, x) }))
+  /// @expect "10"
+  String(a.fold<Int>(initial: 10, using: |acc: Int, x: Int| { max.call(acc, x) }))
+  /// @expect "13"
+  String(a.fold<Int>(initial: 0, using: |acc: Int, x: Int| { sum.call(acc, x) }))
+  /// @expect "12"
+  String(a.fold<Int>(initial: -1, using: |acc: Int, x: Int| { sum.call(acc, x) }))
+
+  let b: List<String> = []
+  b.append("W")
+  b.append("o")
+  b.append("r")
+  b.append("l")
+  b.append("d")
+  /// @expect "Hello World"
+  String(b.fold<String>(initial: "Hello ", using: |acc: String, x: String| { concat.call(acc, x) }))
+
+  let empty: List<Int> = []
+  /// @expect "1"
+  String(empty.fold<Int>(initial: 1, using: |acc: Int, x: Int| { 42 }))
+  ()
+}
+
+case3()
+case4()
+case5()

@@ -1,0 +1,10 @@
+@!test
+@!phase.run
+@!group("option.print_result")
+//! Printing a value returns Unit and writes the value to the output stream.
+//! @expect.stdout """
+//! 1
+//! ()
+//! """
+
+print(print(1))

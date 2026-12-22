@@ -1,0 +1,15 @@
+@!test
+@!phase.check
+@!group("classes.negative")
+//! `Any.is(_)` is `final`, so user classes cannot override `is(_)`.
+
+class Drawable {}
+
+class Shape {
+  /// @expect.diagnostic(phase: semantic) "final.overridden"
+  /// @expect.diagnostic(phase: semantic) "type.override.incompatible"
+  is(_ cls: Any) -> Bool {
+    if cls == Drawable { return true }
+    return false
+  }
+}

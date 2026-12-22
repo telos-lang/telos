@@ -1,2 +1,2 @@
 const answer: Int = 42
-System.print(answer.toString)
+print(answer.toString)

@@ -313,7 +313,7 @@ trait Greeter { greet -> String }
 class Worker { greet -> String { "hello from existential" } }
 impl Greeter for Worker {}
 let w: any Greeter = Worker()
-System.print(w.greet)
+print(w.greet)
 "#,
             ),
         ],
@@ -376,7 +376,7 @@ impl Greeter for Worker {
   greet -> String { "hello" }
 }
 let w: any Greeter = Worker()
-System.print(w.greet)
+print(w.greet)
 "#,
             ),
         ],

@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("collections.literals")
 
 data SearchResult(found: Bool, index: Int)
 

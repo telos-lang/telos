@@ -1,0 +1,1187 @@
+@!test
+@!phase.run
+@!group("math.complex")
+//! Complex arithmetic and principal branches preserve component signs and
+//! agree with independent high-precision reference values.
+
+from universe.numeric import Complex, Neg
+from universe.operators import Add, Sub, Mul
+import universe.math.complex as math
+from universe.traits import Hash
+from universe.diagnostic.argument import ArgumentError
+
+let z = Complex(3, 4)
+
+/// @expect true
+z.real == 3 and z.imag == 4
+
+/// @expect true
+Complex(3, 4) === z
+
+/// @expect true
+(z + Complex(1, -2)) === Complex(4, 2)
+
+/// @expect true
+(z - Complex(1, -2)) === Complex(2, 6)
+
+/// @expect true
+(z * Complex(1, -2)) === Complex(11, -2)
+
+/// @expect true
+(-z) === Complex(-3, -4)
+
+/// @expect true
+z.conjugate === Complex(3, -4)
+
+/// @expect true
+z.normSquared == 25
+
+let mut ten100 = 1
+for _ in 0..100 { ten100 = ten100 * 10 }
+/// @expect true
+(Complex(ten100, ten100) * Complex(2, -2)).real == 4 * ten100
+
+/// @expect true
+not (Complex(3, 4) === Complex(3.0, 4.0))
+
+let result0 = math.sqrt(Complex(0.75, -1.25))
+/// @expect(tolerance: 8.405213570086272e-15) 1.050651696260784
+result0.real
+/// @expect(tolerance: 4.758951056563033e-15) -0.594868882070379
+result0.imag
+
+let result1 = math.exp(Complex(0.75, -1.25))
+/// @expect(tolerance: 5.340299571433053e-15) 0.6675374464291316
+result1.real
+/// @expect(tolerance: 1.6072003639527592e-14) -2.009000454940949
+result1.imag
+
+let result2 = math.log(Complex(0.75, -1.25))
+/// @expect(tolerance: 3.015087209505521e-15) 0.3768859011881901
+result2.real
+/// @expect(tolerance: 8.2430146121945e-15) -1.0303768265243125
+result2.imag
+
+let result3 = math.log1p(Complex(0.75, -1.25))
+/// @expect(tolerance: 6.1259054838575545e-15) 0.7657381854821943
+result3.real
+/// @expect(tolerance: 4.9619958878625724e-15) -0.6202494859828215
+result3.imag
+
+let result4 = math.sin(Complex(0.75, -1.25))
+/// @expect(tolerance: 1.0297783280211935e-14) 1.2872229100264918
+result4.real
+/// @expect(tolerance: 9.376850879141622e-15) -1.1721063598927026
+result4.imag
+
+let result5 = math.cos(Complex(0.75, -1.25))
+/// @expect(tolerance: 1.105390984507407e-14) 1.3817387306342588
+result5.real
+/// @expect(tolerance: 8.735441084431797e-15) 1.0919301355539746
+result5.imag
+
+let result6 = math.tan(Complex(0.75, -1.25))
+/// @expect(tolerance: 1.2864622873296516e-15) 0.16080778591620642
+result6.real
+/// @expect(tolerance: 7.802906280249885e-15) -0.9753632850312356
+result6.imag
+
+let result7 = math.asin(Complex(0.75, -1.25))
+/// @expect(tolerance: 3.626209421110351e-15) 0.4532761776387939
+result7.real
+/// @expect(tolerance: 9.059149052842466e-15) -1.1323936316053083
+result7.imag
+
+let result8 = math.acos(Complex(0.75, -1.25))
+/// @expect(tolerance: 8.940161193248821e-15) 1.1175201491561026
+result8.real
+/// @expect(tolerance: 9.059149052842466e-15) 1.1323936316053083
+result8.imag
+
+let result9 = math.atan(Complex(0.75, -1.25))
+/// @expect(tolerance: 8.857189742352725e-15) 1.1071487177940904
+result9.real
+/// @expect(tolerance: 4.394449154672439e-15) -0.5493061443340549
+result9.imag
+
+let result10 = math.sinh(Complex(0.75, -1.25))
+/// @expect(tolerance: 2.0743588364093026e-15) 0.2592948545511628
+result10.real
+/// @expect(tolerance: 9.829076192760765e-15) -1.2286345240950955
+result10.imag
+
+let result11 = math.cosh(Complex(0.75, -1.25))
+/// @expect(tolerance: 3.2659407350237505e-15) 0.4082425918779688
+result11.real
+/// @expect(tolerance: 6.242927446766826e-15) -0.7803659308458533
+result11.imag
+
+let result12 = math.tanh(Complex(0.75, -1.25))
+/// @expect(tolerance: 1.0980860564270267e-14) 1.3726075705337832
+result12.real
+/// @expect(tolerance: 3.086367620878006e-15) -0.3857959526097507
+result12.imag
+
+let result13 = math.asinh(Complex(0.75, -1.25))
+/// @expect(tolerance: 8.253748275582242e-15) 1.0317185344477802
+result13.real
+/// @expect(tolerance: 7.293906327747902e-15) -0.9117382909684877
+result13.imag
+
+let result14 = math.acosh(Complex(0.75, -1.25))
+/// @expect(tolerance: 9.059149052842466e-15) 1.1323936316053083
+result14.real
+/// @expect(tolerance: 8.940161193248821e-15) -1.1175201491561026
+result14.imag
+
+let result15 = math.atanh(Complex(0.75, -1.25))
+/// @expect(tolerance: 2.0919371103653755e-15) 0.2614921387956719
+result15.real
+/// @expect(tolerance: 7.97460101171135e-15) -0.9968251264639186
+result15.imag
+
+let result16 = math.sqrt(Complex(1e-300, -1e-300))
+/// @expect(tolerance: 8.78947290774248e-165) 1.09868411346781e-150
+result16.real
+/// @expect(tolerance: 3.640718884497819e-165) -4.5508986056222734e-151
+result16.imag
+
+let result17 = math.log(Complex(5e-324, 5e-324))
+/// @expect(tolerance: 5.952747986648811e-12) -744.0934983311013
+result17.real
+/// @expect(tolerance: 6.283185307179587e-15) 0.7853981633974483
+result17.imag
+
+let result18 = math.log(Complex(1.0, 1e-10))
+/// @expect(tolerance: 4.0000000000000006e-35) 5.0000000000000005e-21
+result18.real
+/// @expect(tolerance: 8.000000000000001e-25) 1e-10
+result18.imag
+
+let result19 = math.log1p(Complex(-1e-20, -2e-20))
+/// @expect(tolerance: 8e-35) -1e-20
+result19.real
+/// @expect(tolerance: 1.6e-34) -2e-20
+result19.imag
+
+let result20 = math.exp(Complex(710.0, 1.5))
+/// @expect(tolerance: 1.2642123063885902e+293) 1.5802653829857376e+307
+result20.real
+/// @expect +inf
+result20.imag
+
+let result21 = math.cosh(Complex(710.0, 1.5))
+/// @expect(tolerance: 6.321061531942951e+292) 7.901326914928688e+306
+result21.real
+/// @expect(tolerance: 8.913594317384016e+293) 1.1141992896730018e+308
+result21.imag
+
+let result22 = math.sinh(Complex(-710.0, 1.5))
+/// @expect(tolerance: 6.321061531942951e+292) -7.901326914928688e+306
+result22.real
+/// @expect(tolerance: 8.913594317384016e+293) 1.1141992896730018e+308
+result22.imag
+
+let result23 = math.tanh(Complex(350.0, 1.0))
+/// @expect(tolerance: 8e-15) 1.0
+result23.real
+/// @expect(tolerance: 1.43448e-318) 1.793075702114858e-304
+result23.imag
+
+let result24 = math.asin(Complex(1.0000000000000002, 1e-20))
+/// @expect(tolerance: 1.2566370614355377e-14) 1.570796326794422
+result24.real
+/// @expect(tolerance: 1.6858739408631811e-22) 2.1073424260789764e-08
+result24.imag
+
+let result25 = math.acos(Complex(1.0000000000000002, -1e-20))
+/// @expect(tolerance: 3.796250624007598e-27) 4.745313280009497e-13
+result25.real
+/// @expect(tolerance: 1.6858739408631811e-22) 2.1073424260789764e-08
+result25.imag
+
+let result26 = math.atan(Complex(1e-20, 1.0000000000000002))
+/// @expect(tolerance: 1.2566190470374202e-14) 1.570773808796775
+result26.real
+/// @expect(tolerance: 1.4694720227465191e-13) 18.36840028433149
+result26.imag
+
+let result27 = math.asinh(Complex(1e-20, 1.0000000000000002))
+/// @expect(tolerance: 1.6858739408631811e-22) 2.1073424260789764e-08
+result27.real
+/// @expect(tolerance: 1.2566370614355377e-14) 1.570796326794422
+result27.imag
+
+let result28 = math.atanh(Complex(0.9999999999999999, 1e-20))
+/// @expect(tolerance: 1.4971979098472229e-13) 18.714973873090283
+result28.real
+/// @expect(tolerance: 3.602879692153053e-19) 4.503599615191316e-05
+result28.imag
+
+let result29 = math.acos(Complex(1e+308, 1e+308))
+/// @expect(tolerance: 6.283185307179587e-15) 0.7853981633974483
+result29.real
+/// @expect(tolerance: 5.681887435304049e-12) -710.235929413006
+result29.imag
+
+let result30 = math.acosh(Complex(1e+308, -1e+308))
+/// @expect(tolerance: 5.681887435304049e-12) 710.235929413006
+result30.real
+/// @expect(tolerance: 6.283185307179587e-15) -0.7853981633974483
+result30.imag
+
+let result31 = math.asinh(Complex(-1e+308, 1e+308))
+/// @expect(tolerance: 5.681887435304049e-12) -710.235929413006
+result31.real
+/// @expect(tolerance: 6.283185307179587e-15) 0.7853981633974483
+result31.imag
+
+let result32 = math.atanh(Complex(1e+308, 1e+308))
+/// @expect(tolerance: 6e-323) 5e-309
+result32.real
+/// @expect(tolerance: 1.2566370614359173e-14) 1.5707963267948966
+result32.imag
+
+let result33 = math.sqrt(Complex(-2.5, 0.125))
+/// @expect(tolerance: 3.1612905276665564e-16) 0.03951613159583195
+result33.real
+/// @expect(tolerance: 1.2653060403633708e-14) 1.5816325504542132
+result33.imag
+
+let result34 = math.exp(Complex(-2.5, 0.125))
+/// @expect(tolerance: 6.515563531932407e-16) 0.08144454414915507
+result34.real
+/// @expect(tolerance: 8.187140254689092e-17) 0.010233925318361365
+result34.imag
+
+let result35 = math.log(Complex(-2.5, 0.125))
+/// @expect(tolerance: 7.34031337578759e-15) 0.9175391719734487
+result35.real
+/// @expect(tolerance: 2.4733074062942806e-14) 3.0916342578678506
+result35.imag
+
+let result36 = math.log1p(Complex(-2.5, 0.125))
+/// @expect(tolerance: 3.2714026362436106e-15) 0.4089253295304513
+result36.real
+/// @expect(tolerance: 2.4467611373610816e-14) 3.058451421701352
+result36.imag
+
+let result37 = math.sin(Complex(-2.5, 0.125))
+/// @expect(tolerance: 4.8252303909995535e-15) -0.6031537988749441
+result37.real
+/// @expect(tolerance: 8.032315575831171e-16) -0.10040394469788963
+result37.imag
+
+let result38 = math.cos(Complex(-2.5, 0.125))
+/// @expect(tolerance: 6.459285631547861e-15) -0.8074107039434826
+result38.real
+/// @expect(tolerance: 6.000318833603273e-16) 0.07500398542004091
+result38.imag
+
+let result39 = math.tan(Complex(-2.5, 0.125))
+/// @expect(tolerance: 5.833425875162283e-15) 0.7291782343952853
+result39.real
+/// @expect(tolerance: 1.5367169902661208e-15) 0.19208962378326508
+result39.imag
+
+let result40 = math.asin(Complex(-2.5, 0.125))
+/// @expect(tolerance: 1.213048988641657e-14) -1.5163112358020712
+result40.real
+/// @expect(tolerance: 1.254735462247758e-14) 1.5684193278096974
+result40.imag
+
+let result41 = math.acos(Complex(-2.5, 0.125))
+/// @expect(tolerance: 2.4696860500775742e-14) 3.0871075625969677
+result41.real
+/// @expect(tolerance: 1.254735462247758e-14) -1.5684193278096974
+result41.imag
+
+let result42 = math.atan(Complex(-2.5, 0.125))
+/// @expect(tolerance: 9.528255632280502e-15) -1.1910319540350627
+result42.real
+/// @expect(tolerance: 1.376887647270138e-16) 0.01721109559087672
+result42.imag
+
+let result43 = math.sinh(Complex(-2.5, 0.125))
+/// @expect(tolerance: 4.802399017878489e-14) -6.002998772348111
+result43.real
+/// @expect(tolerance: 6.116332447344854e-15) 0.7645415559181067
+result43.imag
+
+let result44 = math.cosh(Complex(-2.5, 0.125))
+/// @expect(tolerance: 4.867554653197812e-14) 6.084443316497265
+result44.real
+/// @expect(tolerance: 6.034461044797964e-15) -0.7543076305997454
+result44.imag
+
+let result45 = math.tanh(Complex(-2.5, 0.125))
+/// @expect(tolerance: 7.896178222822073e-15) -0.987022277852759
+result45.real
+/// @expect(tolerance: 2.6326970761697445e-17) 0.0032908713452121804
+result45.imag
+
+let result46 = math.asinh(Complex(-2.5, 0.125))
+/// @expect(tolerance: 1.3185847631722132e-14) -1.6482309539652664
+result46.real
+/// @expect(tolerance: 3.7117920926763893e-16) 0.046397401158454865
+result46.imag
+
+let result47 = math.acosh(Complex(-2.5, 0.125))
+/// @expect(tolerance: 1.254735462247758e-14) 1.5684193278096974
+result47.real
+/// @expect(tolerance: 2.4696860500775742e-14) 3.0871075625969677
+result47.imag
+
+let result48 = math.atanh(Complex(-2.5, 0.125))
+/// @expect(tolerance: 3.377899950723668e-15) -0.4222374938404585
+result48.real
+/// @expect(tolerance: 1.2376602137522705e-14) 1.547075267190338
+result48.imag
+
+let result49 = math.sqrt(Complex(2.5, -0.125))
+/// @expect(tolerance: 1.2653060403633708e-14) 1.5816325504542132
+result49.real
+/// @expect(tolerance: 3.1612905276665564e-16) -0.03951613159583195
+result49.imag
+
+let result50 = math.exp(Complex(2.5, -0.125))
+/// @expect(tolerance: 9.669953671076302e-14) 12.087442088845377
+result50.real
+/// @expect(tolerance: 1.2150793492142816e-14) -1.518849186517852
+result50.imag
+
+let result51 = math.log(Complex(2.5, -0.125))
+/// @expect(tolerance: 7.34031337578759e-15) 0.9175391719734487
+result51.real
+/// @expect(tolerance: 3.996671657755421e-16) -0.04995839572194276
+result51.imag
+
+let result52 = math.log1p(Complex(2.5, -0.125))
+/// @expect(tolerance: 1.0027202537690947e-14) 1.2534003172113684
+result52.real
+/// @expect(tolerance: 2.8559290143459177e-16) -0.03569911267932397
+result52.imag
+
+let result53 = math.sin(Complex(2.5, -0.125))
+/// @expect(tolerance: 4.8252303909995535e-15) 0.6031537988749441
+result53.real
+/// @expect(tolerance: 8.032315575831171e-16) 0.10040394469788963
+result53.imag
+
+let result54 = math.cos(Complex(2.5, -0.125))
+/// @expect(tolerance: 6.459285631547861e-15) -0.8074107039434826
+result54.real
+/// @expect(tolerance: 6.000318833603273e-16) 0.07500398542004091
+result54.imag
+
+let result55 = math.tan(Complex(2.5, -0.125))
+/// @expect(tolerance: 5.833425875162283e-15) -0.7291782343952853
+result55.real
+/// @expect(tolerance: 1.5367169902661208e-15) -0.19208962378326508
+result55.imag
+
+let result56 = math.asin(Complex(2.5, -0.125))
+/// @expect(tolerance: 1.213048988641657e-14) 1.5163112358020712
+result56.real
+/// @expect(tolerance: 1.254735462247758e-14) -1.5684193278096974
+result56.imag
+
+let result57 = math.acos(Complex(2.5, -0.125))
+/// @expect(tolerance: 4.3588072794260383e-16) 0.054485090992825475
+result57.real
+/// @expect(tolerance: 1.254735462247758e-14) 1.5684193278096974
+result57.imag
+
+let result58 = math.atan(Complex(2.5, -0.125))
+/// @expect(tolerance: 9.528255632280502e-15) 1.1910319540350627
+result58.real
+/// @expect(tolerance: 1.376887647270138e-16) -0.01721109559087672
+result58.imag
+
+let result59 = math.sinh(Complex(2.5, -0.125))
+/// @expect(tolerance: 4.802399017878489e-14) 6.002998772348111
+result59.real
+/// @expect(tolerance: 6.116332447344854e-15) -0.7645415559181067
+result59.imag
+
+let result60 = math.cosh(Complex(2.5, -0.125))
+/// @expect(tolerance: 4.867554653197812e-14) 6.084443316497265
+result60.real
+/// @expect(tolerance: 6.034461044797964e-15) -0.7543076305997454
+result60.imag
+
+let result61 = math.tanh(Complex(2.5, -0.125))
+/// @expect(tolerance: 7.896178222822073e-15) 0.987022277852759
+result61.real
+/// @expect(tolerance: 2.6326970761697445e-17) -0.0032908713452121804
+result61.imag
+
+let result62 = math.asinh(Complex(2.5, -0.125))
+/// @expect(tolerance: 1.3185847631722132e-14) 1.6482309539652664
+result62.real
+/// @expect(tolerance: 3.7117920926763893e-16) -0.046397401158454865
+result62.imag
+
+let result63 = math.acosh(Complex(2.5, -0.125))
+/// @expect(tolerance: 1.254735462247758e-14) 1.5684193278096974
+result63.real
+/// @expect(tolerance: 4.3588072794260383e-16) -0.054485090992825475
+result63.imag
+
+let result64 = math.atanh(Complex(2.5, -0.125))
+/// @expect(tolerance: 3.377899950723668e-15) 0.4222374938404585
+result64.real
+/// @expect(tolerance: 1.2376602137522705e-14) -1.547075267190338
+result64.imag
+
+let result65 = math.sin(Complex(1e-100, -2e-100))
+/// @expect(tolerance: 8e-115) 1e-100
+result65.real
+/// @expect(tolerance: 1.6e-114) -2e-100
+result65.imag
+
+let result66 = math.tan(Complex(1e-100, -2e-100))
+/// @expect(tolerance: 8e-115) 1e-100
+result66.real
+/// @expect(tolerance: 1.6e-114) -2e-100
+result66.imag
+
+let result67 = math.sinh(Complex(1e-100, -2e-100))
+/// @expect(tolerance: 8e-115) 1e-100
+result67.real
+/// @expect(tolerance: 1.6e-114) -2e-100
+result67.imag
+
+let result68 = math.tanh(Complex(1e-100, -2e-100))
+/// @expect(tolerance: 8e-115) 1e-100
+result68.real
+/// @expect(tolerance: 1.6e-114) -2e-100
+result68.imag
+
+let result69 = math.asin(Complex(1e-100, -2e-100))
+/// @expect(tolerance: 8e-115) 1e-100
+result69.real
+/// @expect(tolerance: 1.6e-114) -2e-100
+result69.imag
+
+let result70 = math.asinh(Complex(1e-100, -2e-100))
+/// @expect(tolerance: 8e-115) 1e-100
+result70.real
+/// @expect(tolerance: 1.6e-114) -2e-100
+result70.imag
+
+let result71 = math.atanh(Complex(1e-100, -2e-100))
+/// @expect(tolerance: 8e-115) 1e-100
+result71.real
+/// @expect(tolerance: 1.6e-114) -2e-100
+result71.imag
+
+/// @expect 2.0
+math.sqrt(Complex(3.0, 4.0)).real
+/// @expect 1.0
+math.sqrt(Complex(3.0, 4.0)).imag
+
+// Signed zero, infinities, NaN and both sides of the real and imaginary cuts.
+
+let cut0 = math.sqrt(Complex(-0.0, -0.0))
+/// @expect 0.0
+cut0.real
+/// @expect -0.0
+cut0.imag
+
+let cut1 = math.exp(Complex(-0.0, -0.0))
+/// @expect(tolerance: 8e-15) 1.0
+cut1.real
+/// @expect -0.0
+cut1.imag
+
+let cut2 = math.log1p(Complex(-0.0, -0.0))
+/// @expect -0.0
+cut2.real
+/// @expect -0.0
+cut2.imag
+
+let cut3 = math.sin(Complex(-0.0, -0.0))
+/// @expect -0.0
+cut3.real
+/// @expect -0.0
+cut3.imag
+
+let cut4 = math.cos(Complex(-0.0, -0.0))
+/// @expect(tolerance: 8e-15) 1.0
+cut4.real
+/// @expect -0.0
+cut4.imag
+
+let cut5 = math.tan(Complex(-0.0, -0.0))
+/// @expect -0.0
+cut5.real
+/// @expect -0.0
+cut5.imag
+
+let cut6 = math.asin(Complex(-0.0, -0.0))
+/// @expect -0.0
+cut6.real
+/// @expect -0.0
+cut6.imag
+
+let cut7 = math.acos(Complex(-0.0, -0.0))
+/// @expect(tolerance: 1.2566370614359173e-14) 1.5707963267948966
+cut7.real
+/// @expect 0.0
+cut7.imag
+
+let cut8 = math.atan(Complex(-0.0, -0.0))
+/// @expect -0.0
+cut8.real
+/// @expect -0.0
+cut8.imag
+
+let cut9 = math.sinh(Complex(-0.0, -0.0))
+/// @expect -0.0
+cut9.real
+/// @expect -0.0
+cut9.imag
+
+let cut10 = math.cosh(Complex(-0.0, -0.0))
+/// @expect(tolerance: 8e-15) 1.0
+cut10.real
+/// @expect 0.0
+cut10.imag
+
+let cut11 = math.tanh(Complex(-0.0, -0.0))
+/// @expect -0.0
+cut11.real
+/// @expect -0.0
+cut11.imag
+
+let cut12 = math.asinh(Complex(-0.0, -0.0))
+/// @expect -0.0
+cut12.real
+/// @expect -0.0
+cut12.imag
+
+let cut13 = math.acosh(Complex(-0.0, -0.0))
+/// @expect 0.0
+cut13.real
+/// @expect(tolerance: 1.2566370614359173e-14) -1.5707963267948966
+cut13.imag
+
+let cut14 = math.atanh(Complex(-0.0, -0.0))
+/// @expect -0.0
+cut14.real
+/// @expect -0.0
+cut14.imag
+
+let cut15 = math.sqrt(Complex((-1.0 / 0.0), (0.0 / 0.0)))
+/// @expect NaN
+cut15.real
+/// @expect +inf
+cut15.imag
+
+let cut16 = math.sqrt(Complex((1.0 / 0.0), -0.0))
+/// @expect +inf
+cut16.real
+/// @expect -0.0
+cut16.imag
+
+let cut17 = math.exp(Complex((0.0 / 0.0), -0.0))
+/// @expect NaN
+cut17.real
+/// @expect -0.0
+cut17.imag
+
+let cut18 = math.log(Complex((-1.0 / 0.0), -0.0))
+/// @expect +inf
+cut18.real
+/// @expect(tolerance: 2.5132741228718347e-14) -3.141592653589793
+cut18.imag
+
+let cut19 = math.log1p(Complex((-1.0 / 0.0), -0.0))
+/// @expect +inf
+cut19.real
+/// @expect(tolerance: 2.5132741228718347e-14) -3.141592653589793
+cut19.imag
+
+let cut20 = math.log1p(Complex((0.0 / 0.0), 0.0))
+/// @expect NaN
+cut20.real
+/// @expect NaN
+cut20.imag
+
+let cut21 = math.sin(Complex((0.0 / 0.0), -0.0))
+/// @expect NaN
+cut21.real
+/// @expect -0.0
+cut21.imag
+
+let cut22 = math.sin(Complex(-0.0, (0.0 / 0.0)))
+/// @expect -0.0
+cut22.real
+/// @expect NaN
+cut22.imag
+
+let cut23 = math.cos(Complex((0.0 / 0.0), -0.0))
+/// @expect NaN
+cut23.real
+/// @expect 0.0
+cut23.imag
+
+let cut24 = math.tan(Complex(-0.0, (0.0 / 0.0)))
+/// @expect -0.0
+cut24.real
+/// @expect NaN
+cut24.imag
+
+let cut25 = math.asin(Complex(-0.0, (0.0 / 0.0)))
+/// @expect -0.0
+cut25.real
+/// @expect NaN
+cut25.imag
+
+let cut26 = math.acos(Complex(-0.0, (0.0 / 0.0)))
+/// @expect(tolerance: 1.2566370614359173e-14) 1.5707963267948966
+cut26.real
+/// @expect NaN
+cut26.imag
+
+let cut27 = math.atan(Complex((-1.0 / 0.0), -0.0))
+/// @expect(tolerance: 1.2566370614359173e-14) -1.5707963267948966
+cut27.real
+/// @expect -0.0
+cut27.imag
+
+let cut28 = math.sinh(Complex((0.0 / 0.0), -0.0))
+/// @expect NaN
+cut28.real
+/// @expect -0.0
+cut28.imag
+
+let cut29 = math.sinh(Complex(-0.0, (0.0 / 0.0)))
+/// @expect 0.0
+cut29.real
+/// @expect NaN
+cut29.imag
+
+let cut30 = math.cosh(Complex((-1.0 / 0.0), -0.0))
+/// @expect +inf
+cut30.real
+/// @expect 0.0
+cut30.imag
+
+let cut31 = math.tanh(Complex(-0.0, (0.0 / 0.0)))
+/// @expect -0.0
+cut31.real
+/// @expect NaN
+cut31.imag
+
+let cut32 = math.asinh(Complex((-1.0 / 0.0), (-1.0 / 0.0)))
+/// @expect -inf
+cut32.real
+/// @expect(tolerance: 6.283185307179587e-15) -0.7853981633974483
+cut32.imag
+
+let cut33 = math.asinh(Complex((0.0 / 0.0), -0.0))
+/// @expect NaN
+cut33.real
+/// @expect -0.0
+cut33.imag
+
+let cut34 = math.acosh(Complex(-0.0, (0.0 / 0.0)))
+/// @expect NaN
+cut34.real
+/// @expect(tolerance: 1.2566370614359173e-14) 1.5707963267948966
+cut34.imag
+
+let cut35 = math.atanh(Complex(-0.0, (0.0 / 0.0)))
+/// @expect -0.0
+cut35.real
+/// @expect NaN
+cut35.imag
+
+let cut36 = math.asin(Complex(2.0, -0.0))
+/// @expect(tolerance: 1.2566370614359173e-14) 1.5707963267948966
+cut36.real
+/// @expect(tolerance: 1.0535663175398535e-14) -1.3169578969248168
+cut36.imag
+
+let cut37 = math.acos(Complex(2.0, -0.0))
+/// @expect 0.0
+cut37.real
+/// @expect(tolerance: 1.0535663175398535e-14) 1.3169578969248168
+cut37.imag
+
+let cut38 = math.atan(Complex(-0.0, 2.0))
+/// @expect(tolerance: 1.2566370614359173e-14) -1.5707963267948966
+cut38.real
+/// @expect(tolerance: 4.394449154672439e-15) 0.5493061443340549
+cut38.imag
+
+let cut39 = math.asinh(Complex(-0.0, -2.0))
+/// @expect(tolerance: 1.0535663175398535e-14) -1.3169578969248168
+cut39.real
+/// @expect(tolerance: 1.2566370614359173e-14) -1.5707963267948966
+cut39.imag
+
+let cut40 = math.acosh(Complex(-2.0, -0.0))
+/// @expect(tolerance: 1.0535663175398535e-14) 1.3169578969248168
+cut40.real
+/// @expect(tolerance: 2.5132741228718347e-14) -3.141592653589793
+cut40.imag
+
+let cut41 = math.atanh(Complex(2.0, -0.0))
+/// @expect(tolerance: 4.394449154672439e-15) 0.5493061443340549
+cut41.real
+/// @expect(tolerance: 1.2566370614359173e-14) -1.5707963267948966
+cut41.imag
+
+let cut42 = math.asin(Complex(-2.0, 0.0))
+/// @expect(tolerance: 1.2566370614359173e-14) -1.5707963267948966
+cut42.real
+/// @expect(tolerance: 1.0535663175398535e-14) 1.3169578969248168
+cut42.imag
+
+let cut43 = math.acos(Complex(-2.0, 0.0))
+/// @expect(tolerance: 2.5132741228718347e-14) 3.141592653589793
+cut43.real
+/// @expect(tolerance: 1.0535663175398535e-14) -1.3169578969248168
+cut43.imag
+
+let cut44 = math.atan(Complex(0.0, -2.0))
+/// @expect(tolerance: 1.2566370614359173e-14) 1.5707963267948966
+cut44.real
+/// @expect(tolerance: 4.394449154672439e-15) -0.5493061443340549
+cut44.imag
+
+let cut45 = math.asinh(Complex(0.0, -2.0))
+/// @expect(tolerance: 1.0535663175398535e-14) 1.3169578969248168
+cut45.real
+/// @expect(tolerance: 1.2566370614359173e-14) -1.5707963267948966
+cut45.imag
+
+let cut46 = math.acosh(Complex(-2.0, 0.0))
+/// @expect(tolerance: 1.0535663175398535e-14) 1.3169578969248168
+cut46.real
+/// @expect(tolerance: 2.5132741228718347e-14) 3.141592653589793
+cut46.imag
+
+let cut47 = math.atanh(Complex(-2.0, 0.0))
+/// @expect(tolerance: 4.394449154672439e-15) -0.5493061443340549
+cut47.real
+/// @expect(tolerance: 1.2566370614359173e-14) 1.5707963267948966
+cut47.imag
+
+let cut48 = math.asin(Complex(1.0, -0.0))
+/// @expect(tolerance: 1.2566370614359173e-14) 1.5707963267948966
+cut48.real
+/// @expect -0.0
+cut48.imag
+
+let cut49 = math.acos(Complex(1.0, -0.0))
+/// @expect 0.0
+cut49.real
+/// @expect 0.0
+cut49.imag
+
+let cut50 = math.acosh(Complex(1.0, -0.0))
+/// @expect 0.0
+cut50.real
+/// @expect -0.0
+cut50.imag
+
+let cut51 = math.asinh(Complex(-0.0, 1.0))
+/// @expect -0.0
+cut51.real
+/// @expect(tolerance: 1.2566370614359173e-14) 1.5707963267948966
+cut51.imag
+
+let cut52 = math.atanh(Complex(-1.0, 0.0))
+/// @expect -inf
+cut52.real
+/// @expect 0.0
+cut52.imag
+
+let cut53 = math.atan(Complex(-0.0, 1.0))
+/// @expect -0.0
+cut53.real
+/// @expect +inf
+cut53.imag
+
+let cut54 = math.log1p(Complex(-1.0, -0.0))
+/// @expect -inf
+cut54.real
+/// @expect -0.0
+cut54.imag
+
+fn complex_int_arithmetic_preserves_exact_components_and_generic_identity() -> Unit {
+let z = Complex(3, 4)
+let direct = Complex(3, 4)
+let rectangular = z.real == 3 and z.imag == 4
+let constructed = direct === z
+let sum = z + Complex(1, -2)
+let difference = z - Complex(1, -2)
+let product = z * Complex(1, -2)
+let addition = sum === Complex(4, 2)
+let subtraction = difference === Complex(2, 6)
+let multiplication = product === Complex(11, -2)
+let negation = (-z) === Complex(-3, -4)
+let conjugation = z.conjugate === Complex(3, -4)
+let squared = z.normSquared == 25
+let mut ten100_i = 1
+for _ in 0..100 { ten100_i = ten100_i * 10 }
+let huge = Complex(ten100_i, ten100_i) * Complex(2, -2)
+let exact = huge.real == 4 * (10 ** 100) and huge.imag == 0
+let separated = not (Complex(3, 4) === Complex(3.0, 4.0))
+  /// @expect true
+  rectangular
+  /// @expect true
+  constructed
+  /// @expect true
+  addition
+  /// @expect true
+  subtraction
+  /// @expect true
+  multiplication
+  /// @expect true
+  negation
+  /// @expect true
+  conjugation
+  /// @expect true
+  squared
+  /// @expect true
+  exact
+  /// @expect true
+  separated
+  return ()
+}
+complex_int_arithmetic_preserves_exact_components_and_generic_identity()
+
+
+fn complex_float_equality_keeps_nan_and_signed_zero_semantics() -> Unit {
+let a = Complex(0.0, 1.0)
+let b = Complex(-0.0, 1.0)
+let numeric = a == b
+let exact = not (a === b)
+let hashes = a.hash == b.hash
+let nan = Complex(0.0 / 0.0, 1.0)
+let unequal = not (nan == nan)
+let component = b.real === -0.0
+  /// @expect true
+  numeric
+  /// @expect true
+  exact
+  /// @expect true
+  hashes
+  /// @expect true
+  unequal
+  /// @expect true
+  component
+  return ()
+}
+complex_float_equality_keeps_nan_and_signed_zero_semantics()
+
+
+fn complex_float_division_scales_large_subnormal_and_unbalanced_operands() -> Unit {
+let ordinary = Complex(3.0, 4.0) / Complex(1.0, -2.0)
+let huge = Complex(1.0e308, 1.0e308) / Complex(1.0e308, 1.0e308)
+let tiny = Complex(5.0e-324, 5.0e-324) / Complex(5.0e-324, 5.0e-324)
+let unbalanced = Complex(1.0e308, 1.0e-308) / Complex(1.0e-308, 0.0)
+let mixed = Complex(1.0e308, 1.0e-308) / Complex(0.0, 1.0e-308)
+let zero = Complex(0.0, 0.0) / Complex(0.0, 0.0)
+let pole = Complex(2.0, -3.0) / Complex(-0.0, 0.0)
+let infinity = Complex(2.0, -3.0) / Complex(1.0 / 0.0, 0.0)
+let exact = ordinary === Complex(-1.0, 2.0)
+  /// @expect true
+  exact
+  /// @expect(tolerance: 8e-15) -1.0
+  ordinary.real
+  /// @expect(tolerance: 1.6e-14) 2.0
+  ordinary.imag
+  /// @expect(tolerance: 8e-15) 1.0
+  huge.real
+  /// @expect 0.0
+  huge.imag
+  /// @expect(tolerance: 8e-15) 1.0
+  tiny.real
+  /// @expect 0.0
+  tiny.imag
+  /// @expect +inf
+  unbalanced.real
+  /// @expect(tolerance: 8e-15) 1.0
+  unbalanced.imag
+  /// @expect(tolerance: 8e-15) 1.0
+  mixed.real
+  /// @expect -inf
+  mixed.imag
+  /// @expect NaN
+  zero.real
+  /// @expect NaN
+  zero.imag
+  /// @expect -inf
+  pole.real
+  /// @expect +inf
+  pole.imag
+  /// @expect 0.0
+  infinity.real
+  /// @expect -0.0
+  infinity.imag
+  return ()
+}
+complex_float_division_scales_large_subnormal_and_unbalanced_operands()
+
+
+fn complex_float_magnitude_phase_polar_and_explicit_conversion_preserve_signs() -> Unit {
+let z = Complex(3.0, 4.0)
+let magnitude = z.abs
+let angle = z.arg
+let huge = Complex(1.0e308, 1.0e308).abs
+let positive_side = Complex(-1.0, 0.0).arg
+let negative_side = Complex(-1.0, -0.0).arg
+let polar = Complex.fromPolar(radius: z.abs, angle: z.arg)
+let negative_zero = Complex.fromPolar(radius: 2.0, angle: -0.0)
+let converted = Complex(3, -4).toFloat
+let explicit = converted === Complex(3.0, -4.0)
+let finite = z.isFinite
+let nan = Complex(0.0 / 0.0, 1.0).isNaN
+let infinite = Complex(0.0 / 0.0, 1.0 / 0.0).isInfinite
+  /// @expect true
+  explicit
+  /// @expect true
+  finite
+  /// @expect true
+  nan
+  /// @expect true
+  infinite
+  /// @expect(tolerance: 2.4000000000000002e-14) 3.0
+  polar.real
+  /// @expect(tolerance: 3.2e-14) 4.0
+  polar.imag
+  /// @expect(tolerance: 1.6e-14) 2.0
+  negative_zero.real
+  /// @expect -0.0
+  negative_zero.imag
+  /// @expect(tolerance: 4.0000000000000006e-14) 5.0
+  magnitude
+  /// @expect(tolerance: 7.418361744012897e-15) 0.9272952180016122
+  angle
+  /// @expect(tolerance: 1.1313708498984762e+294) 1.4142135623730951e+308
+  huge
+  /// @expect(tolerance: 2.5132741228718347e-14) 3.141592653589793
+  positive_side
+  /// @expect(tolerance: 2.5132741228718347e-14) -3.141592653589793
+  negative_side
+  return ()
+}
+complex_float_magnitude_phase_polar_and_explicit_conversion_preserve_signs()
+
+
+fn complex_integer_and_principal_powers_preserve_exactness_and_zero_endpoints() -> Unit {
+let exact = (Complex(1, 1) ** 10) === Complex(0, 32)
+let zero_exponent = (Complex(0, 0) ** 0) === Complex(1, 0)
+let arbitrary_exponent = (Complex(0, 1) ** (1 << 70)) === Complex(1, 0)
+let mut ten50 = 1
+for _ in 0..50 { ten50 = ten50 * 10 }
+let huge_actual = Complex(ten50, 0) ** 2
+let huge_expected = Complex(ten50 * ten50, 0)
+let huge = huge_actual === huge_expected
+let huge_numeric = huge_actual == huge_expected
+let huge_real_same = huge_actual.real === huge_expected.real
+let mut negative_rejected = false
+try { Complex(1, 1) ** -1 } catch e { negative_rejected = ArgumentError.hasInstance(e) }
+let inverse = Complex(1.0, 1.0) ** -2
+let captured = |z: Complex<Float>, n: Int| { math.powInt(z, n) }
+let captured_result = captured.call(Complex(1.0, 1.0), 10)
+let nan_identity = captured.call(Complex(0.0 / 0.0, 1.0 / 0.0), 0)
+let positive = Complex(1.0, 1.0) ** 3
+let captured_pow = |z: Complex<Float>, w: Complex<Float>| { math.pow(z, w) }
+let principal = math.pow(Complex(0.75, -1.25), Complex(0.5, 0.25))
+let captured_principal = captured_pow.call(Complex(0.75, -1.25), Complex(0.5, 0.25))
+let upper = math.pow(Complex(-1.0, 0.0), Complex(0.5, 0.0))
+let lower = math.pow(Complex(-1.0, -0.0), Complex(0.5, 0.0))
+let zero_zero = math.pow(Complex(0.0, 0.0), Complex(0.0, 0.0))
+let zero_positive = math.pow(Complex(0.0, 0.0), Complex(2.0, 0.0))
+let zero_negative = math.pow(Complex(0.0, 0.0), Complex(-2.0, 0.0))
+let zero_complex = math.pow(Complex(0.0, 0.0), Complex(1.0, 1.0))
+let zero_nan = math.pow(Complex(0.0, 0.0), Complex(0.0 / 0.0, 0.0))
+  /// @expect true
+  exact
+  /// @expect true
+  zero_exponent
+  /// @expect true
+  arbitrary_exponent
+  /// @expect true
+  huge
+  /// @expect true
+  huge_numeric
+  /// @expect true
+  huge_real_same
+  /// @expect true
+  negative_rejected
+  /// @expect 0.0
+  inverse.real
+  /// @expect(tolerance: 4e-15) -0.5
+  inverse.imag
+  /// @expect(tolerance: 1.6e-14) -2.0
+  positive.real
+  /// @expect(tolerance: 1.6e-14) 2.0
+  positive.imag
+  /// @expect(tolerance: 8e-15) 1.0
+  nan_identity.real
+  /// @expect 0.0
+  nan_identity.imag
+  /// @expect 0.0
+  captured_result.real
+  /// @expect(tolerance: 2.56e-13) 32.0
+  captured_result.imag
+  /// @expect(tolerance: 1.1405826740431254e-14) 1.4257283425539067
+  principal.real
+  /// @expect(tolerance: 5.1067629618199846e-15) -0.638345370227498
+  principal.imag
+  /// @expect(tolerance: 1.1405826740431254e-14) 1.4257283425539067
+  captured_principal.real
+  /// @expect(tolerance: 5.1067629618199846e-15) -0.638345370227498
+  captured_principal.imag
+  /// @expect(tolerance: 4.898587196589413e-31) 6.123233995736766e-17
+  upper.real
+  /// @expect(tolerance: 8e-15) 1.0
+  upper.imag
+  /// @expect(tolerance: 4.898587196589413e-31) 6.123233995736766e-17
+  lower.real
+  /// @expect(tolerance: 8e-15) -1.0
+  lower.imag
+  /// @expect(tolerance: 8e-15) 1.0
+  zero_zero.real
+  /// @expect 0.0
+  zero_zero.imag
+  /// @expect 0.0
+  zero_positive.real
+  /// @expect 0.0
+  zero_positive.imag
+  /// @expect +inf
+  zero_negative.real
+  /// @expect 0.0
+  zero_negative.imag
+  /// @expect NaN
+  zero_complex.real
+  /// @expect NaN
+  zero_complex.imag
+  /// @expect NaN
+  zero_nan.real
+  /// @expect NaN
+  zero_nan.imag
+  return ()
+}
+complex_integer_and_principal_powers_preserve_exactness_and_zero_endpoints()
+
+data Scalar(_ value: Int)
+impl Scalar {
+  +(_ other: Scalar) -> Scalar { Scalar(value + other.value) }
+  -(_ other: Scalar) -> Scalar { Scalar(value - other.value) }
+  *(_ other: Scalar) -> Scalar { Scalar(value * other.value) }
+  - -> Scalar { Scalar(-value) }
+}
+impl Add<Scalar> for Scalar { type Output = Scalar }
+impl Sub<Scalar> for Scalar { type Output = Scalar }
+impl Mul<Scalar> for Scalar { type Output = Scalar }
+impl Neg for Scalar {}
+let scalarZ = Complex(Scalar(3), Scalar(4))
+let scalarSquare = scalarZ * scalarZ
+let scalarExact = scalarSquare.real.value == -7 and scalarSquare.imag.value == 24
+let scalarConjugated = scalarZ.conjugate.imag.value == -4
+let scalarSum = scalarZ + scalarZ
+let scalarAdded = scalarSum.real.value == 6 and scalarSum.imag.value == 8
+
+/// @expect true
+scalarExact
+
+/// @expect true
+scalarConjugated
+
+/// @expect true
+scalarAdded
+
+fn checkScaledBranchEdges() -> Unit {
+  let rootUpper = math.sqrt(Complex(-1.0, 0.0))
+  let rootLower = math.sqrt(Complex(-1.0, -0.0))
+  let logUpper = math.log(Complex(-1.0, 0.0))
+  let logLower = math.log(Complex(-1.0, -0.0))
+  let rootLarge = math.sqrt(Complex(1.0e308, 1.0e308))
+  let rootTiny = math.sqrt(Complex(5.0e-324, 5.0e-324))
+  let logLarge = math.log(Complex(1.0e308, 1.0e308))
+  let logZero = math.log(Complex(-0.0, -0.0))
+  let nearZero = math.log1p(Complex(1.0e-20, 2.0e-20))
+  let log1pLower = math.log1p(Complex(-2.0, -0.0))
+  let acoshNear = math.acosh(Complex(1.0000000000000002, 1.0e-20))
+  let atanhPole = math.atanh(Complex(1.0, -0.0))
+  let asinhCut = math.asinh(Complex(-0.0, 2.0))
+  let sqrtInfinite = math.sqrt(Complex(0.0 / 0.0, -1.0 / 0.0))
+  let expInfinite = math.exp(Complex(-1.0 / 0.0, -0.0))
+  let tanhInfinite = math.tanh(Complex(1.0 / 0.0, 0.75))
+
+  /// @expect 0.0
+  rootUpper.real
+  /// @expect 1.0
+  rootUpper.imag
+  /// @expect 0.0
+  rootLower.real
+  /// @expect -1.0
+  rootLower.imag
+  /// @expect 0.0
+  logUpper.real
+  /// @expect(tolerance: 2.51214793389404e-14) 3.141592653589793
+  logUpper.imag
+  /// @expect 0.0
+  logLower.real
+  /// @expect(tolerance: 2.51214793389404e-14) -3.141592653589793
+  logLower.imag
+  /// @expect(tolerance: 8.78947290774248e139) 1.09868411346781e154
+  rootLarge.real
+  /// @expect(tolerance: 3.640718884497819e139) 4.5508986056222734e153
+  rootLarge.imag
+  /// @expect(tolerance: 1.9536877809046643e-176) 2.4421097261308304e-162
+  rootTiny.real
+  /// @expect(tolerance: 8.092439754933078e-177) 1.0115549693666347e-162
+  rootTiny.imag
+  /// @expect(tolerance: 5.676342257859568e-12) 709.542782232446
+  logLarge.real
+  /// @expect(tolerance: 6.2803698347351e-15) 0.7853981633974483
+  logLarge.imag
+  /// @expect -inf
+  logZero.real
+  /// @expect(tolerance: 2.51214793389404e-14) -3.141592653589793
+  logZero.imag
+  /// @expect(tolerance: 8e-35) 1e-20
+  nearZero.real
+  /// @expect(tolerance: 1.6e-34) 2e-20
+  nearZero.imag
+  /// @expect 0.0
+  log1pLower.real
+  /// @expect(tolerance: 2.51214793389404e-14) -3.141592653589793
+  log1pLower.imag
+  /// @expect(tolerance: 1.685874903007156e-22) 2.1073424260789764e-8
+  acoshNear.real
+  /// @expect(tolerance: 3.796250624007598e-27) 4.745313280009497e-13
+  acoshNear.imag
+  /// @expect +inf
+  atanhPole.real
+  /// @expect -0.0
+  atanhPole.imag
+  /// @expect(tolerance: 1.0535663175398535e-14) -1.3169578969248168
+  asinhCut.real
+  /// @expect(tolerance: 1.25607396694702e-14) 1.5707963267948966
+  asinhCut.imag
+  /// @expect +inf
+  sqrtInfinite.real
+  /// @expect -inf
+  sqrtInfinite.imag
+  /// @expect 0.0
+  expInfinite.real
+  /// @expect -0.0
+  expInfinite.imag
+  /// @expect(tolerance: 8e-15) 1.0
+  tanhInfinite.real
+  /// @expect 0.0
+  tanhInfinite.imag
+  return ()
+}
+checkScaledBranchEdges()

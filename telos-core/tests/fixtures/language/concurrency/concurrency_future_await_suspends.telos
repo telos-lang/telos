@@ -1,70 +1,77 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md; ADR-0030
-//! status: PASS
-//! E004 regression. Before the fix, NO test in the corpus had a fiber await a
-//! pending future and later resume — every `await` in the suite ran on the root
-//! fiber (which takes the pump branch and never yields) or deliberately under a
-//! native frame (which is expected to raise). The feature's central operation
-//! was uncovered, and it did not work.
-//! E004(a): a non-root fiber awaiting a pending future must PARK, not fail.
-//!
-//! @expect.stdout """
-//! worker: awaiting
-//! parked, not failed: isDone = false
-//! no error: None
-//! worker: got 42
-//! after settle: isDone = true
-//! doomed died: true
-//! healthy waiter still ran with 7
-//! caught: await: the future is still pending and the scheduler is empty; nothing can settle it
-//! guard intact: true
-//! """
+@!group("concurrency.futures")
 
-let f = Future()
+from universe.concurrency import Future
+
+
+let observed = List<String>()
+
+let f = Future<Any>()
 let worker = Fiber(|| {
-  System.print("worker: awaiting")
-  System.print("worker: got " + f.await.toString)
+  observed.append(String("worker: awaiting"))
+  observed.append(String("worker: got " + f.await.toString))
   "worker done"
 })
 System.schedule(worker)
 System.runScheduled()
-System.print("parked, not failed: isDone = " + worker.isDone.toString)
-System.print("no error: " + worker.error.toString)
+observed.append(String("parked, not failed: isDone = " + worker.isDone.toString))
+observed.append(String("no error: " + worker.error.toString))
 
 // ...and must resume with the settled value once someone settles it.
 f.settleValue(42)
 System.runScheduled()
-System.print("after settle: isDone = " + worker.isDone.toString)
+observed.append(String("after settle: isDone = " + worker.isDone.toString))
 
 // E004(c): a waiter that died between registering and settling must not take
 // the future's other waiters down with it. `doomed` awaits from inside an
 // `ensure` block — a real native frame, so it correctly raises and dies with
 // its registration still in `_waiters`. The healthy block waiter must still run.
-let g = Future()
+let g = Future<Any>()
 let doomed = Fiber(|| {
   try { } ensure { g.await }
 })
 doomed.try()
-System.print("doomed died: " + doomed.isDone.toString)
-g.map |v| { System.print("healthy waiter still ran with " + v.toString) }
+observed.append(String("doomed died: " + doomed.isDone.toString))
+g.map |v| { observed.append(String("healthy waiter still ran with " + v.toString)) }
 g.settleValue(7)
 System.runScheduled()
 
 // E004(b): awaiting a future nothing can settle reports it instead of spinning
 // forever in silence. On the root fiber, an empty ready queue plus a pending
 // receiver means no progress is possible.
-let stuck = Future()
+let stuck = Future<Any>()
 try {
   stuck.await
 } catch e {
-  System.print("caught: " + e.message)
+  observed.append(String("caught: " + e.message))
 }
 
 // The guard itself must remain intact: a yield under a native frame is still
 // refused. The fix removed `await`'s self-inflicted frame, not the rule.
-let guarded = Fiber(|| { || { Fiber.yield(None) }.attempt() })
+let guarded = Fiber(|| { || { Fiber.yield(()) }.attempt() })
 System.schedule(guarded)
 System.runScheduled()
-System.print("guard intact: " + guarded.isDone.toString)
+observed.append(String("guard intact: " + guarded.isDone.toString))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 9
+lines.size
+/// @expect "worker: awaiting"
+lines.at(0).toString
+/// @expect "parked, not failed: isDone = false"
+lines.at(1).toString
+/// @expect "no error: None"
+lines.at(2).toString
+/// @expect "worker: got 42"
+lines.at(3).toString
+/// @expect "after settle: isDone = true"
+lines.at(4).toString
+/// @expect "doomed died: true"
+lines.at(5).toString
+/// @expect "healthy waiter still ran with 7"
+lines.at(6).toString
+/// @expect "caught: await: the future is still pending and the scheduler is empty; nothing can settle it"
+lines.at(7).toString
+/// @expect "guard intact: true"
+lines.at(8).toString

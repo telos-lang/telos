@@ -1,0 +1,13 @@
+@!test
+@!phase.check
+@!group("decorators.negative")
+//! contract: Impure expressions are rejected in contracts
+//!
+//! @expect.diagnostic(phase: semantic, message: "cannot reassign immutable binding `x`; declare it with `let mut` to allow mutation") "binding.assign_to_immutable"
+
+class Math {
+  @requires(x = 10)
+  abs(_ x: Int) -> Int {
+    return x
+  }
+}

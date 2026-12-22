@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("tuples.projection")
 // Dot access proves one fixed component; actual bare getters win collisions.
 
 let t = (42, "Telos", name: #altun, ready: true)

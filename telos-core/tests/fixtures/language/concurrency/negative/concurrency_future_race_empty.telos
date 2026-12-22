@@ -1,9 +1,8 @@
 @!test
 @!phase.check
-//! area: concurrency
-//! spec: CONC002.C4.P2
-//! status: NEGATIVE
-//!
+@!group("concurrency.negative")
+
+from universe.concurrency import Future
 //! @expect.diagnostic(phase: semantic, message: "unresolved name `Future`") "name.unresolved"
 
 let f = Future.race([])

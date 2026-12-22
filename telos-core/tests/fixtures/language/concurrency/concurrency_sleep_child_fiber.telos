@@ -1,21 +1,26 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: stdlib/reactor.md; concurrency.md
-//! status: PASS
-//!
-//! @expect.stdout """
-//! child: sleeping
-//! child: awake
-//! child fiber done: true
-//! """
+@!group("concurrency.legacy_fibers")
+
+
+let observed = List<String>()
 
 let fiber = Fiber(|| {
-  System.print("child: sleeping")
+  observed.append(String("child: sleeping"))
   System.sleep(Duration.milliseconds(10)).await
-  System.print("child: awake")
+  observed.append(String("child: awake"))
   "done"
 })
 System.schedule(fiber)
 System.runScheduled()
-System.print("child fiber done: " + fiber.isDone.toString)
+observed.append(String("child fiber done: " + fiber.isDone.toString))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 3
+lines.size
+/// @expect "child: sleeping"
+lines.at(0).toString
+/// @expect "child: awake"
+lines.at(1).toString
+/// @expect "child fiber done: true"
+lines.at(2).toString

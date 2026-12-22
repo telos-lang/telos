@@ -1,0 +1,10 @@
+@!test
+@!phase.run
+@!group("typing.negative")
+//!
+//! @expect.error(type: RuntimeError) "5 does not understand 'ifTrue(_,ifFalse)'"
+
+let x = 5.ifTrue { "a" }
+  ifFalse: || { "b" }
+
+print("Never reached to print: \(x)")

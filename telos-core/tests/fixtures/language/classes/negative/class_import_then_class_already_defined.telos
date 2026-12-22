@@ -1,7 +1,6 @@
 @!test
 @!phase.parse
-//! Modules v1 retirement guard: physical imports are rejected before the old
-//! U-CLASSCLOSE import/class collision can be reached.
+@!group("classes.negative")
 //!
 //! @expect.diagnostic(phase: parse, message: "physical string imports `import \"...\"` have been retired; use logical imports like `import geometry.point`") "syntax.message"
 

@@ -1,17 +1,13 @@
 @!test
 @!phase.run
-//! area: time
-//! spec: stdlib/time.md
-//! status: PASS
+@!group("time.core")
 //!
-//! @expect.stdout """
-//! 0
-//! 5
-//! """
 
 from universe.time.calendar.date import Date
 from universe.time.calendar.month import Month
 
 let epoch = Date(1970, Month::January, 1)
-System.print(epoch.daysSince)
-System.print(epoch.weekday.number)
+/// @expect "0"
+(epoch.daysSince).toString
+/// @expect "5"
+(epoch.weekday.number).toString

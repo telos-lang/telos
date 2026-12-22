@@ -1,0 +1,19 @@
+@!test
+@!phase.run
+@!group("strings.interpolation")
+
+
+class CustomString {
+  mut _text
+  init Self(_ text) {
+    _text = text
+  }
+
+  toString -> String {
+    return "custom:" + _text
+  }
+}
+
+let mut c = CustomString("hello")
+/// @expect "custom:hello"
+String("\(c)")

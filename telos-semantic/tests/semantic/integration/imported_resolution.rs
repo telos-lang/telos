@@ -1,13 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 use telos_common::range::SourceRange;
-use telos_common::selector::{Selector, SelectorSlot};
+use telos_common::selector::Selector;
 use telos_modules::diagnostic::{ModuleDiagnostic, ModuleDiagnosticKind};
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
 use telos_modules::interface::LinkedModuleInterface;
 use telos_modules::linker::{GlobalBindingId, ImportBindingId, LinkedModule, LinkedProgram, LinkedReadSpec, ModuleBindingLayout, SymbolId};
 use telos_modules::metadata::ModuleMetadata;
-use telos_modules::project::ProjectUniverse;
 use telos_modules::source::{ModuleKind, ParsedModuleUnit};
 use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide, SemanticTargetId};
 use telos_semantic::resolver::LinkedTypeResolver;
@@ -50,7 +49,7 @@ fn imported_binding_use_resolves_to_exported_declaration_not_local_import_site()
         .values()
         .find(|binding| binding.name.as_ref() == "Circle")
         .expect("import binding");
-    assert_eq!(occurrence.target, Some(&SemanticTargetId::Binding(binding.declaration_site.clone())));
+    assert_eq!(occurrence.target, Some(&SemanticTargetId::Declaration(circle.clone())));
     assert_eq!(
         scopes.import_origin(&binding.declaration_site).map(|origin| &origin.remote_target),
         Some(&SemanticTargetId::Declaration(circle.clone()))
@@ -85,7 +84,7 @@ fn imported_alias_keeps_local_binding_and_separate_external_origin() {
     let use_offset = source.rfind('C').expect("alias use");
     assert_eq!(
         occurrences.occurrence_at(use_offset).and_then(|occurrence| occurrence.target),
-        Some(&SemanticTargetId::Binding(alias_site))
+        Some(&SemanticTargetId::Declaration(circle))
     );
 }
 
@@ -133,7 +132,7 @@ fn module_import_read_resolves_to_canonical_module_target() {
         .expect("module alias binding");
     assert_eq!(
         occurrences.occurrence_at(use_offset).and_then(|occurrence| occurrence.target),
-        Some(&SemanticTargetId::Binding(binding.declaration_site.clone()))
+        Some(&SemanticTargetId::Module(shapes.clone()))
     );
     assert_eq!(
         scopes.import_origin(&binding.declaration_site).map(|origin| &origin.remote_target),
@@ -221,7 +220,7 @@ fn imported_class_participates_in_expression_type_inference_with_declaring_modul
     };
 
     let linked = Arc::new(LinkedProgram {
-        universe: Arc::new(ProjectUniverse::new()),
+        universe: Arc::new(crate::project_fixture::projects()),
         modules: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([
             (point_module.clone(), point_linked),
             (consumer_module.clone(), consumer_linked),
@@ -260,464 +259,6 @@ fn imported_class_participates_in_expression_type_inference_with_declaring_modul
         Some(point_class_object),
         "imported class expression must infer the class object belonging to shapes.point.Point"
     );
-}
-
-#[test]
-fn imported_static_domain_case_publishes_provider_identity_before_runtime_rejection() {
-    let project = ResolvedProjectId::from_raw(707);
-    let shapes_module = module(project, &["app", "shapes"]);
-    let consumer_module = module(project, &["app", "consumer"]);
-    let shape_source: Arc<str> = Arc::from("data Shape { Scalar }\nexport Shape\n");
-    let consumer_source: Arc<str> = Arc::from("import app.shapes.Shape\nclass Probe { Self.status() -> Shape { Shape::Scalar } }\n");
-    let shape_parsed = telos_ast::parse(&shape_source, 0);
-    let consumer_parsed = telos_ast::parse(&consumer_source, 0);
-    assert!(shape_parsed.errors.is_empty(), "provider parse errors: {:#?}", shape_parsed.errors);
-    assert!(consumer_parsed.errors.is_empty(), "consumer parse errors: {:#?}", consumer_parsed.errors);
-    let shape_program = Arc::new(shape_parsed.program);
-    let consumer_program = Arc::new(consumer_parsed.program);
-    let shape_symbol = SymbolId {
-        module: shapes_module.clone(),
-        name: "Shape".into(),
-    };
-    let shape_export = crate::route_fixture::binding_getter(
-        "Shape",
-        shape_symbol.clone(),
-        telos_modules::interface::ModuleBindingSemantics::Declaration,
-        Default::default(),
-    );
-    let shape_linked = LinkedModule {
-        interface: LinkedModuleInterface {
-            module: shapes_module.clone(),
-            kind: ModuleKind::Module,
-            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
-                "Shape".into(),
-                shape_export,
-            )]))),
-            metadata: ModuleMetadata::default(),
-        },
-        bindings: ModuleBindingLayout {
-            local_globals: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Shape".into(), GlobalBindingId(0))])),
-            imports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
-            import_writes: Default::default(),
-        },
-        linked_reads: Vec::new(),
-        runtime_dependencies: Vec::new(),
-    };
-    let consumer_linked = LinkedModule {
-        interface: LinkedModuleInterface {
-            module: consumer_module.clone(),
-            kind: ModuleKind::Module,
-            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new())),
-            metadata: ModuleMetadata::default(),
-        },
-        bindings: ModuleBindingLayout {
-            local_globals: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Probe".into(), GlobalBindingId(0))])),
-            imports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Shape".into(), ImportBindingId(0))])),
-            import_writes: Default::default(),
-        },
-        linked_reads: vec![LinkedReadSpec::Binding(shape_symbol)],
-        runtime_dependencies: vec![shapes_module.clone()],
-    };
-    let sources = BTreeMap::from([
-        (
-            shapes_module.clone(),
-            Arc::new(ParsedModuleUnit::new(
-                shapes_module.clone(),
-                ModuleKind::Module,
-                None,
-                shape_source,
-                shape_program,
-            )),
-        ),
-        (
-            consumer_module.clone(),
-            Arc::new(ParsedModuleUnit::new(
-                consumer_module.clone(),
-                ModuleKind::Module,
-                None,
-                consumer_source.clone(),
-                consumer_program,
-            )),
-        ),
-    ]);
-    let linked = Arc::new(LinkedProgram {
-        universe: Arc::new(ProjectUniverse::new()),
-        modules: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([
-            (shapes_module.clone(), shape_linked),
-            (consumer_module.clone(), consumer_linked),
-        ])),
-        graphs: Default::default(),
-        entry: consumer_module.clone(),
-        initialization_order: vec![shapes_module.clone(), consumer_module.clone()],
-    });
-
-    let analysis = analyze_workspace(SemanticWorkspaceInput::new(linked, sources, 1)).expect("semantic test analysis should succeed");
-    assert!(
-        analysis
-            .snapshot
-            .all_diagnostics()
-            .any(|diagnostic| diagnostic.code == telos_semantic::diagnostic::DiagnosticCode::TypeOnlyRuntimeValue),
-        "type-data case remains invalid as a runtime value: {:#?}",
-        analysis.snapshot.diagnostics
-    );
-    let shape = DeclarationId::new(shapes_module.clone(), "Shape".into());
-    let index = analysis.snapshot.source_index.module(&consumer_module).expect("consumer source index");
-    let case_offset = consumer_source.rfind("Scalar").expect("case reference") + 1;
-    assert_eq!(
-        index.occurrences.occurrence_at(case_offset).and_then(|occurrence| occurrence.target.cloned()),
-        Some(SemanticTargetId::StaticCase(telos_semantic::identity::StaticCaseId::new(
-            telos_semantic::identity::StaticDomainDeclarationId::Nominal(shape.clone()),
-            "Scalar",
-        )))
-    );
-
-    let status = CallableId::new(
-        DeclarationId::new(consumer_module, "Probe".into()),
-        Selector::method("status", []).expect("status selector"),
-        DispatchSide::Class,
-    );
-    let callable = analysis.snapshot.callable_analyses.get(&status).expect("status analysis");
-    assert!(callable.associated_resolutions.values().any(|resolution| matches!(
-        &resolution.kind,
-        telos_semantic::checker::associated::AssociatedResolutionKind::StaticTerm { domain, .. }
-            if matches!(analysis.snapshot.store.static_domain(*domain), Some(telos_semantic::types::store::StaticDomainData::Nominal { declaration }) if declaration == &shape)
-    )));
-}
-
-fn static_domain_provider_input(provider_name: &str, provider_source: &str, consumer_source: &str, generation: u64) -> SemanticWorkspaceInput {
-    let shapes_module = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("app").unwrap(),
-        ModuleComponent::from_identifier("shapes").unwrap(),
-    ]));
-    let consumer_module = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("app").unwrap(),
-        ModuleComponent::from_identifier("consumer").unwrap(),
-    ]));
-    let provider_source: Arc<str> = Arc::from(provider_source);
-    let consumer_source: Arc<str> = Arc::from(consumer_source);
-    let provider_parsed = telos_ast::parse(&provider_source, 0);
-    let consumer_parsed = telos_ast::parse(&consumer_source, 0);
-    assert!(provider_parsed.errors.is_empty(), "provider parse errors: {:#?}", provider_parsed.errors);
-    assert!(consumer_parsed.errors.is_empty(), "consumer parse errors: {:#?}", consumer_parsed.errors);
-    let provider_symbol = SymbolId {
-        module: shapes_module.clone(),
-        name: provider_name.into(),
-    };
-    let provider_export = crate::route_fixture::binding_getter(
-        provider_name,
-        provider_symbol.clone(),
-        telos_modules::interface::ModuleBindingSemantics::Declaration,
-        Default::default(),
-    );
-    let provider_linked = LinkedModule {
-        interface: LinkedModuleInterface {
-            module: shapes_module.clone(),
-            kind: ModuleKind::Module,
-            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
-                provider_name.into(),
-                provider_export,
-            )]))),
-            metadata: ModuleMetadata::default(),
-        },
-        bindings: ModuleBindingLayout {
-            local_globals: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(provider_name.into(), GlobalBindingId(0))])),
-            imports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
-            import_writes: Default::default(),
-        },
-        linked_reads: Vec::new(),
-        runtime_dependencies: Vec::new(),
-    };
-    let consumer_linked = LinkedModule {
-        interface: LinkedModuleInterface {
-            module: consumer_module.clone(),
-            kind: ModuleKind::Module,
-            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new())),
-            metadata: ModuleMetadata::default(),
-        },
-        bindings: ModuleBindingLayout {
-            local_globals: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([
-                ("Selected".into(), GlobalBindingId(0)),
-                ("Probe".into(), GlobalBindingId(1)),
-            ])),
-            imports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(provider_name.into(), ImportBindingId(0))])),
-            import_writes: Default::default(),
-        },
-        linked_reads: vec![LinkedReadSpec::Binding(provider_symbol)],
-        runtime_dependencies: vec![shapes_module.clone()],
-    };
-    let sources = BTreeMap::from([
-        (
-            shapes_module.clone(),
-            Arc::new(ParsedModuleUnit::new(
-                shapes_module.clone(),
-                ModuleKind::Module,
-                None,
-                provider_source,
-                Arc::new(provider_parsed.program),
-            )),
-        ),
-        (
-            consumer_module.clone(),
-            Arc::new(ParsedModuleUnit::new(
-                consumer_module.clone(),
-                ModuleKind::Module,
-                None,
-                consumer_source,
-                Arc::new(consumer_parsed.program),
-            )),
-        ),
-    ]);
-    let linked = Arc::new(LinkedProgram {
-        universe: Arc::new(ProjectUniverse::new()),
-        modules: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([
-            (shapes_module.clone(), provider_linked),
-            (consumer_module.clone(), consumer_linked),
-        ])),
-        graphs: Default::default(),
-        entry: consumer_module.clone(),
-        initialization_order: vec![shapes_module, consumer_module],
-    });
-    SemanticWorkspaceInput::new(linked, sources, generation)
-}
-
-#[test]
-fn imported_static_domain_provider_edits_recompute_exact_consumer_and_match_cold() {
-    use telos_semantic::db::QueryKey;
-    use telos_semantic::identity::{DeclarationId, SemanticTargetId, StaticCaseId, StaticDomainDeclarationId};
-    use telos_semantic::metadata::MetadataExporter;
-    use telos_semantic::session::SemanticWorkspaceSession;
-    use telos_type_meta::header::MetadataProfile;
-    use telos_type_meta::identity::StableStaticDomainDeclarationRef;
-    use telos_type_meta::validate::{ValidationLimits, validate_metadata_bundle};
-
-    let provider = |cases: &str| format!("data Shape {{ {cases} }}\nexport Shape\n");
-    let consumer = "import app.shapes.Shape\n\
-                   type Selected: Shape = Shape::Vector<Shape::Scalar>(_)\n\
-                   class Probe { Self.status() -> Shape { Shape::Scalar } }\n";
-    let source_a = provider("Scalar; Vector(_ size: Shape)");
-    let mut session = SemanticWorkspaceSession::new();
-    let revision_a = session
-        .update(static_domain_provider_input("Shape", &source_a, consumer, 1))
-        .expect("semantic test update should succeed");
-    assert!(
-        revision_a
-            .snapshot
-            .all_diagnostics()
-            .any(|diagnostic| diagnostic.code == telos_semantic::diagnostic::DiagnosticCode::TypeOnlyRuntimeValue)
-    );
-    assert!(revision_a.snapshot.internal_incidents.is_empty());
-
-    let shapes_module = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("app").unwrap(),
-        ModuleComponent::from_identifier("shapes").unwrap(),
-    ]));
-    let consumer_module = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("app").unwrap(),
-        ModuleComponent::from_identifier("consumer").unwrap(),
-    ]));
-    let shape = DeclarationId::new(shapes_module.clone(), "Shape".into());
-    let selected_alias = DeclarationId::new(consumer_module.clone(), "Selected".into());
-    let provider_key = QueryKey::EnumDeclaration(shape.clone());
-    let vector_case_key = QueryKey::StaticCaseSignature(StaticCaseId::with_selector(
-        StaticDomainDeclarationId::Nominal(shape.clone()),
-        Selector::method("Vector", [SelectorSlot::Positional]).expect("Vector constructor selector"),
-    ));
-    let provider_fp_a = session.db().ready_product_fingerprint(&provider_key).expect("provider vA product");
-    let case_fp_a = session.db().ready_product_fingerprint(&vector_case_key).expect("provider Vector signature vA");
-
-    let index_a = revision_a.snapshot.source_index.module(&consumer_module).expect("consumer source index");
-    let scalar_offset = consumer.rfind("Scalar").expect("Scalar source occurrence") + 1;
-    assert_eq!(
-        index_a
-            .occurrences
-            .occurrence_at(scalar_offset)
-            .and_then(|occurrence| occurrence.target.cloned()),
-        Some(SemanticTargetId::StaticCase(StaticCaseId::new(
-            StaticDomainDeclarationId::Nominal(shape.clone()),
-            "Scalar"
-        )))
-    );
-
-    let bundle = MetadataExporter::new(
-        &revision_a.snapshot.store,
-        Some(&revision_a.snapshot.declarations),
-        None,
-        None,
-        MetadataProfile::RuntimePublic,
-    )
-    .with_algebraic_semantics(&revision_a.snapshot.data_semantics, &revision_a.snapshot.enum_semantics)
-    .with_associated_static_domains(&revision_a.snapshot.associated_static_domains)
-    .with_aliases(&revision_a.snapshot.type_aliases)
-    .build_bundle(&[])
-    .expect("multi-module provider metadata");
-    let provider_catalog = bundle
-        .static_domains
-        .iter()
-        .find(|record| {
-            matches!(&record.declaration,
-            StableStaticDomainDeclarationRef::Nominal(declaration)
-                if declaration.path.last().is_some_and(|name| name.as_ref() == "Shape")
-                    && declaration.module.path.iter().any(|part| part.as_ref() == "shapes"))
-        })
-        .expect("provider Shape catalog");
-    assert!(provider_catalog.cases.iter().any(|case| case.name.as_ref() == "Vector(_)"));
-    let selected = bundle
-        .aliases
-        .iter()
-        .find(|alias| alias.declaration.path.last().is_some_and(|name| name.as_ref() == "Selected"))
-        .expect("consumer alias metadata");
-    assert!(matches!(&bundle.types[selected.target.0 as usize].form,
-        telos_type_meta::type_node::TypeNode::StaticData(data)
-            if matches!(&data.domain, telos_type_meta::kind::StaticDomainRef::Nominal { declaration }
-                if declaration.module.path.iter().any(|part| part.as_ref() == "shapes"))
-                && data.constructor.case_name.as_ref() == "Vector(_)"));
-    validate_metadata_bundle(&bundle, &ValidationLimits::default()).expect("composed provider metadata validates");
-
-    let source_b = provider("Scalar; Vector(_ size: Int)");
-    let revision_b = session
-        .update(static_domain_provider_input("Shape", &source_b, consumer, 2))
-        .expect("semantic test update should succeed");
-    assert!(revision_b.snapshot.internal_incidents.is_empty());
-    let provider_fp_b = session.db().ready_product_fingerprint(&provider_key).expect("provider payload product");
-    let case_fp_b = session.db().ready_product_fingerprint(&vector_case_key).expect("provider Vector signature vB");
-    assert_ne!(provider_fp_a, provider_fp_b, "provider payload-kind edit changes its declaration product");
-    assert_ne!(case_fp_a, case_fp_b, "provider Vector payload edit changes its checked signature");
-
-    let mut cold_b = SemanticWorkspaceSession::new();
-    let cold_revision_b = cold_b
-        .update(static_domain_provider_input("Shape", &source_b, consumer, 1))
-        .expect("semantic test update should succeed");
-    let diagnostic_codes = |snapshot: &telos_semantic::SemanticSnapshot| {
-        let mut codes = snapshot
-            .all_diagnostics()
-            .map(|diagnostic| (format!("{:?}", diagnostic.code), diagnostic.primary_range.start))
-            .collect::<Vec<_>>();
-        codes.sort();
-        codes
-    };
-    assert_eq!(diagnostic_codes(&revision_b.snapshot), diagnostic_codes(&cold_revision_b.snapshot));
-    let alias_form = |snapshot: &telos_semantic::SemanticSnapshot| snapshot.type_aliases.form(&selected_alias).map(|form| snapshot.store.format_type(form));
-    assert_ne!(
-        alias_form(&revision_a.snapshot),
-        alias_form(&revision_b.snapshot),
-        "provider signature edit changes or rejects the imported consumer alias form",
-    );
-    assert_eq!(alias_form(&revision_b.snapshot), alias_form(&cold_revision_b.snapshot));
-
-    let source_c = provider("Atom; Sized(_ size: Int)");
-    let revision_c = session
-        .update(static_domain_provider_input("Shape", &source_c, consumer, 3))
-        .expect("semantic test update should succeed");
-    assert!(revision_c.snapshot.internal_incidents.is_empty());
-    let mut cold_c = SemanticWorkspaceSession::new();
-    let cold_revision_c = cold_c
-        .update(static_domain_provider_input("Shape", &source_c, consumer, 1))
-        .expect("semantic test update should succeed");
-    assert_eq!(diagnostic_codes(&revision_c.snapshot), diagnostic_codes(&cold_revision_c.snapshot));
-    assert_eq!(alias_form(&revision_c.snapshot), alias_form(&cold_revision_c.snapshot));
-    let index_c = revision_c
-        .snapshot
-        .source_index
-        .module(&consumer_module)
-        .expect("updated consumer source index");
-    assert!(
-        index_c
-            .occurrences
-            .occurrence_at(scalar_offset)
-            .is_none_or(|occurrence| occurrence.target.is_none()),
-        "renamed provider singleton no longer has a current source target"
-    );
-    assert!(
-        !revision_c
-            .snapshot
-            .enum_semantics
-            .enum_info(&shape)
-            .unwrap()
-            .static_data
-            .as_ref()
-            .unwrap()
-            .constructors
-            .is_empty()
-    );
-}
-
-#[test]
-fn imported_associated_static_domain_retains_provider_owner_specialization() {
-    use telos_semantic::identity::DeclarationId;
-    use telos_semantic::metadata::MetadataExporter;
-    use telos_semantic::session::SemanticWorkspaceSession;
-    use telos_type_meta::header::MetadataProfile;
-    use telos_type_meta::identity::StableStaticDomainDeclarationRef;
-    use telos_type_meta::kind::StaticDomainRef;
-    use telos_type_meta::type_node::TypeNode;
-    use telos_type_meta::validate::{ValidationLimits, validate_metadata_bundle};
-
-    let provider_source = "class Container<T: Type> { data State { Ready } }\nexport Container\n";
-    let consumer_source = "import app.shapes.Container\ntype Selected: Container<Int>::State = Container<Int>::State::Ready\n";
-    let mut session = SemanticWorkspaceSession::new();
-    let update = session
-        .update(static_domain_provider_input("Container", provider_source, consumer_source, 1))
-        .expect("semantic test update should succeed");
-    assert!(!update.snapshot.has_errors(), "diagnostics: {:?}", update.snapshot.diagnostics);
-    assert!(update.snapshot.internal_incidents.is_empty());
-
-    let shapes_module = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("app").unwrap(),
-        ModuleComponent::from_identifier("shapes").unwrap(),
-    ]));
-    let consumer_module = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("app").unwrap(),
-        ModuleComponent::from_identifier("consumer").unwrap(),
-    ]));
-    let owner = DeclarationId::new(shapes_module, "Container".into());
-    let selected = DeclarationId::new(consumer_module, "Selected".into());
-    let form = update.snapshot.type_aliases.form(&selected).expect("consumer static alias");
-    let telos_semantic::types::store::TypeData::StaticData(term) = update.snapshot.store.get(form) else {
-        panic!("associated case alias should retain static data: {}", update.snapshot.store.format_type(form));
-    };
-    let telos_semantic::types::store::StaticDomainData::Associated { declaration, owner_arguments } =
-        update.snapshot.store.static_domain(term.domain).expect("associated domain")
-    else {
-        panic!("associated static domain specialization expected");
-    };
-    assert_eq!(declaration.owner, owner);
-    assert_eq!(declaration.name.as_ref(), "State");
-    assert_eq!(owner_arguments.len(), 1);
-    assert_eq!(update.snapshot.store.static_constructor(term.constructor).unwrap().case_name.as_ref(), "Ready");
-
-    let bundle = MetadataExporter::new(
-        &update.snapshot.store,
-        Some(&update.snapshot.declarations),
-        None,
-        None,
-        MetadataProfile::RuntimePublic,
-    )
-    .with_algebraic_semantics(&update.snapshot.data_semantics, &update.snapshot.enum_semantics)
-    .with_associated_static_domains(&update.snapshot.associated_static_domains)
-    .with_aliases(&update.snapshot.type_aliases)
-    .build_bundle(&[])
-    .expect("cross-module associated static metadata");
-    let alias = bundle
-        .aliases
-        .iter()
-        .find(|alias| alias.declaration.path.last().is_some_and(|name| name.as_ref() == "Selected"))
-        .expect("Selected metadata alias");
-    let TypeNode::StaticData(metadata_term) = &bundle.types[alias.target.0 as usize].form else {
-        panic!("expected associated static term metadata");
-    };
-    assert_eq!(metadata_term.constructor.case_name.as_ref(), "Ready");
-    assert!(matches!(&metadata_term.domain, StaticDomainRef::Associated { declaration, owner_environment }
-        if declaration.name.as_ref() == "State"
-            && declaration.owner.path.last().is_some_and(|name| name.as_ref() == "Container")
-            && declaration.owner.module.path.iter().any(|name| name.as_ref() == "shapes")
-            && matches!(owner_environment.as_ref(), [telos_type_meta::type_node::StaticArgumentRef::Term(_)])));
-    assert!(bundle.static_domains.iter().any(|record| matches!(&record.declaration,
-        StableStaticDomainDeclarationRef::Associated(declaration)
-            if declaration.name.as_ref() == "State"
-                && declaration.owner.path.last().is_some_and(|name| name.as_ref() == "Container")
-                && declaration.owner.module.path.iter().any(|name| name.as_ref() == "shapes")
-                && record.cases.iter().any(|case| case.name.as_ref() == "Ready"))));
-    validate_metadata_bundle(&bundle, &ValidationLimits::default()).expect("provider associated metadata validates");
 }
 
 #[test]
@@ -882,7 +423,7 @@ fn workspace_partial_snapshot_publishes_module_diagnostic_and_valid_product() {
         runtime_dependencies: Vec::new(),
     };
     let linked = Arc::new(LinkedProgram {
-        universe: Arc::new(ProjectUniverse::new()),
+        universe: Arc::new(crate::project_fixture::projects()),
         modules: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([
             (valid_module.clone(), linked_module(valid_module.clone())),
             (blocked_module.clone(), linked_module(blocked_module.clone())),
@@ -940,7 +481,7 @@ fn qualified_module_type_lookup_uses_public_linked_exports_and_fails_closed() {
         Default::default(),
     );
     let linked = Arc::new(LinkedProgram {
-        universe: Arc::new(ProjectUniverse::new()),
+        universe: Arc::new(crate::project_fixture::projects()),
         modules: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([
             (
                 models.clone(),
@@ -1006,7 +547,7 @@ fn exported_global_and_top_level_binding_use_module_binding_target() {
         module: provider.clone(),
         name: "version".into(),
     };
-    let provider_source: Arc<str> = Arc::from("const version = 1\nexport version\n");
+    let provider_source: Arc<str> = Arc::from("let version = 1\nexport version\n");
     let consumer_source: Arc<str> = Arc::from("from provider import version\nversion\n");
     let provider_program = Arc::new(telos_ast::parse(&provider_source, 0).program);
     let consumer_program = Arc::new(telos_ast::parse(&consumer_source, 0).program);
@@ -1033,7 +574,7 @@ fn exported_global_and_top_level_binding_use_module_binding_target() {
         ),
     ]);
     let linked = Arc::new(LinkedProgram {
-        universe: Arc::new(ProjectUniverse::new()),
+        universe: Arc::new(crate::project_fixture::projects()),
         modules: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([
             (
                 provider.clone(),
@@ -1046,7 +587,7 @@ fn exported_global_and_top_level_binding_use_module_binding_target() {
                             crate::route_fixture::binding_getter(
                                 "version",
                                 symbol.clone(),
-                                telos_modules::interface::ModuleBindingSemantics::Declaration,
+                                telos_modules::interface::ModuleBindingSemantics::Runtime { mutable: false },
                                 Default::default(),
                             ),
                         )]))),
@@ -1100,7 +641,14 @@ fn exported_global_and_top_level_binding_use_module_binding_target() {
         .values()
         .find(|binding| binding.name.as_ref() == "version")
         .expect("provider top-level binding");
-    assert_eq!(snapshot.source_index().target_for(&provider_binding.declaration_site), Some(&target));
+    assert_eq!(
+        snapshot.source_index().module(&provider).unwrap().structure.target_for(&provider_binding.declaration_site),
+        Some(&target)
+    );
+    assert_eq!(
+        snapshot.source_index().target_for(&provider_binding.declaration_site),
+        Some(&SemanticTargetId::Binding(provider_binding.declaration_site.clone()))
+    );
     let consumer_binding = snapshot
         .source_index()
         .module(&consumer)

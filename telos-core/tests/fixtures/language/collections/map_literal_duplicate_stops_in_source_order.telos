@@ -1,16 +1,6 @@
 @!test
 @!phase.run
-//! area: collections
-//! spec: collection-literals-and-map-spec.md §6-§8; B.3 §7
-//! status: PASS
-//! Each association evaluates key then value, then checks uniqueness. The
-//! duplicate second key aborts construction before either expression in the
-//! third association can run.
-//!
-//! @expect.stdout """
-//! duplicate Map literal key
-//! [key1, value1, key2, value2]
-//! """
+@!group("collections.map")
 
 let mut trace: List<String> = []
 let key1 = || { trace.append("key1"); #same }
@@ -28,5 +18,7 @@ let caught = || {
   }
 }.on(DuplicateKeyError) |e| { e.message }
 
-System.print(caught)
-System.print(trace)
+/// @expect "duplicate Map literal key"
+String(caught)
+/// @expect "[key1, value1, key2, value2]"
+String(trace)

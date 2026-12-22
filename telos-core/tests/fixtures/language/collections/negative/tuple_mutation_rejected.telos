@@ -1,12 +1,6 @@
 @!test
 @!phase.run
-//! area: collections
-//! spec: tuple-and-range.md §1; U-COLLTYPES plan.md Phase 2; ADR-0039
-//! status: NEGATIVE
-//! Adversarial: `Tuple` exposes no mutation selector (immutability, RG-2's
-//! Tuple twin) — attempting `at(_, put:)` (List's mutator shape) is a plain
-//! dNU, never a silent mutation.
-//!
+@!group("collections.negative")
 //! @expect.error(type: RuntimeError) "(1, 2) does not understand 'at(_,put)'"
 
 let t = (1, 2)

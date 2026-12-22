@@ -1,0 +1,14 @@
+@!test
+@!phase.run
+@!group("collections.sequence")
+
+let mut counter = 0
+let f = |x: Int| { counter = counter + 1; x * 2 }
+let nums: List<Int> = [1, 2, 3]
+let view = nums.iter.map(f)
+/// @expect "0"
+String(counter)
+for x in view {
+}
+/// @expect "3"
+String(counter)

@@ -1,0 +1,83 @@
+@!test
+@!phase.run
+@!group("control_flow.loops")
+
+fn case1() -> Unit {
+  let observed = List<String>()
+
+
+  for x in [1, 2, 3] {
+    observed.append(String(x))
+  }
+
+  /// @expect "1\n2\n3"
+  observed.join("\n")
+  ()
+}
+
+fn case2() -> Unit {
+  let flag = true
+  let picked = if flag then "yes" else "no"
+  /// @expect "yes"
+  String(picked)
+
+  // 2. if-let-then-else
+  let maybe = Option::Some(5)
+  let out = if let Option::Some(n) = maybe then n * 2 else 0
+  /// @expect "out: 10"
+  String("out: \(out)")
+
+  // 3. while-then with brace-less assignment body
+  let mut i = 0
+  while i < 3 then i = i + 1
+  /// @expect "i: 3"
+  String("i: \(i)")
+
+  // 4. for-then with brace-less body
+  let mut total = 0
+  for n in [1, 2, 3] then total = total + n
+  /// @expect "total: 6"
+  String("total: \(total)")
+
+  // 5. braced then body is a lexical block
+  let mut j = 0
+  while j < 2 then { j = j + 1 }
+  /// @expect "j: 2"
+  String("j: \(j)")
+  ()
+}
+
+fn case3() -> Unit {
+  let observed = List<String>()
+
+
+  let mut i = 0
+  while (i < 3) {
+    observed.append(String(i))
+    i = i + 1
+  }
+
+  /// @expect "0\n1\n2"
+  observed.join("\n")
+  ()
+}
+
+fn case4() -> Unit {
+  let observed = List<String>()
+
+
+  let mut i = 0
+  while (i < 3) {
+    observed.append(String(i))
+    i = i + 1
+  }
+
+  /// @expect "0\n1\n2"
+  observed.join("\n")
+  ()
+}
+
+case1()
+case2()
+case3()
+case4()

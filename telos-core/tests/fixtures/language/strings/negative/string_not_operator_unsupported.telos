@@ -1,0 +1,7 @@
+@!test
+@!phase.run
+@!group("strings.negative")
+//!
+//! @expect.error(type: RuntimeError) "s does not understand 'not'"
+
+print(not "s")

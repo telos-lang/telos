@@ -1,0 +1,40 @@
+@!test
+@!phase.run
+@!group("collections.mutable_bag")
+
+let mut bag = MutableBag<Int>()
+bag.add(4, count: 3)
+bag.add(2)
+/// @expect "4"
+String(bag.size)
+/// @expect "4"
+String(bag.totalCount)
+/// @expect "2"
+String(bag.distinctCount)
+/// @expect "3"
+String(bag.count(4))
+/// @expect "true"
+String(bag.contains(2))
+
+bag.remove(4, count: 2)
+/// @expect "1"
+String(bag.count(4))
+bag.remove(4, count: 20)
+/// @expect "0"
+String(bag.count(4))
+/// @expect "1"
+String(bag.size)
+
+let mut iterator = bag.iter
+/// @expect "2"
+String(iterator.next.unwrapOr(-1))
+/// @expect "-1"
+String(iterator.next.unwrapOr(-1))
+/// @expect "-1"
+String(iterator.next.unwrapOr(-1))
+/// @expect "true"
+String(iterator.next.isNone)
+
+bag.clear
+/// @expect "0"
+String(bag.size)

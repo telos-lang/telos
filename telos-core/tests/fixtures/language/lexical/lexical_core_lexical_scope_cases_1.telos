@@ -1,0 +1,66 @@
+@!test
+@!phase.run
+@!group("lexical.core")
+
+// D3: a statement whose line ends in an operator continues onto the next
+// physical line — the trailing-operator newline is suppressed by the lexer, so
+// this parses as a single `1 + 2 + 3` expression.
+
+let x = 1 +
+        2 +
+        3
+/// @expect 6
+/// @expect.type Int
+x
+
+// D3: `and`/`or` are line-end suppressors too, so a boolean expression can be
+// broken after the logical keyword.
+
+let ok = true and
+         false or
+         true
+/// @expect true
+/// @expect.type Bool
+ok
+
+/// @expect false
+/// @expect.type Bool
+not true
+/// @expect true
+/// @expect.type Bool
+not false
+/// @expect true
+/// @expect.type Bool
+not not true
+
+//
+// `??` replaces a `None` with the right-hand `Option` and passes a `Some`
+// through unchanged.
+//
+
+/// @expect "5"
+(match (Option<Int>::None ?? Some(5)) { Some(v) => v None => 0 }).toString
+/// @expect "3"
+(match (Some(3) ?? Some(5)) { Some(v) => v None => 0 }).toString
+// `?.` maps over a `Some` (yielding a `Some`) and short-circuits a `None`.
+/// @expect "true"
+(Some(3)?.toString.isSome).toString
+/// @expect "true"
+(Option<Int>::None?.toString.isNone).toString
+
+//
+
+let name = "Ada"
+/// @expect "Ada is great"
+("\(name) is great").toString
+
+// D4: multiple `\(expr)` interpolations in one string, including an arithmetic
+// expression, plus the `\\(` escape for a literal `\(`.
+//
+
+let a = 3
+let b = 4
+/// @expect "3 plus 4 is 7"
+("\(a) plus \(b) is \(a + b)").toString
+/// @expect "literal: \\(not interp)"
+("literal: \\(not interp)").toString

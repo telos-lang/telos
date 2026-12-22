@@ -1,14 +1,13 @@
 @!test
 @!phase.run
-//! @expect.stdout """
-//! true
-//! false
-//! true
-//! """
+@!group("membership.core")
 
 let mut l = [10, 20, 30]
-System.print(l.includes(20))
-System.print(l.includes(40))
-let mut m = MutMap()
+/// @expect "true"
+(l.includes(20)).toString
+/// @expect "false"
+(l.includes(40)).toString
+let mut m = MutMap<String, String>()
 m["k"] = "v"
-System.print(m.containsKey("k"))
+/// @expect "true"
+(m.containsKey("k")).toString

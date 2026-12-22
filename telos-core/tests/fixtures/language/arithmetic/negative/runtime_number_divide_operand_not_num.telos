@@ -1,0 +1,8 @@
+@!test
+@!phase.check
+@!group("arithmetic.negative")
+//! ported from wren/test/core/number/divide_operand_not_num.wren.
+//!
+//! @expect.diagnostic(phase: semantic, message: "no typed arm of `/(_)` accepts arguments (Bool)") "route.no-applicable-arm"
+
+1 / false

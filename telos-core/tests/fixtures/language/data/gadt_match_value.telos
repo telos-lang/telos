@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("data.adts")
 data Expr<T> { Int(_ value: Int) -> Expr<Int> Bool(_ value: Bool) -> Expr<Bool> }
 let value = Expr<Int>::Int(42)
 let result = match value { Expr::Int(x) => x }

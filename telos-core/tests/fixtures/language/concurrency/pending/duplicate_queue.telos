@@ -1,0 +1,28 @@
+@!test
+@!phase.run
+@!group("concurrency.pending")
+
+from universe.concurrency import Future
+//! Historical scheduler failure. Duplicate admission must leave healthy work runnable.
+
+let observed = List<String>()
+let pending = Future()
+let f = Fiber(|| { observed.append(String(pending.await)); observed.append(String("body once")); 42 })
+f.call()
+System.schedule(f)
+pending.settleValue("settled")
+System.schedule(|| { observed.append(String("healthy later task")) })
+System.runScheduled()
+observed.append(String("after drain"))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 4
+lines.size
+/// @expect "settled"
+lines.at(0).toString
+/// @expect "body once"
+lines.at(1).toString
+/// @expect "healthy later task"
+lines.at(2).toString
+/// @expect "after drain"
+lines.at(3).toString

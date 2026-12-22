@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("collections.literals")
 
 from universe.collection.range_map import RangeMap
 from universe.collection.interval import Interval

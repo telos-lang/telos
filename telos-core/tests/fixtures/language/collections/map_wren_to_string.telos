@@ -1,41 +1,28 @@
 @!test
 @!phase.run
-//! Adapted from wren/test/core/map/to_string.wren — empty map, non-quoted
-//! string values, and nested maps via the native `toString` rendering.
-//! Two cases are dropped from the Wren original: (1) a custom-class element's
-//! own `toString` override is NOT honored when the element is nested inside a
-//! collection being stringified — a pre-existing, already-tracked gap
-//! (DEFERRED.md #19, the "toString-message trap" `List#map` also dodges);
-//! (2) the "iteration order is unspecified, check one of six orderings"
-//! case — Telos's maps are insertion-ordered (not hash-bucket-ordered), so
-//! the rendering is deterministic and pinned directly instead of branched.
-//! Persistent `Map` renders `Map{…}`; mutable `MutMap` renders `MutMap{…}`.
-//! Handle empty map.
-//!
-//! @expect.stdout """
-//! Map{}
-//! MutMap{1: 2}
-//! MutMap{1: MutMap{2: Map{}}}
-//! MutMap{1: 2, 3: 4, 5: 6}
-//! """
+@!group("collections.map")
 
-System.print(Map())
+/// @expect "Map(size=0)"
+String(Map<Int, Int>())
 
 // Does not quote strings.
-let m1 = MutMap()
+let m1 = MutMap<String, String>()
 m1.insert("2", for: "1")
-System.print(m1)
+/// @expect "{1: 2}"
+String(m1)
 
 // Nested maps.
-let inner = MutMap()
-let outer = MutMap()
+let inner = MutMap<Int, Map<Int, Int>>()
+let outer = MutMap<Int, MutMap<Int, Map<Int, Int>>>()
 outer.insert(inner, for: 1)
-inner.insert(Map(), for: 2)
-System.print(outer)
+inner.insert(Map<Int, Int>(), for: 2)
+/// @expect "{1: {2: Map(size=0)}}"
+String(outer)
 
 // Insertion order is deterministic (unlike Wren's unspecified hash order).
-let m2 = MutMap()
+let m2 = MutMap<Int, Int>()
 m2.insert(2, for: 1)
 m2.insert(4, for: 3)
 m2.insert(6, for: 5)
-System.print(m2)
+/// @expect "{1: 2, 3: 4, 5: 6}"
+String(m2)

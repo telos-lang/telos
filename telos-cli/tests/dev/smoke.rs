@@ -49,7 +49,7 @@ fn successful_file_run_preserves_stdout_and_status() {
 
 #[test]
 fn syntax_failure_preserves_compile_status_and_diagnostic() {
-    let path = fixture("syntax-errors/syntax_missing_paren.telos");
+    let path = fixture("lexical/negative/syntax_missing_paren.telos");
     let output = run(&path);
     assert_eq!(output.status.code(), Some(65));
     let stderr = String::from_utf8_lossy(&output.stderr);

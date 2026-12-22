@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("membership.core")
 
 base class Animal {}
 class Dog is Animal {}

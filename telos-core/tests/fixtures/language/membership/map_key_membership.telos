@@ -1,17 +1,16 @@
 @!test
 @!phase.run
+@!group("membership.core")
 //! A Map's `contains` takes an entry, so key membership is asked with
 //! `containsKey(_)`.
 //!
-//! @expect.stdout """
-//! true
-//! false
-//! true
-//! """
 
-let mut m = MutMap()
+let mut m = MutMap<String, Int>()
 m["a"] = 1
 m["b"] = 2
-System.print(m.containsKey("a"))
-System.print(m.containsKey("c"))
-System.print(!m.containsKey("c"))
+/// @expect "true"
+(m.containsKey("a")).toString
+/// @expect "false"
+(m.containsKey("c")).toString
+/// @expect "true"
+(not m.containsKey("c")).toString

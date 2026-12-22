@@ -1,19 +1,7 @@
 @!test
 @!phase.run
-//! area: functional
+@!group("functional.core")
 //!
-//! @expect.stdout """
-//! 4
-//! left
-//! right
-//! left;right
-//! 1
-//! 1
-//! 6
-//! left!
-//! true
-//! left
-//! """
 
 from universe.functional import Validation
 
@@ -30,13 +18,23 @@ let accumulate = |a: String, b: String| {
   errors = errors + 1
   a + ";" + b
 }
-System.print(good.zipWith(good, combine: combine, errors: accumulate).toResult.ok.unwrap)
-System.print(bad.zipWith(good, combine: combine, errors: accumulate).toResult.err.unwrap)
-System.print(good.zipWith(rightBad, combine: combine, errors: accumulate).toResult.err.unwrap)
-System.print(bad.zipWith(rightBad, combine: combine, errors: accumulate).toResult.err.unwrap)
-System.print(values)
-System.print(errors)
-System.print(good.map(|n| { n * 3 }).toResult.ok.unwrap)
-System.print(bad.mapErr(|message| { message + "!" }).toResult.err.unwrap)
-System.print(Validation<Int, String>.fromResult(Result<Int, String>::Ok(9)).isValid)
-System.print(bad.fold(valid: |n| { n.toString }, invalid: |message| { message }))
+/// @expect "4"
+(good.zipWith(good, combine: combine, errors: accumulate).toResult.ok.unwrap).toString
+/// @expect "left"
+(bad.zipWith(good, combine: combine, errors: accumulate).toResult.err.unwrap).toString
+/// @expect "right"
+(good.zipWith(rightBad, combine: combine, errors: accumulate).toResult.err.unwrap).toString
+/// @expect "left;right"
+(bad.zipWith(rightBad, combine: combine, errors: accumulate).toResult.err.unwrap).toString
+/// @expect "1"
+(values).toString
+/// @expect "1"
+(errors).toString
+/// @expect "6"
+(good.map(|n| { n * 3 }).toResult.ok.unwrap).toString
+/// @expect "left!"
+(bad.mapErr(|message| { message + "!" }).toResult.err.unwrap).toString
+/// @expect "true"
+(Validation<Int, String>.fromResult(Result<Int, String>::Ok(9)).isValid).toString
+/// @expect "left"
+(bad.fold(valid: |n| { n.toString }, invalid: |message| { message })).toString

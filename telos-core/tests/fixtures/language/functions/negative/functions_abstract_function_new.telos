@@ -1,8 +1,6 @@
 @!test
 @!phase.run
-//! area: functions/negative
-//! spec: callable-surface-object-model-and-parameter-foundations.md §2
-//! status: NEGATIVE
+@!group("functions.negative")
 //!
 //! @expect.error(type: RuntimeError) "<class Function> does not understand 'call()'"
 

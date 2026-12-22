@@ -1,12 +1,15 @@
 @!test
 @!phase.run
-//! area: lexical/literals
-//! spec: lexical-structure.md; object-model.md
-//! status: PASS
+@!group("lexical.core")
 //!
-//! @expect.stdout """
-//! a
-//!  b
-//! """
 
-System.print("a\n b")
+let mut corpusObservedOutput = ""
+let corpusRecord = |value: Any| {
+  corpusObservedOutput = corpusObservedOutput + value.toString + "\n"
+  ()
+}
+
+corpusRecord("a\n b")
+
+/// @expect "a\n b\n"
+corpusObservedOutput

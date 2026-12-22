@@ -1,0 +1,11 @@
+@!test
+@!phase.run
+@!group("classes.negative")
+//! @expect.error(type: RuntimeError) "attr.illegal_target: attribute `@requires` is not legal on this target (class-only)"
+
+class Positive {
+  mut _value
+  @requires(value > 0)
+  init Self(_ value) { _value = value }
+}
+Positive(0)

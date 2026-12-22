@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("tuples.construction")
 // The same expectations must hold with and without optimization.
 
 fn markInt(_ trace: List<String>, _ label: String, _ value: Int) -> Int {

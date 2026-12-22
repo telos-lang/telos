@@ -12,20 +12,20 @@ use telos_semantic::static_constant::StaticConstantId;
 use telos_semantic::static_eval::StaticEvalOutcome;
 use telos_semantic::static_value::StaticValueData;
 
-fn module(raw: u32) -> ModuleId {
+fn module() -> ModuleId {
     ModuleId::resolved(
-        ResolvedProjectId::from_raw(raw),
+        ResolvedProjectId::from_raw(1),
         ModulePath::from_components(vec![ModuleComponent::from_identifier("pack_incr").expect("valid module component")]),
     )
 }
 
 #[test]
 fn checked_static_pack_edit_recomputes_constant_and_matches_cold_analysis() {
-    let module = module(407);
-    let before = "type MakePack<N: Int>: Pack<***: Int> { Pack(N, other: 9, named: 7) }\n\
-                  const Result: Pack<***: Int> = MakePack<3>\n";
-    let after = "type MakePack<N: Int>: Pack<***: Int> { Pack(N, other: 9, named: 8) }\n\
-                 const Result: Pack<***: Int> = MakePack<3>\n";
+    let module = module();
+    let before = "type MakePack<N: Int>: (***: Int) { (N, other: 9, named: 7) }\n\
+                  const Result: (***: Int) = MakePack<3>\n";
+    let after = "type MakePack<N: Int>: (***: Int) { (N, other: 9, named: 8) }\n\
+                 const Result: (***: Int) = MakePack<3>\n";
     let mut warm = SemanticWorkspaceSession::new();
     let initial = warm.update(single_module_input(module.clone(), before, 1)).expect("initial analysis");
     assert!(!initial.snapshot.has_errors(), "initial Pack must check: {:?}", initial.snapshot.diagnostics);
@@ -44,11 +44,11 @@ fn checked_static_pack_edit_recomputes_constant_and_matches_cold_analysis() {
         let StaticEvalOutcome::Reduced(value) = product.outcome else {
             panic!("Pack constant must reduce: {:?}", product.outcome);
         };
-        let StaticValueData::Pack(pack) = snapshot.static_values().get(value).expect("Pack value") else {
+        let StaticValueData::Tuple(pack) = snapshot.static_values().get(value).expect("Pack value") else {
             panic!("Pack value expected");
         };
-        let positionals = snapshot.static_values().pack_positionals(*pack).unwrap();
-        let labeled = snapshot.static_values().pack_labeled(*pack).unwrap();
+        let positionals = snapshot.static_values().tuple_positionals(*pack).unwrap();
+        let labeled = snapshot.static_values().tuple_labeled(*pack).unwrap();
         assert_eq!(positionals.len(), 1);
         labeled
             .iter()
@@ -80,11 +80,11 @@ fn callable_id(snapshot: &SemanticSnapshot, module: &ModuleId, owner: &str, name
 
 #[test]
 fn pack_element_type_edit_invalidates_exact_dependent_product_and_reuses_unrelated() {
-    let module = module(401);
+    let module = module();
     let mut session = SemanticWorkspaceSession::new();
 
     let source_a = r#"
-type Payload = Pack<*: Int>
+type Payload = (*: Int)
 
 class Unrelated {
   Self.id(_ x: Int) -> Int { x }
@@ -108,9 +108,9 @@ class Consumer {
     let fp_unrelated_a = callable_signature_product_fingerprint(sig_unrelated_a, &update_a.snapshot.store);
     let fp_consumer_a = callable_signature_product_fingerprint(sig_consumer_a, &update_a.snapshot.store);
 
-    // Edit Payload: Pack<*: Int> -> Pack<*: String>
+    // Edit Payload: (*: Int) -> (*: String)
     let source_b = r#"
-type Payload = Pack<*: String>
+type Payload = (*: String)
 
 class Unrelated {
   Self.id(_ x: Int) -> Int { x }
@@ -157,11 +157,11 @@ class Consumer {
 
 #[test]
 fn labeled_remainder_type_edit_invalidates_exact_dependent_product() {
-    let module = module(402);
+    let module = module();
     let mut session = SemanticWorkspaceSession::new();
 
     let source_a = r#"
-type LabeledPayload = Pack<**: Int>
+type LabeledPayload = (**: Int)
 
 class Consumer {
   Self.consume(_ p: LabeledPayload) -> Int { 42 }
@@ -178,7 +178,7 @@ class Consumer {
 
     // Edit labeled remainder: Int -> String
     let source_b = r#"
-type LabeledPayload = Pack<**: String>
+type LabeledPayload = (**: String)
 
 class Consumer {
   Self.consume(_ p: LabeledPayload) -> Int { 42 }
@@ -201,13 +201,13 @@ class Consumer {
 #[test]
 fn static_parameter_mode_edit_invalidates_definition_and_application() {
     use telos_semantic::types::parameter::GenericParameterMode;
-    use telos_semantic::types::store::{PackTypeElement, TypeData};
+    use telos_semantic::types::store::{TupleTypeElement, TypeData};
 
-    let module = module(403);
+    let module = module();
     let mut session = SemanticWorkspaceSession::new();
 
     let source_a = r#"
-type Worker<*Ts> = Pack<*Ts>
+type Worker<*Ts> = (*Ts,)
 
 class Consumer {
   Self.use(_ p: Worker<*(Int, String)>) -> Int { 1 }
@@ -245,7 +245,7 @@ class Unrelated {
 
     // Switch from positional capture to complete capture, exercising both pack lanes.
     let source_b = r#"
-type Worker<***Ts> = Pack<***Ts>
+type Worker<***Ts> = (***Ts,)
 
 class Consumer {
   Self.use(_ p: Worker<***(Int, y: String)>) -> Int { 1 }
@@ -293,17 +293,17 @@ class Unrelated {
     let payload = |snapshot: &SemanticSnapshot| {
         let signature = snapshot.callable_signatures.get(&consumer_id).expect("consumer signature");
         let form = signature.parameters[0].declared_type.canonical_type().expect("checked Pack parameter");
-        let TypeData::Pack(_) = snapshot.store.get(form) else {
+        let TypeData::Tuple(_) = snapshot.store.get(form) else {
             panic!("expected a concrete Pack, got {:?}", snapshot.store.get(form));
         };
         let mut store = snapshot.store.as_ref().clone();
         let int = store.nominal(telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
         let string = store.nominal(telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::String));
         let expected = store
-            .pack(
+            .try_tuple(
                 vec![
-                    PackTypeElement { label: None, ty: int },
-                    PackTypeElement {
+                    TupleTypeElement { label: None, ty: int },
+                    TupleTypeElement {
                         label: Some("y".into()),
                         ty: string,
                     },
@@ -319,7 +319,7 @@ class Unrelated {
     // Restore coverage of bare labeled capture after the default-kind cutover.
     // The second labeled revision changes only encounter order at the application site.
     let source_c = r#"
-type Worker<**Ts> = Pack<**Ts>
+type Worker<**Ts> = (**Ts,)
 
 class Consumer {
   Self.use(_ p: Worker<**(z: Int, y: String)>) -> Int { 1 }
@@ -356,16 +356,16 @@ class Unrelated {
         let check_payload = |snapshot: &SemanticSnapshot| {
             let signature = snapshot.callable_signatures.get(&consumer_id).expect("labeled consumer signature");
             let form = signature.parameters[0].declared_type.canonical_type().expect("checked labeled Pack parameter");
-            assert!(matches!(snapshot.store.get(form), TypeData::Pack(_)));
+            assert!(matches!(snapshot.store.get(form), TypeData::Tuple(_)));
             let mut store = snapshot.store.as_ref().clone();
             let int = store.nominal(telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
             let string = store.nominal(telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::String));
             let mut entries = vec![
-                PackTypeElement {
+                TupleTypeElement {
                     label: Some("z".into()),
                     ty: int,
                 },
-                PackTypeElement {
+                TupleTypeElement {
                     label: Some("y".into()),
                     ty: string,
                 },
@@ -373,7 +373,7 @@ class Unrelated {
             if reversed {
                 entries.reverse();
             }
-            let expected = store.pack(entries.into_boxed_slice()).expect("concrete labeled Pack");
+            let expected = store.try_tuple(entries.into_boxed_slice()).expect("concrete labeled Tuple");
             assert_eq!(form, expected, "labeled capture preserves encounter order");
             snapshot.store.format_type(form)
         };
@@ -398,9 +398,9 @@ class Unrelated {
 
 #[test]
 fn cold_and_warm_pack_results_agree() {
-    let module = module(404);
-    let initial = "type MyPack = Pack<*: Int>\nclass Consumer {\n  Self.probe(_ p: MyPack) -> Int { 1 }\n}\n";
-    let updated = "type MyPack = Pack<*: String>\nclass Consumer {\n  Self.probe(_ p: MyPack) -> Int { 1 }\n}\n";
+    let module = module();
+    let initial = "type MyPack = (*: Int)\nclass Consumer {\n  Self.probe(_ p: MyPack) -> Int { 1 }\n}\n";
+    let updated = "type MyPack = (*: String)\nclass Consumer {\n  Self.probe(_ p: MyPack) -> Int { 1 }\n}\n";
 
     let mut incremental = SemanticWorkspaceSession::new();
     let _ = incremental
@@ -444,11 +444,11 @@ fn cold_and_warm_pack_results_agree() {
 
 #[test]
 fn mapped_pack_constructor_edit_matches_cold_analysis_and_changes_contract() {
-    let module = module(405);
+    let module = module();
     let initial = r#"
 type Wrap<T> = List<T>
-data MapCarrier<*Ts> { args: Pack<*(Ts::Map<Wrap>)> }
-class MapConsumer { Self.accept<*Ts>(_ args: Pack<*(Ts::Map<Wrap>)>) -> Unit { () } }
+data MapCarrier<*Ts> { args: (*(Ts::Map<Wrap>),) }
+class MapConsumer { Self.accept<*Ts>(_ args: (*(Ts::Map<Wrap>),)) -> Unit { () } }
 class Stable { Self.value() -> Int { 1 } }
 "#;
     let updated = initial.replace("List<T>", "Option<T>");
@@ -474,7 +474,7 @@ class Stable { Self.value() -> Int { 1 } }
         use telos_semantic::types::store::TypeData;
         use telos_semantic::types::type_member::TypeMemberArgument;
         let pack = signature.parameters[0].declared_type.canonical_type().unwrap();
-        let TypeData::PackFromPacks { positionals, .. } = snapshot.store.get(pack) else {
+        let TypeData::TupleFromPacks { positionals, .. } = snapshot.store.get(pack) else {
             panic!("symbolic Pack contract");
         };
         let TypeData::TypeMemberProjection(projection) = snapshot.store.get(*positionals) else {

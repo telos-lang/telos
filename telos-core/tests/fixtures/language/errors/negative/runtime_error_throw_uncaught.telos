@@ -1,0 +1,10 @@
+@!test
+@!phase.run
+@!group("errors.negative")
+//!
+//! @expect.error(type: RuntimeError) "boom"
+
+class MyError is Error {
+  init Self(_ msg) { super(msg) }
+}
+throw MyError("boom")

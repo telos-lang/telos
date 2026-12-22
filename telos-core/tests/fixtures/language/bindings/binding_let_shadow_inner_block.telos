@@ -1,22 +1,25 @@
 @!test
 @!phase.run
-//! area: bindings
-//! spec: values-and-absence.md; open-questions.md; ADR-0014; blocks.md §5
-//! status: PASS
+@!group("bindings.core")
 //! An inner block's `const x` shadows the enclosing `const x` for the duration
 //! of the block's own frame; once the block returns, the OUTER binding's
 //! original value is unaffected — the shadow never wrote through to the
 //! outer slot (a fresh local, not an upvalue alias).
 //!
-//! @expect.stdout """
-//! 2
-//! 1
-//! """
+
+let mut corpusObservedOutput = ""
+let corpusRecord = |value: Any| {
+  corpusObservedOutput = corpusObservedOutput + value.toString + "\n"
+  ()
+}
 
 let x = 1
 let show = || {
   let x = 2
-  System.print(x)
+  corpusRecord(x)
 }
 show.call()
-System.print(x)
+corpusRecord(x)
+
+/// @expect "2\n1\n"
+corpusObservedOutput

@@ -1,0 +1,10 @@
+@!test
+@!phase.run
+@!group("errors.negative")
+//!
+//! @expect.error(type: RuntimeError) "<Foo instance> does not understand 'not'"
+
+class Foo {
+  init Self() {}
+}
+print(not Foo())

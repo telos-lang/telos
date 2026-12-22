@@ -1,0 +1,10 @@
+@!test
+@!phase.run
+@!group("collections.list")
+
+let empty: List<Int> = []
+let mut count = 0
+empty.each |item| { count = count + 1 }
+/// @expect 0
+/// @expect.type Int
+count

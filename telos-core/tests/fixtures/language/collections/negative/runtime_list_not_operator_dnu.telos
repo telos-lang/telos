@@ -1,0 +1,8 @@
+@!test
+@!phase.run
+@!group("collections.negative")
+//!
+//! @expect.error(type: RuntimeError) "[] does not understand 'not'"
+
+let l: List<Int> = []
+print(not l)

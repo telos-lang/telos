@@ -150,7 +150,7 @@ fn compile_state_reuses_generation_and_preserves_output_on_failure() {
     let source = write_package(
         scratch.path(),
         "solo",
-        &[(".telos", "expose .main\n"), ("main.telos", "System.print(\"one\")\n")],
+        &[(".telos", "expose .main\n"), ("main.telos", "print(\"one\")\n")],
     );
     let output = scratch.path().join("solo.telosc");
     let state = scratch.path().join("state");
@@ -185,7 +185,7 @@ fn compile_state_reuses_generation_and_preserves_output_on_failure() {
     std::fs::write(source.join("main.telos"), "class Broken {\n").unwrap();
     assert_ne!(telos(&args), 0, "invalid source must fail");
     assert_eq!(std::fs::read(&output).unwrap(), initial, "failure preserves the published artifact");
-    std::fs::write(source.join("main.telos"), "System.print(\"two\")\n").unwrap();
+    std::fs::write(source.join("main.telos"), "print(\"two\")\n").unwrap();
     assert_eq!(telos(&args), 0, "source update");
     let updated = std::fs::read(&output).unwrap();
     assert_ne!(updated, initial);
@@ -207,7 +207,7 @@ fn compile_check_inspect_verify_and_run_from_explicit_inputs() {
                 "key.telos",
                 "class Key {\n  mut _n: Int\n\n  init Self(_ n: Int) {\n    _n = n\n  }\n\n  value -> Int = _n\n}\n\nexport Key\n",
             ),
-            ("main.telos", "System.print(\"keys loaded\")\n"),
+            ("main.telos", "print(\"keys loaded\")\n"),
         ],
     );
     let app_source = write_package(
@@ -215,7 +215,7 @@ fn compile_check_inspect_verify_and_run_from_explicit_inputs() {
         "app",
         &[
             (".telos", "expose .main\n"),
-            ("main.telos", "from keys.key import Key\n\nSystem.print(\"app \\(Key.call(3).value)\")\n"),
+            ("main.telos", "from keys.key import Key\n\nprint(\"app \\(Key.call(3).value)\")\n"),
         ],
     );
     let keys_artifact = scratch.path().join("keys.telosc");
@@ -335,7 +335,7 @@ fn authority_and_usage_failures_have_distinct_statuses() {
     let source = write_package(
         scratch.path(),
         "solo",
-        &[(".telos", "expose .main\n"), ("main.telos", "System.print(\"solo\")\n")],
+        &[(".telos", "expose .main\n"), ("main.telos", "print(\"solo\")\n")],
     );
     let artifact = scratch.path().join("solo.telosc");
     let common = [
@@ -372,7 +372,7 @@ fn authority_and_usage_failures_have_distinct_statuses() {
     let other = write_package(
         scratch.path(),
         "other",
-        &[(".telos", "expose .main\n"), ("main.telos", "System.print(\"other\")\n")],
+        &[(".telos", "expose .main\n"), ("main.telos", "print(\"other\")\n")],
     );
     assert_eq!(
         telos(&[
@@ -439,7 +439,7 @@ fn doc_renders_from_artifact_without_source_and_from_source_with_checks() {
         &[
             (".telos", "expose .counter\nexpose .main\n"),
             ("counter.telos", DOCUMENTED_COUNTER),
-            ("main.telos", "System.print(\"counting\")\n"),
+            ("main.telos", "print(\"counting\")\n"),
         ],
     );
     let input = [
@@ -508,7 +508,7 @@ fn doc_renders_from_artifact_without_source_and_from_source_with_checks() {
         &[
             (".telos", "expose .counter\nexpose .main\n"),
             ("counter.telos", DOCUMENTED_COUNTER),
-            ("main.telos", "System.print(\"counting\")\n"),
+            ("main.telos", "print(\"counting\")\n"),
         ],
     );
     let input = [
@@ -541,7 +541,7 @@ fn doc_check_reports_dangling_unknown_parameter_and_unclosed_fence() {
         &[
             (".telos", "expose .plain\nexpose .main\n"),
             ("plain.telos", broken),
-            ("main.telos", "System.print(\"broken\")\n"),
+            ("main.telos", "print(\"broken\")\n"),
         ],
     );
     let input = [

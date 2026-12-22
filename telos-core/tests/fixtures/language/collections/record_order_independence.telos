@@ -1,6 +1,6 @@
 @!test
 @!phase.run
-//! A1-A3 product regression: Record equality and hash ignore encounter order.
+@!group("collections.record")
 
 let first = {a: 1, b: 2}
 let second = {b: 2, a: 1}

@@ -1,8 +1,6 @@
 @!test
 @!phase.run
-//! area: time
-//! spec: stdlib/time.md
-//! status: NEGATIVE
+@!group("time.negative")
 //!
 //! @expect.error(type: RuntimeError) "Time(...): minute must be between 0 and 59"
 

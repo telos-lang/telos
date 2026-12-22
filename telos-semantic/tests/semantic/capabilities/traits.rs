@@ -20,7 +20,9 @@ fn source_universe_integer_constants_and_trait_defaults_publish_to_clients() {
     let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("random").unwrap()]));
     let provider = UniverseSourceProvider::with_test_source_override(
         module.clone(),
-        Arc::from(
+        Arc::<str>::from(format!(
+            "{}\n{}",
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/universe/src/random/.telos")),
             r#"
 const WORD_MODULUS: Int = 18446744073709551616
 const WORD_MASK: Int = 18446744073709551615
@@ -33,11 +35,9 @@ class SourceSequence {
   nextU64 -> Int { WORD_MASK }
 }
 impl SourceGenerator for SourceSequence {}
-class SecureRandom {}
-class EntropyError {}
-export SourceGenerator, SourceSequence, WORD_MASK, SecureRandom, EntropyError
-"#,
-        ),
+export SourceGenerator, SourceSequence, WORD_MASK
+"#
+        )),
     )
     .unwrap();
     let root = tempfile::tempdir().unwrap();

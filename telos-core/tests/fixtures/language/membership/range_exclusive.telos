@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("membership.core")
 
 let mut r = 1..5
 /// @expect true

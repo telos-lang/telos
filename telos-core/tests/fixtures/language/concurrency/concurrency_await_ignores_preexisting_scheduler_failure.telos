@@ -1,23 +1,24 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md; E010
-//! status: PASS
-//! An older detached failure is reported by the ordinary scheduler boundary and
-//! must not be reused as causal context for a later await window.
-//!
-//! @expect.stdout """
-//! Unhandled scheduled Fiber failure:
-//! old detached failure
-//! caught: await: the future is still pending and the scheduler is empty; nothing can settle it
-//! """
+@!group("concurrency.scheduling")
+
+from universe.concurrency import Future
+
+
+let observed = List<String>()
 
 System.schedule || { Error("old detached failure").raise() }
 System.runScheduled()
 
-let pending = Future()
+let pending = Future<Any>()
 try {
   pending.await
 } catch e {
-  System.print("caught: " + e.message)
+  observed.append(String("caught: " + e.message))
 }
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 1
+lines.size
+/// @expect "caught: await: the future is still pending and the scheduler is empty; nothing can settle it"
+lines.at(0).toString

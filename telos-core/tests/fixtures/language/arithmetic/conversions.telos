@@ -1,0 +1,45 @@
+@!test
+@!phase.run
+@!group("arithmetic.conversions")
+//! Numeric constructors and string conversion preserve the represented values.
+
+fn checkNumberFromString() -> Unit {
+  /// @expect true
+  /// @expect.type Bool
+  Int("123") == 123
+  /// @expect true
+  /// @expect.type Bool
+  Int("-123") == -123
+  /// @expect true
+  /// @expect.type Bool
+  Int("-0") == 0
+  /// @expect true
+  /// @expect.type Bool
+  Float("12.34") == 12.34
+  /// @expect true
+  /// @expect.type Bool
+  Float("-0.0001") == -0.0001
+  return ()
+}
+checkNumberFromString()
+
+fn checkNumberToString() -> Unit {
+  /// @expect true
+  /// @expect.type Bool
+  123.toString == "123"
+  /// @expect true
+  /// @expect.type Bool
+  (-123).toString == "-123"
+  /// @expect false
+  /// @expect.type Bool
+  (-0).toString == "-0"
+  /// @expect true
+  /// @expect.type Bool
+  12.34.toString == "12.34"
+  /// @expect true
+  /// @expect.type Bool
+  (-0.0001).toString == "-0.0001"
+  return ()
+}
+checkNumberToString()
+

@@ -1,0 +1,22 @@
+@!test
+@!phase.run
+@!group("classes.metaclass")
+
+//
+
+/// @expect "true"
+(Number.hasInstance(3)).toString
+/// @expect "false"
+(String.hasInstance(3)).toString
+
+// Number is a Value type, not an Object.
+
+/// @expect "false"
+(Object.hasInstance(3)).toString
+/// @expect "true"
+(Value.hasInstance(3)).toString
+
+//
+
+/// @expect "true"
+(Number.class.superclass.unwrap == Value.class).toString

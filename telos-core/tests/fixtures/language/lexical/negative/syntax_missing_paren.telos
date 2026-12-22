@@ -1,0 +1,7 @@
+@!test
+@!phase.parse
+@!group("lexical.negative")
+//!
+//! @expect.diagnostic(phase: parse, message: "Unexpected end of file. Expected \")\"") "syntax.unrecognized_eof"
+
+print(1 + 2

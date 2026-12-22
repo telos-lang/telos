@@ -1,0 +1,12 @@
+@!test
+@!phase.run
+@!group("reflection.core")
+
+/// @expect "false"
+(3.hash == 4.hash).toString
+
+/// @expect "true"
+(3.hash == 3.hash).toString
+
+/// @expect "true"
+("ab".hash == "ab".hash).toString

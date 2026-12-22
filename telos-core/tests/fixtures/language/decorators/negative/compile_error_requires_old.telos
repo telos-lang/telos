@@ -1,0 +1,13 @@
+@!test
+@!phase.check
+@!group("decorators.negative")
+//! contract: Requires cannot contain old() expressions
+//!
+//! @expect.diagnostic(phase: semantic, message: "unresolved name `old`") "name.unresolved"
+
+class Math {
+  @requires(old(x) > 0)
+  abs(_ x: Int) -> Int {
+    return x
+  }
+}

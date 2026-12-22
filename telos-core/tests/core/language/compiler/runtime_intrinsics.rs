@@ -242,11 +242,11 @@ fn number_mul_same_binary_generic_differential() {
     use telos_core::vm::BufferedOutput;
     let source = r#"
 fn multiply(_ a: Int, _ b: Int) -> Int { a * b }
-System.print(multiply(7, 9))
-System.print(multiply(-7, 9))
-System.print(multiply(4611686018427387904, 4))
-System.print(multiply(100000000000000000000, 3))
-System.print(multiply(3, 100000000000000000000))
+print(multiply(7, 9))
+print(multiply(-7, 9))
+print(multiply(4611686018427387904, 4))
+print(multiply(100000000000000000000, 3))
+print(multiply(3, 100000000000000000000))
 "#;
     let mut program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile differential");
     pin_number_mul_coverage(&mut program);
@@ -322,14 +322,14 @@ fn add_sub_guarded_arithmetic_differential() {
     let source = r#"
 fn add(_ a: Int, _ b: Int) -> Int { a + b }
 fn subtract(_ a: Int, _ b: Int) -> Int { a - b }
-System.print(add(7, -9))
-System.print(add(9223372036854775807, 1))
-System.print(add(100000000000000000000, 3))
-System.print(add(3, 100000000000000000000))
-System.print(subtract(7, 9))
-System.print(subtract(-9223372036854775807, 2))
-System.print(subtract(100000000000000000000, 3))
-System.print(subtract(3, 100000000000000000000))
+print(add(7, -9))
+print(add(9223372036854775807, 1))
+print(add(100000000000000000000, 3))
+print(add(3, 100000000000000000000))
+print(subtract(7, 9))
+print(subtract(-9223372036854775807, 2))
+print(subtract(100000000000000000000, 3))
+print(subtract(3, 100000000000000000000))
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile M7 fixture");
     let sites = &program.modules[&program.entry].lowering.runtime_intrinsics;
@@ -514,11 +514,11 @@ fn ordering_singleton_differential() {
     use telos_core::vm::BufferedOutput;
     let source = r#"
 fn compareInts(_ a: Int, _ b: Int) -> Ordering { a <=> b }
-System.print(compareInts(2, 3))
-System.print(compareInts(-7, -7))
-System.print(compareInts(3, 2))
-System.print(compareInts(100000000000000000000, 3))
-System.print(compareInts(3, 100000000000000000000))
+print(compareInts(2, 3))
+print(compareInts(-7, -7))
+print(compareInts(3, 2))
+print(compareInts(100000000000000000000, 3))
+print(compareInts(3, 100000000000000000000))
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile Ordering fixture");
     let sites = &program.modules[&program.entry].lowering.runtime_intrinsics;
@@ -919,16 +919,16 @@ fn floor_div_and_mod_immediate_and_largeint_differential() {
     let source = r#"
 fn floorDivide(_ a: Int, _ b: Int) -> Int { a ~/ b }
 fn remainder(_ a: Int, _ b: Int) -> Int { a % b }
-System.print(floorDivide(-7, 3))
-System.print(floorDivide(7, -3))
-System.print(floorDivide(-7, -3))
-System.print(floorDivide(-9223372036854775808, -1))
-System.print(floorDivide(100000000000000000000, -3))
-System.print(remainder(-7, 3))
-System.print(remainder(7, -3))
-System.print(remainder(-7, -3))
-System.print(remainder(-9223372036854775808, -1))
-System.print(remainder(100000000000000000000, -3))
+print(floorDivide(-7, 3))
+print(floorDivide(7, -3))
+print(floorDivide(-7, -3))
+print(floorDivide(-9223372036854775808, -1))
+print(floorDivide(100000000000000000000, -3))
+print(remainder(-7, 3))
+print(remainder(7, -3))
+print(remainder(-7, -3))
+print(remainder(-9223372036854775808, -1))
+print(remainder(100000000000000000000, -3))
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile floor/mod");
     let lowering = &program.modules[&program.entry].lowering;

@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("indexing.negative")
 //! Range does not implement [] — it has no at(_) method,
 //! so r[0] correctly doesNotUnderstand on the [] selector.
 //!

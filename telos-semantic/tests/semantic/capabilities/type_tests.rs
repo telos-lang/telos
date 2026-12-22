@@ -6,11 +6,9 @@ use telos_semantic::diagnostic::DiagnosticCode;
 use telos_semantic::identity::DispatchSide;
 
 #[test]
-fn ground_applied_structural_pack_unit_and_mixed_unions_route_to_reified() {
+fn ground_applied_structural_unit_and_mixed_unions_route_to_reified() {
     let f = Fixture::new(
         r#"
-from universe.pack import Pack
-
 class Box<T> {
     _value: T
     init Self(_ value: T) { _value = value }
@@ -26,7 +24,6 @@ class Probe {
     Self.checkTuple(_ x: Any) -> Bool { x is (Int, String) }
     Self.checkRecord(_ x: Any) -> Bool { x is { name: String, count: Int } }
     Self.checkCallable(_ x: Any) -> Bool { x is (Int) -> String }
-    Self.checkPack(_ x: Any) -> Bool { x is Pack<Int, String> }
     Self.checkUnit(_ x: Any) -> Bool { x is Unit }
     Self.checkNone(_ x: Any) -> Bool { x is None }
     Self.checkNoneUnion(_ x: Any) -> Bool { x is (None | Int) }
@@ -42,7 +39,6 @@ class Probe {
         "checkTuple",
         "checkRecord",
         "checkCallable",
-        "checkPack",
         "checkUnit",
         "checkNone",
         "checkNoneUnion",

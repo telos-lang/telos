@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("tuples.construction")
 // Residual lane order and exact returned values survive the invocation boundary.
 
 class Capture {

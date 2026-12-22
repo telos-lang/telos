@@ -1,0 +1,31 @@
+@!test
+@!phase.run
+@!group("data.static_data")
+//! Static Data products materialize with their components, including when a
+//! product contains another product or appears inside a variant payload.
+//!
+
+const data Point(_ x: Int, _ y: Int)
+const data Named { label: String, point: Point }
+const data Wrapper { Contains(_ value: Point) }
+
+const p = Point(3, 5)
+const named = Named { point: Point(7, 11), label: "origin" }
+const wrapped = Wrapper::Contains(Point(13, 17))
+
+/// @expect "3"
+(p.x).toString
+/// @expect "5"
+(p.y).toString
+/// @expect "origin"
+(named.label).toString
+/// @expect "7"
+(named.point.x).toString
+/// @expect "11"
+(named.point.y).toString
+/// @expect "13"
+(wrapped.value.x).toString
+/// @expect "17"
+(wrapped.value.y).toString
+/// @expect "true"
+(p === p).toString

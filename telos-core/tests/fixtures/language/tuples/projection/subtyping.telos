@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("tuples.projection")
 // Positive fixture: false results are runtime membership tests, not rejected assignments.
 
 type Target = (Int, *: String, name: Symbol, **: Bool)

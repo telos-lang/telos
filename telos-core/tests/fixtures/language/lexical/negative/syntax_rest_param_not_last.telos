@@ -1,0 +1,13 @@
+@!test
+@!phase.parse
+@!group("lexical.negative")
+//! A rest parameter (`*rest`) must be the list's last entry — a clean parser
+//! diagnostic, not a panic.
+//!
+//! @expect.diagnostic(phase: parse, message: "positional parameters must precede labeled parameters and *rest") "syntax.rest.positional_after_rest_or_label"
+
+class Bad {
+  foo(*rest, _ x) {
+    return x
+  }
+}

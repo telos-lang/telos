@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("tuples.construction")
 // Unlike homogeneous rest parameters, these retain exact captured types.
 
 fn positional<*Ts>(*values: *Ts) -> Tuple<*Ts> {

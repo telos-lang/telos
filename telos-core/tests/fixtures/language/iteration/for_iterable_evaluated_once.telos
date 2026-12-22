@@ -1,26 +1,23 @@
 @!test
 @!phase.run
-//! C-ITER-3 (iteration.md §3.3): the iterable expression is evaluated exactly
-//! once — bound to a synthetic temporary before the loop — so a side-effecting
-//! receiver runs a single time.
-//!
-//! @expect.stdout """
-//! built
-//! 1
-//! 2
-//! 1
-//! """
+@!group("iteration.loops")
+
+let observed = List<String>()
+
 
 class Source {
   mut _calls
   init Self() { _calls = 0 }
   makeList -> List<Int> {
     _calls = _calls + 1
-    System.print("built")
+    observed.append(String("built"))
     return [1, 2]
   }
   calls -> Int = _calls
 }
 let s = Source()
-for x in s.makeList { System.print(x) }
-System.print(s.calls)
+for x in s.makeList { observed.append(String(x)) }
+observed.append(String(s.calls))
+
+/// @expect "built\n1\n2\n1"
+observed.join("\n")

@@ -1,9 +1,0 @@
-@!test
-@!phase.run
-//! area: lexical/literals
-//! spec: values-and-absence.md; object-model.md
-//! status: PASS
-
-/// @expect false
-/// @expect.type Bool
-false

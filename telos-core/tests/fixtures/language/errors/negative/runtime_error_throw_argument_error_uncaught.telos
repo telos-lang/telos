@@ -1,0 +1,8 @@
+@!test
+@!phase.check
+@!group("errors.negative")
+//! Uncaught ArgumentError renders its message and exits non-zero.
+//!
+//! @expect.diagnostic(phase: semantic, message: "unresolved name `ArgumentError`") "name.unresolved"
+
+throw ArgumentError("invalid argument value")

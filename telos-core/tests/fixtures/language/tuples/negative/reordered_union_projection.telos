@@ -1,5 +1,6 @@
 @!test
 @!phase.check
+@!group("tuples.negative")
 type Reordered = (name: String, ready: Bool) | (ready: Bool, name: String)
 //! @expect.diagnostic(phase: semantic) "type.tuple.invalid_projection"
 fn invalid(_ value: Reordered) -> String = value.name

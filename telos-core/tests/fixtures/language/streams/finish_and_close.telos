@@ -1,10 +1,6 @@
 @!test
 @!phase.run
-//! @expect.stdout """
-//! Result::Ok(())
-//! Result::Ok(())
-//! hello world
-//! """
+@!group("streams.core")
 
 from universe.collection.bytes import BytesWriter, BufferedWriter
 
@@ -12,7 +8,10 @@ let mut writer = BytesWriter()
 let mut bw = BufferedWriter(writer)
 bw.write(Bytes.fromString("hello ")).await
 bw.write(Bytes.fromString("world")).await
-System.print(bw.finish.await.toString)
-System.print(bw.close.toString)
-System.print(writer.toBytes.utf8.unwrap)
+/// @expect "Result::Ok(())"
+(bw.finish.await.toString).toString
+/// @expect "Result::Ok(())"
+(bw.close.toString).toString
+/// @expect "hello world"
+(writer.toBytes.utf8.unwrap).toString
 writer.close

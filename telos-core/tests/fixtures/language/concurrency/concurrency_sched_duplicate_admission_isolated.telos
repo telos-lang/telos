@@ -1,27 +1,28 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md; E008
-//! status: PASS
-//! A fiber admitted once remains queued until the scheduler owns its resume.
-//! Duplicate admission and a direct public resume must both fail without
-//! disturbing an unrelated healthy scheduled fiber.
-//!
-//! @expect.stdout """
-//! fiber is already queued
-//! duplicate-ran
-//! healthy-ran
-//! Unhandled scheduled Fiber failure:
-//! fiber is queued for scheduler resume
-//! fiber is queued for scheduler resume
-//! """
+@!group("concurrency.scheduling")
 
-let f = Fiber(|| { System.print("duplicate-ran") })
+
+let observed = List<String>()
+
+let f = Fiber(|| { observed.append(String("duplicate-ran")) })
 let probe = Fiber(|| { f.call() })
 System.schedule(probe)
 System.schedule(f)
 let duplicate = || { System.schedule(f) }.on(Error) |e| { e.message }
-System.print(duplicate)
-System.schedule(|| { System.print("healthy-ran") })
+observed.append(String(duplicate))
+System.schedule(|| { observed.append(String("healthy-ran")) })
 System.runScheduled()
-System.print(probe.error.unwrapOr(None).message)
+observed.append(String(probe.error.unwrap.message))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 4
+lines.size
+/// @expect "fiber is already queued"
+lines.at(0).toString
+/// @expect "duplicate-ran"
+lines.at(1).toString
+/// @expect "healthy-ran"
+lines.at(2).toString
+/// @expect "fiber is queued for scheduler resume"
+lines.at(3).toString

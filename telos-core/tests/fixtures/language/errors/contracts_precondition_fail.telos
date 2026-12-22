@@ -1,11 +1,14 @@
 @!test
 @!phase.run
-//! area: errors
-//! spec: contract-annotations.md
-//! status: PASS
+@!group("errors.core")
 //! contract: a @requires violation raises a catchable PreconditionError
 //!
-//! @expect.stdout "PreconditionError: Precondition failed for method `divide`: 299\n"
+
+let mut corpusObservedOutput = ""
+let corpusRecord = |value: Any| {
+  corpusObservedOutput = corpusObservedOutput + value.toString + "\n"
+  ()
+}
 
 class Divider {
   init Self() { }
@@ -21,5 +24,8 @@ let d = Divider()
 try {
   d.divide(10, 0)
 } catch e {
-  System.print("PreconditionError: " + e.message)
+  corpusRecord("PreconditionError: " + e.message)
 }
+
+/// @expect "PreconditionError: Precondition failed for method `divide`: 313\n"
+corpusObservedOutput

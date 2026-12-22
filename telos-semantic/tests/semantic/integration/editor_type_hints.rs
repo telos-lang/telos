@@ -7,7 +7,7 @@ use telos_semantic::{
 
 #[test]
 fn source_index_retains_explicit_annotation_truth() {
-    let source = "const plain = 1\nconst typed: Int = 2\nclass Sample { run(annotated: Int, inferred: Dynamic) -> Dynamic { inferred } }\n";
+    let source = "const plain = 1\nconst typed: Int = 2\nclass Sample { run(annotated: Int, dynamic: Dynamic) -> Dynamic { dynamic } }\n";
     let parsed = parse(source, 0);
     assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
     let index = build_source_scope_index(ModuleId::universe_root(), &parsed.program, &SourceIndexContext::default());
@@ -23,7 +23,7 @@ fn source_index_retains_explicit_annotation_truth() {
     assert!(!binding("plain", SourceBindingKind::TopLevelConst).has_explicit_annotation);
     assert!(binding("typed", SourceBindingKind::TopLevelConst).has_explicit_annotation);
     assert!(binding("annotated", SourceBindingKind::MethodParameter).has_explicit_annotation);
-    assert!(!binding("inferred", SourceBindingKind::MethodParameter).has_explicit_annotation);
+    assert!(binding("dynamic", SourceBindingKind::MethodParameter).has_explicit_annotation);
 }
 
 #[test]

@@ -1,36 +1,51 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: CONC002.C4.P1
-//! status: PASS
-//!
-//! @expect.stdout """
-//! false
-//! None
-//! false
-//! true
-//! Some(42)
-//! true
-//! Some(42)
-//! true
-//! None
-//! true
-//! None
-//! """
+@!group("concurrency.futures")
 
-let p = Future()
-System.print(p.isReady)
-System.print(p.value)
-System.print(p.outcome.isSome)
+from universe.concurrency import Future
+
+
+let observed = List<String>()
+
+let p = Future<Any>()
+observed.append(String(p.isReady))
+observed.append(String(p.value))
+observed.append(String(p.outcome.isSome))
 
 let ok = Future.value(42)
-System.print(ok.isReady)
-System.print(ok.value)
-System.print(ok.outcome.unwrapOr(None).isOk)
-System.print(ok.settleValue(999).value)
+observed.append(String(ok.isReady))
+observed.append(String(ok.value))
+observed.append(String(ok.outcome.unwrap.isOk))
+observed.append(String(ok.settleValue(999).value))
 
-let err = Future.error(Error("boom"))
-System.print(err.isReady)
-System.print(err.value)
-System.print(err.outcome.unwrapOr(None).isErr)
-System.print(err.settleError(Error("other")).value)
+let err = Future<Any>.error(Error("boom"))
+observed.append(String(err.isReady))
+observed.append(String(err.value))
+observed.append(String(err.outcome.unwrap.isErr))
+observed.append(String(err.settleError(Error("other")).value))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 11
+lines.size
+/// @expect "false"
+lines.at(0).toString
+/// @expect "None"
+lines.at(1).toString
+/// @expect "false"
+lines.at(2).toString
+/// @expect "true"
+lines.at(3).toString
+/// @expect "Some(42)"
+lines.at(4).toString
+/// @expect "true"
+lines.at(5).toString
+/// @expect "Some(42)"
+lines.at(6).toString
+/// @expect "true"
+lines.at(7).toString
+/// @expect "None"
+lines.at(8).toString
+/// @expect "true"
+lines.at(9).toString
+/// @expect "None"
+lines.at(10).toString

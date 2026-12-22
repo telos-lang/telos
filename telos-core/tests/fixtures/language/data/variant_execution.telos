@@ -1,0 +1,193 @@
+@!test
+@!phase.run
+@!group("data.variant_execution")
+//! Variant matching selects the payload or fallback for Option, Result and
+//! each ordering state. Associated references retain their callable behavior.
+
+let someValue = Option<Int>::Some(42)
+let noneValue = Option<Int>::None
+
+/// @expect 42
+match someValue {
+  Some(x) => x
+  None => 0
+}
+
+/// @expect 100
+match noneValue {
+  Some(x) => x
+  None => 100
+}
+
+/// @expect None
+noneValue
+
+let okValue = Result<Int, String>::Ok(10)
+let errorValue = Result<Int, String>::Error("fail")
+
+/// @expect 10
+match okValue {
+  Ok(value) => value
+  Error(_) => -1
+}
+
+/// @expect -1
+match errorValue {
+  Ok(value) => value
+  Error(_) => -1
+}
+
+/// @expect 1
+match Ordering::Less {
+  Less => 1
+  Equal => 2
+  Greater => 3
+  Unordered => 4
+}
+
+/// @expect 2
+match Ordering::Equal {
+  Less => 1
+  Equal => 2
+  Greater => 3
+  Unordered => 4
+}
+
+/// @expect 3
+match Ordering::Greater {
+  Less => 1
+  Equal => 2
+  Greater => 3
+  Unordered => 4
+}
+
+/// @expect 4
+match Ordering::Unordered {
+  Less => 1
+  Equal => 2
+  Greater => 3
+  Unordered => 4
+}
+
+data Singleton { Only }
+let direct = Singleton::Only
+let capability = &Singleton::Only
+
+/// @expect true
+direct == capability.get()
+
+/// @expect true
+direct == capability.value
+
+data PairBox { Pair(_ x: Int, _ y: Int) }
+let pairFactory = &PairBox::Pair...
+let pair = pairFactory(*[7, 8])
+
+/// @expect 7
+pair.x
+
+/// @expect 8
+pair.y
+
+let someFactory = &Option<Int>::Some...
+let packedSome = someFactory(*[9])
+
+/// @expect Some(9)
+packedSome
+
+let transposed = Result<Option<Int>, String>::Ok(Option<Int>::None).transpose()
+
+/// @expect true
+transposed.isNone
+
+data LocalOption<T> { Some(_ value: T) None }
+class SingletonProbe {
+  Self.run() -> Bool {
+    let none = &LocalOption<Int>::None
+    return none.value === LocalOption<Int>::None
+  }
+}
+
+/// @expect true
+SingletonProbe.run()
+
+data Expr {
+  Lit(val: Int)
+  Add(left: Expr, right: Expr)
+}
+impl Expr::Lit(val: _) {
+  eval() -> Int { self.val }
+}
+impl Expr::Add(left: _, right: _) {
+  eval() -> Int { self.left.eval() + self.right.eval() }
+}
+let expressionSum = Expr::Add(left: Expr::Lit(val: 5), right: Expr::Lit(val: 10))
+
+/// @expect 15
+expressionSum.eval()
+
+class MathUtils {
+  Self.add(a: Int, b: Int) -> Int { a + b }
+}
+
+/// @expect 30
+MathUtils.add(a: 10, b: 20)
+
+data Shapes {
+  Rect(w: Int, h: Int)
+  Bounds(w: Int, h: Int)
+}
+let rect = Shapes::Rect(w: 10, h: 20)
+let bounds = Shapes::Bounds(w: 10, h: 20)
+
+/// @expect false
+rect === bounds
+
+/// @expect false
+rect == bounds
+
+data Boxed<T> {
+  some(_ value: T)
+  none
+}
+data Other { other }
+let singleton: Boxed<Int> = none
+let qualified = Boxed<Int>::none
+let sameSingleton = singleton === qualified
+let boxed: Boxed<Int> = some(42)
+
+/// @expect true
+sameSingleton
+
+/// @expect 42
+match boxed { some(item) => item none => 0 }
+
+let union: Boxed<Int> | Other = if sameSingleton { Boxed<Int>::some(7) } else { Other::other }
+
+/// @expect 7
+match union { some(item) => item _ => 0 }
+
+data Envelope<T> { present(_ value: T) empty }
+let mut state: Envelope<Int> = present(9)
+let mut total = 0
+while let present(value) = state {
+  total = total + value
+  state = empty
+}
+let stopped: Envelope<Int> = state
+
+/// @expect 9
+total
+
+data ReferenceOption<T> {
+  Some(_ value: T)
+  None
+}
+let exactConstructor = &ReferenceOption<Int>::Some(_)
+let referenced = exactConstructor(42)
+
+/// @expect 42
+match referenced {
+  ReferenceOption::Some(value) => value
+  ReferenceOption::None => 0
+}

@@ -40,8 +40,8 @@ export Measurable\nexport Length\nexport Area\nexport Scaler\n";
 /// discharged by the provider's impl.
 const EVIDENCE_CALLER: &str = "from evidenceprov.measure import Measurable, Length, Area\n\
 class Caller {\n  \n  init Self() { self }\n  scale<M>(_ value: M, _ factor: Int) -> Area\n    where M |= Measurable, <M as Measurable>::Output == Area\n  { value.scaled(factor) }\n}\n\
-System.print(Length(3).scaled(4).value)\n\
-System.print(Caller().scale(Length(3), 4).value)\n";
+print(Length(3).scaled(4).value)\n\
+print(Caller().scale(Length(3), 4).value)\n";
 
 /// First-hop re-export of the provider's evidence surface, for depth-3 forwarding.
 const EVIDENCE_RELAY: &str = "export Measurable from evidenceprov.measure\nexport Length from evidenceprov.measure\nexport Area from evidenceprov.measure\n";
@@ -49,8 +49,8 @@ const EVIDENCE_RELAY: &str = "export Measurable from evidenceprov.measure\nexpor
 /// Depth-3 consumer: reaches the provider's trait and impl only through the relay.
 const DEPTH_CALLER: &str = "from evidencerelay.surface import Measurable, Length, Area\n\
 class Caller {\n  \n  init Self() { self }\n  scale<M>(_ value: M, _ factor: Int) -> Area\n    where M |= Measurable, <M as Measurable>::Output == Area\n  { value.scaled(factor) }\n}\n\
-System.print(Length(3).scaled(4).value)\n\
-System.print(Caller().scale(Length(3), 4).value)\n";
+print(Length(3).scaled(4).value)\n\
+print(Caller().scale(Length(3), 4).value)\n";
 
 /// Canonical declaration `path` inside `module`.
 fn declaration(module: &StableModuleRef, path: &[&str]) -> StableDeclarationRef {
@@ -227,7 +227,7 @@ fn p11_module_functions_execute_from_source_denied_v8_package_chain() {
             (".telos", "expose .main\n"),
             (
                 "main.telos",
-                "from routeprov.api import identity(_), answer\nSystem.print(identity(7))\nSystem.print(answer)\n",
+                "from routeprov.api import identity(_), answer\nprint(identity(7))\nprint(answer)\n",
             ),
         ],
     );
@@ -311,7 +311,7 @@ fn p11_reexported_generic_module_function_keeps_provider_origin_source_free() {
         &["routebridge"],
         &[
             (".telos", "expose .main\n"),
-            ("main.telos", "from routebridge.relay import decode(_)\nSystem.print(decode(9))\n"),
+            ("main.telos", "from routebridge.relay import decode(_)\nprint(decode(9))\n"),
         ],
     );
 
@@ -386,7 +386,7 @@ fn p11_labeled_module_function_executes_from_source_denied_v8_package_chain() {
         &["labelprov"],
         &[
             (".telos", "expose .main\n"),
-            ("main.telos", "from labelprov.api import scale(_,by)\nSystem.print(scale(6, by: 7))\n"),
+            ("main.telos", "from labelprov.api import scale(_,by)\nprint(scale(6, by: 7))\n"),
         ],
     );
 
@@ -458,7 +458,7 @@ fn f04_alias_01_reexport_keeps_lexical_binding_and_origin_owner() {
         &["aliasbridge"],
         &[
             (".telos", "expose .main\n"),
-            ("main.telos", "from aliasbridge.relay import forwarded\nSystem.print(forwarded)\n"),
+            ("main.telos", "from aliasbridge.relay import forwarded\nprint(forwarded)\n"),
         ],
     );
     let origin = build_full_package_telosc(&origin, &universe, &[], &limits)
@@ -746,7 +746,7 @@ fn f04_generic_01_bounded_generic_call_selects_exact_provider_callable() {
             (".telos", "expose .main\n"),
             (
                 "main.telos",
-                "from evidenceprov.measure import Length, Scaler\nSystem.print(Scaler.twice(Length(3), 4).value)\n",
+                "from evidenceprov.measure import Length, Scaler\nprint(Scaler.twice(Length(3), 4).value)\n",
             ),
         ],
     );
@@ -815,7 +815,7 @@ fn f04_hostile_01_missing_provider_artifact_fails_closed() {
         &["aliasorigin"],
         &[
             (".telos", "expose .main\n"),
-            ("main.telos", "from aliasorigin.values import original\nSystem.print(original)\n"),
+            ("main.telos", "from aliasorigin.values import original\nprint(original)\n"),
         ],
     );
     let origin_bytes = build_full_package_telosc(&origin, &universe, &[], &limits)
@@ -856,7 +856,7 @@ fn f04_hostile_02_wrong_provider_identity_fails_closed() {
         &["aliasorigin"],
         &[
             (".telos", "expose .main\n"),
-            ("main.telos", "from aliasorigin.values import original\nSystem.print(original)\n"),
+            ("main.telos", "from aliasorigin.values import original\nprint(original)\n"),
         ],
     );
     let origin_bytes = build_full_package_telosc(&origin, &universe, &[], &limits)
@@ -976,7 +976,7 @@ fn f04_cond_01_conditional_inherent_selection_survives_boundary() {
             (".telos", "expose .main\n"),
             (
                 "main.telos",
-                "from condprov.cells import Cell, Scalar\nSystem.print(Cell(Scalar(4)).doubled.value.value)\n",
+                "from condprov.cells import Cell, Scalar\nprint(Cell(Scalar(4)).doubled.value.value)\n",
             ),
         ],
     );
@@ -1071,7 +1071,7 @@ fn f04_cond_02_inapplicable_conditional_selects_nothing_on_both_paths() {
         &["condprov"],
         &[
             (".telos", "expose .main\n"),
-            ("main.telos", "from condprov.cells import Cell\nSystem.print(Cell(4).doubled.value)\n"),
+            ("main.telos", "from condprov.cells import Cell\nprint(Cell(4).doubled.value)\n"),
         ],
     );
     let provider_bytes = build_full_package_telosc(&provider, &universe, &[], &limits)
@@ -1151,7 +1151,7 @@ fn f04_hostile_03_dangling_witness_callable_fails_closed() {
             (".telos", "expose .main\n"),
             (
                 "main.telos",
-                "from condprov.cells import Cell, Scalar\nSystem.print(Cell(Scalar(4)).doubled.value.value)\n",
+                "from condprov.cells import Cell, Scalar\nprint(Cell(Scalar(4)).doubled.value.value)\n",
             ),
         ],
     );
@@ -1198,7 +1198,7 @@ fn f04_hostile_04_wrong_conformance_owner_fails_closed() {
             (".telos", "expose .main\n"),
             (
                 "main.telos",
-                "from condprov.cells import Cell, Scalar\nSystem.print(Cell(Scalar(4)).doubled.value.value)\n",
+                "from condprov.cells import Cell, Scalar\nprint(Cell(Scalar(4)).doubled.value.value)\n",
             ),
         ],
     );

@@ -1,21 +1,22 @@
 @!test
 @!phase.run
-//! area: values
-//! spec: values-and-absence.md; U-CORE-4 (R-INV-4.1); lexer string-literal scan
-//! status: PASS
+@!group("values.core")
 //! Adversarial: an empty string, a string with an embedded literal newline
 //! (the lexer has no `\n` escape — a raw newline inside the quotes is scanned
 //! as-is), and a string with an escaped backslash (`\\` -> one literal `\`,
 //! the lexer's only recognized escape besides `\(`-interpolation) all render
 //! through `String#toString`'s braced body unchanged.
 //!
-//! @expect.stdout """
-//!
-//! line1
-//! line2
-//! a\b
-//! """
 
-System.print("".toString)
-System.print("line1\nline2".toString)
-System.print("a\\b".toString)
+let mut corpusObservedOutput = ""
+let corpusRecord = |value: Any| {
+  corpusObservedOutput = corpusObservedOutput + value.toString + "\n"
+  ()
+}
+
+corpusRecord("".toString)
+corpusRecord("line1\nline2".toString)
+corpusRecord("a\\b".toString)
+
+/// @expect "\nline1\nline2\na\\b\n"
+corpusObservedOutput

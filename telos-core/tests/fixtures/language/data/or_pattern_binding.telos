@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("data.adts")
 data Choice { Left(_ value: Int) Right(_ value: Int) }
 let value = Choice::Right(42)
 let result = match value { Choice::Left(x) | Choice::Right(x) => x }

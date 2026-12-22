@@ -1,11 +1,9 @@
 @!test
 @!phase.run
-//! area: values
-//! spec: values-and-absence.md §3.2; U-CORE-4 (R-INV-4.1)
-//! status: PASS
+@!group("values.output")
 //! The native print path (`Value::to_string`) renders `Some` the same way the
 //! message does — the pairing `Some#toString` message == print requires.
 //!
 //! @expect.stdout "Some(42)\n"
 
-System.print(Some(42))
+print(Some(42))

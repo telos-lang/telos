@@ -1,8 +1,6 @@
 @!test
 @!phase.run
-//! area: time
-//! spec: stdlib/time.md
-//! status: NEGATIVE
+@!group("time.negative")
 //!
 //! @expect.error(type: RuntimeError) "Gregorian.daysInMonth: month must be between 1 and 12"
 

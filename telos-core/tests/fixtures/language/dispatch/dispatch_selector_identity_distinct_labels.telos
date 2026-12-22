@@ -1,8 +1,6 @@
 @!test
 @!phase.run
-//! area: dispatch
-//! spec: messages-and-selectors.md §5; method-lookup.md
-//! status: PASS
+@!group("dispatch.messages")
 //! Selector identity by LABEL, not just arity: `foo(a:)` and `foo(b:)` are
 //! both 1-positional-arg keyword methods on the SAME class with the SAME bare
 //! name (`foo`) and the SAME arity (1), differing only in their keyword

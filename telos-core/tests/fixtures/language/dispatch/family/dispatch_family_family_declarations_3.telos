@@ -1,0 +1,47 @@
+@!test
+@!phase.run
+@!group("dispatch.family")
+
+// A class expression is the bound receiver for a class-side exact Family.
+
+class MathUtil {
+  Self.square(_ n: Int) -> Int { return n * n }
+}
+let f = &MathUtil.square(_)
+/// @expect 36
+/// @expect.type Int
+f(6)
+
+//
+
+class Box {
+  value() -> Int = 12
+  value(_ x: Int) -> Int = x + 1
+}
+let b = Box()
+let family = (&Box#value(...)).bind(b)
+/// @expect "12"
+(family()).toString
+/// @expect "5"
+(family(4)).toString
+
+// Pattern extraction returns MethodFamily. Binding the snapshot routes exact
+// captured implementations without receiver-side reselection.
+//
+
+class Router {
+  route() -> String = "zero"
+  route(_ value: Int) -> String = "one"
+  route(to: Int) -> String = "to"
+}
+
+let methods = Router.methods
+/// @expect "3"
+(methods.count).toString
+let bound = (&Router#route(...)).bind(Router())
+/// @expect "zero"
+(bound()).toString
+/// @expect "one"
+(bound(7)).toString
+/// @expect "to"
+(bound(to: 8)).toString

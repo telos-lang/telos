@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("tuples.slicing")
 // Exact static slices, deterministic open envelopes, and nested views.
 
 let t = (42, "Telos", name: #altun, ready: true)

@@ -1,0 +1,7 @@
+@!test
+@!phase.parse
+@!group("lexical.negative")
+//!
+//! @expect.diagnostic(phase: parse, message: "Expected one of \"true\", \"false\", \"nil\", \"module\", \"self\", \"super\", identifier, string, number, \"(\", \"not\", \"-\", \"|\", \"{\"") "syntax.unrecognized_token"
+
+print(=> 3)

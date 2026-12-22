@@ -1,0 +1,34 @@
+@!test
+@!phase.run
+@!group("dispatch.family")
+
+from universe.selector import Selector
+//! MethodFamily snapshots exact routes plus the ordered compatible rest route.
+//! BoundMethodFamily keeps exact-before-rest resolution without consulting the
+//! receiver's class for a new implementation.
+//!
+
+class Adder {
+  sum(_ a: Int, _ b: Int) -> Int = -1
+
+  sum(*numbers: Int) -> Int {
+    let mut total = 0
+    let mut index = 0
+    while index < numbers.size {
+      total = total + numbers[index]
+      index = index + 1
+    }
+    return total
+  }
+}
+
+
+/// @expect "2"
+(Adder.methods.count).toString
+let adder = Adder()
+let exact = Adder.frozenFamily(Selector.parse("sum(_,_)").unwrap).bind(adder)
+let rest = Adder.frozenFamily(Selector.parse("sum(_,_,_)").unwrap).bind(adder)
+/// @expect "-1"
+(exact(1, 2)).toString
+/// @expect "6"
+(rest(1, 2, 3)).toString

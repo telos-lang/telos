@@ -1,10 +1,17 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md
-//! status: PASS
-//!
-//! @expect.stdout "42"
+@!group("concurrency.futures")
+
+from universe.concurrency import Future
+
+
+let observed = List<String>()
 
 let f = Future.async || { 42 }
-System.print(f.await)
+observed.append(String(f.await))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 1
+lines.size
+/// @expect "42"
+lines.at(0).toString

@@ -1,0 +1,64 @@
+@!test
+@!phase.run
+@!group("classes.declarations")
+
+class Point {
+  mut _x
+  mut _y
+  init Self(_ x, _ y) {
+    _x = x
+    _y = y
+  }
+  x -> Int = _x
+  y -> Int = _y
+}
+let mut p = Point(2, 3)
+/// @expect 2
+/// @expect.type Int
+p.x
+/// @expect 3
+/// @expect.type Int
+p.y
+
+class Person {
+  mut _name
+  init Self.make(_ name) {
+    _name = name
+  }
+  name -> String = _name
+}
+/// @expect "Ada"
+/// @expect.type String
+Person.make("Ada").name
+
+class Legacy {
+  Self.answer() -> Int = 8
+}
+/// @expect 8
+/// @expect.type Int
+Legacy.answer()
+
+class Pair {
+  mut _value
+  init Self() { _value = 0 }
+  init Self(_ value) { _value = value }
+  value -> Int = _value
+}
+/// @expect 0
+/// @expect.type Int
+Pair().value
+/// @expect 4
+/// @expect.type Int
+Pair(4).value
+
+class Box {
+  mut _value
+  init Self(_ value) {
+    _value = value
+    "body value"
+  }
+  value -> Int = _value
+}
+/// @expect 9
+/// @expect.type Int
+Box(9).value

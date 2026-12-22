@@ -804,14 +804,14 @@ fn build_and_load_universe_telosc_compiles_source_free_inline_user_entry() {
 
     // 6. User compilation consuming the source-free loaded image:
     let compiled = loaded
-        .compile_user_entry(EntrySelection::Inline("System.print(42)".into()))
+        .compile_user_entry(EntrySelection::Inline("print(42)".into()))
         .expect("compiling user program against loaded universe image must succeed");
     assert!(!compiled.modules.is_empty());
     assert!(compiled.entry.path.is_root());
 
     // Also compile user code exercising Universe prelude types (Option, String):
     let compiled_user = loaded
-        .compile_user_entry(EntrySelection::Inline("let s = \"hello\"; let opt = Some(s); System.print(opt)".into()))
+        .compile_user_entry(EntrySelection::Inline("let s = \"hello\"; let opt = Some(s); print(opt)".into()))
         .expect("compiling user program exercising Universe prelude types must succeed");
     assert!(!compiled_user.modules.is_empty());
 
@@ -820,7 +820,7 @@ fn build_and_load_universe_telosc_compiles_source_free_inline_user_entry() {
     std::fs::write(pkg_dir.path().join(".telos"), "expose .main\n").expect("write .telos");
     std::fs::write(
         pkg_dir.path().join("main.telos"),
-        "let message = \"package user program\";\nlet opt = Some(message);\nSystem.print(opt)\n",
+        "let message = \"package user program\";\nlet opt = Some(message);\nprint(opt)\n",
     )
     .expect("write main.telos");
     let compiled_pkg = loaded

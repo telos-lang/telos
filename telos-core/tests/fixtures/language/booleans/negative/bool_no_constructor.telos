@@ -1,0 +1,7 @@
+@!test
+@!phase.run
+@!group("booleans.negative")
+//!
+//! @expect.error(type: RuntimeError) "cannot instantiate abstract class Bool"
+
+Bool()

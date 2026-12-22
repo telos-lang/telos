@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("data.adts")
 data Boxed { Value(named value: Int) }
 let boxed = Boxed::Value(named: 42)
 let result = match boxed { Boxed::Value(named: value) => value }

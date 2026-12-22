@@ -1,0 +1,10 @@
+@!test
+@!phase.parse
+@!group("lexical.negative")
+//! The ASI-hazard adjacency rule: `#` and the name must be directly adjacent
+//! (no whitespace) to lex as a symbol. A lone `#` followed by whitespace never
+//! forms a symbol and fails to lex.
+//!
+//! @expect.diagnostic(phase: parse, message: "Invalid token") "syntax.invalid_token"
+
+const a = # move

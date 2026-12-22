@@ -1,0 +1,30 @@
+@!test
+@!phase.run
+@!group("dispatch.family")
+
+from universe.selector import Selector
+//! `>>` reflects exact selectors on Behavior. Integer `>>` retains shift meaning.
+//!
+
+class Reflector {
+  value -> Int = 10
+  value() -> Int = 11
+  double(_ n: Int) -> Int = n * 2
+}
+class Empty {}
+
+
+let receiver = Reflector()
+let getter = Reflector.frozenFamily(Selector.parse("value").unwrap).bind(receiver)
+let nullary = Reflector.frozenFamily(Selector.parse("value()").unwrap).bind(receiver)
+let double = Reflector.frozenFamily(Selector.parse("double(_)").unwrap).bind(receiver)
+/// @expect "10"
+(getter()).toString
+/// @expect "11"
+(nullary()).toString
+/// @expect "12"
+(double(6)).toString
+/// @expect "true"
+((Empty >> Selector.parse("missing()").unwrap).isNone).toString
+/// @expect "4"
+(16 >> 2).toString

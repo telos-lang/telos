@@ -1,12 +1,8 @@
 @!test
 @!phase.run
-//! area: system
-//! spec: system.md
-//! status: PASS
-//! Ported from Wren `test/core/system/print.wren` (first half): `System.print`
-//! renders an instance by sending it `toString`, not a generic default.
+@!group("system.core")
+//! An instance can provide its own `toString` rendering.
 //!
-//! @expect.stdout "Foo.toString\n"
 
 class Foo {
   init Self() {}
@@ -14,4 +10,5 @@ class Foo {
   toString -> String = "Foo.toString"
 }
 
-System.print(Foo())
+/// @expect "Foo.toString"
+(Foo()).toString

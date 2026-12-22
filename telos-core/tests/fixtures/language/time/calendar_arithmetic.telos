@@ -1,59 +1,55 @@
 @!test
 @!phase.run
-//! area: time
-//! spec: stdlib/time.md
-//! status: PASS
+@!group("time.core")
 //!
-//! @expect.stdout """
-//! true
-//! false
-//! true
-//! 0
-//! -1
-//! 11016
-//! 1970
-//! 1
-//! 1
-//! 1969
-//! 12
-//! 31
-//! -719528
-//! 0
-//! 1
-//! 1
-//! 2024
-//! 12
-//! 2025
-//! 2
-//! """
 
 from universe.time.calendar.month import Gregorian
 
-System.print(Gregorian.isLeapYear(2000))
-System.print(Gregorian.isLeapYear(1900))
-System.print(Gregorian.isLeapYear(2024))
-System.print(Gregorian.daysFromCivil(1970, 1, 1))
-System.print(Gregorian.daysFromCivil(1969, 12, 31))
-System.print(Gregorian.daysFromCivil(2000, 2, 29))
+/// @expect "true"
+(Gregorian.isLeapYear(2000)).toString
+/// @expect "false"
+(Gregorian.isLeapYear(1900)).toString
+/// @expect "true"
+(Gregorian.isLeapYear(2024)).toString
+/// @expect "0"
+(Gregorian.daysFromCivil(1970, 1, 1)).toString
+/// @expect "-1"
+(Gregorian.daysFromCivil(1969, 12, 31)).toString
+/// @expect "11016"
+(Gregorian.daysFromCivil(2000, 2, 29)).toString
 
 let epoch = Gregorian.civilFromDays(0)
-System.print(epoch.get(#year).unwrapOr(-1))
-System.print(epoch.get(#month).unwrapOr(-1))
-System.print(epoch.get(#day).unwrapOr(-1))
+/// @expect "1970"
+(epoch.get(#year).unwrapOr(-1)).toString
+/// @expect "1"
+(epoch.get(#month).unwrapOr(-1)).toString
+/// @expect "1"
+(epoch.get(#day).unwrapOr(-1)).toString
 
 let beforeEpoch = Gregorian.civilFromDays(-1)
-System.print(beforeEpoch.get(#year).unwrapOr(-1))
-System.print(beforeEpoch.get(#month).unwrapOr(-1))
-System.print(beforeEpoch.get(#day).unwrapOr(-1))
+/// @expect "1969"
+(beforeEpoch.get(#year).unwrapOr(-1)).toString
+/// @expect "12"
+(beforeEpoch.get(#month).unwrapOr(-1)).toString
+/// @expect "31"
+(beforeEpoch.get(#day).unwrapOr(-1)).toString
 
 let yearZeroDays = Gregorian.daysFromCivil(0, 1, 1)
-System.print(yearZeroDays)
+/// @expect "-719528"
+(yearZeroDays).toString
 let yearZero = Gregorian.civilFromDays(yearZeroDays)
-System.print(yearZero.get(#year).unwrapOr(-1))
-System.print(yearZero.get(#month).unwrapOr(-1))
-System.print(yearZero.get(#day).unwrapOr(-1))
+/// @expect "0"
+(yearZero.get(#year).unwrapOr(-1)).toString
+/// @expect "1"
+(yearZero.get(#month).unwrapOr(-1)).toString
+/// @expect "1"
+(yearZero.get(#day).unwrapOr(-1)).toString
 
-System.print(Gregorian.addMonthsYear(2025, 1, -1))
-System.print(Gregorian.addMonthsNumber(2025, 1, -1))
-System.print(Gregorian.addMonthsYear(2024, 2, 12))
-System.print(Gregorian.addMonthsNumber(2024, 2, 12))
+/// @expect "2024"
+(Gregorian.addMonthsYear(2025, 1, -1)).toString
+/// @expect "12"
+(Gregorian.addMonthsNumber(2025, 1, -1)).toString
+/// @expect "2025"
+(Gregorian.addMonthsYear(2024, 2, 12)).toString
+/// @expect "2"
+(Gregorian.addMonthsNumber(2024, 2, 12)).toString

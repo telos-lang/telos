@@ -87,7 +87,7 @@ impl Fixture {
                     "key.telos",
                     "class Key {\n  mut _n: Int\n\n  \n  init Self.call(_ n: Int) {\n    _n = n\n  }\n\n  value -> Int { _n }\n}\n\nexport Key\n",
                 ),
-                ("main.telos", "System.print(\"keys loaded\")\n"),
+                ("main.telos", "print(\"keys loaded\")\n"),
             ],
         );
         let app_dir = package(
@@ -96,7 +96,7 @@ impl Fixture {
             &["keys"],
             &[
                 (".telos", "expose .main\n"),
-                ("main.telos", "from keys.key import Key\n\nSystem.print(\"app \\(Key.call(3).value)\")\n"),
+                ("main.telos", "from keys.key import Key\n\nprint(\"app \\(Key.call(3).value)\")\n"),
             ],
         );
         let keys_bytes = build_full_package_telosc(&keys, &universe, &[], &limits).expect("build keys").bytes;
@@ -311,7 +311,7 @@ fn package_state_fingerprints_realized_source_entry() {
     use telos_core::incremental::Disposition;
     let fixture = Fixture::new();
     std::fs::write(fixture.app_dir.join("src/.telos"), "expose .main\nexpose .other\n").unwrap();
-    std::fs::write(fixture.app_dir.join("src/other.telos"), "System.print(\"other entry\")\n").unwrap();
+    std::fs::write(fixture.app_dir.join("src/other.telos"), "print(\"other entry\")\n").unwrap();
     let destination = fixture._scratch.path().join("entry-app.telosc");
     let state = fixture.app_dir.join(".telos");
     let mut plan = fixture.plan(fixture.keys_digest(), fixture.keys_path.clone());
@@ -726,7 +726,7 @@ fn package_incremental_reconstruction_matches_cold_across_edits() {
     .unwrap();
     std::fs::write(
         fixture.app_dir.join("src/main.telos"),
-        "import app.helper\nlet answer = helper.Helper.value.toString()\nSystem.print(answer)\n",
+        "import app.helper\nlet answer = helper.Helper.value.toString()\nprint(answer)\n",
     )
     .unwrap();
 
@@ -749,7 +749,7 @@ fn package_incremental_reconstruction_matches_cold_across_edits() {
     check_package_with_state(&validated, &fixture.universe, &fixture.limits, &state_path).unwrap();
     let main_path = fixture.app_dir.join("src/main.telos");
     let original_main = std::fs::read(&main_path).unwrap();
-    std::fs::write(&main_path, "import app.helper\nlet answer: Int = \"not an int\"\nSystem.print(answer)\n").unwrap();
+    std::fs::write(&main_path, "import app.helper\nlet answer: Int = \"not an int\"\nprint(answer)\n").unwrap();
     assert!(check_package(&validated, &fixture.universe, &fixture.limits).is_err());
     assert!(check_package_with_state(&validated, &fixture.universe, &fixture.limits, &state_path).is_err());
     assert!(check_package_with_state_and_prior_reuse(&validated, &fixture.universe, &fixture.limits, &state_path).is_err());
@@ -765,7 +765,7 @@ fn package_incremental_reconstruction_matches_cold_across_edits() {
     // 3. Body edit in main.telos (helper.telos unchanged -> queries reused).
     std::fs::write(
         fixture.app_dir.join("src/main.telos"),
-        "import app.helper\nlet answer = helper.Helper.value.toString() + \"!\"\nSystem.print(answer)\n",
+        "import app.helper\nlet answer = helper.Helper.value.toString() + \"!\"\nprint(answer)\n",
     )
     .unwrap();
     check_package(&validated, &fixture.universe, &fixture.limits).unwrap();
@@ -865,7 +865,7 @@ fn package_incremental_reconstruction_matches_cold_across_edits() {
     // 7. Failed edit preserves prior valid artifact and recovers on repair.
     std::fs::write(
         fixture.app_dir.join("src/main.telos"),
-        "import app.helper\nlet answer: Int = \"not an int\"\nSystem.print(answer.toString())\n",
+        "import app.helper\nlet answer: Int = \"not an int\"\nprint(answer.toString())\n",
     )
     .unwrap();
     let failed = build_package_artifact_incremental(&validated, &fixture.universe, &fixture.limits, &options, &state_path, false);
@@ -873,7 +873,7 @@ fn package_incremental_reconstruction_matches_cold_across_edits() {
     assert_eq!(std::fs::read(&destination).unwrap(), remove_inc_bytes, "failed edit must not corrupt output");
     std::fs::write(
         fixture.app_dir.join("src/main.telos"),
-        "import app.helper\nlet answer = helper.Helper.value.toString() + \"!\"\nSystem.print(answer)\n",
+        "import app.helper\nlet answer = helper.Helper.value.toString() + \"!\"\nprint(answer)\n",
     )
     .unwrap();
     let recovered = build_package_artifact_incremental(&validated, &fixture.universe, &fixture.limits, &options, &state_path, false).unwrap();
@@ -893,7 +893,7 @@ fn package_incremental_reconstruction_matches_cold_across_edits() {
         "class Key {\n  Self.value -> String { \"updated-key\" }\n}\nexport Key\n",
     )
     .unwrap();
-    std::fs::write(updated_keys_dir.join("src/main.telos"), "System.print(\"updated keys\")\n").unwrap();
+    std::fs::write(updated_keys_dir.join("src/main.telos"), "print(\"updated keys\")\n").unwrap();
     let new_keys = build_full_package_telosc(&updated_keys_dir, &fixture.universe, &[], &fixture.limits).unwrap();
     let new_keys_path = fixture._scratch.path().join("keys-updated.telosc");
     std::fs::write(&new_keys_path, &new_keys.bytes).unwrap();
@@ -917,7 +917,7 @@ fn package_incremental_reconstruction_matches_cold_across_edits() {
 fn compile_session_module_lowering_cache_reuses_unchanged_module() {
     let mut session = telos_core::modules::compile_session::ProgramCompilationSession::standalone().expect("standalone session");
     let path = std::path::Path::new("cache_fixture.telos");
-    let source = "let value = 42\nSystem.print(value.toString())\n";
+    let source = "let value = 42\nprint(value.toString())\n";
     let first = session.compile_fixture(path, source).expect("first compile");
     let second = session.compile_fixture(path, source).expect("second compile");
     assert_eq!(first.modules.keys().collect::<Vec<_>>(), second.modules.keys().collect::<Vec<_>>());

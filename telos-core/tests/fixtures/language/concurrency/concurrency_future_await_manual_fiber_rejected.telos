@@ -1,13 +1,19 @@
 @!test
 @!phase.run
-//! spec: concurrency.md §2; CONC002.C2.P2
-//! status: PASS
-//! A manually resumed Fiber may await a pending Future. When the Future is pending
-//! and the scheduler is empty with no progress, quiescence detection raises a catchable error.
-//!
-//! @expect.stdout "await: the future is still pending and the scheduler is empty; nothing can settle it\n"
+@!group("concurrency.legacy_fibers")
 
-let pending = Future()
+from universe.concurrency import Future
+
+
+let observed = List<String>()
+
+let pending = Future<Any>()
 let manual = Fiber(|| { pending.await })
 manual.try()
-System.print(manual.error.unwrapOr(None).message)
+observed.append(String(manual.error.unwrap.message))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 1
+lines.size
+/// @expect "await: the future is still pending and the scheduler is empty; nothing can settle it"
+lines.at(0).toString

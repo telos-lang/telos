@@ -1,15 +1,7 @@
 @!test
 @!phase.run
-//! area: arithmetic
-//! spec: bilateral operators
-//!
-//! @expect.stdout """
-//! CustomVal(30)
-//! CustomVal(15)
-//! CustomVal(90)
-//! CustomVal(10)
-//! CustomVal(999)
-//! """
+@!group("arithmetic.operators")
+//! Arithmetic operators preserve numeric values and dispatch to the appropriate operand methods.
 
 base class CustomVal {
   mut _val: Int
@@ -58,17 +50,22 @@ class SubVal is CustomVal {
 // 1. Direct candidate
 let mut a = CustomVal(10)
 let mut b = CustomVal(20)
-System.print(a + b)
+/// @expect "CustomVal(30)"
+(a + b).toString
 
 // 2. Reflected candidate
-System.print(5 + a)
+/// @expect "CustomVal(15)"
+(5 + a).toString
 
 // 3. Non-commutative reflected: 100 - a (where a.val = 10) => 90
-System.print(100 - a)
+/// @expect "CustomVal(90)"
+(100 - a).toString
 
 // 4. Non-commutative reflected division: 100 / a => 10
-System.print(100 / a)
+/// @expect "CustomVal(10)"
+(100 / a).toString
 
 // 5. Subtype priority override
 let mut sub = SubVal(5)
-System.print(1 + sub)
+/// @expect "CustomVal(999)"
+(1 + sub).toString

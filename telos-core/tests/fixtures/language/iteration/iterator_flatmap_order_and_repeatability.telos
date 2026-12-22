@@ -1,0 +1,14 @@
+@!test
+@!phase.run
+@!group("iteration.iterators")
+
+let mut calls = 0
+let pipeline = [1, 2].iter.flatMap |x| { calls = calls + 1; [x, x * 10] }
+/// @expect "[1, 10, 2, 20]"
+pipeline.toList.toString
+/// @expect "2"
+String(calls)
+/// @expect "[]"
+pipeline.toList.toString
+/// @expect "2"
+String(calls)

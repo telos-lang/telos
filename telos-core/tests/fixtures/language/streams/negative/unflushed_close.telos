@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("streams.negative")
 //! @expect.error(type: UnflushedError) "BufferedWriter closed with 14 pending bytes"
 
 from universe.collection.bytes import BytesWriter, BufferedWriter

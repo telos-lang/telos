@@ -1,16 +1,23 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md §2
-//! Callback failure rejects the result, even when the source is already ready.
-//!
-//! @expect.stdout """
-//! MessageNotUnderstood
-//! MessageNotUnderstood
-//! """
+@!group("concurrency.futures")
 
-let mapped = Future.value(1).map |v| { v.frobnicate() }
-let chained = Future.value(1).then |v| { v.frobnicate() }
+from universe.concurrency import Future
+
+
+let observed = List<String>()
+
+let d: Dynamic = 1
+let mapped = Future.value(d).map<Any>(|v| { v.frobnicate() })
+let chained = Future.value(d).then<Any>(|v| { v.frobnicate() })
 System.runScheduled()
-try { mapped.await } catch e { System.print(e.class.name) }
-try { chained.await } catch e { System.print(e.class.name) }
+try { mapped.await } catch e { observed.append(String(e.class.name)) }
+try { chained.await } catch e { observed.append(String(e.class.name)) }
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 2
+lines.size
+/// @expect "MessageNotUnderstood"
+lines.at(0).toString
+/// @expect "MessageNotUnderstood"
+lines.at(1).toString

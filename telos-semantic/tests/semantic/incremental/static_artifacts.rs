@@ -7,7 +7,6 @@ use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedPro
 use telos_modules::interface::LinkedModuleInterface;
 use telos_modules::linker::SymbolId;
 use telos_modules::linker::{GlobalBindingId, ImportBindingId, LinkedModule, LinkedProgram, LinkedReadSpec, ModuleBindingLayout};
-use telos_modules::project::ProjectUniverse;
 use telos_modules::source::{ModuleKind, ParsedModuleUnit};
 use telos_semantic::SemanticWorkspaceSession;
 use telos_semantic::static_constant::StaticConstantId;
@@ -21,7 +20,7 @@ struct ModulePair {
 }
 
 fn artifact_input(provider_source: &str, consumer_source: &str, generation: u64) -> (SemanticWorkspaceInput, ModulePair) {
-    let project = ResolvedProjectId::from_raw(88);
+    let project = ResolvedProjectId::from_raw(1);
     let module_id = |name: &str| ModuleId::resolved(project, ModulePath::from_components(vec![ModuleComponent::from_identifier(name).unwrap()]));
     let provider = module_id("provider");
     let consumer = module_id("consumer");
@@ -83,7 +82,7 @@ fn artifact_input(provider_source: &str, consumer_source: &str, generation: u64)
         runtime_dependencies: vec![provider.clone()],
     };
     let program = LinkedProgram {
-        universe: Arc::new(ProjectUniverse::new()),
+        universe: Arc::new(crate::project_fixture::projects()),
         modules: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([
             (provider.clone(), provider_linked),
             (consumer.clone(), consumer_linked),
@@ -145,7 +144,7 @@ fn exported_const_value_change_invalidates_importer() {
 #[test]
 fn static_type_application_refreshes_when_same_typed_constant_changes() {
     let module = ModuleId::resolved(
-        ResolvedProjectId::from_raw(104),
+        ResolvedProjectId::from_raw(1),
         ModulePath::from_components(vec![ModuleComponent::from_identifier("static_choice").unwrap()]),
     );
     let source_true = r#"
@@ -201,7 +200,7 @@ let result: Pick<Input> = FirstChoice()
 #[test]
 fn nested_static_definition_body_change_invalidates_outer_application() {
     let module = ModuleId::resolved(
-        ResolvedProjectId::from_raw(105),
+        ResolvedProjectId::from_raw(1),
         ModulePath::from_components(vec![ModuleComponent::from_identifier("nested_static").unwrap()]),
     );
     let source_first = r#"

@@ -1,21 +1,16 @@
 @!test
 @!phase.run
-//! A `Tuple` is immutable ⇒ hashable ⇒ a valid Set element (DEC-CT-C):
-//! two independently-built value-equal tuples dedup to one member. The
-//! persistent `Set` is built with `adding`, which returns the new set.
-//!
-//! @expect.stdout """
-//! 2
-//! true
-//! true
-//! false
-//! """
+@!group("collections.set")
 
 let t1 = (1, 2)
 let t2 = (1, 2)
 let t3 = (3, 4)
-let s = Set().adding(t1).adding(t2).adding(t3)
-System.print(s.size)
-System.print(s.contains(t1))
-System.print(s.contains(t3))
-System.print(s.contains((9, 9)))
+let s = Set<(Int, Int)>().adding(t1).adding(t2).adding(t3)
+/// @expect "2"
+String(s.size)
+/// @expect "true"
+String(s.contains(t1))
+/// @expect "true"
+String(s.contains(t3))
+/// @expect "false"
+String(s.contains((9, 9)))

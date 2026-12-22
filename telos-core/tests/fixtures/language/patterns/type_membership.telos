@@ -1,0 +1,48 @@
+@!test
+@!phase.run
+@!group("patterns.type_membership")
+//! Type patterns agree with membership expressions and narrow the selected
+//! binding in match, if-let and while-let expressions.
+
+fn classify(_ value: Any) -> Int {
+  match value {
+    number is Int => number + 1
+    _ => 0
+  }
+}
+
+fn expression(_ value: Any) -> Bool { value is Int }
+
+fn pattern(_ value: Any) -> Bool {
+  match value {
+    number is Int => true
+    _ => false
+  }
+}
+
+/// @expect 43
+classify(42)
+
+/// @expect 0
+classify("text")
+
+/// @expect true
+expression(42) == pattern(42)
+
+/// @expect true
+expression("text") == pattern("text")
+
+let value: Any = 42
+
+/// @expect 42
+if let number is Int = value { number } else { 0 }
+
+let mut changing: Any = 42
+let mut result = 0
+while let number is Int = changing {
+  result = number
+  changing = "done"
+}
+
+/// @expect 42
+result

@@ -1,14 +1,9 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: CONC002.C2.P1-R1
-//! status: PASS
-//! Proves that Block.on handler is suspension-transparent: it can yield and resume.
-//!
-//! @expect.stdout """
-//! caught boom
-//! handler final
-//! """
+@!group("concurrency.control")
+
+
+let observed = List<String>()
 
 let mut f = Fiber(|| {
   let mut h = || { throw Error("boom") }
@@ -18,5 +13,13 @@ let mut f = Fiber(|| {
   }
 })
 
-System.print(f.call())
-System.print(f.call())
+observed.append(String(f.call()))
+observed.append(String(f.call()))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 2
+lines.size
+/// @expect "caught boom"
+lines.at(0).toString
+/// @expect "handler final"
+lines.at(1).toString

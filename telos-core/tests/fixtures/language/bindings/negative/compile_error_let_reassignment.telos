@@ -1,0 +1,10 @@
+@!test
+@!phase.check
+@!group("bindings.negative")
+//!
+//! @expect.diagnostic(phase: semantic, message: "cannot reassign immutable binding `x`; declare it with `let mut` to allow mutation") "binding.assign_to_immutable"
+
+let x = 1
+print(x)
+x = 2
+print(x)

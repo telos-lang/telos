@@ -272,7 +272,7 @@ fn telosdoc_b3_to_e2_parse_static_types_and_runtime_expectations() {
     std::fs::write(pkg_rt.join("src/.telos"), "expose .runtime_ok\n").unwrap();
     std::fs::write(
         pkg_rt.join("src/runtime_ok.telos"),
-        "/// @expect.value 42\nlet v = 40 + 2\n/// @expect.stdout \"hello telosdoc\"\nSystem.print(\"hello telosdoc\")\n",
+        "/// @expect.value 42\nlet v = 40 + 2\n/// @expect.stdout \"hello telosdoc\"\nprint(\"hello telosdoc\")\n",
     )
     .unwrap();
 
@@ -330,7 +330,7 @@ fn telosdoc_runtime_class_type_error_and_negative_controls() {
     let (_, type_rt_ok_path) = make_pkg("type_rt_ok", "/// @expect.type.runtime (Int, String)\nlet pair = (1, \"ok\")\n");
     let (_, error_ok_path) = make_pkg("error_ok", "/// @expect.error \"boom\"\nthrow Error(\"boom\")\n");
     let (_, error_missing_path) = make_pkg("error_missing", "/// @expect.error \"boom\"\nlet ok = 1\n");
-    let (_, stdout_bad_path) = make_pkg("stdout_bad", "/// @expect.stdout \"expected\"\nSystem.print(\"actual\")\n");
+    let (_, stdout_bad_path) = make_pkg("stdout_bad", "/// @expect.stdout \"expected\"\nprint(\"actual\")\n");
 
     let class_ok = verify_runtime_expectations(&class_ok_path, &toolchain).expect("class_ok");
     assert!(class_ok.guest_started && class_ok.passed, "class_ok failed: {class_ok:?}");

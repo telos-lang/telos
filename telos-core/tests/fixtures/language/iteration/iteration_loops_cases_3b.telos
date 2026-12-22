@@ -1,0 +1,32 @@
+@!test
+@!phase.run
+@!group("iteration.loops")
+
+fn case9b() -> Unit {
+  let observed = List<String>()
+
+  let mut items = ["apple", "banana", "cherry"]
+  let mut nums = [1, 2, 3]
+  let mut names = ["one", "two", "three"]
+
+  for (idx, item) in items.indexed {
+    observed.append(String("indexed \(idx): \(item)"))
+  }
+
+  let mut z = (nums, names).zipped
+  let mut zit = z.iter
+  while let Option::Some(pair) = zit.next {
+    observed.append(String("zipped \(pair.at(0).unwrap) -> \(pair.at(1).unwrap)"))
+  }
+
+  let mut pairs = [(10, 100), (20, 200)]
+  for (a, b) in pairs {
+    observed.append(String("pair \(a) + \(b) = \(a + b)"))
+  }
+
+  /// @expect "indexed 0: apple\nindexed 1: banana\nindexed 2: cherry\nzipped 1 -> one\nzipped 2 -> two\nzipped 3 -> three\npair 10 + 100 = 110\npair 20 + 200 = 220"
+  observed.join("\n")
+  ()
+}
+
+case9b()

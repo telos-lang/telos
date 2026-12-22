@@ -1,6 +1,6 @@
 @!test
 @!phase.run
-//! area: bytes  status: NEGATIVE  spec: bytes.md §4
+@!group("bytes.negative")
 //!
 //! @expect.error(type: RuntimeError) "Bytes#slice: range must satisfy 0 <= start <= end <= size"
 

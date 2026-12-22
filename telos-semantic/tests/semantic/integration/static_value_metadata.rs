@@ -493,7 +493,7 @@ fn static_constant_metadata_export_and_import_round_trip() {
     let source: Arc<str> = Arc::from(
         "const Answer: Int = 42\n\
          const Greeting: String = \"hello\"\n\
-         const MyPack: Pack<***: Int> = Pack(1, 2)\n",
+         const MyPack: (Int, Int) = (1, 2)\n",
     );
     let parsed = telos_ast::parse(&source, 0);
     assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
@@ -561,10 +561,10 @@ fn static_constant_metadata_export_and_import_round_trip() {
     assert_eq!(store_b.get_string(*str_id), Some("hello"));
 
     let pack_val = store_b.get(pack_b.value().unwrap()).unwrap();
-    let StaticValueData::Pack(p_id) = pack_val else {
+    let StaticValueData::Tuple(p_id) = pack_val else {
         panic!("expected Pack value");
     };
-    let pos = store_b.pack_positionals(*p_id).unwrap();
+    let pos = store_b.tuple_positionals(*p_id).unwrap();
     assert_eq!(pos.len(), 2);
 }
 

@@ -1,0 +1,112 @@
+@!test
+@!phase.run
+@!group("collections.sequence")
+
+
+fn case2() -> Unit {
+  let observed = List<String>()
+
+
+  let l: List<Int> = []
+  l.append(10)
+  l.append(20)
+  l.append(30)
+  l.each |x| { observed.append(String(x)) }
+
+  /// @expect "10\n20\n30"
+  observed.join("\n")
+  ()
+}
+
+fn case3() -> Unit {
+  let nestedA = List<Dynamic>()
+  let innerA: List<Int> = []
+  innerA.append(1)
+  innerA.append(2)
+  nestedA.append(innerA)
+  nestedA.append(3)
+
+  let nestedB = List<Dynamic>()
+  let innerB: List<Int> = []
+  innerB.append(1)
+  innerB.append(2)
+  nestedB.append(innerB)
+  nestedB.append(3)
+
+  /// @expect "true"
+  String(nestedA == nestedB)
+
+  let reordered = List<Dynamic>()
+  let innerC: List<Int> = []
+  innerC.append(2)
+  innerC.append(1)
+  reordered.append(innerC)
+  reordered.append(3)
+  /// @expect "false"
+  String(nestedA == reordered)
+
+  let emptyA: List<Int> = []
+  let emptyB: List<Int> = []
+  /// @expect "true"
+  String(emptyA == emptyB)
+
+  /// @expect "false"
+  String(nestedA == 3)
+  ()
+}
+
+fn case4() -> Unit {
+  let l: List<Int> = []
+  /// @expect 0
+  /// @expect.type Int
+  l.size
+  l.append(1)
+  l.append(2)
+  l.append(3)
+  /// @expect 3
+  /// @expect.type Int
+  l.size
+  /// @expect 1
+  /// @expect.type Int
+  l.at(0)
+  /// @expect 2
+  /// @expect.type Int
+  l.at(1)
+  /// @expect 3
+  /// @expect.type Int
+  l.at(2)
+  ()
+}
+
+fn case5() -> Unit {
+  let a: List<Int> = []
+  a.append(1)
+  a.append(2)
+  a.append(3)
+  let b: List<Int> = []
+  b.append(1)
+  b.append(2)
+  b.append(3)
+  let c: List<Int> = []
+  c.append(1)
+  c.append(9)
+  c.append(3)
+  /// @expect true
+  /// @expect.type Bool
+  a == b
+  /// @expect false
+  /// @expect.type Bool
+  a == c
+  /// @expect true
+  /// @expect.type Bool
+  a != c
+  /// @expect true
+  /// @expect.type Bool
+  a == a
+  ()
+}
+
+case2()
+case3()
+case4()
+case5()

@@ -1,16 +1,9 @@
 @!test
 @!phase.run
-//! area: classes
-//! spec: name-resolution.md §9.1; a `Dynamic` data component is one exact runtime slot
-//! status: PASS
+@!group("classes.declarations")
 //! A data product with `Dynamic` components constructs, and reads each component
 //! through a bare name, through `self`, and from outside.
 //!
-//! @expect.stdout """
-//! 1
-//! two
-//! 1
-//! """
 
 data Goal(op: Symbol, left: Dynamic, right: Dynamic)
 
@@ -20,6 +13,9 @@ impl Goal {
 }
 
 let goal = Goal(op: #less, left: 1, right: "two")
-System.print(goal.bare)
-System.print(goal.throughSelf)
-System.print(goal.left)
+/// @expect "1"
+(goal.bare).toString
+/// @expect "two"
+(goal.throughSelf).toString
+/// @expect "1"
+(goal.left).toString

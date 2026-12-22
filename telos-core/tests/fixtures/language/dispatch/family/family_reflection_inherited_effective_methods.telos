@@ -1,0 +1,41 @@
+@!test
+@!phase.run
+@!group("dispatch.family")
+
+from universe.selector import Selector
+//! Pattern capture walks effective behavior: subclass overrides shadow the base
+//! exact route while unmatched inherited routes remain in the snapshot.
+//!
+
+from universe.reflect import MethodTable
+from universe.selector import SelectorPattern
+
+fn countMatching(_ table: MethodTable, _ pattern: SelectorPattern) -> Int {
+  let mut cursor = table.entries.iter
+  let mut count = 0
+  while let Option::Some(descriptor) = cursor.next {
+    if descriptor.selector.isSome and pattern.matches(descriptor.selector.unwrap) {
+      count = count + 1
+    }
+  }
+  count
+}
+
+base class Base {
+  route(_ value: Int) -> String = "base-positional"
+  route(to: Int) -> String = "base-labeled"
+}
+class Child is Base {
+  route(_ value: Int) -> String = "child-positional"
+}
+
+
+/// @expect "2"
+(countMatching(Child.effectiveMethods, SelectorPattern("route..."))).toString
+let child = Child()
+let positional = Child.frozenFamily(Selector.parse("route(_)").unwrap).bind(child)
+let labeled = Child.frozenFamily(Selector.parse("route(to)").unwrap).bind(child)
+/// @expect "child-positional"
+(positional(1)).toString
+/// @expect "base-labeled"
+(labeled(to: 2)).toString

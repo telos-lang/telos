@@ -1,0 +1,47 @@
+@!test
+@!phase.run
+@!group("bindings.core")
+
+// Mutable storage is explicit even when it has a declaration default.
+
+class Origin {
+  mut _x = 10
+  init Self(_ v) { _x = v }
+  get -> Int { return _x }
+}
+
+/// @expect 10
+/// @expect.type Int
+Origin(10).get
+
+// A `const` field with no default is assignable inside its constructor.
+
+class Id {
+  _id
+
+  init Self(_ v) {
+    _id = v
+  }
+
+  get -> Int { return _id }
+}
+
+/// @expect 7
+/// @expect.type Int
+Id(7).get
+
+// Mutable fields take no keyword — bare `_x`.
+//
+
+class Counter {
+  mut _n
+  init Self() { _n = 0 }
+  bump -> Int { _n = _n + 1; _n }
+  get -> Int { return _n }
+}
+
+let c = Counter()
+c.bump
+c.bump
+/// @expect "2"
+(c.get).toString

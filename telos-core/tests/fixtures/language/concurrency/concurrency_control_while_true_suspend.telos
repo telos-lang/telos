@@ -1,17 +1,9 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: CONC002.C2.P1-R1
-//! status: PASS
-//! Proves that Block.whileTrue condition and body can suspend and resume freely.
-//!
-//! @expect.stdout """
-//! checking 0
-//! body 0
-//! checking 1
-//! body 1
-//! checking 2
-//! """
+@!group("concurrency.control")
+
+
+let observed = List<String>()
 
 let mut f = Fiber(|| {
   let mut count = 0
@@ -26,8 +18,22 @@ let mut f = Fiber(|| {
   cond.whileTrue(body)
 })
 
-System.print(f.call())
-System.print(f.call())
-System.print(f.call())
-System.print(f.call())
-System.print(f.call())
+observed.append(String(f.call()))
+observed.append(String(f.call()))
+observed.append(String(f.call()))
+observed.append(String(f.call()))
+observed.append(String(f.call()))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 5
+lines.size
+/// @expect "checking 0"
+lines.at(0).toString
+/// @expect "body 0"
+lines.at(1).toString
+/// @expect "checking 1"
+lines.at(2).toString
+/// @expect "body 1"
+lines.at(3).toString
+/// @expect "checking 2"
+lines.at(4).toString

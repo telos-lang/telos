@@ -1,6 +1,6 @@
 @!test
 @!phase.check
-//! area: bytes  status: NEGATIVE  spec: bytes.md §8.3
+@!group("bytes.negative")
 //!
 //! @expect.diagnostic(phase: semantic, message: "argument at position 1 does not match expected parameter type `other`") "type.call.argument_mismatch"
 

@@ -1,0 +1,18 @@
+@!test
+@!phase.run
+@!group("dispatch.messages")
+
+//
+
+/// @expect "7"
+(3.send(#+(_), ***(4,))).toString
+
+//
+
+let a = (4,)
+/// @expect "7"
+(3.send(Symbol("+(_)"), ***a)).toString
+/// @expect "-3"
+(3.send(Symbol("-"), ***())).toString
+/// @expect "true"
+(3.send(Symbol("+(_)"), ***a) == 7).toString

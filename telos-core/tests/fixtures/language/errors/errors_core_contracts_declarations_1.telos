@@ -1,0 +1,79 @@
+@!test
+@!phase.run
+@!group("errors.core")
+
+// Proves `Fiber.yield` inside an `@invariant`-guarded method conditional
+// executes cleanly without native re-entry frame restriction under C2.P1-R1.
+//
+
+class Guard {
+  mut _n
+  @invariant(self.n >= 0)
+
+  init Self(_ n) {
+    _n = n
+  }
+
+  n -> Int = _n
+
+  bump(_ shouldYield: Bool) -> Unit {
+    if (shouldYield) {
+      Fiber.yield(0)
+    }
+    _n = _n + 1
+  }
+}
+
+let x = Guard(1)
+
+let fiberA = Fiber(|| {
+  x.bump(true)
+})
+
+/// @expect "yield: 0"
+("yield: " + fiberA.call().toString).toString
+/// @expect "resumed: ()"
+("resumed: " + fiberA.call().toString).toString
+/// @expect "n: 2"
+("n: " + x.n.toString).toString
+
+// contract: @ensures's old() captures the pre-state snapshot before the method body mutates it
+//
+
+class Box {
+  mut _val
+  init Self(_ init) {
+    _val = init
+  }
+
+  val -> Int = _val
+
+  @ensures(self.val == old(self.val) * 2)
+  double() -> Unit {
+    _val = _val * 2
+  }
+}
+
+let b = Box(7)
+b.double()
+/// @expect "14"
+(b.val).toString
+
+// contract: a @requires-only method called with a valid argument runs normally
+//
+
+class Divider {
+  init Self() { }
+
+  @requires(divisor > 0)
+  divide(_ value: Int, _ divisor: Int) -> Float {
+    return value / divisor
+  }
+}
+
+let d = Divider()
+let result = d.divide(10, 2)
+/// @expect "5.0"
+(result).toString
+/// @expect "ran without exception"
+("ran without exception").toString

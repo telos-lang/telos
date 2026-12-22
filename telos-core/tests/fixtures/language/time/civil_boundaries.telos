@@ -1,24 +1,7 @@
 @!test
 @!phase.run
-//! area: time
-//! spec: stdlib/time.md
-//! status: PASS
+@!group("time.core")
 //!
-//! @expect.stdout """
-//! 0
-//! -1
-//! 5
-//! true
-//! 2
-//! 29
-//! 3
-//! 1
-//! 2023
-//! 12
-//! 29
-//! 0
-//! 999999999
-//! """
 
 from universe.time.calendar.date import Date, DateOverflow
 from universe.time.calendar.month import Month
@@ -42,16 +25,29 @@ let leapMonthDay = MonthDay(Month::February, 29)
 let lower = Time(0, 0, 0, 0)
 let upper = Time(23, 59, 59, 999_999_999)
 
-System.print(epoch.daysSince)
-System.print(beforeEpoch.daysSince)
-System.print(epoch.weekday.number)
-System.print(leapDay.isLeapYear)
-System.print(constrained.month.number)
-System.print(constrained.day)
-System.print(periodApplied.month.number)
-System.print(periodApplied.day)
-System.print(shiftedYearMonth.year)
-System.print(shiftedYearMonth.month.number)
-System.print(leapMonthDay.inYear(2024).day)
-System.print(lower.hour)
-System.print(upper.nanosecond)
+/// @expect "0"
+(epoch.daysSince).toString
+/// @expect "-1"
+(beforeEpoch.daysSince).toString
+/// @expect "5"
+(epoch.weekday.number).toString
+/// @expect "true"
+(leapDay.isLeapYear).toString
+/// @expect "2"
+(constrained.month.number).toString
+/// @expect "29"
+(constrained.day).toString
+/// @expect "3"
+(periodApplied.month.number).toString
+/// @expect "1"
+(periodApplied.day).toString
+/// @expect "2023"
+(shiftedYearMonth.year).toString
+/// @expect "12"
+(shiftedYearMonth.month.number).toString
+/// @expect "29"
+(leapMonthDay.inYear(2024).day).toString
+/// @expect "0"
+(lower.hour).toString
+/// @expect "999999999"
+(upper.nanosecond).toString

@@ -1,0 +1,14 @@
+@!test
+@!phase.run
+@!group("classes.fields.initialization")
+//! Immutable fields expose their declared default after construction.
+
+class Cell {
+  _value: Int = 7
+  read() -> Int { _value }
+}
+
+let cell = Cell()
+
+/// @expect 7
+cell.read()

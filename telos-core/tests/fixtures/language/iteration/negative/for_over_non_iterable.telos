@@ -1,0 +1,11 @@
+@!test
+@!phase.check
+@!group("iteration.negative")
+//! A source type with no `Iterate` conformance is a check error.
+//!
+//! @expect.diagnostic(phase: semantic, message: "`Opaque` is not iterable: it has no `Iterate` conformance") "type.iteration.not_iterable"
+
+class Opaque {}
+for value in Opaque() {
+  print(value)
+}

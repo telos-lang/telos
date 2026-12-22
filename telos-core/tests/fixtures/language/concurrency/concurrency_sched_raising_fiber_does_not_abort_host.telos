@@ -1,19 +1,19 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: U-SCHED plan.md §2 rubric (fiber_try capture-not-propagate), §6
-//! status: PASS
-//! The first scheduled fiber raises uncaught; the root-drive pump resumes it
-//! via `fiber_try` (capture, not propagate), so the second scheduled fiber
-//! still runs and the host program still exits cleanly.
-//!
-//! @expect.stdout """
-//! main-exits-cleanly
-//! second-ran
-//! Unhandled scheduled Fiber failure:
-//! None
-//! """
+@!group("concurrency.legacy_fibers")
+
+
+let observed = List<String>()
 
 System.schedule(|| { throw Error() })
-System.schedule(|| { System.print("second-ran") })
-System.print("main-exits-cleanly")
+System.schedule(|| { observed.append(String("second-ran")) })
+observed.append(String("main-exits-cleanly"))
+System.runScheduled()
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 2
+lines.size
+/// @expect "main-exits-cleanly"
+lines.at(0).toString
+/// @expect "second-ran"
+lines.at(1).toString

@@ -1,0 +1,104 @@
+@!test
+@!phase.run
+@!group("collections.sequence")
+
+
+fn case2() -> Unit {
+  /// @expect "true"
+  String([1, 2, 3].all(where: |x| { x > 0 }))
+  /// @expect "true"
+  String([1, 2, 3].all(where: |x| { x < 5 }))
+  ()
+}
+
+fn case3() -> Unit {
+  /// @expect "false"
+  String([1, 2, 3].any(where: |x| { x > 5 }))
+  /// @expect "false"
+  String([1, 2, 3].any(where: |x| { x == 10 }))
+  ()
+}
+
+
+fn case5() -> Unit {
+  /// @expect "0"
+  String(List<Int>().count)
+  /// @expect "1"
+  String([1].count)
+
+  let a: List<Int> = []
+  a.append(1)
+  a.append(2)
+  a.append(3)
+  /// @expect "0"
+  String(a.count(where: |x| { x > 3 }))
+  /// @expect "2"
+  String(a.count(where: |x| { x > 1 }))
+  /// @expect "0"
+  String(List<Int>().count(where: |x: Int| { true }))
+  ()
+}
+
+fn case6() -> Unit {
+  let mut list: List<Int> = [10, 20, 30, 40]
+  /// @expect "4"
+  String(list.count)
+
+  let mut view = list.iter.filter(|x: Int| { x > 15 }).toList
+  /// @expect "3"
+  String(view.count)
+  ()
+}
+
+fn case7() -> Unit {
+  /// @expect "3"
+  String([1, 2, 3, 4, 5].count(where: |x| { x > 2 }))
+  /// @expect "0"
+  String([1, 2, 3].count(where: |x| { x == 10 }))
+  ()
+}
+
+fn case8() -> Unit {
+  let list: List<Int> = []
+  list.append(0)
+  list.append(1)
+  list.append(2)
+  list.append(3)
+  list.append(4)
+  /// @expect "Some(4)"
+  String(list.find(where: |x| { x == 4 }))
+  /// @expect "Some(2)"
+  String(list.find(where: |x| { x == 2 }))
+  /// @expect "None"
+  String(list.find(where: |x| { x == 100 }))
+  ()
+}
+
+fn case9() -> Unit {
+  let observed = List<String>()
+
+
+  let mut result = [1, 2, 3, 4].find(where: |x| { x == 3 })
+  observed.append(String(result.class.name))
+  match result { Option::Some(x) => observed.append(String(x)) _ => observed.append(String("not found")) }
+
+  /// @expect "Some\n3"
+  observed.join("\n")
+  ()
+}
+
+fn case10() -> Unit {
+  let mut result = [1, 2, 3].find(where: |x| { x == 10 })
+  /// @expect "true"
+  String(result.isNone)
+  ()
+}
+
+case2()
+case3()
+case5()
+case6()
+case7()
+case8()
+case9()
+case10()

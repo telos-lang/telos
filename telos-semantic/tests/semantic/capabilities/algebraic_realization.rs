@@ -2,43 +2,17 @@ use crate::semantic::support::Fixture;
 use std::sync::Arc;
 use telos_common::selector::Selector;
 use telos_modules::identity::ModuleId;
-use telos_modules::{SourceId, SourceLocation, SourceRevision, WorkspaceSourceBatchMutation};
 use telos_semantic::checker::{ContextualRealization, TypedExpression};
 use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide};
 use telos_semantic::trait_dispatch::TraitDispatchSite;
 use telos_semantic::types::denotation::SemanticDenotation;
 use telos_semantic::types::parameter::TypeTerm;
-use telos_semantic::{SemanticAnalysis, session::SemanticWorkspaceSession};
+use telos_semantic::SemanticAnalysis;
 
 fn analyze_algebra_source(source: &str) -> (SemanticAnalysis, ModuleId, Arc<str>) {
-    let root = tempfile::tempdir().expect("workspace tempdir");
-    std::fs::write(root.path().join(".telos"), "").expect("workspace package marker");
-    let path = root.path().join("main.telos");
-    let location = SourceLocation {
-        source_id: SourceId(path.to_string_lossy().into_owned().into()),
-        display_path: path,
-    };
     let source: Arc<str> = Arc::from(source);
-    let publication = SemanticWorkspaceSession::new()
-        .apply_module_mutations([WorkspaceSourceBatchMutation::SetOverlay {
-            source: location.clone(),
-            text: Arc::clone(&source),
-            revision: SourceRevision(1),
-            recovered_program: None,
-        }])
-        .expect("canonical Universe workspace analysis");
-    let module = publication
-        .snapshot
-        .module_for_source(&location.source_id)
-        .expect("user module identity")
-        .clone();
-    (
-        SemanticAnalysis {
-            snapshot: publication.snapshot,
-        },
-        module,
-        source,
-    )
+    let (analysis, module) = crate::semantic::support::analyze_universe_client(source.clone());
+    (analysis, module, source)
 }
 
 fn expression_for<'a>(

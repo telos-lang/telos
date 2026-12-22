@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("collections.string_builder")
 
 from universe.text.builder import StringBuilder
 

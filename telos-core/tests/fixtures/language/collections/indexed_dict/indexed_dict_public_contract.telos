@@ -1,0 +1,49 @@
+@!test
+@!phase.run
+@!group("collections.indexed_dict")
+
+let mut dict = IndexedDict<Int, String>()
+dict.insert("one", for: 1)
+dict.insert("two", for: 2)
+/// @expect "2"
+String(dict.size)
+/// @expect "one"
+String(dict[1])
+/// @expect "true"
+String(dict.get(3).isNone)
+/// @expect "true"
+String(dict.hasKey(2))
+/// @expect "2"
+String(dict.keyAt(-1).unwrapOr(-1))
+/// @expect "one"
+String(dict.valueAt(-2).unwrapOr("missing"))
+/// @expect "0"
+String(dict.indexOfKey(1).unwrapOr(-1))
+
+let previous = dict.insert("ONE", for: 1)
+/// @expect "one"
+String(previous.unwrapOr("missing"))
+/// @expect "1"
+String(dict.keyAt(0).unwrapOr(-1))
+/// @expect "ONE"
+String(dict.valueAt(0).unwrapOr("missing"))
+
+dict.insert((key: 3, value: "three"), at: -1)
+dict.move(0, to: 2)
+/// @expect "1"
+String(dict.keyAt(2).unwrapOr(-1))
+/// @expect "true"
+String(dict.entryAt(-1).isSome)
+/// @expect "true"
+String(dict.entryAt(3).isNone)
+
+let removed = dict.removeAt(-1)
+/// @expect "true"
+String(removed.isOk)
+dict.remove(2)
+/// @expect "false"
+String(dict.hasKey(2))
+dict.clear
+/// @expect "0"
+String(dict.size)
+

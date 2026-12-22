@@ -72,7 +72,7 @@ fn site_is_generated_from_source_and_from_a_source_free_artifact() {
     for (file, text) in [
         (".telos", "expose .counter\nexpose .main\n"),
         ("counter.telos", DOCUMENTED_COUNTER),
-        ("main.telos", "System.print(\"counting\")\n"),
+        ("main.telos", "print(\"counting\")\n"),
     ] {
         std::fs::write(source.join(file), text).unwrap();
     }
@@ -174,7 +174,7 @@ fn site_is_generated_from_source_and_from_a_source_free_artifact() {
     let bare_source = scratch.path().join("bare").join("src");
     std::fs::create_dir_all(&bare_source).unwrap();
     std::fs::write(bare_source.join(".telos"), "expose .main\n").unwrap();
-    std::fs::write(bare_source.join("main.telos"), "System.print(\"x\")\n").unwrap();
+    std::fs::write(bare_source.join("main.telos"), "print(\"x\")\n").unwrap();
     let bare_input = [
         "--package-root",
         path(&bare_source),
@@ -213,7 +213,7 @@ fn bundle_is_projected_from_source_and_web_needs_an_output_directory() {
     for (file, text) in [
         (".telos", "expose .counter\nexpose .main\n"),
         ("counter.telos", DOCUMENTED_COUNTER),
-        ("main.telos", "System.print(\"counting\")\n"),
+        ("main.telos", "print(\"counting\")\n"),
     ] {
         std::fs::write(source.join(file), text).unwrap();
     }

@@ -1,0 +1,115 @@
+@!test
+@!phase.run
+@!group("arithmetic.operators.comparisons")
+//! Numeric comparisons cover equal values, mixed types, ordering and zero.
+
+fn checkArithmeticChainedComparison() -> Unit {
+  /// @expect true
+  /// @expect.type Bool
+  (1 < 2) == true
+  return ()
+}
+checkArithmeticChainedComparison()
+
+fn checkArithmeticComparisons() -> Unit {
+  /// @expect true
+  /// @expect.type Bool
+  3 < 5
+  /// @expect false
+  /// @expect.type Bool
+  5 < 3
+  /// @expect true
+  /// @expect.type Bool
+  3 <= 3
+  /// @expect true
+  /// @expect.type Bool
+  5 > 3
+  /// @expect false
+  /// @expect.type Bool
+  3 >= 5
+  return ()
+}
+checkArithmeticComparisons()
+
+fn checkArithmeticEquality() -> Unit {
+  /// @expect true
+  /// @expect.type Bool
+  1 == 1
+  return ()
+}
+checkArithmeticEquality()
+
+fn checkArithmeticIntFloatEquality() -> Unit {
+  /// @expect true
+  /// @expect.type Bool
+  1 == 1.0
+  return ()
+}
+checkArithmeticIntFloatEquality()
+
+fn checkArithmeticRelationalOperators() -> Unit {
+  /// @expect true
+  /// @expect.type Bool
+  3 <= 3
+  /// @expect false
+  /// @expect.type Bool
+  3 >= 4
+  /// @expect true
+  /// @expect.type Bool
+  3 != 4
+  return ()
+}
+checkArithmeticRelationalOperators()
+
+fn checkNumberEqualityCrossType() -> Unit {
+  /// @expect false
+  /// @expect.type Bool
+  123 == "123"
+  /// @expect false
+  /// @expect.type Bool
+  1 == true
+  /// @expect false
+  /// @expect.type Bool
+  0 == false
+  /// @expect true
+  /// @expect.type Bool
+  123 != "123"
+  /// @expect true
+  /// @expect.type Bool
+  1 != true
+  /// @expect true
+  /// @expect.type Bool
+  0 != false
+  return ()
+}
+checkNumberEqualityCrossType()
+
+fn checkNumberZeroComparison() -> Unit {
+  /// @expect false
+  /// @expect.type Bool
+  0 < -0
+  /// @expect false
+  /// @expect.type Bool
+  -0 < 0
+  /// @expect false
+  /// @expect.type Bool
+  0 > -0
+  /// @expect false
+  /// @expect.type Bool
+  -0 > 0
+  /// @expect true
+  /// @expect.type Bool
+  0 <= -0
+  /// @expect true
+  /// @expect.type Bool
+  -0 <= 0
+  /// @expect true
+  /// @expect.type Bool
+  0 >= -0
+  /// @expect true
+  /// @expect.type Bool
+  -0 >= 0
+  return ()
+}
+checkNumberZeroComparison()
+

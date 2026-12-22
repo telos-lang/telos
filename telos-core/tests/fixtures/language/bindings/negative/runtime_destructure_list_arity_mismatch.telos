@@ -1,0 +1,9 @@
+@!test
+@!phase.run
+@!group("bindings.negative")
+//!
+//! @expect.error(type: RuntimeError) "destructuring pattern expected a 2-element List"
+
+let values: List<Int> = [1]
+let [a, b] = values
+print(a)

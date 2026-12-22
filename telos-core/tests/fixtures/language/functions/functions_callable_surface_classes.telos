@@ -1,13 +1,6 @@
 @!test
 @!phase.run
-//! @expect.stdout """
-//! 5
-//! false
-//! true
-//! true
-//! true
-//! true
-//! """
+@!group("functions.module_functions")
 
 from universe.callable import Function, Closure, Family, UnboundFamily
 from universe.selector import Selector
@@ -23,9 +16,15 @@ let descriptor: MethodDescriptor = object.methodFor(Selector.parse("call(_)").un
 let family = &object.call(_)
 let unbound = &CallableObject#call(_)
 
-System.print(object(4))
-System.print(Function.hasInstance(object))
-System.print(|| { 0 }.class == Closure)
-System.print(descriptor.selector.isSome)
-System.print(unbound.class == UnboundFamily)
-System.print(family.class == Family)
+/// @expect "5"
+(object(4)).toString
+/// @expect "false"
+(Function.hasInstance(object)).toString
+/// @expect "true"
+(|| { 0 }.class == Closure).toString
+/// @expect "true"
+(descriptor.selector.isSome).toString
+/// @expect "true"
+(unbound.class == UnboundFamily).toString
+/// @expect "true"
+(family.class == Family).toString

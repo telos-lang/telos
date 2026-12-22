@@ -1,0 +1,17 @@
+@!test
+@!phase.run
+@!group("dispatch.family")
+//!
+
+class Point {
+  mut _x
+  mut _y
+  init Self(_ x, _ y) { _x = x; _y = y }
+  move(to target: Int, duration dur: Int) -> String {
+    return "moved to \(target) from \(_x), \(_y) in \(dur)"
+  }
+}
+let p = Point(1, 0)
+let f = (&Point#move(...)).bind(p)
+/// @expect "moved to 5 from 1, 0 in 2"
+(f(to: 5, duration: 2)).toString

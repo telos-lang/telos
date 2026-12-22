@@ -1,20 +1,7 @@
 @!test
 @!phase.run
-//! area: functional
+@!group("functional.core")
 //!
-//! @expect.stdout """
-//! 3
-//! 8
-//! kept
-//! true
-//! 3
-//! 4
-//! kept
-//! 5
-//! bad
-//! 6
-//! 42
-//! """
 
 from universe.functional import State, StateStep, Lens
 
@@ -32,25 +19,36 @@ let counter = Lens<Model, Counter>(
 let original = Model(Counter(3, "kept"), true)
 let focused = counter.compose(count)
 let updated = focused.modify(original, using: |n| { n + 5 })
-System.print(original.counter.count)
-System.print(updated.counter.count)
-System.print(updated.counter.label)
-System.print(updated.enabled)
+/// @expect "3"
+(original.counter.count).toString
+/// @expect "8"
+(updated.counter.count).toString
+/// @expect "kept"
+(updated.counter.label).toString
+/// @expect "true"
+(updated.enabled).toString
 let increment = State<Int, Int>(|n| { StateStep<Int, Int>(state: n + 1, value: n) })
 let zoomed = increment.zoom(through: focused).run(original)
-System.print(zoomed.value)
-System.print(zoomed.state.counter.count)
-System.print(zoomed.state.counter.label)
+/// @expect "3"
+(zoomed.value).toString
+/// @expect "4"
+(zoomed.state.counter.count).toString
+/// @expect "kept"
+(zoomed.state.counter.label).toString
 
 let failure = State<Int, Result<Int, String>>(|n| {
   StateStep<Int, Result<Int, String>>(state: n + 99, value: Result<Int, String>::Error("bad"))
 })
 let failed = failure.rollbackOnError<Int, String>().run(5)
-System.print(failed.state)
-System.print(failed.value.err.unwrap)
+/// @expect "5"
+(failed.state).toString
+/// @expect "bad"
+(failed.value.err.unwrap).toString
 let success = State<Int, Result<Int, String>>(|n| {
   StateStep<Int, Result<Int, String>>(state: n + 1, value: Result<Int, String>::Ok(42))
 })
 let committed = success.rollbackOnError<Int, String>().run(5)
-System.print(committed.state)
-System.print(committed.value.ok.unwrap)
+/// @expect "6"
+(committed.state).toString
+/// @expect "42"
+(committed.value.ok.unwrap).toString

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use telos_semantic::core_surface::universe_declaration;
 use telos_semantic::data_semantics::DataSemanticTable;
 use telos_semantic::enum_semantics::EnumSemanticTable;
-use telos_semantic::materialization::{DeferredStructuralKind, MaterializationCapability, MaterializationDescriptor, SequenceMaterializationKind};
+use telos_semantic::materialization::{MaterializationCapability, MaterializationDescriptor, SequenceMaterializationKind};
 use telos_semantic::static_value::{StaticFloat, StaticInt, StaticSequenceFamily, StaticValueData, StaticValueStore, StaticValueStoreError};
 use telos_semantic::types::store::{StaticArgument, TupleTypeElement, TypeData};
 use telos_semantic::types::{KindId, TypeId, TypeStore};
@@ -187,7 +187,7 @@ fn static_sequence_materialization_is_recursive_and_truthfully_deferred() {
     let nested_value = values
         .intern_sequence(array_of_arrays, vec![nested_child], &types)
         .expect("nested sequence descriptor source");
-    let tuple = values.intern_tuple(vec![one]).expect("deferred Tuple child");
+    let tuple = values.intern_tuple(vec![one]).expect("Tuple child");
     let deferred_outer = values.intern_sequence(array_of_tuples, vec![tuple], &types).expect("deferred outer sequence");
 
     let array_descriptor = MaterializationDescriptor::from_static_value(&values, array_value).expect("Array descriptor");
@@ -231,9 +231,12 @@ fn static_sequence_materialization_is_recursive_and_truthfully_deferred() {
     let deferred_descriptor = MaterializationDescriptor::from_static_value(&values, deferred_outer).expect("deferred descriptor");
     assert_eq!(
         deferred_descriptor,
-        MaterializationDescriptor::DeferredStructural(DeferredStructuralKind::Sequence)
+        MaterializationDescriptor::Sequence {
+            kind: SequenceMaterializationKind::FrozenArray,
+            elements: Arc::from([MaterializationDescriptor::Tuple(Arc::from([MaterializationDescriptor::Int(StaticInt::Small(1))]))]),
+        }
     );
-    assert_eq!(deferred_descriptor.capability(), MaterializationCapability::DeferredStructural);
+    assert_eq!(deferred_descriptor.capability(), MaterializationCapability::Sequence);
 
     let clone = nested_descriptor.clone();
     drop(values);

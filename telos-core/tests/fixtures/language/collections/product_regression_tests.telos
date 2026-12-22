@@ -1,6 +1,6 @@
 @!test
 @!phase.run
-//! A1-A3 product regression: zero normalization and recursive construction.
+@!group("collections.literals")
 
 let emptyTuple = ()
 let emptyRecord = {}

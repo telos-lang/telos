@@ -1,27 +1,37 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md §2
-//! Matching callbacks are asynchronous; unmatched outcomes pass through.
-//!
-//! @expect.stdout """
-//! Some(11)
-//! true
-//! Some(20)
-//! true
-//! Some(10)
-//! Some(99)
-//! """
+@!group("concurrency.futures")
+
+from universe.concurrency import Future
+
+
+let observed = List<String>()
 
 let a = Future.value(10).then |v| { Future.value(v + 1) }
 System.runScheduled()
-System.print(a.value)
-System.print(Future.error(Error()).then |v| { Future.value(v + 1) }.isReady)
+observed.append(String(a.value))
+observed.append(String(Future<Int>.error(Error()).then |v| { Future.value(v + 1) }.isReady))
 let b = Future.value(10).map |v| { v * 2 }
 System.runScheduled()
-System.print(b.value)
-System.print(Future.error(Error()).map |v| { v * 2 }.isReady)
-System.print(Future.value(10).catch |e| { 0 }.value)
-let c = Future.error(Error()).catch |e| { 99 }
+observed.append(String(b.value))
+observed.append(String(Future<Int>.error(Error()).map |v| { v * 2 }.isReady))
+observed.append(String(Future.value(10).catch |e| { 0 }.value))
+let c = Future<Int>.error(Error()).catch |e| { 99 }
 System.runScheduled()
-System.print(c.value)
+observed.append(String(c.value))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 6
+lines.size
+/// @expect "Some(11)"
+lines.at(0).toString
+/// @expect "true"
+lines.at(1).toString
+/// @expect "Some(20)"
+lines.at(2).toString
+/// @expect "true"
+lines.at(3).toString
+/// @expect "Some(10)"
+lines.at(4).toString
+/// @expect "Some(99)"
+lines.at(5).toString

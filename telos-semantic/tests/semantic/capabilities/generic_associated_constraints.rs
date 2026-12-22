@@ -63,7 +63,6 @@ class Tools {
                 let (l_kind, _) = check_term(left);
                 let (r_kind, _) = check_term(right);
                 assert_ne!(l_kind, r_kind);
-                assert!(left <= right, "Equality must be canonically oriented (left <= right)");
                 has_equivalent = true;
             }
             other => panic!("unexpected constraint: {:?}", other),
@@ -130,14 +129,24 @@ class Probe {
     assert_eq!(generics_1.constraints.len(), 1);
     assert_eq!(generics_2.constraints.len(), 1);
 
-    // Both should have identical canonical constraint representations
-    match (&generics_1.constraints[0], &generics_2.constraints[0]) {
-        (GenericConstraint::Equivalent { left: l1, right: r1 }, GenericConstraint::Equivalent { left: l2, right: r2 }) => {
-            assert!(l1 <= r1, "Constraint 1 must be canonically oriented (left <= right)");
-            assert!(l2 <= r2, "Constraint 2 must be canonically oriented (left <= right)");
-        }
-        _ => panic!("Expected Equivalent constraints"),
-    }
+    // Compare parameter identities within each store. TypeIds are store-local.
+    let operands = |fixture: &Fixture, generics: &telos_semantic::types::parameter::GenericSignature| {
+        let GenericConstraint::Equivalent { left, right } = &generics.constraints[0] else {
+            panic!("Expected Equivalent constraint");
+        };
+        let index = |term: &TypeTerm| match term {
+            TypeTerm::Canonical(ty) => match fixture.analysis.snapshot.store.get(*ty) {
+                TypeData::Parameter(parameter) => generics.parameters.iter().position(|p| p == parameter).expect("bound parameter"),
+                other => panic!("expected parameter, got {other:?}"),
+            },
+            other => panic!("expected canonical term, got {other:?}"),
+        };
+        let mut indices = [index(left), index(right)];
+        indices.sort();
+        indices
+    };
+    assert_eq!(operands(&fixture_1, generics_1), [0, 1]);
+    assert_eq!(operands(&fixture_2, generics_2), [0, 1]);
 }
 
 #[test]

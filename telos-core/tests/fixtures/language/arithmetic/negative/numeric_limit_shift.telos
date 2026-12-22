@@ -1,0 +1,7 @@
+@!test
+@!phase.run
+@!group("arithmetic.negative")
+//!
+//! @expect.error(type: RuntimeError) "Numeric limit exceeded: Left shift exceeds configured bit limit"
+
+1 << 8388608

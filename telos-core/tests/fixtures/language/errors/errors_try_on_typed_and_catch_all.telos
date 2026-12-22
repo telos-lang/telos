@@ -1,16 +1,13 @@
 @!test
 @!phase.run
-//! area: errors
-//! spec: error-handling.md §2; ADR-0031
-//! status: PASS
-//! `try`/`on T e {}`/`catch e {}` desugar to `.on(T)|e| {}`/`.on(Error)|e| {}`
-//! (ADR-0031 §3). A typed `on` catches its class (and subclasses); an
-//! untyped `catch` is the catch-all, since `Error` is the raisable root.
+@!group("errors.core")
 //!
-//! @expect.stdout """
-//! parse: bad token
-//! other: out of bounds
-//! """
+
+let mut corpusObservedOutput = ""
+let corpusRecord = |value: Any| {
+  corpusObservedOutput = corpusObservedOutput + value.toString + "\n"
+  ()
+}
 
 class ParseError is Error {
   init Self(_ msg) { super(msg) }
@@ -22,15 +19,18 @@ class RangeErrorLike is Error {
 try {
   throw ParseError("bad token")
 } on ParseError e {
-  System.print("parse: " + e.message)
+  corpusRecord("parse: " + e.message)
 } on RangeErrorLike e {
-  System.print("range: " + e.message)
+  corpusRecord("range: " + e.message)
 }
 
 try {
   throw RangeErrorLike("out of bounds")
 } on ParseError e {
-  System.print("parse: " + e.message)
+  corpusRecord("parse: " + e.message)
 } catch e {
-  System.print("other: " + e.message)
+  corpusRecord("other: " + e.message)
 }
+
+/// @expect "parse: bad token\nother: out of bounds\n"
+corpusObservedOutput

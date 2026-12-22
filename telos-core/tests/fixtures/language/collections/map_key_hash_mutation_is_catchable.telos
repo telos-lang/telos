@@ -1,38 +1,37 @@
 @!test
 @!phase.run
-//! The G0 reentrancy lock raises an ordinary RuntimeError (ConcurrentMutation),
-//! not a Raise — so, per the existing wrap-and-probe behavior
-//! (primitive/block.rs), `.on(Error) { }` catches it like any other built-in
-//! failure. The map is left exactly as it was before the aborted
-//! `insert(_, for:)` call: the offending key's removal never went through.
-//!
-//! @expect.stdout """
-//! cannot mutate this Map inside 'hash'/'==' of its own key (concurrent mutation)
-//! 1
-//! true
-//! """
+@!group("collections.map")
 
-let mut m = MutMap()
+from universe.traits import Eq, Hash
 
 class BadKey {
-  mut _triggered
+  mut _triggered: Bool
   init Self() {
     _triggered = false
   }
   hash -> Int = 0
-  ==(_ other: BadKey) -> Bool {
+  ==(_ other: Any) -> Bool {
     if (not _triggered) {
       _triggered = true
-      let removedValue = m.remove(other)
+      if other is BadKey {
+        let removedValue = m.remove(other)
+      }
     }
     return true
   }
 }
 
+impl Eq for BadKey {}
+impl Hash for BadKey {}
+
+let m = MutMap<BadKey, Int>()
 let a = BadKey()
 let b = BadKey()
 m.insert(1, for: a)
 let caught = || { m.insert(2, for: b) }.on(Error) |e| { e.message }
-System.print(caught)
-System.print(m.size)
-System.print(m.containsKey(a))
+/// @expect "cannot mutate this MutMap inside 'hash'/'==' of its own key (concurrent mutation)"
+String(caught)
+/// @expect "1"
+String(m.size)
+/// @expect "true"
+String(m.containsKey(a))

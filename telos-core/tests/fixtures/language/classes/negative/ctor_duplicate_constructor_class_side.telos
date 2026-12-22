@@ -1,0 +1,10 @@
+@!test
+@!phase.run
+@!group("classes.negative")
+//! @expect.error "already defined in class"
+
+class Foo {
+  mut _value
+  init Self(_ value) { _value = value }
+  Self.call(_ value: Int) -> Int = 1
+}

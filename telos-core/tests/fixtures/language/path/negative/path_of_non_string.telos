@@ -1,5 +1,6 @@
 @!test
 @!phase.check
+@!group("path.negative")
 //! @expect.diagnostic(phase: semantic, message: "unresolved name `Path`") "name.unresolved"
 
 Path.of(42)

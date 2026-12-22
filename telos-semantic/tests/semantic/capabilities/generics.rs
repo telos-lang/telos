@@ -510,18 +510,18 @@ class Probe {
     f.assert_no_error_diagnostics();
 }
 
+// Analyze the client against the actual Universe modules. Universe diagnostics
+// belong to their own modules and are tracked separately from this client.
+fn universe_client_fixture(source: &str) -> Fixture {
+    let source: std::sync::Arc<str> = std::sync::Arc::from(source);
+    let (analysis, module) = crate::semantic::support::analyze_universe_client(source.clone());
+    Fixture { module, source, analysis }
+}
+
 #[test]
 fn universe_future_preserves_payload_types_through_async_map_then_and_await() {
-    let source = format!(
-        "from universe.result import Result\n{}\n{}\n{}",
-        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/universe/src/concurrency/fiber.telos")),
-        include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../packages/universe/src/concurrency/completion_source.telos"
-        ))
-        .replace("from .fiber import Future\n", "")
-        .replace("from universe.result import Result\n", ""),
-        r#"
+    let source = String::from(r#"from universe.concurrency import Future, CompletionSource
+
 class GenericFutureProbe {
   Self.run() -> Unit {
     const created = Future.async(|| { 42 })
@@ -543,8 +543,7 @@ class GenericFutureProbe {
 }
 "#
     );
-    let f = Fixture::new(&source);
-    f.assert_no_internal_incidents();
+    let f = universe_client_fixture(&source);
     let run = f.callable("GenericFutureProbe", "run", DispatchSide::Class);
     use crate::semantic::support::{applied, nominal};
     for (name, expected) in [
@@ -577,21 +576,17 @@ class GenericFutureProbe {
         arguments.as_ref(),
         &[telos_semantic::types::store::StaticArgument::Term(f.analysis.snapshot.store.unit())]
     );
-    f.assert_no_error_diagnostics();
+    assert!(
+        !f.analysis.snapshot.diagnostics_for(&f.module).unwrap_or(&[]).iter()
+            .any(|diagnostic| diagnostic.severity == telos_semantic::diagnostic::DiagnosticSeverity::Error),
+        "client diagnostics: {:?}", f.analysis.snapshot.diagnostics_for(&f.module)
+    );
 }
 
 #[test]
 fn universe_future_rejects_incompatible_settlement_chaining_and_recovery() {
-    let source = format!(
-        "from universe.result import Result\n{}\n{}\n{}",
-        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/universe/src/concurrency/fiber.telos")),
-        include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../packages/universe/src/concurrency/completion_source.telos"
-        ))
-        .replace("from .fiber import Future\n", "")
-        .replace("from universe.result import Result\n", ""),
-        r#"
+    let source = String::from(r#"from universe.concurrency import Future, CompletionSource
+
 class InvalidFutureProbe {
   Self.run(_ input: Future<Int>, _ cs: CompletionSource<Int>) -> Unit {
     input.settleValue("wrong")
@@ -600,9 +595,8 @@ class InvalidFutureProbe {
     cs.tryResolve("wrong")
   }
 }
-"#,
-    );
-    let f = Fixture::new(&source);
+"#);
+    let f = universe_client_fixture(&source);
     for expression in [
         "input.settleValue(\"wrong\")",
         "input.then(|value| { 42 })",
@@ -690,7 +684,7 @@ class CallableProbe {
 fn generic_pack_query_constructor_preserves_abstract_field_lane() {
     let f = Fixture::new(
         r#"
-data PackQuery<*Goals> { goals: Pack<*Goals> }
+data PackQuery<*Goals> { goals: (*Goals,) }
 impl<*Goals> PackQuery<*Goals> {
   Self.of(*goals: *Goals) -> Self { PackQuery { goals: goals } }
 }
@@ -707,7 +701,7 @@ type Wrap<T> = List<T>
 data PackPredicate<*Ts>(_ tag: Int)
 data PackRelationship<*Ts> {
   predicate: PackPredicate<*Ts>,
-  args: Pack<*(Ts::Map<Wrap>)>,
+  args: (*(Ts::Map<Wrap>),),
 }
 impl<*Ts> PackPredicate<*Ts> {
   call(*args: *(Ts::Map<Wrap>)) -> PackRelationship<*Ts> {
@@ -728,10 +722,10 @@ type Wrap<T> = List<T>
 data PackPredicate<*Ts>(_ tag: Int)
 data PackRelationship<*Ts> {{
   predicate: PackPredicate<*Ts>,
-  args: Pack<{lane}>,
+  args: ({lane},),
 }}
 impl<*Ts> PackPredicate<*Ts> {{
-  call(*args: Pack<{lane}>) -> PackRelationship<*Ts> {{
+  call(*args: ({lane},)) -> PackRelationship<*Ts> {{
     PackRelationship {{ predicate: self, args: args }}
   }}
 }}
@@ -752,10 +746,8 @@ fn rest_pack_element_contract_is_not_a_whole_lane() {
 /// LAW: the element-contract rule holds when the lane is a mapped projection.
 #[test]
 fn rest_pack_element_contract_is_not_a_whole_mapped_lane() {
-    use telos_semantic::diagnostic::DiagnosticCode;
-
     let f = pack_element_contract_fixture("*(Ts::Map<Wrap>)");
-    assert!(!f.diagnostics(DiagnosticCode::GenericInferenceConflict).is_empty());
+    assert!(f.analysis.snapshot.has_errors(), "mapped element contract must reject the whole lane: {:?}", f.analysis.snapshot.diagnostics);
 }
 
 /// LAW: a bare data component read has the type `self.name` has, so inside
@@ -846,8 +838,8 @@ class PackConsumer {
 #[test]
 fn mapped_pack_record_constructor_inference_is_field_order_independent() {
     for fields in [
-        "predicate: OrderedPredicate<*Ts>, args: Pack<*(Ts::Map<Wrap>)>",
-        "args: Pack<*(Ts::Map<Wrap>)>, predicate: OrderedPredicate<*Ts>",
+        "predicate: OrderedPredicate<*Ts>, args: (*(Ts::Map<Wrap>),)",
+        "args: (*(Ts::Map<Wrap>),), predicate: OrderedPredicate<*Ts>",
     ] {
         for values in ["predicate: self, args: args", "args: args, predicate: self"] {
             let source = format!(
@@ -876,7 +868,7 @@ fn generic_pack_query_infers_empty_and_heterogeneous_goal_lanes() {
     use telos_semantic::types::store::TypeData;
     let f = Fixture::new(
         r#"
-data GoalQuery<*Goals> { goals: Pack<*Goals> }
+data GoalQuery<*Goals> { goals: (*Goals,) }
 impl<*Goals> GoalQuery<*Goals> {
   Self.of(*goals: *Goals) -> Self { GoalQuery { goals: goals } }
 }

@@ -1,0 +1,19 @@
+@!test
+@!phase.run
+@!group("data.static_data")
+//! Canonical `Option` constructions with static arguments are static values and
+//! materialize as the immediate `Some` depth encoding.
+//!
+
+const o = Option::Some(3)
+const n: Option<Int> = Option::None
+const nested: Option<Option<Int>> = Option::Some(Option<Int>::None)
+
+/// @expect "Some(3)"
+(o).toString
+/// @expect "true"
+(o == Some(3)).toString
+/// @expect "None"
+(n).toString
+/// @expect "Some(None)"
+(nested).toString

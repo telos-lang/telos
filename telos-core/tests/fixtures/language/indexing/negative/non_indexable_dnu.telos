@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("indexing.negative")
 //! @expect.error(type: RuntimeError) "<A instance> does not understand '[_]'"
 
 class A {

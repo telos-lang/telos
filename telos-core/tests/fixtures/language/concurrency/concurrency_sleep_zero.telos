@@ -1,15 +1,19 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: stdlib/reactor.md; concurrency.md
-//! status: PASS
-//!
-//! @expect.stdout """
-//! sleep0 isReady immediately: false
-//! sleep0 isReady after await: true
-//! """
+@!group("concurrency.control")
+
+
+let observed = List<String>()
 
 let sleepFut = System.sleep(Duration.milliseconds(0))
-System.print("sleep0 isReady immediately: " + sleepFut.isReady.toString)
+observed.append(String("sleep0 isReady immediately: " + sleepFut.isReady.toString))
 sleepFut.await
-System.print("sleep0 isReady after await: " + sleepFut.isReady.toString)
+observed.append(String("sleep0 isReady after await: " + sleepFut.isReady.toString))
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 2
+lines.size
+/// @expect "sleep0 isReady immediately: false"
+lines.at(0).toString
+/// @expect "sleep0 isReady after await: true"
+lines.at(1).toString

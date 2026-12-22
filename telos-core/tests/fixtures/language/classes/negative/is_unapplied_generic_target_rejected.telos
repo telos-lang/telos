@@ -1,8 +1,6 @@
 @!test
 @!phase.check
-//! area: classes
-//! spec: typing/type-tests.md §4.2, §35.1
-//! status: NEGATIVE
+@!group("classes.negative")
 //! The target must be a proper Type; an unapplied type constructor has kind (Type) -> Type.
 //!
 //! @expect.diagnostic(phase: semantic, message: "type test requires a proper Type, but `List` has kind `(Type) -> Type`") "type-test.invalid-target-kind"
@@ -10,4 +8,4 @@
 class Probe {
   Self.f(_ o: Object) -> Bool { o is List }
 }
-System.print(Probe.f(3))
+print(Probe.f(3))

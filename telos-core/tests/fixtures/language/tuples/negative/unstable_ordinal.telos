@@ -1,5 +1,6 @@
 @!test
 @!phase.check
+@!group("tuples.negative")
 // The corresponding explicit lookup has exact type String.
 fn invalid(_ value: (Int, *: String, name: String)) -> String {
 //! @expect.diagnostic(phase: semantic) "type.tuple.invalid_projection"

@@ -1,0 +1,382 @@
+@!test
+@!phase.run
+@!group("concurrency.fibers")
+
+from universe.concurrency import Future
+
+fn audit01() -> Unit {
+  let observed = List<String>()
+  let err = Error("x")
+  let f = Fiber(|first| {
+    observed.append(String(first))
+    let v = Fiber.yield(Option<Dynamic>::None)
+    observed.append(String(v))
+    Fiber.yield(err)
+    err
+  })
+  observed.append(String(f.isRoot))
+  let a = Fiber(|| { observed.append(String(f.call(with: "first"))); observed.append(String(f.isDone)) })
+  let b = Fiber(|| { observed.append(String(f.try(with: "second") == err)); observed.append(String(f.isDone)) })
+  let c = Fiber(|| { observed.append(String(f.call() == err)); observed.append(String(f.isDone)); observed.append(String(f.error.isNone)) })
+  a.call()
+  b.call()
+  c.call()
+  let n = Fiber(|| { Fiber.yield(Option<Dynamic>::None); Option<Dynamic>::None })
+  observed.append(String(n.try()))
+  observed.append(String(n.isDone))
+  observed.append(String(n.try()))
+  observed.append(String(n.isDone))
+  let failing = Fiber(|| { Fiber.yield(1); err.raise() })
+  let firstCaller = Fiber(|| { failing.call() })
+  observed.append(String(firstCaller.call()))
+  let lastCaller = Fiber(|| { observed.append(String(failing.try() == err)); "last survived" })
+  observed.append(String(lastCaller.call()))
+  observed.append(String(firstCaller.error.isNone))
+  let lines = observed.join("\n").split("\n").toList
+  /// @expect 18
+  lines.size
+  /// @expect "true"
+  lines.at(0).toString
+  /// @expect "first"
+  lines.at(1).toString
+  /// @expect "None"
+  lines.at(2).toString
+  /// @expect "false"
+  lines.at(3).toString
+  /// @expect "second"
+  lines.at(4).toString
+  /// @expect "true"
+  lines.at(5).toString
+  /// @expect "false"
+  lines.at(6).toString
+  /// @expect "true"
+  lines.at(7).toString
+  /// @expect "true"
+  lines.at(8).toString
+  /// @expect "true"
+  lines.at(9).toString
+  /// @expect "None"
+  lines.at(10).toString
+  /// @expect "false"
+  lines.at(11).toString
+  /// @expect "None"
+  lines.at(12).toString
+  /// @expect "true"
+  lines.at(13).toString
+  /// @expect "1"
+  lines.at(14).toString
+  /// @expect "true"
+  lines.at(15).toString
+  /// @expect "last survived"
+  lines.at(16).toString
+  /// @expect "true"
+  lines.at(17).toString
+  ()
+}
+
+fn audit02() -> Unit {
+  let observed = List<String>()
+  let err = Error("same")
+  let mut leak = || { 0 }
+  let inner = Fiber(|| { err.raise() })
+  let middle = Fiber(|| {
+    let mut x = 77
+    leak = || { x }
+    inner.call()
+    observed.append(String("BAD-after-handler"))
+  })
+  let outer = Fiber(|| { middle.call(); observed.append(String("BAD-after-middle")) })
+  observed.append(String(outer.try() == err))
+  observed.append(String(inner.error.unwrapOr(Error("missing fiber error")) == err))
+  observed.append(String(middle.error.unwrapOr(Error("missing fiber error")) == err))
+  observed.append(String(outer.error.unwrapOr(Error("missing fiber error")) == err))
+  observed.append(String(leak.call()))
+  let b = Fiber(|| { err.raise() })
+  let a = Fiber(|| { observed.append(String(b.try() == err)); "A survived" })
+  observed.append(String(a.try()))
+  let d = Fiber(|| { err.raise() })
+  let c = Fiber(|| { d.call(); "BAD" })
+  let top = Fiber(|| { observed.append(String(c.try() == err)); "top survived" })
+  observed.append(String(top.try()))
+  let aborter = Fiber(|| { try { Fiber.abort(err) } catch e { observed.append(String("abort caught")); 99 } })
+  observed.append(String(aborter.try()))
+  observed.append(String(aborter.error.isNone))
+  let untouched = Fiber(|| { observed.append(String("CHILD ENTERED")); err.raise() })
+  try { untouched.call() } catch e { observed.append(String(e.message)) } ensure { observed.append(String("guard cleanup")) }
+  observed.append(String(untouched.isDone))
+  observed.append(String(untouched.error.unwrapOr(Error("missing")) == err))
+  let lines = observed.join("\n").split("\n").toList
+  /// @expect 17
+  lines.size
+  /// @expect "true"
+  lines.at(0).toString
+  /// @expect "true"
+  lines.at(1).toString
+  /// @expect "true"
+  lines.at(2).toString
+  /// @expect "true"
+  lines.at(3).toString
+  /// @expect "77"
+  lines.at(4).toString
+  /// @expect "true"
+  lines.at(5).toString
+  /// @expect "A survived"
+  lines.at(6).toString
+  /// @expect "true"
+  lines.at(7).toString
+  /// @expect "top survived"
+  lines.at(8).toString
+  /// @expect "abort caught"
+  lines.at(9).toString
+  /// @expect "99"
+  lines.at(10).toString
+  /// @expect "true"
+  lines.at(11).toString
+  /// @expect "CHILD ENTERED"
+  lines.at(12).toString
+  /// @expect "same"
+  lines.at(13).toString
+  /// @expect "guard cleanup"
+  lines.at(14).toString
+  /// @expect "true"
+  lines.at(15).toString
+  /// @expect "true"
+  lines.at(16).toString
+  ()
+}
+
+fn audit05() -> Unit {
+  let observed = List<String>()
+  let pending = Future<Any>()
+  let other = Future<Any>()
+  let f = Fiber(|| {
+    observed.append(String(pending.await))
+    observed.append(String("passed first await"))
+    observed.append(String(other.await))
+    observed.append(String("passed second await"))
+    Fiber.yield("later yield")
+    observed.append(String("continued again"))
+  })
+  observed.append(String(f.call()))
+  observed.append(String(f.try(with: "manual")))
+  observed.append(String(pending.isReady))
+  pending.settleValue("too late")
+  System.runScheduled()
+  observed.append(String(other.isReady))
+  other.settleValue("also too late")
+  System.runScheduled()
+  observed.append(String(f.isDone))
+  let q = Future<Any>()
+  let scheduled = Fiber(|| { observed.append(String(q.await)); "scheduled terminal" })
+  scheduled.call()
+  System.schedule(scheduled)
+  System.runScheduled()
+  observed.append(String(q.isReady))
+  observed.append(String(scheduled.isDone))
+  q.settleValue(3)
+  System.runScheduled()
+  let r = Future<Any>()
+  let called = Fiber(|| { observed.append(String(r.await)); 7 })
+  called.try()
+  observed.append(String(called.call(with: 99)))
+  observed.append(String(r.isReady))
+  r.settleValue(4)
+  System.runScheduled()
+  let lines = observed.join("\n").split("\n").toList
+  /// @expect 16
+  lines.size
+  /// @expect "None"
+  lines.at(0).toString
+  /// @expect "None"
+  lines.at(1).toString
+  /// @expect "passed first await"
+  lines.at(2).toString
+  /// @expect "None"
+  lines.at(3).toString
+  /// @expect "false"
+  lines.at(4).toString
+  /// @expect "None"
+  lines.at(5).toString
+  /// @expect "passed second await"
+  lines.at(6).toString
+  /// @expect "false"
+  lines.at(7).toString
+  /// @expect "continued again"
+  lines.at(8).toString
+  /// @expect "true"
+  lines.at(9).toString
+  /// @expect "None"
+  lines.at(10).toString
+  /// @expect "false"
+  lines.at(11).toString
+  /// @expect "true"
+  lines.at(12).toString
+  /// @expect "None"
+  lines.at(13).toString
+  /// @expect "7"
+  lines.at(14).toString
+  /// @expect "false"
+  lines.at(15).toString
+  ()
+}
+
+fn audit07() -> Unit {
+  let observed = List<String>()
+  let f = Fiber(|| { for x in [1, 2] { Fiber.yield(x) }; "for done" })
+  observed.append(String(f.call()))
+  observed.append(String(f.call()))
+  observed.append(String(f.call()))
+  let g = Fiber(|| { [1, 2].each |x| { Fiber.yield(x); () }; "each done" })
+  observed.append(String(g.try()))
+  observed.append(String(g.isDone))
+  let pending = Future<Any>()
+  let h = Fiber(|| { [1].each |x| { pending.await; () }; "await done" })
+  observed.append(String(h.try()))
+  observed.append(String(h.isDone))
+  pending.settleValue(7)
+  System.runScheduled()
+  observed.append(String("host survived"))
+  let bad = Future<Any>()
+  let guarded = Fiber(|| {
+    try { bad.await } catch e { observed.append(String(e.class.name)); Fiber.yield(88) }
+  })
+  observed.append(String(guarded.try()))
+  observed.append(String(guarded.isDone))
+  bad.settleValue(1)
+  System.runScheduled()
+  observed.append(String("guard host survived"))
+  let lines = observed.join("\n").split("\n").toList
+  /// @expect 12
+  lines.size
+  /// @expect "1"
+  lines.at(0).toString
+  /// @expect "2"
+  lines.at(1).toString
+  /// @expect "for done"
+  lines.at(2).toString
+  /// @expect "1"
+  lines.at(3).toString
+  /// @expect "false"
+  lines.at(4).toString
+  /// @expect "None"
+  lines.at(5).toString
+  /// @expect "false"
+  lines.at(6).toString
+  /// @expect "host survived"
+  lines.at(7).toString
+  /// @expect "CannotYieldAcrossNativeFrame"
+  lines.at(8).toString
+  /// @expect "<CannotYieldAcrossNativeFrame>"
+  lines.at(9).toString
+  /// @expect "true"
+  lines.at(10).toString
+  /// @expect "guard host survived"
+  lines.at(11).toString
+  ()
+}
+
+fn audit08() -> Unit {
+  let observed = List<String>()
+  let source = Future<Any>()
+  let gate = Future<Any>()
+  let t = source.then |v| { gate.await; Future.value("then final") }
+  let m = source.map |v| { gate.await; "map final" }
+  let rejected = Future<Any>()
+  let c = rejected.catch |e| { gate.await; "catch final" }
+  source.settleValue(1)
+  rejected.settleError(Error("input"))
+  System.runScheduled()
+  observed.append(String(t.value))
+  observed.append(String(m.value))
+  observed.append(String(c.value))
+  gate.settleValue(2)
+  System.runScheduled()
+  observed.append(String(t.value))
+  observed.append(String(m.value))
+  observed.append(String(c.value))
+  let lines = observed.join("\n").split("\n").toList
+  /// @expect 6
+  lines.size
+  /// @expect "Some(None)"
+  lines.at(0).toString
+  /// @expect "Some(None)"
+  lines.at(1).toString
+  /// @expect "Some(None)"
+  lines.at(2).toString
+  /// @expect "Some(None)"
+  lines.at(3).toString
+  /// @expect "Some(None)"
+  lines.at(4).toString
+  /// @expect "Some(None)"
+  lines.at(5).toString
+  ()
+}
+
+fn audit12() -> Unit {
+  let observed = List<String>()
+  let root = Fiber.current
+  let fresh = Fiber(|x| { x })
+  let wrong = Fiber(|| { fresh.try() })
+  wrong.try()
+  observed.append(String(wrong.error.isSome))
+  observed.append(String(fresh.isDone))
+  observed.append(String(fresh.call(with: 42)))
+  let doneCall = Fiber(|| { fresh.call() })
+  let doneTry = Fiber(|| { fresh.try() })
+  doneCall.try()
+  doneTry.try()
+  observed.append(String(doneCall.error.isSome))
+  observed.append(String(doneTry.error.isSome))
+  let failed = Fiber(|| { Error("failure").raise() })
+  failed.try()
+  let failedCall = Fiber(|| { failed.call() })
+  let failedTry = Fiber(|| { failed.try() })
+  failedCall.try()
+  failedTry.try()
+  observed.append(String(failedCall.error.isSome))
+  observed.append(String(failedTry.error.isSome))
+  let recursive = Fiber(|| { Fiber.current.try() })
+  recursive.try()
+  observed.append(String(recursive.error.unwrapOr(Error("missing fiber error")).message))
+  let ancestor = Fiber(|| { root.try() })
+  ancestor.try()
+  observed.append(String(ancestor.error.unwrapOr(Error("missing fiber error")).message))
+  let q = Fiber(|| { System.schedule(Fiber.current); 1 })
+  q.call()
+  let duplicate = || { System.schedule(q) }.on(Error) |e| { e.message }
+  observed.append(String(duplicate == "fiber is already queued"))
+  observed.append(String(q.isDone))
+  let lines = observed.join("\n").split("\n").toList
+  /// @expect 11
+  lines.size
+  /// @expect "true"
+  lines.at(0).toString
+  /// @expect "false"
+  lines.at(1).toString
+  /// @expect "42"
+  lines.at(2).toString
+  /// @expect "true"
+  lines.at(3).toString
+  /// @expect "true"
+  lines.at(4).toString
+  /// @expect "true"
+  lines.at(5).toString
+  /// @expect "true"
+  lines.at(6).toString
+  /// @expect "fiber is already running"
+  lines.at(7).toString
+  /// @expect "fiber is already running"
+  lines.at(8).toString
+  /// @expect "true"
+  lines.at(9).toString
+  /// @expect "true"
+  lines.at(10).toString
+  ()
+}
+
+audit01()
+audit02()
+audit05()
+audit07()
+audit08()
+audit12()

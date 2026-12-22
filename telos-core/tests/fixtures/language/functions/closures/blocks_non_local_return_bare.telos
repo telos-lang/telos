@@ -1,0 +1,22 @@
+@!test
+@!phase.run
+@!group("functions.closures")
+//! A bare `return` (no expression) inside a block still performs a non-local
+//! return, unwinding to the enclosing method — and surfaces the `None` singleton,
+//! never the private `Nil` sentinel, mirroring `Bytecode::Return`'s bare-return
+//! handling. The `return` lives inside an `each` block, so it crosses a
+//! re-entrant `block_call` just like the value-carrying case.
+
+class Finder {
+  firstNeg(_ numbers: List<Int>) -> Int | Option<Int> {
+    numbers.each |n| {
+      if n < 0 { (|| { return }).call() }
+    }
+    return 99
+  }
+}
+let numbers: List<Int> = []
+numbers.append(1)
+numbers.append(-2)
+/// @expect None
+Finder().firstNeg(numbers)

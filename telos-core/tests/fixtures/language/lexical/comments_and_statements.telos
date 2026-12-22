@@ -1,0 +1,42 @@
+@!test
+@!phase.run
+@!group("lexical.core")
+
+/// @expect 1
+/// @expect.type Int
+1
+/* line one
+   line two */
+/// @expect 2
+/// @expect.type Int
+2
+
+/// @expect 1
+/// @expect.type Int
+1 // hi
+
+/// @expect 1
+/// @expect.type Int
+1
+/// @expect 2
+/// @expect.type Int
+2
+
+/// @expect 1
+/// @expect.type Int
+1; /// @expect 2
+/// @expect.type Int
+2
+
+/// @expect 1
+/// @expect.type Int
+1
+/// @expect 2
+/// @expect.type Int
+2
+
+/// @expect 1
+/// @expect.type Int
+1 // trailing comment
+
+// A line containing only a comment is ignored.

@@ -1,9 +1,0 @@
-@!test
-@!phase.run
-//! area: arithmetic/operators
-//! spec: values-and-absence.md; messages-and-selectors.md
-//! status: PASS
-
-/// @expect -5.0
-/// @expect.type Float
--2.5 * 2

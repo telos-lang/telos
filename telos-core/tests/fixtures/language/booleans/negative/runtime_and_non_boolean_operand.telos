@@ -1,0 +1,7 @@
+@!test
+@!phase.run
+@!group("booleans.negative")
+//!
+//! @expect.error(type: RuntimeError) "1 does not understand 'and(_)'"
+
+print(1 and true)

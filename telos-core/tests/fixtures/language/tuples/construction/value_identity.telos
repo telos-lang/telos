@@ -1,5 +1,6 @@
 @!test
 @!phase.run
+@!group("tuples.construction")
 // Compare visible logical contents independently of backing and checked bounds.
 
 /// @expect (42, "Telos", name: #altun, ready: true)

@@ -1,19 +1,12 @@
 @!test
 @!phase.run
-//! area: reflection
-//! spec: messages-and-selectors.md §5; ADR-0012
-//! status: PASS
+@!group("reflection.core")
 //! `send(selector, ***args)` reflectively dispatches a USER-DEFINED
 //! two-argument method (distinct from dispatch/'s built-in `+`/`negated`
 //! parity fixture): the selector's arity-encoded name (`add(_,_)`) picks the
 //! right overload, and the returned value composes normally with the rest of
 //! the program.
 //!
-//! @expect.stdout """
-//! 7
-//! 0
-//! true
-//! """
 
 class Adder {
   add(_ a: Int, _ b: Int) -> Int = a + b
@@ -21,6 +14,9 @@ class Adder {
 }
 let obj = Adder()
 let args = (3, 4)
-System.print(obj.send(Symbol("add(_,_)"), ***args))
-System.print(obj.send(Symbol("zero()"), ***()))
-System.print(obj.send(Symbol("add(_,_)"), ***args) == 7)
+/// @expect "7"
+(obj.send(Symbol("add(_,_)"), ***args)).toString
+/// @expect "0"
+(obj.send(Symbol("zero()"), ***())).toString
+/// @expect "true"
+(obj.send(Symbol("add(_,_)"), ***args) == 7).toString

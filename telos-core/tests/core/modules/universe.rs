@@ -2180,7 +2180,7 @@ fn standalone_period_identity_is_canonical() {
     let source = tmp.path().join("period.telos");
     fs::write(
         &source,
-        "from universe.time.calendar.period import Period\nconst p = Period.months(1)\nSystem.print(p.months)\n",
+        "from universe.time.calendar.period import Period\nconst p = Period.months(1)\nprint(p.months)\n",
     )
     .unwrap();
 

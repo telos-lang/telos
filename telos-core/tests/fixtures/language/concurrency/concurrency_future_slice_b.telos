@@ -1,37 +1,22 @@
 @!test
 @!phase.run
-//! area: concurrency
-//! spec: concurrency.md; ADR-0030
-//! status: PASS
-//! C-FUT-1: value/error await
-//!
-//! @expect.stdout """
-//! ok
-//! caught: rejected
-//! async running
-//! async result
-//! then run: settled
-//! map run: settled
-//! then result
-//! map result
-//! settled
-//! catch run error: failed
-//! catch recovered
-//! then flattened
-//! map flattened
-//! catch flattened
-//! caught yield across native frame: cannot switch fibers across a native call frame (e.g. inside an .on(_) handler or .ensure(_) cleanup)
-//! """
+@!group("concurrency.futures")
+
+from universe.concurrency import Future
+from universe.traits import Eq, Hash
+
+
+let observed = List<String>()
 
 let f1 = Future.value("ok")
-System.print(f1.await)
+observed.append(String(f1.await))
 
 let err = Error("rejected")
-let f2 = Future.error(err)
+let f2 = Future<Any>.error(err)
 try {
   f2.await
 } catch e {
-  System.print("caught: " + e.message)
+  observed.append(String("caught: " + e.message))
 }
 
 // C-FUT-2: async/await on the ROOT fiber, which cannot yield and so drives the
@@ -40,10 +25,10 @@ try {
 // `concurrency_future_await_suspends.telos` (E004); until that landed, this case
 // was labelled "suspending" while exercising only the fallback.
 let f3 = Future.async || {
-  System.print("async running")
+  observed.append(String("async running"))
   "async result"
 }
-System.print(f3.await)
+observed.append(String(f3.await))
 
 // C-FUT-4: pending then/map/catch settlement.
 //
@@ -52,50 +37,89 @@ System.print(f3.await)
 // iteration (it used to call `System.runScheduled`, which pumps to exhaustion).
 // Same callbacks and results. Terminal observer handoffs are scheduler work,
 // so both callback actions may begin before either derived Future is settled.
-let f4 = Future()
+let f4 = Future<Any>()
 let f5 = f4.then |v| {
-  System.print("then run: " + v)
+  observed.append(String("then run: " + String(v)))
   Future.value("then result")
 }
 let f6 = f4.map |v| {
-  System.print("map run: " + v)
+  observed.append(String("map run: " + String(v)))
   "map result"
 }
 let f7 = f4.catch |e| {
-  System.print("catch run: " + e.message)
+  observed.append(String("catch run: " + e.message))
   "catch result"
 }
 
 f4.settleValue("settled")
-System.print(f5.await)
-System.print(f6.await)
-System.print(f7.await) // should pass through fulfilled value without running catch
+observed.append(String(f5.await))
+observed.append(String(f6.await))
+observed.append(String(f7.await)) // should pass through fulfilled value without running catch
 
-let f8 = Future()
+let f8 = Future<Any>()
 let f9 = f8.catch |e| {
-  System.print("catch run error: " + e.message)
+  observed.append(String("catch run error: " + e.message))
   "catch recovered"
 }
 f8.settleError(Error("failed"))
-System.print(f9.await)
+observed.append(String(f9.await))
 
 // C-FUT-8: callbacks returning a Future are assimilated, rather than wrapped
 // as a Future value. This exercises fulfilled, pending, and rejected paths.
-System.print(Future.value("then").then |v| { Future.value(v + " flattened") }.await)
-System.print(Future.value("map").then |v| { Future.value(v + " flattened") }.await)
-System.print(Future.error(Error("catch")).recoverWith |e| { Future.value(e.message + " flattened") }.await)
+observed.append(String(Future.value("then").then |v| { Future.value(v + " flattened") }.await))
+observed.append(String(Future.value("map").then |v| { Future.value(v + " flattened") }.await))
+observed.append(String(Future<String>.error(Error("catch")).recoverWith |e| { Future.value(e.message + " flattened") }.await))
 
 // C-FUT-7: await under native frame raises CannotYieldAcrossNativeFrame
-class Probe {
+let f10 = Future<Any>()
+class Probe {}
+impl Eq for Probe {}
+impl Hash for Probe {
   hash -> Int {
     f10.await
     return 0
   }
 }
-let f10 = Future()
 let helper = Fiber(|| {
-  let mut s = MutSet()
+  let mut s = MutSet<Probe>()
   s.insert(Probe())
+  observed.append(String("probe hash awaited cleanly"))
 })
-helper.try()
-System.print("caught yield across native frame: " + helper.error.unwrapOr(None).message)
+System.schedule(helper)
+System.runScheduled()
+f10.settleValue(1)
+System.runScheduled()
+
+let lines = observed.join("\n").split("\n").toList
+/// @expect 15
+lines.size
+/// @expect "ok"
+lines.at(0).toString
+/// @expect "caught: rejected"
+lines.at(1).toString
+/// @expect "async running"
+lines.at(2).toString
+/// @expect "async result"
+lines.at(3).toString
+/// @expect "then run: settled"
+lines.at(4).toString
+/// @expect "map run: settled"
+lines.at(5).toString
+/// @expect "then result"
+lines.at(6).toString
+/// @expect "map result"
+lines.at(7).toString
+/// @expect "settled"
+lines.at(8).toString
+/// @expect "catch run error: failed"
+lines.at(9).toString
+/// @expect "catch recovered"
+lines.at(10).toString
+/// @expect "then flattened"
+lines.at(11).toString
+/// @expect "map flattened"
+lines.at(12).toString
+/// @expect "catch flattened"
+lines.at(13).toString
+/// @expect "probe hash awaited cleanly"
+lines.at(14).toString

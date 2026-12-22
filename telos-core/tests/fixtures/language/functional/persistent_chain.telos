@@ -1,51 +1,50 @@
 @!test
 @!phase.run
+@!group("functional.core")
 //!
-//! @expect.stdout """
-//! 3
-//! 4
-//! true
-//! 3
-//! true
-//! 12
-//! 6
-//! 3
-//! 2
-//! 1
-//! 2
-//! true
-//! false
-//! false
-//! false
-//! false
-//! true
-//! 9
-//! true
-//! true
-//! """
 
 from universe.functional import Chain, NonEmpty
 let original = Chain<Int>::Empty.prepend(3).prepend(2).prepend(1)
 let extended = original.prepend(0)
-System.print(original.size)
-System.print(extended.size)
-System.print(extended.tail == original)
-System.print(original.at(2).unwrap)
-System.print(original.at(-1).isNone)
-System.print(original.map(|n| { n * 2 }).fold(initial: 0, using: |a, b| { a + b }))
-System.print(original.flatMap(|n| { Chain<Int>::Empty.prepend(n).prepend(n) }).size)
-System.print(original.take(2).fold(initial: 0, using: |a, b| { a + b }))
-System.print(original.drop(1).first.unwrap)
+/// @expect "3"
+(original.size).toString
+/// @expect "4"
+(extended.size).toString
+/// @expect "true"
+(extended.tail == original).toString
+/// @expect "3"
+(original.at(2).unwrap).toString
+/// @expect "true"
+(original.at(-1).isNone).toString
+/// @expect "12"
+(original.map(|n| { n * 2 }).fold(initial: 0, using: |a, b| { a + b })).toString
+/// @expect "6"
+(original.flatMap(|n| { Chain<Int>::Empty.prepend(n).prepend(n) }).size).toString
+/// @expect "3"
+(original.take(2).fold(initial: 0, using: |a, b| { a + b })).toString
+/// @expect "2"
+(original.drop(1).first.unwrap).toString
 let parts = original.partition(|n| { n % 2 == 0 })
-System.print(parts.matching.size)
-System.print(parts.remaining.size)
-System.print(Chain<Int>.fromIterable(original) == original)
-System.print(original == 1)
-System.print(original == Chain<Int>::Empty)
-System.print(original == Chain<Int>::Empty.prepend(3).prepend(9).prepend(1))
-System.print(original == Chain<String>::Empty.prepend("3").prepend("2").prepend("1"))
-System.print(Chain<Int>::Empty == Chain<String>::Empty)
+/// @expect "1"
+(parts.matching.size).toString
+/// @expect "2"
+(parts.remaining.size).toString
+/// @expect "true"
+(Chain<Int>.fromIterable(original) == original).toString
+/// @expect "false"
+(original == 1).toString
+/// @expect "false"
+(original == Chain<Int>::Empty).toString
+/// @expect "false"
+(original == Chain<Int>::Empty.prepend(3).prepend(9).prepend(1)).toString
+/// @expect "false"
+(original == Chain<String>::Empty.prepend("3").prepend("2").prepend("1")).toString
+/// @expect "true"
+(Chain<Int>::Empty == Chain<String>::Empty).toString
 let nonempty = NonEmpty<Int>.one(4).append(NonEmpty<Int>.one(5))
-System.print(nonempty.reduce(|a, b| { a + b }))
-System.print(nonempty.filter(|_| { false }).isEmpty)
-System.print(NonEmpty<Int>.fromChain(Chain<Int>::Empty).isNone)
+/// @expect "9"
+(nonempty.reduce(|a, b| { a + b })).toString
+/// @expect "true"
+(nonempty.filter(|_| { false }).isEmpty).toString
+/// @expect "true"
+(NonEmpty<Int>.fromChain(Chain<Int>::Empty).isNone).toString

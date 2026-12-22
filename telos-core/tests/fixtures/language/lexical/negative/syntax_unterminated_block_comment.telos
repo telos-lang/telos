@@ -1,0 +1,8 @@
+@!test
+@!phase.parse
+@!group("lexical.negative")
+//! D1: a `/*` with no closing `*/` is an unterminated-comment lexical error.
+//!
+//! @expect.diagnostic(phase: parse, message: "Unterminated comment") "comment.unterminated"
+
+print(1) /* oops, never closed

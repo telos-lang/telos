@@ -676,17 +676,17 @@ fn declared_protocol_rest_preserves_open_pack_value_contracts() {
     let f = fixture(
         r#"
 protocol PackRoutes {
-    pos(*items: *Pack<*: Int>) -> Int
-    lab(**items: **Pack<**: Int>) -> Int
-    complete(***items: ***Pack<***: Int>) -> Int
-    finite(***items: ***Pack<Int, String>) -> Int
+    pos(*items: Int) -> Int
+    lab(**items: Int) -> Int
+    complete(***items: Int) -> Int
+    finite(***items: ***(Int, String)) -> Int
     ...
 }
 class PackTarget {
-    pos(*items: *Pack<*: Int>) -> Int { 1 }
-    lab(**items: **Pack<**: Int>) -> Int { 2 }
-    complete(***items: ***Pack<***: Int>) -> Int { 3 }
-    finite(***items: ***Pack<Int, String>) -> Int { 4 }
+    pos(*items: Int) -> Int { 1 }
+    lab(**items: Int) -> Int { 2 }
+    complete(***items: Int) -> Int { 3 }
+    finite(***items: ***(Int, String)) -> Int { 4 }
 }
 class PackProbe {
     Self.cast(_ x: PackTarget) -> PackRoutes { x }
@@ -704,8 +704,8 @@ fn declared_protocol_rest_rejects_incompatible_pack_products() {
     let f = fixture(
         r#"
 protocol PackRoutes {
-    complete(***items: ***Pack<***: Int>) -> Int
-    finite(***items: ***Pack<Int, String>) -> Int
+    complete(***items: Int) -> Int
+    finite(***items: ***(Int, String)) -> Int
     ...
 }
 class PackProbe {
@@ -730,7 +730,7 @@ protocol Split {
     ...
 }
 protocol Finite {
-    finite(***items: ***Pack<Int, String>) -> Int
+    finite(***items: ***(Int, String)) -> Int
     ...
 }
 class SplitTarget {

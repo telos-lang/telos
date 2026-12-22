@@ -737,7 +737,8 @@ fn artifact_parameter_type_preserves_kind() {
 fn artifact_parameter_type_rejects_mismatched_kind() {
     use telos_compiler_artifact::semantic::type_store::{ArtifactKindId, KindV1, TypeV1};
     let mut graph = parameter_artifact_graph();
-    let wrong_kind = ArtifactKindId(graph.kinds.iter().position(|kind| matches!(kind, KindV1::TypePack)).unwrap() as u32);
+    let wrong_kind = ArtifactKindId(graph.kinds.len() as u32);
+    graph.kinds.push(KindV1::TypePack);
     let node = graph.types.iter_mut().find(|node| matches!(node.form, TypeV1::Parameter { .. })).unwrap();
     node.kind = wrong_kind;
     let error = TypeStore::decode_artifact(&graph.encode().unwrap(), &telos_compiler_artifact::ValidationLimits::default()).unwrap_err();
@@ -748,7 +749,13 @@ fn artifact_parameter_type_rejects_mismatched_kind() {
 fn artifact_parameter_type_rejects_record_row_domain() {
     use telos_compiler_artifact::semantic::type_store::{ArtifactKindId, KindV1, TypeV1};
     let mut graph = parameter_artifact_graph();
-    let row_kind = ArtifactKindId(graph.kinds.iter().position(|kind| matches!(kind, KindV1::RecordRow)).unwrap() as u32);
+    let row_kind = if let Some(index) = graph.kinds.iter().position(|kind| matches!(kind, KindV1::RecordRow | KindV1::Row { .. })) {
+        ArtifactKindId(index as u32)
+    } else {
+        let id = ArtifactKindId(graph.kinds.len() as u32);
+        graph.kinds.push(KindV1::RecordRow);
+        id
+    };
     graph.parameters[0].kind = row_kind;
     let node = graph.types.iter_mut().find(|node| matches!(node.form, TypeV1::Parameter { .. })).unwrap();
     node.kind = row_kind;

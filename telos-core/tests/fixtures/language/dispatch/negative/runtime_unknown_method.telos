@@ -1,0 +1,7 @@
+@!test
+@!phase.run
+@!group("dispatch.negative")
+//!
+//! @expect.error(type: RuntimeError) "3 does not understand 'wibble'"
+
+print(3.wibble)

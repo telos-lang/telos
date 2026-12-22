@@ -1012,13 +1012,12 @@ fn intrinsic_structural_data_explicit_empty_specializations_reject_nonempty_valu
     let fixture = Fixture::new(
         r#"
 let badTuple = Tuple<>(1)
-let badPack = Pack<>(1)
 let badRecord = Record<> { a: 1 }
 "#,
     );
     let diagnostics = fixture.diagnostics(DiagnosticCode::CallShapeMismatch);
     assert!(
-        diagnostics.len() >= 3,
+        diagnostics.len() >= 2,
         "explicit empty structural specializations must constrain construction: {diagnostics:#?}"
     );
 }

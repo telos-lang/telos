@@ -328,7 +328,6 @@ fn canonical_tuple_at_source_contract_is_recognized() {
         .expect("Tuple dispatch surface");
     for selector in [
         Selector::method("at", vec![SelectorSlot::Positional]).unwrap(),
-        Selector::method("rawAt", vec![SelectorSlot::Positional]).unwrap(),
         Selector::getter("positionals").unwrap(),
         Selector::getter("labeled").unwrap(),
     ] {
