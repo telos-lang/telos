@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 from telos_parser import SourceDocument
 from telos_semantic.inference import (
   GenericCallInstantiation,
@@ -29,9 +29,8 @@ from telos_semantic import (
   parseModuleInput(_, _, _, _),
 )
 
-let suite = Suite("telos-semantic.inference")
-
-suite.case("instantiates generic identity call without leaking InferVariableId") || {
+@test
+fn testInstantiatesGenericIdentityCallWithoutLeakingInferVariableId() -> Unit {
   let input = parseModuleInput(
     ModuleId(8010),
     SemanticModuleKind::Package,
@@ -88,7 +87,8 @@ suite.case("instantiates generic identity call without leaking InferVariableId")
   }
 }
 
-suite.case("instantiates generic call and verifies where conformance") || {
+@test
+fn testInstantiatesGenericCallAndVerifiesWhereConformance() -> Unit {
   let input = parseModuleInput(
     ModuleId(8020),
     SemanticModuleKind::Package,
@@ -162,7 +162,8 @@ suite.case("instantiates generic call and verifies where conformance") || {
   }
 }
 
-suite.case("detects occurs check and concrete type conflicts") || {
+@test
+fn testDetectsOccursCheckAndConcreteTypeConflicts() -> Unit {
   let input = parseModuleInput(
     ModuleId(8030),
     SemanticModuleKind::Package,
@@ -211,7 +212,8 @@ suite.case("detects occurs check and concrete type conflicts") || {
   }
 }
 
-suite.case("verifies multiple lower and upper bounds against materialized solution") || {
+@test
+fn testVerifiesMultipleLowerAndUpperBoundsAgainstMaterializedSolution() -> Unit {
   let input = parseModuleInput(
     ModuleId(8040),
     SemanticModuleKind::Package,
@@ -301,5 +303,3 @@ suite.case("verifies multiple lower and upper bounds against materialized soluti
     _ => { throw Error("Callable term vs concrete Callable must unify") }
   }
 }
-
-export suite

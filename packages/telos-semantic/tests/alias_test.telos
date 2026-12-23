@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 import telos_semantic
 from telos_parser import (
   SourceDocument,
@@ -28,8 +28,6 @@ from telos_semantic import (
   substituteType(_, _, _, _),
   elaborateWorkspaceType(_, _, _, _, _, _, _),
 )
-
-let suite = Suite("telos-semantic.alias")
 
 fn typeDefinitionBody(
   _ input: telos_semantic.ModuleInput,
@@ -88,7 +86,8 @@ fn runAliasDefinition() -> Unit {
   }
 }
 
-suite.case("indexes alias source identity without expansion") || {
+@test
+fn testIndexesAliasSourceIdentityWithoutExpansion() -> Unit {
   runAliasDefinition()
 }
 
@@ -110,7 +109,8 @@ fn runAliasCycleIndexing() -> Unit {
   }
 }
 
-suite.case("indexes alias cycles without eager expansion") || {
+@test
+fn testIndexesAliasCyclesWithoutEagerExpansion() -> Unit {
   runAliasCycleIndexing()
 }
 
@@ -150,7 +150,8 @@ fn runAliasTemplateChain() -> Unit {
   }
 }
 
-suite.case("forms forward alias chains by bounded fixpoint") || {
+@test
+fn testFormsForwardAliasChainsByBoundedFixpoint() -> Unit {
   runAliasTemplateChain()
 }
 
@@ -177,7 +178,8 @@ fn runAliasTemplateCycle() -> Unit {
   }
 }
 
-suite.case("blocks recursive alias-template cycles") || {
+@test
+fn testBlocksRecursiveAliasTemplateCycles() -> Unit {
   runAliasTemplateCycle()
 }
 
@@ -218,7 +220,8 @@ fn runGenericAliasTemplate() -> Unit {
   }
 }
 
-suite.case("specializes generic alias templates through semantic substitution") || {
+@test
+fn testSpecializesGenericAliasTemplatesThroughSemanticSubstitution() -> Unit {
   runGenericAliasTemplate()
 }
 
@@ -268,7 +271,8 @@ fn runGenericAliasApplication() -> Unit {
   }
 }
 
-suite.case("elaborates generic alias applications through canonical substitution") || {
+@test
+fn testElaboratesGenericAliasApplicationsThroughCanonicalSubstitution() -> Unit {
   runGenericAliasApplication()
 }
 
@@ -313,8 +317,7 @@ fn runDependencyDirectedAliases() -> Unit {
   if templates.entries.size != heads.size { throw Error("alias publication aliases exported copy") }
 }
 
-suite.case("wakes alias dependencies in source order and preserves unresolved products") || {
+@test
+fn testWakesAliasDependenciesInSourceOrderAndPreservesUnresolvedProducts() -> Unit {
   runDependencyDirectedAliases()
 }
-
-export suite

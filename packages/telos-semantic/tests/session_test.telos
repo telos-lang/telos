@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 import telos_semantic
 from telos_parser import SourceDocument
 from telos_semantic import (
@@ -23,8 +23,6 @@ from telos_semantic import (
   indexWorkspace(_),
   analyzeSession(_, _, _, _),
 )
-
-let suite = Suite("telos-semantic.session")
 
 fn runSharedRelationAuthority() -> Unit {
   let moduleInput = parseModuleInput(
@@ -79,7 +77,8 @@ fn runSharedRelationAuthority() -> Unit {
   }
 }
 
-suite.case("reuses one workspace analysis for relation queries") || {
+@test
+fn testReusesOneWorkspaceAnalysisForRelationQueries() -> Unit {
   runSharedRelationAuthority()
 }
 
@@ -267,8 +266,7 @@ fn runEnvironmentAwareSubtype() -> Unit {
   }
 }
 
-suite.case("uses lexical assumptions for direct and transitive subtyping") || {
+@test
+fn testUsesLexicalAssumptionsForDirectAndTransitiveSubtyping() -> Unit {
   runEnvironmentAwareSubtype()
 }
-
-export suite

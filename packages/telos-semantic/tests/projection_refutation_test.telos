@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 from telos_parser import SourceDocument
 from telos_semantic.proof import (
   SemanticJudgment,
@@ -40,9 +40,8 @@ from telos_semantic import (
   indexWorkspace(_),
 )
 
-let suite = Suite("telos-semantic.projection-refutation")
-
-suite.case("records first-class refutation nodes in SemanticRefutationStore") || {
+@test
+fn testRecordsFirstClassRefutationNodesInSemanticRefutationStore() -> Unit {
   let store = TypeStore()
   let refutations = SemanticRefutationStore()
   let intType = store.nominal(DeclarationId(1), [])
@@ -73,7 +72,8 @@ suite.case("records first-class refutation nodes in SemanticRefutationStore") ||
   }
 }
 
-suite.case("resolves associated-type projection through conformance authority") || {
+@test
+fn testResolvesAssociatedTypeProjectionThroughConformanceAuthority() -> Unit {
   let input = parseModuleInput(
     ModuleId(7010),
     SemanticModuleKind::Package,
@@ -157,7 +157,8 @@ suite.case("resolves associated-type projection through conformance authority") 
   }
 }
 
-suite.case("A12 unresolved projection inside invariant generic arg blocks instead of refuting") || {
+@test
+fn testA12UnresolvedProjectionInsideInvariantGenericArgBlocksInsteadOfRefuting() -> Unit {
   let input = parseModuleInput(
     ModuleId(7020),
     SemanticModuleKind::Package,
@@ -179,5 +180,3 @@ suite.case("A12 unresolved projection inside invariant generic arg blocks instea
     _ => { throw Error("A12 Box<T::Item> <: Box<Int> must Block, not Refute") }
   }
 }
-
-export suite

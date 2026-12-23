@@ -1,9 +1,8 @@
+from testkit import test
 from parse_kernel import ByteSet, TextSpan
-from testkit import Suite
 
-let suite = Suite("parse-kernel.text.span-byte-set")
-
-suite.case("byte sets cover inclusive ranges and UTF-8 bytes") || {
+@test
+fn testByteSetsCoverInclusiveRangesAndUTF8Bytes() -> Unit {
   let digits = ByteSet.range(48, 57)
   if not digits.contains(48) or not digits.contains(57) or digits.contains(47) or digits.contains(58) {
     throw Error("byte range includes both endpoints and excludes adjacent bytes")
@@ -41,7 +40,8 @@ suite.case("byte sets cover inclusive ranges and UTF-8 bytes") || {
   }
 }
 
-suite.case("spans slice only valid in-range UTF-8 boundaries") || {
+@test
+fn testSpansSliceOnlyValidInRangeUTF8Boundaries() -> Unit {
   let source = "aéz"
   let wholeScalar = TextSpan(1, 3)
   if wholeScalar.size != 2 or wholeScalar.isEmpty { throw Error("span size is measured in bytes") }
@@ -67,5 +67,3 @@ suite.case("spans slice only valid in-range UTF-8 boundaries") || {
     throw Error("empty spans preserve their boundary and materialize empty text")
   }
 }
-
-export suite

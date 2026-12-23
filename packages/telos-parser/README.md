@@ -120,7 +120,7 @@ target/debug/archon check --toolchain "$PWD" \
   --manifest-path packages/telos-parser/Archon.toml --offline --plain
 
 target/debug/archon test --toolchain "$PWD" \
-  --manifest-path packages/telos-parser/Archon.toml --offline --plain --test runtime
+  --manifest-path packages/telos-parser/Archon.toml --offline --plain --tests
 ```
 
 Independent checks that do not require Universe bootstrap:

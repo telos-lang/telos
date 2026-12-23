@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 from telos_parser import SourceDocument
 from telos_semantic import (
   PackageId,
@@ -17,8 +17,6 @@ from telos_semantic import (
   indexWorkspace(_),
   buildImplementationConformanceAuthority(_, _, _),
 )
-
-let suite = Suite("telos-semantic.conformance")
 
 fn runImplementationCandidate() -> Unit {
   let moduleInput = parseModuleInput(
@@ -94,8 +92,7 @@ fn runImplementationCandidate() -> Unit {
   }
 }
 
-suite.case("forms implementation targets and trait contract candidates") || {
+@test
+fn testFormsImplementationTargetsAndTraitContractCandidates() -> Unit {
   runImplementationCandidate()
 }
-
-export suite

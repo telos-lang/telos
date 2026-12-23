@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 import telos_semantic
 from telos_parser import SourceDocument
 from telos_semantic.types import (
@@ -50,8 +50,6 @@ from telos_semantic import (
   deriveSubtype(_, _, _, _, _),
 )
 
-let suite = Suite("telos-semantic.relation")
-
 fn requireProven(_ relation: Relation, _ message: String) -> Unit {
   match relation {
     Relation::Proven => {}
@@ -73,7 +71,8 @@ fn runLattice() -> Unit {
   )
 }
 
-suite.case("proves bottom and top subtype laws") || { runLattice() }
+@test
+fn testProvesBottomAndTopSubtypeLaws() -> Unit { runLattice() }
 
 fn runUnion() -> Unit {
   let store = TypeStore()
@@ -95,7 +94,8 @@ fn runUnion() -> Unit {
   )
 }
 
-suite.case("proves supported union subtype laws") || { runUnion() }
+@test
+fn testProvesSupportedUnionSubtypeLaws() -> Unit { runUnion() }
 
 fn runTupleCovariance() -> Unit {
   let store = TypeStore()
@@ -112,7 +112,8 @@ fn runTupleCovariance() -> Unit {
   )
 }
 
-suite.case("proves closed fixed tuple covariance") || { runTupleCovariance() }
+@test
+fn testProvesClosedFixedTupleCovariance() -> Unit { runTupleCovariance() }
 
 fn runCallableVariance() -> Unit {
   let store = TypeStore()
@@ -127,7 +128,8 @@ fn runCallableVariance() -> Unit {
   )
 }
 
-suite.case("proves callable contra/co-variance") || { runCallableVariance() }
+@test
+fn testProvesCallableContraCoVariance() -> Unit { runCallableVariance() }
 
 fn runMissingHierarchy() -> Unit {
   let store = TypeStore()
@@ -140,7 +142,8 @@ fn runMissingHierarchy() -> Unit {
   }
 }
 
-suite.case("blocks nominal relations without hierarchy authority") || { runMissingHierarchy() }
+@test
+fn testBlocksNominalRelationsWithoutHierarchyAuthority() -> Unit { runMissingHierarchy() }
 
 fn runBudget() -> Unit {
   let store = TypeStore()
@@ -152,7 +155,8 @@ fn runBudget() -> Unit {
   }
 }
 
-suite.case("blocks rather than fabricating facts on budget exhaustion") || { runBudget() }
+@test
+fn testBlocksRatherThanFabricatingFactsOnBudgetExhaustion() -> Unit { runBudget() }
 
 fn runGenericVariance() -> Unit {
   let input = parseModuleInput(
@@ -222,7 +226,8 @@ fn runGenericVariance() -> Unit {
   }
 }
 
-suite.case("applies declaration-site generic variance") || { runGenericVariance() }
+@test
+fn testAppliesDeclarationSiteGenericVariance() -> Unit { runGenericVariance() }
 
 fn runLocalHierarchy() -> Unit {
   let input = parseModuleInput(
@@ -269,7 +274,8 @@ fn runLocalHierarchy() -> Unit {
   }
 }
 
-suite.case("uses explicit local superclass hierarchy") || { runLocalHierarchy() }
+@test
+fn testUsesExplicitLocalSuperclassHierarchy() -> Unit { runLocalHierarchy() }
 
 fn runGenericHierarchyBlock() -> Unit {
   let input = parseModuleInput(
@@ -295,7 +301,8 @@ fn runGenericHierarchyBlock() -> Unit {
   }
 }
 
-suite.case("keeps the package-local generic hierarchy builder explicitly blocked") || {
+@test
+fn testKeepsThePackageLocalGenericHierarchyBuilderExplicitlyBlocked() -> Unit {
   runGenericHierarchyBlock()
 }
 
@@ -369,7 +376,8 @@ fn runWorkspaceGenericHierarchy() -> Unit {
   }
 }
 
-suite.case("instantiates generic superclass templates from subclass arguments") || {
+@test
+fn testInstantiatesGenericSuperclassTemplatesFromSubclassArguments() -> Unit {
   runWorkspaceGenericHierarchy()
 }
 
@@ -400,7 +408,8 @@ fn runSubtypeProofIdentity() -> Unit {
   }
 }
 
-suite.case("records reflexive subtype proof evidence") || {
+@test
+fn testRecordsReflexiveSubtypeProofEvidence() -> Unit {
   runSubtypeProofIdentity()
 }
 
@@ -430,7 +439,8 @@ fn runTopProof() -> Unit {
   }
 }
 
-suite.case("records certified top subtype proof evidence") || {
+@test
+fn testRecordsCertifiedTopSubtypeProofEvidence() -> Unit {
   runTopProof()
 }
 fn runTupleProof() -> Unit {
@@ -477,7 +487,8 @@ fn runTupleProof() -> Unit {
   }
 }
 
-suite.case("records tuple covariance premises") || { runTupleProof() }
+@test
+fn testRecordsTupleCovariancePremises() -> Unit { runTupleProof() }
 
 fn runCallableProof() -> Unit {
   let store = TypeStore()
@@ -525,7 +536,8 @@ fn runCallableProof() -> Unit {
   }
 }
 
-suite.case("records callable variance premises") || { runCallableProof() }
+@test
+fn testRecordsCallableVariancePremises() -> Unit { runCallableProof() }
 
 fn runGenericVarianceProof() -> Unit {
   let input = parseModuleInput(
@@ -590,7 +602,8 @@ fn runGenericVarianceProof() -> Unit {
   }
 }
 
-suite.case("records nominal generic variance premises") || {
+@test
+fn testRecordsNominalGenericVariancePremises() -> Unit {
   runGenericVarianceProof()
 }
 fn runNominalSuperclassProof() -> Unit {
@@ -672,7 +685,8 @@ fn runNominalSuperclassProof() -> Unit {
   }
 }
 
-suite.case("records transitive nominal superclass premises") || {
+@test
+fn testRecordsTransitiveNominalSuperclassPremises() -> Unit {
   runNominalSuperclassProof()
 }
 
@@ -814,7 +828,8 @@ fn runUnionAndIntersectionProofRoles() -> Unit {
   }
 }
 
-suite.case("records typed union and intersection proof edges") || {
+@test
+fn testRecordsTypedUnionAndIntersectionProofEdges() -> Unit {
   runUnionAndIntersectionProofRoles()
 }
 
@@ -869,7 +884,8 @@ fn runDecisionVsDerivationEquivalence() -> Unit {
   }
 }
 
-suite.case("DecisionOnly allocates zero proofs and matches derivation") || {
+@test
+fn testDecisionOnlyAllocatesZeroProofsAndMatchesDerivation() -> Unit {
   runDecisionVsDerivationEquivalence()
 }
 
@@ -914,7 +930,8 @@ fn runIncompleteEnvironmentBlocksNegative() -> Unit {
   }
 }
 
-suite.case("incomplete constraint environment blocks negative parameter queries") || {
+@test
+fn testIncompleteConstraintEnvironmentBlocksNegativeParameterQueries() -> Unit {
   runIncompleteEnvironmentBlocksNegative()
 }
 
@@ -940,11 +957,13 @@ fn runInvariantIndeterminateBlocks() -> Unit {
   }
 }
 
-suite.case("invariant generic with Dynamic boundary blocks instead of refuting") || {
+@test
+fn testInvariantGenericWithDynamicBoundaryBlocksInsteadOfRefuting() -> Unit {
   runInvariantIndeterminateBlocks()
 }
 
-suite.case("A01-A04 adversarial: distinct TypeStores, env isolation, budget recovery, cyclic hierarchy") || {
+@test
+fn testA01A04AdversarialDistinctTypeStoresEnvIsolationBudgetRecoveryCyclicHierarchy() -> Unit {
   // A01: same raw SemanticTypeId(4) in two distinct TypeStores must not alias
   let store1 = TypeStore()
   let store2 = TypeStore()
@@ -1000,7 +1019,8 @@ suite.case("A01-A04 adversarial: distinct TypeStores, env isolation, budget reco
   }
 }
 
-suite.case("A10-A11-A13-A14 adversarial: diamond DAG reuse, generic superclass, Refuted vs Blocked") || {
+@test
+fn testA10A11A13A14AdversarialDiamondDAGReuseGenericSuperclassRefutedVsBlocked() -> Unit {
   // A11: generic superclass Sub<A> is Base<List<A>>
   let src = "class Base<T> {}\nclass List<T> {}\nclass Sub<A> is Base<List<A>> {}\n"
   let input = parseModuleInput(
@@ -1067,7 +1087,8 @@ suite.case("A10-A11-A13-A14 adversarial: diamond DAG reuse, generic superclass, 
   }
 }
 
-suite.case("S3: Concrete <: any Protocol via ExistentialConformance authority") || {
+@test
+fn testS3ConcreteAnyProtocolViaExistentialConformanceAuthority() -> Unit {
   let store = TypeStore()
   let dog = store.nominal(DeclarationId(501), [])
   let printable = store.nominal(DeclarationId(502), [])
@@ -1087,5 +1108,3 @@ suite.case("S3: Concrete <: any Protocol via ExistentialConformance authority") 
     "with conformance authority, Concrete <: any Protocol must prove",
   )
 }
-
-export suite

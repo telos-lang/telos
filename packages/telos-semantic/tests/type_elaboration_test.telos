@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 import telos_semantic
 from telos_parser import (
   SourceDocument,
@@ -42,8 +42,6 @@ from telos_semantic import (
   indexPackage(_),
   elaborateType(_, _, _, _, _, _, _),
 )
-
-let suite = Suite("telos-semantic.type-elaboration")
 
 fn fixtureAuthorityWithDomains(
   _ parameterDomains: TypeParameterDomainAuthority,
@@ -183,7 +181,8 @@ fn runLocalUnion() -> Unit {
   }
 }
 
-suite.case("elaborates local nominal unions into canonical types") || { runLocalUnion() }
+@test
+fn testElaboratesLocalNominalUnionsIntoCanonicalTypes() -> Unit { runLocalUnion() }
 
 fn runNeverIdentity() -> Unit {
   let input = moduleInput(
@@ -218,7 +217,8 @@ fn runNeverIdentity() -> Unit {
   }
 }
 
-suite.case("applies special-type union identities during elaboration") || { runNeverIdentity() }
+@test
+fn testAppliesSpecialTypeUnionIdentitiesDuringElaboration() -> Unit { runNeverIdentity() }
 
 fn runGenericParameter() -> Unit {
   let input = moduleInput("type Identity<T: Type> = T")
@@ -253,7 +253,8 @@ fn runGenericParameter() -> Unit {
   }
 }
 
-suite.case("resolves declaration-owned type parameters before module names") || { runGenericParameter() }
+@test
+fn testResolvesDeclarationOwnedTypeParametersBeforeModuleNames() -> Unit { runGenericParameter() }
 
 fn runUnknownName() -> Unit {
   let input = moduleInput("type Alias = Missing")
@@ -281,7 +282,8 @@ fn runUnknownName() -> Unit {
   }
 }
 
-suite.case("diagnoses unresolved local type names") || { runUnknownName() }
+@test
+fn testDiagnosesUnresolvedLocalTypeNames() -> Unit { runUnknownName() }
 
 fn runGenericApplication() -> Unit {
   let input = moduleInput(
@@ -330,7 +332,8 @@ fn runGenericApplication() -> Unit {
   }
 }
 
-suite.case("elaborates proper-Type generic applications") || { runGenericApplication() }
+@test
+fn testElaboratesProperTypeGenericApplications() -> Unit { runGenericApplication() }
 
 fn runStaticGenericBlock() -> Unit {
   let input = moduleInput(
@@ -370,7 +373,8 @@ fn runStaticGenericBlock() -> Unit {
   }
 }
 
-suite.case("does not misclassify static generic domains as Type") || { runStaticGenericBlock() }
+@test
+fn testDoesNotMisclassifyStaticGenericDomainsAsType() -> Unit { runStaticGenericBlock() }
 
 fn runTupleLabels() -> Unit {
   let input = moduleInput(
@@ -409,7 +413,8 @@ fn runTupleLabels() -> Unit {
   }
 }
 
-suite.case("preserves tuple element labels") || { runTupleLabels() }
+@test
+fn testPreservesTupleElementLabels() -> Unit { runTupleLabels() }
 
 fn runEmptyTuple() -> Unit {
   let input = moduleInput("type Zero = ()")
@@ -446,7 +451,8 @@ fn runEmptyTuple() -> Unit {
   }
 }
 
-suite.case("forms Unit syntax as the canonical empty structural tuple") || {
+@test
+fn testFormsUnitSyntaxAsTheCanonicalEmptyStructuralTuple() -> Unit {
   runEmptyTuple()
 }
 
@@ -488,7 +494,8 @@ fn runCallableShape() -> Unit {
   }
 }
 
-suite.case("preserves callable labels and closed parameter lanes") || { runCallableShape() }
+@test
+fn testPreservesCallableLabelsAndClosedParameterLanes() -> Unit { runCallableShape() }
 
 fn runClosedRecord() -> Unit {
   let input = moduleInput(
@@ -528,7 +535,8 @@ fn runClosedRecord() -> Unit {
   }
 }
 
-suite.case("canonicalizes closed identifier-keyed record rows") || { runClosedRecord() }
+@test
+fn testCanonicalizesClosedIdentifierKeyedRecordRows() -> Unit { runClosedRecord() }
 
 fn runDuplicateRecord() -> Unit {
   let input = moduleInput(
@@ -558,7 +566,8 @@ fn runDuplicateRecord() -> Unit {
   }
 }
 
-suite.case("rejects duplicate record fields during row formation") || { runDuplicateRecord() }
+@test
+fn testRejectsDuplicateRecordFieldsDuringRowFormation() -> Unit { runDuplicateRecord() }
 
 fn runTypedRecordTail() -> Unit {
   let input = moduleInput(
@@ -601,7 +610,8 @@ fn runTypedRecordTail() -> Unit {
   }
 }
 
-suite.case("elaborates explicit typed-key record remainders") || { runTypedRecordTail() }
+@test
+fn testElaboratesExplicitTypedKeyRecordRemainders() -> Unit { runTypedRecordTail() }
 
 fn runDefaultOpenRecord() -> Unit {
   let input = moduleInput("type Row = { ... }")
@@ -646,7 +656,8 @@ fn runDefaultOpenRecord() -> Unit {
   }
 }
 
-suite.case("derives open-row FieldKey from canonical core roles") || {
+@test
+fn testDerivesOpenRowFieldKeyFromCanonicalCoreRoles() -> Unit {
   runDefaultOpenRecord()
 }
 
@@ -680,7 +691,8 @@ fn runMissingFieldKeyAuthority() -> Unit {
   }
 }
 
-suite.case("blocks open rows when canonical FieldKey authority is missing") || {
+@test
+fn testBlocksOpenRowsWhenCanonicalFieldKeyAuthorityIsMissing() -> Unit {
   runMissingFieldKeyAuthority()
 }
 
@@ -732,6 +744,5 @@ fn runImportedType() -> Unit {
   }
 }
 
-suite.case("elaborates selectively imported types with package authority") || { runImportedType() }
-
-export suite
+@test
+fn testElaboratesSelectivelyImportedTypesWithPackageAuthority() -> Unit { runImportedType() }

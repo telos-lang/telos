@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 from telos_semantic import (
   FrozenList,
   compareStringBytes(_, _),
@@ -24,8 +24,6 @@ from telos_semantic import (
   SemanticFieldKey,
 )
 
-let suite = Suite("telos-semantic.type-store")
-
 fn runInterning() -> Unit {
   let store = TypeStore()
   let first = store.nominal(DeclarationId(10), [])
@@ -39,7 +37,8 @@ fn runInterning() -> Unit {
   }
 }
 
-suite.case("interns structurally identical semantic types") || { runInterning() }
+@test
+fn testInternsStructurallyIdenticalSemanticTypes() -> Unit { runInterning() }
 
 fn runUnionLaws() -> Unit {
   let store = TypeStore()
@@ -63,7 +62,8 @@ fn runUnionLaws() -> Unit {
   }
 }
 
-suite.case("canonicalizes structural union laws") || { runUnionLaws() }
+@test
+fn testCanonicalizesStructuralUnionLaws() -> Unit { runUnionLaws() }
 
 fn runIntersectionLaws() -> Unit {
   let store = TypeStore()
@@ -87,7 +87,8 @@ fn runIntersectionLaws() -> Unit {
   }
 }
 
-suite.case("canonicalizes structural intersection laws") || { runIntersectionLaws() }
+@test
+fn testCanonicalizesStructuralIntersectionLaws() -> Unit { runIntersectionLaws() }
 
 fn runAllocationIndependentOrder() -> Unit {
   let leftStore = TypeStore()
@@ -105,7 +106,8 @@ fn runAllocationIndependentOrder() -> Unit {
   }
 }
 
-suite.case("orders canonical members independently of allocation order") || { runAllocationIndependentOrder() }
+@test
+fn testOrdersCanonicalMembersIndependentlyOfAllocationOrder() -> Unit { runAllocationIndependentOrder() }
 
 fn runOrderedRows() -> Unit {
   let store = TypeStore()
@@ -138,7 +140,8 @@ fn runOrderedRows() -> Unit {
   }
 }
 
-suite.case("orders record rows and reports first duplicate field") || {
+@test
+fn testOrdersRecordRowsAndReportsFirstDuplicateField() -> Unit {
   runOrderedRows()
 }
 
@@ -166,7 +169,8 @@ fn runArenaIdentity() -> Unit {
   }
 }
 
-suite.case("preserves typed arena identity and interning metrics") || {
+@test
+fn testPreservesTypedArenaIdentityAndInterningMetrics() -> Unit {
   runArenaIdentity()
 }
 
@@ -209,8 +213,10 @@ fn runSharedDag() -> Unit {
   }
 }
 
-suite.case("freezes nominal arguments and retains legacy encoding") || { runFrozenArguments() }
-suite.case("interns deep shared DAGs without expanded serialization") || { runSharedDag() }
+@test
+fn testFreezesNominalArgumentsAndRetainsLegacyEncoding() -> Unit { runFrozenArguments() }
+@test
+fn testInternsDeepSharedDAGsWithoutExpandedSerialization() -> Unit { runSharedDag() }
 
 fn runDegenerateSharedDagNormalization() -> Unit {
   let store = TypeStore()
@@ -230,7 +236,8 @@ fn runDegenerateSharedDagNormalization() -> Unit {
   }
 }
 
-suite.case("normalizes singleton and absorbing sets without expanding shared DAG keys") || {
+@test
+fn testNormalizesSingletonAndAbsorbingSetsWithoutExpandingSharedDAGKeys() -> Unit {
   runDegenerateSharedDagNormalization()
 }
 
@@ -310,10 +317,12 @@ fn runNontrivialSharedDagOrder() -> Unit {
   }
 }
 
-suite.case("compares compressed canonical encodings against legacy byte order") || {
+@test
+fn testComparesCompressedCanonicalEncodingsAgainstLegacyByteOrder() -> Unit {
   runCompressedOrderDifferential()
 }
-suite.case("orders distinct shared DAGs beyond machine-sized expanded lengths") || {
+@test
+fn testOrdersDistinctSharedDAGsBeyondMachineSizedExpandedLengths() -> Unit {
   runNontrivialSharedDagOrder()
 }
 
@@ -361,8 +370,7 @@ fn runBoundedCanonicalRendering() -> Unit {
   }
 }
 
-suite.case("bounds canonical type and row serialization by exact UTF-8 output size") || {
+@test
+fn testBoundsCanonicalTypeAndRowSerializationByExactUTF8OutputSize() -> Unit {
   runBoundedCanonicalRendering()
 }
-
-export suite

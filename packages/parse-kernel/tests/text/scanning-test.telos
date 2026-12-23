@@ -1,9 +1,8 @@
+from testkit import test
 from parse_kernel import ByteSet, Expectation, Expectations, ParseStep, Text
-from testkit import Suite
 
-let suite = Suite("parse-kernel.text.scanning")
-
-suite.case("byte and literal success and failure offsets") || {
+@test
+fn testByteAndLiteralSuccessAndFailureOffsets() -> Unit {
   if Text.byteAt("é", 0) != Some(195) or Text.byteAt("é", 1) != Some(169) {
     throw Error("byteAt exposes UTF-8 bytes at byte offsets")
   }
@@ -108,7 +107,8 @@ suite.case("byte and literal success and failure offsets") || {
   }
 }
 
-suite.case("bounded numeric scans and end checks") || {
+@test
+fn testBoundedNumericScansAndEndChecks() -> Unit {
   match Text.fixedDecimal("007tail", 0, 3) {
     ParseStep::Success(value, next) => {
       if value != 7 or next != 3 { throw Error("fixed decimal accepts leading zeroes and consumes exactly its width") }
@@ -165,7 +165,8 @@ suite.case("bounded numeric scans and end checks") || {
   }
 }
 
-suite.case("bounded hexadecimal scanning") || {
+@test
+fn testBoundedHexadecimalScanning() -> Unit {
   match Text.hexadecimal("aFz", 0, 2, 2) {
     ParseStep::Success(value, next) => {
       if value != 175 or next != 2 { throw Error("hex scan accepts mixed case and respects its maximum") }
@@ -192,7 +193,8 @@ suite.case("bounded hexadecimal scanning") || {
   }
 }
 
-suite.case("zero-width numeric scans remain valid") || {
+@test
+fn testZeroWidthNumericScansRemainValid() -> Unit {
   match Text.fixedDecimal("12", 0, 0) {
     ParseStep::Success(value, next) => {
       if value != 0 or next != 0 { throw Error("zero width leaves input untouched") }
@@ -201,7 +203,8 @@ suite.case("zero-width numeric scans remain valid") || {
   }
 }
 
-suite.case("invalid scanner arguments raise ArgumentError") || {
+@test
+fn testInvalidScannerArgumentsRaiseArgumentError() -> Unit {
   let mut caught0 = false
   try {
     let ignored = Text.byte("abc", -1, 97)
@@ -280,5 +283,3 @@ suite.case("invalid scanner arguments raise ArgumentError") || {
   }
   if not caught10 { throw Error("negative byte range must raise ArgumentError") }
 }
-
-export suite

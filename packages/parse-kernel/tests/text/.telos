@@ -1,3 +1,3 @@
-expose .scanning_test
-expose .span_byte_set_test
-expose .laws_test
+import .scanning_test
+import .span_byte_set_test
+import .laws_test

@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 from telos_parser import SourceDocument
 from telos_semantic import (
   PackageId,
@@ -19,8 +19,6 @@ from telos_semantic import (
   buildSignatureAuthority(_, _, _),
   buildSemanticConstraintAuthority(_, _, _, _),
 )
-
-let suite = Suite("telos-semantic.semantic-constraint")
 
 fn runBareGenericTraitRequirement() -> Unit {
   let moduleInput = parseModuleInput(
@@ -102,8 +100,7 @@ fn runBareGenericTraitRequirement() -> Unit {
   }
 }
 
-suite.case("forms bare generic trait requirements without treating them as types") || {
+@test
+fn testFormsBareGenericTraitRequirementsWithoutTreatingThemAsTypes() -> Unit {
   runBareGenericTraitRequirement()
 }
-
-export suite

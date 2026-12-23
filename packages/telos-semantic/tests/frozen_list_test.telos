@@ -1,9 +1,8 @@
-from testkit import Suite
+from testkit import test
 from telos_semantic import FrozenList
 
-let suite = Suite("telos-semantic.frozen-list")
-
-suite.case("snapshot storage is isolated from the input and exported copies") || {
+@test
+fn testSnapshotStorageIsIsolatedFromTheInputAndExportedCopies() -> Unit {
   let original: List<Int> = [3, 5]
   let snapshot = FrozenList<Int>(original)
   original.append(7)
@@ -16,5 +15,3 @@ suite.case("snapshot storage is isolated from the input and exported copies") ||
     throw Error("an out-of-range lookup must be absent")
   }
 }
-
-export suite

@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 from telos_parser import SourceDocument
 from telos_semantic import (
   PackageId,
@@ -22,8 +22,6 @@ from telos_semantic import (
   indexWorkspace(_),
   analyzeWorkspace(_, _, _),
 )
-
-let suite = Suite("telos-semantic.analysis")
 
 fn runAggregateMetrics() -> Unit {
   let moduleInput = parseModuleInput(
@@ -95,7 +93,8 @@ fn runAggregateMetrics() -> Unit {
   }
 }
 
-suite.case("publishes deterministic aggregate semantic metrics") || {
+@test
+fn testPublishesDeterministicAggregateSemanticMetrics() -> Unit {
   runAggregateMetrics()
 }
 
@@ -171,10 +170,12 @@ fn runTraversal() -> Unit {
   }
 }
 
-suite.case("composes ready analysis without evaluating blocked or invalid callbacks") || {
+@test
+fn testComposesReadyAnalysisWithoutEvaluatingBlockedOrInvalidCallbacks() -> Unit {
   runComposition()
 }
-suite.case("traverses analysis in order and stops on first non-ready product") || {
+@test
+fn testTraversesAnalysisInOrderAndStopsOnFirstNonReadyProduct() -> Unit {
   runTraversal()
 }
 
@@ -215,8 +216,7 @@ fn runRefutableIteration() -> Unit {
   }
 }
 
-suite.case("refutable iteration filters analysis products and preserves source ordinals") || {
+@test
+fn testRefutableIterationFiltersAnalysisProductsAndPreservesSourceOrdinals() -> Unit {
   runRefutableIteration()
 }
-
-export suite

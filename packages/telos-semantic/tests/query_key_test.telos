@@ -1,11 +1,10 @@
-from testkit import Suite
+from testkit import test
 from telos_semantic.identity import SemanticTypeId
 from telos_semantic.constraint import ConstraintEnvironmentId
 from telos_semantic.query import QueryKey, RelationKind
 
-let suite = Suite("telos-semantic.query-key")
-
-suite.case("relation identity includes its constraint environment") || {
+@test
+fn testRelationIdentityIncludesItsConstraintEnvironment() -> Unit {
   let lower = SemanticTypeId(10)
   let upper = SemanticTypeId(20)
   let firstEnvironment = ConstraintEnvironmentId(1)
@@ -37,5 +36,3 @@ suite.case("relation identity includes its constraint environment") || {
     throw Error("relations under different environments must not share a query key")
   }
 }
-
-export suite

@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 from telos_parser import SourceDocument
 from telos_semantic import (
   PackageId,
@@ -22,8 +22,6 @@ from telos_semantic import (
   indexWorkspace(_),
   buildFunctionSignatureAuthority(_, _, _),
 )
-
-let suite = Suite("telos-semantic.signature")
 
 fn runConstrainedGenericFunction() -> Unit {
   let moduleInput = parseModuleInput(
@@ -125,8 +123,7 @@ fn runConstrainedGenericFunction() -> Unit {
   }
 }
 
-suite.case("forms callables while retaining conformance obligations") || {
+@test
+fn testFormsCallablesWhileRetainingConformanceObligations() -> Unit {
   runConstrainedGenericFunction()
 }
-
-export suite

@@ -10,11 +10,3 @@ telos-parser = { path = "../telos-parser" }
 
 [dev-dependencies]
 testkit = { path = "../testkit" }
-
-[tests]
-namespace = "telos_semantic_tests"
-path = "tests"
-
-[[test]]
-name = "runtime"
-entry = "telos_semantic_tests.main"

@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 from telos_parser import CollectionKind, ProductEntry
 from telos_parser import (
   SourceDocument,
@@ -15,8 +15,6 @@ from telos_parser import (
   parseType(_),
   lex(_),
 )
-
-let suite = Suite("telos-parser.conformance")
 
 fn runCase1() -> Unit {
   let output = parseExpression(SourceDocument("value?.render(1)"))
@@ -35,7 +33,8 @@ fn runCase1() -> Unit {
   }
 }
 
-suite.case("optional sends retain one activation") || { runCase1() }
+@test
+fn testOptionalSendsRetainOneActivation() -> Unit { runCase1() }
 
 fn runCase2() -> Unit {
   let output = parseExpression(SourceDocument("items[0] += 2"))
@@ -61,7 +60,8 @@ fn runCase2() -> Unit {
   }
 }
 
-suite.case("assignment is not ordinary binary dispatch") || { runCase2() }
+@test
+fn testAssignmentIsNotOrdinaryBinaryDispatch() -> Unit { runCase2() }
 
 fn runCase3() -> Unit {
   let output = parseExpression(SourceDocument("item is! not in candidates"))
@@ -84,7 +84,8 @@ fn runCase3() -> Unit {
   }
 }
 
-suite.case("candidate membership is distinct from type test") || { runCase3() }
+@test
+fn testCandidateMembershipIsDistinctFromTypeTest() -> Unit { runCase3() }
 
 fn runCase4() -> Unit {
   let output = parseExpression(SourceDocument("if let Some(value) = input then value else 0"))
@@ -116,7 +117,8 @@ fn runCase4() -> Unit {
   }
 }
 
-suite.case("conditional bindings own the consequent") || { runCase4() }
+@test
+fn testConditionalBindingsOwnTheConsequent() -> Unit { runCase4() }
 
 fn runCase5() -> Unit {
   let typeForm = parseType(SourceDocument("Functor<<T: Type> =>> List<T>>"))
@@ -148,7 +150,8 @@ fn runCase5() -> Unit {
   }
 }
 
-suite.case("compact type lambda application and shift remain distinct") || { runCase5() }
+@test
+fn testCompactTypeLambdaApplicationAndShiftRemainDistinct() -> Unit { runCase5() }
 
 fn runCase6() -> Unit {
   let output = parseType(SourceDocument("protocol {\nname -> String\noptional render(_ value: Int) -> String\n...\n}"))
@@ -173,7 +176,8 @@ fn runCase6() -> Unit {
   }
 }
 
-suite.case("structural protocol has optional member and open tail") || { runCase6() }
+@test
+fn testStructuralProtocolHasOptionalMemberAndOpenTail() -> Unit { runCase6() }
 
 fn runCase7() -> Unit {
   let output = lex(SourceDocument("\"a\\nb\\tİ\""))
@@ -202,7 +206,8 @@ fn runCase7() -> Unit {
   }
 }
 
-suite.case("ordinary strings decode escape runs") || { runCase7() }
+@test
+fn testOrdinaryStringsDecodeEscapeRuns() -> Unit { runCase7() }
 
 fn runCase8() -> Unit {
   let source = SourceDocument("\"a\\(f(/* ) */ 1))b\"")
@@ -232,7 +237,8 @@ fn runCase8() -> Unit {
   }
 }
 
-suite.case("interpolation comments cannot close outer expression") || { runCase8() }
+@test
+fn testInterpolationCommentsCannotCloseOuterExpression() -> Unit { runCase8() }
 
 fn runCase9() -> Unit {
   let output = lex(SourceDocument("\"\"\"\n  alpha\n  beta\n  \"\"\""))
@@ -261,7 +267,8 @@ fn runCase9() -> Unit {
   }
 }
 
-suite.case("multiline string strips closing margin") || { runCase9() }
+@test
+fn testMultilineStringStripsClosingMargin() -> Unit { runCase9() }
 
 fn runCase10() -> Unit {
   let sum = parseModule(SourceDocument("data Event {\nCreated(_ id: Int)\nsource: String\n}"))
@@ -278,7 +285,8 @@ fn runCase10() -> Unit {
   }
 }
 
-suite.case("sum phase violation and parameter lane violations diagnosed") || { runCase10() }
+@test
+fn testSumPhaseViolationAndParameterLaneViolationsDiagnosed() -> Unit { runCase10() }
 
 fn runCase11() -> Unit {
   let atoms = ["(", ")", "[", "]", "{", "}", ":", "=>", "<", ">>", "#", "&", "_", "let", "class", "\"", "/*", "λ", "\n"]
@@ -310,7 +318,8 @@ fn runCase11() -> Unit {
   }
 }
 
-suite.case("deterministic malformed corpus preserves physical coverage") || { runCase11() }
+@test
+fn testDeterministicMalformedCorpusPreservesPhysicalCoverage() -> Unit { runCase11() }
 
 fn runCase12() -> Unit {
   let source = SourceDocument("\"prefix \\(1 + 2) suffix\"")
@@ -333,7 +342,8 @@ fn runCase12() -> Unit {
   }
 }
 
-suite.case("embedded interpolation expression has its own typed arena") || { runCase12() }
+@test
+fn testEmbeddedInterpolationExpressionHasItsOwnTypedArena() -> Unit { runCase12() }
 
 fn runCase13() -> Unit {
   let source = SourceDocument("\"prefix \\(1 + ) suffix\"")
@@ -347,7 +357,8 @@ fn runCase13() -> Unit {
   }
 }
 
-suite.case("embedded syntax errors use outer source coordinates") || { runCase13() }
+@test
+fn testEmbeddedSyntaxErrorsUseOuterSourceCoordinates() -> Unit { runCase13() }
 
 fn runCase14() -> Unit {
   let output = parseType(SourceDocument("(Int, String)::At<-1>"))
@@ -373,7 +384,8 @@ fn runCase14() -> Unit {
   }
 }
 
-suite.case("type member selectors retain their projection lane") || { runCase14() }
+@test
+fn testTypeMemberSelectorsRetainTheirProjectionLane() -> Unit { runCase14() }
 
 fn runCase15() -> Unit {
   let output = parseExpression(SourceDocument("[1, *values, 2]"))
@@ -394,7 +406,8 @@ fn runCase15() -> Unit {
   }
 }
 
-suite.case("list expansion preserves ordered argument lanes") || { runCase15() }
+@test
+fn testListExpansionPreservesOrderedArgumentLanes() -> Unit { runCase15() }
 
 fn runCase16() -> Unit {
   let output = parseExpression(SourceDocument("for x at i in xs, y at j in ys then combine(x, y)"))
@@ -411,7 +424,8 @@ fn runCase16() -> Unit {
   }
 }
 
-suite.case("parallel iteration keeps lane-local indices") || { runCase16() }
+@test
+fn testParallelIterationKeepsLaneLocalIndices() -> Unit { runCase16() }
 
 fn runCase17() -> Unit {
   let output = parseExpression(SourceDocument("<Int, 3>[1, *values]"))
@@ -436,7 +450,8 @@ fn runCase17() -> Unit {
   }
 }
 
-suite.case("explicit bracket heads preserve static arguments and expansions") || { runCase17() }
+@test
+fn testExplicitBracketHeadsPreserveStaticArgumentsAndExpansions() -> Unit { runCase17() }
 
 fn runCase18() -> Unit {
   let output = parseType(SourceDocument("Sized<(1 + 2)>"))
@@ -454,6 +469,5 @@ fn runCase18() -> Unit {
   }
 }
 
-suite.case("grouped static values retain expression grammar") || { runCase18() }
-
-export suite
+@test
+fn testGroupedStaticValuesRetainExpressionGrammar() -> Unit { runCase18() }

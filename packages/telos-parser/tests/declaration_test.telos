@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 from telos_parser import (
   SourceDocument,
   Item,
@@ -26,8 +26,6 @@ from telos_parser import (
   parseType(_),
   parsePattern(_),
 )
-
-let suite = Suite("telos-parser.declarations")
 
 fn runCase1() -> Unit {
   let output = parseModule(SourceDocument("export class Counter {\nmut _count: Int\ninit Self(_ initial: Int) { _count = initial }\ncount -> Int = _count\ncount=(_ value: Int) { _count = value }\nSelf.zero() -> Counter = Counter(0)\n[_ index: Int] -> Int = index\n}"))
@@ -95,7 +93,8 @@ fn runCase1() -> Unit {
   }
 }
 
-suite.case("class members preserve storage and behavioral selectors") || { runCase1() }
+@test
+fn testClassMembersPreserveStorageAndBehavioralSelectors() -> Unit { runCase1() }
 
 fn runCase2() -> Unit {
   let source = "trait Convert<T: Type> {\ntype Output\nconvert(_ input: T) -> Self::Output\n}\nimpl<T: Type> Convert<T> for Box<T> where T |= Eq + Hash {\ntype Output = T\nconvert(_ input: T) -> T = input\n}"
@@ -144,7 +143,8 @@ fn runCase2() -> Unit {
   }
 }
 
-suite.case("generic trait conformance and associated type witnesses") || { runCase2() }
+@test
+fn testGenericTraitConformanceAndAssociatedTypeWitnesses() -> Unit { runCase2() }
 
 fn runCase3() -> Unit {
   let source = "data Event {\nsource: Source\nCreated(_ entity: Entity, source: Source) {\ndescribe -> String = \"created\"\n}\nRemoved(source: Source)\ndescribe -> String\n}"
@@ -201,7 +201,8 @@ fn runCase3() -> Unit {
   }
 }
 
-suite.case("variant-local behavior and root requirements retain distinct owners") || { runCase3() }
+@test
+fn testVariantLocalBehaviorAndRootRequirementsRetainDistinctOwners() -> Unit { runCase3() }
 
 fn runCase4() -> Unit {
   let output = parseModule(SourceDocument("export type MapView<T: Type, N: Int> = List<T>\ntype Bytes = Pack<*: Int>\ntype Payload = <S as Iterate>::Item"))
@@ -226,7 +227,8 @@ fn runCase4() -> Unit {
   }
 }
 
-suite.case("static definitions and generic classifiers remain explicit") || { runCase4() }
+@test
+fn testStaticDefinitionsAndGenericClassifiersRemainExplicit() -> Unit { runCase4() }
 
 fn runCase5() -> Unit {
   let output = parseModule(SourceDocument("@!documentation(\"parser\")\nfrom ..core.source import (Span, parse(_) as read)\nimport universe.collection.list as Lists\nexport parse(_) from .parser\nexpose .core"))
@@ -258,7 +260,8 @@ fn runCase5() -> Unit {
   }
 }
 
-suite.case("module directives preserve relative paths and selector selection") || { runCase5() }
+@test
+fn testModuleDirectivesPreserveRelativePathsAndSelectorSelection() -> Unit { runCase5() }
 
 fn runCase6() -> Unit {
   let output = parseModule(SourceDocument("class Bad {\n$\nvalid -> Int = 1\n}\nfn after() -> Int = 2"))
@@ -277,7 +280,8 @@ fn runCase6() -> Unit {
   }
 }
 
-suite.case("member recovery preserves the following declaration") || { runCase6() }
+@test
+fn testMemberRecoveryPreservesTheFollowingDeclaration() -> Unit { runCase6() }
 
 fn runCase7() -> Unit {
   let value = parseExpression(SourceDocument("List<Int>()"))
@@ -320,7 +324,8 @@ fn runCase7() -> Unit {
   }
 }
 
-suite.case("generic expression application and control-header brace ownership") || { runCase7() }
+@test
+fn testGenericExpressionApplicationAndControlHeaderBraceOwnership() -> Unit { runCase7() }
 
 fn runCase8() -> Unit {
   let output = parseExpression(SourceDocument("items.iter\n.filter |item| item.active\n.map |item| item.name"))
@@ -352,7 +357,8 @@ fn runCase8() -> Unit {
   }
 }
 
-suite.case("trailing closure chain remains on outer receiver") || { runCase8() }
+@test
+fn testTrailingClosureChainRemainsOnOuterReceiver() -> Unit { runCase8() }
 
 fn runCase9() -> Unit {
   let source = "base class Entity(_ id: Int)\nclass User(***super, mut name: String, internal endpoint via _: Endpoint) is Entity"
@@ -402,7 +408,8 @@ fn runCase9() -> Unit {
   }
 }
 
-suite.case("primary class headers and superclass forwarding use shape entries") || { runCase9() }
+@test
+fn testPrimaryClassHeadersAndSuperclassForwardingUseShapeEntries() -> Unit { runCase9() }
 
 fn runCase10() -> Unit {
   let output = parseExpression(SourceDocument("Request(_, attempts: _)"))
@@ -421,7 +428,8 @@ fn runCase10() -> Unit {
   }
 }
 
-suite.case("constructor default marker is not an identifier") || { runCase10() }
+@test
+fn testConstructorDefaultMarkerIsNotAnIdentifier() -> Unit { runCase10() }
 
 fn runCase11() -> Unit {
   let output = parseModule(SourceDocument("type Double<N: Int>: Int = N * 2"))
@@ -453,7 +461,8 @@ fn runCase11() -> Unit {
   }
 }
 
-suite.case("failed static-body speculation restores syntax and diagnostics") || { runCase11() }
+@test
+fn testFailedStaticBodySpeculationRestoresSyntaxAndDiagnostics() -> Unit { runCase11() }
 
 fn runCase12() -> Unit {
   let lambda = parseType(SourceDocument("<T: Type> =>> List<T>"))
@@ -482,7 +491,8 @@ fn runCase12() -> Unit {
   }
 }
 
-suite.case("type lambda and qualified projection are distinct heads") || { runCase12() }
+@test
+fn testTypeLambdaAndQualifiedProjectionAreDistinctHeads() -> Unit { runCase12() }
 
 fn runCase13() -> Unit {
   let variant = parsePattern(SourceDocument("Outcome::Value(_, ..., debug: flag)"))
@@ -527,7 +537,8 @@ fn runCase13() -> Unit {
   }
 }
 
-suite.case("pattern selector gaps, labeled lanes, record rest") || { runCase13() }
+@test
+fn testPatternSelectorGapsLabeledLanesRecordRest() -> Unit { runCase13() }
 
 fn runCase14() -> Unit {
   let output = parseExpression(SourceDocument("try { load() } on ReadError error { recover(error) } catch other { fallback(other) } ensure { close() }"))
@@ -552,7 +563,8 @@ fn runCase14() -> Unit {
   }
 }
 
-suite.case("try clauses remain ordered and are not desugared") || { runCase14() }
+@test
+fn testTryClausesRemainOrderedAndAreNotDesugared() -> Unit { runCase14() }
 
 fn runCase15() -> Unit {
   let output = parseModule(SourceDocument("data Request<R: Type> {\nCount -> Request<Int>\nText -> Request<String>\n}"))
@@ -588,6 +600,5 @@ fn runCase15() -> Unit {
   }
 }
 
-suite.case("result-indexed nullary signatures retain the constructor head") || { runCase15() }
-
-export suite
+@test
+fn testResultIndexedNullarySignaturesRetainTheConstructorHead() -> Unit { runCase15() }

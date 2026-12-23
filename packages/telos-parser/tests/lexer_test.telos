@@ -1,8 +1,6 @@
-from testkit import Suite
+from testkit import test
 from telos_parser import SourceDocument, TokenKind, TokenIndex, lex(_)
 from telos_parser.token import isTrivia(_)
-
-let suite = Suite("telos-parser.lexer")
 
 fn runCase1() -> Unit {
   let source = SourceDocument("let x = \"İstanbul\" // note\r\n")
@@ -31,7 +29,8 @@ fn runCase1() -> Unit {
   }
 }
 
-suite.case("lossless UTF-8 spans, comments and EOF") || { runCase1() }
+@test
+fn testLosslessUTF8SpansCommentsAndEOF() -> Unit { runCase1() }
 
 fn runCase2() -> Unit {
   let output = lex(SourceDocument("20ms 2i 0xff 1..2 >> #run(_)"))
@@ -67,7 +66,8 @@ fn runCase2() -> Unit {
   }
 }
 
-suite.case("numeric suffixes, shifts and selector adjacency") || { runCase2() }
+@test
+fn testNumericSuffixesShiftsAndSelectorAdjacency() -> Unit { runCase2() }
 
 fn runCase3() -> Unit {
   let output = lex(SourceDocument("enum var mut fn const data"))
@@ -85,7 +85,8 @@ fn runCase3() -> Unit {
   }
 }
 
-suite.case("current keywords and contextual words") || { runCase3() }
+@test
+fn testCurrentKeywordsAndContextualWords() -> Unit { runCase3() }
 
 fn runCase4() -> Unit {
   let output = lex(SourceDocument("0b2 \"unterminated"))
@@ -94,7 +95,8 @@ fn runCase4() -> Unit {
   }
 }
 
-suite.case("malformed text retains lexical diagnostics") || { runCase4() }
+@test
+fn testMalformedTextRetainsLexicalDiagnostics() -> Unit { runCase4() }
 
 fn runCase5() -> Unit {
   let output = lex(SourceDocument(".5 0x_FF 'λ' 'ab'"))
@@ -112,7 +114,8 @@ fn runCase5() -> Unit {
   }
 }
 
-suite.case("leading dot, radix separator and malformed character") || { runCase5() }
+@test
+fn testLeadingDotRadixSeparatorAndMalformedCharacter() -> Unit { runCase5() }
 
 fn runCase6() -> Unit {
   let output = lex(SourceDocument("a +\n // comment\n b\nList<Int>\n"))
@@ -134,7 +137,8 @@ fn runCase6() -> Unit {
   }
 }
 
-suite.case("logical newline suppression preserves physical source tokens") || { runCase6() }
+@test
+fn testLogicalNewlineSuppressionPreservesPhysicalSourceTokens() -> Unit { runCase6() }
 
 fn runCase7() -> Unit {
   let output = lex(SourceDocument("5. 5.foo 5..6"))
@@ -147,6 +151,5 @@ fn runCase7() -> Unit {
   }
 }
 
-suite.case("trailing decimal dot is a single malformed numeric candidate") || { runCase7() }
-
-export suite
+@test
+fn testTrailingDecimalDotIsASingleMalformedNumericCandidate() -> Unit { runCase7() }

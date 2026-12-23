@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 from telos_parser import SourceDocument
 from telos_semantic import (
   PackageId,
@@ -17,8 +17,6 @@ from telos_semantic import (
   indexWorkspace(_),
   buildMemberSignatureAuthority(_, _, _),
 )
-
-let suite = Suite("telos-semantic.member-signature")
 
 fn runTraitAndImplementationMembers() -> Unit {
   let moduleInput = parseModuleInput(
@@ -109,8 +107,7 @@ fn runTraitAndImplementationMembers() -> Unit {
   }
 }
 
-suite.case("forms owned trait and implementation behavior signatures") || {
+@test
+fn testFormsOwnedTraitAndImplementationBehaviorSignatures() -> Unit {
   runTraitAndImplementationMembers()
 }
-
-export suite

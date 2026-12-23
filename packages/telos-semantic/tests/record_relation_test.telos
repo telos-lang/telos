@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 from telos_semantic.constraint.environment import (
   ConstraintEnvironmentId,
   declarationConstraintEnvironment(_, _, _),
@@ -35,8 +35,6 @@ from telos_semantic import (
   isSubtype(_, _, _, _),
 )
 
-let suite = Suite("telos-semantic.record-relation")
-
 fn mustFormRow(
   _ store: TypeStore,
   _ fields: List<RecordField>,
@@ -50,7 +48,8 @@ fn mustFormRow(
   }
 }
 
-suite.case("enforces closed record exactness and optional presence") || {
+@test
+fn testEnforcesClosedRecordExactnessAndOptionalPresence() -> Unit {
   let store = TypeStore()
   let intType = store.nominal(DeclarationId(1), [])
   let stringType = store.nominal(DeclarationId(2), [])
@@ -136,7 +135,8 @@ suite.case("enforces closed record exactness and optional presence") || {
   }
 }
 
-suite.case("handles open anonymous and parameter record tails") || {
+@test
+fn testHandlesOpenAnonymousAndParameterRecordTails() -> Unit {
   let store = TypeStore()
   let intType = store.nominal(DeclarationId(1), [])
   let anyType = store.any
@@ -182,7 +182,8 @@ suite.case("handles open anonymous and parameter record tails") || {
   }
 }
 
-suite.case("proves transitive equivalence and isolates Dynamic") || {
+@test
+fn testProvesTransitiveEquivalenceAndIsolatesDynamic() -> Unit {
   let store = TypeStore()
   let owner = DeclarationId(10)
   let t = store.parameter(TypeParameterId(1))
@@ -244,5 +245,3 @@ suite.case("proves transitive equivalence and isolates Dynamic") || {
     _ => { throw Error("structural tuple equivalence must use environment equivalence") }
   }
 }
-
-export suite

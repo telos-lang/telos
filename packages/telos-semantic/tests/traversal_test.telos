@@ -1,9 +1,8 @@
-from testkit import Suite
+from testkit import test
 from telos_semantic import FrozenList, Analysis, traverseAnalysis(_, using)
 
-let suite = Suite("telos-semantic.traversal")
-
-suite.case("generic traversal starts a fresh package cursor on each call") || {
+@test
+fn testGenericTraversalStartsAFreshPackageCursorOnEachCall() -> Unit {
   let source = FrozenList<Int>([4, 7])
   let first = traverseAnalysis(source, using: |value: Int| { Analysis::Ready(value + 1) })
   let second = traverseAnalysis(source, using: |value: Int| { Analysis::Ready(value + 2) })
@@ -24,5 +23,3 @@ suite.case("generic traversal starts a fresh package cursor on each call") || {
     _ => { throw Error("the second traversal must succeed") }
   }
 }
-
-export suite

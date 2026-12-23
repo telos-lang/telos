@@ -44,30 +44,24 @@ version = "0.1.0"
 telos-parser = { path = %s }
 testkit = { path = %s }
 
-[tests]
-namespace = "parser_corpus_tests"
-path = "tests"
-
-[[test]]
-name = "corpus"
-entry = "parser_corpus_tests.main"
 """ % (json.dumps(str(PACKAGE)), json.dumps(str(ROOT / "packages/testkit")))
     (directory / "Archon.toml").write_text(manifest)
     (directory / "src").mkdir()
     (directory / "src/.telos").write_text('@!documentation("Isolated parser corpus consumer.")\n')
     target = directory / "tests"
     target.mkdir(parents=True)
-    (target / ".telos").write_text("expose .main\n")
+    (target / ".telos").write_text("")
     lines = [
-        "from testkit import Suite, Harness",
+        "from testkit import test",
         "from telos_parser import SourceDocument, TokenIndex, TokenKind, parseModule(_)",
-        'let suite = Suite("telos-parser.corpus")',
     ]
-    for path in paths:
+    for number, path in enumerate(paths, 1):
         source = path.read_bytes().decode('utf-8')
         label = str(path.relative_to(ROOT))
         lines.extend([
-            "suite.case(" + quote(label) + ") || {",
+            "// Source " + quote(label),
+            "@test",
+            f"fn testCorpusSource{number}() -> Unit {{",
             "  let source = SourceDocument(" + quote(source) + ")",
             "  let output = parseModule(source)",
             "  let mut i = 0",
@@ -84,7 +78,6 @@ entry = "parser_corpus_tests.main"
         if counts[path] == 0:
             lines.append('  if output.diagnostics.size != 0 { throw Error("reference accepted; self-hosted parser rejected: " + output.diagnostics.at(0).message) }')
         lines.append("}")
-    lines.extend(["let harness = Harness()", "harness.register(suite)", "harness.run"])
     (target / "main.telos").write_text("\n".join(lines) + "\n")
 
 def sources(directory):
@@ -133,7 +126,7 @@ def main():
             generate_consumer(directory, batch, counts)
             command = [str(ROOT / "target/debug/archon"), "test", "--toolchain", str(ROOT),
                        "--manifest-path", str(directory / "Archon.toml"), "--offline",
-                       "--plain", "--test", "corpus"]
+                       "--plain", "--tests"]
             print(f"Runtime batch {i // args.batch_size}: {len(batch)} files", flush=True)
             try:
                 result = subprocess.run(command, text=True, stdout=subprocess.PIPE,

@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 from telos_semantic.constraint.environment import EnvironmentCompleteness
 from telos_semantic import (
   Analysis,
@@ -15,8 +15,6 @@ from telos_semantic import (
   extendConstraintEnvironment(_, _, _, _),
   subtypeAssumption(_, _, _),
 )
-
-let suite = Suite("telos-semantic.constraint-environment")
 
 fn hasOrigin(
   _ found: Option<ConstraintAssumption>,
@@ -173,8 +171,7 @@ fn runNestedAssumptions() -> Unit {
   }
 }
 
-suite.case("inherits assumptions with lexical provenance and isolation") || {
+@test
+fn testInheritsAssumptionsWithLexicalProvenanceAndIsolation() -> Unit {
   runNestedAssumptions()
 }
-
-export suite

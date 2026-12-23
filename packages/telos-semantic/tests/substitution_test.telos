@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 from telos_semantic import (
   DeclarationId,
   TypeParameterId,
@@ -14,8 +14,6 @@ from telos_semantic import (
   TypeSubstitution,
   substituteType(_, _, _, _),
 )
-
-let suite = Suite("telos-semantic.substitution")
 
 fn runNestedSubstitution() -> Unit {
   let store = TypeStore()
@@ -46,7 +44,8 @@ fn runNestedSubstitution() -> Unit {
   }
 }
 
-suite.case("substitutes parameters through nested canonical types") || {
+@test
+fn testSubstitutesParametersThroughNestedCanonicalTypes() -> Unit {
   runNestedSubstitution()
 }
 
@@ -74,7 +73,8 @@ fn runUnionNormalization() -> Unit {
   }
 }
 
-suite.case("recanonicalizes unions after substitution") || {
+@test
+fn testRecanonicalizesUnionsAfterSubstitution() -> Unit {
   runUnionNormalization()
 }
 
@@ -120,7 +120,8 @@ fn runRecordSubstitution() -> Unit {
   }
 }
 
-suite.case("substitutes record field types") || { runRecordSubstitution() }
+@test
+fn testSubstitutesRecordFieldTypes() -> Unit { runRecordSubstitution() }
 
 fn runRowParameterBlock() -> Unit {
   let store = TypeStore()
@@ -144,7 +145,8 @@ fn runRowParameterBlock() -> Unit {
   }
 }
 
-suite.case("blocks unsupported row-parameter substitution") || {
+@test
+fn testBlocksUnsupportedRowParameterSubstitution() -> Unit {
   runRowParameterBlock()
 }
 
@@ -163,6 +165,5 @@ fn runBudget() -> Unit {
   }
 }
 
-suite.case("blocks on substitution budget exhaustion") || { runBudget() }
-
-export suite
+@test
+fn testBlocksOnSubstitutionBudgetExhaustion() -> Unit { runBudget() }

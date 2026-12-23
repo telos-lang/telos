@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 from telos_parser import SourceDocument
 from telos_semantic.checking import (
   BodyChecker,
@@ -32,9 +32,8 @@ from telos_semantic import (
   parseModuleInput(_, _, _, _),
 )
 
-let suite = Suite("telos-semantic.checking-query-parity")
-
-suite.case("checks body expressions into sparse CheckedBodyProduct and resolves overloads") || {
+@test
+fn testChecksBodyExpressionsIntoSparseCheckedBodyProductAndResolvesOverloads() -> Unit {
   let src = "class Atom\nclass Box\nfn f() -> Int { 42 }\n"
   let input = parseModuleInput(
     ModuleId(9010),
@@ -80,7 +79,8 @@ suite.case("checks body expressions into sparse CheckedBodyProduct and resolves 
   }
 }
 
-suite.case("memoizes queries and selectively invalidates across generations") || {
+@test
+fn testMemoizesQueriesAndSelectivelyInvalidatesAcrossGenerations() -> Unit {
   let runtime = QueryRuntime<Int>()
   let m1 = ModuleId(1)
   let m2 = ModuleId(2)
@@ -107,7 +107,8 @@ suite.case("memoizes queries and selectively invalidates across generations") ||
   }
 }
 
-suite.case("bounds trace recording without altering semantic decisions") || {
+@test
+fn testBoundsTraceRecordingWithoutAlteringSemanticDecisions() -> Unit {
   let trace = TraceRecorder(2)
   trace.record("subtype", "step 1")
   trace.record("subtype", "step 2")
@@ -117,7 +118,8 @@ suite.case("bounds trace recording without altering semantic decisions") || {
   }
 }
 
-suite.case("runs deterministic self-analysis on semantic module sources") || {
+@test
+fn testRunsDeterministicSelfAnalysisOnSemanticModuleSources() -> Unit {
   let mod1 = parseModuleInput(
     ModuleId(9100),
     SemanticModuleKind::Package,
@@ -157,7 +159,8 @@ suite.case("runs deterministic self-analysis on semantic module sources") || {
   }
 }
 
-suite.case("emits certified refutations from SemanticSession and preserves indeterminate cases") || {
+@test
+fn testEmitsCertifiedRefutationsFromSemanticSessionAndPreservesIndeterminateCases() -> Unit {
   let input = parseModuleInput(
     ModuleId(9200),
     SemanticModuleKind::Package,
@@ -220,7 +223,8 @@ suite.case("emits certified refutations from SemanticSession and preserves indet
   }
 }
 
-suite.case("memoizes session relations, invalidates negatives across generations (A08), and isolates trace budget (A09)") || {
+@test
+fn testMemoizesSessionRelationsInvalidatesNegativesAcrossGenerationsA08AndIsolatesTraceBudgetA09() -> Unit {
   let m1 = ModuleId(9300)
   let m2 = ModuleId(9301)
   let mod1 = parseModuleInput(
@@ -284,5 +288,3 @@ suite.case("memoizes session relations, invalidates negatives across generations
     throw Error("both positive and negative cached entries for m1 must invalidate (A08)")
   }
 }
-
-export suite

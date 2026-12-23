@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 import telos_semantic
 from telos_parser import SourceDocument
 from telos_semantic import (
@@ -28,8 +28,6 @@ from telos_semantic import (
   indexPackage(_),
   resolveLocal(_, _, _),
 )
-
-let suite = Suite("telos-semantic.index")
 
 fn moduleInput(
   _ id: ModuleId,
@@ -128,7 +126,8 @@ fn runFormation() -> Unit {
   }
 }
 
-suite.case("forms top-level declarations and external dependencies") || { runFormation() }
+@test
+fn testFormsTopLevelDeclarationsAndExternalDependencies() -> Unit { runFormation() }
 
 fn runResolution() -> Unit {
   let result = indexPackage(PackageInput(
@@ -163,7 +162,8 @@ fn runResolution() -> Unit {
   }
 }
 
-suite.case("resolves root bindings by semantic namespace") || { runResolution() }
+@test
+fn testResolvesRootBindingsBySemanticNamespace() -> Unit { runResolution() }
 
 fn runDuplicates() -> Unit {
   let result = indexPackage(PackageInput(
@@ -190,7 +190,8 @@ fn runDuplicates() -> Unit {
   }
 }
 
-suite.case("reports duplicate declarations and duplicate modules") || { runDuplicates() }
+@test
+fn testReportsDuplicateDeclarationsAndDuplicateModules() -> Unit { runDuplicates() }
 
 fn runModuleOrder() -> Unit {
   let alpha = moduleInput(ModuleId(2), ["alpha"], "class Alpha")
@@ -220,7 +221,8 @@ fn runModuleOrder() -> Unit {
   }
 }
 
-suite.case("canonicalizes module processing order") || { runModuleOrder() }
+@test
+fn testCanonicalizesModuleProcessingOrder() -> Unit { runModuleOrder() }
 
 fn runRelativeDependencies() -> Unit {
   let provider = moduleInput(
@@ -250,7 +252,8 @@ fn runRelativeDependencies() -> Unit {
   }
 }
 
-suite.case("resolves canonical relative module dependencies") || { runRelativeDependencies() }
+@test
+fn testResolvesCanonicalRelativeModuleDependencies() -> Unit { runRelativeDependencies() }
 
 fn runBeyondRoot() -> Unit {
   let result = indexPackage(PackageInput(
@@ -268,7 +271,8 @@ fn runBeyondRoot() -> Unit {
   }
 }
 
-suite.case("rejects relative imports beyond package root") || { runBeyondRoot() }
+@test
+fn testRejectsRelativeImportsBeyondPackageRoot() -> Unit { runBeyondRoot() }
 
 fn runGenericBinders() -> Unit {
   let result = indexPackage(PackageInput(
@@ -313,7 +317,8 @@ fn runGenericBinders() -> Unit {
   }
 }
 
-suite.case("forms declaration-owned generic parameter identities") || { runGenericBinders() }
+@test
+fn testFormsDeclarationOwnedGenericParameterIdentities() -> Unit { runGenericBinders() }
 
 fn runSelectiveImport() -> Unit {
   let provider = moduleInput(
@@ -350,7 +355,8 @@ fn runSelectiveImport() -> Unit {
   }
 }
 
-suite.case("links local selective imports to exported declarations") || { runSelectiveImport() }
+@test
+fn testLinksLocalSelectiveImportsToExportedDeclarations() -> Unit { runSelectiveImport() }
 
 fn runWholeModuleImport() -> Unit {
   let provider = moduleInput(
@@ -383,7 +389,8 @@ fn runWholeModuleImport() -> Unit {
   }
 }
 
-suite.case("links whole local imports as module targets") || { runWholeModuleImport() }
+@test
+fn testLinksWholeLocalImportsAsModuleTargets() -> Unit { runWholeModuleImport() }
 
 fn runMissingExport() -> Unit {
   let provider = moduleInput(
@@ -416,7 +423,8 @@ fn runMissingExport() -> Unit {
   }
 }
 
-suite.case("does not import non-exported declarations") || { runMissingExport() }
+@test
+fn testDoesNotImportNonExportedDeclarations() -> Unit { runMissingExport() }
 
 fn runExportFacadeFixpoint() -> Unit {
   let provider = moduleInput(
@@ -451,7 +459,8 @@ fn runExportFacadeFixpoint() -> Unit {
   }
 }
 
-suite.case("propagates exports through local facade fixpoint") || { runExportFacadeFixpoint() }
+@test
+fn testPropagatesExportsThroughLocalFacadeFixpoint() -> Unit { runExportFacadeFixpoint() }
 
 fn runReexport() -> Unit {
   let provider = moduleInput(
@@ -485,7 +494,8 @@ fn runReexport() -> Unit {
   }
 }
 
-suite.case("propagates explicit reexports") || { runReexport() }
+@test
+fn testPropagatesExplicitReexports() -> Unit { runReexport() }
 
 fn runExpose() -> Unit {
   let child = moduleInput(
@@ -529,7 +539,8 @@ fn runExpose() -> Unit {
   }
 }
 
-suite.case("publishes exposed immediate child modules") || { runExpose() }
+@test
+fn testPublishesExposedImmediateChildModules() -> Unit { runExpose() }
 
 fn runWorkspaceIdentity() -> Unit {
   let first = PackageInput(
@@ -551,7 +562,8 @@ fn runWorkspaceIdentity() -> Unit {
   }
 }
 
-suite.case("shares semantic identity allocation across packages") || { runWorkspaceIdentity() }
+@test
+fn testSharesSemanticIdentityAllocationAcrossPackages() -> Unit { runWorkspaceIdentity() }
 
 fn runOwnedMembers() -> Unit {
   let result = indexPackage(PackageInput(
@@ -622,7 +634,8 @@ fn runOwnedMembers() -> Unit {
   }
 }
 
-suite.case("indexes trait and implementation members as owned declarations") || {
+@test
+fn testIndexesTraitAndImplementationMembersAsOwnedDeclarations() -> Unit {
   runOwnedMembers()
 }
 
@@ -692,7 +705,8 @@ fn runScopeSnapshot() -> Unit {
   }
 }
 
-suite.case("snapshots indexed scopes and preserves namespace, precedence and ambiguity order") || {
+@test
+fn testSnapshotsIndexedScopesAndPreservesNamespacePrecedenceAndAmbiguityOrder() -> Unit {
   runScopeSnapshot()
 }
 
@@ -733,7 +747,8 @@ fn runIndexedOverlayIsolation() -> Unit {
   }
 }
 
-suite.case("reuses immutable overlay indexes and retains imported ambiguity order") || {
+@test
+fn testReusesImmutableOverlayIndexesAndRetainsImportedAmbiguityOrder() -> Unit {
   runIndexedOverlayIsolation()
 }
 
@@ -760,8 +775,7 @@ fn runDirtySurfacePropagation() -> Unit {
   }
 }
 
-suite.case("propagates changed surfaces through dependent facades without losing unrelated modules") || {
+@test
+fn testPropagatesChangedSurfacesThroughDependentFacadesWithoutLosingUnrelatedModules() -> Unit {
   runDirtySurfacePropagation()
 }
-
-export suite

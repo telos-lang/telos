@@ -1,4 +1,3 @@
 @!documentation("Runtime conformance tests for the const-executable parse kernel.")
 
-expose .main
 expose .text

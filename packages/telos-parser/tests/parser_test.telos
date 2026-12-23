@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 from telos_parser import (
   SourceDocument,
   Expr,
@@ -22,8 +22,6 @@ from telos_parser import (
   parsePattern(_),
   parseModule(_),
 )
-
-let suite = Suite("telos-parser.parser")
 
 fn runCase1() -> Unit {
   let output = parseExpression(SourceDocument("a + b * c"))
@@ -52,7 +50,8 @@ fn runCase1() -> Unit {
   }
 }
 
-suite.case("Pratt precedence and typed arena") || { runCase1() }
+@test
+fn testPrattPrecedenceAndTypedArena() -> Unit { runCase1() }
 
 fn runCase2() -> Unit {
   let output = parseExpression(SourceDocument("source.tokens.at(0).kind"))
@@ -74,7 +73,8 @@ fn runCase2() -> Unit {
   }
 }
 
-suite.case("postfix chaining") || { runCase2() }
+@test
+fn testPostfixChaining() -> Unit { runCase2() }
 
 fn runCase3() -> Unit {
   let output = parseType(SourceDocument("Map<String, List<Int>>"))
@@ -103,7 +103,8 @@ fn runCase3() -> Unit {
   }
 }
 
-suite.case("nested type applications split shift token") || { runCase3() }
+@test
+fn testNestedTypeApplicationsSplitShiftToken() -> Unit { runCase3() }
 
 fn runCase4() -> Unit {
   let output = parseModule(SourceDocument("data Event {\nsource: Source\nCreated(_ entity: Entity, source: Source)\n}\n"))
@@ -148,7 +149,8 @@ fn runCase4() -> Unit {
   }
 }
 
-suite.case("sum contract preserved as syntactic component candidate") || { runCase4() }
+@test
+fn testSumContractPreservedAsSyntacticComponentCandidate() -> Unit { runCase4() }
 
 fn runCase5() -> Unit {
   let output = parsePattern(SourceDocument("Option::Some(value)"))
@@ -167,7 +169,8 @@ fn runCase5() -> Unit {
   }
 }
 
-suite.case("qualified variant patterns") || { runCase5() }
+@test
+fn testQualifiedVariantPatterns() -> Unit { runCase5() }
 
 fn runCase6() -> Unit {
   let output = parseModule(SourceDocument("let x =\nlet y = 3\n$\n"))
@@ -179,7 +182,8 @@ fn runCase6() -> Unit {
   }
 }
 
-suite.case("lexical and parser errors survive recovery") || { runCase6() }
+@test
+fn testLexicalAndParserErrorsSurviveRecovery() -> Unit { runCase6() }
 
 fn runCase7() -> Unit {
   let output = parseSelector(SourceDocument("#render(_, debug: _)"))
@@ -203,7 +207,8 @@ fn runCase7() -> Unit {
   }
 }
 
-suite.case("selector slots are not expression operands") || { runCase7() }
+@test
+fn testSelectorSlotsAreNotExpressionOperands() -> Unit { runCase7() }
 
 fn runCase8() -> Unit {
   let bound = parseExpression(SourceDocument("&object.render(...)"))
@@ -248,7 +253,8 @@ fn runCase8() -> Unit {
   }
 }
 
-suite.case("bound, associated, hash-qualified references") || { runCase8() }
+@test
+fn testBoundAssociatedHashQualifiedReferences() -> Unit { runCase8() }
 
 fn runCase9() -> Unit {
   let getter = parseSelector(SourceDocument("#value"))
@@ -269,7 +275,8 @@ fn runCase9() -> Unit {
   }
 }
 
-suite.case("getter, zero-argument method, setter and whole family differ") || { runCase9() }
+@test
+fn testGetterZeroArgumentMethodSetterAndWholeFamilyDiffer() -> Unit { runCase9() }
 
 fn runCase10() -> Unit {
   let output = parseModule(SourceDocument("export fn sum(_ a: Int, _ b: Int) -> Int = a + b"))
@@ -288,7 +295,8 @@ fn runCase10() -> Unit {
   }
 }
 
-suite.case("structured function declaration and body") || { runCase10() }
+@test
+fn testStructuredFunctionDeclarationAndBody() -> Unit { runCase10() }
 
 fn runCase11() -> Unit {
   let output = parseExpression(SourceDocument("|doc: Document, _ debug: Bool| { doc }"))
@@ -313,7 +321,8 @@ fn runCase11() -> Unit {
   }
 }
 
-suite.case("closure parameter lanes use closure-specific shorthand") || { runCase11() }
+@test
+fn testClosureParameterLanesUseClosureSpecificShorthand() -> Unit { runCase11() }
 
 fn runCase12() -> Unit {
   let output = parseType(SourceDocument("{ name: String, count?: Int, **: Bool }"))
@@ -338,7 +347,8 @@ fn runCase12() -> Unit {
   }
 }
 
-suite.case("record types preserve optional fields and typed remainder") || { runCase12() }
+@test
+fn testRecordTypesPreserveOptionalFieldsAndTypedRemainder() -> Unit { runCase12() }
 
 fn runCase13() -> Unit {
   let record = parseExpression(SourceDocument("{ name: \"x\", count: 2 }"))
@@ -371,7 +381,8 @@ fn runCase13() -> Unit {
   }
 }
 
-suite.case("record literals and explicit product tuple labels") || { runCase13() }
+@test
+fn testRecordLiteralsAndExplicitProductTupleLabels() -> Unit { runCase13() }
 
 fn runCase14() -> Unit {
   let named = parseSelector(SourceDocument("#value="))
@@ -387,7 +398,8 @@ fn runCase14() -> Unit {
   }
 }
 
-suite.case("accessor patterns do not collapse to setters") || { runCase14() }
+@test
+fn testAccessorPatternsDoNotCollapseToSetters() -> Unit { runCase14() }
 
 fn runCase15() -> Unit {
   let output = parseExpression(SourceDocument("&(factory())[0].render(_)"))
@@ -405,9 +417,11 @@ fn runCase15() -> Unit {
   }
 }
 
-suite.case("reference receiver may contain grouped and indexed expressions") || { runCase15() }
+@test
+fn testReferenceReceiverMayContainGroupedAndIndexedExpressions() -> Unit { runCase15() }
 
-suite.case("ordinal projections retain decimal spans and reject sends") || {
+@test
+fn testOrdinalProjectionsRetainDecimalSpansAndRejectSends() -> Unit {
   let output = parseExpression(SourceDocument("t.0.18446744073709551616"))
   if output.diagnostics.size != 0 {
     throw Error("ordinal chain")
@@ -436,5 +450,3 @@ suite.case("ordinal projections retain decimal spans and reject sends") || {
     }
   }
 }
-
-export suite

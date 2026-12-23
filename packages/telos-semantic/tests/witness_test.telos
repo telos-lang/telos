@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 import telos_semantic
 from telos_parser import SourceDocument
 from telos_semantic import (
@@ -24,8 +24,6 @@ from telos_semantic import (
   buildImplementationWitnessAuthority(_, _, _, _),
   proveConformance(_, _, _, _, _, _, _),
 )
-
-let suite = Suite("telos-semantic.witness")
 
 fn workspaceFor(
   _ packageId: PackageId,
@@ -119,7 +117,8 @@ fn runMissingRequired() -> Unit {
   }
 }
 
-suite.case("marks missing required trait members incomplete") || {
+@test
+fn testMarksMissingRequiredTraitMembersIncomplete() -> Unit {
   runMissingRequired()
 }
 
@@ -190,7 +189,8 @@ fn runValidatedWitness() -> Unit {
   }
 }
 
-suite.case("proves concrete implementations only after witness validation") || {
+@test
+fn testProvesConcreteImplementationsOnlyAfterWitnessValidation() -> Unit {
   runValidatedWitness()
 }
 
@@ -241,11 +241,13 @@ fn runIncompatibleWitness() -> Unit {
   }
 }
 
-suite.case("blocks non-identical member signatures until compatibility is modeled") || {
+@test
+fn testBlocksNonIdenticalMemberSignaturesUntilCompatibilityIsModeled() -> Unit {
   runIncompatibleWitness()
 }
 
-suite.case("validates generic trait member witness via TypeSubstitution") || {
+@test
+fn testValidatesGenericTraitMemberWitnessViaTypeSubstitution() -> Unit {
   let workspace = workspaceFor(
     PackageId(705),
     ModuleId(7005),
@@ -286,7 +288,8 @@ suite.case("validates generic trait member witness via TypeSubstitution") || {
   }
 }
 
-suite.case("blocks exact witness when a same-name competitor signature is blocked (A07)") || {
+@test
+fn testBlocksExactWitnessWhenASameNameCompetitorSignatureIsBlockedA07() -> Unit {
   let workspace = workspaceFor(
     PackageId(706),
     ModuleId(7006),
@@ -327,5 +330,3 @@ suite.case("blocks exact witness when a same-name competitor signature is blocke
     }
   }
 }
-
-export suite

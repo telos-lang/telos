@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 import telos_semantic
 from telos_parser import SourceDocument
 from telos_semantic import (
@@ -16,8 +16,6 @@ from telos_semantic import (
   parseModuleInput(_, _, _, _),
   indexWorkspace(_),
 )
-
-let suite = Suite("telos-semantic.workspace")
 
 fn packageSource(
   _ id: PackageId,
@@ -92,7 +90,8 @@ fn runDependencyAlias() -> Unit {
   }
 }
 
-suite.case("resolves absolute dependency aliases to package exports") || {
+@test
+fn testResolvesAbsoluteDependencyAliasesToPackageExports() -> Unit {
   runDependencyAlias()
 }
 
@@ -130,7 +129,8 @@ fn runUniverseRoot() -> Unit {
   }
 }
 
-suite.case("resolves the distinguished Universe import root") || {
+@test
+fn testResolvesTheDistinguishedUniverseImportRoot() -> Unit {
   runUniverseRoot()
 }
 
@@ -172,7 +172,8 @@ fn runPackageOrderDeterminism() -> Unit {
   }
 }
 
-suite.case("canonicalizes package indexing order") || {
+@test
+fn testCanonicalizesPackageIndexingOrder() -> Unit {
   runPackageOrderDeterminism()
 }
 
@@ -195,7 +196,8 @@ fn runUnknownRoot() -> Unit {
   }
 }
 
-suite.case("diagnoses unknown absolute import roots") || { runUnknownRoot() }
+@test
+fn testDiagnosesUnknownAbsoluteImportRoots() -> Unit { runUnknownRoot() }
 
 fn runIndexAllTraversal() -> Unit {
   let workspace = SemanticWorkspace()
@@ -219,7 +221,8 @@ fn runIndexAllTraversal() -> Unit {
   }
 }
 
-suite.case("indexAll preserves traversal order and shares identity allocation") || {
+@test
+fn testIndexAllPreservesTraversalOrderAndSharesIdentityAllocation() -> Unit {
   runIndexAllTraversal()
 }
 
@@ -254,7 +257,8 @@ fn runDuplicatePairOrder() -> Unit {
   }
 }
 
-suite.case("preserves duplicate-pair multiplicity and diagnostic order") || {
+@test
+fn testPreservesDuplicatePairMultiplicityAndDiagnosticOrder() -> Unit {
   runDuplicatePairOrder()
 }
 
@@ -277,8 +281,7 @@ fn runDeclarationInventory() -> Unit {
   }
 }
 
-suite.case("reuses declaration and module ownership indexes without exposing inventory") || {
+@test
+fn testReusesDeclarationAndModuleOwnershipIndexesWithoutExposingInventory() -> Unit {
   runDeclarationInventory()
 }
-
-export suite

@@ -83,12 +83,13 @@ def inspect_routes():
 def main():
     assert not (TESTS / "src").exists(), "obsolete tests/src layout"
     assert (TESTS / ".telos").is_file(), "missing test module root"
-    assert 'path = "tests"' in (PACKAGE / "Archon.toml").read_text()
+    assert "[[test]]" not in (PACKAGE / "Archon.toml").read_text(), "tests should be discovered automatically"
     cases = 0
-    main_source = (TESTS / "main.telos").read_text()
     for path in sorted(TESTS.glob("*_test.telos")):
-        assert f".{path.stem} as " in main_source, f"unregistered suite {path}"
-        cases += path.read_text().count("suite.case(")
+        source = path.read_text()
+        registered = source.count("@test\n")
+        assert registered > 0, f"no registered tests in {path}"
+        cases += registered
     source_count = inspect_modules(SOURCE)
     test_count = inspect_modules(TESTS)
     routes = inspect_routes()

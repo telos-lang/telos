@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 import telos_semantic
 from telos_parser import (
   SourceDocument,
@@ -37,8 +37,6 @@ from telos_semantic import (
   elaborateWorkspaceType(_, _, _, _, _, _, _),
   resolveVisible(_, _, _, _, _),
 )
-
-let suite = Suite("telos-semantic.authority")
 
 fn typeDefinitionBody(
   _ input: telos_semantic.ModuleInput,
@@ -117,7 +115,8 @@ fn runCanonicalAuthority() -> Unit {
   }
 }
 
-suite.case("resolves prelude and core roles to one Universe declaration") || {
+@test
+fn testResolvesPreludeAndCoreRolesToOneUniverseDeclaration() -> Unit {
   runCanonicalAuthority()
 }
 
@@ -173,7 +172,8 @@ fn runDeclaredShadowing() -> Unit {
   }
 }
 
-suite.case("applies declared-import-prelude shadowing precedence") || {
+@test
+fn testAppliesDeclaredImportPreludeShadowingPrecedence() -> Unit {
   runDeclaredShadowing()
 }
 
@@ -212,7 +212,8 @@ fn runCanonicalImportDeduplication() -> Unit {
   }
 }
 
-suite.case("deduplicates identical canonical import targets") || {
+@test
+fn testDeduplicatesIdenticalCanonicalImportTargets() -> Unit {
   runCanonicalImportDeduplication()
 }
 
@@ -279,7 +280,8 @@ fn runCanonicalPreludeElaboration() -> Unit {
   }
 }
 
-suite.case("elaborates prelude special types through canonical identity") || {
+@test
+fn testElaboratesPreludeSpecialTypesThroughCanonicalIdentity() -> Unit {
   runCanonicalPreludeElaboration()
 }
 
@@ -388,8 +390,7 @@ fn runCanonicalParameterDomains() -> Unit {
   }
 }
 
-suite.case("derives generic domains from canonical classifier identity") || {
+@test
+fn testDerivesGenericDomainsFromCanonicalClassifierIdentity() -> Unit {
   runCanonicalParameterDomains()
 }
-
-export suite

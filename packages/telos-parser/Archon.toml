@@ -11,11 +11,3 @@ testkit = { path = "../testkit" }
 [[bin]]
 name = "telos-parser"
 entry = "telos_parser.main"
-
-[tests]
-namespace = "telos_parser_tests"
-path = "tests"
-
-[[test]]
-name = "runtime"
-entry = "telos_parser_tests.main"

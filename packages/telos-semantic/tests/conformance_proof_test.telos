@@ -1,4 +1,4 @@
-from testkit import Suite
+from testkit import test
 import telos_semantic
 from telos_parser import SourceDocument
 from telos_semantic.proof import (
@@ -42,8 +42,6 @@ from telos_semantic import (
   proveConformanceInEnvironment(_, _, _, _, _, _),
   proveConformance(_, _, _, _, _, _, _),
 )
-
-let suite = Suite("telos-semantic.conformance-proof")
 
 fn workspaceFor(
   _ packageId: PackageId,
@@ -135,7 +133,8 @@ fn runAssumedEvidence() -> Unit {
   }
 }
 
-suite.case("uses lexical conformance assumptions before implementation lookup") || {
+@test
+fn testUsesLexicalConformanceAssumptionsBeforeImplementationLookup() -> Unit {
   runAssumedEvidence()
 }
 
@@ -223,7 +222,8 @@ fn runEnvironmentIsolation() -> Unit {
   }
 }
 
-suite.case("keeps lexical conformance assumptions environment-local") || {
+@test
+fn testKeepsLexicalConformanceAssumptionsEnvironmentLocal() -> Unit {
   runEnvironmentIsolation()
 }
 
@@ -278,7 +278,8 @@ fn runImplementationEvidence() -> Unit {
   }
 }
 
-suite.case("proves exact concrete implementations") || {
+@test
+fn testProvesExactConcreteImplementations() -> Unit {
   runImplementationEvidence()
 }
 
@@ -332,7 +333,8 @@ fn runCoherenceConflict() -> Unit {
   }
 }
 
-suite.case("reports exact duplicate implementations as coherence conflicts") || {
+@test
+fn testReportsExactDuplicateImplementationsAsCoherenceConflicts() -> Unit {
   runCoherenceConflict()
 }
 
@@ -385,7 +387,8 @@ fn runGenericImplementationBlock() -> Unit {
   }
 }
 
-suite.case("blocks generic implementation matching until unification exists") || {
+@test
+fn testBlocksGenericImplementationMatchingUntilUnificationExists() -> Unit {
   runGenericImplementationBlock()
 }
 
@@ -440,7 +443,8 @@ fn runExactWithGenericCompetitorBlock() -> Unit {
   }
 }
 
-suite.case("does not prove exact candidate before generic competitors are excluded") || {
+@test
+fn testDoesNotProveExactCandidateBeforeGenericCompetitorsAreExcluded() -> Unit {
   runExactWithGenericCompetitorBlock()
 }
 
@@ -502,7 +506,8 @@ fn runRecursiveConditionalConformance() -> Unit {
   }
 }
 
-suite.case("proves recursive conditional conformance into SemanticProofStore") || {
+@test
+fn testProvesRecursiveConditionalConformanceIntoSemanticProofStore() -> Unit {
   runRecursiveConditionalConformance()
 }
 
@@ -535,7 +540,8 @@ fn runCircularConformanceA05() -> Unit {
   }
 }
 
-suite.case("blocks circular conditional conformance as DependencyCycle") || {
+@test
+fn testBlocksCircularConditionalConformanceAsDependencyCycle() -> Unit {
   runCircularConformanceA05()
 }
 
@@ -575,8 +581,7 @@ fn runCoherenceConflictA06() -> Unit {
   }
 }
 
-suite.case("reports CoherenceConflict when exact and generic impls both apply") || {
+@test
+fn testReportsCoherenceConflictWhenExactAndGenericImplsBothApply() -> Unit {
   runCoherenceConflictA06()
 }
-
-export suite

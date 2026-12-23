@@ -1,9 +1,8 @@
+from testkit import test
 from parse_kernel import Expectation, Expectations, ParseContext, ParseControl, ParseError, ParseStep, Text
-from testkit import Suite
 
-let suite = Suite("parse-kernel.text.laws")
-
-suite.case("choice retries only recoverable failures") || {
+@test
+fn testChoiceRetriesOnlyRecoverableFailures() -> Unit {
   let left = Text.literal("http://host", 0, "https://")
   let mut retried = false
   let result = match left {
@@ -33,7 +32,8 @@ suite.case("choice retries only recoverable failures") || {
   if retriedCut { throw Error("committed failure must not try the alternative") }
 }
 
-suite.case("sequence progress, attempt, and cut") || {
+@test
+fn testSequenceProgressAttemptAndCut() -> Unit {
   let prefix = Text.literal("abX", 0, "ab")
   let next = match prefix {
     ParseStep::Success(_, offset) => offset
@@ -73,7 +73,8 @@ suite.case("sequence progress, attempt, and cut") || {
   }
 }
 
-suite.case("furthest error and ordered distinct expectations") || {
+@test
+fn testFurthestErrorAndOrderedDistinctExpectations() -> Unit {
   let classDigit = Expectation::Class("digit")
   if classDigit.same(Expectation::Named("digit")) {
     throw Error("different expectation kinds must not be treated as duplicates")
@@ -119,7 +120,8 @@ suite.case("furthest error and ordered distinct expectations") || {
   }
 }
 
-suite.case("contexts remain nested and suppress adjacent duplicates") || {
+@test
+fn testContextsRemainNestedAndSuppressAdjacentDuplicates() -> Unit {
   let error = ParseError.expecting(0, Expectation::End)
     .withContext("expression").withContext("argument").withContext("function").withContext("function")
   match error.context {
@@ -145,5 +147,3 @@ suite.case("contexts remain nested and suppress adjacent duplicates") || {
     _ => { throw Error("missing outer context") }
   }
 }
-
-export suite
