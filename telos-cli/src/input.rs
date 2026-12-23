@@ -247,12 +247,7 @@ pub fn check(args: &InputArgs) -> Result<(), CliError> {
 }
 
 /// `telos run`: install and initialize a package artifact from artifacts alone.
-pub fn run_package(args: &RunArgs) -> Result<(), CliError> {
-    if !args.program_args.is_empty() {
-        return Err(CliError::usage(
-            "program arguments are not yet transported to the runtime; run without `--` arguments",
-        ));
-    }
+pub fn run_package(args: &RunArgs) -> Result<u8, CliError> {
     let limits = ValidationLimits::default();
     let universe = load_universe_telosc(&args.universe, &limits)?;
     let loaded = load_package_telosc(&args.artifact, &universe, &args.with_artifact, &limits)?;
@@ -260,8 +255,11 @@ pub fn run_package(args: &RunArgs) -> Result<(), CliError> {
         return Err(CliError::artifact(format!("{} carries no portable executable", args.artifact.display())));
     }
     let mut vm = universe.new_vm().map_err(|error| CliError::runtime(format!("{error:?}")))?;
-    loaded.install_into(&mut vm).map_err(|error| CliError::runtime(format!("{error:?}")))?;
-    Ok(())
+    vm.set_launch_context(telos_core::vm::ProgramLaunchContext::snapshot_host_env(args.program_args.iter().cloned()));
+    match loaded.install_into_execution(&mut vm).map_err(|error| CliError::runtime(format!("{error:?}")))? {
+        telos_core::error::VmExecutionOutcome::Completed(()) => Ok(0),
+        telos_core::error::VmExecutionOutcome::Exit(status) => Ok(status.code()),
+    }
 }
 
 /// `telos verify`: read-only validation.

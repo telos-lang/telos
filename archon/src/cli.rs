@@ -143,6 +143,17 @@ struct DiagnosticOptions {
     format: telos_core::diagnostics::toolchain::DiagnosticFormat,
 }
 
+/// Arguments for `archon run`.
+#[derive(Debug, Args)]
+pub struct RunArgs {
+    #[command(flatten)]
+    pub common: Common,
+
+    /// Program arguments (after `--`), passed verbatim to the guest VM.
+    #[arg(last = true, value_name = "ARGS")]
+    pub program_args: Vec<std::ffi::OsString>,
+}
+
 /// Archon's commands.
 #[derive(Debug, Subcommand)]
 pub enum Command {
@@ -170,7 +181,9 @@ pub enum Command {
     /// Build the package artifact.
     Build(Common),
     /// Build the package and run the selected binary (or `--example`).
-    Run(Common),
+    Run(RunArgs),
+    /// Source-free CLI tooling (completions, docs, compatibility diff) over `CLI_SCHEMA`.
+    Cli(telos_cli::cli::CliToolArgs),
     /// Build and run the package's integration tests under the Archon harness.
     Test(TestArgs),
     /// Run `@bench` registrations; `--bench <name>` selects a declared package bench target.
@@ -1124,9 +1137,9 @@ pub fn execute(args: impl IntoIterator<Item = OsString>) -> u8 {
     finish_dispatch_result(dispatch(command, &diagnostic_options), &diagnostic_options)
 }
 
-fn finish_dispatch_result(result: Result<(), ArchonError>, diagnostic_options: &DiagnosticOptions) -> u8 {
+fn finish_dispatch_result(result: Result<u8, ArchonError>, diagnostic_options: &DiagnosticOptions) -> u8 {
     match result {
-        Ok(()) => 0,
+        Ok(code) => code,
         Err(error) => {
             eprint!("{}", render_archon_error(&error, diagnostic_options));
             archon_error_exit_code(&error)
@@ -1413,27 +1426,28 @@ fn archon_error_exit_code(error: &ArchonError) -> u8 {
     }
 }
 
-fn dispatch(command: Command, options: &DiagnosticOptions) -> Result<(), ArchonError> {
+fn dispatch(command: Command, options: &DiagnosticOptions) -> Result<u8, ArchonError> {
     match command {
-        Command::New(args) => dispatch_new(args, options),
-        Command::Init(args) => dispatch_init(args, options),
-        Command::Add(args) => dispatch_add(args, options),
-        Command::Remove(args) => dispatch_remove(args, options),
-        Command::Fetch(args) => dispatch_fetch(args, options),
-        Command::Update(args) => dispatch_update(args, options),
-        Command::Tree(args) => dispatch_tree(args, options),
-        Command::Info(args) => dispatch_info(args, options),
-        Command::Metadata(args) => dispatch_metadata(args, options),
-        Command::Check(common) => act(&common, BuildAction::Check),
-        Command::Build(common) => act(&common, BuildAction::Build),
-        Command::Run(common) => act(&common, BuildAction::Run),
-        Command::Test(args) => test(&args),
-        Command::Bench(args) => bench(&args),
-        Command::Doc(args) => doc(&args),
-        Command::Clean(args) => clean(&args),
-        Command::Workspace(args) => dispatch_workspace(args, options),
-        Command::System(args) => crate::system::run_system_command(args, open_browser),
-        Command::InternalRunV2Entry(args) => dispatch_internal_run_v2_entry(args),
+        Command::New(args) => dispatch_new(args, options).map(|()| 0),
+        Command::Init(args) => dispatch_init(args, options).map(|()| 0),
+        Command::Add(args) => dispatch_add(args, options).map(|()| 0),
+        Command::Remove(args) => dispatch_remove(args, options).map(|()| 0),
+        Command::Fetch(args) => dispatch_fetch(args, options).map(|()| 0),
+        Command::Update(args) => dispatch_update(args, options).map(|()| 0),
+        Command::Tree(args) => dispatch_tree(args, options).map(|()| 0),
+        Command::Info(args) => dispatch_info(args, options).map(|()| 0),
+        Command::Metadata(args) => dispatch_metadata(args, options).map(|()| 0),
+        Command::Check(common) => act(&common, ExecutionIntent::Check),
+        Command::Build(common) => act(&common, ExecutionIntent::Build),
+        Command::Run(args) => act(&args.common, ExecutionIntent::Run { program_args: &args.program_args }),
+        Command::Cli(args) => telos_cli::cli_tool::run(&args).map_err(|e| ArchonError::Run(e.to_string())),
+        Command::Test(args) => test(&args).map(|()| 0),
+        Command::Bench(args) => bench(&args).map(|()| 0),
+        Command::Doc(args) => doc(&args).map(|()| 0),
+        Command::Clean(args) => clean(&args).map(|()| 0),
+        Command::Workspace(args) => dispatch_workspace(args, options).map(|()| 0),
+        Command::System(args) => crate::system::run_system_command(args, open_browser).map(|()| 0),
+        Command::InternalRunV2Entry(args) => dispatch_internal_run_v2_entry(args).map(|()| 0),
     }
 }
 
@@ -4174,8 +4188,9 @@ fn run_program(
     dependencies: &[PathBuf],
     output: Option<Box<dyn RuntimeOutput>>,
     host_variables: std::collections::BTreeMap<String, String>,
-) -> Result<(), ArchonError> {
-    run_program_with_events(toolchain, artifact, dependencies, output, host_variables, None)
+    launch_context: telos_core::vm::ProgramLaunchContext,
+) -> Result<telos_core::error::VmExecutionOutcome<()>, ArchonError> {
+    run_program_with_events(toolchain, artifact, dependencies, output, host_variables, launch_context, None)
 }
 
 /// Why a program run did not complete.
@@ -4193,9 +4208,10 @@ fn run_program_with_events(
     dependencies: &[PathBuf],
     output: Option<Box<dyn RuntimeOutput>>,
     host_variables: std::collections::BTreeMap<String, String>,
+    launch_context: telos_core::vm::ProgramLaunchContext,
     events: Option<Box<dyn telos_core::vm::HostEventSink>>,
-) -> Result<(), ArchonError> {
-    run_program_supervised(toolchain, artifact, dependencies, output, host_variables, events, None).map_err(|failure| match failure {
+) -> Result<telos_core::error::VmExecutionOutcome<()>, ArchonError> {
+    run_program_supervised(toolchain, artifact, dependencies, output, host_variables, launch_context, events, None).map_err(|failure| match failure {
         ProgramFailure::Load(error) => error,
         ProgramFailure::Drive(error) => ArchonError::Run(format!("{error:?}")),
     })
@@ -4209,15 +4225,17 @@ fn run_program_supervised(
     dependencies: &[PathBuf],
     output: Option<Box<dyn RuntimeOutput>>,
     host_variables: std::collections::BTreeMap<String, String>,
+    launch_context: telos_core::vm::ProgramLaunchContext,
     events: Option<Box<dyn telos_core::vm::HostEventSink>>,
     cancellation: Option<telos_core::vm::execution_control::ExecutionCancellation>,
-) -> Result<(), ProgramFailure> {
+) -> Result<telos_core::error::VmExecutionOutcome<()>, ProgramFailure> {
     let loaded = load_package_telosc(artifact, &toolchain.universe, dependencies, &toolchain.limits)
         .map_err(|error| ProgramFailure::Load(ArchonError::Run(error.to_string())))?;
     let mut vm = toolchain
         .universe
         .new_vm()
         .map_err(|error| ProgramFailure::Load(ArchonError::Run(format!("{error:?}"))))?;
+    vm.set_launch_context(launch_context);
     if let Some(output) = output {
         vm.set_output(output);
     }
@@ -4228,7 +4246,7 @@ fn run_program_supervised(
     if let Some(cancellation) = cancellation {
         vm.set_execution_control(Default::default(), cancellation);
     }
-    loaded.install_into(&mut vm).map_err(ProgramFailure::Drive)
+    loaded.install_into_execution(&mut vm).map_err(ProgramFailure::Drive)
 }
 
 #[derive(Clone, Debug)]
@@ -5204,6 +5222,7 @@ fn run_target_supervised(
                 dependencies,
                 Some(Box::new(sink)),
                 variables,
+                telos_core::vm::ProgramLaunchContext::default(),
                 Some(Box::new(channel)),
                 Some(cancellation),
             )
@@ -5220,7 +5239,7 @@ fn run_target_supervised(
             };
         }
         let failure = match attempt {
-            Ok(Ok(())) => None,
+            Ok(Ok(_)) => None,
             Ok(Err(ProgramFailure::Load(error))) => {
                 records.extend(handle.records());
                 return SupervisedTarget {
@@ -5275,7 +5294,22 @@ fn run_target_supervised(
     }
 }
 
-fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
+enum ExecutionIntent<'a> {
+    Check,
+    Build,
+    Run { program_args: &'a [std::ffi::OsString] },
+}
+
+fn act(common: &Common, intent: ExecutionIntent<'_>) -> Result<u8, ArchonError> {
+    let action = match intent {
+        ExecutionIntent::Check => BuildAction::Check,
+        ExecutionIntent::Build => BuildAction::Build,
+        ExecutionIntent::Run { .. } => BuildAction::Run,
+    };
+    let launch_context = match intent {
+        ExecutionIntent::Run { program_args } => telos_core::vm::ProgramLaunchContext::snapshot_host_env(program_args.iter().cloned()),
+        _ => telos_core::vm::ProgramLaunchContext::default(),
+    };
     let current_dir = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
     let context = crate::archon_perf_span_result!(telos_observability::PerfPhase::ArchonProjectDiscovery, || crate::discovery::discover_context(
         &current_dir,
@@ -5293,12 +5327,12 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
                     BuildAction::Check => {
                         telos_core::modules::canonical_universe_program().map_err(|error| ArchonError::CanonicalUniverse(error.to_string()))?;
                         println!("checked {} {}: no errors", manifest.package.name, manifest.package.version);
-                        return Ok(());
+                        return Ok(0);
                     }
                     BuildAction::Build => {
                         let artifact = build_canonical_universe_artifact(&session)?;
                         println!("built {} {} -> {}", manifest.package.name, manifest.package.version, artifact.display());
-                        return Ok(());
+                        return Ok(0);
                     }
                     BuildAction::Run | BuildAction::Test | BuildAction::Bench => {}
                 }
@@ -5327,17 +5361,23 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
             let name = &manifest.package.name;
             match (action, &outcome.artifact) {
                 (BuildAction::Check, _) => println!("checked {name} {}: no errors", manifest.package.version),
-                (BuildAction::Run, Some(artifact)) => run_program(&session.toolchain, artifact, &outcome.dependency_artifacts, None, Default::default())?,
+                (BuildAction::Run, Some(artifact)) => {
+                    let status = match run_program(&session.toolchain, artifact, &outcome.dependency_artifacts, None, Default::default(), launch_context)? {
+                        telos_core::error::VmExecutionOutcome::Completed(()) => 0,
+                        telos_core::error::VmExecutionOutcome::Exit(status) => status.code(),
+                    };
+                    return Ok(status);
+                }
                 (_, Some(artifact)) => println!("built {name} {} -> {}", manifest.package.version, artifact.display()),
                 (_, None) => {}
             }
-            Ok(())
+            Ok(0)
         }
         crate::discovery::InvocationContext::Workspace { ref workspace, .. } => {
             let is_single = matches!(action, BuildAction::Run);
             let selected_member_ids = crate::discovery::resolve_selection(&context, common.package.as_deref(), common.workspace, &common.exclude, is_single)?;
             if selected_member_ids.is_empty() {
-                return Ok(());
+                return Ok(0);
             }
 
             // An explicit canonical Universe member selected from this
@@ -5352,7 +5392,7 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
                     BuildAction::Check => {
                         telos_core::modules::canonical_universe_program().map_err(|error| ArchonError::CanonicalUniverse(error.to_string()))?;
                         println!("checked {} {}: no errors", member.manifest.package.name, member.manifest.package.version);
-                        return Ok(());
+                        return Ok(0);
                     }
                     BuildAction::Build => {
                         let output_dir = common
@@ -5368,7 +5408,7 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
                             member.manifest.package.version,
                             artifact.display()
                         );
-                        return Ok(());
+                        return Ok(0);
                     }
                     BuildAction::Run | BuildAction::Test | BuildAction::Bench => {}
                 }
@@ -5480,12 +5520,20 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
                 let name = &member.manifest.package.name;
                 match (action, &outcome.artifact) {
                     (BuildAction::Check, _) => println!("checked {name} {}: no errors", member.manifest.package.version),
-                    (BuildAction::Run, Some(artifact)) => run_program(&toolchain, artifact, &outcome.dependency_artifacts, None, Default::default())?,
+                    (BuildAction::Run, Some(artifact)) => {
+                        let status = match run_program(&toolchain, artifact, &outcome.dependency_artifacts, None, Default::default(), launch_context.clone())? {
+                            telos_core::error::VmExecutionOutcome::Completed(()) => 0,
+                            telos_core::error::VmExecutionOutcome::Exit(status) => status.code(),
+                        };
+                        if status != 0 {
+                            return Ok(status);
+                        }
+                    }
                     (_, Some(artifact)) => println!("built {name} {} -> {}", member.manifest.package.version, artifact.display()),
                     (_, None) => {}
                 }
             }
-            Ok(())
+            Ok(0)
         }
     }
 }
@@ -6102,7 +6150,7 @@ impl WorkspaceTestCatalog {
                                     let runtime_filter = filter.strip_prefix(&format!("{}::", v1.display_prefix)).unwrap_or(filter);
                                     host_variables.insert("ARCHON_TEST_FILTER".to_string(), runtime_filter.to_string());
                                 }
-                                run_program(toolchain, &v1.artifact, &v1.dependency_artifacts, None, host_variables)?;
+                                run_program(toolchain, &v1.artifact, &v1.dependency_artifacts, None, host_variables, telos_core::vm::ProgramLaunchContext::default())?;
                             }
                         }
                     }
@@ -6842,7 +6890,7 @@ fn bench(args: &BenchArgs) -> Result<(), ArchonError> {
                         println!("  {name}: 0 passed, 0 failed, 0 skipped, {total} filtered out");
                         return Ok(());
                     }
-                    run_program(&session.toolchain, artifact, &outcome.dependency_artifacts, None, Default::default())?;
+                    run_program(&session.toolchain, artifact, &outcome.dependency_artifacts, None, Default::default(), telos_core::vm::ProgramLaunchContext::default())?;
                     return Ok(());
                 }
                 if execution.entries.is_empty() {
@@ -6889,7 +6937,7 @@ fn bench(args: &BenchArgs) -> Result<(), ArchonError> {
                         "bench target `{name}` has no V2 registration catalog; a registration filter cannot be applied to its legacy executable"
                     )));
                 }
-                run_program(&session.toolchain, artifact, &outcome.dependency_artifacts, None, Default::default())?;
+                run_program(&session.toolchain, artifact, &outcome.dependency_artifacts, None, Default::default(), telos_core::vm::ProgramLaunchContext::default())?;
                 return Ok(());
             }
         }

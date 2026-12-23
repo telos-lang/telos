@@ -98,6 +98,8 @@ pub enum Command {
     Repl,
     /// Describe a `.telosc` artifact.
     Inspect(InspectArgs),
+    /// Source-free CLI tooling (completions, docs, compatibility diff) over `CLI_SCHEMA`.
+    Cli(CliToolArgs),
     /// Validate a `.telosc` artifact without modifying anything.
     Verify(VerifyArgs),
     /// Render or check the documentation of an artifact or of package sources.
@@ -276,9 +278,9 @@ pub struct RunArgs {
     /// A dependency artifact of the package (repeatable, any order).
     #[arg(long = "with-artifact", value_name = "FILE")]
     pub with_artifact: Vec<PathBuf>,
-    /// Program arguments (after `--`). Not yet transported to the runtime.
-    #[arg(last = true)]
-    pub program_args: Vec<String>,
+    /// Program arguments (after `--`), passed verbatim to the guest VM.
+    #[arg(last = true, value_name = "ARGS")]
+    pub program_args: Vec<std::ffi::OsString>,
 }
 
 /// Inspection detail level.
@@ -328,6 +330,8 @@ pub enum Format {
 pub enum InspectCommand {
     /// High-level artifact overview (default).
     Summary,
+    /// Statically published CLI schema (source-free).
+    Cli,
     /// Container/header contract.
     Header,
     /// Physical section directory.
@@ -602,4 +606,51 @@ pub struct UniverseBuildArgs {
     /// Render build explanation.
     #[arg(long)]
     pub explain: bool,
+}
+
+/// Arguments of `telos cli`.
+#[derive(Debug, Args)]
+pub struct CliToolArgs {
+    #[command(subcommand)]
+    pub command: CliToolCommand,
+}
+
+/// Source-free CLI tooling operations over `CLI_SCHEMA` sections.
+#[derive(Debug, Subcommand)]
+pub enum CliToolCommand {
+    /// Generate shell completion script from a `.telosc` artifact.
+    Completions {
+        /// The `.telosc` artifact containing `CLI_SCHEMA`.
+        artifact: PathBuf,
+        /// Target shell: bash, zsh, fish, or powershell.
+        #[arg(long)]
+        shell: String,
+        /// Select a specific CLI target when the artifact declares more than one.
+        #[arg(long)]
+        target: Option<String>,
+    },
+    /// Generate command reference documentation from a `.telosc` artifact.
+    Doc {
+        /// The `.telosc` artifact containing `CLI_SCHEMA`.
+        artifact: PathBuf,
+        /// Output format: markdown or man.
+        #[arg(long, default_value = "markdown")]
+        format: String,
+        /// Select a specific CLI target when the artifact declares more than one.
+        #[arg(long)]
+        target: Option<String>,
+    },
+    /// Compare `CLI_SCHEMA` across two `.telosc` artifacts.
+    Diff {
+        /// Older baseline `.telosc` artifact.
+        old_artifact: PathBuf,
+        /// Newer candidate `.telosc` artifact.
+        new_artifact: PathBuf,
+        /// Output format: text or json.
+        #[arg(long, default_value = "text")]
+        format: String,
+        /// Exit with status 1 when any breaking change is detected.
+        #[arg(long)]
+        fail_on_breaking: bool,
+    },
 }

@@ -32,6 +32,7 @@ telos-diagnostics = { path = "../telos-diagnostics" }
 telos-semantic = { path = "../telos-semantic" }
 telos-modules = { path = "../telos-modules" }
 telos-compiler-artifact = { path = "../telos-compiler-artifact" }
+telos-cli-tooling = { path = "../telos-cli-tooling" }
 telos-repl = { path = "../telos-repl" }
 telos-doc-site = { path = "../telos-doc-site" }
 telos-type-meta = { path = "../telos-type-meta" }

@@ -4,6 +4,7 @@
 //! output derive from the identical underlying facts.
 
 pub mod check;
+pub mod cli;
 pub mod compatibility;
 pub mod container;
 pub mod diff;
@@ -339,6 +340,10 @@ pub fn inspect(args: &InspectArgs) -> Result<(), CliError> {
         InspectCommand::Presentation { owner, undocumented } => {
             let r = presentation::inspect_presentation(&loader, owner.as_deref(), undocumented).map_err(CliError::artifact)?;
             output!("presentation", &r, presentation::render_presentation_human(&r, &config));
+        }
+        InspectCommand::Cli => {
+            let r = cli::inspect_cli_schema(&loader).map_err(CliError::artifact)?;
+            output!("cli", &r, cli::render_cli_schema_human(&r));
         }
         InspectCommand::SourceMaps { callable } => {
             let r = source_maps::inspect_source_maps(&loader, callable.as_deref()).map_err(CliError::artifact)?;

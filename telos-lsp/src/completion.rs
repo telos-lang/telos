@@ -603,3 +603,16 @@ mod tests {
         assert_eq!(setter_snippet(&Selector::setter("x").unwrap()), "x = ${1:value}");
     }
 }
+
+pub(crate) fn cli_attributes(line: &str) -> Option<Vec<CompletionItem>> {
+    Some(
+        telos_cli_tooling::lsp::attribute_completions(line)?
+            .map(|name| CompletionItem {
+                label: name.to_owned(),
+                kind: Some(CompletionItemKind::PROPERTY),
+                detail: Some("CLI attribute".into()),
+                ..Default::default()
+            })
+            .collect(),
+    )
+}

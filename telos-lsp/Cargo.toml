@@ -15,6 +15,7 @@ name = "telos_lsp"
 path = "src/lib.rs"
 
 [dependencies]
+telos-cli-tooling = { path = "../telos-cli-tooling" }
 # Front end only — no `telos-core`. See ADR-0056 §2: this crate is
 # deliberately VM-free so it starts instantly and cannot be destabilized by
 # runtime/heap churn.

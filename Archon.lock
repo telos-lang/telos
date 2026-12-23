@@ -3,7 +3,7 @@
 version = 2
 
 [workspace]
-resolution-digest = "blake3:842ab5fa624f2090d4b5388e488b472927d09b6f9569f71f3295168b793e5c19"
+resolution-digest = "blake3:c0a6713765748f5df9b3c8046dc16ddac7dbc16351abf4644c93380f25bd0cda"
 
 [[member]]
 name = "attribute-ergonomics-demo"
@@ -46,13 +46,6 @@ namespace = "hypothesis"
 version = "0.1.0"
 path = "packages/hypothesis"
 resolution-digest = "blake3:ddca46ae2388812b21fad099b480994185463e48811b232d168cae6c09574ab1"
-
-[[member]]
-name = "infra"
-namespace = "infra"
-version = "0.1.0"
-path = "packages/infra"
-resolution-digest = "blake3:46a0ad37c2b1d8b746da6d55b4d295d2ccecded9eb4a5f82f128afcff23c2d56"
 
 [[member]]
 name = "measure"
@@ -101,7 +94,7 @@ name = "semver"
 namespace = "semver"
 version = "0.1.0"
 path = "packages/semver"
-resolution-digest = "blake3:add1dfd7fa36961aaf5dff9c7edc9340ae7f93e20dba08ca66e6cf6533b4b575"
+resolution-digest = "blake3:10a5546f52ebe66cfdcee63c8c798e8b12fe6516d0fc180415aa1c427a8b41a4"
 
 [[member]]
 name = "similarity"
@@ -164,7 +157,7 @@ name = "toml"
 namespace = "toml"
 version = "0.1.0"
 path = "packages/toml"
-resolution-digest = "blake3:e2eda237d67db4872e36306715296f80997ee11f39a5a2fcad28774fbbb14d1b"
+resolution-digest = "blake3:e45dd9d95d720dc4f9e4f3ba8b9bc7575595452355a9f1cddb50f6f6f3a15c84"
 
 [[member]]
 name = "universe"
@@ -185,7 +178,7 @@ name = "uuid"
 namespace = "uuid"
 version = "0.1.0"
 path = "packages/uuid"
-resolution-digest = "blake3:6928b10da3b18c1569a92686c390a39e1981351c2fd00d2a296ef149eb7f4307"
+resolution-digest = "blake3:933a4905dbcb57934558cfe257904abfcd9baa7cae9e208f50d09673db9937d2"
 
 [[member]]
 name = "weave"

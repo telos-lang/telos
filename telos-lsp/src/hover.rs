@@ -616,3 +616,40 @@ pub fn render_selector_hover_with_formal_value(
 
     Some(sections.join("\n\n---\n\n"))
 }
+
+pub(crate) fn cli_hover(snapshot: &telos_semantic::SemanticSnapshot, module: &telos_modules::ModuleId, offset: usize) -> Option<(String, Range<usize>)> {
+    use telos_semantic::cli_derive_plan::{CliCommandShapePlan, CliSubcommandKind};
+    for plan in snapshot.cli_derivation_plans.values().filter(|p| p.valid && &p.module == module) {
+        let mut command = &plan.root;
+        let mut span = plan.derivation_range;
+        if let CliCommandShapePlan::Group { subcommands } = &command.shape
+            && let Some(case) = subcommands.iter().find(|s| (s.case_range.start..s.case_range.end).contains(&offset))
+        {
+            span = case.case_range;
+            if let CliSubcommandKind::Inline(inner) = &case.kind {
+                command = inner;
+            } else {
+                let schema = telos_semantic::cli_schema::project_plan_v2(plan, &snapshot.cli_derivation_plans);
+                let node = schema.commands.iter().find(|c| c.parent == Some(schema.root_command) && c.name == case.name)?;
+                return Some((telos_cli_tooling::lsp::hover(node, None)?, span.start..span.end));
+            }
+        }
+        let mut field = None;
+        if let CliCommandShapePlan::Leaf { fields, .. } = &command.shape
+            && let Some(f) = fields.iter().find(|f| (f.name_range.start..f.name_range.end).contains(&offset))
+        {
+            span = f.name_range;
+            field = Some(f.local_name.as_str());
+        }
+        if !(span.start..span.end).contains(&offset) {
+            continue;
+        }
+        let schema = telos_semantic::cli_schema::project_plan_v2(plan, &snapshot.cli_derivation_plans);
+        let node = schema
+            .commands
+            .iter()
+            .find(|c| c.name == command.name && (c.parent.is_none() == std::ptr::eq(command, &plan.root)))?;
+        return Some((telos_cli_tooling::lsp::hover(node, field)?, span.start..span.end));
+    }
+    None
+}

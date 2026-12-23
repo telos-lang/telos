@@ -986,6 +986,12 @@ impl Backend {
         }
         let compiler = request.compiler.as_deref()?;
         let module = request.compiler_module()?;
+        if let Some((contents, range)) = hover::cli_hover(compiler, module, offset) {
+            return Some(Hover {
+                contents: markdown_contents(contents),
+                range: Some(request.document.line_index.range(range)),
+            });
+        }
         let occurrence = compiler.occurrence_at(module, offset);
         let Some(occurrence) = occurrence else {
             // Stale or unmapped text is syntax-only. Semantic fallbacks would
@@ -1690,6 +1696,9 @@ impl LanguageServer for Backend {
         let offset = request.document.line_index.offset(position);
         let privileged = false;
         let line_prefix = request.document.text[..offset].rsplit('\n').next().unwrap_or_default();
+        if let Some(items) = completion::cli_attributes(line_prefix) {
+            return Ok(Some(CompletionResponse::Array(items)));
+        }
         let import_context = crate::import_completion::detect_import_context(line_prefix);
         let mut items = if let Some(context) = import_context {
             match (request.compiler.as_deref(), request.compiler_module(), request.source_match) {

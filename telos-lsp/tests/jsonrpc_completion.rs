@@ -137,3 +137,43 @@ async fn import_completion_uses_published_module_queries() {
 
     lsp.finish().await;
 }
+
+#[tokio::test]
+async fn cli_attribute_completion_filters_incomplete_prefix() {
+    let mut lsp = TestLsp::start().await;
+    lsp.initialize(None).await;
+    let uri = "file:///workspace/args.telos";
+    lsp.open_and_wait(uri, "@cli.env\ndata Args()\n").await;
+    let response = lsp.completion(uri, Position { line: 0, character: 8 }).await;
+    assert_eq!(completion_labels(&response), ["env", "envDelimiter"]);
+    lsp.finish().await;
+}
+
+#[tokio::test]
+async fn unrelated_attribute_prefix_does_not_receive_cli_completions() {
+    let mut lsp = TestLsp::start().await;
+    lsp.initialize(None).await;
+    let uri = "file:///workspace/other.telos";
+    lsp.open_and_wait(uri, "@other.env\ndata Args()\n").await;
+    let response = lsp.completion(uri, Position { line: 0, character: 10 }).await;
+    let labels = completion_labels(&response);
+    assert!(!labels.iter().any(|l| l == "env" || l == "envDelimiter"), "{labels:#?}");
+    lsp.finish().await;
+}
+
+#[tokio::test]
+async fn cli_attribute_completion_updates_after_did_change() {
+    let mut lsp = TestLsp::start().await;
+    lsp.initialize(None).await;
+    let uri = "file:///workspace/args_edit.telos";
+    lsp.open_and_wait(uri, "@cli.env\ndata Args()\n").await;
+    let before = lsp.completion(uri, Position { line: 0, character: 8 }).await;
+    assert_eq!(completion_labels(&before), ["env", "envDelimiter"]);
+
+    lsp.change_and_wait(uri, "@cli.hid\ndata Args()\n").await;
+    let after = lsp.completion(uri, Position { line: 0, character: 8 }).await;
+    let labels = completion_labels(&after);
+    assert!(labels.iter().any(|l| l == "hidden"), "{labels:#?}");
+    assert!(!labels.iter().any(|l| l == "envDelimiter"), "{labels:#?}");
+    lsp.finish().await;
+}

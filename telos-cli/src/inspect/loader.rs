@@ -144,6 +144,29 @@ impl<'a> ArtifactLoader<'a> {
             .map_err(|s| s.as_str())
     }
 
+    pub fn cli_schema_version(&self) -> Option<u32> {
+        self.view
+            .directory()
+            .iter()
+            .find(|e| e.kind == SectionKind::CliSchema)
+            .map(|e| e.schema_version)
+    }
+    /// Returns the decoded [`telos_compiler_artifact::cli_schema::CliSchemaSectionV2`]
+    /// if the artifact carries a `CLI_SCHEMA` section, or `Ok(None)` when absent.
+    pub fn cli_schema(&self) -> Result<Option<telos_compiler_artifact::cli_schema::CliSchemaSectionV2>, String> {
+        let Some(bytes) = self.view.get_section(SectionKind::CliSchema) else {
+            return Ok(None);
+        };
+        if !self.cli_schema_version().is_some_and(|v| bytes.starts_with(&v.to_le_bytes())) {
+            return Err("CLI_SCHEMA directory and payload versions disagree".into());
+        }
+        let limits = telos_compiler_artifact::cli_schema::CliSchemaLimitsV1::default();
+        let mut allocations = AllocationBudget::new(32 * 1024 * 1024);
+        telos_compiler_artifact::cli_schema::CliSchemaSectionV2::decode(bytes, &limits, &mut allocations)
+            .map(Some)
+            .map_err(|e| e.to_string())
+    }
+
     /// Returns the decoded [`ExecutableImageV1`] if present in the artifact.
     pub fn executable(&self) -> Result<&ExecutableImageV1, &str> {
         self.executable

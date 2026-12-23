@@ -11,6 +11,7 @@
 //! compiles the Universe from source to run or inspect loose source.
 
 pub mod cli;
+pub mod cli_tool;
 pub mod dev;
 pub mod doc;
 pub mod error;
@@ -81,7 +82,7 @@ pub fn execute(args: impl IntoIterator<Item = OsString>) -> u8 {
         return dev::dev(args, config, detail, format);
     }
     match dispatch(command) {
-        Ok(()) => 0,
+        Ok(code) => code,
         Err(error) => {
             if error.is_broken_pipe() {
                 return 0;
@@ -93,16 +94,17 @@ pub fn execute(args: impl IntoIterator<Item = OsString>) -> u8 {
     }
 }
 
-fn dispatch(command: Command) -> Result<(), CliError> {
+fn dispatch(command: Command) -> Result<u8, CliError> {
     match command {
-        Command::Universe(args) => universe::universe(&args),
-        Command::Compile(args) => input::compile(&args),
-        Command::Check(args) => input::check(&args),
+        Command::Universe(args) => universe::universe(&args).map(|()| 0),
+        Command::Compile(args) => input::compile(&args).map(|()| 0),
+        Command::Check(args) => input::check(&args).map(|()| 0),
         Command::Run(args) => input::run_package(&args),
-        Command::Repl => telos_repl::interactive::run().map_err(|error| CliError::io(error.to_string())),
-        Command::Inspect(args) => inspect::inspect(&args),
-        Command::Verify(args) => input::verify(&args),
-        Command::Doc(args) => doc::doc(&args),
+        Command::Repl => telos_repl::interactive::run().map(|()| 0).map_err(|error| CliError::io(error.to_string())),
+        Command::Inspect(args) => inspect::inspect(&args).map(|()| 0),
+        Command::Cli(args) => cli_tool::run(&args),
+        Command::Verify(args) => input::verify(&args).map(|()| 0),
+        Command::Doc(args) => doc::doc(&args).map(|()| 0),
         Command::Dev(_) => unreachable!("`telos dev` reports its own status before dispatch"),
     }
 }
